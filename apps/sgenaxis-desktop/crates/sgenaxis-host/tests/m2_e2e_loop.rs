@@ -2,7 +2,8 @@
 //!
 //! BDD-PD-M2-E2E-LOOP-01: re-runnable chain of `load_board_file` (or equivalent)＋
 //! `summarize_worktree`＋Cli｜Mcp DryRun `start_run`→chunk／exit events.
-//! Missing OS deps (git binary／board file) → explicit skip／NOT RUN.
+//! Missing git binary → explicit skip／NOT RUN. The repo's docs/board.json must load
+//! (S-BOARD-LIVE-JSON-01-11; no NOT RUN fallback).
 //! This test **never** implies full Live PASS — DryRun only; no DCC.
 
 use sgenaxis_adapters::fake::status_with_modified;
@@ -16,20 +17,16 @@ use sgenaxis_exec::{
 use sgenaxis_host::load_board_file;
 use sgenaxis_ports::{GitCommit, GitPort};
 
-const BOARD_PATH: &str = "/fixture/docs/PROJECT-BOARD.html";
+const BOARD_PATH: &str = "/fixture/docs/board.json";
 const REPO: &str = "/fixture/repo";
-const MINI_BOARD: &str = r#"<!DOCTYPE html><html><body>
-<script type="application/json" id="board-snapshot">
-{
-  "asOf": "2026-10-24T13:00:00+08:00",
+const MINI_BOARD: &str = r#"{
   "version": "m2-e2e",
-  "tasks": [
-    {"id": "PD-M2-E2E-LOOP-01", "title": "M2 loop", "zone": "yellow"},
-    {"id": "PD-BOARD-LIVE-01", "title": "board", "zone": "green"}
+  "updatedAt": "2026-10-24T13:00:00+08:00",
+  "items": [
+    {"id": "PD-M2-E2E-LOOP-01", "level": "Task", "title": "M2 loop", "light": "Yellow"},
+    {"id": "PD-BOARD-LIVE-01", "level": "Task", "title": "board", "light": "Green"}
   ]
-}
-</script>
-</body></html>"#;
+}"#;
 
 fn dry_router() -> AgentRouter {
     AgentRouter::new(
@@ -171,29 +168,30 @@ fn m2_e2e_std_git_summarize_or_not_run() {
     }
 }
 
-/// Optional real board file via StdFileSystem — skip／NOT RUN if path absent.
+/// S-BOARD-LIVE-JSON-01-11 — the repository's own docs/board.json loads (no NOT RUN
+/// fallback) and every item with a non-blank id is shown, within one second.
 #[test]
-fn m2_e2e_std_board_load_or_not_run() {
-    let board = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../docs/PROJECT-BOARD.html");
+fn s_board_live_json_01_11_real_repo_board_loads_within_one_second() {
+    let board = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/board.json");
+    assert!(board.is_file(), "repo board missing: {}", board.display());
+    let raw = std::fs::read_to_string(&board).expect("read repo board");
+    let doc: serde_json::Value = serde_json::from_str(&raw).expect("repo board is JSON");
+    let expected = doc["items"]
+        .as_array()
+        .expect("items array")
+        .iter()
+        .filter(|i| i["id"].as_str().map_or(false, |id| !id.trim().is_empty()))
+        .count();
+    assert!(expected > 300, "repo board unexpectedly small: {expected}");
+
     let fs = StdFileSystem::new();
     let path = board.to_string_lossy();
-    match load_board_file(&fs, path.as_ref()) {
-        Ok(snap) => {
-            assert!(
-                !snap.tasks.is_empty(),
-                "real board loaded but tasks empty"
-            );
-            eprintln!(
-                "PD-M2-E2E-LOOP-01 Std board load OK ({} tasks); write-back not exercised here.",
-                snap.tasks.len()
-            );
-        }
-        Err(e) => {
-            eprintln!(
-                "PD-M2-E2E-LOOP-01 NOT RUN (Std board): {e}. \
-                 FakeFileSystem load_board_file remains the mandatory path."
-            );
-        }
-    }
+    let started = std::time::Instant::now();
+    let snap = load_board_file(&fs, path.as_ref()).expect("repo board.json must load");
+    let elapsed = started.elapsed();
+    assert_eq!(snap.tasks.len(), expected);
+    assert!(
+        elapsed < std::time::Duration::from_secs(1),
+        "load took {elapsed:?}"
+    );
 }

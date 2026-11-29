@@ -27442,7 +27442,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-30T12:30:00+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27450,24 +27450,29 @@
         "storyPoints": 3
       },
       "bdd": [
-        { "id": "S-BOARD-LIVE-JSON-01-1", "title": "A valid board shows every item with its id, title and light", "tests": ["board_live::s_board_live_json_01_1_valid_board_loads_every_item", "commands::s_board_live_json_01_1_ok_message_counts_cards_and_data_time"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-2", "title": "A card's light maps to a lamp zone, unknown values fall back to gray", "tests": ["board_live::s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-3", "title": "Cards without a usable id are skipped and cards without a title show (untitled)", "tests": ["board_live::s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-4", "title": "A board with no items shows the empty state", "tests": ["board_live::s_board_live_json_01_4_empty_items_loads_with_no_cards", "commands::s_board_live_json_01_4_empty_board_status_and_message"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-5", "title": "A missing board file is reported as not found", "tests": ["board_live::s_board_live_json_01_5_missing_file_reports_not_found", "commands::s_board_live_json_01_5_missing_file_error_message_and_no_cards"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-6", "title": "Malformed JSON is reported with its line and column", "tests": ["board_live::s_board_live_json_01_6_malformed_json_reports_line_and_column"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-7", "title": "Valid JSON that is not the board.json format is reported as a format mismatch", "tests": ["board_live::s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch", "commands::s_board_live_json_01_7_format_mismatch_message_has_no_prefix"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-8", "title": "The version field is accepted as a number or a string", "tests": ["board_live::s_board_live_json_01_8_version_number_string_or_null"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-9", "title": "Loading never writes to the board file", "tests": ["board_live::s_board_live_json_01_9_load_never_writes_board_file", "commands::s_board_live_json_01_9_result_reports_no_write_back"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-10", "title": "Card text is kept as data and never interpreted", "tests": ["board_live::s_board_live_json_01_10_title_kept_as_data", "UI U-5"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-11", "title": "The real repository board loads within one second", "tests": ["m2_e2e_loop::s_board_live_json_01_11_real_repo_board_loads_within_one_second"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-01-12", "title": "Git board sync works with a board.json file", "tests": ["git_board_sync::s_board_live_json_01_12_git_board_sync_reads_board_json"], "status": "None" }
+        { "id": "S-BOARD-LIVE-JSON-01-1", "title": "A valid board shows every item with its id, title and light", "tests": ["board_live::s_board_live_json_01_1_valid_board_loads_every_item", "commands::s_board_live_json_01_1_ok_message_counts_cards_and_data_time"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-2", "title": "A card's light maps to a lamp zone, unknown values fall back to gray", "tests": ["board_live::s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-3", "title": "Cards without a usable id are skipped and cards without a title show (untitled)", "tests": ["board_live::s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-4", "title": "A board with no items shows the empty state", "tests": ["board_live::s_board_live_json_01_4_empty_items_loads_with_no_cards", "commands::s_board_live_json_01_4_empty_board_status_and_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-5", "title": "A missing board file is reported as not found", "tests": ["board_live::s_board_live_json_01_5_missing_file_reports_not_found", "commands::s_board_live_json_01_5_missing_file_error_message_and_no_cards"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-6", "title": "Malformed JSON is reported with its line and column", "tests": ["board_live::s_board_live_json_01_6_malformed_json_reports_line_and_column"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-7", "title": "Valid JSON that is not the board.json format is reported as a format mismatch", "tests": ["board_live::s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch", "commands::s_board_live_json_01_7_format_mismatch_message_has_no_prefix"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-8", "title": "The version field is accepted as a number or a string", "tests": ["board_live::s_board_live_json_01_8_version_number_string_or_null"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-9", "title": "Loading never writes to the board file", "tests": ["board_live::s_board_live_json_01_9_load_never_writes_board_file", "commands::s_board_live_json_01_9_result_reports_no_write_back"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-10", "title": "Card text is kept as data and never interpreted", "tests": ["board_live::s_board_live_json_01_10_title_kept_as_data", "UI U-5"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-11", "title": "The real repository board loads within one second", "tests": ["m2_e2e_loop::s_board_live_json_01_11_real_repo_board_loads_within_one_second"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-12", "title": "Git board sync works with a board.json file", "tests": ["git_board_sync::s_board_live_json_01_12_git_board_sync_reads_board_json"], "status": "Green" }
       ],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "預製期產出（Owner 2026-11-29 逐步核准）：docs/product-plan/board-live-json/01～07、docs/bdd/S-BOARD-LIVE-JSON-01.feature、TDD 封包 06-tdd.md＋06-tdd-red.patch。本案修正 PD-BOARD-LIVE-01 的資料來源（改讀 docs/board.json），不改 PD-BOARD-LIVE-01 的狀態。決策依據 PD-BOARD-GAPS-LIVE-DEC-01（DEC-1 = A）。Task：PD-BOARD-LIVE-JSON-HOST-01；IPC 部分的情境（01-1、01-4、01-5、01-7、01-9）由 S-02 底下的 PD-BOARD-LIVE-JSON-IPC-01 交付（07 §1）。"
+        },
+        {
+          "at": "2026-11-30T12:30:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5, PD-BOARD-LIVE-JSON-HOST-01)",
+          "text": "bdd 01-1～01-12 的 status 改成 Green，依據是 PD-BOARD-LIVE-JSON-HOST-01 的 host 測試（開發代理自跑，尚待獨立驗證代理重跑）。這次只讓 host 部分 Green：01-1、01-4、01-5、01-7、01-9 另有 IPC 部分的測試（commands::s_board_live_json_01_*），會隨 PD-BOARD-LIVE-JSON-IPC-01 一起進來；01-10 的 UI U-5 也還沒做。Story 的 status、light、tests[] 不變。依上層 session 指示（選項 A）修改，因為 validate-board 要求 Task tdd=Green 時涵蓋的情境必須 Green。"
         }
       ],
       "history": [
@@ -27528,21 +27533,27 @@
       "level": "Task",
       "title": "host 解析 docs/board.json 與錯誤分類（含 git_board_sync、m2_e2e_loop fixture）",
       "parentId": "S-BOARD-LIVE-JSON-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-30T12:30:00+08:00",
+      "startedAt": "2026-11-30T11:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 4,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-2", "S-BOARD-LIVE-JSON-01-3", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-6", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-8", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-01-10", "S-BOARD-LIVE-JSON-01-11", "S-BOARD-LIVE-JSON-01-12"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ①。TDD 封包：06-tdd.md §2、§5（01-11、01-12），測試取自 06-tdd-red.patch，不可改斷言。允許修改：crates/sgenaxis-host/src/board_live.rs、error.rs、lib.rs（只動 board_live re-export）、git_board_sync.rs（只動 cfg(test)）、tests/m2_e2e_loop.rs。保護：docs/board.json（唯讀）、.feature、product-plan、.ai-hooks、.github、其他卡的檔案。相依：無。情境數超過參考上限的理由見 07 §5。"
+        },
+        {
+          "at": "2026-11-30T12:30:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的 board_live.rs、git_board_sync.rs、m2_e2e_loop.rs hunk 後，12/12 失敗（舊 parser 把 version 當字串）。GREEN：cargo test -p sgenaxis-host s_board_live_json 11 passed＋m2_e2e_loop 01-11 1 passed（約 0.2 秒）。新增 HostError::BoardLoad(BoardLoadError)，Display 為 02 §3 S4～S6 文字；移除 extract_snapshot_json 與 6 個舊 HTML 測試（由 01-1～01-7 取代），保留 empty_path_errors。規格解讀：01-7 的舊 HTML 案例不是合法 JSON，03 §3 的 Syntax→InvalidJson 規則沒有涵蓋；實作把開頭是 '<' 的內容歸為 WrongFormat（S6），以符合 BDD。開發代理自跑結果不算驗收。"
         }
       ],
       "history": [
@@ -27552,6 +27563,20 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-11-30T11:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-HOST-01-parse-board-json。"
+        },
+        {
+          "at": "2026-11-30T12:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "READY_FOR_TDD：host 測試 12/12 Green，交給獨立驗證代理。"
         }
       ]
     },
