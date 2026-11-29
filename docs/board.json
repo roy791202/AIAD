@@ -27560,21 +27560,28 @@
       "level": "Task",
       "title": "host 預設路徑改成 docs/board.json，舊設定自動切換（effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-30T01:06:00+08:00",
+      "startedAt": "2026-11-30T00:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/131",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-7", "S-BOARD-LIVE-JSON-02-8"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ②。TDD 封包：06-tdd.md §3，測試取自 06-tdd-red.patch 的 settings.rs hunk。02-8 只含 host 的部分。允許修改：crates/sgenaxis-host/src/settings.rs、lib.rs（只加 effective_board_path re-export）。只用字串比對，不用 Path::is_absolute。保護：同 07 §3。相依：無。"
+        },
+        {
+          "at": "2026-11-30T01:06:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "text": "READY_FOR_TDD（開發者自測，不算驗收）。RED：cargo test -p sgenaxis-host board_path_tests → 2 passed／3 failed（02-1、02-2、02-8 失敗；02-4、02-7 保護性通過）。GREEN：同指令 → 5 passed／0 failed。既有：cargo test --workspace --no-fail-fast 只有 sgenaxis-adapters phase1_file_commit 30 個失敗（本機缺 FILE_COMMIT_PROBE_PATH helper，既有，非本卡）；src-tauri cargo test --lib 272 passed；pytest 58 failed／3 errors 皆本機缺檔的既有失敗，無測試引用本卡檔案；clippy 對 settings.rs 無警告。測試 hunk 原樣套用，未改斷言。PR #131（draft）。tdd 保留 None：validate-board 要求 tdd Green 時 Story S-BOARD-LIVE-JSON-02 bdd[] 的情境也是 Green，但那些情境同時列了 ③ IPC 的 commands 測試、尚未實作，且 Story 不在本卡可改範圍，待 Owner／驗證代理決定。"
         }
       ],
       "history": [
@@ -27584,6 +27591,20 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-11-30T00:30:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-PATH-01-default-path。"
+        },
+        {
+          "at": "2026-11-30T01:06:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "READY_FOR_TDD：PR #131，board_path_tests 5/5 Green（開發者自測，不算驗收），交獨立驗證代理。"
         }
       ]
     },
