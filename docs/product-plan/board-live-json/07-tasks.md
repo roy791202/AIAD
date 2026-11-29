@@ -1,0 +1,203 @@
+# 桌面 App 看板改讀 docs/board.json：工單（預製期步驟 7）
+
+- 依據：
+  - [03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)
+  - [06-tdd.md](06-tdd.md)、[06-tdd-red.patch](06-tdd-red.patch)，Owner 於 2026-11-29 核准
+- 狀態：**Owner 已核准（2026-11-29）**
+
+## 1. 切法和 04 §4 預估的差異
+
+04 §4 預估了 4 張 Task。套用切片規則、核對實際相依之後，改成 5 張：
+
+1. **原本的 ① 和 ② 合成一張**（04 §4 已預留這個選項）。
+   - 解析器一換成 board.json 格式，`git_board_sync.rs` 和 `m2_e2e_loop.rs` 裡的舊 HTML fixture 就會讀不出來，既有測試會失敗。
+   - 所以 fixture 必須跟解析器在同一張卡裡改，否則 ① 沒辦法單獨合併。
+   - 合起來共 5 個檔案、1 層，仍在上限內。
+2. **`commands.rs` 拆成獨立一張。**
+   - §4 的 IPC 測試，包含 S-01 的 01-1、01-4、01-5、01-7、01-9，都是在「沒有存路徑」的情況下載入，所以要先有新的預設路徑（S-02）才能轉 Green。
+   - 因此 `commands.rs` 的提示文字不能留在 S-01 的卡裡。整個 `commands.rs` 的改動集中成一張卡，掛在 S-02，`scenarioIds` 同時列出兩個 Story 的情境。
+3. **原本的 ③ 拆成 host 路徑規則、IPC、UI 三張。**
+   - 原本的 ③ 跨 host、API、渲染三層，共 6 個檔案，超過上限。
+
+目前的 App 已經讀不到看板，因為 `docs/PROJECT-BOARD.html` 已經不存在。所以每張卡合併後，App 的可見行為只會變好或維持不變，不會出現新的退步。
+
+## 2. 總覽
+
+| # | ID | 標題 | Story | 層級 | 相依 | 工時 |
+|---|---|---|---|---|---|---|
+| ① | PD-BOARD-LIVE-JSON-HOST-01 | host 解析 board.json 與錯誤分類 | S-01 | 應用層（sgenaxis-host） | 無 | 4 h |
+| ② | PD-BOARD-LIVE-JSON-PATH-01 | host 預設路徑與舊設定切換規則 | S-02 | 應用層（sgenaxis-host） | 無 | 1.5 h |
+| ③ | PD-BOARD-LIVE-JSON-IPC-01 | IPC 載入看板改用新路徑與訊息 | S-02 | API 層（src-tauri） | ①、② | 3 h |
+| ④ | PD-BOARD-LIVE-JSON-UI-01 | UI 預設值改成 docs/board.json | S-02 | 渲染層（ui） | ③ | 1 h |
+| ⑤ | PD-BOARD-LIVE-JSON-TOOLS-01 | 驗證工具與 fixture 改成 board.json | S-02 | 工具（tools、fixtures） | ① | 1.5 h |
+
+- 合計 11 小時，不含 PR 驗收。
+- 合併順序：① 和 ② 可以同時做 → ③ → ④；⑤ 在 ① 合併後任何時候都可以做。
+- 共用檔案：
+  - `lib.rs`：① 移除 `extract_snapshot_json` 的 re-export，② 新增 `effective_board_path` 的 re-export。兩者改的是不同行；後合併的那張 rebase 時再處理。
+  - `tests/test_board_live_json_02.py`：④ 只放 02-8，⑤ 只放 02-9。先合併的那張建立檔案，連同 patch 裡的檔頭（import、`ROOT`、`FIXTURE_BOARD`）一起放；後合併的那張只補上自己的測試。
+
+## 3. 共用規則（每張都適用）
+
+**TDD 封包**
+- 測試從 [06-tdd-red.patch](06-tdd-red.patch) 取出屬於自己這張的部分套用，不另外重寫。
+- 不可以修改斷言或預期值，也不可以加 skip 或 ignore。覺得情境有錯，就回報 `SPEC_CONFLICT` 並停下。
+- 開工時先跑一次自己這張的測試，記下 RED 的結果，再開始實作。
+
+**保護的檔案（每張都不可以改）**
+- `docs/board.json`：唯讀，只能拿來讀。
+- `docs/bdd/S-BOARD-LIVE-JSON-0*.feature`、`docs/product-plan/board-live-json/*`
+- `.ai-hooks/**`、`.github/**`
+- 別張卡的檔案範圍
+
+**完成定義（每張共通）**
+1. 這張卡的 `scenarioIds` 對應的測試全部 Green。
+2. 既有測試全部仍然 Green：
+   - `apps/sgenaxis-desktop` 底下跑 `cargo test --workspace`
+   - `apps/sgenaxis-desktop/src-tauri` 底下跑 `cargo test --lib`
+   - repo 根目錄跑 `python -m pytest tests -q`
+3. `cargo clippy` 沒有新增警告。
+4. CI 的 4 個檢查都是 SUCCESS：`guard`、`tests`、`lint + test subset`、`rust-windows`。
+5. PR 描述列出：涵蓋的情境、RED 和 GREEN 的指令與結果、移除的測試和取代它的新測試（只有 ① 有）。
+6. 卡片標成 `READY_FOR_TDD`，交給獨立的驗證代理。開發代理不可以自己驗收。
+
+## 4. 工單內容
+
+### ① PD-BOARD-LIVE-JSON-HOST-01：host 解析 board.json 與錯誤分類
+
+- **所屬**：Epic PRODUCT-WIRE-20261024 → Story S-BOARD-LIVE-JSON-01
+- **層級**：應用層（`sgenaxis-host`），單元測試加 E2E 測試
+- **scenarioIds**：S-BOARD-LIVE-JSON-01-1 到 01-12
+- **TDD 封包**：06-tdd.md §2、§5 的 01-11、01-12；patch 中 `board_live.rs`、`git_board_sync.rs`、`m2_e2e_loop.rs` 的 hunk
+- **允許修改的檔案**（5 個）：
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs`
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/error.rs`
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs`：只動 board_live 的 re-export 那一行
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/git_board_sync.rs`：只動 `#[cfg(test)]` 裡的 fixture 和新測試
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/tests/m2_e2e_loop.rs`
+- **要做的事**：
+  1. 解析：依 03 §3 讀 `items[]`。`light` 轉成 zone，未知值一律 gray；略過無法使用的 id；缺 title 時用 `(untitled)`；`version` 可以是數字、字串或 null。
+  2. 錯誤：依 03 §3 新增 `HostError::BoardLoad(BoardLoadError)`，Display 輸出 02 §3 S4 到 S6 的中文文字。既有的 `HostError::Board(String)` 保留。
+  3. 公開 API 不變：`load_board_file`、`parse_board_snapshot`、`BoardSnapshot`、`SnapshotTask`。移除 `extract_snapshot_json`，以及 `lib.rs` 裡它的 re-export。
+  4. 移除舊 HTML 格式的 6 個測試（06 §2 有清單），保留 `empty_path_errors`。
+  5. fixture 改成 board.json 格式（06 §5）：
+     - `git_board_sync.rs` 的 `BOARD_PATH`、`MINI_BOARD`，以及 `parse_error_classified_as_board` 用的壞檔
+     - `m2_e2e_loop.rs` 的 `BOARD_PATH`、`MINI_BOARD`
+     - 移除 `m2_e2e_std_board_load_or_not_run`，改由 01-11 取代
+- **不用改的地方**：`git_board_sync.rs` 的 `map_board` 已經有 `other => SyncFailKind::Board(other.to_string())`，新的錯誤種類會自動歸到 Board，不需要調整。
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `cargo test -p sgenaxis-host s_board_live_json` 全部 Green，01-11 的耗時少於 1 秒。
+  - 既有測試的斷言沒有被修改。
+- **合併後 App 的狀態**：預設路徑還是舊的，看板仍然顯示「找不到看板檔案」。這跟合併前一樣，不算退步。
+- **工時**：4 小時
+
+### ② PD-BOARD-LIVE-JSON-PATH-01：host 預設路徑與舊設定切換規則
+
+- **所屬**：Story S-BOARD-LIVE-JSON-02
+- **層級**：應用層（`sgenaxis-host`），單元測試
+- **scenarioIds**：S-BOARD-LIVE-JSON-02-1、02-2、02-4、02-7、02-8（host 的部分）
+- **TDD 封包**：06-tdd.md §3；patch 中 `settings.rs` 的 hunk 和 `lib.rs` 的 `effective_board_path` re-export
+- **允許修改的檔案**（2 個）：
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs`
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs`：只加 `effective_board_path` 的 re-export
+- **要做的事**：
+  1. 新增 `effective_board_path(saved, project_root) -> String`，依 03 §4 的 Q3 規則實作：
+     - 空白一律回傳 `docs/board.json`。
+     - 舊預設值回傳 `docs/board.json`：相對路徑，或 `<project_root>` 加上 `docs/PROJECT-BOARD.html`。比對前去掉前後空白，不分 `\` 和 `/`，也不分大小寫。
+     - 其他路徑原樣回傳。
+  2. 只能用字串比對，不可以用 `Path::is_absolute`，因為 Windows 寫法在 Linux 上也要通過（06 §7）。
+  3. `DEFAULT_BOARD_PATH_HINT` 改成 `docs/board.json`。
+  4. 網路位址照樣要被拒絕：`validate()` 的既有規則不可以放寬（02-7）。
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `cargo test -p sgenaxis-host board_path_tests` 全部 Green。
+  - 保護性測試 02-4、02-7 仍然 Green。
+- **合併後 App 的狀態**：還沒有任何呼叫端，App 行為不變。
+- **工時**：1.5 小時
+
+### ③ PD-BOARD-LIVE-JSON-IPC-01：IPC 載入看板改用新路徑與訊息
+
+- **所屬**：Story S-BOARD-LIVE-JSON-02。另外也涵蓋 S-01 中 IPC 部分的情境，理由見 §1 第 2 點。
+- **層級**：API 層（`src-tauri`），整合測試加介面實測
+- **scenarioIds**：
+  - S-01：01-1、01-4、01-5、01-7、01-9
+  - S-02：02-1 到 02-6、02-8（IPC 的部分）
+- **TDD 封包**：06-tdd.md §1 的測試接縫、§4、§6 U-1 到 U-5；patch 中 `commands.rs` 的兩個 hunk（接縫抽取和 `board_live_json_ipc_tests`）
+- **允許修改的檔案**（1 個）：`apps/sgenaxis-desktop/src-tauri/src/commands.rs`，只動 `load_local_board`、`resolve_board_path_under_root`、新的 `load_local_board_core`，以及測試模組
+- **保護的範圍**：`commands.rs` 裡其他所有 command、`dto.rs`、`dispatch.rs`。只改註解也不行。
+- **要做的事**：
+  1. 套用接縫：先抽出 `load_local_board_core`。上鎖順序不變：先鎖 host root，dispatch 只短暫上鎖。
+  2. `resolve_board_path_under_root` 的預設值改成 `docs/board.json`。
+  3. 決定路徑之前，先把「請求帶的路徑，或存的路徑」交給 `effective_board_path`。
+  4. 成功時才存路徑（02-5、02-6），存的是換過之後的新路徑。
+  5. message 依 02 §3 改成：
+     - S2：`已載入 <N> 張卡（資料時間 <updatedAt>）`
+     - S3：`看板沒有卡片：<path>`
+     - 錯誤：直接用 host 錯誤的文字，不加 `board:` 前綴
+  6. `write_back` 維持 `false`。
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `cargo test --lib board_live_json_ipc_tests`（在 `src-tauri`）全部 Green。
+  - 驗證代理依 06 §6 跑 U-1 到 U-5，每步都要截圖。
+- **合併後 App 的狀態**：開啟 AIAD repo 就看得到大約 380 張卡。這是使用者第一次看到改善。
+- **工時**：3 小時
+
+### ④ PD-BOARD-LIVE-JSON-UI-01：UI 預設值改成 docs/board.json
+
+- **所屬**：Story S-BOARD-LIVE-JSON-02
+- **層級**：渲染層（`ui`），靜態測試
+- **scenarioIds**：S-BOARD-LIVE-JSON-02-8（UI 的部分）
+- **TDD 封包**：06-tdd.md §5 的 `test_s_board_live_json_02_8_ui_defaults_are_board_json`
+- **允許修改的檔案**（3 個）：
+  - `apps/sgenaxis-desktop/ui/app.js`：只動 5 處預設值，在 2037、16115、16124、16128、16458 行附近
+  - `apps/sgenaxis-desktop/ui/index.html`：只動 `#board-path-input` 的 `value`
+  - `tests/test_board_live_json_02.py`：只加 02-8，規則見 §2「共用檔案」
+- **保護的範圍**：`app.js` 的其他邏輯、`ui/review-results/**`（歷史證據，不改）
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `python -m pytest tests/test_board_live_json_02.py -k 02_8` Green。
+  - 驗證代理重跑 U-1，確認畫面上的預設路徑是 `docs/board.json`。
+- **工時**：1 小時
+
+### ⑤ PD-BOARD-LIVE-JSON-TOOLS-01：驗證工具與 fixture 改成 board.json
+
+- **所屬**：Story S-BOARD-LIVE-JSON-02
+- **層級**：工具（`tools`、`fixtures`），靜態測試
+- **scenarioIds**：S-BOARD-LIVE-JSON-02-9
+- **TDD 封包**：06-tdd.md §5 的兩個 02-9 測試
+- **允許修改的檔案**（5 個）：
+  - `tools/verify/seed_default_data.py`：`BOARD` 常數、說明文字和輸出文字
+  - `tools/harness/portable/mock_tauri_bridge.js`：只動 `board_path`
+  - `fixtures/sgenaxis-verify-default/board.json`：新增，內容是 board.json 格式，至少 3 張卡，燈號各不相同
+  - `fixtures/sgenaxis-verify-default/PROJECT-BOARD.html`：刪除
+  - `tests/test_board_live_json_02.py`：只加 02-9，規則見 §2「共用檔案」
+- **保護的範圍**：`fixtures/sgenaxis-verify-default/` 底下的其他檔案（README 沒有提到舊檔名，不用改）
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `python -m pytest tests/test_board_live_json_02.py -k 02_9` Green。
+  - 在 repo 裡搜尋 `PROJECT-BOARD.html`，`tools/verify`、`tools/harness`、`fixtures/sgenaxis-verify-default` 底下都沒有結果。
+  - 不執行 `seed_default_data.main()`，因為它會寫入 `%LOCALAPPDATA%`。
+- **工時**：1.5 小時
+
+## 5. 切片規則檢查
+
+| 規則 | ① | ② | ③ | ④ | ⑤ |
+|---|---|---|---|---|---|
+| 情境 1–3 個 | ✗ 12 個（見下方例外） | ✗ 5 個（見下方例外） | ✗ 12 個（見下方例外） | ✓ 1 | ✓ 1 |
+| 修改檔案約 5 個 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 3 | ✓ 5 |
+| 最多跨 2 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 |
+| 可以獨立合併 | ✓ | ✓ | ✓（①、② 合併後） | ✓（③ 合併後） | ✓（① 合併後） |
+| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 不需要 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+**情境數的例外**
+
+①、②、③ 的情境數超過 3 個。三張的理由相同：都是同一個函式或同一個 IPC 主體的一次改動，再拆只會留下半成品。
+- ①：同一個解析器從 HTML 換成 board.json。
+  - 01-1 到 01-10 是同一個函式的成功和錯誤分支，01-11、01-12 是同一個解析器的呼叫端。
+  - 如果只換格式、不換錯誤文字，01-7 的「舊格式」就沒有正確的錯誤可以回報。
+- ②：同一個純函式 `effective_board_path` 的分支。其中 02-4、02-7 是保護性測試，RED 時就是 Green，不算實作量。
+- ③：同一個 `load_local_board` 主體的路徑決定、存檔和 message。其中 02-4、02-6 是保護性測試，RED 時就是 Green。
+
+這三張都只有 1 層、1 到 5 個檔案，一個代理的上下文放得下。
+
+## 6. 範圍外
+
+- PD-BOARD-GAPS-RETIRE-01：移除舊的看板 HTML 工具和歷史檔案，另外處理。
+- `ui/review-results/**` 和 `tools/board/**` 裡出現的 `PROJECT-BOARD.html`：那是歷史證據或其他工具的內容，本案不改。

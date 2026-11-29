@@ -27084,10 +27084,9 @@
       "title": "決策：桌面 App 看板讀取來源（board_live.rs 仍讀已不存在的 PROJECT-BOARD.html）",
       "parentId": "PRODUCT-HARDEN-20261024",
       "status": "Todo",
-      "light": "Red",
-      "lightReason": "待決策：桌面 App 看板讀取來源（board_live.rs 改讀 board.json／停用 PD-BOARD-LIVE-01／維持現狀）。",
+      "light": "Gray",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-11-24T16:00:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
@@ -27098,6 +27097,11 @@
           "at": "2026-11-24T16:00:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "待決策事項:\n- [ ] DEC-1: apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs 讀 docs/PROJECT-BOARD.html #board-snapshot（已不存在）／選項 A 改讀 docs/board.json（light/status 對應 UI）·B 停用 PD-BOARD-LIVE-01 功能·C 維持現狀／影響 PD-BOARD-LIVE-01／建議 A（產品功能，需另開實作卡與 BDD）\n- [ ] DEC-2: 測試資料 tools/verify/seed_default_data.py 與 tools/harness/portable/mock_tauri_bridge.js 的 PROJECT-BOARD.html／隨 DEC-1 一起處理／影響 PD-BOARD-LIVE-01／建議跟 DEC-1 同卡\n狀態: 紅燈阻塞依賴卡派工，直至 owner 回覆。本卡不寫程式。"
+        },
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "決策已關閉（Owner 於 session 中決定）：\n- [x] DEC-1：A，桌面 App 改讀 docs/board.json，顯示全部 items（Epic、Story、Task）。\n- [x] DEC-2：跟 DEC-1 同案處理。\n紅燈解除（Red → Gray）。實作由 Story S-BOARD-LIVE-JSON-01、S-BOARD-LIVE-JSON-02（Epic PRODUCT-WIRE-20261024）交付，Task：PD-BOARD-LIVE-JSON-HOST-01、-PATH-01、-IPC-01、-UI-01、-TOOLS-01（DEC-2 由 TOOLS-01 交付）。規格見 docs/product-plan/board-live-json/。本卡不寫程式；何時結案由 Owner 決定。"
         }
       ],
       "history": [
@@ -27107,6 +27111,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（決策紅燈）。"
+        },
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改）",
+          "note": "決策關閉（DEC-1 = A、DEC-2 = 同案）；燈號 Red → Gray，移除 lightReason。實作卡已建於 PRODUCT-WIRE-20261024 底下。"
         }
       ]
     },
@@ -27420,6 +27431,294 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 dev-agent 代改）",
           "note": "PR #125 已合併、CI Green、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout）。"
+        }
+      ]
+    },
+    {
+      "id": "S-BOARD-LIVE-JSON-01",
+      "level": "Story",
+      "title": "身為使用桌面 App 的 Owner，我想要 App 從 docs/board.json 載入看板，看到每張卡的 ID、標題和燈號，載入失敗時看得出原因",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        { "id": "S-BOARD-LIVE-JSON-01-1", "title": "A valid board shows every item with its id, title and light", "tests": ["board_live::s_board_live_json_01_1_valid_board_loads_every_item", "commands::s_board_live_json_01_1_ok_message_counts_cards_and_data_time"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-2", "title": "A card's light maps to a lamp zone, unknown values fall back to gray", "tests": ["board_live::s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-3", "title": "Cards without a usable id are skipped and cards without a title show (untitled)", "tests": ["board_live::s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-4", "title": "A board with no items shows the empty state", "tests": ["board_live::s_board_live_json_01_4_empty_items_loads_with_no_cards", "commands::s_board_live_json_01_4_empty_board_status_and_message"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-5", "title": "A missing board file is reported as not found", "tests": ["board_live::s_board_live_json_01_5_missing_file_reports_not_found", "commands::s_board_live_json_01_5_missing_file_error_message_and_no_cards"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-6", "title": "Malformed JSON is reported with its line and column", "tests": ["board_live::s_board_live_json_01_6_malformed_json_reports_line_and_column"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-7", "title": "Valid JSON that is not the board.json format is reported as a format mismatch", "tests": ["board_live::s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch", "commands::s_board_live_json_01_7_format_mismatch_message_has_no_prefix"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-8", "title": "The version field is accepted as a number or a string", "tests": ["board_live::s_board_live_json_01_8_version_number_string_or_null"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-9", "title": "Loading never writes to the board file", "tests": ["board_live::s_board_live_json_01_9_load_never_writes_board_file", "commands::s_board_live_json_01_9_result_reports_no_write_back"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-10", "title": "Card text is kept as data and never interpreted", "tests": ["board_live::s_board_live_json_01_10_title_kept_as_data", "UI U-5"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-11", "title": "The real repository board loads within one second", "tests": ["m2_e2e_loop::s_board_live_json_01_11_real_repo_board_loads_within_one_second"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-01-12", "title": "Git board sync works with a board.json file", "tests": ["git_board_sync::s_board_live_json_01_12_git_board_sync_reads_board_json"], "status": "None" }
+      ],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "預製期產出（Owner 2026-11-29 逐步核准）：docs/product-plan/board-live-json/01～07、docs/bdd/S-BOARD-LIVE-JSON-01.feature、TDD 封包 06-tdd.md＋06-tdd-red.patch。本案修正 PD-BOARD-LIVE-01 的資料來源（改讀 docs/board.json），不改 PD-BOARD-LIVE-01 的狀態。決策依據 PD-BOARD-GAPS-LIVE-DEC-01（DEC-1 = A）。Task：PD-BOARD-LIVE-JSON-HOST-01；IPC 部分的情境（01-1、01-4、01-5、01-7、01-9）由 S-02 底下的 PD-BOARD-LIVE-JSON-IPC-01 交付（07 §1）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "S-BOARD-LIVE-JSON-02",
+      "level": "Story",
+      "title": "身為之前用過舊版看板的 Owner，我想要 App 預設讀 docs/board.json，舊路徑自動換成新路徑，升級後不用自己改設定",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "None" }
+      ],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "預製期產出（Owner 2026-11-29 逐步核准）：docs/product-plan/board-live-json/01～07、docs/bdd/S-BOARD-LIVE-JSON-02.feature、TDD 封包 06-tdd.md＋06-tdd-red.patch。本案修正 PD-BOARD-LIVE-01 的資料來源，不改 PD-BOARD-LIVE-01 的狀態。決策依據 PD-BOARD-GAPS-LIVE-DEC-01（DEC-1 = A；DEC-2 = 測試工具同案處理，由 PD-BOARD-LIVE-JSON-TOOLS-01 交付）。Task：PD-BOARD-LIVE-JSON-PATH-01、-IPC-01、-UI-01、-TOOLS-01。相依 S-BOARD-LIVE-JSON-01。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-HOST-01",
+      "level": "Task",
+      "title": "host 解析 docs/board.json 與錯誤分類（含 git_board_sync、m2_e2e_loop fixture）",
+      "parentId": "S-BOARD-LIVE-JSON-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 4,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-2", "S-BOARD-LIVE-JSON-01-3", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-6", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-8", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-01-10", "S-BOARD-LIVE-JSON-01-11", "S-BOARD-LIVE-JSON-01-12"],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ①。TDD 封包：06-tdd.md §2、§5（01-11、01-12），測試取自 06-tdd-red.patch，不可改斷言。允許修改：crates/sgenaxis-host/src/board_live.rs、error.rs、lib.rs（只動 board_live re-export）、git_board_sync.rs（只動 cfg(test)）、tests/m2_e2e_loop.rs。保護：docs/board.json（唯讀）、.feature、product-plan、.ai-hooks、.github、其他卡的檔案。相依：無。情境數超過參考上限的理由見 07 §5。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PATH-01",
+      "level": "Task",
+      "title": "host 預設路徑改成 docs/board.json，舊設定自動切換（effective_board_path）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-7", "S-BOARD-LIVE-JSON-02-8"],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ②。TDD 封包：06-tdd.md §3，測試取自 06-tdd-red.patch 的 settings.rs hunk。02-8 只含 host 的部分。允許修改：crates/sgenaxis-host/src/settings.rs、lib.rs（只加 effective_board_path re-export）。只用字串比對，不用 Path::is_absolute。保護：同 07 §3。相依：無。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-IPC-01",
+      "level": "Task",
+      "title": "IPC load_local_board 改用新預設路徑、舊路徑切換與新訊息文字",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 3,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8"],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ③。TDD 封包：06-tdd.md §1 測試接縫、§4、§6 U-1～U-5，測試取自 06-tdd-red.patch 的 commands.rs 兩個 hunk。允許修改：src-tauri/src/commands.rs，只動 load_local_board、resolve_board_path_under_root、load_local_board_core 和測試模組。保護：commands.rs 其他 command、dto.rs、dispatch.rs。相依：PD-BOARD-LIVE-JSON-HOST-01、PD-BOARD-LIVE-JSON-PATH-01 合併後才派工。同時涵蓋 S-01 的 IPC 情境（07 §1 第 2 點）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-UI-01",
+      "level": "Task",
+      "title": "UI 預設看板路徑改成 docs/board.json（app.js、index.html）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-8"],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ④。TDD 封包：06-tdd.md §5 的 test_s_board_live_json_02_8_ui_defaults_are_board_json；02-8 只含 UI 的部分。允許修改：ui/app.js（只動 5 處預設值）、ui/index.html（只動 #board-path-input 的 value）、tests/test_board_live_json_02.py（只加 02-8，共用檔案規則見 07 §2）。保護：app.js 其他邏輯、ui/review-results/**。相依：PD-BOARD-LIVE-JSON-IPC-01。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-TOOLS-01",
+      "level": "Task",
+      "title": "驗證工具與 fixture 改成 board.json（seed_default_data、mock_tauri_bridge）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-9"],
+      "notes": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "by": "PM (Claude Opus 5.5)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑤（對應 PD-BOARD-GAPS-LIVE-DEC-01 的 DEC-2）。TDD 封包：06-tdd.md §5 的兩個 02-9 測試。允許修改：tools/verify/seed_default_data.py、tools/harness/portable/mock_tauri_bridge.js（只動 board_path）、fixtures/sgenaxis-verify-default/board.json（新增）、fixtures/sgenaxis-verify-default/PROJECT-BOARD.html（刪除）、tests/test_board_live_json_02.py（只加 02-9）。不執行 seed_default_data.main()。相依：PD-BOARD-LIVE-JSON-HOST-01。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T13:40:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5)",
+          "note": "建卡（預製期步驟 8，Owner 核准）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-01",
+      "level": "Task",
+      "title": "預製期文件包：board-live-json 步驟 1–9、BDD、TDD 封包與看板卡（PR #130）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-11-29T14:30:00+08:00",
+      "updatedAt": "2026-11-29T14:45:00+08:00",
+      "startedAt": "2026-11-29T14:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-11-29T14:30:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-11-29 指示「Add card, rerun CI」：AI Dev Guard 要求 PR 對應一張 Task 卡，預製期 PR #130 沒有，故補本卡（比照 PD-LESSONS-GUARD-LABEL-01 等純文件卡）。純文件卡，無 BDD、無產品程式碼。範圍：docs/product-plan/board-live-json/01–09 與 06-tdd-red.patch、docs/bdd/S-BOARD-LIVE-JSON-01.feature（12 情境）與 -02.feature（9 情境）、docs/board.json 的 7 張卡與本卡。AC-1：步驟 1–9 文件都存在且標 Owner 已核准；AC-2：BDD 情境數與 bdd[] 一致、各 Task 的 scenarioIds 都存在；AC-3：validate-board 通過、06-tdd-red.patch 在 PR head 可 git apply --check。由獨立驗證代理核對。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T14:30:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：預製期文件包已在 PR #130（head 367ff7c4）。"
+        },
+        {
+          "at": "2026-11-29T14:45:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "tdd Green：獨立驗證代理（Claude Sonnet subagent，非開發者）TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-01-TDD-REVIEW.md）。AC-1／AC-2／AC-3 PASS；PR 只改 docs/ 底下 12 個檔案。未重跑 RED patch 測試（RED 證據見 06-tdd.md §8）。"
         }
       ]
     }

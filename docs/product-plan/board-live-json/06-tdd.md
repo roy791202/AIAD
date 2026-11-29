@@ -1,0 +1,174 @@
+# 桌面 App 看板改讀 docs/board.json：TDD 封包（預製期步驟 6）
+
+- 依據：
+  - [03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)
+  - [S-BOARD-LIVE-JSON-01.feature](../../bdd/S-BOARD-LIVE-JSON-01.feature)、[S-BOARD-LIVE-JSON-02.feature](../../bdd/S-BOARD-LIVE-JSON-02.feature)，Owner 於 2026-11-29 核准
+- 狀態：**Owner 已核准（2026-11-29）**
+
+## 1. 共用約定
+
+**預寫測試**
+- 所有測試都已經寫好，放在 [06-tdd-red.patch](06-tdd-red.patch)。開發代理套用 patch 中屬於自己工單的測試，不另外重寫。
+- 斷言和預期值以 patch 和本文件為準。開發代理不可以改斷言或預期值，也不可以加 skip、ignore。覺得情境有錯就回報 `SPEC_CONFLICT`。
+
+**命名與層級**
+- 測試名稱一律以情境 ID 開頭，例如 `s_board_live_json_01_5_*` 對應 `@S-BOARD-LIVE-JSON-01-5`。
+- 層級：
+  - 單元：`sgenaxis-host` 裡的純函式和解析。用 `FakeFileSystem`，不碰 OS。
+  - 整合：`src-tauri` 的 IPC 主體。用 `CompositionRoot::boot_fake()`。
+  - E2E：讀 repo 真實的 `docs/board.json`（`StdFileSystem`），以及 Python 靜態檢查和 UI 實測。
+
+**測試接縫**
+- `load_local_board` 是 Tauri command，參數有 `State`，沒辦法直接測。
+- 所以把主體抽成 `pub(crate) fn load_local_board_core(dispatch_host: &Mutex<DispatchHost>, root: &mut CompositionRoot, args: LoadLocalBoardArgs) -> Result<LoadLocalBoardResult, String>`。
+- command 只負責上鎖再呼叫它。上鎖順序不變：先鎖 host root，dispatch 只短暫上鎖。
+- 這個抽取是純重構，不改行為。它屬於 Task ③（PD-BOARD-LIVE-JSON-IPC-01）的骨架，RED 時已經先做過一次（見 §8）。
+
+**路徑寫法**
+- 測試用的專案根目錄是 `/work/repo`。
+- 比對路徑前一律把 `\` 換成 `/`，因為 Windows 上 `PathBuf::push` 會插入 `\`。
+- `FakeFileSystem` 本身也會把 `\` 換成 `/` 當作 key。
+
+**錯誤訊息的斷言**
+- 測試只斷言 `to_string()` 的完整文字，不斷言錯誤型別的內部欄位。
+- 這樣 `BoardLoadError` 的欄位怎麼設計留給開發代理決定，但文字必須完全符合 02 §3。
+
+## 2. S-BOARD-LIVE-JSON-01：`board_live.rs` 單元測試
+
+位置：`crates/sgenaxis-host/src/board_live.rs`，新模組 `board_json_tests`。
+fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內容。
+
+| 情境 | 測試 | 輸入 | 斷言與預期值 |
+|---|---|---|---|
+| 01-1 | `s_board_live_json_01_1_valid_board_loads_every_item` | 3 張卡 E-1／S-1／T-1，light 分別是 Green／Yellow／Red，另含 `level`、`status`、`notes` 等其他欄位 | `tasks` 依序是 `(E-1, Epic one, green)`、`(S-1, Story one, yellow)`、`(T-1, Task one, red)`；`as_of` 是 `2026-11-29T10:00:00+08:00` |
+| 01-2 | `s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray` | 9 種 light：Gray、Blue、Yellow、Red、Green、green、Purple、空字串、沒有欄位 | 依序得到 gray、blue、yellow、red、green、green、gray、gray、gray |
+| 01-3 | `s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled` | 5 個項目：正常、缺 title、id 空白、缺 id、不是物件 | 載入成功；`tasks` 只有 `(T-1, Kept)`、`(T-2, (untitled))` |
+| 01-4 | `s_board_live_json_01_4_empty_items_loads_with_no_cards` | `{"version": 1, "items": []}` | 載入成功；`tasks` 是空的 |
+| 01-5 | `s_board_live_json_01_5_missing_file_reports_not_found` | 不放檔案 | 錯誤文字 = `找不到看板檔案：/repo/docs/board.json` |
+| 01-6 | `s_board_live_json_01_6_malformed_json_reports_line_and_column` | `{\n  "items": [\n    {"id": "T-1",\n  ]\n}` | 錯誤文字開頭 = `看板檔案不是有效的 JSON（第 4 行第 3 欄）`，結尾 = 路徑 |
+| 01-7 | `s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch` | 5 種：沒有 items、items 不是陣列、最上層是陣列、舊 snapshot、舊 HTML | 每一種的錯誤文字都 = `看板檔案格式不符（需要 docs/board.json 格式，缺少 items）：/repo/docs/board.json` |
+| 01-8 | `s_board_live_json_01_8_version_number_string_or_null` | version 為 `1`、`"1"`、`null` | 都載入成功；`version` 依序是 `Some("1")`、`Some("1")`、`None` |
+| 01-9 | `s_board_live_json_01_9_load_never_writes_board_file` | 合法看板 | 載入前後 `write_count`、`mkdir_count` 不變，檔案 byte 完全相同 |
+| 01-10 | `s_board_live_json_01_10_title_kept_as_data` | title = `<img src=x onerror=alert(1)> & "quotes"` | `tasks[0].title` 與輸入完全相同，沒有轉義也沒有被截斷 |
+
+舊 HTML 的測試要一起處理：
+- `extract_and_parse_html_snapshot`、`parse_raw_json_without_html`、`missing_marker_errors`、`load_via_fake_fs`、`missing_file_errors`、`unknown_zone_becomes_gray` 都是針對舊格式，跟著 `extract_snapshot_json` 一起移除。
+- 這些行為已經由 01-1 到 01-7 取代。PR 描述要列出移除清單和對應的新測試，讓驗收代理核對這不算削弱斷言。
+- `empty_path_errors`（路徑空白）保留，訊息沿用現有的「board path not set」。
+
+## 3. S-BOARD-LIVE-JSON-02：`settings.rs` 單元測試
+
+位置：`crates/sgenaxis-host/src/settings.rs`，新模組 `board_path_tests`。
+新的純函式 `effective_board_path(saved: &str, project_root: &str) -> String`，從 `lib.rs` re-export。
+
+| 情境 | 測試 | 輸入 | 斷言與預期值 |
+|---|---|---|---|
+| 02-1 | `s_board_live_json_02_1_empty_saved_path_uses_board_json` | `""`、`"   "` | 回傳 `docs/board.json` |
+| 02-2 | `s_board_live_json_02_2_old_default_switches_to_board_json` | 7 種：相對、前後空白、`\`、大小寫混合、`/work/repo/...`、`C:\work\repo\...`（root 也是 `C:\work\repo`）、`C:/work/repo/...`（root 用 `\`） | 都回傳 `docs/board.json` |
+| 02-4 | `s_board_live_json_02_4_custom_path_is_kept` | `boards/team.json`、`docs/PROJECT-BOARD.json`、`other/docs/PROJECT-BOARD.html`、`/other_root/docs/PROJECT-BOARD.html`、`D:\other_root\docs\PROJECT-BOARD.html` | 原樣回傳，一個字元都不改 |
+| 02-7 | `s_board_live_json_02_7_network_board_path_rejected` | `http://127.0.0.1:8788/`、`https://example.com/b.json` | `validate()` 失敗，訊息含 `local file path` |
+| 02-8 | `s_board_live_json_02_8_host_default_hint_is_board_json` | — | `DEFAULT_BOARD_PATH_HINT == "docs/board.json"` |
+
+02-4 和 02-7 是保護性測試，RED 時就是 Green，用來防止改動後退步：
+- 02-4：骨架原樣回傳，所以會通過。
+- 02-7：現在的程式已經會拒絕網路位址。
+
+## 4. IPC 整合測試（`commands.rs`）
+
+位置：`src-tauri/src/commands.rs`，新模組 `board_live_json_ipc_tests`。
+每個測試用 `CompositionRoot::boot_fake()`，設定 `project_root = /work/repo` 和存好的 `board_path`，再以 `root.fs().write_atomic` 放入看板檔，最後呼叫 `load_local_board_core`。
+
+| 情境 | 測試 | 設定 | 斷言與預期值 |
+|---|---|---|---|
+| 01-1 | `s_board_live_json_01_1_ok_message_counts_cards_and_data_time` | 3 張卡，updatedAt `2026-11-29T10:00:00+08:00` | `status = ok`；3 張卡；`message = 已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）` |
+| 01-4 | `s_board_live_json_01_4_empty_board_status_and_message` | `items: []` | `status = empty`；`message = 看板沒有卡片：<result.path>`；path 結尾是 `/work/repo/docs/board.json` |
+| 01-5 | `s_board_live_json_01_5_missing_file_error_message_and_no_cards` | 沒有檔案 | `status = error`；`message = 找不到看板檔案：<result.path>`；沒有卡片 |
+| 01-7 | `s_board_live_json_01_7_format_mismatch_message_has_no_prefix` | 舊 snapshot 內容 | `status = error`；`message` 是 S6 全文，不帶 `board:` 前綴；沒有卡片 |
+| 01-9 | `s_board_live_json_01_9_result_reports_no_write_back` | 合法看板 | `status = ok`；`write_back = false`；檔案 byte 不變 |
+| 02-1 | `s_board_live_json_02_1_no_saved_path_reads_board_json` | 沒有存路徑，請求也沒帶 | 讀的是 `/work/repo/docs/board.json`；`status = ok` |
+| 02-2 | `s_board_live_json_02_2_old_default_saved_path_switches` | 存的是 6 種舊預設寫法 | 都讀 `/work/repo/docs/board.json`；`status = ok` |
+| 02-3 | `s_board_live_json_02_3_old_default_request_path_switches` | 請求帶 `docs/PROJECT-BOARD.html` | 讀的是 `/work/repo/docs/board.json` |
+| 02-4 | `s_board_live_json_02_4_custom_saved_path_kept` | 存的是 4 種自訂路徑（另一個專案的路徑在 Windows 用 `D:\other_root\...`） | 讀的路徑就是自訂路徑 |
+| 02-5 | `s_board_live_json_02_5_success_persists_new_path` | 存 `/work/repo/docs/PROJECT-BOARD.html`，`persist_path = true` | `status = ok`；存回的 `board_path` 結尾是 `/work/repo/docs/board.json` |
+| 02-6 | `s_board_live_json_02_6_failed_load_keeps_saved_path` | 存 `boards/missing.json`，`persist_path = true` | `status = error`；`board_path` 仍是 `boards/missing.json` |
+| 02-8 | `s_board_live_json_02_8_ipc_default_is_board_json` | `resolve_board_path_under_root("/work/repo", "")` | 結尾是 `/work/repo/docs/board.json` |
+
+02-6 是回歸測試，RED 時就是 Green。
+
+## 5. E2E 與工具測試
+
+| 情境 | 測試 | 位置 | 斷言與預期值 |
+|---|---|---|---|
+| 01-11 | `s_board_live_json_01_11_real_repo_board_loads_within_one_second` | `crates/sgenaxis-host/tests/m2_e2e_loop.rs` | repo 的 `docs/board.json` 一定要存在（不再有 NOT RUN 的退路）；載入成功；卡片數 = 用 `serde_json` 另外算出 id 不是空白的項目數（必須超過 300）；耗時少於 1 秒 |
+| 01-12 | `s_board_live_json_01_12_git_board_sync_reads_board_json` | `crates/sgenaxis-host/src/git_board_sync.rs` | fixture 是 `/fixture/docs/board.json`，2 張卡；同步成功；看板是 `(PD-A, yellow)`、`(PD-B, blue)`；`as_of` 正確；沒有寫入 |
+| 02-8 | `test_s_board_live_json_02_8_ui_defaults_are_board_json` | `tests/test_board_live_json_02.py` | `app.js` 和 `index.html` 都不含 `docs/PROJECT-BOARD.html`；`#board-path-input` 的 value 是 `docs/board.json`；`app.js` 至少有 5 處 `"docs/board.json"` |
+| 02-9 | `test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture` | 同上 | `seed_default_data.BOARD` 指向 `fixtures/sgenaxis-verify-default/board.json`；這個檔案是 board.json 格式，`items` 不是空的，每張卡都有 id 和 light |
+| 02-9 | `test_s_board_live_json_02_9_mock_bridge_reports_board_json` | 同上 | `mock_tauri_bridge.js` 含 `board_path: "docs/board.json"`，而且不含 `PROJECT-BOARD.html` |
+
+Task ①（PD-BOARD-LIVE-JSON-HOST-01）同時要把既有的 fixture 改成 board.json 格式，讓既有測試繼續有意義：
+- `git_board_sync.rs` 的 `BOARD_PATH` 和 `MINI_BOARD`；`parse_error_classified_as_board` 的壞檔改成壞掉的 JSON。
+- `m2_e2e_loop.rs` 的 `BOARD_PATH` 和 `MINI_BOARD`。
+- `m2_e2e_std_board_load_or_not_run` 由 01-11 取代，移除。
+- 既有測試的斷言不變。
+
+Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為它會寫入 `%LOCALAPPDATA%` 的設定。
+
+## 6. 介面實測步驟（PR 驗收時由驗證代理執行）
+
+先跑 `cargo tauri dev`，或用安裝版。每一步都要截圖。
+
+| 步驟 | 對應情境 | 操作 | 預期 |
+|---|---|---|---|
+| U-1 | 01-1、02-1 | 開啟 AIAD repo 當專案，清空設定中的 `board_path`，重開 App | 看板區顯示約 380 張卡；toast 顯示「已載入本機看板投影」；`#board-live-status` 是 S2 文字 |
+| U-2 | 02-2、02-5 | 把 `host-settings.json` 的 `board_path` 改成 `<repo>\docs\PROJECT-BOARD.html`，重開 App | 看板照常顯示；之後設定檔中的 `board_path` 變成 `<repo>\docs\board.json` |
+| U-3 | 01-5 | 把 `board_path` 改成 `docs/missing.json`，重開 App | 工項表清空；toast 顯示「找不到看板檔案：…missing.json」 |
+| U-4 | 01-7 | 把 `board_path` 指向舊的 `docs/PROJECT-BOARD.pre-m2-green.bak.html` | 工項表清空；toast 顯示 S6 格式不符訊息 |
+| U-5 | 01-10 | 用 fixture 專案，看板裡放一張 title 含 `<img src=x onerror=alert(1)>` 的卡 | 畫面上顯示原始文字；沒有出現圖片，也沒有跳出 alert |
+
+## 7. 分層與平台
+
+- 分層：`board_live.rs`、`settings.rs` 只依賴 `sgenaxis-ports` 和 `serde_json`。新程式不得引用 `src-tauri` 或 Tauri 型別。crate 的依賴方向本身就會擋住反向引用，`cargo build` 會失敗。
+- 平台：02-2 的 Windows 寫法（`\`、磁碟代號）在 Linux 上也要通過。函式只做字串比對，不依賴 `Path::is_absolute`。CI 的 `rust-windows` 要 Green。
+
+## 8. 有效 RED 紀錄（2026-11-29）
+
+**做法**
+- 在本分支套用 [06-tdd-red.patch](06-tdd-red.patch)，裡面是全部測試，再加上兩個最小骨架：
+  - `effective_board_path` 先原樣回傳 `saved`，還沒有 Q3 規則。
+  - 抽出 `load_local_board_core`，行為不變。
+- 跑完後把原始碼還原。分支上只留文件和 patch，因為 hook 不允許 commit 失敗中的測試。
+- 完整輸出存在 `reports/dispatch-pd/S-BOARD-LIVE-JSON-RED-{host,ipc,py}.log`（本機，不進 git）。
+
+| 指令 | 結果 | 失敗原因 |
+|---|---|---|
+| `cargo test -p sgenaxis-host s_board_live_json --no-fail-fast` | lib：14 個失敗、2 個通過；`m2_e2e_loop`：1 個失敗 | 都是斷言失敗，或舊解析器讀到 board.json 時報錯，例如 `invalid type: integer 1, expected a string`。訊息仍是舊文字 `board: board file not found: …`。 |
+| `cargo test --lib s_board_live_json --no-fail-fast`（在 `src-tauri`） | 10 個失敗、2 個通過 | 預設路徑仍是 `docs/PROJECT-BOARD.html`，結果是 `board file not found`，`status` 是 `error`，不是 `ok` 或 `empty`。 |
+| `python -m pytest tests/test_board_live_json_02.py -q` | 3 個失敗 | `app.js` 仍含舊預設；`BOARD.name` 是 `PROJECT-BOARD.html`；mock bridge 沒有 `docs/board.json`。 |
+
+**RED 時就通過的 4 個是保護性測試**，用來防止改動後退步，不需要讓它們先失敗：
+
+| 測試 | 為什麼現在就通過 |
+|---|---|
+| `settings::s_board_live_json_02_4_custom_path_is_kept` | 骨架原樣回傳。Q3 規則做完後，自訂路徑仍然必須原樣回傳。 |
+| `settings::s_board_live_json_02_7_network_board_path_rejected` | 現有規則已經會拒絕網路位址 |
+| `commands::s_board_live_json_02_4_custom_saved_path_kept` | 同上，自訂路徑 |
+| `commands::s_board_live_json_02_6_failed_load_keeps_saved_path` | 現有程式只在成功時存路徑 |
+
+**沒有編譯錯誤，也沒有打錯字**：
+- 第一次執行時有兩個字串跳脫寫錯，已經修正後重跑。
+- 上表是修正後的結果。
+
+**01-6 的行號和欄號已經確認**：serde_json 對這段輸入實際回報 `key must be a string at line 4 column 3`，跟情境寫的「第 4 行第 3 欄」相同，`.feature` 不用改。
+
+## 9. 追溯表
+
+Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
+
+| Story | 情境 | 測試 | Task | PR |
+|---|---|---|---|---|
+| S-BOARD-LIVE-JSON-01 | 01-1 到 01-12 | §2 `board_json_tests`（單元）；§5 `m2_e2e_loop`、`git_board_sync`（E2E 與整合） | ① HOST-01 | — |
+| S-BOARD-LIVE-JSON-02 | 02-1、02-2、02-4、02-7、02-8 | §3 `board_path_tests`（單元） | ② PATH-01 | — |
+| 兩者 | 01-1、01-4、01-5、01-7、01-9、02-1 到 02-6、02-8 | §4 `board_live_json_ipc_tests`（整合） | ③ IPC-01 | — |
+| S-BOARD-LIVE-JSON-02 | 02-8 | §5 的 02-8（靜態） | ④ UI-01 | — |
+| S-BOARD-LIVE-JSON-02 | 02-9 | §5 的 02-9（靜態） | ⑤ TOOLS-01 | — |
+| 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-5 | §6 U-1 到 U-5（介面實測） | ③ 驗收；④ 驗收重跑 U-1 | — |
