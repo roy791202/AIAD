@@ -20,7 +20,45 @@ pub const HOST_SETTINGS_VERSION: u32 = 4;
 pub const HOST_SETTINGS_FILE: &str = "host-settings.json";
 
 /// Default relative board path suggestion (repo-root relative; not an HTTP URL).
-pub const DEFAULT_BOARD_PATH_HINT: &str = "docs/PROJECT-BOARD.html";
+pub const DEFAULT_BOARD_PATH_HINT: &str = "docs/board.json";
+
+/// Retired default board path (repo-root relative), recognised only to switch it.
+const OLD_DEFAULT_BOARD_PATH: &str = "docs/PROJECT-BOARD.html";
+
+/// Normalise a path string for old-default comparison: trim, `\` → `/`,
+/// drop trailing `/`, ASCII lower-case. String-only (no `Path::is_absolute`)
+/// so Windows-style paths compare the same on every OS.
+fn normalize_board_path(p: &str) -> String {
+    p.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+}
+
+/// S-BOARD-LIVE-JSON-02 (Q3 = A) — board path actually used for a load.
+///
+/// - blank `saved` → [`DEFAULT_BOARD_PATH_HINT`];
+/// - the retired default (`docs/PROJECT-BOARD.html`, either relative or under
+///   `project_root`; compared trimmed, slash- and case-insensitively)
+///   → [`DEFAULT_BOARD_PATH_HINT`];
+/// - anything else is returned unchanged.
+///
+/// Pure function: no I/O.
+pub fn effective_board_path(saved: &str, project_root: &str) -> String {
+    let norm = normalize_board_path(saved);
+    if norm.is_empty() {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    let old_rel = OLD_DEFAULT_BOARD_PATH.to_ascii_lowercase();
+    if norm == old_rel {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    let root = normalize_board_path(project_root);
+    if !root.is_empty() && norm == format!("{root}/{old_rel}") {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    saved.to_string()
+}
 
 /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).
 /// Not project／task／run state.
@@ -475,5 +513,63 @@ mod tests {
         s.agent.cli.claude.path = "/tools/claude.exe".into();
         s.agent.mcp.endpoint = "http://127.0.0.1:8788/sse".into();
         assert!(s.try_activate_agent(&fs).is_err());
+    }
+}
+
+/// S-BOARD-LIVE-JSON-02 — effective_board_path (TDD packet 06-tdd.md §3).
+#[cfg(test)]
+mod board_path_tests {
+    use super::*;
+
+    #[test]
+    fn s_board_live_json_02_1_empty_saved_path_uses_board_json() {
+        for saved in ["", "   "] {
+            assert_eq!(effective_board_path(saved, "/work/repo"), "docs/board.json", "{saved:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_2_old_default_switches_to_board_json() {
+        let cases = [
+            ("docs/PROJECT-BOARD.html", "/work/repo"),
+            ("  docs/PROJECT-BOARD.html  ", "/work/repo"),
+            (r"docs\PROJECT-BOARD.html", "/work/repo"),
+            ("DOCS/project-board.HTML", "/work/repo"),
+            ("/work/repo/docs/PROJECT-BOARD.html", "/work/repo"),
+            (r"C:\work\repo\docs\PROJECT-BOARD.html", r"C:\work\repo"),
+            ("C:/work/repo/docs/PROJECT-BOARD.html", r"C:\work\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_4_custom_path_is_kept() {
+        let cases = [
+            "boards/team.json",
+            "docs/PROJECT-BOARD.json",
+            "other/docs/PROJECT-BOARD.html",
+            "/other_root/docs/PROJECT-BOARD.html",
+            r"D:\other_root\docs\PROJECT-BOARD.html",
+        ];
+        for saved in cases {
+            assert_eq!(effective_board_path(saved, "/work/repo"), saved, "{saved:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_7_network_board_path_rejected() {
+        for path in ["http://127.0.0.1:8788/", "https://example.com/b.json"] {
+            let mut s = HostSettings::defaults();
+            s.board_path = path.into();
+            let err = s.validate().expect_err(path);
+            assert!(err.to_string().contains("local file path"), "{path}: {err}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_8_host_default_hint_is_board_json() {
+        assert_eq!(DEFAULT_BOARD_PATH_HINT, "docs/board.json");
     }
 }
