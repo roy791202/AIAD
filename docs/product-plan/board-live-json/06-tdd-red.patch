@@ -1,0 +1,660 @@
+diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs
+index 0b4212a8..6743a3d9 100644
+--- a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs
++++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/board_live.rs
+@@ -202,3 +202,179 @@ mod tests {
+         assert_eq!(snap.tasks[0].zone, "gray");
+     }
+ }
++
++/// S-BOARD-LIVE-JSON-01 — docs/board.json format (TDD packet 06-tdd.md §2).
++#[cfg(test)]
++mod board_json_tests {
++    use sgenaxis_adapters::FakeFileSystem;
++    use sgenaxis_ports::FileSystemPort;
++
++    use super::*;
++
++    const PATH: &str = "/repo/docs/board.json";
++
++    fn load_str(content: &str) -> Result<BoardSnapshot, HostError> {
++        let fs = FakeFileSystem::new();
++        fs.seed(PATH, content.as_bytes());
++        load_board_file(&fs, PATH)
++    }
++
++    fn one_item(item: &str) -> String {
++        format!(r#"{{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [{item}]}}"#)
++    }
++
++    #[test]
++    fn s_board_live_json_01_1_valid_board_loads_every_item() {
++        let snap = load_str(
++            r#"{
++  "version": 1,
++  "updatedAt": "2026-11-29T10:00:00+08:00",
++  "items": [
++    {"id": "E-1", "level": "Epic", "title": "Epic one", "light": "Green", "status": "Todo"},
++    {"id": "S-1", "level": "Story", "title": "Story one", "light": "Yellow"},
++    {"id": "T-1", "level": "Task", "title": "Task one", "light": "Red", "notes": []}
++  ]
++}"#,
++        )
++        .expect("valid board.json must load");
++        let got: Vec<(&str, &str, &str)> = snap
++            .tasks
++            .iter()
++            .map(|t| (t.id.as_str(), t.title.as_str(), t.zone.as_str()))
++            .collect();
++        assert_eq!(
++            got,
++            vec![
++                ("E-1", "Epic one", "green"),
++                ("S-1", "Story one", "yellow"),
++                ("T-1", "Task one", "red"),
++            ]
++        );
++        assert_eq!(snap.as_of.as_deref(), Some("2026-11-29T10:00:00+08:00"));
++    }
++
++    #[test]
++    fn s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray() {
++        let cases = [
++            (r#""light": "Gray""#, "gray"),
++            (r#""light": "Blue""#, "blue"),
++            (r#""light": "Yellow""#, "yellow"),
++            (r#""light": "Red""#, "red"),
++            (r#""light": "Green""#, "green"),
++            (r#""light": "green""#, "green"),
++            (r#""light": "Purple""#, "gray"),
++            (r#""light": """#, "gray"),
++            ("", "gray"),
++        ];
++        for (light, zone) in cases {
++            let sep = if light.is_empty() { "" } else { ", " };
++            let item = format!(r#"{{"id": "T-1", "title": "t"{sep}{light}}}"#);
++            let snap = load_str(&one_item(&item)).unwrap_or_else(|e| panic!("{light}: {e}"));
++            assert_eq!(snap.tasks.len(), 1, "{light}");
++            assert_eq!(snap.tasks[0].zone, zone, "{light}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled() {
++        let snap = load_str(
++            r#"{"version": 1, "items": [
++  {"id": "T-1", "title": "Kept"},
++  {"id": "T-2"},
++  {"id": "   ", "title": "Blank id"},
++  {"title": "No id"},
++  "not an object"
++]}"#,
++        )
++        .expect("unusable items are skipped, not errors");
++        let got: Vec<(&str, &str)> = snap
++            .tasks
++            .iter()
++            .map(|t| (t.id.as_str(), t.title.as_str()))
++            .collect();
++        assert_eq!(got, vec![("T-1", "Kept"), ("T-2", "(untitled)")]);
++    }
++
++    #[test]
++    fn s_board_live_json_01_4_empty_items_loads_with_no_cards() {
++        let snap = load_str(r#"{"version": 1, "items": []}"#).expect("empty board loads");
++        assert!(snap.tasks.is_empty());
++    }
++
++    #[test]
++    fn s_board_live_json_01_5_missing_file_reports_not_found() {
++        let fs = FakeFileSystem::new();
++        let err = load_board_file(&fs, PATH).expect_err("missing file");
++        assert_eq!(err.to_string(), format!("找不到看板檔案：{PATH}"));
++    }
++
++    #[test]
++    fn s_board_live_json_01_6_malformed_json_reports_line_and_column() {
++        let err = load_str("{\n  \"items\": [\n    {\"id\": \"T-1\",\n  ]\n}")
++            .expect_err("malformed JSON");
++        let msg = err.to_string();
++        assert!(
++            msg.starts_with("看板檔案不是有效的 JSON（第 4 行第 3 欄）"),
++            "{msg}"
++        );
++        assert!(msg.ends_with(PATH), "{msg}");
++    }
++
++    #[test]
++    fn s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch() {
++        let expected = format!(
++            "看板檔案格式不符（需要 docs/board.json 格式，缺少 items）：{PATH}"
++        );
++        let cases = [
++            ("no items key", r#"{"version": 1}"#),
++            ("items is not an array", r#"{"items": {"id": "T-1"}}"#),
++            ("top level is an array", r#"[{"id": "T-1"}]"#),
++            (
++                "old snapshot format",
++                r#"{"asOf": "2026-11-01", "tasks": [{"id": "T-1"}]}"#,
++            ),
++            (
++                "old HTML board",
++                r#"<html><script id="board-snapshot">{}</script>"#,
++            ),
++        ];
++        for (case, content) in cases {
++            let err = load_str(content).expect_err(case);
++            assert_eq!(err.to_string(), expected, "{case}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_01_8_version_number_string_or_null() {
++        for (version, expected) in [("1", Some("1")), (r#""1""#, Some("1")), ("null", None)] {
++            let snap = load_str(&format!(
++                r#"{{"version": {version}, "items": [{{"id": "T-1", "title": "t"}}]}}"#
++            ))
++            .unwrap_or_else(|e| panic!("version {version}: {e}"));
++            assert_eq!(snap.version.as_deref(), expected, "version {version}");
++            assert_eq!(snap.tasks.len(), 1, "version {version}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_01_9_load_never_writes_board_file() {
++        let fs = FakeFileSystem::new();
++        let bytes = one_item(r#"{"id": "T-1", "title": "t", "light": "Green"}"#);
++        fs.seed(PATH, bytes.as_bytes());
++        let writes_before = fs.write_count();
++        let mkdirs_before = fs.mkdir_count();
++        let snap = load_board_file(&fs, PATH).expect("load");
++        assert_eq!(snap.tasks.len(), 1);
++        assert_eq!(fs.write_count(), writes_before);
++        assert_eq!(fs.mkdir_count(), mkdirs_before);
++        assert_eq!(fs.read(PATH).unwrap(), bytes.as_bytes());
++    }
++
++    #[test]
++    fn s_board_live_json_01_10_title_kept_as_data() {
++        let title = r#"<img src=x onerror=alert(1)> & "quotes""#;
++        let item = serde_json::json!({"id": "T-1", "title": title, "light": "Green"});
++        let snap = load_str(&one_item(&item.to_string())).expect("load");
++        assert_eq!(snap.tasks[0].title, title);
++    }
++}
+diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/git_board_sync.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/git_board_sync.rs
+index 6c48f34f..f619b568 100644
+--- a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/git_board_sync.rs
++++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/git_board_sync.rs
+@@ -398,4 +398,37 @@ mod tests {
+         .expect_err("bad json");
+         assert_eq!(err.class(), "board");
+     }
++
++    /// S-BOARD-LIVE-JSON-01-12 — sync reads a docs/board.json fixture via the same loader.
++    #[test]
++    fn s_board_live_json_01_12_git_board_sync_reads_board_json() {
++        const JSON_PATH: &str = "/fixture/docs/board.json";
++        let (git, fs) = seed_fixture();
++        fs.seed(
++            JSON_PATH,
++            br#"{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [
++  {"id": "PD-A", "title": "Alpha", "light": "Yellow"},
++  {"id": "PD-B", "title": "Beta", "light": "Blue"}
++]}"#,
++        );
++        let writes_before = fs.write_count();
++        let views = load_git_and_board_isolated(
++            &git,
++            &fs,
++            REPO,
++            JSON_PATH,
++            2,
++            SyncReadOrder::GitThenBoard,
++        )
++        .expect("isolated sync with board.json");
++        let got: Vec<(&str, &str)> = views
++            .board
++            .tasks
++            .iter()
++            .map(|t| (t.id.as_str(), t.zone.as_str()))
++            .collect();
++        assert_eq!(got, vec![("PD-A", "yellow"), ("PD-B", "blue")]);
++        assert_eq!(views.board.as_of.as_deref(), Some("2026-11-29T10:00:00+08:00"));
++        assert_eq!(fs.write_count(), writes_before);
++    }
+ }
+diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs
+index 137da848..778a614c 100644
+--- a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs
++++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/lib.rs
+@@ -91,7 +91,7 @@ pub use scene_doc::{
+     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
+ };
+ pub use settings::{
+-    HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
++    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+ };
+ pub use uidesign_doc::{
+     ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,
+diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
+index 19dab832..0974fc0d 100644
+--- a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
++++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
+@@ -22,6 +22,11 @@ pub const HOST_SETTINGS_FILE: &str = "host-settings.json";
+ /// Default relative board path suggestion (repo-root relative; not an HTTP URL).
+ pub const DEFAULT_BOARD_PATH_HINT: &str = "docs/PROJECT-BOARD.html";
+ 
++/// S-BOARD-LIVE-JSON-02 (Q3 = A) — RED skeleton: rule not implemented yet.
++pub fn effective_board_path(saved: &str, _project_root: &str) -> String {
++    saved.to_string()
++}
++
+ /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).
+ /// Not project／task／run state.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+@@ -477,3 +482,61 @@ mod tests {
+         assert!(s.try_activate_agent(&fs).is_err());
+     }
+ }
++
++/// S-BOARD-LIVE-JSON-02 — effective_board_path (TDD packet 06-tdd.md §3).
++#[cfg(test)]
++mod board_path_tests {
++    use super::*;
++
++    #[test]
++    fn s_board_live_json_02_1_empty_saved_path_uses_board_json() {
++        for saved in ["", "   "] {
++            assert_eq!(effective_board_path(saved, "/work/repo"), "docs/board.json", "{saved:?}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_2_old_default_switches_to_board_json() {
++        let cases = [
++            ("docs/PROJECT-BOARD.html", "/work/repo"),
++            ("  docs/PROJECT-BOARD.html  ", "/work/repo"),
++            (r"docs\PROJECT-BOARD.html", "/work/repo"),
++            ("DOCS/project-board.HTML", "/work/repo"),
++            ("/work/repo/docs/PROJECT-BOARD.html", "/work/repo"),
++            (r"C:\work\repo\docs\PROJECT-BOARD.html", r"C:\work\repo"),
++            ("C:/work/repo/docs/PROJECT-BOARD.html", r"C:\work\repo"),
++        ];
++        for (saved, root) in cases {
++            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_4_custom_path_is_kept() {
++        let cases = [
++            "boards/team.json",
++            "docs/PROJECT-BOARD.json",
++            "other/docs/PROJECT-BOARD.html",
++            "/other_root/docs/PROJECT-BOARD.html",
++            r"D:\other_root\docs\PROJECT-BOARD.html",
++        ];
++        for saved in cases {
++            assert_eq!(effective_board_path(saved, "/work/repo"), saved, "{saved:?}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_7_network_board_path_rejected() {
++        for path in ["http://127.0.0.1:8788/", "https://example.com/b.json"] {
++            let mut s = HostSettings::defaults();
++            s.board_path = path.into();
++            let err = s.validate().expect_err(path);
++            assert!(err.to_string().contains("local file path"), "{path}: {err}");
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_8_host_default_hint_is_board_json() {
++        assert_eq!(DEFAULT_BOARD_PATH_HINT, "docs/board.json");
++    }
++}
+diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/tests/m2_e2e_loop.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/tests/m2_e2e_loop.rs
+index fe9486a4..54240625 100644
+--- a/apps/sgenaxis-desktop/crates/sgenaxis-host/tests/m2_e2e_loop.rs
++++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/tests/m2_e2e_loop.rs
+@@ -197,3 +197,31 @@ fn m2_e2e_std_board_load_or_not_run() {
+         }
+     }
+ }
++
++/// S-BOARD-LIVE-JSON-01-11 — the repository's own docs/board.json loads (no NOT RUN
++/// fallback) and every item with a non-blank id is shown, within one second.
++#[test]
++fn s_board_live_json_01_11_real_repo_board_loads_within_one_second() {
++    let board = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/board.json");
++    assert!(board.is_file(), "repo board missing: {}", board.display());
++    let raw = std::fs::read_to_string(&board).expect("read repo board");
++    let doc: serde_json::Value = serde_json::from_str(&raw).expect("repo board is JSON");
++    let expected = doc["items"]
++        .as_array()
++        .expect("items array")
++        .iter()
++        .filter(|i| i["id"].as_str().map_or(false, |id| !id.trim().is_empty()))
++        .count();
++    assert!(expected > 300, "repo board unexpectedly small: {expected}");
++
++    let fs = StdFileSystem::new();
++    let path = board.to_string_lossy();
++    let started = std::time::Instant::now();
++    let snap = load_board_file(&fs, path.as_ref()).expect("repo board.json must load");
++    let elapsed = started.elapsed();
++    assert_eq!(snap.tasks.len(), expected);
++    assert!(
++        elapsed < std::time::Duration::from_secs(1),
++        "load took {elapsed:?}"
++    );
++}
+diff --git a/apps/sgenaxis-desktop/src-tauri/src/commands.rs b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
+index 445d51ef..cb13298b 100644
+--- a/apps/sgenaxis-desktop/src-tauri/src/commands.rs
++++ b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
+@@ -510,13 +510,22 @@ pub fn load_local_board(
+ ) -> Result<LoadLocalBoardResult, String> {
+     let args = args.unwrap_or_default();
+     let mut root = host.inner.lock().map_err(|_| poison_host())?;
++    load_local_board_core(&app.host, &mut root, args)
++}
+ 
++/// S-BOARD-LIVE-JSON (06-tdd.md §4): testable body of [`load_local_board`].
++/// Lock order unchanged: host root is held by the caller, dispatch locked briefly.
++pub(crate) fn load_local_board_core(
++    dispatch_host: &std::sync::Mutex<DispatchHost>,
++    root: &mut CompositionRoot,
++    args: LoadLocalBoardArgs,
++) -> Result<LoadLocalBoardResult, String> {
+     let project_root =
+         match resolve_bound_project_root(args.project_root.as_deref(), root.host_settings()) {
+             Ok(r) => r,
+             Err(msg) => {
+                 let empty = {
+-                    let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
++                    let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+                     dispatch.replace_projection_tasks(Vec::new())
+                 };
+                 return Ok(LoadLocalBoardResult {
+@@ -558,7 +567,7 @@ pub fn load_local_board(
+                 .collect();
+             let empty = records.is_empty();
+             let board = {
+-                let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
++                let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+                 dispatch.replace_projection_tasks(records)
+             };
+             Ok(LoadLocalBoardResult {
+@@ -579,7 +588,7 @@ pub fn load_local_board(
+         }
+         Err(e) => {
+             let empty = {
+-                let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
++                let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+                 dispatch.replace_projection_tasks(Vec::new())
+             };
+             Ok(LoadLocalBoardResult {
+@@ -6835,3 +6844,206 @@ mod file_save_tests {
+         assert_ne!(r.persisted_kind, "PROJECT-BOARD.html");
+     }
+ }
++
++/// S-BOARD-LIVE-JSON-01／-02 — `load_local_board` behaviour through the IPC body
++/// (TDD packet 06-tdd.md §4). Fake ports only; no OS, no network.
++#[cfg(test)]
++mod board_live_json_ipc_tests {
++    use std::sync::Mutex;
++
++    use super::*;
++    use sgenaxis_host::CompositionRoot;
++
++    const ROOT: &str = "/work/repo";
++
++    fn board_with(n: usize) -> String {
++        let items: Vec<String> = (1..=n)
++            .map(|i| format!(r#"{{"id": "T-{i}", "title": "Task {i}", "light": "Green"}}"#))
++            .collect();
++        format!(
++            r#"{{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [{}]}}"#,
++            items.join(",")
++        )
++    }
++
++    fn norm(p: &str) -> String {
++        p.replace('\\', "/")
++    }
++
++    /// Bound fake root with `saved` board_path and the given files seeded (root-relative).
++    fn setup(saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
++        let mut root = CompositionRoot::boot_fake().unwrap();
++        let mut s = root.host_settings().clone();
++        s.project_root = ROOT.into();
++        s.board_path = saved.into();
++        root.set_host_settings(s).unwrap();
++        for (rel, content) in files {
++            let full = if rel.starts_with('/') || rel.contains(':') {
++                rel.to_string()
++            } else {
++                format!("{ROOT}/{rel}")
++            };
++            root.fs().write_atomic(&full, content.as_bytes()).unwrap();
++        }
++        (Mutex::new(DispatchHost::new()), root)
++    }
++
++    fn load(
++        d: &Mutex<DispatchHost>,
++        root: &mut CompositionRoot,
++        path: Option<&str>,
++        persist: bool,
++    ) -> LoadLocalBoardResult {
++        load_local_board_core(
++            d,
++            root,
++            LoadLocalBoardArgs {
++                path: path.map(str::to_string),
++                project_root: None,
++                persist_path: persist,
++            },
++        )
++        .expect("command body never returns Err for load outcomes")
++    }
++
++    #[test]
++    fn s_board_live_json_01_1_ok_message_counts_cards_and_data_time() {
++        let (d, mut root) = setup("", &[("docs/board.json", board_with(3))]);
++        let r = load(&d, &mut root, None, false);
++        assert_eq!(r.status, "ok", "{:?}", r.message);
++        assert_eq!(r.board.tasks.len(), 3);
++        assert_eq!(
++            r.message.as_deref(),
++            Some("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）")
++        );
++    }
++
++    #[test]
++    fn s_board_live_json_01_4_empty_board_status_and_message() {
++        let (d, mut root) = setup("", &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())]);
++        let r = load(&d, &mut root, None, false);
++        assert_eq!(r.status, "empty", "{:?}", r.message);
++        assert_eq!(r.message, Some(format!("看板沒有卡片：{}", r.path)));
++        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
++    }
++
++    #[test]
++    fn s_board_live_json_01_5_missing_file_error_message_and_no_cards() {
++        let (d, mut root) = setup("", &[]);
++        let r = load(&d, &mut root, None, false);
++        assert_eq!(r.status, "error");
++        assert_eq!(r.message, Some(format!("找不到看板檔案：{}", r.path)));
++        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
++        assert!(r.board.tasks.is_empty());
++    }
++
++    #[test]
++    fn s_board_live_json_01_7_format_mismatch_message_has_no_prefix() {
++        let old = r#"{"asOf": "2026-11-01", "tasks": [{"id": "T-1"}]}"#.to_string();
++        let (d, mut root) = setup("", &[("docs/board.json", old)]);
++        let r = load(&d, &mut root, None, false);
++        assert_eq!(r.status, "error", "{:?}", r.message);
++        assert_eq!(
++            r.message,
++            Some(format!(
++                "看板檔案格式不符（需要 docs/board.json 格式，缺少 items）：{}",
++                r.path
++            ))
++        );
++        assert!(r.board.tasks.is_empty());
++    }
++
++    #[test]
++    fn s_board_live_json_01_9_result_reports_no_write_back() {
++        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
++        let before = root.fs().read("/work/repo/docs/board.json").unwrap();
++        let r = load(&d, &mut root, None, false);
++        assert_eq!(r.status, "ok", "{:?}", r.message);
++        assert!(!r.write_back);
++        assert_eq!(root.fs().read("/work/repo/docs/board.json").unwrap(), before);
++    }
++
++    #[test]
++    fn s_board_live_json_02_1_no_saved_path_reads_board_json() {
++        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
++        let r = load(&d, &mut root, None, false);
++        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
++        assert_eq!(r.status, "ok", "{:?}", r.message);
++    }
++
++    #[test]
++    fn s_board_live_json_02_2_old_default_saved_path_switches() {
++        for saved in [
++            "docs/PROJECT-BOARD.html",
++            "  docs/PROJECT-BOARD.html  ",
++            r"docs\PROJECT-BOARD.html",
++            "DOCS/project-board.HTML",
++            "/work/repo/docs/PROJECT-BOARD.html",
++            r"\work\repo\docs\PROJECT-BOARD.html",
++        ] {
++            let (d, mut root) = setup(saved, &[("docs/board.json", board_with(1))]);
++            let r = load(&d, &mut root, None, false);
++            assert!(
++                norm(&r.path).ends_with("/work/repo/docs/board.json"),
++                "{saved:?} → {}",
++                r.path
++            );
++            assert_eq!(r.status, "ok", "{saved:?}: {:?}", r.message);
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_3_old_default_request_path_switches() {
++        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
++        let r = load(&d, &mut root, Some("docs/PROJECT-BOARD.html"), false);
++        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
++    }
++
++    #[test]
++    fn s_board_live_json_02_4_custom_saved_path_kept() {
++        let other_abs = if cfg!(windows) {
++            r"D:\other_root\docs\PROJECT-BOARD.html"
++        } else {
++            "/other_root/docs/PROJECT-BOARD.html"
++        };
++        for (saved, read_suffix) in [
++            ("boards/team.json", "/work/repo/boards/team.json".to_string()),
++            ("docs/PROJECT-BOARD.json", "/work/repo/docs/PROJECT-BOARD.json".to_string()),
++            (
++                "other/docs/PROJECT-BOARD.html",
++                "/work/repo/other/docs/PROJECT-BOARD.html".to_string(),
++            ),
++            (other_abs, norm(other_abs)),
++        ] {
++            let (d, mut root) = setup(saved, &[]);
++            let r = load(&d, &mut root, None, false);
++            assert!(norm(&r.path).ends_with(&read_suffix), "{saved:?} → {}", r.path);
++        }
++    }
++
++    #[test]
++    fn s_board_live_json_02_5_success_persists_new_path() {
++        let (d, mut root) = setup(
++            "/work/repo/docs/PROJECT-BOARD.html",
++            &[("docs/board.json", board_with(1))],
++        );
++        let r = load(&d, &mut root, None, true);
++        assert_eq!(r.status, "ok", "{:?}", r.message);
++        let saved = norm(&root.host_settings().board_path);
++        assert!(saved.ends_with("/work/repo/docs/board.json"), "{saved}");
++    }
++
++    #[test]
++    fn s_board_live_json_02_6_failed_load_keeps_saved_path() {
++        let (d, mut root) = setup("boards/missing.json", &[]);
++        let r = load(&d, &mut root, None, true);
++        assert_eq!(r.status, "error");
++        assert_eq!(root.host_settings().board_path, "boards/missing.json");
++    }
++
++    #[test]
++    fn s_board_live_json_02_8_ipc_default_is_board_json() {
++        let p = norm(&resolve_board_path_under_root(ROOT, ""));
++        assert!(p.ends_with("/work/repo/docs/board.json"), "{p}");
++    }
++}
+diff --git a/tests/test_board_live_json_02.py b/tests/test_board_live_json_02.py
+new file mode 100644
+index 00000000..3e09bd78
+--- /dev/null
++++ b/tests/test_board_live_json_02.py
+@@ -0,0 +1,48 @@
++"""S-BOARD-LIVE-JSON-02 — built-in defaults and verify tools use docs/board.json.
++
++TDD packet: docs/product-plan/board-live-json/06-tdd.md §5. Static checks only;
++does not run seed_default_data.main() (it writes %LOCALAPPDATA% settings).
++"""
++from __future__ import annotations
++
++import importlib.util
++import json
++import re
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++UI = ROOT / "apps" / "sgenaxis-desktop" / "ui"
++SEED = ROOT / "tools" / "verify" / "seed_default_data.py"
++BRIDGE = ROOT / "tools" / "harness" / "portable" / "mock_tauri_bridge.js"
++FIXTURE_BOARD = ROOT / "fixtures" / "sgenaxis-verify-default" / "board.json"
++OLD_DEFAULT = "docs/PROJECT-BOARD.html"
++
++
++def test_s_board_live_json_02_8_ui_defaults_are_board_json():
++    app_js = (UI / "app.js").read_text(encoding="utf-8")
++    index_html = (UI / "index.html").read_text(encoding="utf-8")
++    assert OLD_DEFAULT not in app_js
++    assert OLD_DEFAULT not in index_html
++    m = re.search(r'id="board-path-input"[^>]*value="([^"]*)"', index_html)
++    assert m, "board-path-input missing"
++    assert m.group(1) == "docs/board.json"
++    assert app_js.count('"docs/board.json"') >= 5
++
++
++def test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture():
++    spec = importlib.util.spec_from_file_location("seed_default_data", SEED)
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    assert mod.BOARD.name == "board.json"
++    assert mod.BOARD.resolve() == FIXTURE_BOARD.resolve()
++    doc = json.loads(FIXTURE_BOARD.read_text(encoding="utf-8"))
++    assert isinstance(doc.get("items"), list) and doc["items"], "fixture needs items"
++    for item in doc["items"]:
++        assert isinstance(item.get("id"), str) and item["id"].strip()
++        assert "light" in item
++
++
++def test_s_board_live_json_02_9_mock_bridge_reports_board_json():
++    text = BRIDGE.read_text(encoding="utf-8")
++    assert 'board_path: "docs/board.json"' in text
++    assert "PROJECT-BOARD.html" not in text
