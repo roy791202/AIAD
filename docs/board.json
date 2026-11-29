@@ -27682,6 +27682,45 @@
           "note": "建卡（預製期步驟 8，Owner 核准）。"
         }
       ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-01",
+      "level": "Task",
+      "title": "預製期文件包：board-live-json 步驟 1–9、BDD、TDD 封包與看板卡（PR #130）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-11-29T14:30:00+08:00",
+      "updatedAt": "2026-11-29T14:45:00+08:00",
+      "startedAt": "2026-11-29T14:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-11-29T14:30:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-11-29 指示「Add card, rerun CI」：AI Dev Guard 要求 PR 對應一張 Task 卡，預製期 PR #130 沒有，故補本卡（比照 PD-LESSONS-GUARD-LABEL-01 等純文件卡）。純文件卡，無 BDD、無產品程式碼。範圍：docs/product-plan/board-live-json/01–09 與 06-tdd-red.patch、docs/bdd/S-BOARD-LIVE-JSON-01.feature（12 情境）與 -02.feature（9 情境）、docs/board.json 的 7 張卡與本卡。AC-1：步驟 1–9 文件都存在且標 Owner 已核准；AC-2：BDD 情境數與 bdd[] 一致、各 Task 的 scenarioIds 都存在；AC-3：validate-board 通過、06-tdd-red.patch 在 PR head 可 git apply --check。由獨立驗證代理核對。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-29T14:30:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：預製期文件包已在 PR #130（head 367ff7c4）。"
+        },
+        {
+          "at": "2026-11-29T14:45:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "tdd Green：獨立驗證代理（Claude Sonnet subagent，非開發者）TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-01-TDD-REVIEW.md）。AC-1／AC-2／AC-3 PASS；PR 只改 docs/ 底下 12 個檔案。未重跑 RED patch 測試（RED 證據見 06-tdd.md §8）。"
+        }
+      ]
     }
   ],
   "migration": {
