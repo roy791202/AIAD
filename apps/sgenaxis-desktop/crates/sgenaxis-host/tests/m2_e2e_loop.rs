@@ -180,7 +180,7 @@ fn s_board_live_json_01_11_real_repo_board_loads_within_one_second() {
         .as_array()
         .expect("items array")
         .iter()
-        .filter(|i| i["id"].as_str().map_or(false, |id| !id.trim().is_empty()))
+        .filter(|i| i["id"].as_str().is_some_and(|id| !id.trim().is_empty()))
         .count();
     assert!(expected > 300, "repo board unexpectedly small: {expected}");
 

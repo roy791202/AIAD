@@ -27794,6 +27794,45 @@
           "note": "tdd Green：獨立驗證代理（Claude Sonnet subagent，非開發者）TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-01-TDD-REVIEW.md）。AC-1／AC-2／AC-3 PASS；PR 只改 docs/ 底下 12 個檔案。未重跑 RED patch 測試（RED 證據見 06-tdd.md §8）。"
         }
       ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-CLIPPY-01",
+      "level": "Task",
+      "title": "TDD 封包修正：01-11 測試的 map_or 改 is_some_and（clippy::unnecessary_map_or）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-11-30T21:50:00+08:00",
+      "updatedAt": "2026-11-30T22:10:00+08:00",
+      "startedAt": "2026-11-30T21:50:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 0.5,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-11-30T21:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-11-30 指示「Small fix PR」：PR #132 的 TDD 驗證代理回報，06-tdd-red.patch 第 339 行（已原樣進入 tests/m2_e2e_loop.rs:183，S-BOARD-LIVE-JSON-01-11）產生 clippy::unnecessary_map_or，違反 07 §3「cargo clippy 沒有新增警告」；開發代理不可改封包測試，故由預製期修正封包並同步該行。純封包修正，無新 BDD 情境、無產品程式碼。改法：.map_or(false, |id| …) → .is_some_and(|id| …)，語意相同，斷言與預期值不變。AC-1：06-tdd-red.patch 與 m2_e2e_loop.rs 只各改這一行且兩者一致；AC-2：cargo clippy -p sgenaxis-host --all-targets 在 m2_e2e_loop 無 unnecessary_map_or 警告；AC-3：s_board_live_json_01_11 測試仍通過；AC-4：validate-board 通過。由獨立驗證代理核對並標 tdd。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-11-30T21:50:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：封包與測試各改一行，待獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-11-30T22:10:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Sonnet)",
+          "note": "tdd Green：獨立驗證代理 TDD_PASS；AC-1 diff 僅改同一行且 patch 與 test 一致；AC-2 clippy 無 map_or/m2_e2e_loop 警告；AC-3 m2_e2e_loop 3 passed（含 01_11）；AC-4 validate-board 通過。"
+        }
+      ]
     }
   ],
   "migration": {
