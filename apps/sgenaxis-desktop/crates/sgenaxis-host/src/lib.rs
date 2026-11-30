@@ -47,9 +47,7 @@ pub mod scene_doc;
 pub mod settings;
 pub mod uidesign_doc;
 
-pub use board_live::{
-    extract_snapshot_json, load_board_file, parse_board_snapshot, BoardSnapshot, SnapshotTask,
-};
+pub use board_live::{load_board_file, parse_board_snapshot, BoardSnapshot, SnapshotTask};
 pub use composition::{CompositionRoot, APP_NAME};
 pub use deploy::{
     check_view, default_workspace_root, find_workspace_root, focus_platform, list_artifact_views,
