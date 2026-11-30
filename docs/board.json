@@ -27729,22 +27729,28 @@
       "level": "Task",
       "title": "驗證工具與 fixture 改成 board.json（seed_default_data、mock_tauri_bridge）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-30T22:20:00+08:00",
+      "updatedAt": "2026-11-30T22:30:00+08:00",
       "startedAt": "2026-11-30T22:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/134",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-9"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑤（對應 PD-BOARD-GAPS-LIVE-DEC-01 的 DEC-2）。TDD 封包：06-tdd.md §5 的兩個 02-9 測試。允許修改：tools/verify/seed_default_data.py、tools/harness/portable/mock_tauri_bridge.js（只動 board_path）、fixtures/sgenaxis-verify-default/board.json（新增）、fixtures/sgenaxis-verify-default/PROJECT-BOARD.html（刪除）、tests/test_board_live_json_02.py（只加 02-9）。不執行 seed_default_data.main()。相依：PD-BOARD-LIVE-JSON-HOST-01。"
+        },
+        {
+          "at": "2026-11-30T22:30:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的檔頭與兩個 02-9 測試後 2 failed（BOARD 仍指 PROJECT-BOARD.html；mock bridge board_path 仍是舊值）。GREEN：pytest tests/test_board_live_json_02.py -k 02_9 2 passed。seed_default_data.BOARD 改指 fixtures/sgenaxis-verify-default/board.json；mock_tauri_bridge.js board_path 改 docs/board.json；新增 fixture board.json（10 張 VF-* 卡，五種燈號，黃／紅燈附 lightReason 以通過 pre-commit 看板規則），刪除舊 PROJECT-BOARD.html。未執行 seed_default_data.main()。tdd 維持 None，待獨立驗證代理 TDD_PASS 後設定（Owner 決定）。開發代理自跑結果不算驗收。"
         }
       ],
       "history": [
@@ -27761,6 +27767,13 @@
           "to": "In Progress",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "開發代理領卡；分支 feature/PD-BOARD-LIVE-JSON-TOOLS-01-seed-fixture-board-json。"
+        },
+        {
+          "at": "2026-11-30T22:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD；draft PR #134。"
         }
       ]
     },
