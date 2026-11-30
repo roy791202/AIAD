@@ -27488,7 +27488,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-30T01:40:00+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27496,14 +27496,14 @@
         "storyPoints": 2
       },
       "bdd": [
-        { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "None" },
         { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "None" }
       ],
       "notes": [
@@ -27511,6 +27511,11 @@
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "預製期產出（Owner 2026-11-29 逐步核准）：docs/product-plan/board-live-json/01～07、docs/bdd/S-BOARD-LIVE-JSON-02.feature、TDD 封包 06-tdd.md＋06-tdd-red.patch。本案修正 PD-BOARD-LIVE-01 的資料來源，不改 PD-BOARD-LIVE-01 的狀態。決策依據 PD-BOARD-GAPS-LIVE-DEC-01（DEC-1 = A；DEC-2 = 測試工具同案處理，由 PD-BOARD-LIVE-JSON-TOOLS-01 交付）。Task：PD-BOARD-LIVE-JSON-PATH-01、-IPC-01、-UI-01、-TOOLS-01。相依 S-BOARD-LIVE-JSON-01。"
+        },
+        {
+          "at": "2026-11-30T01:40:00+08:00",
+          "by": "verifier (Claude Sonnet, independent)",
+          "text": "PD-BOARD-LIVE-JSON-PATH-01 TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PATH-01-TDD-REVIEW.md）：bdd 02-1、02-2、02-4、02-7、02-8 標 Green。02-1／02-2／02-4 另有 IPC 部分測試隨 PD-BOARD-LIVE-JSON-IPC-01 交付；02-8 另有 IPC 與 UI 部分。本次為 host 部分"
         }
       ],
       "history": [
@@ -27560,21 +27565,28 @@
       "level": "Task",
       "title": "host 預設路徑改成 docs/board.json，舊設定自動切換（effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-11-30T01:40:00+08:00",
+      "startedAt": "2026-11-30T00:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/131",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-7", "S-BOARD-LIVE-JSON-02-8"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ②。TDD 封包：06-tdd.md §3，測試取自 06-tdd-red.patch 的 settings.rs hunk。02-8 只含 host 的部分。允許修改：crates/sgenaxis-host/src/settings.rs、lib.rs（只加 effective_board_path re-export）。只用字串比對，不用 Path::is_absolute。保護：同 07 §3。相依：無。"
+        },
+        {
+          "at": "2026-11-30T01:06:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "text": "READY_FOR_TDD（開發者自測，不算驗收）。RED：cargo test -p sgenaxis-host board_path_tests → 2 passed／3 failed（02-1、02-2、02-8 失敗；02-4、02-7 保護性通過）。GREEN：同指令 → 5 passed／0 failed。既有：cargo test --workspace --no-fail-fast 只有 sgenaxis-adapters phase1_file_commit 30 個失敗（本機缺 FILE_COMMIT_PROBE_PATH helper，既有，非本卡）；src-tauri cargo test --lib 272 passed；pytest 58 failed／3 errors 皆本機缺檔的既有失敗，無測試引用本卡檔案；clippy 對 settings.rs 無警告。測試 hunk 原樣套用，未改斷言。PR #131（draft）。tdd 保留 None：validate-board 要求 tdd Green 時 Story S-BOARD-LIVE-JSON-02 bdd[] 的情境也是 Green，但那些情境同時列了 ③ IPC 的 commands 測試、尚未實作，且 Story 不在本卡可改範圍，待 Owner／驗證代理決定。"
         }
       ],
       "history": [
@@ -27584,6 +27596,27 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-11-30T00:30:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-PATH-01-default-path。"
+        },
+        {
+          "at": "2026-11-30T01:06:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "READY_FOR_TDD：PR #131，board_path_tests 5/5 Green（開發者自測，不算驗收），交獨立驗證代理。"
+        },
+        {
+          "at": "2026-11-30T01:40:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Sonnet, independent)",
+          "note": "TDD_PASS：reports/dispatch-pd/PD-BOARD-LIVE-JSON-PATH-01-TDD-REVIEW.md（board_path_tests 5/5；workspace、src-tauri、pytest、clippy 與 main e77918fe 相比無退步）。"
         }
       ]
     },
