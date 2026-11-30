@@ -38,7 +38,7 @@
   let boardTasks = makeTasks(baseN);
   const settings = {
     project_root: "D:\\\\HarnessFake\\\\SGenAxis",
-    board_path: "docs/PROJECT-BOARD.html",
+    board_path: "docs/board.json",
     agent_active: false,
     run_mode: "dry_run",
     theme: "dark",

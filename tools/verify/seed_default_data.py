@@ -2,7 +2,7 @@
 """Seed default verify data for installed / local SGenAxis.
 
 Writes:
-  1) fixtures/sgenaxis-verify-default/PROJECT-BOARD.html (if missing, keep)
+  1) fixtures/sgenaxis-verify-default/board.json (read-only; must already exist)
   2) %LOCALAPPDATA%\\sgenaxis\\host-settings.json  (and SGenAxis twin)
      binding project_root + board_path to the fixture.
 
@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIR = ROOT / "fixtures" / "sgenaxis-verify-default"
-BOARD = FIXTURE_DIR / "PROJECT-BOARD.html"
+BOARD = FIXTURE_DIR / "board.json"
 README = FIXTURE_DIR / "README.md"
 
 
@@ -98,7 +98,7 @@ def main() -> int:
     ap.add_argument(
         "--board",
         default="",
-        help="board_path absolute or relative (default: PROJECT-BOARD.html under fixture)",
+        help="board_path absolute or relative (default: board.json under fixture)",
     )
     ap.add_argument("--launch", action="store_true", help="start installed SGenAxis.exe")
     args = ap.parse_args()
@@ -121,7 +121,7 @@ def main() -> int:
 
     print("project_root=", project_root)
     print("board_path=", board_path)
-    print("tasks in fixture: open PROJECT-BOARD.html #board-snapshot")
+    print("tasks in fixture: board.json items[]")
 
     if args.launch:
         exe = Path(r"C:\Program Files\SGenAxis\SGenAxis.exe")
