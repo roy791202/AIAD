@@ -27687,21 +27687,26 @@
       "level": "Task",
       "title": "IPC load_local_board 改用新預設路徑、舊路徑切換與新訊息文字",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
       "updatedAt": "2026-12-01T12:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ③。TDD 封包：06-tdd.md §1 測試接縫、§4、§6 U-1～U-5，測試取自 06-tdd-red.patch 的 commands.rs 兩個 hunk。允許修改：src-tauri/src/commands.rs，只動 load_local_board、resolve_board_path_under_root、load_local_board_core 和測試模組。保護：commands.rs 其他 command、dto.rs、dispatch.rs。相依：PD-BOARD-LIVE-JSON-HOST-01、PD-BOARD-LIVE-JSON-PATH-01 合併後才派工。同時涵蓋 S-01 的 IPC 情境（07 §1 第 2 點）。"
+        },
+        {
+          "at": "2026-11-30T17:30:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的 commands.rs 兩個 hunk（接縫 load_local_board_core＋board_live_json_ipc_tests），cargo test --lib board_live_json_ipc_tests → 10 failed／2 passed（02-4、02-6 為回歸）。GREEN：同指令 12 passed。改動：resolve_board_path_under_root 預設改用 DEFAULT_BOARD_PATH_HINT（docs/board.json）；path 先經 effective_board_path 再解析；成功才存且存新路徑；S2/S3 訊息依 02 §3；錯誤直接用 host 文字；write_back=false。規格解讀：board.json 缺 updatedAt 時 S2 訊息為「已載入 <N> 張卡」（02 §3 未定義此情況）。tdd 留 None，待獨立驗證代理 TDD_PASS（Owner 決定）。開發代理不自行驗收。"
         },
         {
           "at": "2026-12-01T12:40:00+08:00",
@@ -27718,13 +27723,29 @@
           "note": "建卡（預製期步驟 8，Owner 核准）。"
         },
         {
+          "at": "2026-11-30T16:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-IPC-01-load-local-board（基於 origin/main 6c879b97，含 #131、#132）。"
+        },
+        {
+          "at": "2026-11-30T17:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：board_live_json_ipc_tests 12/12 Green；draft PR 交給獨立驗證代理。"
+        },
+        {
           "at": "2026-12-01T12:40:00+08:00",
           "from": "Backlog",
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "規格補 02-13（scenarioIds 加入）。狀態不變。"
         }
-      ]
+      ],
+      "startedAt": "2026-11-30T16:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/136"
     },
     {
       "id": "PD-BOARD-LIVE-JSON-UI-01",
