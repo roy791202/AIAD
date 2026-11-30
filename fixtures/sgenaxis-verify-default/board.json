@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "project": "SGenAxis verify-default（假資料≠產品 PASS）",
+  "updatedAt": "2026-11-30T22:20:00+08:00",
+  "verify_default": true,
+  "product_pass": false,
+  "items": [
+    {
+      "id": "VF-NAV-01",
+      "level": "Task",
+      "title": "驗證：側欄主路徑（Agent／Tasks／佈版／架構／UI設計）",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Yellow",
+      "lightReason": "verify-default 假資料樣本：展示黃燈列，非真實風險。",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-NAV-01：側欄可切換主路徑面板。 驗證方式：手動／開程對照。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-BOARD-01",
+      "level": "Task",
+      "title": "驗證：工項看板載入本機板投影",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Yellow",
+      "lightReason": "verify-default 假資料樣本：展示黃燈列，非真實風險。",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-BOARD-01：load_local_board 顯示本快照工項。 驗證方式：手動／開程對照。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-FILE-NEW-01",
+      "level": "Task",
+      "title": "驗證：新增專案（名稱＋父目錄）",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-FILE-NEW-01：專案→新增專案可建立並綁定。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-OPEN-01",
+      "level": "Task",
+      "title": "驗證：開啟專案綁定",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-OPEN-01：開啟專案後狀態列非未綁定。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-AGENT-01",
+      "level": "Task",
+      "title": "驗證：Agent 派工 DryRun",
+      "parentId": null,
+      "status": "Done",
+      "light": "Blue",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-AGENT-01：DryRun 不崩潰。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-GIT-01",
+      "level": "Task",
+      "title": "驗證：Git 工作台投影",
+      "parentId": null,
+      "status": "Done",
+      "light": "Blue",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-GIT-01：Git 面板可刷新或 NOT RUN 可讀。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-UIDESIGN-01",
+      "level": "Task",
+      "title": "驗證：UI 設計工具視圖（非產品證據）",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Green",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-UIDESIGN-01：可開設計包且標示非驗收 PASS。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-STRESS-01",
+      "level": "Task",
+      "title": "驗證：開程壓力硬閘（另跑 open_stress_gate）",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Red",
+      "lightReason": "verify-default 假資料樣本：展示紅燈列，非真實風險。",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-STRESS-01：open_stress_gate n>=500 ok。 驗證方式：python tools/harness/portable/open_stress_gate.py --stress 500。verify-default · 假資料 · 硬閘另證"
+        }
+      ]
+    },
+    {
+      "id": "VF-SETTINGS-01",
+      "level": "Task",
+      "title": "驗證：設定面板投影（禁 :8788）",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Green",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-SETTINGS-01：設定可讀；路徑非 URL／mailbox。 驗證方式：手動。verify-default · 假資料"
+        }
+      ]
+    },
+    {
+      "id": "VF-DONE-01",
+      "level": "Task",
+      "title": "驗證樣本：已完成綠燈列",
+      "parentId": null,
+      "status": "In Progress",
+      "light": "Green",
+      "owner": "verify-default",
+      "notes": [
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "by": "seed fixture",
+          "text": "BDD-VF-DONE-01：綠燈列可見。 驗證方式：視覺。verify-default · 假資料"
+        }
+      ]
+    }
+  ]
+}

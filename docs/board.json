@@ -27493,7 +27493,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-30T01:40:00+08:00",
+      "updatedAt": "2026-12-01T10:00:00+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27509,7 +27509,7 @@
         { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
         { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "None" }
+        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" }
       ],
       "notes": [
         {
@@ -27521,6 +27521,11 @@
           "at": "2026-11-30T01:40:00+08:00",
           "by": "verifier (Claude Sonnet, independent)",
           "text": "PD-BOARD-LIVE-JSON-PATH-01 TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PATH-01-TDD-REVIEW.md）：bdd 02-1、02-2、02-4、02-7、02-8 標 Green。02-1／02-2／02-4 另有 IPC 部分測試隨 PD-BOARD-LIVE-JSON-IPC-01 交付；02-8 另有 IPC 與 UI 部分。本次為 host 部分"
+        },
+        {
+          "at": "2026-12-01T10:00:00+08:00",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "text": "PD-BOARD-LIVE-JSON-TOOLS-01 獨立驗證 TDD_PASS（PR #134 head 10446f87）：bdd 02-9 標 Green（02-9 只有工具部分，兩個測試都在本卡）。報告：reports/dispatch-pd/PD-BOARD-LIVE-JSON-TOOLS-01-TDD-VERIFY.md"
         }
       ],
       "history": [
@@ -27729,21 +27734,28 @@
       "level": "Task",
       "title": "驗證工具與 fixture 改成 board.json（seed_default_data、mock_tauri_bridge）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-12-01T10:00:00+08:00",
+      "startedAt": "2026-11-30T22:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/134",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-9"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑤（對應 PD-BOARD-GAPS-LIVE-DEC-01 的 DEC-2）。TDD 封包：06-tdd.md §5 的兩個 02-9 測試。允許修改：tools/verify/seed_default_data.py、tools/harness/portable/mock_tauri_bridge.js（只動 board_path）、fixtures/sgenaxis-verify-default/board.json（新增）、fixtures/sgenaxis-verify-default/PROJECT-BOARD.html（刪除）、tests/test_board_live_json_02.py（只加 02-9）。不執行 seed_default_data.main()。相依：PD-BOARD-LIVE-JSON-HOST-01。"
+        },
+        {
+          "at": "2026-11-30T22:30:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的檔頭與兩個 02-9 測試後 2 failed（BOARD 仍指 PROJECT-BOARD.html；mock bridge board_path 仍是舊值）。GREEN：pytest tests/test_board_live_json_02.py -k 02_9 2 passed。seed_default_data.BOARD 改指 fixtures/sgenaxis-verify-default/board.json；mock_tauri_bridge.js board_path 改 docs/board.json；新增 fixture board.json（10 張 VF-* 卡，五種燈號，黃／紅燈附 lightReason 以通過 pre-commit 看板規則），刪除舊 PROJECT-BOARD.html。未執行 seed_default_data.main()。tdd 維持 None，待獨立驗證代理 TDD_PASS 後設定（Owner 決定）。開發代理自跑結果不算驗收。"
         }
       ],
       "history": [
@@ -27753,6 +27765,27 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-11-30T22:20:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "開發代理領卡；分支 feature/PD-BOARD-LIVE-JSON-TOOLS-01-seed-fixture-board-json。"
+        },
+        {
+          "at": "2026-11-30T22:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD；draft PR #134。"
+        },
+        {
+          "at": "2026-12-01T10:00:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（獨立驗證，head 10446f87）；報告 reports/dispatch-pd/PD-BOARD-LIVE-JSON-TOOLS-01-TDD-VERIFY.md"
         }
       ]
     },
