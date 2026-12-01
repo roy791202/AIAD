@@ -27503,17 +27503,17 @@
       "bdd": [
         { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" }
       ],
       "notes": [
         {
@@ -27687,15 +27687,15 @@
       "level": "Task",
       "title": "IPC load_local_board 改用新預設路徑、舊路徑切換與新訊息文字",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T12:40:00+08:00",
+      "updatedAt": "2026-12-01T22:56:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
         {
@@ -27704,9 +27704,19 @@
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ③。TDD 封包：06-tdd.md §1 測試接縫、§4、§6 U-1～U-5，測試取自 06-tdd-red.patch 的 commands.rs 兩個 hunk。允許修改：src-tauri/src/commands.rs，只動 load_local_board、resolve_board_path_under_root、load_local_board_core 和測試模組。保護：commands.rs 其他 command、dto.rs、dispatch.rs。相依：PD-BOARD-LIVE-JSON-HOST-01、PD-BOARD-LIVE-JSON-PATH-01 合併後才派工。同時涵蓋 S-01 的 IPC 情境（07 §1 第 2 點）。"
         },
         {
+          "at": "2026-11-30T17:30:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的 commands.rs 兩個 hunk（接縫 load_local_board_core＋board_live_json_ipc_tests），cargo test --lib board_live_json_ipc_tests → 10 failed／2 passed（02-4、02-6 為回歸）。GREEN：同指令 12 passed。改動：resolve_board_path_under_root 預設改用 DEFAULT_BOARD_PATH_HINT（docs/board.json）；path 先經 effective_board_path 再解析；成功才存且存新路徑；S2/S3 訊息依 02 §3；錯誤直接用 host 文字；write_back=false。規格解讀：board.json 缺 updatedAt 時 S2 訊息為「已載入 <N> 張卡」（02 §3 未定義此情況）。tdd 留 None，待獨立驗證代理 TDD_PASS（Owner 決定）。開發代理不自行驗收。"
+        },
+        {
           "at": "2026-12-01T12:40:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "2026-12-01 規格補充（PD-BOARD-LIVE-JSON-PREPROD-03，Owner 原話「改 #136 仍回傳看板」，來自 PREPROD-02 高階審查 B-1）。新增情境 02-13：persist_path=true、看板讀成功但寫入設定失敗時，不回傳 Err，照常回傳看板與 ok／empty，message 是 S2／S3 原文接上「；看板路徑沒有存回設定：<原因>」（03 §5 情境 4）。scenarioIds 加入 02-13；要做的事第 7 點、完成定義見 07 §4 ③。測試在 06-tdd-red-persist.patch（基底 #136 head 3e793b14，2 個測試 RED 已確認）。允許修改的檔案不變（只有 commands.rs，dto.rs 仍受保護）。#136 要先實作 02-13、讓這 2 個測試 Green，才能依修訂後的 06 §6 U-1～U-5 重驗。"
+        },
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "02-13 已實作，待驗證者重驗。READY_FOR_TDD。Owner 決定在 #136 實作 02-13（原話「好，實作 02-13」）。RED：套用 06-tdd-red-persist.patch（rebase 到 origin/main 89e979f6 後），cargo test --lib board_live_json_ipc_tests → 2 failed／12 passed（02-13 兩個測試回傳 Err \"port: io: disk locked\"）。GREEN：同指令 14 passed；src-tauri cargo test --lib 286 passed。改動：set_host_settings 失敗不再回 Err，照常回傳看板與 ok／empty，message 接「；看板路徑沒有存回設定：<原因>」。tdd 由驗證者 2026-12-01T12:40 的 Green 改回 Red：02-13 在那次 TDD_PASS 之後才加入本卡（#140），開發代理不可設 Green。"
         }
       ],
       "history": [
@@ -27718,13 +27728,57 @@
           "note": "建卡（預製期步驟 8，Owner 核准）。"
         },
         {
+          "at": "2026-11-30T16:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-IPC-01-load-local-board（基於 origin/main 6c879b97，含 #131、#132）。"
+        },
+        {
+          "at": "2026-11-30T17:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：board_live_json_ipc_tests 12/12 Green；draft PR 交給獨立驗證代理。"
+        },
+        {
           "at": "2026-12-01T12:40:00+08:00",
           "from": "Backlog",
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "規格補 02-13（scenarioIds 加入）。狀態不變。"
+        },
+        {
+          "at": "2026-12-01T12:40:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（獨立重驗，head 3e793b14 本機合併 origin/main b35d792d）：board_live_json_ipc_tests 12/12；src-tauri、workspace、node ui、pytest 與 main 相比無新增失敗；06 §6 修訂版 U-1（393 張）、U-2（舊路徑切換，393 張）、U-3、U-4、U-5 實機 PASS，截圖 reports/dispatch-pd/IPC-01-reverify/。toast、狀態列訊息、存回路徑屬 BOOT-01（U-6～U-8），未列入本卡判定。"
+        },
+        {
+          "at": "2026-12-01T14:30:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "Owner 決定：「Revert to Red, do B-1」（PM session 轉達；其他轉達原話「好，實作 02-13」「選 B」）。tdd 改回 Red，實作 02-13。"
+        },
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：02-13 已實作，待驗證者重驗；tdd 改回 Red。"
+        },
+        {
+          "at": "2026-12-01T22:56:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（獨立重驗 B-1，head 8c1bbdc4，含 origin/main 89e979f6）：02-13 測試與 06-tdd-red-persist.patch 逐字相同；RED（dbe95285＋patch）2 failed，原因 Err \"port: io: disk locked\"；GREEN board_live_json_ipc_tests 14/14、src-tauri lib 286/286；workspace（30 個 phase1_file_commit）、pytest（58 failed＋37 errors）與 main 逐項相同，無新增失敗；node ui 23/23；clippy 與 main 相同。U-1～U-5 未在 8c1bbdc4 重跑：computer-use 授權 3 次被拒（user_denied）。Owner 明確決定沿用 12:40 實機 PASS（3e793b14），理由是 B-1 只改 persist 失敗分支。02-13 依 06 §6 無 ③ 介面步驟（U-9 屬 ⑥）。tdd 與 02-13 設 Green。"
         }
-      ]
+      ],
+      "startedAt": "2026-11-30T16:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/136"
     },
     {
       "id": "PD-BOARD-LIVE-JSON-UI-01",
