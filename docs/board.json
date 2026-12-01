@@ -27513,7 +27513,7 @@
         { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" }
       ],
       "notes": [
         {
@@ -27690,11 +27690,11 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T15:00:00+08:00",
+      "updatedAt": "2026-12-01T22:56:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
@@ -27768,6 +27768,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "READY_FOR_TDD：02-13 已實作，待驗證者重驗；tdd 改回 Red。"
+        },
+        {
+          "at": "2026-12-01T22:56:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（獨立重驗 B-1，head 8c1bbdc4，含 origin/main 89e979f6）：02-13 測試與 06-tdd-red-persist.patch 逐字相同；RED（dbe95285＋patch）2 failed，原因 Err \"port: io: disk locked\"；GREEN board_live_json_ipc_tests 14/14、src-tauri lib 286/286；workspace（30 個 phase1_file_commit）、pytest（58 failed＋37 errors）與 main 逐項相同，無新增失敗；node ui 23/23；clippy 與 main 相同。U-1～U-5 未在 8c1bbdc4 重跑：computer-use 授權 3 次被拒（user_denied）。Owner 明確決定沿用 12:40 實機 PASS（3e793b14），理由是 B-1 只改 persist 失敗分支。02-13 依 06 §6 無 ③ 介面步驟（U-9 屬 ⑥）。tdd 與 02-13 設 Green。"
         }
       ],
       "startedAt": "2026-11-30T16:00:00+08:00",
