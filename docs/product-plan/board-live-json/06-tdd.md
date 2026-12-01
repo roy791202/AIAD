@@ -104,6 +104,8 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 02-8 | `test_s_board_live_json_02_8_ui_defaults_are_board_json` | `tests/test_board_live_json_02.py` | `app.js` 和 `index.html` 都不含 `docs/PROJECT-BOARD.html`；`#board-path-input` 的 value 是 `docs/board.json`；`app.js` 至少有 5 處 `"docs/board.json"` |
 | 02-9 | `test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture` | 同上 | `seed_default_data.BOARD` 指向 `fixtures/sgenaxis-verify-default/board.json`；這個檔案是 board.json 格式，`items` 不是空的，每張卡都有 id 和 light |
 | 02-9 | `test_s_board_live_json_02_9_mock_bridge_reports_board_json` | 同上 | `mock_tauri_bridge.js` 含 `board_path: "docs/board.json"`，而且不含 `PROJECT-BOARD.html` |
+| 02-5（UI） | `test_s_board_live_json_02_5_ui_boot_load_saves_switched_path` | 同上（⑥ BOOT-01，patch 是 [06-tdd-red-boot.patch](06-tdd-red-boot.patch)） | `app.js` 的 `wireBootLoadProjections` 含 `persist_path: true`，不含 `persist_path: false` |
+| 02-1（UI） | `test_s_board_live_json_02_1_ui_shows_host_message_after_load` | 同上 | `wireBootLoadProjections` 和 `cmdLoadLocalBoard` 都不再自組 `" 工項 — "` 狀態文字，而且各自至少用到 3 次 `result.message`（錯誤分支 2 次加成功分支）；`wireBootLoadProjections` 含「已載入本機看板投影」 |
 
 Task ①（PD-BOARD-LIVE-JSON-HOST-01）同時要把既有的 fixture 改成 board.json 格式，讓既有測試繼續有意義：
 - `git_board_sync.rs` 的 `BOARD_PATH` 和 `MINI_BOARD`；`parse_error_classified_as_board` 的壞檔改成壞掉的 JSON。
@@ -124,6 +126,8 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 | U-3 | 01-5 | 把 `board_path` 改成 `docs/missing.json`，重開 App | 工項表清空；toast 顯示「找不到看板檔案：…missing.json」 |
 | U-4 | 01-7 | 把 `board_path` 指向舊的 `docs/PROJECT-BOARD.pre-m2-green.bak.html` | 工項表清空；toast 顯示 S6 格式不符訊息 |
 | U-5 | 01-10 | 用 fixture 專案，看板裡放一張 title 含 `<img src=x onerror=alert(1)>` 的卡 | 畫面上顯示原始文字；沒有出現圖片，也沒有跳出 alert |
+
+- 2026-12-01 調整：U-1、U-2 靠的是 UI 開機路徑（`wireBootLoadProjections`），不只 `commands.rs`。PR #136（③）驗收時這兩步不成立，所以改由 ⑥ BOOT-01 驗收；③ 只驗 U-3 到 U-5。預期內容不變。
 
 ## 7. 分層與平台
 
@@ -160,6 +164,13 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 
 **01-6 的行號和欄號已經確認**：serde_json 對這段輸入實際回報 `key must be a string at line 4 column 3`，跟情境寫的「第 4 行第 3 欄」相同，`.feature` 不用改。
 
+**⑥ BOOT-01 的 RED（2026-12-01，基底 main `05ccb280`）**
+- 套用 [06-tdd-red-boot.patch](06-tdd-red-boot.patch) 後跑 `python -m pytest tests/test_board_live_json_02.py -q`：2 個失敗、2 個通過（02-9 的兩個）。
+  - 02-5（UI）：`wireBootLoadProjections` 沒有 `persist_path: true`。
+  - 02-1（UI）：`wireBootLoadProjections still builds its own S2 text`。
+- 可行性確認：在同一份工作副本把開機改成 `persist_path: true`、兩處成功分支改用 `result.message`、開機成功加 toast，4 個全部通過，之後已還原。
+- patch 只動 `tests/test_board_live_json_02.py`。④ UI-01 合併後這個檔案會多出 02-8；後合併的一方補上自己的測試，規則同 07 §2「共用檔案」。
+
 ## 9. 追溯表
 
 Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
@@ -171,4 +182,6 @@ Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
 | 兩者 | 01-1、01-4、01-5、01-7、01-9、02-1 到 02-6、02-8 | §4 `board_live_json_ipc_tests`（整合） | ③ IPC-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-8 | §5 的 02-8（靜態） | ④ UI-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-9 | §5 的 02-9（靜態） | ⑤ TOOLS-01 | — |
-| 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-5 | §6 U-1 到 U-5（介面實測） | ③ 驗收；④ 驗收重跑 U-1 | — |
+| S-BOARD-LIVE-JSON-02 | 02-1、02-5（UI） | §5 的 02-1、02-5 UI 靜態測試 | ⑥ BOOT-01 | — |
+| 兩者 | 01-5、01-7、01-10 | §6 U-3 到 U-5（介面實測） | ③ 驗收 | — |
+| 兩者 | 01-1、02-1、02-2、02-5 | §6 U-1、U-2（介面實測） | ⑥ 驗收；④ 驗收重跑 U-1 | — |

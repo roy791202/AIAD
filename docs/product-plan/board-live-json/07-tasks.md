@@ -30,9 +30,11 @@
 | ③ | PD-BOARD-LIVE-JSON-IPC-01 | IPC 載入看板改用新路徑與訊息 | S-02 | API 層（src-tauri） | ①、② | 3 h |
 | ④ | PD-BOARD-LIVE-JSON-UI-01 | UI 預設值改成 docs/board.json | S-02 | 渲染層（ui） | ③ | 1 h |
 | ⑤ | PD-BOARD-LIVE-JSON-TOOLS-01 | 驗證工具與 fixture 改成 board.json | S-02 | 工具（tools、fixtures） | ① | 1.5 h |
+| ⑥ | PD-BOARD-LIVE-JSON-BOOT-01 | UI 開機載入看板：存回路徑、顯示 host 訊息 | S-02 | 渲染層（ui） | ③、④ | 1.5 h |
 
-- 合計 11 小時，不含 PR 驗收。
-- 合併順序：① 和 ② 可以同時做 → ③ → ④；⑤ 在 ① 合併後任何時候都可以做。
+- 合計 12.5 小時，不含 PR 驗收。
+- 合併順序：① 和 ② 可以同時做 → ③ → ④ → ⑥；⑤ 在 ① 合併後任何時候都可以做。
+- ⑥ 是 2026-12-01 補的卡（Owner 指示「Add a UI card」）。③ 的 PR #136 驗收時，U-1、U-2 在實機不成立，原因在 UI 開機路徑，不在 `commands.rs`，原本 5 張卡都沒涵蓋。U-1、U-2 因此從 ③ 的完成定義移到 ⑥。
 - 共用檔案：
   - `lib.rs`：① 移除 `extract_snapshot_json` 的 re-export，② 新增 `effective_board_path` 的 re-export。兩者改的是不同行；後合併的那張 rebase 時再處理。
   - `tests/test_board_live_json_02.py`：④ 只放 02-8，⑤ 只放 02-9。先合併的那張建立檔案，連同 patch 裡的檔頭（import、`ROOT`、`FIXTURE_BOARD`）一起放；後合併的那張只補上自己的測試。
@@ -136,7 +138,7 @@
   6. `write_back` 維持 `false`。
 - **這張的完成定義**：共通完成定義之外，再加上：
   - `cargo test --lib board_live_json_ipc_tests`（在 `src-tauri`）全部 Green。
-  - 驗證代理依 06 §6 跑 U-1 到 U-5，每步都要截圖。
+  - 驗證代理依 06 §6 跑 U-3 到 U-5，每步都要截圖。U-1、U-2 移到 ⑥（2026-12-01 調整，見 §2）。
 - **合併後 App 的狀態**：開啟 AIAD repo 就看得到大約 380 張卡。這是使用者第一次看到改善。
 - **工時**：3 小時
 
@@ -173,6 +175,29 @@
   - `python -m pytest tests/test_board_live_json_02.py -k 02_9` Green。
   - 在 repo 裡搜尋 `PROJECT-BOARD.html`，`tools/verify`、`tools/harness`、`fixtures/sgenaxis-verify-default` 底下都沒有結果。
   - 不執行 `seed_default_data.main()`，因為它會寫入 `%LOCALAPPDATA%`。
+- **工時**：1.5 小時
+
+### ⑥ PD-BOARD-LIVE-JSON-BOOT-01：UI 開機載入看板，存回路徑並顯示 host 訊息
+
+- **所屬**：Story S-BOARD-LIVE-JSON-02
+- **層級**：渲染層（`ui`），靜態測試加介面實測
+- **scenarioIds**：S-BOARD-LIVE-JSON-02-1、02-5（UI 的部分）
+- **TDD 封包**：06-tdd.md §5 的 `test_s_board_live_json_02_5_ui_boot_load_saves_switched_path`、`test_s_board_live_json_02_1_ui_shows_host_message_after_load`；patch 是 `06-tdd-red-boot.patch`（以 TOOLS-01 合併後的 main 為基底）
+- **為什麼要補這張**：App 開機走的是 `wireBootLoadProjections`，不是手動載入。手動載入按鈕 `#btn-load-local-board` 是 hidden，所以使用者只會碰到開機這條路。開機時：
+  - 用 `persist_path: false` 載入，舊路徑換成新路徑後不會存回設定（U-2 不成立）。
+  - 成功時用 UI 自己組的「已載入 N 工項 — 路徑」，不是 host 的 S2 訊息；開機是 quiet，不跳 toast（U-1 不成立）。
+- **允許修改的檔案**（2 個）：
+  - `apps/sgenaxis-desktop/ui/app.js`：只動 `wireBootLoadProjections` 裡 `load_local_board` 那一段，和 `cmdLoadLocalBoard` 的成功分支
+  - `tests/test_board_live_json_02.py`：只加封包的 2 個測試，規則見 §2「共用檔案」
+- **保護的範圍**：`app.js` 的其他邏輯（包括 Git 投影、`quiet` 對其他 toast 的作用）、`index.html`、`commands.rs`、`ui/review-results/**`
+- **要做的事**：
+  1. 開機載入改成 `persist_path: true`。只有成功時 host 才存，存的是換過之後的路徑（③ 已實作 02-5、02-6）。
+  2. 開機和手動載入成功時，`#board-live-status` 顯示 host 回傳的 `result.message`（S2／S3），不再自組文字。
+  3. 開機載入成功時跳一次 toast「已載入本機看板投影」；空板維持「本機看板為空」。不受 `quiet` 影響，但 `quiet` 對其他 toast 的作用不變。
+  4. 錯誤分支不變（U-3、U-4 已通過）。
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `python -m pytest tests/test_board_live_json_02.py` 全部 Green。
+  - 驗證代理依 06 §6 跑 U-1、U-2，每步都要截圖。
 - **工時**：1.5 小時
 
 ## 5. 切片規則檢查

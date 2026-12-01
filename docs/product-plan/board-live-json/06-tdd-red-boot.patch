@@ -1,0 +1,34 @@
+diff --git a/tests/test_board_live_json_02.py b/tests/test_board_live_json_02.py
+index 9facf963..3cd9633e 100644
+--- a/tests/test_board_live_json_02.py
++++ b/tests/test_board_live_json_02.py
+@@ -35,3 +35,29 @@ def test_s_board_live_json_02_9_mock_bridge_reports_board_json():
+     text = BRIDGE.read_text(encoding="utf-8")
+     assert 'board_path: "docs/board.json"' in text
+     assert "PROJECT-BOARD.html" not in text
++
++
++APP_JS = UI / "app.js"
++
++
++def _function_body(text: str, name: str) -> str:
++    """Source of one top-level IIFE function in app.js, up to the next sibling."""
++    start = text.index(f"async function {name}(")
++    nxt = re.search(r"\n  (?:async )?function |\n  /\*\*", text[start + 1 :])
++    return text[start : start + 1 + nxt.start()] if nxt else text[start:]
++
++
++def test_s_board_live_json_02_5_ui_boot_load_saves_switched_path():
++    body = _function_body(APP_JS.read_text(encoding="utf-8"), "wireBootLoadProjections")
++    assert "persist_path: true" in body
++    assert "persist_path: false" not in body
++
++
++def test_s_board_live_json_02_1_ui_shows_host_message_after_load():
++    text = APP_JS.read_text(encoding="utf-8")
++    for name in ("wireBootLoadProjections", "cmdLoadLocalBoard"):
++        body = _function_body(text, name)
++        assert '" 工項 — "' not in body, f"{name} still builds its own S2 text"
++        assert body.count("result.message") >= 3, f"{name} must show host message on success"
++    boot = _function_body(text, "wireBootLoadProjections")
++    assert "已載入本機看板投影" in boot, "boot success must toast 已載入本機看板投影"

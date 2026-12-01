@@ -27866,6 +27866,70 @@
           "note": "tdd Green：獨立驗證代理 TDD_PASS；AC-1 diff 僅改同一行且 patch 與 test 一致；AC-2 clippy 無 map_or/m2_e2e_loop 警告；AC-3 m2_e2e_loop 3 passed（含 01_11）；AC-4 validate-board 通過。"
         }
       ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-BOOT-01",
+      "level": "Task",
+      "title": "UI 開機載入看板：存回切換後路徑、顯示 host 訊息與成功 toast（app.js）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-01T01:35:00+08:00",
+      "updatedAt": "2026-12-01T01:35:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "None",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-5"],
+      "notes": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-12-01 指示「Add a UI card」：PR #136（IPC-01）獨立驗證 TDD_FAIL，U-1、U-2 不成立，原因在 UI 開機路徑而非 commands.rs（切卡缺口）。wireBootLoadProjections 以 persist_path:false 載入、成功時自組狀態文字、quiet 開機不跳 toast，手動載入按鈕又是 hidden。工單：07-tasks.md §4 ⑥。TDD 封包：06-tdd.md §5、06-tdd-red-boot.patch（02-1、02-5 的 UI 部分，2 個靜態測試，RED 紀錄見 06 §8）。允許修改：ui/app.js（只動 wireBootLoadProjections 與 cmdLoadLocalBoard 的成功分支，以及 boot 的 persist_path）、tests/test_board_live_json_02.py（只加封包的 2 個測試）。保護：app.js 其他邏輯、index.html、commands.rs、ui/review-results/**。相依：PD-BOARD-LIVE-JSON-IPC-01、PD-BOARD-LIVE-JSON-UI-01。完成定義另含：驗證代理依 06 §6 重跑 U-1、U-2 並截圖。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "建卡（預製期補卡，Owner 指示）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-02",
+      "level": "Task",
+      "title": "預製期補卡：BOOT-01 工單、TDD 封包與 IPC-01 完成定義調整",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-01T01:35:00+08:00",
+      "updatedAt": "2026-12-01T01:35:00+08:00",
+      "startedAt": "2026-12-01T01:35:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-12-01 指示「Add a UI card」。純文件卡，無產品程式碼（比照 PREPROD-01）。範圍：docs/board.json 新增 BOOT-01 與本卡；07-tasks.md 新增 ⑥、IPC-01 完成定義的介面實測改成 U-3～U-5（U-1、U-2 移到 ⑥）；06-tdd.md §5、§6、§8、§9 補 BOOT-01；新增 06-tdd-red-boot.patch。AC-1：06-tdd-red-boot.patch 在 PR head 可 git apply --check，套用後 2 個新測試 FAIL、原有 02-9 測試仍 PASS；AC-2：BOOT-01 的 scenarioIds 都存在於 S-BOARD-LIVE-JSON-02 的 bdd；AC-3：validate-board 通過；AC-4：PR 只改 docs/ 底下檔案。由獨立驗證代理核對。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：預製期補卡文件包，待獨立驗證代理核對。"
+        }
+      ]
     }
   ],
   "migration": {
