@@ -27509,7 +27509,10 @@
         { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
         { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" }
+        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Red" }
       ],
       "notes": [
         {
@@ -27877,6 +27880,108 @@
           "to": "In Review",
           "by": "verifier (Claude Sonnet)",
           "note": "tdd Green：獨立驗證代理 TDD_PASS；AC-1 diff 僅改同一行且 patch 與 test 一致；AC-2 clippy 無 map_or/m2_e2e_loop 警告；AC-3 m2_e2e_loop 3 passed（含 01_11）；AC-4 validate-board 通過。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-BOOT-01",
+      "level": "Task",
+      "title": "UI 開機載入看板：存回切換後路徑、顯示 host 訊息與成功 toast（app.js）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-01T01:35:00+08:00",
+      "updatedAt": "2026-12-01T11:25:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-10", "S-BOARD-LIVE-JSON-02-11", "S-BOARD-LIVE-JSON-02-12"],
+      "notes": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-12-01 指示「Add a UI card」：PR #136（IPC-01）獨立驗證 TDD_FAIL，U-1、U-2 不成立，原因在 UI 開機路徑而非 commands.rs（切卡缺口）。wireBootLoadProjections 以 persist_path:false 載入、成功時自組狀態文字、quiet 開機不跳 toast，手動載入按鈕又是 hidden。工單：07-tasks.md §4 ⑥。TDD 封包：06-tdd.md §5、06-tdd-red-boot.patch（02-1、02-5 的 UI 部分，2 個靜態測試，RED 紀錄見 06 §8）。允許修改：ui/app.js（只動 wireBootLoadProjections 與 cmdLoadLocalBoard 的成功分支，以及 boot 的 persist_path）、tests/test_board_live_json_02.py（只加封包的 2 個測試）。保護：app.js 其他邏輯、index.html、commands.rs、ui/review-results/**。相依：PD-BOARD-LIVE-JSON-IPC-01、PD-BOARD-LIVE-JSON-UI-01。完成定義另含：驗證代理依 06 §6 重跑 U-1、U-2 並截圖。"
+        },
+        {
+          "at": "2026-12-01T11:25:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "2026-12-01 修訂（Owner 選擇接手 #138 補齊，Option A）。scenarioIds 改成新的 02-10（開機／綁定成功與空板顯示 host message、toast）、02-11（開機失敗顯示 host message）、02-12（開機帶 persist_path:true）。02-1、02-5 的 IPC 部分仍歸 IPC-01。TDD 封包改成 UI 行為測試 apps/sgenaxis-desktop/ui/board-live-boot.test.cjs（06 §5.1，patch：06-tdd-red-boot.patch）：在 vm 裡跑 app.js 真正的 wireBootLoadProjections、cmdLoadLocalBoard 切片，用假的 invoke 與 DOM。原本的 Python 字串比對測試不採用。RED：5 failed／0 passed，都是斷言失敗。GREEN 可行性已確認（最小改動 +8／-12 行，ui/*test.cjs 28/28），之後已還原。允許修改：ui/app.js 的兩段切片（helper 也必須放在切片內），以及新增 board-live-boot.test.cjs（內容就是 patch）。tests/test_board_live_json_02.py 不再碰。新增：狀態列 #status-msg 要包含 host message（02 §3 補充），讓 U-6～U-8 能在實機截圖驗證，因為 #board-live-status 是 visually-hidden。相依：IPC-01（#136）必須先合併，建議排在 UI-01（#135）之後。完成定義：node --test ui/*test.cjs 全部 Green，驗證代理跑 06 §6 的 U-6～U-8 並重跑 U-3。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "建卡（預製期補卡，Owner 指示）。"
+        },
+        {
+          "at": "2026-12-01T11:25:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "tdd None → Red（封包 RED 5/5 已確認），scenarioIds 改成 02-10～02-12。狀態不變。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-02",
+      "level": "Task",
+      "title": "預製期補卡：BOOT-01 工單、BDD 02-10～02-12、UI 行為測試封包、06 §6 U-1/U-2 拆分",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-01T01:35:00+08:00",
+      "updatedAt": "2026-12-01T11:37:53+08:00",
+      "startedAt": "2026-12-01T01:35:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
+          "text": "Owner 2026-12-01 指示「Add a UI card」。純文件卡，無產品程式碼（比照 PREPROD-01）。範圍：docs/board.json 新增 BOOT-01 與本卡；07-tasks.md 新增 ⑥、IPC-01 完成定義的介面實測改成 U-3～U-5（U-1、U-2 移到 ⑥）；06-tdd.md §5、§6、§8、§9 補 BOOT-01；新增 06-tdd-red-boot.patch。AC-1：06-tdd-red-boot.patch 在 PR head 可 git apply --check，套用後 2 個新測試 FAIL、原有 02-9 測試仍 PASS；AC-2：BOOT-01 的 scenarioIds 都存在於 S-BOARD-LIVE-JSON-02 的 bdd；AC-3：validate-board 通過；AC-4：PR 只改 docs/ 底下檔案。由獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-12-01T11:25:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-01 選擇 Option A：接手 #138 補齊，不另開 PR。這一版擴充了 verifier 2026-12-01T02:00 已驗過的內容，所以 tdd 退回 Red、燈號改黃，等獨立驗證代理重驗。CI guard 在那之前失敗是預期的。新增或修改：(1) docs/bdd/S-BOARD-LIVE-JSON-02.feature 新增 02-10、02-11、02-12（需要 spec-change 標籤）；(2) 06-tdd-red-boot.patch 改成 node 行為測試 ui/board-live-boot.test.cjs，取代原本的 Python 字串測試；(3) 06 §5.1、§6（U-1、U-2 只驗 IPC 層並歸 IPC-01；新增 U-6～U-8 歸 BOOT-01）、§8、§9；(4) 07 §2 合併順序、§4 ③ 完成定義、§4 ⑥ 重寫、§5 加 ⑥；(5) 02 §3 補充：開機路徑照 §3 顯示，狀態列要包含 host message；(6) board.json：S-02 的 bdd 新增 02-10～02-12（Red），BOOT-01 tdd 設 Red、scenarioIds 改成 02-10～02-12。新的 AC：AC-1 git apply --check 06-tdd-red-boot.patch 通過，套用後 node --test ui/board-live-boot.test.cjs 5 個都失敗，而且都是斷言失敗；AC-2 BOOT-01 的 scenarioIds 都存在於 S-02 的 bdd，也都存在於 .feature；AC-3 validate-board 通過；AC-4 PR 只改 docs/ 底下的檔案；AC-5 06 §6 的 U-1～U-5 只要求 IPC 層可觀察的結果，U-6～U-8 的每個預期都能在實機畫面（toast、狀態列、host-settings.json）上看到。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T01:35:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：預製期補卡文件包，待獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-12-01T02:00:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5)",
+          "note": "verifier（獨立驗證代理）: AC-1..AC-4 PASS。AC-1 git apply --check 通過，套用 06-tdd-red-boot.patch 後 2 failed（wireBootLoadProjections 缺 persist_path: true、自組 S2 文字）、2 passed（02-9），已還原；AC-2 BOOT-01 scenarioIds 02-1、02-5 存在於 S-BOARD-LIVE-JSON-02 bdd；AC-3 validate-board exit 0；AC-4 PR 只動 docs/ 下檔案。07 §4 ⑥ 與 06 §8 同 BOOT-01 卡一致（允許檔案、依賴 ③④、scenarioIds）。tdd Green。"
+        },
+        {
+          "at": "2026-12-01T11:25:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "接手 #138 補齊（Owner Option A）；內容擴充，tdd Green → Red、燈號 Green → Yellow，待重驗。"
+        },
+        {
+          "at": "2026-12-01T11:37:53+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5)",
+          "note": "verifier（獨立驗證代理）: re-verify head 13cdcb84 AC PASS。AC-1 git apply --check 通過，套用 06-tdd-red-boot.patch 後 node --test ui/board-live-boot.test.cjs 為 5 tests / 5 fail（皆為 AssertionError，無 ReferenceError 或語法錯誤），ui/*test.cjs 共 28 個、23 pass、5 fail（既有 23 個不受影響），已還原；AC-2 BOOT-01 scenarioIds 02-10..12 同時存在於 S-BOARD-LIVE-JSON-02 bdd 與 .feature，測試名稱與 06 §5.1 一致；AC-3 validate-board（pwsh，OldPath 為 origin/main）exit 0；AC-4 PR 只改 docs/ 下檔案；AC-5 06 §6 U-1..U-5 僅要求 IPC 層、U-6..U-8 歸 BOOT-01，07 §4 ⑥、06 §5/§6/§8/§9、02 §3、BOOT-01 卡一致；PR mergeable=MERGEABLE。tdd Green、light Green（移除已過時的 lightReason）。BOOT-01 與 Story bdd 02-10..12 維持 Red。"
         }
       ]
     }

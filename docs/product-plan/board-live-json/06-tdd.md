@@ -113,17 +113,66 @@ Task ①（PD-BOARD-LIVE-JSON-HOST-01）同時要把既有的 fixture 改成 boa
 
 Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為它會寫入 `%LOCALAPPDATA%` 的設定。
 
+### 5.1 ⑥ BOOT-01：UI 開機／綁定載入的行為測試（2026-12-01 補）
+
+- 位置：`apps/sgenaxis-desktop/ui/board-live-boot.test.cjs`，patch 是 [06-tdd-red-boot.patch](06-tdd-red-boot.patch)。CI 的 `tests` job 已經會跑 `node --test ui/*test.cjs`，不用改 CI。
+- 做法：從 `app.js` 切出真正的函式原始碼，在 `node:vm` 裡執行。切片有兩段：
+  - `async function wireBootLoadProjections(` 到 `/** Bind seam for OPEN`
+  - `async function cmdLoadLocalBoard(` 到 `async function cmdUpsertTask(`
+- 執行時用假的 `invoke` 回傳 host 結果，DOM 也是假的。斷言只看可觀察的結果：
+  - 送給 host 的 `args`
+  - `#board-live-status` 的文字
+  - 狀態列 `#status-msg` 的文字
+  - toast 的內容
+- 切片外的函式（`toast`、`setStatus`、`setBoardLiveStatus`、`showBoardError`、`renderBoard` 等）由測試提供替身。替身寫入的元素跟真的函式一樣，所以不管實作是呼叫 helper 還是直接改元素，都測得到。
+- 限制：實作要新增 helper 時，必須放在切片範圍內，否則 vm 會報 `ReferenceError`。這條寫進 07 §4 ⑥ 的允許範圍。
+- 為什麼不用字串比對：原本 #138 的兩個 Python 測試只檢查原始碼字串，例如 `persist_path: true`、`result.message` 至少出現 3 次。這會讓不同但正確的寫法失敗，也會讓字串對了但行為錯的寫法通過。所以改成行為測試，原本的 Python 測試不採用。
+
+共用的 host 結果（測試專案根目錄是 `/work/repo`）：
+- OK：`status = ok`，`message = 已載入 1 張卡（資料時間 2026-11-29T10:00:00+08:00）`，1 張卡
+- EMPTY：`status = empty`，`message = 看板沒有卡片：/work/repo/docs/board.json`
+- MISSING：`status = error`，`message = 找不到看板檔案：/work/repo/docs/missing.json`，`board = null`
+
+開機和綁定兩種情況都要測：`{reason: "boot", quiet: true}` 和 `{reason: "bind", quiet: false}`。
+
+| 情境 | 測試 | 輸入 | 斷言與預期值 |
+|---|---|---|---|
+| 02-10 | `s_board_live_json_02_10_startup_ok_shows_host_message_and_toast` | OK | 工項表收到 1 張卡；`#board-live-status` 等於 `message`；`#status-msg` 包含 `message`；toast 有「已載入本機看板投影」 |
+| 02-10 | `s_board_live_json_02_10_startup_empty_shows_host_message_and_toast` | EMPTY | `#board-live-status` 等於 `message`；`#status-msg` 包含 `message`；toast 有「本機看板為空」，沒有「已載入本機看板投影」 |
+| 02-11 | `s_board_live_json_02_11_startup_error_shows_host_message` | MISSING | toast 有 `message`；`#board-live-status` 等於 `message`；`#status-msg` 包含 `message`；沒有「已載入本機看板投影」 |
+| 02-12 | `s_board_live_json_02_12_startup_load_asks_host_to_persist_path` | OK，路徑欄位是 `/work/repo\docs\PROJECT-BOARD.html` | 只呼叫 1 次 `load_local_board`；`args.persist_path === true`；`args.path` 原樣送出，由 host 換成新路徑；`args.project_root = /work/repo` |
+| 02-10（手動） | `s_board_live_json_02_10_manual_load_shows_host_message` | OK、EMPTY | 手動載入 `cmdLoadLocalBoard` 的 `#board-live-status` 等於 `message`；toast 分別是「已載入本機看板投影」「本機看板為空」；維持 `persist_path: true` |
+
+- 02-12 只驗證 UI 有要求 host 存路徑。「成功才存」「存的是換過之後的路徑」由 §4 的 IPC 測試 02-5、02-6 負責，這裡不重複測。
+
 ## 6. 介面實測步驟（PR 驗收時由驗證代理執行）
 
 先跑 `cargo tauri dev`，或用安裝版。每一步都要截圖。
 
-| 步驟 | 對應情境 | 操作 | 預期 |
-|---|---|---|---|
-| U-1 | 01-1、02-1 | 開啟 AIAD repo 當專案，清空設定中的 `board_path`，重開 App | 看板區顯示約 380 張卡；toast 顯示「已載入本機看板投影」；`#board-live-status` 是 S2 文字 |
-| U-2 | 02-2、02-5 | 把 `host-settings.json` 的 `board_path` 改成 `<repo>\docs\PROJECT-BOARD.html`，重開 App | 看板照常顯示；之後設定檔中的 `board_path` 變成 `<repo>\docs\board.json` |
-| U-3 | 01-5 | 把 `board_path` 改成 `docs/missing.json`，重開 App | 工項表清空；toast 顯示「找不到看板檔案：…missing.json」 |
-| U-4 | 01-7 | 把 `board_path` 指向舊的 `docs/PROJECT-BOARD.pre-m2-green.bak.html` | 工項表清空；toast 顯示 S6 格式不符訊息 |
-| U-5 | 01-10 | 用 fixture 專案，看板裡放一張 title 含 `<img src=x onerror=alert(1)>` 的卡 | 畫面上顯示原始文字；沒有出現圖片，也沒有跳出 alert |
+| 步驟 | 對應情境 | 驗收卡 | 操作 | 預期 |
+|---|---|---|---|---|
+| U-1 | 01-1、02-1（IPC 層） | ③ | 開啟 AIAD repo 當專案，清空設定中的 `board_path`，重開 App | 看板區的卡片數 = `docs/board.json` 中 id 不是空白的卡數（目前約 390） |
+| U-2 | 02-2、02-3（IPC 層） | ③ | 把 `host-settings.json` 的 `board_path` 改成 `<repo>\docs\PROJECT-BOARD.html`，重開 App | 看板照常顯示，卡片數跟 U-1 相同 |
+| U-3 | 01-5 | ③ | 把 `board_path` 改成 `docs/missing.json`，重開 App | 工項表清空；toast 顯示「找不到看板檔案：…missing.json」 |
+| U-4 | 01-7 | ③ | 把 `board_path` 指向舊的 `docs/PROJECT-BOARD.pre-m2-green.bak.html` | 工項表清空；toast 顯示 S6 格式不符訊息 |
+| U-5 | 01-10 | ③ | 用 fixture 專案，看板裡放一張 title 含 `<img src=x onerror=alert(1)>` 的卡 | 畫面上顯示原始文字；沒有出現圖片，也沒有跳出 alert |
+| U-6 | 01-1、02-1、02-10 | ⑥ | 同 U-1 | 同 U-1；toast 顯示「已載入本機看板投影」；畫面最下方的狀態列包含「已載入 <N> 張卡（資料時間 <updatedAt>）」，N 等於看板卡片數，`updatedAt` 等於 `docs/board.json` 的 `updatedAt` |
+| U-7 | 02-2、02-5、02-12 | ⑥ | 同 U-2；看板出現後關閉 App，打開 `host-settings.json` | `board_path` 把 `\` 換成 `/` 之後，開頭是專案根目錄、結尾是 `/docs/board.json`；再重開一次 App，看板照常顯示，`board_path` 不變 |
+| U-8 | 01-5、02-11 | ⑥ | 同 U-3 | 同 U-3；狀態列包含同一段「找不到看板檔案：…missing.json」；沒有出現「已載入本機看板投影」 |
+
+**2026-12-01 修訂（PD-BOARD-LIVE-JSON-PREPROD-02）**
+- 原因：PR #136（③）驗收時，原本的 U-1、U-2 在實機上不成立。問題出在 UI 開機路徑 `wireBootLoadProjections`，不在 `commands.rs`：
+  - 用 `persist_path: false` 載入
+  - 不跳 toast
+  - 狀態文字是 UI 自己組的
+  - 原本 5 張卡都沒有涵蓋這部分
+- 拆法：
+  - U-1、U-2 只留 ③ 在 IPC 層就能驗的部分：host 讀對檔案，卡片數正確，舊路徑有換掉。
+  - toast、host 訊息、存回新路徑移到 ⑥，成為 U-6、U-7。U-8 是 ⑥ 的錯誤分支回歸。
+  - 02-5「成功才存新路徑」的 IPC 行為，仍由 ③ 的整合測試 `s_board_live_json_02_5_success_persists_new_path` 證明。
+- ③ 依修訂後的 U-1 到 U-5 重驗。#136 的驗證報告中，U-1 的卡片數（390）和 U-2 的看板照常顯示都已經 PASS，所以只要依修訂後的表重新判定，不必改程式。
+- 可觀察性：`#board-live-status` 是 `visually-hidden`，實機上看不到，PR #136 的驗證代理也讀不到。所以 ⑥ 另外把 host 的 `message` 顯示在狀態列 `#status-msg`（畫面最下方，本來就看得到），讓 U-6 到 U-8 可以截圖驗證。`#board-live-status` 的文字由 §5.1 的自動化測試驗證。
+- U-6、U-7 要用「重開 App」觀察，不要用「綁定專案」。綁定之後 `tryLoadProjectSceneQuiet` 可能用場景訊息蓋掉狀態列；綁定的行為由 §5.1 的自動化測試涵蓋。
 
 ## 7. 分層與平台
 
@@ -160,6 +209,27 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 
 **01-6 的行號和欄號已經確認**：serde_json 對這段輸入實際回報 `key must be a string at line 4 column 3`，跟情境寫的「第 4 行第 3 欄」相同，`.feature` 不用改。
 
+**⑥ BOOT-01 的 RED（2026-12-01，基底 main `05ccb280`，取代原本 #138 的 Python 靜態測試）**
+- 套用 [06-tdd-red-boot.patch](06-tdd-red-boot.patch)，在 `apps/sgenaxis-desktop` 跑 `node --test ui/board-live-boot.test.cjs`：**5 個測試全部失敗**，沒有任何 `ReferenceError` 或語法錯誤，都是斷言失敗：
+
+| 測試 | 失敗訊息（節錄） |
+|---|---|
+| 02-10 ok | `boot: #board-live-status 要等於 host 的 message`（實際值是 `已載入 1 工項 — /work/repo/docs/board.json`） |
+| 02-10 empty | `boot: #board-live-status 要等於 host 的 message` |
+| 02-11 error | `boot: 狀態列要包含 host 的 message，實際是：wire-boot (boot) → load_local_board＋git_workbench_summary` |
+| 02-12 | `boot: 開機／綁定載入要帶 persist_path: true` |
+| 02-10 手動 | `ok: 手動載入的 #board-live-status 要等於 host 的 message` |
+
+- 02-11 原本只有 toast 和 `#board-live-status` 是對的。它會失敗，是因為新規定的「狀態列包含 host 訊息」還沒做。
+- GREEN 可行性已確認：在同一份工作副本做了最小改動，`app.js` 增加 8 行、刪除 12 行，內容是：
+  - 開機改成 `persist_path: true`
+  - 開機與手動載入成功時改用 `result.message`
+  - 開機成功時跳 toast
+  - 狀態列改成 `wire-boot (<reason>) → 看板：<message>＋…`
+  - 結果：這 5 個測試全部通過，`node --test ui/*test.cjs` 也是 28 個全部通過。之後已還原。
+- 還原後 `node --test ui/*test.cjs` 的結果是 23 個通過、5 個失敗，失敗的就是新的 5 個，既有的 UI 測試不受影響。
+- 這份 patch 只新增 `ui/board-live-boot.test.cjs`，不碰 `tests/test_board_live_json_02.py`，所以不會跟 ④ UI-01（#135）衝突。
+
 ## 9. 追溯表
 
 Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
@@ -171,4 +241,6 @@ Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
 | 兩者 | 01-1、01-4、01-5、01-7、01-9、02-1 到 02-6、02-8 | §4 `board_live_json_ipc_tests`（整合） | ③ IPC-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-8 | §5 的 02-8（靜態） | ④ UI-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-9 | §5 的 02-9（靜態） | ⑤ TOOLS-01 | — |
-| 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-5 | §6 U-1 到 U-5（介面實測） | ③ 驗收；④ 驗收重跑 U-1 | — |
+| S-BOARD-LIVE-JSON-02 | 02-10、02-11、02-12 | §5.1 `board-live-boot.test.cjs`（UI 行為） | ⑥ BOOT-01 | #138（預製） |
+| 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-3 | §6 U-1 到 U-5（介面實測，U-1、U-2 只驗 IPC 層） | ③ 驗收；④ 驗收重跑 U-1 | #136 |
+| 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12 | §6 U-6 到 U-8（介面實測） | ⑥ 驗收 | — |

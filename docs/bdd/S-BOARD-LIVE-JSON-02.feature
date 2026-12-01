@@ -93,3 +93,42 @@ Feature: Default the board path to docs/board.json and switch old saved paths
     When tools/verify/seed_default_data.py runs
     Then the fixture contains a board.json in the board.json format
     And the portable harness mock bridge reports board_path "docs/board.json"
+
+  # Added 2026-12-01 (PD-BOARD-LIVE-JSON-PREPROD-02, card PD-BOARD-LIVE-JSON-BOOT-01).
+  # The app loads the board by itself at startup and when a project is bound.
+  # PR #136 verification found that this startup path did not save the switched path
+  # and did not show the host message, so 02-1/02-5 did not hold in the real app.
+  # "The status bar" is the always-visible bottom bar; "#board-live-status" is hidden
+  # by design, so the status bar is where the Owner can read the host message.
+
+  @S-BOARD-LIVE-JSON-02-10
+  Scenario Outline: Loading the board at <moment> shows the host's result message
+    Given the saved board path is empty
+    And "<project_root>/docs/board.json" is a valid board with <cards>
+    When the app loads the board at <moment>
+    Then the board load status text is the host message <message>
+    And the status bar shows the host message <message>
+    And a toast says <toast>
+
+    Examples:
+      | moment                 | cards      | message                                            | toast            |
+      | startup                | one item   | "已載入 1 張卡（資料時間 <updatedAt>）"            | "已載入本機看板投影" |
+      | startup                | no items   | "看板沒有卡片：<project_root>/docs/board.json"     | "本機看板為空"     |
+      | project bind           | one item   | "已載入 1 張卡（資料時間 <updatedAt>）"            | "已載入本機看板投影" |
+
+  @S-BOARD-LIVE-JSON-02-11
+  Scenario: A failed load at startup shows the host's error message
+    Given the saved board path is "docs/missing.json"
+    When the app loads the board at startup
+    Then the board shows no cards
+    And a toast says "找不到看板檔案：<project_root>/docs/missing.json"
+    And the board load status text is that same message
+    And the status bar shows that same message
+    And no toast says "已載入本機看板投影"
+
+  @S-BOARD-LIVE-JSON-02-12
+  Scenario: Loading the board at startup saves the switched path
+    Given the saved board path is "<project_root>\docs\PROJECT-BOARD.html"
+    When the app loads the board at startup
+    Then the board shows the cards from "<project_root>/docs/board.json"
+    And after the app is closed the saved board path is "<project_root>/docs/board.json"
