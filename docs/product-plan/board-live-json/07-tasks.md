@@ -30,11 +30,14 @@
 | ③ | PD-BOARD-LIVE-JSON-IPC-01 | IPC 載入看板改用新路徑與訊息 | S-02 | API 層（src-tauri） | ①、② | 3 h |
 | ④ | PD-BOARD-LIVE-JSON-UI-01 | UI 預設值改成 docs/board.json | S-02 | 渲染層（ui） | ③ | 1 h |
 | ⑤ | PD-BOARD-LIVE-JSON-TOOLS-01 | 驗證工具與 fixture 改成 board.json | S-02 | 工具（tools、fixtures） | ① | 1.5 h |
-| ⑥ | PD-BOARD-LIVE-JSON-BOOT-01 | UI 開機載入看板：存回路徑、顯示 host 訊息 | S-02 | 渲染層（ui） | ③、④ | 1.5 h |
+| ⑥ | PD-BOARD-LIVE-JSON-BOOT-01 | UI 開機載入看板：存回路徑、顯示 host 訊息 | S-02 | 渲染層（ui） | ③（建議排在 ④ 之後） | 1.5 h |
 
 - 合計 12.5 小時，不含 PR 驗收。
 - 合併順序：① 和 ② 可以同時做 → ③ → ④ → ⑥；⑤ 在 ① 合併後任何時候都可以做。
-- ⑥ 是 2026-12-01 補的卡（Owner 指示「Add a UI card」）。③ 的 PR #136 驗收時，U-1、U-2 在實機不成立，原因在 UI 開機路徑，不在 `commands.rs`，原本 5 張卡都沒涵蓋。U-1、U-2 因此從 ③ 的完成定義移到 ⑥。
+- ⑥ 是 2026-12-01 補的卡（Owner 指示「Add a UI card」）。
+  - ③ 的 PR #136 驗收時，原本的 U-1、U-2 在實機上不成立。原因在 UI 開機路徑，不在 `commands.rs`，原本 5 張卡都沒有涵蓋。
+  - Owner 選擇補卡，而不是降低 U-1、U-2 的預期。所以 06 §6 把 U-1、U-2 拆開：IPC 層能驗的部分留在 ③，toast、host 訊息、存回新路徑移到 ⑥，成為 U-6 到 U-8。
+- 合併順序（2026-12-01 起）：#136（③）→ #135（④，需要 rebase）→ ⑥。⑥ 硬性相依的只有 ③。
 - 共用檔案：
   - `lib.rs`：① 移除 `extract_snapshot_json` 的 re-export，② 新增 `effective_board_path` 的 re-export。兩者改的是不同行；後合併的那張 rebase 時再處理。
   - `tests/test_board_live_json_02.py`：④ 只放 02-8，⑤ 只放 02-9。先合併的那張建立檔案，連同 patch 裡的檔頭（import、`ROOT`、`FIXTURE_BOARD`）一起放；後合併的那張只補上自己的測試。
@@ -138,7 +141,7 @@
   6. `write_back` 維持 `false`。
 - **這張的完成定義**：共通完成定義之外，再加上：
   - `cargo test --lib board_live_json_ipc_tests`（在 `src-tauri`）全部 Green。
-  - 驗證代理依 06 §6 跑 U-3 到 U-5，每步都要截圖。U-1、U-2 移到 ⑥（2026-12-01 調整，見 §2）。
+  - 驗證代理依 06 §6 跑 U-1 到 U-5，每步都要截圖。依 2026-12-01 修訂，U-1、U-2 只驗 IPC 層：卡片數正確，舊路徑有換掉。toast、host 訊息、存回新路徑由 ⑥ 的 U-6 到 U-8 驗收，見 §2。
 - **合併後 App 的狀態**：開啟 AIAD repo 就看得到大約 380 張卡。這是使用者第一次看到改善。
 - **工時**：3 小時
 
@@ -180,36 +183,57 @@
 ### ⑥ PD-BOARD-LIVE-JSON-BOOT-01：UI 開機載入看板，存回路徑並顯示 host 訊息
 
 - **所屬**：Story S-BOARD-LIVE-JSON-02
-- **層級**：渲染層（`ui`），靜態測試加介面實測
-- **scenarioIds**：S-BOARD-LIVE-JSON-02-1、02-5（UI 的部分）
-- **TDD 封包**：06-tdd.md §5 的 `test_s_board_live_json_02_5_ui_boot_load_saves_switched_path`、`test_s_board_live_json_02_1_ui_shows_host_message_after_load`；patch 是 `06-tdd-red-boot.patch`（以 TOOLS-01 合併後的 main 為基底）
-- **為什麼要補這張**：App 開機走的是 `wireBootLoadProjections`，不是手動載入。手動載入按鈕 `#btn-load-local-board` 是 hidden，所以使用者只會碰到開機這條路。開機時：
-  - 用 `persist_path: false` 載入，舊路徑換成新路徑後不會存回設定（U-2 不成立）。
-  - 成功時用 UI 自己組的「已載入 N 工項 — 路徑」，不是 host 的 S2 訊息；開機是 quiet，不跳 toast（U-1 不成立）。
+- **層級**：渲染層（`ui`），UI 行為測試（node）加介面實測
+- **scenarioIds**：S-BOARD-LIVE-JSON-02-10、02-11、02-12
+  - 2026-12-01 修訂：原本掛 02-1、02-5，但這兩個情境的 IPC 部分已經由 ③ 負責。⑥ 改掛自己的 3 個情境，Story 的追溯才不會重複。
+- **TDD 封包**：
+  - 06-tdd.md §5.1 的 5 個測試，檔案 `apps/sgenaxis-desktop/ui/board-live-boot.test.cjs`，patch 是 [06-tdd-red-boot.patch](06-tdd-red-boot.patch)
+  - 06 §6 的 U-6 到 U-8
+- **為什麼要補這張**：App 開機和綁定專案時走的是 `wireBootLoadProjections`，不是手動載入。手動載入按鈕 `#btn-load-local-board` 是 hidden，所以使用者實際上只會走開機這條路。目前開機時：
+  - 用 `persist_path: false` 載入，舊路徑換成新路徑後不會存回設定（原 U-2 不成立）。
+  - 成功時 `#board-live-status` 是 UI 自己組的「已載入 N 工項 — 路徑」，不是 host 的 S2 訊息；也不跳 toast（原 U-1 不成立）。
+  - `#board-live-status` 是 `visually-hidden`，實機上讀不到。狀態列顯示的是 `wire-boot (boot) → load_local_board＋…`，看不到 host 的結果。
+- **相依**：
+  - ③ IPC-01（#136）必須先合併。host 的 message 文字、`effective_board_path`、成功才存路徑都在 ③。
+  - 建議排在 ④ UI-01（#135）之後合併。④ 改的是預設值（`boardPathFromInput`、`prefBoardPath` 等），不在 ⑥ 的切片範圍內，所以沒有文字衝突。但 ④ 先上線，U-6 看到的預設路徑才會跟 02 §1 一致。
 - **允許修改的檔案**（2 個）：
-  - `apps/sgenaxis-desktop/ui/app.js`：只動 `wireBootLoadProjections` 裡 `load_local_board` 那一段，和 `cmdLoadLocalBoard` 的成功分支
-  - `tests/test_board_live_json_02.py`：只加封包的 2 個測試，規則見 §2「共用檔案」
-- **保護的範圍**：`app.js` 的其他邏輯（包括 Git 投影、`quiet` 對其他 toast 的作用）、`index.html`、`commands.rs`、`ui/review-results/**`
+  - `apps/sgenaxis-desktop/ui/app.js`：只能改兩段。
+    - 從 `async function wireBootLoadProjections(` 到 `/** Bind seam for OPEN` 註解之前。
+    - 從 `async function cmdLoadLocalBoard(` 到 `async function cmdUpsertTask(` 之前。
+    - 要新增 helper 的話，必須放在這兩段裡面，因為 §5.1 的測試只會載入這兩段。
+  - `apps/sgenaxis-desktop/ui/board-live-boot.test.cjs`：新增，內容就是 patch，不可以修改。
+- **保護的範圍**：
+  - `app.js` 的其他部分，包括 `toast`、`setStatus`、`setBoardLiveStatus`、`showBoardError`、`boardPathFromInput`、Git 投影，以及 `quiet` 對「已自動載入看板＋Git 投影」這個 toast 的作用。
+  - `index.html`（不新增元素，不改 `#board-live-status` 的 class）。
+  - `commands.rs`、`tests/test_board_live_json_02.py`、`ui/review-results/**`。
 - **要做的事**：
-  1. 開機載入改成 `persist_path: true`。只有成功時 host 才存，存的是換過之後的路徑（③ 已實作 02-5、02-6）。
-  2. 開機和手動載入成功時，`#board-live-status` 顯示 host 回傳的 `result.message`（S2／S3），不再自組文字。
-  3. 開機載入成功時跳一次 toast「已載入本機看板投影」；空板維持「本機看板為空」。不受 `quiet` 影響，但 `quiet` 對其他 toast 的作用不變。
-  4. 錯誤分支不變（U-3、U-4 已通過）。
+  1. 開機和綁定載入時帶 `persist_path: true`。`path` 原樣送出，由 host 換成新路徑，而且只在成功時存（③ 的 02-5、02-6）。UI 不自己改路徑，也不自己寫設定。
+  2. `ok`、`empty`、`error` 三種結果，`#board-live-status` 都直接顯示 host 回傳的 `result.message`，不再自組文字。手動載入 `cmdLoadLocalBoard` 也一樣。
+  3. 開機和綁定的 toast：
+     - `ok`：「已載入本機看板投影」
+     - `empty`：「本機看板為空」
+     - `error`：維持現有的 `showBoardError(message)`，toast 內容就是 host 的訊息
+     - 這些 toast 不受 `quiet` 影響。
+  4. 狀態列 `#status-msg` 要包含 host 的 `message`，讓實機可以驗證。例如 `wire-boot (boot) → 看板：<message>＋git_workbench_summary`，格式可以自己決定，但 message 要原文出現。
+  5. 錯誤和契約違規的處理不變：工項表清空、`write_back` 違規時擋下。
 - **這張的完成定義**：共通完成定義之外，再加上：
-  - `python -m pytest tests/test_board_live_json_02.py` 全部 Green。
-  - 驗證代理依 06 §6 跑 U-1、U-2，每步都要截圖。
+  - 在 `apps/sgenaxis-desktop` 跑 `node --test ui/*test.cjs`，全部 Green，包含 §5.1 的 5 個測試。
+  - 驗證代理依 06 §6 跑 U-6 到 U-8，並重跑 U-3。每一步都要截圖，狀態列要截得到。
+- **合併後 App 的狀態**：
+  - 開 App 會看到成功 toast，狀態列顯示「已載入 N 張卡（資料時間 …）」。
+  - 舊設定在第一次成功載入後，會改存成 `<repo>/docs/board.json`。
 - **工時**：1.5 小時
 
 ## 5. 切片規則檢查
 
-| 規則 | ① | ② | ③ | ④ | ⑤ |
-|---|---|---|---|---|---|
-| 情境 1–3 個 | ✗ 12 個（見下方例外） | ✗ 5 個（見下方例外） | ✗ 12 個（見下方例外） | ✓ 1 | ✓ 1 |
-| 修改檔案約 5 個 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 3 | ✓ 5 |
-| 最多跨 2 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 |
-| 可以獨立合併 | ✓ | ✓ | ✓（①、② 合併後） | ✓（③ 合併後） | ✓（① 合併後） |
-| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 不需要 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 規則 | ① | ② | ③ | ④ | ⑤ | ⑥ |
+|---|---|---|---|---|---|---|
+| 情境 1–3 個 | ✗ 12 個（見下方例外） | ✗ 5 個（見下方例外） | ✗ 12 個（見下方例外） | ✓ 1 | ✓ 1 | ✓ 3 |
+| 修改檔案約 5 個 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 3 | ✓ 5 | ✓ 2 |
+| 最多跨 2 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 |
+| 可以獨立合併 | ✓ | ✓ | ✓（①、② 合併後） | ✓（③ 合併後） | ✓（① 合併後） | ✓（③ 合併後） |
+| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 不需要 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 **情境數的例外**
 
