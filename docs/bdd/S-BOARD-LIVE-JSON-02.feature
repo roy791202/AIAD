@@ -101,13 +101,15 @@ Feature: Default the board path to docs/board.json and switch old saved paths
   # "The status bar" is the always-visible bottom bar; "#board-live-status" is hidden
   # by design, so the status bar is where the Owner can read the host message.
 
+  # On project bind the app may open the project scene afterwards and put the scene
+  # message in the status bar; that later text is outside 02-10 (review N-2, 2026-12-01).
   @S-BOARD-LIVE-JSON-02-10
   Scenario Outline: Loading the board at <moment> shows the host's result message
     Given the saved board path is empty
     And "<project_root>/docs/board.json" is a valid board with <cards>
     When the app loads the board at <moment>
     Then the board load status text is the host message <message>
-    And the status bar shows the host message <message>
+    And right after the load finishes the status bar shows the host message <message>
     And a toast says <toast>
 
     Examples:
@@ -132,3 +134,25 @@ Feature: Default the board path to docs/board.json and switch old saved paths
     When the app loads the board at startup
     Then the board shows the cards from "<project_root>/docs/board.json"
     And after the app is closed the saved board path is "<project_root>/docs/board.json"
+
+  # Added 2026-12-01 (PD-BOARD-LIVE-JSON-PREPROD-03, high-tier review B-1 of PREPROD-02).
+  # With BOOT-01 every startup asks to persist the path. A settings file that cannot be
+  # written (locked, read-only, disk full) must not hide a board that was read fine.
+  # The warning rides on the host message, so every place that shows the message shows it.
+
+  @S-BOARD-LIVE-JSON-02-13
+  Scenario Outline: The board is still returned when the switched path cannot be saved
+    Given the saved board path is "<project_root>/docs/PROJECT-BOARD.html"
+    And "<project_root>/docs/board.json" is a valid board with <cards>
+    And the host settings file cannot be written
+    And the load request asks to persist the path
+    When the Owner loads the local board
+    Then the load status is "<status>"
+    And the board shows <cards>
+    And the message starts with <message> followed by "；看板路徑沒有存回設定："
+    And after that the message includes the reason the settings file could not be written
+
+    Examples:
+      | cards       | status | message                                         |
+      | three items | ok     | "已載入 3 張卡（資料時間 <updatedAt>）"         |
+      | no items    | empty  | "看板沒有卡片：<project_root>/docs/board.json"  |

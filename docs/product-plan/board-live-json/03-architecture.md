@@ -96,7 +96,11 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
 
 **情境 1：預設路徑載入成功（S2）**
 
-1. **ui**：App 啟動，`cmdLoadLocalBoard` 送出 `load_local_board { path: "docs/board.json", project_root }`。
+1. **ui**：送出 `load_local_board { path, project_root, persist_path }`。實際有三個呼叫端：
+   - App 啟動：`wireBootLoadProjections({ reason: "boot" })`。使用者實際上走的是這一條。
+   - 綁定專案：`onProjectBound` 呼叫 `wireBootLoadProjections({ reason: "bind" })`。
+   - 手動載入：`cmdLoadLocalBoard`。按鈕 `#btn-load-local-board` 是 hidden，實機上點不到。
+   - 2026-12-01 更正（PREPROD-02 高階審查 N-1）：原本只寫了 `cmdLoadLocalBoard`。切卡時照這句只涵蓋手動載入，結果 5 張卡都漏掉開機路徑，見 07 §2 的 ⑥。
 2. **src-tauri**：
    1. `effective_board_path(path, root)` 得到 `docs/board.json`。
    2. `resolve_board_path_under_root` 組出完整路徑。
@@ -109,6 +113,20 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
 1. **host**：解析得到 `BoardLoadError { kind: WrongFormat, path }`。
 2. **src-tauri**：`status=error`，`message = e.to_string()`，也就是 S6 的中文訊息，並清空投影。
 3. **ui**：`showBoardError(message)`。
+
+**情境 4：看板讀成功，但路徑存不回設定（02-13，2026-12-01 補）**
+
+1. **src-tauri**：`persist_path = true`，`load_board_file` 成功，接著 `set_host_settings` 失敗。例如 `host-settings.json` 被防毒或同步軟體鎖住、唯讀，或磁碟滿了。
+2. **src-tauri**：照常回傳看板和 `status=ok` 或 `empty`。`message` 是原本 S2 或 S3 的文字，後面接上 `；看板路徑沒有存回設定：<寫入錯誤的文字>`。
+3. **ui**：照一般的 `ok`、`empty` 處理。`message` 已經帶著警告，所以 `#board-live-status` 和狀態列會一起顯示出來（⑥ BOOT-01）。
+
+決定與理由：
+- 不回傳 `Err`。看板檔案本身沒問題，存路徑只是附帶動作，不該讓整次載入失敗。原本 `?` 會把讀到的看板一起丟掉。BOOT-01 讓每次開機都會存路徑，所以每次開機都會看到空板，而且訊息也不會說是設定檔寫不進去。
+- 警告接在 `message` 後面，不另外加 `warning` 欄位：
+  - 不用改 `dto.rs`，也不用改 UI，維持 ③ 只改 1 個檔案。
+  - UI 本來就把 `message` 原文顯示在狀態列（02 §3 補充），使用者自然看得到。
+  - 捨棄的方案：新增 `warning` 欄位。要多改 `dto.rs` 和 `app.js` 兩層，而且只為了一種罕見狀況。等以後有第二種警告，再一起改成欄位。
+- 寫入失敗時，記憶體裡的設定可能已經換成新路徑，因為 `update_and_save` 會先換值再存檔。這不影響本次載入；下次 App 啟動時，會從磁碟上的舊值重新走 §4 的切換。
 
 **舊設定遷移（Q3）**
 
@@ -140,6 +158,7 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
 | 平台 | 路徑比對時先把 `\` 換成 `/`，不分大小寫。CI 的 `rust-windows` 要通過。 |
 | 效能 | serde_json 一次解析整份 1.8 MB。TDD 加一個約 400 張卡的測試，限制 1 秒內完成（同步 I/O，本機）。 |
 | 可觀測性 | 錯誤訊息帶完整路徑和錯誤種類；不新增 log 管道 |
+| 可用性（2026-12-01 補） | 路徑存不回設定時，看板照常顯示，`message` 帶上原因（§5 情境 4、02-13） |
 | 安全 | 路徑仍然只能在 `project_root` 底下或是絕對路徑，沿用既有的 `resolve_board_path_under_root`。不執行檔案裡的任何內容，JSON 只當資料處理。 |
 
 ## 8. 留給後續步驟
