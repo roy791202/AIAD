@@ -28053,6 +28053,39 @@
           "note": "verifier（獨立驗證代理）：head 20e8443f AC-1～AC-5 PASS，tdd Red → Green，light 維持 Green。IPC-01、BOOT-01 與 Story bdd 02-13 維持 Red。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B1-01",
+      "level": "Task",
+      "title": "UI/UX 參數確認表 B1（專案偏好設定）＋一致性檢查工具",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：等獨立驗證代理核對",
+      "createdAt": "2026-12-01T15:00:00+08:00",
+      "updatedAt": "2026-12-01T15:00:00+08:00",
+      "startedAt": "2026-12-01T15:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-01 決定：UI/UX 待確認參數以現況為底逐項核可，確認表放 repo、一批一個 PR。本卡只新增 docs/requirements-confirmation/ui-parameters/（README、B1-project-preferences.json，11 項 decision 全為 null）、tools/ui_params/check_confirmations.py、tests/test_ui_param_confirmations.py，不改產品程式、不改 ui-parameters.md。AC-1：B1 每項 current 與 project_preferences.rs、project-preferences-ui.js 出處行號一致；AC-2：pytest tests/test_ui_param_confirmations.py 全過（開發者跑 27 passed）；AC-3：python tools/ui_params/check_confirmations.py exit 0；AC-4：validate-board 通過。Owner 填 decision、status 改 APPROVED 由後續同批 PR 完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        }
+      ]
     }
   ],
   "migration": {
