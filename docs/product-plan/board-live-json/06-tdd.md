@@ -95,6 +95,21 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 
 02-6 是回歸測試，RED 時就是 Green。
 
+**02-13：路徑存不回設定（2026-12-01 補，PD-BOARD-LIVE-JSON-PREPROD-03）**
+- 測試寫在 [06-tdd-red-persist.patch](06-tdd-red-persist.patch)，接在同一個 `board_live_json_ipc_tests` 模組的最後。
+- patch 的基底是 #136 的 head `3e793b14`，因為 `load_local_board_core` 和這個測試模組都是 ③ 新增的，main 上還沒有。
+- 怎麼讓寫入失敗：
+  - 測試裡定義 `WriteFailingFs`，包住原本的 fake 檔案系統。讀取照常轉給原本的，`write_atomic` 一律回傳 `PortError::Io("disk locked")`。
+  - `setup` 放好看板檔之後，把 `root.ports.fs` 換成它。這兩個欄位本來就是 `pub`，不用改產品程式。
+  - 這樣模擬的是真實情況：看板讀得到，`host-settings.json` 寫不進去。
+
+| 情境 | 測試 | 設定 | 斷言與預期值 |
+|---|---|---|---|
+| 02-13 | `s_board_live_json_02_13_persist_failure_still_returns_board` | 存 `docs/PROJECT-BOARD.html`，看板 3 張卡，`persist_path = true`，寫入一律失敗 | 不回傳 `Err`；`status = ok`；3 張卡；path 結尾是 `/work/repo/docs/board.json`；`message` 開頭是 `已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）；看板路徑沒有存回設定：`，而且包含 `disk locked` |
+| 02-13 | `s_board_live_json_02_13_persist_failure_empty_board_still_returns` | 同上，但 `items: []` | 不回傳 `Err`；`status = empty`；`message` 開頭是 `看板沒有卡片：<result.path>；看板路徑沒有存回設定：`，而且包含 `disk locked` |
+
+- 斷言只要求「開頭」和「包含原因」，錯誤文字怎麼包（例如 `HostError` 的前綴）留給開發代理決定。
+
 ## 5. E2E 與工具測試
 
 | 情境 | 測試 | 位置 | 斷言與預期值 |
@@ -159,6 +174,7 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 | U-6 | 01-1、02-1、02-10 | ⑥ | 同 U-1 | 同 U-1；toast 顯示「已載入本機看板投影」；畫面最下方的狀態列包含「已載入 <N> 張卡（資料時間 <updatedAt>）」，N 等於看板卡片數，`updatedAt` 等於 `docs/board.json` 的 `updatedAt` |
 | U-7 | 02-2、02-5、02-12 | ⑥ | 同 U-2；看板出現後關閉 App，打開 `host-settings.json` | `board_path` 把 `\` 換成 `/` 之後，開頭是專案根目錄、結尾是 `/docs/board.json`；再重開一次 App，看板照常顯示，`board_path` 不變 |
 | U-8 | 01-5、02-11 | ⑥ | 同 U-3 | 同 U-3；狀態列包含同一段「找不到看板檔案：…missing.json」；沒有出現「已載入本機看板投影」 |
+| U-9 | 02-13、02-10 | ⑥ | 先照 U-2 把 `board_path` 改成舊預設，再把 `host-settings.json` 設成唯讀（檔案內容 → 內容 → 唯讀），重開 App。做完要把唯讀取消。 | 看板照常顯示，卡片數跟 U-1 相同；toast 顯示「已載入本機看板投影」；狀態列包含「已載入 <N> 張卡（資料時間 …）；看板路徑沒有存回設定：」和寫入失敗的原因；關掉 App 後 `host-settings.json` 的 `board_path` 仍是舊值。如果系統在唯讀下仍然寫入成功，這一步記為 N/A 並附上截圖，02-13 改由 §4 的整合測試證明。 |
 
 **2026-12-01 修訂（PD-BOARD-LIVE-JSON-PREPROD-02）**
 - 原因：PR #136（③）驗收時，原本的 U-1、U-2 在實機上不成立。問題出在 UI 開機路徑 `wireBootLoadProjections`，不在 `commands.rs`：
@@ -173,6 +189,11 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - ③ 依修訂後的 U-1 到 U-5 重驗。#136 的驗證報告中，U-1 的卡片數（390）和 U-2 的看板照常顯示都已經 PASS，所以只要依修訂後的表重新判定，不必改程式。
 - 可觀察性：`#board-live-status` 是 `visually-hidden`，實機上看不到，PR #136 的驗證代理也讀不到。所以 ⑥ 另外把 host 的 `message` 顯示在狀態列 `#status-msg`（畫面最下方，本來就看得到），讓 U-6 到 U-8 可以截圖驗證。`#board-live-status` 的文字由 §5.1 的自動化測試驗證。
 - U-6、U-7 要用「重開 App」觀察，不要用「綁定專案」。綁定之後 `tryLoadProjectSceneQuiet` 可能用場景訊息蓋掉狀態列；綁定的行為由 §5.1 的自動化測試涵蓋。
+
+**2026-12-01 再修訂（PD-BOARD-LIVE-JSON-PREPROD-03）**
+- 新增 U-9，屬於 ⑥：路徑存不回設定時，看板照常顯示，狀態列看得到警告。
+- ③ 的 02-13 由 §4 的整合測試證明，不另外加 ③ 的介面步驟。原因是 ③ 合併前沒有任何實機入口會帶 `persist_path: true`，跟 02-5 一樣要等到 ⑥。
+- ③ 的重驗條件因此多了一項：#136 要先讓 02-13 的 2 個測試 Green，再依修訂後的 U-1 到 U-5 重新判定。
 
 ## 7. 分層與平台
 
@@ -230,6 +251,19 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 還原後 `node --test ui/*test.cjs` 的結果是 23 個通過、5 個失敗，失敗的就是新的 5 個，既有的 UI 測試不受影響。
 - 這份 patch 只新增 `ui/board-live-boot.test.cjs`，不碰 `tests/test_board_live_json_02.py`，所以不會跟 ④ UI-01（#135）衝突。
 
+**③ IPC-01 的 02-13 RED（2026-12-01，基底 #136 head `3e793b14`）**
+- 在 `3e793b14` 開一個臨時 detached worktree，套用 [06-tdd-red-persist.patch](06-tdd-red-persist.patch)，在 `src-tauri` 跑 `cargo test --lib board_live_json_ipc_tests --no-fail-fast`。#136 的分支本身沒有動。
+- 結果：12 個通過，2 個失敗。失敗的就是新的 2 個，原有 12 個不受影響。
+
+| 測試 | 失敗訊息 |
+|---|---|
+| `s_board_live_json_02_13_persist_failure_still_returns_board` | `command body never returns Err for load outcomes: "port: io: disk locked"` |
+| `s_board_live_json_02_13_persist_failure_empty_board_still_returns` | 同上 |
+
+- 失敗原因正是審查指出的 B-1：`set_host_settings(...)?` 把讀到的看板丟掉，改回傳 `Err`。不是編譯錯誤，也不是測試寫錯。
+- 在 main 上：這份 patch 套不上（`git apply --check` 回報 `patch does not apply`），因為 `load_local_board_core` 和 `board_live_json_ipc_tests` 都是 ③ 新增的，main 還沒有。所以 RED 一律以 #136 的 head 為準。等 #136 合併後，main 上也一樣會失敗。
+- GREEN 可行性：在同一個臨時 worktree 把 `?` 改成 `if let Err(e)`，再把警告接到 `message` 後面。`commands.rs` 增加 6 行、刪除 1 行，`board_live_json_ipc_tests` 14 個全部通過。之後已還原，臨時 worktree 也已刪除。
+
 ## 9. 追溯表
 
 Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
@@ -238,9 +272,9 @@ Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
 |---|---|---|---|---|
 | S-BOARD-LIVE-JSON-01 | 01-1 到 01-12 | §2 `board_json_tests`（單元）；§5 `m2_e2e_loop`、`git_board_sync`（E2E 與整合） | ① HOST-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-1、02-2、02-4、02-7、02-8 | §3 `board_path_tests`（單元） | ② PATH-01 | — |
-| 兩者 | 01-1、01-4、01-5、01-7、01-9、02-1 到 02-6、02-8 | §4 `board_live_json_ipc_tests`（整合） | ③ IPC-01 | — |
+| 兩者 | 01-1、01-4、01-5、01-7、01-9、02-1 到 02-6、02-8、02-13 | §4 `board_live_json_ipc_tests`（整合）；02-13 在 `06-tdd-red-persist.patch` | ③ IPC-01 | #136 |
 | S-BOARD-LIVE-JSON-02 | 02-8 | §5 的 02-8（靜態） | ④ UI-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-9 | §5 的 02-9（靜態） | ⑤ TOOLS-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-10、02-11、02-12 | §5.1 `board-live-boot.test.cjs`（UI 行為） | ⑥ BOOT-01 | #138（預製） |
 | 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-3 | §6 U-1 到 U-5（介面實測，U-1、U-2 只驗 IPC 層） | ③ 驗收；④ 驗收重跑 U-1 | #136 |
-| 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12 | §6 U-6 到 U-8（介面實測） | ⑥ 驗收 | — |
+| 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12、02-13 | §6 U-6 到 U-9（介面實測） | ⑥ 驗收 | — |
