@@ -27690,11 +27690,11 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T12:40:00+08:00",
+      "updatedAt": "2026-12-01T15:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "Green",
+      "tdd": "Red",
       "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
@@ -27712,6 +27712,11 @@
           "at": "2026-12-01T12:40:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "2026-12-01 規格補充（PD-BOARD-LIVE-JSON-PREPROD-03，Owner 原話「改 #136 仍回傳看板」，來自 PREPROD-02 高階審查 B-1）。新增情境 02-13：persist_path=true、看板讀成功但寫入設定失敗時，不回傳 Err，照常回傳看板與 ok／empty，message 是 S2／S3 原文接上「；看板路徑沒有存回設定：<原因>」（03 §5 情境 4）。scenarioIds 加入 02-13；要做的事第 7 點、完成定義見 07 §4 ③。測試在 06-tdd-red-persist.patch（基底 #136 head 3e793b14，2 個測試 RED 已確認）。允許修改的檔案不變（只有 commands.rs，dto.rs 仍受保護）。#136 要先實作 02-13、讓這 2 個測試 Green，才能依修訂後的 06 §6 U-1～U-5 重驗。"
+        },
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "02-13 已實作，待驗證者重驗。READY_FOR_TDD。Owner 決定在 #136 實作 02-13（原話「好，實作 02-13」）。RED：套用 06-tdd-red-persist.patch（rebase 到 origin/main 89e979f6 後），cargo test --lib board_live_json_ipc_tests → 2 failed／12 passed（02-13 兩個測試回傳 Err \"port: io: disk locked\"）。GREEN：同指令 14 passed；src-tauri cargo test --lib 286 passed。改動：set_host_settings 失敗不再回 Err，照常回傳看板與 ok／empty，message 接「；看板路徑沒有存回設定：<原因>」。tdd 由驗證者 2026-12-01T12:40 的 Green 改回 Red：02-13 在那次 TDD_PASS 之後才加入本卡（#140），開發代理不可設 Green。"
         }
       ],
       "history": [
@@ -27749,6 +27754,20 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "TDD_PASS（獨立重驗，head 3e793b14 本機合併 origin/main b35d792d）：board_live_json_ipc_tests 12/12；src-tauri、workspace、node ui、pytest 與 main 相比無新增失敗；06 §6 修訂版 U-1（393 張）、U-2（舊路徑切換，393 張）、U-3、U-4、U-5 實機 PASS，截圖 reports/dispatch-pd/IPC-01-reverify/。toast、狀態列訊息、存回路徑屬 BOOT-01（U-6～U-8），未列入本卡判定。"
+        },
+        {
+          "at": "2026-12-01T14:30:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "Owner 決定：「Revert to Red, do B-1」（PM session 轉達；其他轉達原話「好，實作 02-13」「選 B」）。tdd 改回 Red，實作 02-13。"
+        },
+        {
+          "at": "2026-12-01T15:00:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD：02-13 已實作，待驗證者重驗；tdd 改回 Red。"
         }
       ],
       "startedAt": "2026-11-30T16:00:00+08:00",
