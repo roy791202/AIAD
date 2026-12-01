@@ -27543,16 +27543,17 @@
       "level": "Task",
       "title": "host 解析 docs/board.json 與錯誤分類（含 git_board_sync、m2_e2e_loop fixture）",
       "parentId": "S-BOARD-LIVE-JSON-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-30T15:10:00+08:00",
+      "updatedAt": "2026-12-01T01:00:00+08:00",
+      "completedAt": "2026-12-01T01:00:00+08:00",
       "startedAt": "2026-11-30T11:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 4,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/132",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-2", "S-BOARD-LIVE-JSON-01-3", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-6", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-8", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-01-10", "S-BOARD-LIVE-JSON-01-11", "S-BOARD-LIVE-JSON-01-12"],
       "notes": [
@@ -27565,6 +27566,11 @@
           "at": "2026-11-30T12:30:00+08:00",
           "by": "dev-agent (Claude Sonnet 5.5)",
           "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的 board_live.rs、git_board_sync.rs、m2_e2e_loop.rs hunk 後，12/12 失敗（舊 parser 把 version 當字串）。GREEN：cargo test -p sgenaxis-host s_board_live_json 11 passed＋m2_e2e_loop 01-11 1 passed（約 0.2 秒）。新增 HostError::BoardLoad(BoardLoadError)，Display 為 02 §3 S4～S6 文字；移除 extract_snapshot_json 與 6 個舊 HTML 測試（由 01-1～01-7 取代），保留 empty_path_errors。規格解讀：01-7 的舊 HTML 案例不是合法 JSON，03 §3 的 Syntax→InvalidJson 規則沒有涵蓋；實作把開頭是 '<' 的內容歸為 WrongFormat（S6），以符合 BDD。開發代理自跑結果不算驗收。"
+        },
+        {
+          "at": "2026-12-01T01:00:00+08:00",
+          "by": "Owner（指示記錄；檔案由 verifier 代改，Owner 於 session 中明確授權）",
+          "text": "Done 三項成立：產出由 PR #132 交付（squash 合併 6c879b97，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（head b2572b40，驗證者 ≠ 開發者，reports/dispatch-pd/PD-BOARD-LIVE-JSON-HOST-01-TDD-REVIEW.md；合併後 main 6c879b97 重跑無新增失敗）；獨立高階審查 REVIEW_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-HOST-01-HIGH-REVIEW.md）。01-11 的封包 clippy 警告已由 PR #133 修正。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27602,6 +27608,13 @@
           "to": "In Review",
           "by": "verifier (Claude Sonnet, independent)",
           "note": "TDD_PASS（獨立驗證，head b2572b40）；報告 reports/dispatch-pd/PD-BOARD-LIVE-JSON-HOST-01-TDD-REVIEW.md"
+        },
+        {
+          "at": "2026-12-01T01:00:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 verifier 代改）",
+          "note": "PR #132 已合併（6c879b97）、CI Green、獨立 TDD_PASS、REVIEW_PASS；Owner 授權設 Done／藍燈（board-closeout）。"
         }
       ]
     },
