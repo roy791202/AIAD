@@ -27920,14 +27920,14 @@
       "title": "預製期補卡：BOOT-01 工單、BDD 02-10～02-12、UI 行為測試封包、06 §6 U-1/U-2 拆分",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
+      "light": "Green",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-01T11:25:00+08:00",
+      "updatedAt": "2026-12-01T11:37:53+08:00",
       "startedAt": "2026-12-01T01:35:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -27962,9 +27962,15 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "接手 #138 補齊（Owner Option A）；內容擴充，tdd Green → Red、燈號 Green → Yellow，待重驗。"
+        },
+        {
+          "at": "2026-12-01T11:37:53+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5)",
+          "note": "verifier（獨立驗證代理）: re-verify head 13cdcb84 AC PASS。AC-1 git apply --check 通過，套用 06-tdd-red-boot.patch 後 node --test ui/board-live-boot.test.cjs 為 5 tests / 5 fail（皆為 AssertionError，無 ReferenceError 或語法錯誤），ui/*test.cjs 共 28 個、23 pass、5 fail（既有 23 個不受影響），已還原；AC-2 BOOT-01 scenarioIds 02-10..12 同時存在於 S-BOARD-LIVE-JSON-02 bdd 與 .feature，測試名稱與 06 §5.1 一致；AC-3 validate-board（pwsh，OldPath 為 origin/main）exit 0；AC-4 PR 只改 docs/ 下檔案；AC-5 06 §6 U-1..U-5 僅要求 IPC 層、U-6..U-8 歸 BOOT-01，07 §4 ⑥、06 §5/§6/§8/§9、02 §3、BOOT-01 卡一致；PR mergeable=MERGEABLE。tdd Green、light Green（移除已過時的 lightReason）。BOOT-01 與 Story bdd 02-10..12 維持 Red。"
         }
-      ],
-      "lightReason": "已驗證過的文件包在 2026-12-01 擴充（BDD、行為測試、06 §6 拆分），需要獨立驗證代理依新的 AC 重新驗證"
+      ]
     }
   ],
   "migration": {
