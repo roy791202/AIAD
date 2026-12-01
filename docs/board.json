@@ -28018,18 +28018,23 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-01T12:40:00+08:00",
-      "updatedAt": "2026-12-01T12:40:00+08:00",
+      "updatedAt": "2026-12-01T12:49:00+08:00",
       "startedAt": "2026-12-01T12:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
           "at": "2026-12-01T12:40:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 2026-12-01 決定 PREPROD-02 高階審查 B-1 的處理方式，原話「改 #136 仍回傳看板」。純文件卡，不含產品程式碼。範圍：docs/bdd/S-BOARD-LIVE-JSON-02.feature 新增 02-13、02-10 的 bind 列限定為載入完成當下（需要 spec-change 標籤）；03 §5 開機路徑更正為 wireBootLoadProjections、新增情境 4；02 §3 補充；06 §4、§6（U-9）、§8、§9；07 §2、§4 ③（第 7 點、scenarioIds、完成定義）、§4 ⑥（第 4 點、U-9、N-4 派工注意）、§5；新增 06-tdd-red-persist.patch；board.json 的 S-02 bdd、IPC-01、BOOT-01 與本卡。AC-1：06-tdd-red-persist.patch 在 #136 head 3e793b14 可 git apply --check，套用後 src-tauri 的 cargo test --lib board_live_json_ipc_tests 只有 02-13 的 2 個測試失敗，失敗原因是回傳 Err（不是編譯錯誤），其餘 12 個通過；AC-2：02-13 同時存在於 .feature、S-02 的 bdd、IPC-01 的 scenarioIds，測試名稱與 06 §4 一致；AC-3：validate-board 通過；AC-4：PR 只改 docs/ 底下的檔案；AC-5：03 §5 情境 1 列出 boot、bind、manual 三個呼叫端，07 §4 ③ 寫明 #136 要先實作 02-13 才能重驗。由獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-12-01T12:49:00+08:00",
+          "by": "verifier (Claude Opus 5.5)",
+          "text": "TDD_PASS（獨立驗證代理，head 20e8443f）。AC-1：patch 在 3e793b14 apply --check exit 0，套用後 cargo test --lib board_live_json_ipc_tests 為 12 passed／2 failed，失敗的就是 02-13 的 2 個，都在 load() 的 expect 回報 Err(\"port: io: disk locked\")，不是編譯錯誤；#136 目前 head 8af25da5 與 3e793b14 只差 board.json；main 上 apply --check 不通過，符合 06 §8；暫時 worktree 已刪除。AC-2～AC-4 PASS。AC-5 PASS：「先實作 02-13 才能重驗」原句在 07 §2，§4 ③ 由完成定義表達，效果相同，不擋。guard 驗證前只有『PREPROD-03 TDD 不是 Green』1 項；validate-board exit 0。docs PR，不需要 U 步驟或截圖。報告：reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-03-TDD-VERIFY.md。"
         }
       ],
       "history": [
@@ -28039,6 +28044,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：02-13 規格補充文件包，待獨立驗證代理核對 AC-1～AC-5。"
+        },
+        {
+          "at": "2026-12-01T12:49:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5)",
+          "note": "verifier（獨立驗證代理）：head 20e8443f AC-1～AC-5 PASS，tdd Red → Green，light 維持 Green。IPC-01、BOOT-01 與 Story bdd 02-13 維持 Red。"
         }
       ]
     }
