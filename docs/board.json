@@ -27503,10 +27503,10 @@
       "bdd": [
         { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "None" },
-        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "None" },
+        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" },
@@ -27694,7 +27694,7 @@
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "Pending",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
@@ -27742,6 +27742,13 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "規格補 02-13（scenarioIds 加入）。狀態不變。"
+        },
+        {
+          "at": "2026-12-01T12:40:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（獨立重驗，head 3e793b14 本機合併 origin/main b35d792d）：board_live_json_ipc_tests 12/12；src-tauri、workspace、node ui、pytest 與 main 相比無新增失敗；06 §6 修訂版 U-1（393 張）、U-2（舊路徑切換，393 張）、U-3、U-4、U-5 實機 PASS，截圖 reports/dispatch-pd/IPC-01-reverify/。toast、狀態列訊息、存回路徑屬 BOOT-01（U-6～U-8），未列入本卡判定。"
         }
       ],
       "startedAt": "2026-11-30T16:00:00+08:00",
