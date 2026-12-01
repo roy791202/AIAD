@@ -556,11 +556,15 @@ pub(crate) fn load_local_board_core(
         Ok(snap) => {
             let as_of = snap.as_of.clone();
             // Persist only on success, and persist the switched path (02-5／02-6).
-            if args.persist_path {
+            // A failed settings write must not drop the board that was read (02-13,
+            // 03 §5 情境 4): keep the reason and append it to the message below.
+            let persist_error = if args.persist_path {
                 let mut next = root.host_settings().clone();
                 next.board_path = path.clone();
-                root.set_host_settings(next).map_err(|e| e.to_string())?;
-            }
+                root.set_host_settings(next).err().map(|e| e.to_string())
+            } else {
+                None
+            };
             let records: Vec<TaskRecord> = snap
                 .tasks
                 .into_iter()
@@ -577,7 +581,7 @@ pub(crate) fn load_local_board_core(
                 dispatch.replace_projection_tasks(records)
             };
             // 02-ui-ux §3 S2／S3.
-            let message = if empty {
+            let mut message = if empty {
                 format!("看板沒有卡片：{path}")
             } else {
                 match as_of {
@@ -585,6 +589,9 @@ pub(crate) fn load_local_board_core(
                     None => format!("已載入 {count} 張卡"),
                 }
             };
+            if let Some(reason) = persist_error {
+                message.push_str(&format!("；看板路徑沒有存回設定：{reason}"));
+            }
             Ok(LoadLocalBoardResult {
                 status: if empty { "empty".into() } else { "ok".into() },
                 path,
@@ -7052,5 +7059,74 @@ mod board_live_json_ipc_tests {
     fn s_board_live_json_02_8_ipc_default_is_board_json() {
         let p = norm(&resolve_board_path_under_root(ROOT, ""));
         assert!(p.ends_with("/work/repo/docs/board.json"), "{p}");
+    }
+
+    /// 02-13: settings store whose writes fail (locked／read-only `host-settings.json`).
+    /// Reads go to the original fake FS, so the board file is still readable.
+    struct WriteFailingFs(Box<dyn sgenaxis_ports::FileSystemPort>);
+
+    impl sgenaxis_ports::FileSystemPort for WriteFailingFs {
+        fn exists(&self, p: &str) -> Result<bool, sgenaxis_ports::PortError> {
+            self.0.exists(p)
+        }
+        fn read_to_string(&self, p: &str) -> Result<String, sgenaxis_ports::PortError> {
+            self.0.read_to_string(p)
+        }
+        fn read(&self, p: &str) -> Result<Vec<u8>, sgenaxis_ports::PortError> {
+            self.0.read(p)
+        }
+        fn write_atomic(&self, _p: &str, _c: &[u8]) -> Result<(), sgenaxis_ports::PortError> {
+            Err(sgenaxis_ports::PortError::Io("disk locked".into()))
+        }
+        fn create_dir_all(&self, p: &str) -> Result<(), sgenaxis_ports::PortError> {
+            self.0.create_dir_all(p)
+        }
+        fn is_file(&self, p: &str) -> Result<bool, sgenaxis_ports::PortError> {
+            self.0.is_file(p)
+        }
+        fn remove_file(&self, p: &str) -> Result<(), sgenaxis_ports::PortError> {
+            self.0.remove_file(p)
+        }
+    }
+
+    /// Bound root like [`setup`], then every settings write fails from here on.
+    fn setup_write_failing(saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+        let (d, mut root) = setup(saved, files);
+        let inner = std::mem::replace(
+            &mut root.ports.fs,
+            Box::new(sgenaxis_adapters::FakeFileSystem::new()),
+        );
+        root.ports.fs = Box::new(WriteFailingFs(inner));
+        (d, root)
+    }
+
+    const PERSIST_WARN: &str = "；看板路徑沒有存回設定：";
+
+    #[test]
+    fn s_board_live_json_02_13_persist_failure_still_returns_board() {
+        let (d, mut root) =
+            setup_write_failing("docs/PROJECT-BOARD.html", &[("docs/board.json", board_with(3))]);
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+        assert_eq!(r.board.tasks.len(), 3, "看板要照常回傳");
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        let msg = r.message.unwrap_or_default();
+        let head = format!("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）{PERSIST_WARN}");
+        assert!(msg.starts_with(&head), "message 要是 S2 原文接上存檔警告，實際是：{msg}");
+        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+    }
+
+    #[test]
+    fn s_board_live_json_02_13_persist_failure_empty_board_still_returns() {
+        let (d, mut root) = setup_write_failing(
+            "docs/PROJECT-BOARD.html",
+            &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())],
+        );
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "empty", "{:?}", r.message);
+        let msg = r.message.clone().unwrap_or_default();
+        let head = format!("看板沒有卡片：{}{PERSIST_WARN}", r.path);
+        assert!(msg.starts_with(&head), "message 要是 S3 原文接上存檔警告，實際是：{msg}");
+        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
     }
 }
