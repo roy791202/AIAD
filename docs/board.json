@@ -28128,10 +28128,10 @@
       "title": "UI/UX 參數確認表 B2（設計 tokens）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：等獨立驗證代理核對",
+      "light": "Red",
+      "lightReason": "TDD_FAIL（AC-1）：note 宣稱 gray 已一致而不列入，但畫面灰色狀態用 --gray→--status-gray #8b949e，ui-spec gray #a4adba 對應的 --color-gray 0 處使用；需補列 gray 項後重驗",
       "createdAt": "2026-12-02T12:35:09+08:00",
-      "updatedAt": "2026-12-02T12:35:09+08:00",
+      "updatedAt": "2026-12-02T12:44:11+08:00",
       "startedAt": "2026-12-02T12:35:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28143,6 +28143,11 @@
           "at": "2026-12-02T12:35:09+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 2026-12-02 要求做 B2 設計 tokens 確認表。疊在 PD-UIPARAM-CONFIRM-B1-01（PR #141）之上。只新增 docs/requirements-confirmation/ui-parameters/B2-design-tokens.json（10 項 UIP-B2-01～10，decision 全為 null；只列和實作不一致或對應不明的 tokens）並更新同目錄 README 批次表；不改產品程式、不改 ui-spec、不改 ui-parameters.md。AC-1：每項 current 與 ui-spec.json、styles.css、tauri.conf.json 引用行一致，計數（使用處數）可重現；AC-2：B2-02～04 的 resolvesConflict 與 ui-parameters.md §7 原文一致；AC-3：python tools/ui_params/check_confirmations.py exit 0，pytest tests/test_ui_param_confirmations.py 全過；AC-4：validate-board 通過。"
+        },
+        {
+          "at": "2026-12-02T12:44:11+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_FAIL（獨立驗證代理，head b1424177）。AC-1 FAIL：10 項引用行與所有計數重算皆一致（--text-muted 74、--text-secondary 34、font-size 12px×71／11px×41／10px×21／12.5px×19／14px×3／18px×2／16px×1／15px×1、radius 字面 4px×30／6px×10／3px×10、間距 6px×93／10px×72／2px×46、ui/ 無 #56a8ff），但 note 宣稱 gray 已一致而不列入不成立：ui-spec gray #a4adba 對應的 --color-gray（styles.css:35）0 處使用，畫面灰色狀態用 --gray→--status-gray #8b949e（styles.css:33、:52；var(--gray) 5 處＋字面 #8b949e 2 處），屬「對應不明」應列入讓 Owner 決定。AC-2 PASS：B2-02～04 resolvesConflict 與 §7 逐字一致；AC-3 PASS：check_confirmations.py exit 0，pytest 50 passed、0 skip（-rA）；AC-4 PASS：validate-board exit 0。diff 只動 3 檔、sync_skills --check exit 0。非阻擋建議：B2-10 漏列 32px 與負值、B2-03 註明字面計數口徑（含 var 後備值為 33）、其他規格沒有的額外色（--bg-sidebar 等）說明是否列入。docs PR，無 UI 實測。未經高階審查（不符必要條件）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28152,6 +28157,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        },
+        {
+          "at": "2026-12-02T12:44:11+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "verifier（獨立驗證代理）：head b1424177 TDD_FAIL（AC-1 漏列 gray 對應不一致），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 補列 gray 項後重驗。"
         }
       ]
     }
