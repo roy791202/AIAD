@@ -28128,15 +28128,14 @@
       "title": "UI/UX 參數確認表 B2（設計 tokens）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：B2-01 補上 --text-muted／--text-secondary 的計數算法，確認表內容在上次 TDD_PASS 之後有改，待獨立驗證代理重跑",
+      "light": "Green",
       "createdAt": "2026-12-02T12:35:09+08:00",
-      "updatedAt": "2026-12-02T23:41:04+08:00",
+      "updatedAt": "2026-12-02T23:42:37+08:00",
       "startedAt": "2026-12-02T12:35:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -28163,6 +28162,11 @@
           "at": "2026-12-02T23:41:04+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "依驗證代理非阻擋建議 1（Owner 2026-12-02 要求「補上算法」）：UIP-B2-01 註明計數算法——var(--text-secondary) 34 處（沒有帶後備值的寫法）；var(--text-muted) 74 處＋var(--text-muted, #9aa3b2) 3 處（styles.css:1585、:1701、:4884）＝77 處，後備值因變數已定義不會顯示。只改這一欄文字。確認表在 TDD_PASS（head 99b05a7a）之後有改，tdd 改回 Red、light Green → Yellow，待重驗。check_confirmations.py exit 0；pytest 50 passed。"
+        },
+        {
+          "at": "2026-12-02T23:42:37+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "text": "TDD_PASS（獨立驗證代理第 2 次重跑，head 8285e025；未採信開發者宣稱，自行重算）。範圍：git diff 6d85aec5 8285e025 只動 2 檔——B2-design-tokens.json 僅 UIP-B2-01 current.default 一欄（1 行）；board.json 僅 B2 卡的 light、lightReason、updatedAt、tdd（Green → Red）加 1 則 note、1 筆 history，開發者未設 tdd Green、未設 approvedBy。計數重算（styles.css，去註解後結果相同）：var(--text-secondary) 34 處，帶後備值寫法 0 處；var(--text-muted) 74 處；var(--text-muted, #9aa3b2) 3 處（:1585、:1701、:4884），合計 77；--text-secondary: #aeb5bf（:8）、--text-muted: #6e7681（:9）定義在 :root（:2–:74），ui/ 內無其他 --text-muted 定義，後備值 #9aa3b2 不會顯示——新文字全部正確。AC-3 PASS：check_confirmations.py exit 0（0 error）；pytest tests/test_ui_param_confirmations.py -rA 50 passed、0 skipped、exit 0。AC-4 PASS：validate-board -OldPath（git show HEAD:docs/board.json 匯出，HEAD=8285e025）-Role verifier exit 0。AC-1 其他項與 AC-2 在 head 99b05a7a 已驗證通過，本次 diff 未觸及，結論沿用。docs PR，無 UI 實測；未經高階審查（純文件，不符必要條件）。無新建議。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md（重跑 2 段）。"
         }
       ],
       "history": [
@@ -28200,6 +28204,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "B2-01 補計數算法後 READY_FOR_TDD：tdd Green → Red，light Green → Yellow，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-02T23:42:37+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "note": "verifier（獨立驗證代理第 2 次重跑）：head 8285e025 TDD_PASS（B2-01 新計數文字正確，AC-3、AC-4 通過，其餘沿用 99b05a7a 結論），tdd Red → Green，light Yellow → Green，移除 lightReason；status 維持 In Review，待 Owner 合併 PR #142。"
         }
       ]
     }
