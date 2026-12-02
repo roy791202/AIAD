@@ -9,7 +9,7 @@
     "apps/sgenaxis-desktop/ui/index.html",
     ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#24-架構-dag-inspector-節點屬性無正式規格全部待確認"
   ],
-  "note": "這一組沒有正式規格，current 全部是程式現況。source 的 app.js、index.html 都在 apps/sgenaxis-desktop/ui/ 底下。approve＝把現況當規格（之後寫邊界測試）；modify＝在 target 寫要改成的範圍或處理方式（之後先寫 RED 測試再改程式）。R-UI-42（Undo、草稿與 esml 誰是權威）卡在看板決策 G01／G02，不屬於參數範圍，這一批不列。id、createdAt、updatedAt（唯讀、系統產生）、description、contentHash、secretRefs、dependencies／bddSpecs／tddSpecs、WorkItem 日期等自由文字欄位沒有範圍可定，不列；它們的保存行為收在 UIP-B3-15。",
+  "note": "這一組沒有正式規格，current 全部是程式現況。approve＝把現況當規格（之後寫邊界測試）；modify＝在 target 寫要改成的範圍或處理方式（之後先寫 RED 測試再改程式）。R-UI-42（Undo、草稿與 esml 誰是權威）卡在看板決策 G01／G02，不屬於參數範圍，這一批不列。不列的欄位：id、createdAt、updatedAt（唯讀、系統產生）；description、contentHash、secretRefs、dependencies／bddSpecs／tddSpecs、buildDate、completedDate 等自由文字或日期欄位，空白就存空白，沒有範圍或補值規則。它們的保存行為收在 UIP-B3-15。collapsed 和 WorkItem modifiedDate 有處理規則，另列 UIP-B3-16、17。§2.4 參數表 Deployment 列寫「esml 只寫 deploymentType、targetRef」也已和程式不一致，見 UIP-B3-15。",
   "items": [
     {
       "id": "UIP-B3-01",
@@ -22,8 +22,8 @@
         "default": 8,
         "min": 0,
         "max": 64,
-        "outOfRange": "clamp（先四捨五入；結果是 1 變 2，大於 64 變 64；0.4 會四捨五入成 0＝關閉）；reset（非數字或負數變 8）；0＝關閉 Grid",
-        "source": "apps/sgenaxis-desktop/ui/app.js:6656-6662（setArchGridPx）；apps/sgenaxis-desktop/ui/app.js:5376、:5418（預設 8）；apps/sgenaxis-desktop/ui/index.html:528-533（選項）"
+        "outOfRange": "clamp（先 Math.round(Number(x))；結果是 1 變 2，大於 64 變 64；0.4、-0.4 會四捨五入成 0／-0＝關閉）；reset（Number 得到 NaN 的值，例如 \"abc\"、undefined，以及負數，變 8）；空字串和 null 經 Number 變 0，等於關閉 Grid，不會變 8；讀檔走 quiet 路徑時直接用存檔值，不夾範圍",
+        "source": "apps/sgenaxis-desktop/ui/app.js:6656-6662（setArchGridPx）；apps/sgenaxis-desktop/ui/app.js:5376、:5419（預設 8）；apps/sgenaxis-desktop/ui/app.js:6103-6104（讀檔 quiet 路徑不夾值）；apps/sgenaxis-desktop/ui/index.html:528-533（選項）"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -60,8 +60,8 @@
         "default": "放置位置",
         "min": 0,
         "max": "未定義（世界範圍會自動擴大）",
-        "outOfRange": "clamp（負數夾成 0）",
-        "source": "apps/sgenaxis-desktop/ui/app.js:6771-6773（snapArchNode）；apps/sgenaxis-desktop/ui/app.js:7466-7471（snapInteriorCoord）"
+        "outOfRange": "clamp（拖曳吸附時負數夾成 0）；讀檔時負的 x、y 照存（Number(x) || 0，只把非數字變 0）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:6771-6773（snapArchNode）；apps/sgenaxis-desktop/ui/app.js:7466-7471（snapInteriorCoord）；apps/sgenaxis-desktop/ui/app.js:5819-5820（讀檔）"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -136,8 +136,8 @@
         "default": "空",
         "min": "未定義",
         "max": "未定義",
-        "outOfRange": "只在節點有 moduleRef 且欄位沒停用時可改；非數字不改；空白會變成 0（Number(\"\")＝0）；負數與小數照存",
-        "source": "apps/sgenaxis-desktop/ui/app.js:9741-9744（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/index.html:1183"
+        "outOfRange": "只在節點有 moduleRef 且欄位沒停用時可改；空白會變成 0（Number(\"\")＝0）；負數與小數照存。「非數字不改」只在程式直接設值時成立：欄位是 type=number，在介面上打非數字，瀏覽器會先清成空白，結果存成 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9740-9743（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/index.html:1183"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -212,7 +212,7 @@
         "default": 0,
         "min": "HTML min=0，但程式不擋",
         "max": "未定義",
-        "outOfRange": "非數字不改；空白會變成 0；負數與小數照存",
+        "outOfRange": "空白會變成 0；負數與小數照存。「非數字不改」只在程式直接設值時成立：欄位是 type=number，介面上打非數字會先被瀏覽器清成空白，結果存成 0",
         "source": "apps/sgenaxis-desktop/ui/app.js:9776-9779（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6868-6869（ensureWorkItemFields 預設 0）；apps/sgenaxis-desktop/ui/index.html:1059-1060"
       },
       "resolvesConflict": [],
@@ -231,7 +231,7 @@
         "default": 600,
         "min": "HTML min=0，但程式不擋",
         "max": "未定義",
-        "outOfRange": "非數字不改；空白會先變成 0，再被 ensureDeploymentFields 保留為 0（只有 null 或 \"\" 才補 600）；負數與小數照存",
+        "outOfRange": "空白會先變成 0，再被 ensureDeploymentFields 保留為 0（只有 null 或 \"\" 才補 600）；負數與小數照存。「非數字不改」只在程式直接設值時成立：欄位是 type=number，介面上打非數字會先被瀏覽器清成空白，結果存成 0",
         "source": "apps/sgenaxis-desktop/ui/app.js:9820-9821（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6958-6960（ensureDeploymentFields 預設 600）；apps/sgenaxis-desktop/ui/index.html:1114"
       },
       "resolvesConflict": [],
@@ -251,16 +251,17 @@
           "workflowStatus": "NotStarted",
           "testStatus": "NotRun",
           "priority": "medium",
-          "deploymentType": "local（由 normalizeDeploymentType 決定）",
+          "deploymentType": "desktop",
           "artifactType": "exe",
+          "checksumPolicy": "sha256",
           "environment": "development",
-          "strategy": "replace",
+          "strategy": "依 deploymentType 的第一個策略（目前全部是 replace）",
           "executionStatus": "Idle"
         },
         "min": null,
         "max": null,
-        "outOfRange": "workflowStatus（7 種）、testStatus（6 種）不在清單時重設成預設；priority、artifactType、environment、strategy、executionStatus 只在空白時補預設，不檢查是否在清單內；displayLamp 是推導值，不能手改",
-        "source": "apps/sgenaxis-desktop/ui/index.html:1018-1124（選項清單）；apps/sgenaxis-desktop/ui/app.js:6850-6858（ensureWorkItemFields）；apps/sgenaxis-desktop/ui/app.js:6940-6964（ensureDeploymentFields）；apps/sgenaxis-desktop/ui/index.html:1041（archWiLamp readonly）"
+        "outOfRange": "會校正的：workflowStatus（7 種）、testStatus（6 種）不在清單時重設成預設；deploymentType 空白或不在 6 種裡變 desktop；strategy 不在該 deploymentType 允許的策略裡時改成第一個（local、desktop 只允許 replace；server 沒有 canary；web、container、cloud 四種都允許），#archDepStrategy 的選項也依 deploymentType 重建，不是 index.html 寫死的 4 個。不校正的：priority、artifactType、checksumPolicy、environment、executionStatus 只在空白時補預設，不在清單的值照存。displayLamp 是推導值，不能手改",
+        "source": "apps/sgenaxis-desktop/ui/index.html:1018-1124（選項清單）；apps/sgenaxis-desktop/ui/app.js:5098-5122（DEPLOYMENT_TYPES、DEPLOYMENT_NODE_REGISTRY）；apps/sgenaxis-desktop/ui/app.js:6850-6858（ensureWorkItemFields）；apps/sgenaxis-desktop/ui/app.js:6935-6938（normalizeDeploymentType）；apps/sgenaxis-desktop/ui/app.js:6940-6971（ensureDeploymentFields，strategy 校正在 :6967-6970）；apps/sgenaxis-desktop/ui/app.js:7038-7050（syncDeploymentStrategyOptions）；apps/sgenaxis-desktop/ui/index.html:1041（archWiLamp readonly）"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -302,8 +303,46 @@
         "default": "現況會寫入並讀回 contentHash、width、height、order、timeoutSeconds、inputTokens、outputTokens、workflowStatus 等 WorkItem 與 Deployment 欄位；description 用子元素保存。ui-parameters.md 的 R-UI-41 寫「contentHash、width、height、WorkItem 大部分欄位不在清單裡」已經和程式不一致",
         "min": null,
         "max": null,
-        "outOfRange": "讀回時 width／height 空白或 0 變自動；timeoutSeconds、tokens 空白變 null，非數字變 0",
-        "source": "apps/sgenaxis-desktop/ui/app.js:5446-5600（archDocToXml，contentHash :5511、width :5516、height :5520、timeoutSeconds :5548、inputTokens :5571）；apps/sgenaxis-desktop/ui/app.js:5814-5900（讀回）"
+        "outOfRange": "讀回時 width／height 空白或 0 變自動；timeoutSeconds、tokens 屬性空白時先讀成 null，再由 ensureDeploymentFields／ensureWorkItemFields 補成 600／0；非數字讀成 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:5446-5757（archDocToXml，contentHash :5511、width :5516、height :5520、timeoutSeconds :5548、inputTokens :5571）；apps/sgenaxis-desktop/ui/app.js:5764-6076（archDocFromXml，補預設值在 :5938-5939）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-16",
+      "rules": [],
+      "param": "collapsed（收合）",
+      "component": "#archNodeCollapsed（checkbox）",
+      "type": "布林",
+      "unit": null,
+      "current": {
+        "default": false,
+        "min": null,
+        "max": null,
+        "outOfRange": "只有勾選／不勾兩種值（!!checked）；讀檔時只有屬性值剛好是 \"true\" 才算收合，其他值都當 false。Node Spec：收合只改 UI Layout，不改架構關係",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9739（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:5821（讀檔）；apps/sgenaxis-desktop/ui/index.html:1182"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-17",
+      "rules": [],
+      "param": "WorkItem modifiedDate",
+      "component": "#archWiModifiedDate（type=date）",
+      "type": "日期字串 YYYY-MM-DD",
+      "unit": "日",
+      "current": {
+        "default": "",
+        "min": null,
+        "max": null,
+        "outOfRange": "空白時自動補今天（UTC 日期，toISOString().slice(0, 10)）；buildDate、completedDate 空白就存空字串",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9770-9771（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/index.html:1054"
       },
       "resolvesConflict": [],
       "decision": null,

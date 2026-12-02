@@ -28220,10 +28220,10 @@
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL（07a25cd6）：AC-1 UIP-B3-13 deploymentType 預設是 desktop、deploymentType 與 strategy 會依清單校正，另 B3-01、B3-15 小錯；AC-2 漏列 collapsed、modifiedDate 空白補今天",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：已修正 AC-1 六處錯誤並補列 collapsed、modifiedDate，待獨立驗證代理重跑",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-03T00:17:13+08:00",
+      "updatedAt": "2026-12-03T00:38:17+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28240,6 +28240,11 @@
           "at": "2026-12-03T00:17:13+08:00",
           "by": "verifier (Claude, independent subagent)",
           "text": "verifier（獨立驗證代理）：head 07a25cd6 TDD_FAIL。AC-1 FAIL：(1) UIP-B3-13 deploymentType 預設寫 local，但 normalizeDeploymentType（app.js:6935-6938）空白或不在清單時回 desktop，新建 Deployment 節點實測得 desktop；(2) 同項說 strategy 不檢查清單，但 ensureDeploymentFields（app.js:6967-6970）依 DEPLOYMENT_NODE_REGISTRY 校正，desktop＋canary 實測變 replace，Inspector 選項也由 syncDeploymentStrategyOptions（app.js:7038）依 deploymentType 重建；deploymentType 本身也會被校正，outOfRange 沒寫；(3) UIP-B3-01 引用 :5418 是 formSize，gridSize 預設在 :5419；空字串與 null 經 Math.round(Number(x)) 變 0（關閉 Grid），不是回到 8；(4) UIP-B3-15 讀回 timeoutSeconds、tokens 空白先變 null，但 app.js:5938-5939 的 ensureDeploymentFields／ensureWorkItemFields 會再補成 600／0。其餘 13 項的數值與引用行經 node 重現一致（Grid 0.4→0、1→2、1.4→2、1.5→2、65→64、-1→8、abc→8；縮放 0→1、0.3→0.4、2.1→2、x→1；width 0→自動、-5、1.5 照存、abc→自動；name \"  \" 照存；空白 timeout 經 Number(\"\")＝0 保留 0）。UIP-B3-15 的主張（archDocToXml 寫入並讀回 contentHash、width、height、tokens、timeoutSeconds，R-UI-41 已過時）屬實。AC-2 FAIL：§2.4 的 collapsed（布林，!!checked）沒列也沒在 note 說明；note 稱 WorkItem 日期沒有規則，但 modifiedDate 空白會補今天（app.js:9770-9771）。AC-3 PASS：check_confirmations.py exit 0；pytest 50 passed、0 skipped。AC-4 PASS：validate-board -Role verifier exit 0。diff 只動 B3 確認表、README、board.json；開發代理沒有設 tdd Green、approvedBy 或 decision。退回 PM 修正後重驗。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B3-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-03T00:38:17+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依 TDD_FAIL 修正（Owner 2026-12-03 要求「修好並重跑」）。AC-1：UIP-B3-13 deploymentType 預設改 desktop、寫明 normalizeDeploymentType 會把不在清單的值改成 desktop、strategy 依 DEPLOYMENT_NODE_REGISTRY 校正（app.js:6967-6970）且選項由 syncDeploymentStrategyOptions 重建（:7038），補 checksumPolicy 預設 sha256；UIP-B3-01 行號改 :5419，補空字串／null→0（關閉）、-0.4→-0、讀檔 quiet 路徑不夾值（:6103-6104）；UIP-B3-15 寫明讀回空白先 null 再補 600／0（:5938-5939），引用範圍改成完整函式 5446-5757、5764-6076。AC-2：新增 UIP-B3-16 collapsed、UIP-B3-17 WorkItem modifiedDate（空白補今天，:9770-9771），note 改寫不列欄位的理由並提到 §2.4 Deployment 列過時。非阻擋建議：B3-07／11／12 註明 type=number 在介面打非數字會存 0；B3-03 補讀檔負座標照存；B3-07 行號改 9740-9743。共 17 項，decision 全為 null。check_confirmations.py exit 0；pytest 50 passed。"
         }
       ],
       "history": [
@@ -28256,6 +28261,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "verifier（獨立驗證代理）：head 07a25cd6 TDD_FAIL（AC-1 UIP-B3-13 deploymentType／strategy 描述錯誤等；AC-2 漏列 collapsed、modifiedDate 規則），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 修正後重驗。"
+        },
+        {
+          "at": "2026-12-03T00:38:17+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ]
     }
