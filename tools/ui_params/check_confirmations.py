@@ -27,13 +27,21 @@ ITEM_KEYS = ("id", "rules", "param", "component", "type", "unit", "current",
 FILE_RE = re.compile(r"^(B\d+)-[a-z0-9-]+\.json$")
 UIP_RE = re.compile(r"UIP-(B\d+)-\d{2}")
 APPROVED_WORD = "已核准"
+# Same rule as IsDevAgent in .github/ai-dev-guard/validate-board.ps1.
+DEV_AGENT_RE = re.compile(r"dev[-_ ]?agent|開發代理|開發者", re.IGNORECASE)
 
 
-def sheet_errors(sheet: dict, file_name: str) -> list[str]:
+def _filled(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def sheet_errors(sheet: object, file_name: str) -> list[str]:
     errs: list[str] = []
     m = FILE_RE.match(file_name)
     if not m:
         return [f"{file_name}: 檔名要是 B<n>-<名稱>.json"]
+    if not isinstance(sheet, dict):
+        return [f"{file_name}: 最外層必須是 JSON 物件"]
     batch = m.group(1)
     if sheet.get("batch") != batch:
         errs.append(f"{file_name}: batch 欄位應為 {batch}")
@@ -45,7 +53,10 @@ def sheet_errors(sheet: dict, file_name: str) -> list[str]:
         return errs + [f"{file_name}: items 必須是非空陣列"]
     id_re = re.compile(rf"^UIP-{batch}-\d{{2}}$")
     seen: set[str] = set()
-    for it in items:
+    for pos, it in enumerate(items, 1):
+        if not isinstance(it, dict):
+            errs.append(f"{file_name}: items 第 {pos} 項必須是 JSON 物件")
+            continue
         iid = it.get("id", "?")
         where = f"{file_name}:{iid}"
         missing = [k for k in ITEM_KEYS if k not in it]
@@ -71,18 +82,22 @@ def sheet_errors(sheet: dict, file_name: str) -> list[str]:
             errs.append(f"{where}: APPROVED 批次的每一列都要有 decision")
     if status == "APPROVED":
         who = sheet.get("approvedBy")
-        if not isinstance(who, str) or not who.strip():
+        if not _filled(who):
             errs.append(f"{file_name}: APPROVED 批次要有 approvedBy（Owner）")
-        if not sheet.get("approvedAt"):
+        elif DEV_AGENT_RE.search(who):
+            errs.append(f"{file_name}: approvedBy 不可以是開發代理（{who}）")
+        if not _filled(sheet.get("approvedAt")):
             errs.append(f"{file_name}: APPROVED 批次要有 approvedAt")
     return errs
 
 
 def doc_errors(doc_text: str, sheets: dict[str, dict]) -> list[str]:
     index: dict[str, tuple[str, str | None]] = {}
-    for batch, sheet in sheets.items():
-        for it in sheet.get("items") or []:
-            index[it.get("id")] = (sheet.get("status"), it.get("decision"))
+    for sheet in sheets.values():
+        items = sheet.get("items") if isinstance(sheet, dict) else None
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict):
+                index[it.get("id")] = (sheet.get("status"), it.get("decision"))
     errs: list[str] = []
     for n, line in enumerate(doc_text.splitlines(), 1):
         if APPROVED_WORD not in line:

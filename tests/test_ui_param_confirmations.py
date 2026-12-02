@@ -102,6 +102,57 @@ def test_should_reject_approved_sheet_when_approved_by_blank(who):
     assert cc.sheet_errors(s, "B1-x.json")
 
 
+@pytest.mark.parametrize("when", [None, "", "   "])
+def test_should_reject_approved_sheet_when_approved_at_missing(when):
+    s = approved([item(decision="approve")])
+    s["approvedAt"] = when
+    assert any("approvedAt" in e for e in cc.sheet_errors(s, "B1-x.json"))
+
+
+@pytest.mark.parametrize("who", ["dev-agent", "Claude dev_agent", "DEV AGENT", "開發代理", "開發者 A"])
+def test_should_reject_approved_sheet_when_approved_by_is_dev_agent(who):
+    s = approved([item(decision="approve")])
+    s["approvedBy"] = who
+    assert any("approvedBy" in e for e in cc.sheet_errors(s, "B1-x.json"))
+
+
+@pytest.mark.parametrize("who", ["Owner", "roy (Owner)", "PM (Claude Opus 5.5, preproduction)"])
+def test_should_accept_approved_by_when_not_dev_agent(who):
+    s = approved([item(decision="approve")])
+    s["approvedBy"] = who
+    assert cc.sheet_errors(s, "B1-x.json") == []
+
+
+@pytest.mark.parametrize("bad", [[], "text", 3, None])
+def test_should_report_error_when_sheet_top_level_is_not_object(bad):
+    errs = cc.sheet_errors(bad, "B1-x.json")
+    assert errs and all(isinstance(e, str) for e in errs)
+
+
+@pytest.mark.parametrize("bad", ["UIP-B1-01", 7, None, ["x"]])
+def test_should_report_error_when_item_is_not_object(bad):
+    errs = cc.sheet_errors(sheet([bad]), "B1-x.json")
+    assert errs and all(isinstance(e, str) for e in errs)
+
+
+def test_should_report_error_when_current_is_not_object():
+    i = item()
+    i["current"] = "1..4"
+    assert cc.sheet_errors(sheet([i]), "B1-x.json")
+
+
+@pytest.mark.parametrize("bad", [[], "text", 3])
+def test_run_should_report_error_when_sheet_file_is_not_object(tmp_path, bad):
+    d = tmp_path / "docs" / "requirements-confirmation" / "ui-parameters"
+    d.mkdir(parents=True)
+    (d / "B1-x.json").write_text(json.dumps(bad), encoding="utf-8")
+    ref = tmp_path / ".agents" / "skills" / "ai-dev-product-tests" / "references"
+    ref.mkdir(parents=True)
+    (ref / "ui-parameters.md").write_text("| R-UI-02 | 已核准 | UIP-B1-01 |", encoding="utf-8")
+    errs = cc.run(tmp_path)
+    assert any("B1-x.json" in e for e in errs)
+
+
 def test_should_reject_unknown_status():
     assert cc.sheet_errors(sheet(status="DONE"), "B1-x.json")
 

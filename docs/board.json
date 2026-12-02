@@ -28060,14 +28060,15 @@
       "title": "UI/UX 參數確認表 B1（專案偏好設定）＋一致性檢查工具",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Green",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：驗證後修正檢查工具三個缺口，待獨立驗證重跑",
       "createdAt": "2026-12-01T15:00:00+08:00",
-      "updatedAt": "2026-12-02T12:23:21+08:00",
+      "updatedAt": "2026-12-02T12:27:37+08:00",
       "startedAt": "2026-12-01T15:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Green",
+      "tdd": "Red",
       "ci": "None",
       "notes": [
         {
@@ -28079,6 +28080,11 @@
           "at": "2026-12-02T12:23:21+08:00",
           "by": "verifier (Claude, independent subagent)",
           "text": "TDD_PASS（獨立驗證代理，head 01d78c48）。AC-1 PASS：B1 11 項 current 與 project_preferences.rs、project-preferences-ui.js 引用行逐項核對一致，並與 ui-parameters.md §2.1、§7 一致；AC-2 PASS：pytest tests/test_ui_param_confirmations.py 27 passed、0 skip（-rA 確認逐項執行）；突變測試 6 項抓到 5 項，未覆蓋 APPROVED 缺 approvedAt（建議補測試，不擋）；AC-3 PASS：check_confirmations.py exit 0；AC-4 PASS：validate-board exit 0。diff 只動 5 個檔案、sync_skills --check 通過。docs/tooling PR，無 UI 實測。未經高階審查（不符必要條件）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B1-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-02T12:27:37+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 要求修正 verifier 回報的三個缺口：(1) APPROVED 批次 approvedAt 只有空白時要拒絕，並補測試；(2) approvedBy 套用 validate-board.ps1 IsDevAgent 同一規則（dev[-_ ]?agent|開發代理|開發者，不分大小寫），開發代理不可核可；(3) 最外層、items 內項目不是 JSON 物件時回報錯誤，不再 AttributeError。只改 tools/ui_params/check_confirmations.py 與 tests/test_ui_param_confirmations.py。RED：新增 23 個測試中 17 個失敗；GREEN：50 passed；check_confirmations.py exit 0。因程式在 TDD_PASS 後變更，tdd 退回 Red，待獨立驗證重跑。"
         }
       ],
       "history": [
@@ -28095,6 +28101,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "verifier（獨立驗證代理）：head 01d78c48 AC-1～AC-4 PASS，tdd Red → Green，light Yellow → Green（移除已過時的 lightReason）；status 維持 In Review，待 Owner 填 decision。"
+        },
+        {
+          "at": "2026-12-02T12:27:37+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正三個缺口後 tdd Green→Red、light Green→Yellow，待獨立驗證重跑。"
         }
       ]
     }
