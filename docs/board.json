@@ -28128,10 +28128,10 @@
       "title": "UI/UX 參數確認表 B2（設計 tokens）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL（AC-1）：note 宣稱 gray 已一致而不列入，但畫面灰色狀態用 --gray→--status-gray #8b949e，ui-spec gray #a4adba 對應的 --color-gray 0 處使用；需補列 gray 項後重驗",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：已補列 UIP-B2-11（gray 對應）並處理四個非阻擋建議，待獨立驗證代理重跑 AC-1～AC-4",
       "createdAt": "2026-12-02T12:35:09+08:00",
-      "updatedAt": "2026-12-02T12:44:11+08:00",
+      "updatedAt": "2026-12-02T13:49:46+08:00",
       "startedAt": "2026-12-02T12:35:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28148,6 +28148,11 @@
           "at": "2026-12-02T12:44:11+08:00",
           "by": "verifier (Claude, independent subagent)",
           "text": "TDD_FAIL（獨立驗證代理，head b1424177）。AC-1 FAIL：10 項引用行與所有計數重算皆一致（--text-muted 74、--text-secondary 34、font-size 12px×71／11px×41／10px×21／12.5px×19／14px×3／18px×2／16px×1／15px×1、radius 字面 4px×30／6px×10／3px×10、間距 6px×93／10px×72／2px×46、ui/ 無 #56a8ff），但 note 宣稱 gray 已一致而不列入不成立：ui-spec gray #a4adba 對應的 --color-gray（styles.css:35）0 處使用，畫面灰色狀態用 --gray→--status-gray #8b949e（styles.css:33、:52；var(--gray) 5 處＋字面 #8b949e 2 處），屬「對應不明」應列入讓 Owner 決定。AC-2 PASS：B2-02～04 resolvesConflict 與 §7 逐字一致；AC-3 PASS：check_confirmations.py exit 0，pytest 50 passed、0 skip（-rA）；AC-4 PASS：validate-board exit 0。diff 只動 3 檔、sync_skills --check exit 0。非阻擋建議：B2-10 漏列 32px 與負值、B2-03 註明字面計數口徑（含 var 後備值為 33）、其他規格沒有的額外色（--bg-sidebar 等）說明是否列入。docs PR，無 UI 實測。未經高階審查（不符必要條件）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-02T13:49:46+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依 TDD_FAIL 修正（Owner 2026-12-02 要求「修好並重跑」）：新增 UIP-B2-11 gray 狀態色的對應（R-UI-12；畫面用 --gray→--status-gray #8b949e，var(--gray) 5 處：styles.css:495、:1131、:1139、:2532、:2665，字面 #8b949e 2 處：:2791-2792；ui-spec #a4adba 只在 --color-gray，ui/ 0 處使用；ui-parameters.md:76 把 gray 標已核准並對到 --color-gray），note 移除 gray。非阻擋建議：B2-03 註明計數口徑（字面 30＋var(--radius, 4px) 後備 3＝33）；B2-06 補 font-size: 13px 13 處；B2-10 補 32px（:2346）與負 margin -1/-3/-4px（行號列出），min/max 改 -4/32，定位用負偏移不算；note 說明 :root 另有 6 個 ui-spec 沒定義的介面層次色不列入。共 11 項，decision 仍全為 null。check_confirmations.py exit 0；pytest 50 passed。"
         }
       ],
       "history": [
@@ -28164,6 +28169,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "verifier（獨立驗證代理）：head b1424177 TDD_FAIL（AC-1 漏列 gray 對應不一致），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 補列 gray 項後重驗。"
+        },
+        {
+          "at": "2026-12-02T13:49:46+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "補列 gray 後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ]
     }

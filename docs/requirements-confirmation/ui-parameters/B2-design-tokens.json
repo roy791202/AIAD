@@ -10,7 +10,7 @@
     "apps/sgenaxis-desktop/src-tauri/tauri.conf.json",
     ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#22-設計-tokens"
   ],
-  "note": "tokens 是建置時的常數，沒有使用者可調的值。這一批的 current 是「實作現況」，ui-spec 的 token 值另列在 component 後的 spec 說明。approve＝以實作現況為準（之後要改 ui-spec）；modify＝在 target 寫要採用的值（例如照 ui-spec）。已經一致的 tokens（背景、面板、邊框、text、blue、gray、attention、failed、complete、字型、reference_canvas）不列入。",
+  "note": "tokens 是建置時的常數，沒有使用者可調的值。這一批的 current 是「實作現況」，ui-spec 的 token 值另列在 component 後的 spec 說明。approve＝以實作現況為準（之後要改 ui-spec）；modify＝在 target 寫要採用的值（例如照 ui-spec）。已經一致、而且畫面真的用到那個 CSS 變數的 tokens（背景、面板、邊框、text、blue、attention、failed、complete、字型、reference_canvas）不列入。styles.css :root 另有 ui-spec 沒定義的顏色（--bg-sidebar、--bg-chrome、--bg-hover、--bg-panel-active、--border-soft、--border-light），屬於實作自己的介面層次色，不在 ui-spec tokens 範圍內，這一批不列。使用次數一律用 grep 數 styles.css，說明裡會寫清楚算法。",
   "items": [
     {
       "id": "UIP-B2-01",
@@ -58,7 +58,7 @@
       "type": "整數",
       "unit": "px",
       "current": {
-        "default": "--radius-sm/md/lg＝3/5/8，--radius＝--radius-md（5）；另有直接寫死的 4px（30 處）、6px（10 處）、3px（10 處）",
+        "default": "--radius-sm/md/lg＝3/5/8，--radius＝--radius-md（5）；另有直接寫死的 border-radius 4px 30 處（再加 var(--radius, 4px) 的預設值 3 處，共 33 處）、6px 10 處、3px 10 處",
         "min": 3,
         "max": 8,
         "outOfRange": null,
@@ -115,7 +115,7 @@
       "type": "數字",
       "unit": "px",
       "current": {
-        "default": "body＝13px；整份 CSS 最常見的是 12px（71 處）、11px（41 處）、10px（21 處）、12.5px（19 處）；14px 只有 3 處",
+        "default": "body＝13px（font-size: 13px 共 13 處）；整份 CSS 最常見的是 12px（71 處）、11px（41 處）、10px（21 處）、12.5px（19 處）；14px 只有 3 處",
         "min": 9,
         "max": 18,
         "outOfRange": null,
@@ -191,11 +191,30 @@
       "type": "整數陣列",
       "unit": "px",
       "current": {
-        "default": "除了 4/8/12/16/24 之外，還大量使用 6px（93 處）、10px（72 處）、2px（46 處），以及 3、14、20、1、9、5、7px",
-        "min": 1,
-        "max": 24,
+        "default": "除了 4/8/12/16/24 之外，還大量使用 6px（93 處）、10px（72 處）、2px（46 處），以及 3、14、20、1、9、5、7px；另有 32px（padding: 32px 20px，styles.css:2346）和負的 margin：-1px（:774、:4432）、-3px（:1012、:2436、:4437）、-4px（:2036、:2047）。定位用的負偏移（top/left/right/bottom -4px、-6px）不算間距",
+        "min": -4,
+        "max": 32,
         "outOfRange": null,
         "source": "docs/ui-design/ui-spec.json:107-113；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 px）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-11",
+      "rules": ["R-UI-12"],
+      "param": "gray 狀態色的對應",
+      "component": "閒置／未知狀態燈、狀態列圓點、zone chip。ui-spec tokens.gray＝#a4adba",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "畫面用的是 --gray → --status-gray＝#8b949e（var(--gray) 5 處：:495、:1131、:1139、:2532、:2665；另有寫死的 #8b949e 2 處：:2791-2792）；ui-spec 的 #a4adba 只定義在 --color-gray，整個 ui/ 沒有任何地方用到。ui-parameters.md §2.2 把 gray 標已核准並對到 --color-gray，測試會驗到一個沒用到的變數",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:95；apps/sgenaxis-desktop/ui/styles.css:33、:35、:52；.agents/skills/ai-dev-product-tests/references/ui-parameters.md:76"
       },
       "resolvesConflict": [],
       "decision": null,
