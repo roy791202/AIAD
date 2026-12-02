@@ -28012,16 +28012,17 @@
       "level": "Task",
       "title": "UI 開機載入看板：存回切換後路徑、顯示 host 訊息與成功 toast（app.js）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-02T13:51:00+08:00",
+      "updatedAt": "2026-12-02T13:53:00+08:00",
       "startedAt": "2026-12-02T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Red",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/144",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-10", "S-BOARD-LIVE-JSON-02-11", "S-BOARD-LIVE-JSON-02-12"],
       "notes": [
         {
@@ -28038,6 +28039,11 @@
           "at": "2026-12-01T12:40:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "2026-12-01 補充（PD-BOARD-LIVE-JSON-PREPROD-03）。(1) 派工以 07 §4 ⑥ 為準：第一則 note 寫的允許檔案（tests/test_board_live_json_02.py）和情境（02-1、02-5）已經過時（審查 N-4）。(2) ③ 新增 02-13 後，host 的 message 可能帶「；看板路徑沒有存回設定：…」。狀態列要整段原文顯示，不可截斷（07 §4 ⑥ 第 4 點）；完成定義多一步 06 §6 U-9。(3) 02-10 的 bind 列只要求載入完成當下狀態列顯示 host message，之後場景訊息覆寫不算失敗（審查 N-2）。scenarioIds、允許檔案、測試封包不變。"
+        },
+        {
+          "at": "2026-12-02T13:53:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD（draft PR #144）。只改 ui/app.js 兩段切片＋新增 board-live-boot.test.cjs（patch 原樣，git apply -R --check 通過）。開機 persist_path:true；#board-live-status 與 #status-msg 顯示 host message 原文（含 02-13 警告）；ok／empty toast 不受 quiet 影響。RED：5 failed／0 passed（斷言失敗）。GREEN 自測：board-live-boot 5/5、ui/*test.cjs 28/28。tdd 維持 Red，待獨立驗證代理重跑 node --test ui/*test.cjs 並實機跑 06 §6 U-6～U-9、重跑 U-3。"
         }
       ],
       "history": [
@@ -28068,6 +28074,13 @@
           "to": "In Progress",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-BOOT-01-boot-path（以 07 §4 ⑥ 為準）。"
+        },
+        {
+          "at": "2026-12-02T13:53:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD，draft PR #144；tdd Red 待獨立驗證。"
         }
       ]
     },
