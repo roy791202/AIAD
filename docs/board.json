@@ -27627,16 +27627,17 @@
       "level": "Task",
       "title": "host 預設路徑改成 docs/board.json，舊設定自動切換（effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-30T01:40:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-11-30T00:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/131",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-7", "S-BOARD-LIVE-JSON-02-8"],
       "notes": [
@@ -27649,6 +27650,11 @@
           "at": "2026-11-30T01:06:00+08:00",
           "by": "dev-agent (Claude Sonnet 5.5)",
           "text": "READY_FOR_TDD（開發者自測，不算驗收）。RED：cargo test -p sgenaxis-host board_path_tests → 2 passed／3 failed（02-1、02-2、02-8 失敗；02-4、02-7 保護性通過）。GREEN：同指令 → 5 passed／0 failed。既有：cargo test --workspace --no-fail-fast 只有 sgenaxis-adapters phase1_file_commit 30 個失敗（本機缺 FILE_COMMIT_PROBE_PATH helper，既有，非本卡）；src-tauri cargo test --lib 272 passed；pytest 58 failed／3 errors 皆本機缺檔的既有失敗，無測試引用本卡檔案；clippy 對 settings.rs 無警告。測試 hunk 原樣套用，未改斷言。PR #131（draft）。tdd 保留 None：validate-board 要求 tdd Green 時 Story S-BOARD-LIVE-JSON-02 bdd[] 的情境也是 Green，但那些情境同時列了 ③ IPC 的 commands 測試、尚未實作，且 Story 不在本卡可改範圍，待 Owner／驗證代理決定。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #131 交付（squash 合併 899b7c88，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（驗證者 ≠ 開發者，board_path_tests 5/5，reports/dispatch-pd/PD-BOARD-LIVE-JSON-PATH-01-TDD-REVIEW.md；合併 head f132608f 是驗證者的看板更新 commit）；scenarioIds 02-1、02-2、02-4、02-7、02-8 在 S-BOARD-LIVE-JSON-02 bdd 皆 Green。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27679,6 +27685,13 @@
           "to": "In Review",
           "by": "verifier (Claude Sonnet, independent)",
           "note": "TDD_PASS：reports/dispatch-pd/PD-BOARD-LIVE-JSON-PATH-01-TDD-REVIEW.md（board_path_tests 5/5；workspace、src-tauri、pytest、clippy 與 main e77918fe 相比無退步）。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #131 已合併（899b7c88）、CI Green、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     },
@@ -27687,15 +27700,16 @@
       "level": "Task",
       "title": "IPC load_local_board 改用新預設路徑、舊路徑切換與新訊息文字",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T22:56:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
         {
@@ -27717,6 +27731,11 @@
           "at": "2026-12-01T15:00:00+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
           "text": "02-13 已實作，待驗證者重驗。READY_FOR_TDD。Owner 決定在 #136 實作 02-13（原話「好，實作 02-13」）。RED：套用 06-tdd-red-persist.patch（rebase 到 origin/main 89e979f6 後），cargo test --lib board_live_json_ipc_tests → 2 failed／12 passed（02-13 兩個測試回傳 Err \"port: io: disk locked\"）。GREEN：同指令 14 passed；src-tauri cargo test --lib 286 passed。改動：set_host_settings 失敗不再回 Err，照常回傳看板與 ok／empty，message 接「；看板路徑沒有存回設定：<原因>」。tdd 由驗證者 2026-12-01T12:40 的 Green 改回 Red：02-13 在那次 TDD_PASS 之後才加入本卡（#140），開發代理不可設 Green。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #136 交付（squash 合併 36efe367，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（head 8c1bbdc4，含 02-13，board_live_json_ipc_tests 14/14、src-tauri lib 286/286，驗證者 ≠ 開發者；合併 head 8348fedc 與 8c1bbdc4 只差 docs/board.json）；scenarioIds 13 個在 S-BOARD-LIVE-JSON-01／02 bdd 皆 Green。介面實測：06 §6 U-1～U-5 沒有在 8c1bbdc4 重跑（computer-use 授權被拒），Owner 明確決定沿用 2026-12-01T12:40 在 3e793b14 的實機 PASS，理由是 B-1 只改 persist 失敗分支。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27775,6 +27794,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "TDD_PASS（獨立重驗 B-1，head 8c1bbdc4，含 origin/main 89e979f6）：02-13 測試與 06-tdd-red-persist.patch 逐字相同；RED（dbe95285＋patch）2 failed，原因 Err \"port: io: disk locked\"；GREEN board_live_json_ipc_tests 14/14、src-tauri lib 286/286；workspace（30 個 phase1_file_commit）、pytest（58 failed＋37 errors）與 main 逐項相同，無新增失敗；node ui 23/23；clippy 與 main 相同。U-1～U-5 未在 8c1bbdc4 重跑：computer-use 授權 3 次被拒（user_denied）。Owner 明確決定沿用 12:40 實機 PASS（3e793b14），理由是 B-1 只改 persist 失敗分支。02-13 依 06 §6 無 ③ 介面步驟（U-9 屬 ⑥）。tdd 與 02-13 設 Green。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #136 已合併（36efe367）、CI Green、獨立 TDD_PASS（8c1bbdc4）；U-1～U-5 未在 8c1bbdc4 重跑，Owner 沿用 12:40 實機 PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ],
       "startedAt": "2026-11-30T16:00:00+08:00",
@@ -27817,16 +27843,17 @@
       "level": "Task",
       "title": "驗證工具與 fixture 改成 board.json（seed_default_data、mock_tauri_bridge）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T10:00:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-11-30T22:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/134",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-9"],
       "notes": [
@@ -27839,6 +27866,11 @@
           "at": "2026-11-30T22:30:00+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
           "text": "READY_FOR_TDD。RED：套用 06-tdd-red.patch 的檔頭與兩個 02-9 測試後 2 failed（BOARD 仍指 PROJECT-BOARD.html；mock bridge board_path 仍是舊值）。GREEN：pytest tests/test_board_live_json_02.py -k 02_9 2 passed。seed_default_data.BOARD 改指 fixtures/sgenaxis-verify-default/board.json；mock_tauri_bridge.js board_path 改 docs/board.json；新增 fixture board.json（10 張 VF-* 卡，五種燈號，黃／紅燈附 lightReason 以通過 pre-commit 看板規則），刪除舊 PROJECT-BOARD.html。未執行 seed_default_data.main()。tdd 維持 None，待獨立驗證代理 TDD_PASS 後設定（Owner 決定）。開發代理自跑結果不算驗收。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #134 交付（squash 合併 05ccb280，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（head 10446f87，驗證者 ≠ 開發者，reports/dispatch-pd/PD-BOARD-LIVE-JSON-TOOLS-01-TDD-VERIFY.md；合併 head 4fa431f5 與 10446f87 只差 docs/board.json）；scenarioIds 02-9 在 S-BOARD-LIVE-JSON-02 bdd 為 Green。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27869,6 +27901,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "TDD_PASS（獨立驗證，head 10446f87）；報告 reports/dispatch-pd/PD-BOARD-LIVE-JSON-TOOLS-01-TDD-VERIFY.md"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #134 已合併（05ccb280）、CI Green、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     },
@@ -27877,10 +27916,11 @@
       "level": "Task",
       "title": "預製期文件包：board-live-json 步驟 1–9、BDD、TDD 封包與看板卡（PR #130）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T14:30:00+08:00",
-      "updatedAt": "2026-11-29T14:45:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-11-29T14:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -27892,6 +27932,11 @@
           "at": "2026-11-29T14:30:00+08:00",
           "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
           "text": "Owner 2026-11-29 指示「Add card, rerun CI」：AI Dev Guard 要求 PR 對應一張 Task 卡，預製期 PR #130 沒有，故補本卡（比照 PD-LESSONS-GUARD-LABEL-01 等純文件卡）。純文件卡，無 BDD、無產品程式碼。範圍：docs/product-plan/board-live-json/01–09 與 06-tdd-red.patch、docs/bdd/S-BOARD-LIVE-JSON-01.feature（12 情境）與 -02.feature（9 情境）、docs/board.json 的 7 張卡與本卡。AC-1：步驟 1–9 文件都存在且標 Owner 已核准；AC-2：BDD 情境數與 bdd[] 一致、各 Task 的 scenarioIds 都存在；AC-3：validate-board 通過、06-tdd-red.patch 在 PR head 可 git apply --check。由獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #130 交付（squash 合併 e77918fe，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（Claude Sonnet subagent，非開發者，AC-1～AC-3 PASS，reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-01-TDD-REVIEW.md）。純文件卡，無 scenarioIds。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27908,6 +27953,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "tdd Green：獨立驗證代理（Claude Sonnet subagent，非開發者）TDD_PASS（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-01-TDD-REVIEW.md）。AC-1／AC-2／AC-3 PASS；PR 只改 docs/ 底下 12 個檔案。未重跑 RED patch 測試（RED 證據見 06-tdd.md §8）。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #130 已合併（e77918fe）、CI 全部 pass、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     },
@@ -27916,10 +27968,11 @@
       "level": "Task",
       "title": "TDD 封包修正：01-11 測試的 map_or 改 is_some_and（clippy::unnecessary_map_or）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-30T21:50:00+08:00",
-      "updatedAt": "2026-11-30T22:10:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-11-30T21:50:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -27931,6 +27984,11 @@
           "at": "2026-11-30T21:50:00+08:00",
           "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
           "text": "Owner 2026-11-30 指示「Small fix PR」：PR #132 的 TDD 驗證代理回報，06-tdd-red.patch 第 339 行（已原樣進入 tests/m2_e2e_loop.rs:183，S-BOARD-LIVE-JSON-01-11）產生 clippy::unnecessary_map_or，違反 07 §3「cargo clippy 沒有新增警告」；開發代理不可改封包測試，故由預製期修正封包並同步該行。純封包修正，無新 BDD 情境、無產品程式碼。改法：.map_or(false, |id| …) → .is_some_and(|id| …)，語意相同，斷言與預期值不變。AC-1：06-tdd-red.patch 與 m2_e2e_loop.rs 只各改這一行且兩者一致；AC-2：cargo clippy -p sgenaxis-host --all-targets 在 m2_e2e_loop 無 unnecessary_map_or 警告；AC-3：s_board_live_json_01_11 測試仍通過；AC-4：validate-board 通過。由獨立驗證代理核對並標 tdd。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #133 交付（squash 合併 18ef0f46，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（verifier，AC-1～AC-4 PASS：patch 與 m2_e2e_loop.rs 只改同一行、clippy 無 unnecessary_map_or、m2_e2e_loop 3 passed）。純封包修正卡，無 scenarioIds。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -27947,6 +28005,13 @@
           "to": "In Review",
           "by": "verifier (Claude Sonnet)",
           "note": "tdd Green：獨立驗證代理 TDD_PASS；AC-1 diff 僅改同一行且 patch 與 test 一致；AC-2 clippy 無 map_or/m2_e2e_loop 警告；AC-3 m2_e2e_loop 3 passed（含 01_11）；AC-4 validate-board 通過。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #133 已合併（18ef0f46）、CI 全部 pass、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     },
@@ -28011,10 +28076,11 @@
       "level": "Task",
       "title": "預製期補卡：BOOT-01 工單、BDD 02-10～02-12、UI 行為測試封包、06 §6 U-1/U-2 拆分",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-01T11:37:53+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-12-01T01:35:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28031,6 +28097,11 @@
           "at": "2026-12-01T11:25:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 2026-12-01 選擇 Option A：接手 #138 補齊，不另開 PR。這一版擴充了 verifier 2026-12-01T02:00 已驗過的內容，所以 tdd 退回 Red、燈號改黃，等獨立驗證代理重驗。CI guard 在那之前失敗是預期的。新增或修改：(1) docs/bdd/S-BOARD-LIVE-JSON-02.feature 新增 02-10、02-11、02-12（需要 spec-change 標籤）；(2) 06-tdd-red-boot.patch 改成 node 行為測試 ui/board-live-boot.test.cjs，取代原本的 Python 字串測試；(3) 06 §5.1、§6（U-1、U-2 只驗 IPC 層並歸 IPC-01；新增 U-6～U-8 歸 BOOT-01）、§8、§9；(4) 07 §2 合併順序、§4 ③ 完成定義、§4 ⑥ 重寫、§5 加 ⑥；(5) 02 §3 補充：開機路徑照 §3 顯示，狀態列要包含 host message；(6) board.json：S-02 的 bdd 新增 02-10～02-12（Red），BOOT-01 tdd 設 Red、scenarioIds 改成 02-10～02-12。新的 AC：AC-1 git apply --check 06-tdd-red-boot.patch 通過，套用後 node --test ui/board-live-boot.test.cjs 5 個都失敗，而且都是斷言失敗；AC-2 BOOT-01 的 scenarioIds 都存在於 S-02 的 bdd，也都存在於 .feature；AC-3 validate-board 通過；AC-4 PR 只改 docs/ 底下的檔案；AC-5 06 §6 的 U-1～U-5 只要求 IPC 層可觀察的結果，U-6～U-8 的每個預期都能在實機畫面（toast、狀態列、host-settings.json）上看到。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案（取代只結本卡的 PR #139）。Done 依據：PR #138 已合併（squash b35d792d，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（head 13cdcb84，驗證者 ≠ 開發者，reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-02-TDD-VERIFY.md；合併 head 91ed8d29 是驗證者的看板更新 commit）。獨立高階審查為 REVIEW_FAIL（reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-02-HIGH-REVIEW.md），阻擋項 B-1：persist_path: true 時設定寫入失敗會丟棄已讀到的看板；Owner 決定以「改 #136 仍回傳看板」處理，另開規格 PR 補 scenario 與 RED，不在本卡範圍。B-1 現況：規格 PR #140（PREPROD-03，89e979f6）與實作 PR #136（IPC-01，36efe367）都已合併，02-13 為 Green。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -28061,6 +28132,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5)",
           "note": "verifier（獨立驗證代理）: re-verify head 13cdcb84 AC PASS。AC-1 git apply --check 通過，套用 06-tdd-red-boot.patch 後 node --test ui/board-live-boot.test.cjs 為 5 tests / 5 fail（皆為 AssertionError，無 ReferenceError 或語法錯誤），ui/*test.cjs 共 28 個、23 pass、5 fail（既有 23 個不受影響），已還原；AC-2 BOOT-01 scenarioIds 02-10..12 同時存在於 S-BOARD-LIVE-JSON-02 bdd 與 .feature，測試名稱與 06 §5.1 一致；AC-3 validate-board（pwsh，OldPath 為 origin/main）exit 0；AC-4 PR 只改 docs/ 下檔案；AC-5 06 §6 U-1..U-5 僅要求 IPC 層、U-6..U-8 歸 BOOT-01，07 §4 ⑥、06 §5/§6/§8/§9、02 §3、BOOT-01 卡一致；PR mergeable=MERGEABLE。tdd Green、light Green（移除已過時的 lightReason）。BOOT-01 與 Story bdd 02-10..12 維持 Red。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #138 已合併（b35d792d）、獨立 TDD_PASS；審查 B-1 由 Owner 決定改 #136 處理（#140、#136 已合併）。Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     },
@@ -28069,10 +28147,11 @@
       "level": "Task",
       "title": "預製期補規格：02-13 路徑存不回設定時仍回傳看板（IPC-01）、03 §5 開機路徑更正",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-01T12:40:00+08:00",
-      "updatedAt": "2026-12-01T12:49:00+08:00",
+      "updatedAt": "2026-12-02T12:45:00+08:00",
+      "completedAt": "2026-12-02T12:45:00+08:00",
       "startedAt": "2026-12-01T12:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28089,6 +28168,11 @@
           "at": "2026-12-01T12:49:00+08:00",
           "by": "verifier (Claude Opus 5.5)",
           "text": "TDD_PASS（獨立驗證代理，head 20e8443f）。AC-1：patch 在 3e793b14 apply --check exit 0，套用後 cargo test --lib board_live_json_ipc_tests 為 12 passed／2 failed，失敗的就是 02-13 的 2 個，都在 load() 的 expect 回報 Err(\"port: io: disk locked\")，不是編譯錯誤；#136 目前 head 8af25da5 與 3e793b14 只差 board.json；main 上 apply --check 不通過，符合 06 §8；暫時 worktree 已刪除。AC-2～AC-4 PASS。AC-5 PASS：「先實作 02-13 才能重驗」原句在 07 §2，§4 ③ 由完成定義表達，效果相同，不擋。guard 驗證前只有『PREPROD-03 TDD 不是 Green』1 項；validate-board exit 0。docs PR，不需要 U 步驟或截圖。報告：reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-03-TDD-VERIFY.md。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "text": "Owner 於 PM session 選擇「One batch closeout PR」，本卡與另外 6 張 PD-BOARD-LIVE-JSON 卡一起結案。Done 依據：產出由 PR #140 交付（squash 合併 89e979f6，CI guard／tests／lint + test subset／rust-windows 全部 pass）；獨立 TDD_PASS（head 20e8443f，驗證者 ≠ 開發者，AC-1～AC-5 PASS，reports/dispatch-pd/PD-BOARD-LIVE-JSON-PREPROD-03-TDD-VERIFY.md；合併 head 1c46ddde 與 20e8443f 只差 docs/board.json）。本卡規格的 02-13 已由 IPC-01（#136）實作並驗證為 Green。純文件卡，無 scenarioIds。以 board-closeout 結案 PR 設 Done。"
         }
       ],
       "history": [
@@ -28105,6 +28189,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5)",
           "note": "verifier（獨立驗證代理）：head 20e8443f AC-1～AC-5 PASS，tdd Red → Green，light 維持 Green。IPC-01、BOOT-01 與 Story bdd 02-13 維持 Red。"
+        },
+        {
+          "at": "2026-12-02T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
+          "note": "PR #140 已合併（89e979f6）、CI 全部 pass、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
         }
       ]
     }
