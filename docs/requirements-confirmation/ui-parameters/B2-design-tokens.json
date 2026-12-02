@@ -20,7 +20,7 @@
       "type": "色碼",
       "unit": "hex",
       "current": {
-        "default": "--text-secondary＝#aeb5bf（34 處使用）；另有 --text-muted＝#6e7681（74 處使用），ui-spec 沒有這個顏色",
+        "default": "--text-secondary＝#aeb5bf（var(--text-secondary) 34 處，沒有帶後備值的寫法）；另有 --text-muted＝#6e7681（var(--text-muted) 74 處，再加 var(--text-muted, #9aa3b2) 3 處（:1585、:1701、:4884），共 77 處；後備值 #9aa3b2 因為變數有定義所以不會顯示），ui-spec 沒有這個顏色",
         "min": null,
         "max": null,
         "outOfRange": null,
