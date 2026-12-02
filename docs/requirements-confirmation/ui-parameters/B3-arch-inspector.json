@@ -1,0 +1,314 @@
+{
+  "batch": "B3",
+  "title": "架構 DAG Inspector 節點屬性",
+  "status": "DRAFT",
+  "approvedBy": null,
+  "approvedAt": null,
+  "sources": [
+    "apps/sgenaxis-desktop/ui/app.js",
+    "apps/sgenaxis-desktop/ui/index.html",
+    ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#24-架構-dag-inspector-節點屬性無正式規格全部待確認"
+  ],
+  "note": "這一組沒有正式規格，current 全部是程式現況。source 的 app.js、index.html 都在 apps/sgenaxis-desktop/ui/ 底下。approve＝把現況當規格（之後寫邊界測試）；modify＝在 target 寫要改成的範圍或處理方式（之後先寫 RED 測試再改程式）。R-UI-42（Undo、草稿與 esml 誰是權威）卡在看板決策 G01／G02，不屬於參數範圍，這一批不列。id、createdAt、updatedAt（唯讀、系統產生）、description、contentHash、secretRefs、dependencies／bddSpecs／tddSpecs、WorkItem 日期等自由文字欄位沒有範圍可定，不列；它們的保存行為收在 UIP-B3-15。",
+  "items": [
+    {
+      "id": "UIP-B3-01",
+      "rules": ["R-UI-29"],
+      "param": "meta.gridSize（架構 Grid 格距）",
+      "component": "#archGridSize（選項 0 關／8／16／24）、畫布格線",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": 8,
+        "min": 0,
+        "max": 64,
+        "outOfRange": "clamp（先四捨五入；結果是 1 變 2，大於 64 變 64；0.4 會四捨五入成 0＝關閉）；reset（非數字或負數變 8）；0＝關閉 Grid",
+        "source": "apps/sgenaxis-desktop/ui/app.js:6656-6662（setArchGridPx）；apps/sgenaxis-desktop/ui/app.js:5376、:5418（預設 8）；apps/sgenaxis-desktop/ui/index.html:528-533（選項）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-02",
+      "rules": ["R-UI-32"],
+      "param": "拖曳吸附距離 ARCH_SNAP_PX",
+      "component": "拖曳節點時對齊其他節點與畫布邊／中線",
+      "type": "常數",
+      "unit": "px",
+      "current": {
+        "default": 8,
+        "min": null,
+        "max": null,
+        "outOfRange": "不可調。距離 ≤ 8 吸附；> 8 改對齊 Grid（Grid 關閉時不對齊）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:5369；apps/sgenaxis-desktop/ui/app.js:6747-6770（snapArchNode）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-03",
+      "rules": ["R-UI-32"],
+      "param": "節點座標 x／y",
+      "component": "拖曳、吸附、Layer 內座標",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "放置位置",
+        "min": 0,
+        "max": "未定義（世界範圍會自動擴大）",
+        "outOfRange": "clamp（負數夾成 0）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:6771-6773（snapArchNode）；apps/sgenaxis-desktop/ui/app.js:7466-7471（snapInteriorCoord）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-04",
+      "rules": ["R-UI-30"],
+      "param": "meta.formSize（最小底板）",
+      "component": "#archFormSize（選項 800×600、800×800、1280×720、1920×1080、2560×1440）",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "1280×720",
+        "min": "320×240",
+        "max": "未定義（Grid 無限延伸）",
+        "outOfRange": "clamp（寬小於 320、高小於 240 時夾到界限）；ignore（格式不是「數字x數字」時不改）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:6635-6640（setArchFormSize）；apps/sgenaxis-desktop/ui/app.js:5418（預設）；apps/sgenaxis-desktop/ui/index.html:518-524（選項）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-05",
+      "rules": ["R-UI-31"],
+      "param": "畫布縮放 archZoom",
+      "component": "畫布、放大／縮小按鈕、滑鼠滾輪（每步 0.1）",
+      "type": "數字",
+      "unit": "倍",
+      "current": {
+        "default": 1,
+        "min": 0.4,
+        "max": 2,
+        "outOfRange": "clamp（小於 0.4 變 0.4，大於 2 變 2）；reset（非數字或 0 變 1，因為程式寫 Number(z) || 1）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:11436-11439（setArchZoom）；apps/sgenaxis-desktop/ui/app.js:12049、:12052、:12084（步進 0.1）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-06",
+      "rules": ["R-UI-33"],
+      "param": "節點 width／height",
+      "component": "#archNodeWidth／#archNodeHeight（HTML min=1、step=1）",
+      "type": "數字或 \"\"（自動）",
+      "unit": "px",
+      "current": {
+        "default": "\"\"（自動）",
+        "min": "HTML min=1，但程式不擋",
+        "max": "未定義",
+        "outOfRange": "空白、0、非數字都變自動（\"\"）；負數與小數照存（例如 -5、1.5）；HTML min 只影響瀏覽器提示",
+        "source": "apps/sgenaxis-desktop/ui/app.js:8460-8467（readArchCommonInspector）；apps/sgenaxis-desktop/ui/app.js:5839-5846（讀回時同樣規則）；apps/sgenaxis-desktop/ui/index.html:1185-1186"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-07",
+      "rules": ["R-UI-34"],
+      "param": "layoutOrder（order）",
+      "component": "#archNodeOrder（step=1，沒有 min／max）",
+      "type": "數字",
+      "unit": null,
+      "current": {
+        "default": "空",
+        "min": "未定義",
+        "max": "未定義",
+        "outOfRange": "只在節點有 moduleRef 且欄位沒停用時可改；非數字不改；空白會變成 0（Number(\"\")＝0）；負數與小數照存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9741-9744（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/index.html:1183"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-08",
+      "rules": ["R-UI-35"],
+      "param": "name",
+      "component": "#archNodeName",
+      "type": "字串",
+      "unit": null,
+      "current": {
+        "default": "類別名",
+        "min": null,
+        "max": null,
+        "outOfRange": "空字串保留舊名；只有空白的字串（例如 \"  \"）不會被當成空白，會照存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9733（node.name = nameEl.value || node.name，沒有 trim）；apps/sgenaxis-desktop/ui/index.html:969"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-09",
+      "rules": ["R-UI-35"],
+      "param": "schemaVersion",
+      "component": "#archNodeSchemaVersion",
+      "type": "字串",
+      "unit": null,
+      "current": {
+        "default": "\"1\"",
+        "min": null,
+        "max": null,
+        "outOfRange": "空白（含只有空白字元）改成 \"1\"；其他字串照存，不檢查格式",
+        "source": "apps/sgenaxis-desktop/ui/app.js:8446-8447（readArchCommonInspector）；apps/sgenaxis-desktop/ui/index.html:1007"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-10",
+      "rules": ["R-UI-36"],
+      "param": "kind 與 Layer 的 packsKind",
+      "component": "#archNodeType（readonly）、#archNodePacksKind（disabled）",
+      "type": "列舉 17 種：API、Contract、UI、Command、Query、Application、Domain、Infrastructure、ACL、Custom、WorkItem、Deployment、CodeFile、Test、Build、AITask、Layer",
+      "unit": null,
+      "current": {
+        "default": "建立時決定",
+        "min": null,
+        "max": null,
+        "outOfRange": "kind 建立後不能改；packsKind 只由子物件推導，不能手改",
+        "source": "apps/sgenaxis-desktop/ui/app.js:4974-4992（ARCH_NODE_KINDS）；apps/sgenaxis-desktop/ui/app.js:9735-9738（packsKind 由 syncLayerIdentityFromMembers 推導）；apps/sgenaxis-desktop/ui/index.html:971、:975"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-11",
+      "rules": ["R-UI-37"],
+      "param": "WorkItem inputTokens／outputTokens",
+      "component": "#archWiInTok／#archWiOutTok（HTML min=0、step=1）",
+      "type": "數字",
+      "unit": "token",
+      "current": {
+        "default": 0,
+        "min": "HTML min=0，但程式不擋",
+        "max": "未定義",
+        "outOfRange": "非數字不改；空白會變成 0；負數與小數照存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9776-9779（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6868-6869（ensureWorkItemFields 預設 0）；apps/sgenaxis-desktop/ui/index.html:1059-1060"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-12",
+      "rules": ["R-UI-38"],
+      "param": "Deployment timeoutSeconds",
+      "component": "#archDepTimeout（HTML min=0、step=1）",
+      "type": "數字",
+      "unit": "秒",
+      "current": {
+        "default": 600,
+        "min": "HTML min=0，但程式不擋",
+        "max": "未定義",
+        "outOfRange": "非數字不改；空白會先變成 0，再被 ensureDeploymentFields 保留為 0（只有 null 或 \"\" 才補 600）；負數與小數照存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9820-9821（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6958-6960（ensureDeploymentFields 預設 600）；apps/sgenaxis-desktop/ui/index.html:1114"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-13",
+      "rules": ["R-UI-39"],
+      "param": "WorkItem 與 Deployment 的列舉欄位",
+      "component": "#archWiWorkflow／#archWiTest／#archWiPriority、#archDep*；#archWiLamp 唯讀",
+      "type": "列舉",
+      "unit": null,
+      "current": {
+        "default": {
+          "workflowStatus": "NotStarted",
+          "testStatus": "NotRun",
+          "priority": "medium",
+          "deploymentType": "local（由 normalizeDeploymentType 決定）",
+          "artifactType": "exe",
+          "environment": "development",
+          "strategy": "replace",
+          "executionStatus": "Idle"
+        },
+        "min": null,
+        "max": null,
+        "outOfRange": "workflowStatus（7 種）、testStatus（6 種）不在清單時重設成預設；priority、artifactType、environment、strategy、executionStatus 只在空白時補預設，不檢查是否在清單內；displayLamp 是推導值，不能手改",
+        "source": "apps/sgenaxis-desktop/ui/index.html:1018-1124（選項清單）；apps/sgenaxis-desktop/ui/app.js:6850-6858（ensureWorkItemFields）；apps/sgenaxis-desktop/ui/app.js:6940-6964（ensureDeploymentFields）；apps/sgenaxis-desktop/ui/index.html:1041（archWiLamp readonly）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-14",
+      "rules": ["R-UI-40"],
+      "param": "UI Layer uiDefinitionRef／themeRef／rootNodeId／assetRefs",
+      "component": "#archUiDefinitionRef／#archUiThemeRef／#archUiRootNodeId／#archUiAssetRefs",
+      "type": "字串／每行一筆",
+      "unit": null,
+      "current": {
+        "default": {
+          "uiDefinitionRef": "design/main.sgendesign",
+          "themeRef": "",
+          "rootNodeId": "",
+          "assetRefs": []
+        },
+        "min": null,
+        "max": null,
+        "outOfRange": "uiDefinitionRef 空白保留舊值；themeRef、rootNodeId 空白就存空字串；assetRefs 每行一筆",
+        "source": "apps/sgenaxis-desktop/ui/app.js:9745-9751（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:8479-8485（readArchCommonInspector）；apps/sgenaxis-desktop/ui/index.html:1143-1146"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B3-15",
+      "rules": ["R-UI-41"],
+      "param": "寫入 scene/default.esml 的節點屬性範圍",
+      "component": "scene_save（archDocToXml）與讀回",
+      "type": "清單",
+      "unit": null,
+      "current": {
+        "default": "現況會寫入並讀回 contentHash、width、height、order、timeoutSeconds、inputTokens、outputTokens、workflowStatus 等 WorkItem 與 Deployment 欄位；description 用子元素保存。ui-parameters.md 的 R-UI-41 寫「contentHash、width、height、WorkItem 大部分欄位不在清單裡」已經和程式不一致",
+        "min": null,
+        "max": null,
+        "outOfRange": "讀回時 width／height 空白或 0 變自動；timeoutSeconds、tokens 空白變 null，非數字變 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:5446-5600（archDocToXml，contentHash :5511、width :5516、height :5520、timeoutSeconds :5548、inputTokens :5571）；apps/sgenaxis-desktop/ui/app.js:5814-5900（讀回）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    }
+  ]
+}

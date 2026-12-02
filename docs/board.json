@@ -28213,6 +28213,39 @@
           "note": "verifier（獨立驗證代理第 2 次重跑）：head 8285e025 TDD_PASS（B2-01 新計數文字正確，AC-3、AC-4 通過，其餘沿用 99b05a7a 結論），tdd Red → Green，light Yellow → Green，移除 lightReason；status 維持 In Review，待 Owner 合併 PR #142。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B3-01",
+      "level": "Task",
+      "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4",
+      "createdAt": "2026-12-02T23:55:07+08:00",
+      "updatedAt": "2026-12-02T23:55:07+08:00",
+      "startedAt": "2026-12-02T23:55:07+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-02T23:55:07+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-02 要求做 B3 架構 DAG Inspector 確認表。疊在 PD-UIPARAM-CONFIRM-B2-01（PR #142）之上。只新增 docs/requirements-confirmation/ui-parameters/B3-arch-inspector.json（15 項 UIP-B3-01～15，decision 全為 null；對應 ui-parameters.md §2.4 的 R-UI-29～R-UI-41；R-UI-42 卡在 G01／G02 不列）並更新同目錄 README 批次表；不改產品程式、不改 ui-parameters.md。AC-1：每項 current 和 apps/sgenaxis-desktop/ui/app.js、index.html 的引用行一致，行為描述（含邊界：Grid 四捨五入後 1→2、>64→64、負數或非數字→8；縮放 0 或非數字→1；width／height 0→自動、負數照存；order、tokens、timeoutSeconds 空白→0；name 只有空白照存）可用程式碼重現；AC-2：沒有漏列 §2.4 參數表裡有範圍或處理規則的參數，不列的項目在 note 說明；AC-3：python tools/ui_params/check_confirmations.py exit 0，pytest tests/test_ui_param_confirmations.py 全過；AC-4：validate-board 通過。另記：UIP-B3-15 指出 ui-parameters.md R-UI-41 已和程式不一致（esml 實際有寫 contentHash、width、height、tokens 等），留給核可後的 ui-parameters.md 更新 PR 處理。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T23:55:07+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        }
+      ]
     }
   ],
   "migration": {
