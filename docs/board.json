@@ -27510,9 +27510,9 @@
         { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" }
       ],
       "notes": [
@@ -28012,15 +28012,17 @@
       "level": "Task",
       "title": "UI 開機載入看板：存回切換後路徑、顯示 host 訊息與成功 toast（app.js）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-01T12:40:00+08:00",
+      "updatedAt": "2026-12-02T23:43:00+08:00",
+      "startedAt": "2026-12-02T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/144",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-10", "S-BOARD-LIVE-JSON-02-11", "S-BOARD-LIVE-JSON-02-12"],
       "notes": [
         {
@@ -28037,6 +28039,11 @@
           "at": "2026-12-01T12:40:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "2026-12-01 補充（PD-BOARD-LIVE-JSON-PREPROD-03）。(1) 派工以 07 §4 ⑥ 為準：第一則 note 寫的允許檔案（tests/test_board_live_json_02.py）和情境（02-1、02-5）已經過時（審查 N-4）。(2) ③ 新增 02-13 後，host 的 message 可能帶「；看板路徑沒有存回設定：…」。狀態列要整段原文顯示，不可截斷（07 §4 ⑥ 第 4 點）；完成定義多一步 06 §6 U-9。(3) 02-10 的 bind 列只要求載入完成當下狀態列顯示 host message，之後場景訊息覆寫不算失敗（審查 N-2）。scenarioIds、允許檔案、測試封包不變。"
+        },
+        {
+          "at": "2026-12-02T13:53:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD（draft PR #144）。只改 ui/app.js 兩段切片＋新增 board-live-boot.test.cjs（patch 原樣，git apply -R --check 通過）。開機 persist_path:true；#board-live-status 與 #status-msg 顯示 host message 原文（含 02-13 警告）；ok／empty toast 不受 quiet 影響。RED：5 failed／0 passed（斷言失敗）。GREEN 自測：board-live-boot 5/5、ui/*test.cjs 28/28。tdd 維持 Red，待獨立驗證代理重跑 node --test ui/*test.cjs 並實機跑 06 §6 U-6～U-9、重跑 U-3。"
         }
       ],
       "history": [
@@ -28060,6 +28067,27 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "補充派工注意事項與 U-9。狀態不變。"
+        },
+        {
+          "at": "2026-12-02T13:51:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-BOOT-01-boot-path（以 07 §4 ⑥ 為準）。"
+        },
+        {
+          "at": "2026-12-02T13:53:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD，draft PR #144；tdd Red 待獨立驗證。"
+        },
+        {
+          "at": "2026-12-02T23:43:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "TDD verifier (Claude Opus 5.5, independent)",
+          "note": "TDD_PASS（自動化）於 head 7233e7c4。RED 覆核：origin/main＋06-tdd-red-boot.patch，board-live-boot 5 個測試全部斷言失敗（exit 1）。GREEN：node --test ui/*test.cjs 28/28（exit 0，skip 0）；board-live-boot 5/5；pytest tests/test_board_live_json_02.py 3 passed；測試檔與 patch 一致（git apply -R --check 通過）；app.js 改動只在兩段允許切片內。tdd→Green，02-10／02-11／02-12→Green。實機 U-1、U-2、U-3（重跑）、U-6、U-7、U-8、U-9 全部 NOT RUN：本機沒有 PR head 的 App 建置，computer-use 未取得授權，無截圖。合併前需由 Owner 或另一位驗證者補跑並截圖。"
         }
       ]
     },
