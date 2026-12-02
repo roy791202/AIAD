@@ -2034,7 +2034,7 @@
     const v = el && el.value ? el.value.trim() : "";
     if (v) return v;
     if (cachedBoardPath) return cachedBoardPath;
-    return "docs/PROJECT-BOARD.html";
+    return "docs/board.json";
   }
 
   async function refreshBoard() {
@@ -16112,7 +16112,7 @@
   async function prefBoardPath() {
     const el = document.getElementById("board-path-input");
     if (!el || !invoke) {
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16121,11 +16121,11 @@
       if (dto && dto.board_path) {
         el.value = dto.board_path;
       } else if (!el.value) {
-        el.value = "docs/PROJECT-BOARD.html";
+        el.value = "docs/board.json";
       }
       return dto;
     } catch (_e) {
-      if (!el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (!el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16455,7 +16455,7 @@
         renderGitNotRun("瀏覽器模式：無 IPC → Git NOT RUN");
       }
       const el = document.getElementById("board-path-input");
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       dismissAppSplash({ caption: "Ready" });
     }
   } catch (err) {
