@@ -28121,6 +28121,39 @@
           "note": "verifier（獨立驗證代理重跑）：head 50f1d91e AC-1～AC-4 與三個修正 PASS，tdd Red → Green，light Yellow → Green（移除已過時的 lightReason）；status 維持 In Review，待 Owner 填 decision。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B2-01",
+      "level": "Task",
+      "title": "UI/UX 參數確認表 B2（設計 tokens）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：等獨立驗證代理核對",
+      "createdAt": "2026-12-02T12:35:09+08:00",
+      "updatedAt": "2026-12-02T12:35:09+08:00",
+      "startedAt": "2026-12-02T12:35:09+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-02T12:35:09+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-02 要求做 B2 設計 tokens 確認表。疊在 PD-UIPARAM-CONFIRM-B1-01（PR #141）之上。只新增 docs/requirements-confirmation/ui-parameters/B2-design-tokens.json（10 項 UIP-B2-01～10，decision 全為 null；只列和實作不一致或對應不明的 tokens）並更新同目錄 README 批次表；不改產品程式、不改 ui-spec、不改 ui-parameters.md。AC-1：每項 current 與 ui-spec.json、styles.css、tauri.conf.json 引用行一致，計數（使用處數）可重現；AC-2：B2-02～04 的 resolvesConflict 與 ui-parameters.md §7 原文一致；AC-3：python tools/ui_params/check_confirmations.py exit 0，pytest tests/test_ui_param_confirmations.py 全過；AC-4：validate-board 通過。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T12:35:09+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        }
+      ]
     }
   ],
   "migration": {

@@ -1,0 +1,206 @@
+{
+  "batch": "B2",
+  "title": "設計 tokens（只列和實作不一致或對應不明的項目）",
+  "status": "DRAFT",
+  "approvedBy": null,
+  "approvedAt": null,
+  "sources": [
+    "docs/ui-design/ui-spec.json",
+    "apps/sgenaxis-desktop/ui/styles.css",
+    "apps/sgenaxis-desktop/src-tauri/tauri.conf.json",
+    ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#22-設計-tokens"
+  ],
+  "note": "tokens 是建置時的常數，沒有使用者可調的值。這一批的 current 是「實作現況」，ui-spec 的 token 值另列在 component 後的 spec 說明。approve＝以實作現況為準（之後要改 ui-spec）；modify＝在 target 寫要採用的值（例如照 ui-spec）。已經一致的 tokens（背景、面板、邊框、text、blue、gray、attention、failed、complete、字型、reference_canvas）不列入。",
+  "items": [
+    {
+      "id": "UIP-B2-01",
+      "rules": ["R-UI-12"],
+      "param": "muted 文字色的對應",
+      "component": "次要文字。ui-spec tokens.muted＝#aeb5bf",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "--text-secondary＝#aeb5bf（34 處使用）；另有 --text-muted＝#6e7681（74 處使用），ui-spec 沒有這個顏色",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:93；apps/sgenaxis-desktop/ui/styles.css:8-9"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-02",
+      "rules": ["R-UI-12"],
+      "param": "running 狀態色",
+      "component": "狀態燈、徽章。ui-spec tokens.running＝#56a8ff",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "沒有實作：styles.css 和整個 ui/ 都找不到 #56a8ff",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:96；apps/sgenaxis-desktop/ui/styles.css:24-35（:root 色彩變數）"
+      },
+      "resolvesConflict": ["§7 running 狀態色 #56a8ff 沒有實作"],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-03",
+      "rules": ["R-UI-14"],
+      "param": "圓角 radius",
+      "component": "按鈕、輸入框、面板。ui-spec tokens.radius_px＝4",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": "--radius-sm/md/lg＝3/5/8，--radius＝--radius-md（5）；另有直接寫死的 4px（30 處）、6px（10 處）、3px（10 處）",
+        "min": 3,
+        "max": 8,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:106；apps/sgenaxis-desktop/ui/styles.css:36-38、:53"
+      },
+      "resolvesConflict": ["§7 圓角：規格 4 px，實作 3／5／8 px"],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-04",
+      "rules": ["R-UI-15"],
+      "param": "主視窗最小尺寸 min_window",
+      "component": "主視窗。ui-spec tokens.min_window＝1024×720",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "960×600",
+        "min": "960×600",
+        "max": null,
+        "outOfRange": "clamp（作業系統不讓視窗再縮小）",
+        "source": "docs/ui-design/ui-spec.json:118-121；apps/sgenaxis-desktop/src-tauri/tauri.conf.json:18-19"
+      },
+      "resolvesConflict": ["§7 主視窗最小尺寸：規格 1024×720，實作 960×600"],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-05",
+      "rules": [],
+      "param": "主視窗預設尺寸",
+      "component": "主視窗。ui-spec 沒有這個 token",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "1280×800",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "apps/sgenaxis-desktop/src-tauri/tauri.conf.json:16-17"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-06",
+      "rules": ["R-UI-13"],
+      "param": "本文字級 body_px",
+      "component": "全域文字。ui-spec tokens.body_px＝14",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "body＝13px；整份 CSS 最常見的是 12px（71 處）、11px（41 處）、10px（21 處）、12.5px（19 處）；14px 只有 3 處",
+        "min": 9,
+        "max": 18,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:102；apps/sgenaxis-desktop/ui/styles.css:89-93"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-07",
+      "rules": ["R-UI-13"],
+      "param": "次要文字字級 secondary_px",
+      "component": "次要文字。ui-spec tokens.secondary_px＝12",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "沒有對應的 CSS 變數；12px 是全檔最常見的字級，另有 11px、10px、9px 也用在次要文字",
+        "min": 9,
+        "max": 12,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:103；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-08",
+      "rules": ["R-UI-13"],
+      "param": "標題字級 heading_px",
+      "component": "標題。ui-spec tokens.heading_px＝18",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "沒有對應的 CSS 變數；18px 只出現 2 處，另有 16px、15px 各 1 處",
+        "min": 15,
+        "max": 18,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:104；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-09",
+      "rules": ["R-UI-14"],
+      "param": "控制項高度 control_height_px",
+      "component": "按鈕、輸入框。ui-spec tokens.control_height_px＝32",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": "按鈕沒有固定高度（由 padding 決定）；寫死的高度常見 28px、26px、22px（--icon-btn-h）；--toolbar-h＝32px 是工具列高度，不是控制項",
+        "min": 22,
+        "max": 28,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:105；apps/sgenaxis-desktop/ui/styles.css:56、:60、:100"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-10",
+      "rules": ["R-UI-14"],
+      "param": "間距 spacing_px",
+      "component": "padding、margin、gap。ui-spec tokens.spacing_px＝[4, 8, 12, 16, 24]",
+      "type": "整數陣列",
+      "unit": "px",
+      "current": {
+        "default": "除了 4/8/12/16/24 之外，還大量使用 6px（93 處）、10px（72 處）、2px（46 處），以及 3、14、20、1、9、5、7px",
+        "min": 1,
+        "max": 24,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:107-113；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 px）"
+      },
+      "resolvesConflict": [],
+      "decision": null,
+      "target": null,
+      "reason": null
+    }
+  ]
+}
