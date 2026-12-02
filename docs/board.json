@@ -28220,10 +28220,10 @@
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4",
+      "light": "Red",
+      "lightReason": "TDD_FAIL（07a25cd6）：AC-1 UIP-B3-13 deploymentType 預設是 desktop、deploymentType 與 strategy 會依清單校正，另 B3-01、B3-15 小錯；AC-2 漏列 collapsed、modifiedDate 空白補今天",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-02T23:55:07+08:00",
+      "updatedAt": "2026-12-03T00:17:13+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28235,6 +28235,11 @@
           "at": "2026-12-02T23:55:07+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 2026-12-02 要求做 B3 架構 DAG Inspector 確認表。疊在 PD-UIPARAM-CONFIRM-B2-01（PR #142）之上。只新增 docs/requirements-confirmation/ui-parameters/B3-arch-inspector.json（15 項 UIP-B3-01～15，decision 全為 null；對應 ui-parameters.md §2.4 的 R-UI-29～R-UI-41；R-UI-42 卡在 G01／G02 不列）並更新同目錄 README 批次表；不改產品程式、不改 ui-parameters.md。AC-1：每項 current 和 apps/sgenaxis-desktop/ui/app.js、index.html 的引用行一致，行為描述（含邊界：Grid 四捨五入後 1→2、>64→64、負數或非數字→8；縮放 0 或非數字→1；width／height 0→自動、負數照存；order、tokens、timeoutSeconds 空白→0；name 只有空白照存）可用程式碼重現；AC-2：沒有漏列 §2.4 參數表裡有範圍或處理規則的參數，不列的項目在 note 說明；AC-3：python tools/ui_params/check_confirmations.py exit 0，pytest tests/test_ui_param_confirmations.py 全過；AC-4：validate-board 通過。另記：UIP-B3-15 指出 ui-parameters.md R-UI-41 已和程式不一致（esml 實際有寫 contentHash、width、height、tokens 等），留給核可後的 ui-parameters.md 更新 PR 處理。"
+        },
+        {
+          "at": "2026-12-03T00:17:13+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier（獨立驗證代理）：head 07a25cd6 TDD_FAIL。AC-1 FAIL：(1) UIP-B3-13 deploymentType 預設寫 local，但 normalizeDeploymentType（app.js:6935-6938）空白或不在清單時回 desktop，新建 Deployment 節點實測得 desktop；(2) 同項說 strategy 不檢查清單，但 ensureDeploymentFields（app.js:6967-6970）依 DEPLOYMENT_NODE_REGISTRY 校正，desktop＋canary 實測變 replace，Inspector 選項也由 syncDeploymentStrategyOptions（app.js:7038）依 deploymentType 重建；deploymentType 本身也會被校正，outOfRange 沒寫；(3) UIP-B3-01 引用 :5418 是 formSize，gridSize 預設在 :5419；空字串與 null 經 Math.round(Number(x)) 變 0（關閉 Grid），不是回到 8；(4) UIP-B3-15 讀回 timeoutSeconds、tokens 空白先變 null，但 app.js:5938-5939 的 ensureDeploymentFields／ensureWorkItemFields 會再補成 600／0。其餘 13 項的數值與引用行經 node 重現一致（Grid 0.4→0、1→2、1.4→2、1.5→2、65→64、-1→8、abc→8；縮放 0→1、0.3→0.4、2.1→2、x→1；width 0→自動、-5、1.5 照存、abc→自動；name \"  \" 照存；空白 timeout 經 Number(\"\")＝0 保留 0）。UIP-B3-15 的主張（archDocToXml 寫入並讀回 contentHash、width、height、tokens、timeoutSeconds，R-UI-41 已過時）屬實。AC-2 FAIL：§2.4 的 collapsed（布林，!!checked）沒列也沒在 note 說明；note 稱 WorkItem 日期沒有規則，但 modifiedDate 空白會補今天（app.js:9770-9771）。AC-3 PASS：check_confirmations.py exit 0；pytest 50 passed、0 skipped。AC-4 PASS：validate-board -Role verifier exit 0。diff 只動 B3 確認表、README、board.json；開發代理沒有設 tdd Green、approvedBy 或 decision。退回 PM 修正後重驗。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B3-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28244,6 +28249,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        },
+        {
+          "at": "2026-12-03T00:17:13+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "verifier（獨立驗證代理）：head 07a25cd6 TDD_FAIL（AC-1 UIP-B3-13 deploymentType／strategy 描述錯誤等；AC-2 漏列 collapsed、modifiedDate 規則），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 修正後重驗。"
         }
       ]
     }
