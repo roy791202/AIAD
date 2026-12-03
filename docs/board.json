@@ -27515,8 +27515,8 @@
         { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Red" },
-        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root"], "status": "Green" }
       ],
       "notes": [
         {
@@ -28373,12 +28373,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-03T15:00:00+08:00",
-      "updatedAt": "2026-12-03T15:02:00+08:00",
+      "updatedAt": "2026-12-03T16:40:00+08:00",
       "startedAt": "2026-12-03T15:01:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/152",
       "scenarioIds": [
@@ -28411,6 +28411,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "READY_FOR_TDD，draft PR #152；tdd Red 待獨立驗證。"
+        },
+        {
+          "at": "2026-12-03T16:40:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非 FIX-01 開發者，Owner 於 session 中明確指示「Set it to Green」）",
+          "note": "依獨立驗證代理 TDD_PASS（#152 comment 7372433721：head 8abb1d48 與 merge main 結果＝1a80c4ae，board_live_json_ipc_tests 16/16、cargo test --lib 288/288、ui 28/28；實機 U-7（修訂）、U-10、U-12 PASS）與高階審查 APPROVE WITH NITS（comment 7372162506）：tdd→Green，02-15／02-16→Green。02-14 不在本卡，維持不變。狀態不變（Done 由 Owner 於合併後設）。"
         }
       ]
     },
