@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "修正 re-run 5 F-1（UIP-B4-10 參考線 min 改 0、max 改沒有上限，Grid 進位後可能超出 Form），待獨立驗證代理重跑（re-run 6）。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：re-run 6（cd15b0c3）AC-1 FAIL：UIP-B4-10 min 0 與 UIP-B4-05 min 8 沒標路徑，讀 .esui 不檢查（node：參考線 -50、w＝2 照存）。re-run 5 F-1 已修正；AC-2..4 PASS。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T01:10:24+08:00",
+      "updatedAt": "2026-12-04T01:14:43+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28402,6 +28402,11 @@
           "at": "2026-12-04T01:10:24+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 5 F-1：UIP-B4-10 min 由「建立時在 Form 範圍內」改成 0，max 改成「沒有上限：只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高」；outOfRange 補 Grid 進位公式、只檢查放開點、進位後離 Form 邊超過 8 px 不吸回，例 1366 寬 Grid 32 在 1361 放開存 1376、1280×720 Grid 32 在 y＝720 放開存 736；source 加 :13605、:13608-13609、:13718-13724。min 0 依程式推算：放開點 ≥ 0，進位後仍 ≥ 0，Form 的 0 一定比負的元件邊更近。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
+        },
+        {
+          "at": "2026-12-04T01:14:43+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 6)",
+          "text": "verifier（獨立驗證代理 re-run 6）：head cd15b0c3 TDD_FAIL。re-run 5 F-1 已修正：node 用真正的函式，1366 寬＋Grid 32 在 x=1361 放開存 1376、1280×720＋Grid 32 在 y=720 存 736；透過 UI 建立／移動（負數元件邊、負數參考線、Grid 開關、先移出 Form 再放回）隨機 20 萬次最小值 0，Form 的 0 永遠是對齊線（app.js:13471-13472）。AC-1 FAIL：F-1 UIP-B4-10 min 0 沒標路徑，但 applyDesignSguiJson（app.js:547-567）與 ensureDesignGuidesMeta（:13454-13462）不檢查元素，node：guides v [-50,\"abc\",99999]、h [null] 讀回不變；畫面略過非有限數（:13621-13623、:13632-13634，null 畫在 0），吸附用 Number(x)||0（:13484-13489）。建議 min「從尺規建立、移動：0；讀 .esui：不檢查」並在 outOfRange／source 補上。F-2 UIP-B4-05 min 8 只有 Inspector（:14339-14340）成立，讀 .esui／.ess（:962-972）／.sgendesign（:14666-14695）都不夾，node：Button w=2、h=3 讀回照存（畫面顯示 8）；建議 min「Inspector：8；讀檔：不檢查」。AC-2 PASS；AC-3 PASS（checker OK exit 0、pytest 50 passed）；AC-4 PASS（只動 B4 表與 board；tdd Red、approvedBy／decision 全是 null）。非阻擋：UI 路徑實際最大值約 Form＋Grid/2＋8；拖曳中暫時寫入 Form 外位置（放開時刪除或重吸）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28481,6 +28486,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 6）。"
+        },
+        {
+          "at": "2026-12-04T01:14:43+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 6)",
+          "note": "verifier re-run 6 TDD_FAIL（head cd15b0c3）：AC-1 FAIL（UIP-B4-10 min 0、UIP-B4-05 min 8 未標路徑，讀檔不檢查）；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 沒有更動。"
         }
       ]
     }
