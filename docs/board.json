@@ -28220,10 +28220,10 @@
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：修正 re-run 2 的 AC-1／AC-2（B3-07 order 預設、B3-13 deploymentType 正規化與 checksumPolicy、選項範圍到 :1125、新增 UIP-B3-18 解析規則），待獨立驗證代理重跑。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL（175f516a）：AC-1 UIP-B3-07 自動序號是加入後成員數（第一個是 1，重放會重複）；AC-2 Deployment enabled（#archDepEnabled）有補值與讀檔規則未列",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-03T11:52:10+08:00",
+      "updatedAt": "2026-12-03T11:59:14+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28255,6 +28255,11 @@
           "at": "2026-12-03T11:52:10+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 2（85c0da2e）的發現：UIP-B3-07 預設改為加入 Module 時自動給序號＝成員數（app.js:8028-8036）、同步補序號／不在 Module 設 null（:8007、:8015）、讀檔 order 空白讀成 null（:5813、:5829）；UIP-B3-13 deploymentType 先 trim、轉小寫再比對（:6935-6938），checksumPolicy 是文字框（index.html:1091）且 Inspector 空白保留舊值（app.js:9810），選項範圍改 index.html:1018-1125；新增 UIP-B3-18 dependencies／bddSpecs／tddSpecs 逐行解析規則（:6176-6214、:6299-6322、:8447-8458、:5918-5932，node 實測 required \" true\" 為 false）；note 改寫 description 讀檔 trim 與 B3-16～18 無 R-UI 規則；非阻擋項：B3-01 補 Infinity 變 8、B3-15 範圍改 :5764-6075。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T11:59:14+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "text": "verifier（獨立驗證代理，re-run 3）：head 175f516a TDD_FAIL。re-run 2 的發現都已修正（node 實測 deploymentType \"Web\"→web、\" CLOUD \"→cloud；checksumPolicy 文字框；選項到 index.html:1125；UIP-B3-18 解析規則與行號一致；Infinity→8；:6075）。AC-1 FAIL：UIP-B3-07 寫自動序號＝「當時 Module 已有的成員數」，但 packNodeIntoModule 先 push（app.js:8102）再 assignNodeToModule（:8103，order＝memberIds.length），第一個成員是 1 不是 0；已在 Module 的節點重放（:8097-8098）改成目前總數，可與他人重複（實測 a、c 都是 3）；sync 路徑（:8007）卻是 0 起算。AC-2 FAIL：Deployment enabled（#archDepEnabled，index.html:1080）在 archDep* 範圍，有規則：缺值補 true（app.js:6944）、Inspector !!checked（:9805-9806）、讀檔只有 \"false\" 算 false（:5854-5857），未列也未在 note 排除。AC-3 PASS：check_confirmations.py exit 0；pytest 50 passed。AC-4 PASS：validate-board -Role verifier exit 0；git diff 85c0da2e 175f516a 只動 B3 確認表與 board.json；開發代理沒有設 tdd Green、approvedBy 或 decision。非阻擋：B3-01 負數分界是 -0.5（-0.5→-0）；B3-06／09／13／15 行號差一行；specVersion、port 行 required（不分大小寫）、extra kind 欄位可在 note 說明。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B3-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28292,6 +28297,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T11:59:14+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "note": "verifier（獨立驗證代理，re-run 3）：head 175f516a TDD_FAIL（AC-1 UIP-B3-07 自動序號起點、AC-2 Deployment enabled 未列），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 修正後重驗。"
         }
       ]
     }
