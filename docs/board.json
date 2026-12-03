@@ -28080,7 +28080,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-02T23:43:00+08:00",
+      "updatedAt": "2026-12-03T12:10:00+08:00",
       "startedAt": "2026-12-02T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28109,6 +28109,11 @@
           "at": "2026-12-02T13:53:00+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
           "text": "READY_FOR_TDD（draft PR #144）。只改 ui/app.js 兩段切片＋新增 board-live-boot.test.cjs（patch 原樣，git apply -R --check 通過）。開機 persist_path:true；#board-live-status 與 #status-msg 顯示 host message 原文（含 02-13 警告）；ok／empty toast 不受 quiet 影響。RED：5 failed／0 passed（斷言失敗）。GREEN 自測：board-live-boot 5/5、ui/*test.cjs 28/28。tdd 維持 Red，待獨立驗證代理重跑 node --test ui/*test.cjs 並實機跑 06 §6 U-6～U-9、重跑 U-3。"
+        },
+        {
+          "at": "2026-12-03T12:10:00+08:00",
+          "by": "TDD verifier (Claude Opus 5.5, independent, manual)",
+          "text": "TDD_PASS（實機，PR #144 合併後補驗）。驗證者：獨立 TDD 驗證代理（Claude Opus 5.5，由 session local_6228242d 派出，非開發者）；開發者：dev-agent（Claude Opus 5.5）。建置：origin/main 576b5842（含 #144 合併 000fac3d），src-tauri cargo build（debug，exit 0）；project_root 指向含 docs/board.json 的 AIAD worktree。自動化重跑：node --test ui/*test.cjs 28/28（skip 0）；06-tdd-red-boot.patch git apply -R --check 通過；#144 diff 只動 app.js 兩段允許切片、board-live-boot.test.cjs 與 board.json。實機（每步都重開 App，截圖含狀態列 #status-msg）：U-6 PASS（Tasks 394＝docs/board.json 卡數；toast「已載入本機看板投影」；狀態列「已載入 394 張卡（資料時間 2026-11-21T11:54:44+08:00）」）。U-7 PASS（board_path 為舊預設 PROJECT-BOARD.html，關閉後存成 <root>/docs/board.json（反斜線換成 / 後成立）；再重開看板照常、board_path 不變）。U-3 PASS、U-8 PASS（board_path=docs/missing.json：Tasks 0；toast 與狀態列都是「找不到看板檔案：…docs\\missing.json」；沒有成功 toast；board_path 未改）。U-9 PASS（host-settings.json 唯讀：Tasks 394、成功 toast、狀態列含「；看板路徑沒有存回設定：port: permission denied: …host-settings.json」；關閉後 board_path 仍是舊值；已取消唯讀並還原整份設定檔）。截圖以 PowerShell 擷取視窗（computer-use 認不到 debug exe）。證據：D:\\AIAD\reports\\dispatch-pd\\PD-BOARD-LIVE-JSON-BOOT-01-evidence（U-6-*.png、U-7a／U-7b-*.png、U-8-*.png、U-9-*.png、各步 settings txt）。"
         }
       ],
       "history": [
@@ -28153,6 +28158,13 @@
           "to": "In Review",
           "by": "TDD verifier (Claude Opus 5.5, independent)",
           "note": "TDD_PASS（自動化）於 head 7233e7c4。RED 覆核：origin/main＋06-tdd-red-boot.patch，board-live-boot 5 個測試全部斷言失敗（exit 1）。GREEN：node --test ui/*test.cjs 28/28（exit 0，skip 0）；board-live-boot 5/5；pytest tests/test_board_live_json_02.py 3 passed；測試檔與 patch 一致（git apply -R --check 通過）；app.js 改動只在兩段允許切片內。tdd→Green，02-10／02-11／02-12→Green。實機 U-1、U-2、U-3（重跑）、U-6、U-7、U-8、U-9 全部 NOT RUN：本機沒有 PR head 的 App 建置，computer-use 未取得授權，無截圖。合併前需由 Owner 或另一位驗證者補跑並截圖。"
+        },
+        {
+          "at": "2026-12-03T12:10:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "TDD verifier (Claude Opus 5.5, independent, manual)",
+          "note": "TDD_PASS（實機）：U-3、U-6、U-7、U-8、U-9 全部 PASS，截圖含狀態列；node --test ui/*test.cjs 28/28。tdd 維持 Green；狀態不變（Done 由 Owner 設）。證據見同日 note。"
         }
       ]
     },
