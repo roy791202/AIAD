@@ -88,9 +88,43 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
 2. `saved` 是舊預設，回傳 `docs/board.json`。比對前先把 `\` 換成 `/`，再做不分大小寫的比較（Windows 路徑不分大小寫）。符合以下任一種就算舊預設：
    - 等於 `docs/PROJECT-BOARD.html`。
    - 等於 `<project_root>/docs/PROJECT-BOARD.html`。載入成功時，現有程式會把完整路徑存回設定（`commands.rs:545-548`），所以要認得這種寫法。
-3. 其他值都原樣回傳，不改動使用者自訂的路徑。
+3. （2026-12-03 新增，PREPROD-04，情境 02-14）`saved` 是 App 自己存過的完整預設路徑，回傳 `docs/board.json`。用同一套比對方式（`\` 換成 `/`、不分大小寫），三個條件都成立才算：
+   - 是完整路徑：開頭是 `/`，或是磁碟代號加 `:/`。一樣只用字串判斷，不用 `Path::is_absolute`（06 §7）。
+   - 結尾是 `/docs/board.json`。
+   - 等於 `<project_root>/docs/board.json`，或者根本不在 `<project_root>/` 底下。
+4. 其他值都原樣回傳，不改動使用者自訂的路徑。例如 `<project_root>/sub/docs/board.json`、`<other_root>/boards/team.json`、`<other_root>/docs/PROJECT-BOARD.html`（02-4）。
 
-沒有另外寫一次設定。下次載入成功時，`persist_path` 會把新的完整路徑存回去，舊值就自然被換掉，不需要額外的遷移步驟。
+沒有另外寫一次設定。下次載入成功時，`persist_path` 會依下面的「存回設定的值」把路徑存回去，舊值就自然被換掉，不需要額外的遷移步驟。
+
+**規則 3 的理由（2026-12-03，BOOT-01 事後審查 B-1）**
+- #144 讓每次開機都存路徑，而且存的是 `<project_root>/docs/board.json` 這種完整路徑。完整路徑不會跟著專案走：綁 A、重開 App、再用 OPEN 換到 B 之後，UI 的路徑欄位和設定裡都還是 A 的完整路徑，host 原樣讀了 A 的看板，還顯示成功。
+- 下面「存回設定的值」改成存相對路徑之後，新寫入的值不會再有這個問題。但已經用過 #144 的設定裡，還留著某個專案的完整路徑，所以讀的時候要認得它。
+- 為什麼可以把它當成預設值：
+  - 路徑欄位 `#board-path-input` 是 hidden，UI 沒有地方讓使用者自訂路徑。
+  - 從 UI-01 起，UI 送出的預設路徑就是 `docs/board.json`。所以設定裡出現「某個資料夾 + `/docs/board.json`」的完整路徑，只會是 App 自己存的，跟 Q3 認得 `<project_root>/docs/PROJECT-BOARD.html` 的道理一樣。
+  - 真的要讀別的專案的看板，可以用別的檔名或資料夾，規則 4 會原樣保留。
+- 捨棄的方案：
+  - 拒絕不在 `project_root` 底下的完整路徑，回一個 S6 類的錯誤（審查建議 b）。這會推翻 Owner 核准的 02-4：`<other_root>/docs/PROJECT-BOARD.html` 必須原樣讀取。而且路徑欄位是 hidden，被拒絕的使用者在 UI 上沒有地方改，只能手動編輯 `host-settings.json`，每次開機都看到錯誤。
+  - 在設定裡多存一個「這個路徑屬於哪個專案」的欄位。要改設定的格式和版本，只為了處理一種舊值，過度設計。
+- **已知限制**（2026-12-03，#149 高階審查 N-1。Owner 選 (1)，原話「N-1 選 (1)，請 PM 修 07 和 03」）：規則 3 認不出下面兩種 #144 時期留下的舊值。這次不處理，原因是 #144 只上線很短的時間，加窄條件或新情境的成本不划算。
+  - **(a) 巢狀專案**：
+    - 情況：先綁子資料夾 A（例如 `D:\AIAD\.claude\worktrees\x`），#144 時期再用 OPEN 換到上層 B（`D:\AIAD`）。設定裡會留下 `B/.claude/worktrees/x/docs/board.json`。
+    - 為什麼漏掉：這個路徑在 B 底下，但不等於 `B/docs/board.json`，所以走規則 4 原樣保留。結果在 B 裡讀的是 A 的看板。
+    - ⑦ 合併後的影響：「存回設定的值」會把它存成相對的 `.claude/worktrees/x/docs/board.json`，之後一直卡在這個值。
+  - **(b) 被 #144 轉成完整路徑的自訂相對路徑**：
+    - 情況：手動設的 `boards/team.json` 已經被 #144 存成 `A/boards/team.json`。
+    - 為什麼漏掉：換到 B 之後，這個路徑算「專案外的自訂路徑」（規則 4、02-4），會一直指向 A 的檔案。
+  - 遇到時的處理方式：關閉 App，把 `host-settings.json` 的 `board_path` 改成 `docs/board.json`（或清空），再重開 App。這兩種情況都不新增情境，也不改 `.feature` 或 patch。
+
+**存回設定的值（2026-12-03 修訂，PREPROD-04，情境 02-16、02-15；02-5、02-12 改成只寫「指向哪個檔案」）**
+
+原本存的是 `resolve_board_path_under_root` 組出的完整路徑。改成：
+1. 完整路徑在 `<project_root>/` 底下時，存去掉根目錄之後的相對路徑，一律用 `/` 分隔。例如 `docs/board.json`、`boards/team.json`。
+   - 「在底下」的判斷跟 §4 一樣：`\` 換成 `/`、不分大小寫，根目錄後面要接 `/`，`/work/repo2` 不算在 `/work/repo` 底下。
+2. 不在 `<project_root>/` 底下（自訂的其他資料夾），照舊存完整路徑。
+3. 要存的值跟設定裡現在的值相同時（同樣的比對方式），不寫設定檔（審查 N-2）。所以平常開機不會寫 `host-settings.json`，設定檔被鎖住時也不會每次都出現 02-13 的警告。
+4. 回傳給 UI 的 `path` 和 `message` 裡的路徑不變，仍然是完整路徑，跟 02 §3 的「`<path>` 一律顯示完整路徑」一致。
+- 做法：在 `commands.rs` 新增私有的 helper，只做字串處理，例如 `board_path_for_settings(project_root, full_path) -> String`。命名由開發代理決定。
 
 ## 5. 跨層資料流
 
@@ -128,6 +162,30 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
   - 捨棄的方案：新增 `warning` 欄位。要多改 `dto.rs` 和 `app.js` 兩層，而且只為了一種罕見狀況。等以後有第二種警告，再一起改成欄位。
 - 寫入失敗時，記憶體裡的設定可能已經換成新路徑，因為 `update_and_save` 會先換值再存檔。這不影響本次載入；下次 App 啟動時，會從磁碟上的舊值重新走 §4 的切換。
 
+**情境 5：重開 App 後換專案（02-14，2026-12-03 補，BOOT-01 事後審查 B-1）**
+
+1. **ui**：專案 A 綁定過，App 重開後 `prefBoardPath` 把設定裡的 `board_path` 填進 `#board-path-input`。接著用 OPEN 換到專案 B：
+   - `host_set_settings` 帶著原本的 `board_path`，把 `project_root` 換成 B（`app.js` 的 OPEN 流程，不改）。
+   - `onProjectBound(B)` → `wireBootLoadProjections({ reason: "bind" })`，送出 `{ path: <路徑欄位的值>, project_root: B, persist_path: true }`。
+2. **src-tauri**：
+   1. `effective_board_path(path, B)`：
+      - 路徑欄位是 `docs/board.json`（修正後存的值）：原樣回傳，接著組成 `B/docs/board.json`。
+      - 路徑欄位是 #144 留下的 `A/docs/board.json`：§4 規則 3 換成 `docs/board.json`，一樣組成 `B/docs/board.json`。
+   2. 讀到 B 的看板，回傳 `status=ok`、`message = 已載入 <N> 張卡（…）`。
+   3. 存回設定：`docs/board.json`。跟原本的值相同就不寫（§4「存回設定的值」第 3 點）。
+3. **ui**：照情境 1 顯示 B 的看板。UI 不用改。
+
+為什麼只改 host 和 src-tauri，不改 UI：
+- UI 只是把路徑欄位的值原樣送出，交給 host 決定（02-12 的 UI 測試已經守住這點）。問題出在 host 把別的專案的完整路徑原樣讀取和存回。
+- 在 UI 換專案時清空路徑欄位，只能修好「OPEN 換專案」這一條路，開機和設定頁的綁定仍然會帶舊值，而且要多改 `app.js` 一層。
+
+**情境 4、5 的非阻擋項（2026-12-03，BOOT-01 事後審查）**
+- **N-1（綁定時 02-13 的警告被場景訊息蓋掉）：這次不改，理由如下。**
+  - 照上面第 3 點，只有存的值改變時才會寫設定檔。修正後所有專案存的都是 `docs/board.json`，換專案不會再寫設定檔，也就不會在綁定時出現 02-13 的警告。
+  - 真的寫失敗時，磁碟上還是舊值。下次開機會再寫一次，警告會出現在開機的狀態列，開機路徑不會被場景訊息蓋掉，U-9 已經驗證過。
+  - 讓 toast 也帶上警告，要改 `app.js` 的 ⑥ 切片和 §5.1 的測試，只為了一個罕見、而且下次開機就看得到的狀況。等以後有第二種警告，再跟 §5 情境 4 的 `warning` 欄位一起考慮。
+- **N-2（路徑沒變也寫設定檔）：已處理**，見 §4「存回設定的值」第 3 點與情境 02-15。
+
 **舊設定遷移（Q3）**
 
 1. 設定裡存的是 `D:\proj\docs\PROJECT-BOARD.html`。
@@ -160,6 +218,7 @@ ui (app.js) ──IPC──▶ src-tauri commands ──▶ sgenaxis-host ──
 | 可觀測性 | 錯誤訊息帶完整路徑和錯誤種類；不新增 log 管道 |
 | 可用性（2026-12-01 補） | 路徑存不回設定時，看板照常顯示，`message` 帶上原因（§5 情境 4、02-13） |
 | 安全 | 路徑仍然只能在 `project_root` 底下或是絕對路徑，沿用既有的 `resolve_board_path_under_root`。不執行檔案裡的任何內容，JSON 只當資料處理。 |
+| 資料一致性（2026-12-03 補） | 換專案後讀的一定是目前專案的看板，除非使用者自訂了其他資料夾的路徑（§4 規則 3、存回設定的值、§5 情境 5、02-14）。例外是 §4「規則 3 的理由」列的兩種 #144 時期舊值（已知限制）。讀 `project_root` 以外的完整路徑是 Q3／02-4 核准的既有行為，這次不收緊，理由見 §4「規則 3 的理由」。 |
 
 ## 8. 留給後續步驟
 
