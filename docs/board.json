@@ -28220,10 +28220,10 @@
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL（b83fd236）：AC-1 B3-07 預設非全空（入 Module 自動給序號）、B3-13 deploymentType 不分大小寫且 checksumPolicy 不是列舉；AC-2 dependencies 解析規則未列",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：修正 re-run 2 的 AC-1／AC-2（B3-07 order 預設、B3-13 deploymentType 正規化與 checksumPolicy、選項範圍到 :1125、新增 UIP-B3-18 解析規則），待獨立驗證代理重跑。",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-03T00:42:55+08:00",
+      "updatedAt": "2026-12-03T11:52:10+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28250,6 +28250,11 @@
           "at": "2026-12-03T00:42:55+08:00",
           "by": "verifier (Claude, independent subagent, re-run)",
           "text": "verifier（獨立驗證代理，重跑）：head b83fd236 TDD_FAIL。上次 6 項錯誤都已修正並經 node 重現（deploymentType 空白／bogus→desktop、desktop＋canary→replace、server＋canary→replace、Grid \"\"／null→0、-0.4→-0、讀回 timeout 空白→600、tokens 空白→0、collapsed 只認 \"true\"、modifiedDate 空白補 UTC 今天）。全表重核仍有：AC-1 FAIL：(1) UIP-B3-07 default 寫「空」，但 order 只有 moduleRef 節點可改，而這些節點都已自動給序號：assignNodeToModule（app.js:8028-8036）設成 Module 既有成員數，正規化（app.js:8007）null 時補 idx，不在 Module 的節點才被設回 null（app.js:8015）；(2) UIP-B3-13 寫「deploymentType 空白或不在 6 種裡變 desktop」，但 normalizeDeploymentType（app.js:6936）先 trim、toLowerCase，\"Web\"、\" WEB \"→web，不是 desktop；(3) UIP-B3-13 把 checksumPolicy 列為列舉、寫「不在清單的值照存」，但 #archDepChecksum 是 type=text（index.html:1091），沒有清單；(4) 同項 index.html:1018-1124 漏 executionStatus 最後一個選項 RolledBack（:1125）。AC-2 FAIL：note 把 dependencies／bddSpecs／tddSpecs 歸為「空白就存空白」的自由文字，但 dependencies 每行依 target|dependencyType|required 解析，required 只有 true／1／yes 算 true，空行丟棄（app.js:6176-6214、:8447-8458）；bddSpecs、tddSpecs 也 trim 並丟空行。屬於處理規則，與 collapsed 同類，應另列或在 note 寫明。另 description 讀回會 trim（app.js:5830）。其餘 B3-01～06、08～12、14～17 的值與引用行一致。AC-3 PASS：check_confirmations.py exit 0；pytest 50 passed、0 skipped。AC-4 PASS：validate-board -Role verifier exit 0。git diff 4062a3b2 b83fd236 只動 B3 確認表與 board.json；開發代理沒有設 tdd Green、approvedBy 或 decision。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B3-01-TDD-REVIEW.md（重跑段）。"
+        },
+        {
+          "at": "2026-12-03T11:52:10+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run 2（85c0da2e）的發現：UIP-B3-07 預設改為加入 Module 時自動給序號＝成員數（app.js:8028-8036）、同步補序號／不在 Module 設 null（:8007、:8015）、讀檔 order 空白讀成 null（:5813、:5829）；UIP-B3-13 deploymentType 先 trim、轉小寫再比對（:6935-6938），checksumPolicy 是文字框（index.html:1091）且 Inspector 空白保留舊值（app.js:9810），選項範圍改 index.html:1018-1125；新增 UIP-B3-18 dependencies／bddSpecs／tddSpecs 逐行解析規則（:6176-6214、:6299-6322、:8447-8458、:5918-5932，node 實測 required \" true\" 為 false）；note 改寫 description 讀檔 trim 與 B3-16～18 無 R-UI 規則；非阻擋項：B3-01 補 Infinity 變 8、B3-15 範圍改 :5764-6075。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -28280,6 +28285,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run)",
           "note": "verifier（獨立驗證代理，重跑）：head b83fd236 TDD_FAIL（AC-1 UIP-B3-07 order 預設、UIP-B3-13 deploymentType 大小寫與 checksumPolicy 非列舉；AC-2 dependencies 解析規則未列），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 修正後重驗。"
+        },
+        {
+          "at": "2026-12-03T11:52:10+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ]
     }
