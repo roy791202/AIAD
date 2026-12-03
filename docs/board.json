@@ -28337,15 +28337,15 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：修正 a0beb38b 的 F-3（B4-04 拖曳位移不依縮放換算，scale 寫死 1 於 :13985），並補 5 項非阻擋備註，待獨立驗證代理重跑。",
+      "light": "Green",
+      "lightReason": "TDD_PASS：re-run 3（e2e96a37）AC-1..4 全過；F-3 已修屬實（scale: 1 於 app.js:13985），「放開先夾再吸附不會出 Form」經 node 30 萬次測試成立。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T14:01:06+08:00",
+      "updatedAt": "2026-12-03T14:05:29+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -28372,6 +28372,11 @@
           "at": "2026-12-03T14:01:06+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run（a0beb38b）的 F-3：UIP-B4-04 改寫成拖曳位移不依畫布縮放換算（beginDesignDrag scale: 1，:13979-13986），縮放 2 倍時元件移動量是游標的兩倍，引用說明一併更正。非阻擋備註：B4-02 未吸附時顯示的對齊線可能是中線或右邊；B4-04 補放開時先夾再吸附，推算不會吸出 Form（Form 邊本身是對齊線，吸附位移不超過到 Form 邊的距離；node 例：x=680、w=120 仍是 680）；B4-12 補 .ess 照 designDoc 寫出 product_pass；B4-13 補 .ess 略過 null props（:765）；B4-03 補 custom 判斷用四捨五入 token（:13316-13318）。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T14:05:29+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "text": "verifier（獨立驗證代理 re-run 3）：head e2e96a37 TDD_PASS。AC-1 PASS：整張表重新逐項核對 current 與引用行號屬實；F-3 已修（app.js:13946-13947 除以 designDrag.scale，beginDesignDrag 寫死 scale: 1 於 :13985）；新推導「放開時先夾再吸附（:13925-13926），吸附不會把元件吸出 Form」成立——Form 0／w 一定是對齊線（:13471-13472），位移 ≤ 到 Form 邊距離，node 隨機測試 300,000 次出界 0 次；上輪 5 項補充屬實。AC-2 PASS（§2.3 無漏列、note 屬實）。AC-3 PASS（checker OK exit 0、pytest 50 passed）。AC-4 PASS（只動 B4 表與 board.json；decision／approvedBy 全 null）。非阻擋：.ess 無 UI 節點時回 blankDesignDoc（format sgenaxis.design，:1003-1005）；retainUiExclusiveNodes 每次重繪也跑（:14167）；Inspector 任一欄 change／blur 都會吸附（:14557-14558、:14368）；移動參考線時集合含其上一個預覽位置（:13703）；B4-04「元件比 Form 大時除外」可省。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28409,6 +28414,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 3）。"
+        },
+        {
+          "at": "2026-12-03T14:05:29+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "note": "verifier re-run 3 TDD_PASS（head e2e96a37）：AC-1..AC-4 全 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy／decision 未動。"
         }
       ]
     }
