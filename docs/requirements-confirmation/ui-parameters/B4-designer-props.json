@@ -200,10 +200,10 @@
           "v": [],
           "h": []
         },
-        "min": "建立時在 Form 範圍內",
-        "max": "建立時在 Form 範圍內",
-        "outOfRange": "從尺規拉出、在 Form 範圍內放開才建立；位置先對齊 Grid（Grid 開啟時），再吸到 8 px 內最近的對齊線（Form 邊與中線、其他元件邊、其他參考線）。移動既有參考線時同樣規則，而且對齊線集合包含這條參考線自己目前存的位置：拖曳中每次移動都先吸附、再把結果寫回，所以第一次移動（以及按下後沒移動就放開）比對的是原位置，之後比對的是上一次的預覽位置。拖曳既有參考線到 Form 外或雙擊會刪除。不去重、沒有數量上限。guides 或 v／h 不是陣列時修成空陣列。存檔：(A) .sgendesign 和 (C) .ess 都不保存參考線，只有 (B) .esui JSON 保存",
-        "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）"
+        "min": 0,
+        "max": "沒有上限：只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高",
+        "outOfRange": "從尺規拉出、在 Form 範圍內放開才建立；位置先對齊 Grid（Grid 開啟時，Math.round(位置／Grid)×Grid），再吸到 8 px 內最近的對齊線（Form 邊與中線、其他元件邊、其他參考線）。只檢查放開點，不檢查進位後的位置：進位後離 Form 邊超過 8 px 就不會被吸回，參考線會存在 Form 外，例如 Form 1366 寬、Grid 32 時在 x＝1361 放開存成 1376，Form 1280×720、Grid 32 時在 y＝720 放開存成 736；最小值不會小於 0。移動既有參考線時同樣規則，而且對齊線集合包含這條參考線自己目前存的位置：拖曳中每次移動都先吸附、再把結果寫回，所以第一次移動（以及按下後沒移動就放開）比對的是原位置，之後比對的是上一次的預覽位置。拖曳既有參考線到 Form 外或雙擊會刪除。不去重、沒有數量上限。guides 或 v／h 不是陣列時修成空陣列。存檔：(A) .sgendesign 和 (C) .ess 都不保存參考線，只有 (B) .esui JSON 保存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）；apps/sgenaxis-desktop/ui/app.js:13605（Grid 進位）、:13608-13609（8 px 內才吸附）；apps/sgenaxis-desktop/ui/app.js:13718-13724（建立時只檢查放開點 inForm）"
       },
       "resolvesConflict": [],
       "decision": null,

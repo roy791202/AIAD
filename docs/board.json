@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：re-run 5（170a65c9）AC-1 FAIL：UIP-B4-10 min／max「建立時在 Form 範圍內」不成立，Grid 四捨五入可存到 Form 外（1366 寬、Grid 32→1376）。AC-2..4 PASS。",
+      "light": "Yellow",
+      "lightReason": "修正 re-run 5 F-1（UIP-B4-10 參考線 min 改 0、max 改沒有上限，Grid 進位後可能超出 Form），待獨立驗證代理重跑（re-run 6）。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T01:05:21+08:00",
+      "updatedAt": "2026-12-04T01:10:24+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28397,6 +28397,11 @@
           "at": "2026-12-04T01:05:21+08:00",
           "by": "verifier (Claude, independent subagent, re-run 5)",
           "text": "verifier（獨立驗證代理 re-run 5）：head 170a65c9 TDD_FAIL。re-run 4 的 F-1 已修正（node：designFromSgsDesign(null)→eluslot.esui、retain 只補 Form；有 <design> 但沒有節點→sgenaxis.design），N-1（參考線 100 移到 105→100）、N-2（空 <design> 時 pp true→false）屬實。AC-1 FAIL：阻擋 F-1——UIP-B4-10 min／max「建立時在 Form 範圍內」不成立：endGuideDrag 只檢查放開點在 Form 內（app.js:13718-13724、:13582-13600），snapGuidePos 先 Math.round(v/g)*g（:13605），進位超出 Form 邊 8 px 以上就不會吸回來（:13608-13609）。node 用真正的函式測試選單預設：1366×768＋Grid 32 在 x=1361 放開存成 1376，Grid 25 時 1375；1440×900＋Grid 25 v 可到 1450；2560×1440＋Grid 25 h 可到 1450；1280×720＋Grid 32 y=720 存成 736。建議 min 改成 0，max 改成「未定義：放開點在 Form 內，但 Grid 進位後可能超出 Form」，並在 source 加 :13605。其餘 13 項的 current 與全部引用行號重新核對（node 逐條印出＋函式實測）都正確。AC-2 PASS；AC-3 PASS（checker OK exit 0、pytest 50 passed）；AC-4 PASS（只動 B4 表與 board；tdd Red、approvedBy／decision 全是 null）。非阻擋：拖曳既有參考線時，onGuidePointerMove（:13697-13704）在游標離開 Form 時也會暫時寫入 Form 外的位置（放開時刪除）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-04T01:10:24+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run 5 F-1：UIP-B4-10 min 由「建立時在 Form 範圍內」改成 0，max 改成「沒有上限：只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高」；outOfRange 補 Grid 進位公式、只檢查放開點、進位後離 Form 邊超過 8 px 不吸回，例 1366 寬 Grid 32 在 1361 放開存 1376、1280×720 Grid 32 在 y＝720 放開存 736；source 加 :13605、:13608-13609、:13718-13724。min 0 依程式推算：放開點 ≥ 0，進位後仍 ≥ 0，Form 的 0 一定比負的元件邊更近。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
         }
       ],
       "history": [
@@ -28469,6 +28474,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 5)",
           "note": "verifier re-run 5 TDD_FAIL（head 170a65c9）：AC-1 FAIL（UIP-B4-10 參考線 min／max「建立時在 Form 範圍內」不成立，app.js:13605 Grid 進位可超出 Form）；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 沒有更動。"
+        },
+        {
+          "at": "2026-12-04T01:10:24+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 6）。"
         }
       ]
     }
