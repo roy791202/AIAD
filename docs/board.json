@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：UIP-B4-02「拖曳／Inspector 吸附不生效」不實（三邊皆在 8px 內會吸附，如兩個 120×32 相距≤8px）；UIP-B4-01 引用 app.js:14620-14625 標「復原」實為初始化。",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：修正 7ed8643c 的 F-1（B4-02 吸附改為三條邊都在 8 px 內才吸、永不對齊 Grid）與 F-2（復原出處改 :13195-13208），並補 7 項非阻擋備註，待獨立驗證代理重跑。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T13:50:50+08:00",
+      "updatedAt": "2026-12-03T13:54:15+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28357,6 +28357,11 @@
           "at": "2026-12-03T13:50:50+08:00",
           "by": "verifier (Claude, independent subagent)",
           "text": "verifier（獨立驗證代理）：head 160b4b70 TDD_FAIL。AC-1 FAIL：(F-1) UIP-B4-02／UIP-B4-04／note 稱拖曳與 Inspector 套用 x／y 實際上不吸附，不實——snapNodeToGuides（app.js:13493-13546）只有在某軸有候選邊不在任何對齊線 8px 內時才選到自己；三邊皆在 8px 內時最近者生效，node 實測 b{x200,y300,120×32}、a{x205,y306,120×32} → a 吸到 200／300；8×8 元件 x395 → 396（Form 中線）。Grid 對齊分支確實走不到。(F-2) UIP-B4-01 source app.js:14620-14625 標「復原」，實為 wireDesignerUi 初始化，復原在 app.js:13195-13208。AC-2 FAIL（note 的 R-UI-18 差異說法同 F-1）。AC-3 PASS（checker OK、pytest 50 passed）。AC-4 PASS（只動 B4 表、README 一列、board.json；tdd Red、approvedBy／decision 全 null）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-03T13:54:15+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier（7ed8643c）的發現：F-1 UIP-B4-02 改寫成每軸三條候選邊都在 8 px 內才吸到最近的對齊線，否則選「對齊自己」不動；Grid 分支（:13531、:13538）走不到（node 實測：x=5 不吸、a{205,306} 吸到 200／300、8×8 x=395 吸到 396）；note 的 R-UI-18 說明同步改。F-2 UIP-B4-01 復原出處改成 applyDesignRecoveryState :13195-13208。非阻擋備註一併補上：B4-04 加 alignSelectedDesign（:14470-14491）與縮放時拖曳產生小數；B4-03 加復原路徑不呼叫 setDesignFormSize、Form 根節點 x／y 可編輯；B4-13 加舊 sgenaxis.design 格式 .esui 不會被拒、.esui 的 NaN 讀回變 null；B4-09 加 behaviorHints 讀回不丟空項；B4-14 加 .ess type 預設 Form；B4-10 加移動參考線時對齊線包含自己。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -28373,6 +28378,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "verifier TDD_FAIL（head 160b4b70）：AC-1／AC-2 FAIL（UIP-B4-02 吸附說法不實、UIP-B4-01 復原引用指錯），AC-3／AC-4 PASS；tdd 維持 Red，light → Red。"
+        },
+        {
+          "at": "2026-12-03T13:54:15+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ]
     }
