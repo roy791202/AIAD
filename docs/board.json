@@ -28088,7 +28088,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-03T12:10:00+08:00",
+      "updatedAt": "2026-12-03T13:30:00+08:00",
       "startedAt": "2026-12-02T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28122,6 +28122,11 @@
           "at": "2026-12-03T12:10:00+08:00",
           "by": "TDD verifier (Claude Opus 5.5, independent, manual)",
           "text": "TDD_PASS（實機，PR #144 合併後補驗）。驗證者：獨立 TDD 驗證代理（Claude Opus 5.5，由 session local_6228242d 派出，非開發者）；開發者：dev-agent（Claude Opus 5.5）。建置：origin/main 576b5842（含 #144 合併 000fac3d），src-tauri cargo build（debug，exit 0）；project_root 指向含 docs/board.json 的 AIAD worktree。自動化重跑：node --test ui/*test.cjs 28/28（skip 0）；06-tdd-red-boot.patch git apply -R --check 通過；#144 diff 只動 app.js 兩段允許切片、board-live-boot.test.cjs 與 board.json。實機（每步都重開 App，截圖含狀態列 #status-msg）：U-6 PASS（Tasks 394＝docs/board.json 卡數；toast「已載入本機看板投影」；狀態列「已載入 394 張卡（資料時間 2026-11-21T11:54:44+08:00）」）。U-7 PASS（board_path 為舊預設 PROJECT-BOARD.html，關閉後存成 <root>/docs/board.json（反斜線換成 / 後成立）；再重開看板照常、board_path 不變）。U-3 PASS、U-8 PASS（board_path=docs/missing.json：Tasks 0；toast 與狀態列都是「找不到看板檔案：…docs\\missing.json」；沒有成功 toast；board_path 未改）。U-9 PASS（host-settings.json 唯讀：Tasks 394、成功 toast、狀態列含「；看板路徑沒有存回設定：port: permission denied: …host-settings.json」；關閉後 board_path 仍是舊值；已取消唯讀並還原整份設定檔）。截圖以 PowerShell 擷取視窗（computer-use 認不到 debug exe）。證據：D:\\AIAD\reports\\dispatch-pd\\PD-BOARD-LIVE-JSON-BOOT-01-evidence（U-6-*.png、U-7a／U-7b-*.png、U-8-*.png、U-9-*.png、各步 settings txt）。"
+        },
+        {
+          "at": "2026-12-03T13:30:00+08:00",
+          "by": "high-tier reviewer (Claude Opus 5.5, independent)",
+          "text": "高階審查（合併後）：通過，沒有 blocking 項目。報告：https://github.com/roy791202/AIAD/pull/144#issuecomment-7367681714。範圍：app.js 的 12 個 hunk 都在兩段允許切片內；測試檔跟 06-tdd-red-boot.patch 一致（blob ace9cdf4，git apply -R --check 通過）。07 §4 ⑥ 第 1～5 點都 PASS。我重跑 node --test ui/*test.cjs，28/28。開發者、兩位 TDD 驗證者、審查者是 4 個不同的代理。non-blocking 項目：N-1 PR 在實機 U 步驟還是 NOT RUN 時就合併（事後補驗都 PASS），建議記入 LESSONS；N-2 綁定失敗時仍跳「已自動載入看板＋Git 投影」（保護範圍內的既有行為），要不要處理由 Owner 決定；N-3 error／catch 分支的 fallback 文字跟 toast 不一致（nit）；N-4 手動載入的狀態列不含 host message（符合規格）；N-5 Story 的情境 status 被驗證者更新，07 §3 寫 board.json 唯讀，跟實際做法有落差，建議下次修規格時註明。status 不變；Done／藍燈／approvedBy 由 Owner 設定。"
         },
         {
           "at": "2026-12-03T15:00:00+08:00",
@@ -28178,6 +28183,13 @@
           "to": "In Review",
           "by": "TDD verifier (Claude Opus 5.5, independent, manual)",
           "note": "TDD_PASS（實機）：U-3、U-6、U-7、U-8、U-9 全部 PASS，截圖含狀態列；node --test ui/*test.cjs 28/28。tdd 維持 Green；狀態不變（Done 由 Owner 設）。證據見同日 note。"
+        },
+        {
+          "at": "2026-12-03T13:30:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "high-tier reviewer (Claude Opus 5.5, independent)",
+          "note": "高階審查（合併後）：通過，沒有 blocking 項目；只有 5 個 non-blocking 項目（N-1～N-5）。報告：https://github.com/roy791202/AIAD/pull/144#issuecomment-7367681714。狀態不變。"
         }
       ]
     },
