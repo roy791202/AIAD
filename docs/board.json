@@ -28220,15 +28220,15 @@
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：修正 re-run 3（B3-07 分放入路徑從 1、同步路徑從 0；新增 UIP-B3-19 Deployment enabled；B3-01 負數規則與 4 處行號；note 補不列欄位），待獨立驗證代理重跑。",
+      "light": "Green",
+      "lightReason": "TDD_PASS（dc82181e）：19 項 current 與 app.js／index.html 一致；B3-07 兩條序號路徑與 B3-19 enabled 已補；檢查與 pytest 通過。待使用者逐項決定。",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-03T12:24:49+08:00",
+      "updatedAt": "2026-12-03T12:28:22+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -28265,6 +28265,11 @@
           "at": "2026-12-03T12:24:49+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 3（433dc275）的發現：UIP-B3-07 改寫成兩條路徑——packNodeIntoModule 先 push 再用成員總數當序號，從 1 開始，重放同一節點會改成總數可能重複（app.js:8094-8103、:8028-8036，node 實測 a,b,c,a → 1,2,3,3）；syncArchAssignmentsFromModules 只補 null、從 0 開始（:7986-8017，呼叫點 :6037、:10364）。新增 UIP-B3-19 Deployment enabled（:9805-9806、:6944、:5854-5857、index.html:1080）。非阻擋項：B3-01 改成四捨五入後小於 0 才變 8（-0.5 是 -0＝關閉）；行號 B3-06 :8459-8466、B3-09 :8446、B3-13 :6940-6972、B3-15 :5446-5756；note 補 specVersion、Port 行、CodeFile／Test／Build／AITask 額外欄位不列的理由。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T12:28:22+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 4)",
+          "text": "verifier（獨立驗證代理，re-run 4）：head dc82181e TDD_PASS。re-run 3 阻擋項已修正：UIP-B3-07 分 packNodeIntoModule（先 push :8102 再 assignNodeToModule :8103，從 1 起算，重放同節點改成總數可能重複）與 syncArchAssignmentsFromModules（只補 null，:8007 從 0 起算）兩條路徑，node 實測 a,b,c→1,2,3、重放 a→3、sync x:0 y:1；新增 UIP-B3-19 Deployment enabled（:9805-9806、:6944、:5854-5857、index.html:1080）與程式一致。非阻擋項也已修正：B3-01 實測 -0.5→-0（關閉）、-0.6→8；B3-06／09／13／15 行號正確；note 的 specVersion（:9835-9836）、applyArchPortLine（:6249-6265，required 轉小寫）、readArchExtraKindPanel（:7030 照存）主張屬實。AC-1 PASS：19 項 current 與引用行逐一核對，node 重現 grid／zoom／formSize／width／dependencies 解析。AC-2 PASS：§2.4 參數表每列都有項目或寫入 note；Inspector 其餘未列欄位皆為 readonly 或自由文字。AC-3 PASS：check_confirmations.py exit 0；pytest 50 passed。AC-4 PASS：git diff 433dc275 dc82181e 只動 B3 確認表與 board.json；開發代理沒有設 tdd Green、approvedBy 或 decision；validate-board -Role verifier exit 0。非阻擋：B3-14 預設值出處可補 ensureUiLayerFields :7058-7063；B3-17 可補 ensureWorkItemFields :6863；note 唯讀清單可補 layerRef、moduleRef、uiLayerId、lastRunRef。sheet 仍是 DRAFT、19 項 decision 都是 null，等使用者逐項決定。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B3-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28316,6 +28321,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 4）。"
+        },
+        {
+          "at": "2026-12-03T12:28:22+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 4)",
+          "note": "verifier（獨立驗證代理，re-run 4）：head dc82181e TDD_PASS，tdd Red → Green，light Yellow → Green；status 維持 In Review，等使用者對 19 項逐項決定後核准。"
         }
       ]
     }
