@@ -514,6 +514,29 @@ pub fn load_local_board(
     load_local_board_core(&app.host, &mut root, args)
 }
 
+/// 03 §4「存回設定的值」: comparison key for board paths — `\` becomes `/`,
+/// case-insensitive (Windows paths). String-only; no filesystem access.
+fn board_path_key(p: &str) -> String {
+    p.trim().replace('\\', "/").to_lowercase()
+}
+
+/// 03 §4「存回設定的值」(02-16): the value saved in host settings for a board
+/// read from `full_path`. Under `<project_root>/` → relative path with `/`;
+/// otherwise the full path unchanged. String-only, like [`board_path_key`].
+fn board_path_for_settings(project_root: &str, full_path: &str) -> String {
+    let full = full_path.trim().replace('\\', "/");
+    let root = project_root.trim().replace('\\', "/");
+    let prefix = format!("{}/", root.trim_end_matches('/'));
+    if prefix.len() > 1 {
+        if let (Some(head), Some(rest)) = (full.get(..prefix.len()), full.get(prefix.len()..)) {
+            if !rest.is_empty() && head.to_lowercase() == prefix.to_lowercase() {
+                return rest.to_string();
+            }
+        }
+    }
+    full_path.trim().to_string()
+}
+
 /// S-BOARD-LIVE-JSON (06-tdd.md §4): testable body of [`load_local_board`].
 /// Lock order unchanged: host root is held by the caller, dispatch locked briefly.
 pub(crate) fn load_local_board_core(
@@ -558,9 +581,14 @@ pub(crate) fn load_local_board_core(
             // Persist only on success, and persist the switched path (02-5／02-6).
             // A failed settings write must not drop the board that was read (02-13,
             // 03 §5 情境 4): keep the reason and append it to the message below.
-            let persist_error = if args.persist_path {
+            // 02-16: save the path relative to the project root; 02-15: an unchanged
+            // value is not written, so a locked settings file gives no warning.
+            let to_save = board_path_for_settings(&project_root, &path);
+            let unchanged =
+                board_path_key(&to_save) == board_path_key(&root.host_settings().board_path);
+            let persist_error = if args.persist_path && !unchanged {
                 let mut next = root.host_settings().clone();
-                next.board_path = path.clone();
+                next.board_path = to_save;
                 root.set_host_settings(next).err().map(|e| e.to_string())
             } else {
                 None
