@@ -28337,15 +28337,15 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS：re-run 3（e2e96a37）AC-1..4 全過；F-3 已修屬實（scale: 1 於 app.js:13985），「放開先夾再吸附不會出 Form」經 node 30 萬次測試成立。",
+      "light": "Yellow",
+      "lightReason": "補入 re-run 3 的 5 項非阻擋建議（UIP-B4-02／04／10／13／14），表已變更，tdd 回 Red，待獨立驗證代理重跑。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T14:05:29+08:00",
+      "updatedAt": "2026-12-03T18:04:28+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Green",
+      "tdd": "Red",
       "ci": "None",
       "notes": [
         {
@@ -28377,6 +28377,11 @@
           "at": "2026-12-03T14:05:29+08:00",
           "by": "verifier (Claude, independent subagent, re-run 3)",
           "text": "verifier（獨立驗證代理 re-run 3）：head e2e96a37 TDD_PASS。AC-1 PASS：整張表重新逐項核對 current 與引用行號屬實；F-3 已修（app.js:13946-13947 除以 designDrag.scale，beginDesignDrag 寫死 scale: 1 於 :13985）；新推導「放開時先夾再吸附（:13925-13926），吸附不會把元件吸出 Form」成立——Form 0／w 一定是對齊線（:13471-13472），位移 ≤ 到 Form 邊距離，node 隨機測試 300,000 次出界 0 次；上輪 5 項補充屬實。AC-2 PASS（§2.3 無漏列、note 屬實）。AC-3 PASS（checker OK exit 0、pytest 50 passed）。AC-4 PASS（只動 B4 表與 board.json；decision／approvedBy 全 null）。非阻擋：.ess 無 UI 節點時回 blankDesignDoc（format sgenaxis.design，:1003-1005）；retainUiExclusiveNodes 每次重繪也跑（:14167）；Inspector 任一欄 change／blur 都會吸附（:14557-14558、:14368）；移動參考線時集合含其上一個預覽位置（:13703）；B4-04「元件比 Form 大時除外」可省。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-03T18:04:28+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依使用者指示補入 verifier re-run 3 的 5 項非阻擋建議：UIP-B4-13 .ess 無 UI 元件時換成 blankDesignDoc（format sgenaxis.design，:1003-1005、:13386-13389）；UIP-B4-14 renderDesignCanvas 每次重畫都過濾（:14167）、.ess type 空字串也當 Form（:5758-5762）；UIP-B4-02／04 Inspector 任一欄 change／blur 都觸發套用與吸附（:14544-14558、:14368）；UIP-B4-10 移動參考線時比對上一次預覽位置（:13695-13705）；UIP-B4-04 刪除「元件比 Form 大時除外」，改寫位移為 0。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：tdd Green → Red，light Green → Yellow，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -28421,6 +28426,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 3)",
           "note": "verifier re-run 3 TDD_PASS（head e2e96a37）：AC-1..AC-4 全 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy／decision 未動。"
+        },
+        {
+          "at": "2026-12-03T18:04:28+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "補入 5 項非阻擋建議後 READY_FOR_TDD：tdd Green → Red，light Green → Yellow，待獨立驗證代理重跑。"
         }
       ]
     }
