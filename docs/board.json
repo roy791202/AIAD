@@ -27493,7 +27493,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-03T18:00:00+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27516,9 +27516,15 @@
         { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root"], "status": "Green" }
+        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root", "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path with a \"..\" segment is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Red" }
       ],
       "notes": [
+        {
+          "at": "2026-12-03T18:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "PD-BOARD-LIVE-JSON-PREPROD-05（#152 獨立高階審查 N-1、N-2、N-4）：新增 02-17（含 `..` 片段的看板路徑存完整路徑，FIX-03），Red。02-16 多掛一個邊界測試 s_board_live_json_02_16_board_path_for_settings_boundaries（N-4，main 上就是 Green，保護性），02-16 維持 Green。N-2（比對採 Windows 規則）記為已知限制，見 03 §4「比對方式是 Windows 規則」，不新增情境。"
+        },
         {
           "at": "2026-11-29T13:40:00+08:00",
           "by": "PM (Claude Opus 5.5)",
@@ -28443,6 +28449,72 @@
           "at": "2026-12-03T15:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑧（以該節為準）。來源：BOOT-01 事後審查 B-1（PREPROD-04）。TDD 封包：06-tdd.md §3.1、§4.2，patch 06-tdd-red-fix-stale.patch（基底：main cc2236c3 套用 06-tdd-red-fix-ipc.patch 之後，FIX-01 合併後即 main）；06 §6 U-11，重跑 U-10。允許修改：apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs（只動 effective_board_path 與 board_path_tests），apps/sgenaxis-desktop/src-tauri/src/commands.rs（只套用 patch 新增的測試，產品程式不改）。規則：03 §4 規則 3。相依：PD-BOARD-LIVE-JSON-FIX-01 合併後才派工。完成定義：cargo test -p sgenaxis-host board_path_tests 與 src-tauri cargo test --lib board_live_json_ipc_tests 全部 Green，共通完成定義，驗證代理實機 U-11。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-05",
+      "level": "Task",
+      "title": "預製規格：02-17 含 `..` 片段的路徑存完整路徑、比對採 Windows 規則記為已知限制（#152 審查 N-1、N-2）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-03T18:00:00+08:00",
+      "updatedAt": "2026-12-03T18:00:00+08:00",
+      "startedAt": "2026-12-03T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-03T18:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 指示開預製卡處理 PR #152（FIX-01）獨立高階審查的非阻擋項。N-1（`<root>/../other/board.json` 被當成在根目錄底下、存成 `../other/board.json`，換專案後指向新專案旁的兄弟資料夾）：選 (a) 改規則——去掉根目錄後的部分只要有一段剛好是 `..` 就存完整路徑。理由：這會讓設定靜默指到別的檔案，是錯誤資料而非少功能，與 BOOT-01 B-1 同類；捨棄只記限制，也捨棄字串整理 `..`（邊界多、只有手動設定才出現）與 canonicalize（碰檔案系統）。N-2（不分大小寫、`\\` 與 `/` 相同的比對在大小寫敏感檔案系統會誤判）：記為已知限制，03 §4「比對方式是 Windows 規則」，理由：目標平台是 Windows，專案根目錄來自資料夾選擇器；要改得連 effective_board_path 一起依平台比對，留待支援 Linux/macOS 時。N-4：路徑邊界直接單元測試放進 FIX-03 的 TDD 封包（06 §4.3）。範圍：docs/bdd/S-BOARD-LIVE-JSON-02.feature 新增 02-17（需要 spec-change 標籤）；03 §4、§7；06 §4.3、§8、§9；07 §2、§4 ⑨、§5；新增 06-tdd-red-fix-dotdot.patch；board.json 的 S-02 bdd、本卡、FIX-03。AC-1：06-tdd-red-fix-dotdot.patch 在 main 19c39405 可 git apply --check，套用後 src-tauri 的 cargo test --lib board_path_for_settings_tests 只有 02-17 的 2 個測試失敗且是斷言失敗（不是編譯錯誤），02-16 邊界測試通過；board_live_json_ipc_tests 全部通過。AC-2：該 patch 與 06-tdd-red-fix-stale.patch（FIX-02）可依任意順序疊加套用。AC-3：02-17 同時存在於 .feature、S-02 的 bdd、FIX-03 的 scenarioIds，測試名稱與 06 §4.3、patch 一致。AC-4：validate-board 通過。AC-5：PR 只改 docs/ 底下的檔案。AC-6：03 §4 寫明 N-1 的規則與理由、N-2 的已知限制。待獨立驗證代理核對。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T18:00:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：02-17 規格與 N-2 已知限制，待獨立驗證代理核對 AC-1～AC-6。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-FIX-03",
+      "level": "Task",
+      "title": "含 `..` 片段的看板路徑存完整路徑（commands.rs board_path_for_settings）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-03T18:00:00+08:00",
+      "updatedAt": "2026-12-03T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-BOARD-LIVE-JSON-02-17"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-03T18:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑨（以該節為準）。來源：#152 獨立高階審查 N-1、N-4（PREPROD-05）。TDD 封包：06-tdd.md §4.3，patch 06-tdd-red-fix-dotdot.patch（基底 main 19c39405）。允許修改：apps/sgenaxis-desktop/src-tauri/src/commands.rs（產品程式只動 board_path_for_settings，可新增私有 helper；測試模組 board_path_for_settings_tests 照 patch，不可再改）。規則：03 §4「存回設定的值」第 1 點的 `..` 項。相依：FIX-01（已合併）；與 FIX-02 互不相依。完成定義：src-tauri cargo test --lib board_path_for_settings_tests 3 個與 board_live_json_ipc_tests 全部 Green，共通完成定義；沒有實機步驟（路徑欄位 hidden，UI 做不出 `..` 路徑）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T18:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建卡（PREPROD-05，#152 審查 N-1）。"
         }
       ]
     }

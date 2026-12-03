@@ -151,6 +151,43 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 - 前兩種是修正後的正常狀態，⑦ 合併後就通過；後四種是 #144 留下的值，要等 ⑧。
 - 為什麼不加 UI 層的測試：UI 只是把路徑欄位原樣送出，`args.path` 原樣送出已經由 §5.1 的 02-12 UI 測試守住；`args.project_root` 是目前綁定的專案，也在同一個測試裡。B-1 的錯誤在 host 怎麼解讀這個路徑，所以測試放在 IPC 層。實機上的整條流程由 §6 的 U-10、U-11 驗證。
 
+### 4.3 ⑨ FIX-03：含 `..` 片段的路徑存完整路徑，與路徑邊界（2026-12-03 補，PD-BOARD-LIVE-JSON-PREPROD-05）
+
+- 來源：#152（⑦ FIX-01）獨立高階審查的 N-1（`..` 片段）和 N-4（路徑邊界缺直接的單元測試）。N-2 是已知限制，沒有測試，見 03 §4「比對方式是 Windows 規則」。
+- 測試在 [06-tdd-red-fix-dotdot.patch](06-tdd-red-fix-dotdot.patch)，基底 main `19c39405`。
+- 放在新的測試模組 `board_path_for_settings_tests`，位置在 `board_live_json_ipc_tests` 之前，不放在後者的最後：
+  - ⑧ 的 [06-tdd-red-fix-stale.patch](06-tdd-red-fix-stale.patch) 會在 `board_live_json_ipc_tests` 的最後追加測試，放在同一處兩份 patch 會互相擋住。
+  - 已確認兩份 patch 在 main 上依任意順序疊加都能 `git apply --check`，所以 ⑧、⑨ 誰先合併都可以。
+  - 模組自己帶一個最小的 `board_one()` 和 setup，不引用 `board_live_json_ipc_tests` 的私有 helper。
+- 前兩個測試直接呼叫 `board_path_for_settings`（測試模組是 `commands` 的子模組，可以呼叫私有函式），斷言用「完全等於」，連 `\` 都要一樣：完整路徑一律原字串回傳。
+
+| 情境 | 測試 | 輸入 | 預期值 |
+|---|---|---|---|
+| 02-16（N-4 邊界，保護性） | `s_board_live_json_02_16_board_path_for_settings_boundaries` | (根目錄, 完整路徑) 11 種，見下表 | 見下表 |
+| 02-17 | `s_board_live_json_02_17_parent_segment_keeps_full_path` | 根目錄 `/work/repo`、`D:\workepo`、`\server\shareepo`；完整路徑 7 種含 `..` 片段：`<root>/../other/board.json`、`D:\workepo\..\otheroard.json`、`D:\workepo\../other/board.json`（`resolve_board_path_under_root` 在 Windows 組出來的樣子）、`<root>/docs/../../other/board.json`、`<root>/docs/../board.json`、`<root>/docs/..`、UNC 的 `..`；另有 4 種保護性：`..data/board.json`、`docs/a..b.json`、`docs/.../board.json`、`./docs/board.json` | 含 `..` 片段的 7 種：原樣回傳完整路徑；保護性 4 種：回傳去掉根目錄的相對路徑 |
+| 02-17 | `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` | 專案 `D:\workepo`（其他系統 `/work/repo`），`persist_path = true`，看板 1 張卡。5 種（存的值, 請求帶的路徑）：(空白, `../other/board.json`)、(#152 存下的 `../other/board.json`, 無)、(空白, `<proj>/../other/board.json`)、(空白, `<proj>\..\otheroard.json`)、(空白, `<proj>/..data/board.json`，保護性) | 每一種都 `status = ok`、1 張卡；存回的值把 `\` 換成 `/` 後，前四種等於讀到的完整路徑，最後一種等於 `..data/board.json` |
+
+**02-16 邊界表（N-4）**
+
+| 根目錄 | 完整路徑 | 要存的值 | 守住什麼 |
+|---|---|---|---|
+| `/work/repo/` | `/work/repo/docs/board.json` | `docs/board.json` | 根目錄結尾有 `/` |
+| `D:\workepo\` | `D:\workepo\docsoard.json` | `docs/board.json` | 根目錄結尾有 `\` |
+| `/work/repo` | `/work/repo2/docs/board.json` | 原字串 | 共用字串前綴的兄弟資料夾 |
+| `D:\workepo` | `D:\workepo2\docsoard.json` | 原字串 | 同上，Windows 寫法 |
+| `\server\shareepo` | `\server\shareepo\docsoard.json` | `docs/board.json` | UNC 根目錄 |
+| `\server\shareepo` | `\server\shareepo2oard.json` | 原字串 | UNC 的兄弟資料夾 |
+| `/work/repo` | `/work/repo` | 原字串 | 路徑等於根目錄 |
+| `/work/repo` | `/work/repo/` | 原字串 | 根目錄後面沒有東西 |
+| `/` | `/docs/board.json` | 原字串 | `/` 不是專案資料夾 |
+| 空白 | `/docs/board.json` | 原字串 | 沒有根目錄 |
+| `D:/Work/Repo` | `d:\workepo\docsoard.json` | `docs/board.json` | Windows 規則：不分大小寫、`\` 和 `/` 相同（N-2 已知限制，見 03 §4） |
+
+- 邊界表在 main 上就是 Green，是保護性測試，防止 ⑨ 的改動弄壞既有判斷。
+- `..` 只比對「剛好是 `..`」的片段，所以保護性的 4 種名稱要維持相對路徑。
+- `<root>/docs/../board.json` 其實在根目錄裡，也存完整路徑：不整理 `..` 是 03 §4 的決定，存完整路徑一樣指向正確的檔案。
+- 沒有介面實測：路徑欄位 `#board-path-input` 是 hidden，UI 上做不出 `..` 路徑；實機只會走手動編輯 `host-settings.json`，IPC 測試已經涵蓋這條路（第 2 種）。
+
 ## 5. E2E 與工具測試
 
 | 情境 | 測試 | 位置 | 斷言與預期值 |
@@ -345,6 +382,20 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 沒有跑的：`cargo clippy`、Linux 上的測試（CI 的 `tests` job 會跑）、實機 U-10 到 U-12。
 - 這兩份 patch 只改 `commands.rs` 的測試模組和 `settings.rs` 的 `board_path_tests`，不碰 UI，不會跟 ⑥ 的 `board-live-boot.test.cjs` 衝突。
 
+**⑨ FIX-03 的 RED（2026-12-03，PD-BOARD-LIVE-JSON-PREPROD-05，基底 main `19c39405`）**
+- 做法：在預製分支直接套用 [06-tdd-red-fix-dotdot.patch](06-tdd-red-fix-dotdot.patch)（就是從這份改動產生的），Windows 本機執行。確認完把 `commands.rs` 還原，分支上只留文件和 patch。
+- 第 1 步，在 `src-tauri` 跑 `cargo test --lib board_path_for_settings_tests --no-fail-fast`：**1 個通過、2 個失敗**，都是斷言失敗，不是編譯錯誤。通過的是保護性的邊界測試。
+
+| 測試 | 失敗訊息（節錄） |
+|---|---|
+| `s_board_live_json_02_17_parent_segment_keeps_full_path` | `"/work/repo" + "/work/repo/../other/board.json"：含 `..` 片段要存完整路徑`：`left: "../other/board.json"`，`right: "/work/repo/../other/board.json"` |
+| `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` | `""／Some("../other/board.json")：含 `..` 片段的路徑要存完整路徑，不跟著下一個專案走`：`left: "../other/board.json"`，`right: "D:/work/repo/../other/board.json"` |
+
+- 失敗原因正是審查的 N-1：`..` 路徑被存成相對的 `../other/board.json`。
+- 第 2 步，GREEN 可行性：`board_path_for_settings` 的判斷多加一個條件 `!rest.split('/').any(|seg| seg == "..")`（`commands.rs` 增加 4 行、刪除 1 行）。`src-tauri` 的 `cargo test --lib`：**291 個全部通過**（main 的 288 個加上新的 3 個）。之後已還原。
+- 第 3 步，跟 ⑧ 的 patch 疊加：在 main 上「先 dotdot 再 stale」「先 stale 再 dotdot」兩種順序，`git apply --check` 都通過。
+- 沒有跑的：`cargo clippy`、Linux 上的測試（CI 的 `tests` job 會跑；測試裡的 Windows 寫法只用字串比對，Linux 上也會成立）。
+
 ## 9. 追溯表
 
 Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
@@ -361,3 +412,4 @@ Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
 | 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12、02-13 | §6 U-6 到 U-9（介面實測） | ⑥ 驗收 | #144 |
 | S-BOARD-LIVE-JSON-02 | 02-15、02-16（另改寫 02-5 的測試斷言，02-5 仍屬 ③） | §4.1，`06-tdd-red-fix-ipc.patch`（整合）；§6 U-7（修訂）、U-10、U-12 | ⑦ FIX-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-14 | §3.1（單元）、§4.2（整合），`06-tdd-red-fix-stale.patch`；§6 U-11、重跑 U-10 | ⑧ FIX-02 | — |
+| S-BOARD-LIVE-JSON-02 | 02-17（另加 02-16 的邊界測試，02-16 仍屬 ⑦） | §4.3 `board_path_for_settings_tests`（單元與整合），`06-tdd-red-fix-dotdot.patch`；沒有介面實測 | ⑨ FIX-03 | — |
