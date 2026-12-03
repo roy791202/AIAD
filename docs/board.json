@@ -28465,9 +28465,14 @@
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
+        {
+          "at": "2026-12-03T18:05:00+08:00",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "text": "TDD_PASS（獨立 TDD 驗證代理，非作者；作者：PM preproduction session local_8e3a1e0f），PR #154 head a863c985（開工時 fetch，未變）。Windows 本機重跑，產品程式與 main 19c39405 相同（git diff 19c39405 a863c985 -- apps 為空）。AC-1 PASS：06-tdd-red-fix-dotdot.patch apply --check exit 0；src-tauri cargo test --lib board_path_for_settings_tests --no-fail-fast 為 1 passed／2 failed，失敗的是 02_17_parent_segment_keeps_full_path（left \"../other/board.json\"，right \"/work/repo/../other/board.json\"）與 02_17_parent_segment_path_is_saved_in_full（left \"../other/board.json\"，right \"D:/work/repo/../other/board.json\"），都是 assert 失敗、不是編譯錯誤，與 06 §8 一致；02_16 邊界測試通過；整個 cargo test --lib 289 passed／2 failed（board_live_json_ipc_tests 16 個全過）。GREEN 可行性 PASS：在 board_path_for_settings 加 `&& !rest.split('/').any(|seg| seg == \"..\")`，cargo test --lib 291 passed／0 failed；已還原，未 commit。AC-2 PASS：在 origin/main 19c39405 乾淨 worktree，先 dotdot 再 stale、先 stale 再 dotdot，兩種順序 git apply --check 都通過。AC-3 PASS：02-17 的 5 個 Examples 對應 patch IPC 測試 5 種情況；06 §4.3 的 7＋4 種與 11 列邊界表對應 patch；測試名稱在 .feature、S-02 bdd、FIX-03 scenarioIds、06 §4.3／§9、07 ⑨ 一致。AC-4 PASS：pwsh validate-board -OldPath origin/main -Role verifier 通過。AC-5 PASS：只動 docs/ 7 個檔案。AC-6 PASS：03 §4 有 `..` 規則與理由、Windows 規則已知限制。NOT RUN：Linux cargo、cargo clippy；FIX-03 實作與驗收屬後續卡。FIX-03 與 02-17 維持 Red。"
+        },
         {
           "at": "2026-12-03T18:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
@@ -28481,6 +28486,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：02-17 規格與 N-2 已知限制，待獨立驗證代理核對 AC-1～AC-6。"
+        },
+        {
+          "at": "2026-12-03T18:05:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "verifier（獨立驗證代理）：head a863c985 AC-1～AC-6 PASS，tdd Red → Green，light 維持 Green。S-02 的 02-17 與 FIX-03 維持 Red。Done／藍燈由 Owner 設定。"
         }
       ]
     },
