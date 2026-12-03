@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：F-3 UIP-B4-04 稱拖曳位移除以縮放倍率不實，beginDesignDrag 固定 scale: 1（app.js:13985），拖曳不依 designZoom 換算；F-1、F-2 已修正屬實。",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：修正 a0beb38b 的 F-3（B4-04 拖曳位移不依縮放換算，scale 寫死 1 於 :13985），並補 5 項非阻擋備註，待獨立驗證代理重跑。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T13:58:01+08:00",
+      "updatedAt": "2026-12-03T14:01:06+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28367,6 +28367,11 @@
           "at": "2026-12-03T13:58:01+08:00",
           "by": "verifier (Claude, independent subagent, re-run)",
           "text": "verifier（獨立驗證代理 re-run 2）：head 1407e09e TDD_FAIL。F-1、F-2 已修正並經 node 重測屬實。新阻擋 F-3（AC-1）：UIP-B4-04 稱「畫布縮放不是 1 時，拖曳位移除以縮放倍率」不實——app.js:13946-13947 雖除以 designDrag.scale，但 beginDesignDrag 固定 scale: 1（app.js:13985），全檔無其他指派，拖曳位移不依 designZoom 換算；:13946-13950 的引用說明亦不符。此說法源自上一輪驗證報告備註 1 的錯誤。AC-2 PASS（§2.3 無漏列、note 屬實）。AC-3 PASS（checker OK、pytest 50 passed）。AC-4 PASS（只動 B4 表與 board.json；tdd Red、approvedBy／decision 全 null）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-03T14:01:06+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run（a0beb38b）的 F-3：UIP-B4-04 改寫成拖曳位移不依畫布縮放換算（beginDesignDrag scale: 1，:13979-13986），縮放 2 倍時元件移動量是游標的兩倍，引用說明一併更正。非阻擋備註：B4-02 未吸附時顯示的對齊線可能是中線或右邊；B4-04 補放開時先夾再吸附，推算不會吸出 Form（Form 邊本身是對齊線，吸附位移不超過到 Form 邊的距離；node 例：x=680、w=120 仍是 680）；B4-12 補 .ess 照 designDoc 寫出 product_pass；B4-13 補 .ess 略過 null props（:765）；B4-03 補 custom 判斷用四捨五入 token（:13316-13318）。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -28397,6 +28402,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run)",
           "note": "verifier re-run TDD_FAIL（head 1407e09e）：AC-1 FAIL（F-3 UIP-B4-04 縮放拖曳說法不實），AC-2／AC-3／AC-4 PASS；tdd 維持 Red，light Yellow → Red。"
+        },
+        {
+          "at": "2026-12-03T14:01:06+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 3）。"
         }
       ]
     }
