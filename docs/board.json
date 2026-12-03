@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "修正 re-run 4 F-1（UIP-B4-13／14 的 .ess 空白設計分有無 <design> 兩種情況）並補 N-1、N-2，待獨立驗證代理重跑（re-run 5）。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：re-run 5（170a65c9）AC-1 FAIL：UIP-B4-10 min／max「建立時在 Form 範圍內」不成立，Grid 四捨五入可存到 Form 外（1366 寬、Grid 32→1376）。AC-2..4 PASS。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T00:59:47+08:00",
+      "updatedAt": "2026-12-04T01:05:21+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28392,6 +28392,11 @@
           "at": "2026-12-04T00:59:47+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 4：F-1 UIP-B4-13 改成兩種情況——有 <design> 但沒有 UI 元件時換成 blankDesignDoc（format sgenaxis.design，:1003-1005、:13386-13389），整個沒有 <design> 時 :947 直接回傳 format eluslot.esui（:928），讀場景後只補預設 Form（:1067），存 .sgendesign 仍被拒；UIP-B4-14 同步加上「有 <design> 時」。N-1 UIP-B4-10：第一次移動與按下就放開比對原位置，之後比對上一次預覽位置（:13695-13705、:13741-13748）。N-2 UIP-B4-12：空白分支把 product_pass 變回 false（:13412）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
+        },
+        {
+          "at": "2026-12-04T01:05:21+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 5)",
+          "text": "verifier（獨立驗證代理 re-run 5）：head 170a65c9 TDD_FAIL。re-run 4 的 F-1 已修正（node：designFromSgsDesign(null)→eluslot.esui、retain 只補 Form；有 <design> 但沒有節點→sgenaxis.design），N-1（參考線 100 移到 105→100）、N-2（空 <design> 時 pp true→false）屬實。AC-1 FAIL：阻擋 F-1——UIP-B4-10 min／max「建立時在 Form 範圍內」不成立：endGuideDrag 只檢查放開點在 Form 內（app.js:13718-13724、:13582-13600），snapGuidePos 先 Math.round(v/g)*g（:13605），進位超出 Form 邊 8 px 以上就不會吸回來（:13608-13609）。node 用真正的函式測試選單預設：1366×768＋Grid 32 在 x=1361 放開存成 1376，Grid 25 時 1375；1440×900＋Grid 25 v 可到 1450；2560×1440＋Grid 25 h 可到 1450；1280×720＋Grid 32 y=720 存成 736。建議 min 改成 0，max 改成「未定義：放開點在 Form 內，但 Grid 進位後可能超出 Form」，並在 source 加 :13605。其餘 13 項的 current 與全部引用行號重新核對（node 逐條印出＋函式實測）都正確。AC-2 PASS；AC-3 PASS（checker OK exit 0、pytest 50 passed）；AC-4 PASS（只動 B4 表與 board；tdd Red、approvedBy／decision 全是 null）。非阻擋：拖曳既有參考線時，onGuidePointerMove（:13697-13704）在游標離開 Form 時也會暫時寫入 Form 外的位置（放開時刪除）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28457,6 +28462,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 5）。"
+        },
+        {
+          "at": "2026-12-04T01:05:21+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 5)",
+          "note": "verifier re-run 5 TDD_FAIL（head 170a65c9）：AC-1 FAIL（UIP-B4-10 參考線 min／max「建立時在 Form 範圍內」不成立，app.js:13605 Grid 進位可超出 Form）；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 沒有更動。"
         }
       ]
     }
