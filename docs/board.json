@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：re-run 4（66804b81）AC-1 FAIL：B4-13 稱 .ess 無 UI 元件→blankDesignDoc、存 .sgendesign 不被拒，但無 <design> 元素時 app.js:947 先回傳 format eluslot.esui，仍會被拒。AC-2..4 PASS。",
+      "light": "Yellow",
+      "lightReason": "修正 re-run 4 F-1（UIP-B4-13／14 的 .ess 空白設計分有無 <design> 兩種情況）並補 N-1、N-2，待獨立驗證代理重跑（re-run 5）。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T18:12:11+08:00",
+      "updatedAt": "2026-12-04T00:59:47+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28387,6 +28387,11 @@
           "at": "2026-12-03T18:12:11+08:00",
           "by": "verifier (Claude, independent subagent, re-run 4)",
           "text": "verifier（獨立驗證代理 re-run 4）：head 66804b81 TDD_FAIL。AC-1 FAIL：阻擋 F-1——UIP-B4-13 新句「讀 .ess 時沒有 UI 元件→整份換成空白設計、format sgenaxis.design、存 .sgendesign 不會被拒絕」只在 .ess 有 <design> 元素時成立；整個沒有 <design> 時 designFromSgsDesign 在 app.js:947 先回傳（format eluslot.esui，:928），applySceneSgsXml :1067 retainUiExclusiveNodes 只補預設 Form，format 不變，uidesign_save_design 仍被 uidesign_doc.rs:101-106 拒絕（node 實測 designFromSgsDesign(null)→eluslot.esui）。建議 B4-13 改寫成分兩種情況並加 source :947、:928；B4-14「一個節點都沒有時整份換成空白設計」也加「有 <design> 元素時」。其餘新主張屬實：Inspector 九欄 change／blur 觸發套用＋吸附（:14544-14558、:14368）；元件比 Form 大時吸附位移 0（node 20 萬次 0 次移動）；renderDesignCanvas 每次過濾（:14167）；type 空字串→Form（:5761）。全部引用行號重新列印皆正確。AC-2 PASS、AC-3 PASS（checker OK exit 0、pytest 50 passed）、AC-4 PASS（只動 B4 表與 board；tdd 未設 Green、decision／approvedBy 全 null）。非阻擋：B4-10「不是拖曳前的原位置」對第一次 pointermove 與未移動就放開不成立（:13697-13703 先 snap 再寫回；node：參考線 100 移到 105 吸回 100）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-04T00:59:47+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run 4：F-1 UIP-B4-13 改成兩種情況——有 <design> 但沒有 UI 元件時換成 blankDesignDoc（format sgenaxis.design，:1003-1005、:13386-13389），整個沒有 <design> 時 :947 直接回傳 format eluslot.esui（:928），讀場景後只補預設 Form（:1067），存 .sgendesign 仍被拒；UIP-B4-14 同步加上「有 <design> 時」。N-1 UIP-B4-10：第一次移動與按下就放開比對原位置，之後比對上一次預覽位置（:13695-13705、:13741-13748）。N-2 UIP-B4-12：空白分支把 product_pass 變回 false（:13412）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
         }
       ],
       "history": [
@@ -28445,6 +28450,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 4)",
           "note": "verifier re-run 4 TDD_FAIL（head 66804b81）：AC-1 FAIL（UIP-B4-13 .ess 無 <design> 元素時 format 仍為 eluslot.esui，app.js:947）；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 未動。"
+        },
+        {
+          "at": "2026-12-04T00:59:47+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 5）。"
         }
       ]
     }
