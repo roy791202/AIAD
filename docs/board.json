@@ -28346,6 +28346,11 @@
           "at": "2026-12-03T13:50:00+08:00",
           "by": "verifier (Claude Opus 5.5, independent)",
           "text": "TDD_PASS（獨立 TDD 驗證代理，session local_6228242d 派出，非作者；作者：PM preproduction session），PR #149 head 44d14378。在 origin/main c2a957de（產品程式與 cc2236c3 相同）的乾淨 detached worktree、Windows 本機重跑。AC-1 PASS：fix-ipc patch apply --check exit 0；src-tauri cargo test --lib board_live_json_ipc_tests --no-fail-fast 為 14 passed／2 failed，失敗的是 02-15（message 多了「；看板路徑沒有存回設定：port: io: disk locked」）與 02-16（left \"D:/work/repo/docs/board.json\"，right \"docs/board.json\"），都是 assert 失敗、不是編譯錯誤；改寫斷言的 02-5 與 02-13 兩個測試通過；fix-stale patch 直接套 main 失敗、套 fix-ipc 之後 --check 通過。AC-2 PASS（不含 ⑦ 實作）：再套 fix-stale，cargo test -p sgenaxis-host board_path_tests 6 passed／1 failed（02-14 主測試，left \"/work/repo_a/docs/board.json\"，與 06 §8 一致），保護性 02_14_other_paths_still_kept 通過；IPC 14 passed／3 failed（02-14、02-15、02-16，皆 assert）。06 §8「加上 ⑦ 實作後 16／1、left 5 right 2」需要寫產品程式，驗證者不做，記 NOT RUN。套 patch 前 host board_path_tests 5／5 Green。node --test ui/*test.cjs（BOOT-01）28／28。AC-3 PASS：.feature、S-02 bdd、FIX-01／FIX-02 scenarioIds、06 §3.1／§4.1／§4.2、patch 的測試名稱全部一致；02-5、02-12 只把「becomes／is」改成「points to」。AC-4 PASS：pwsh 7.7 validate-board（-OldPath origin/main 與 cc2236c3）通過。AC-5 PASS：只動 docs/ 9 個檔案；BOOT-01 只多一則 PM note，status／tdd 未變。AC-6 PASS。非阻擋：(1) #149 與 main 的 board.json 衝突（#148 在 BOOT-01 notes 同位置追加），合併前需作者 rebase；(2) 07 §2「合計 12.5 小時」與合併順序未納入 ⑦⑧（應為 16 小時）；(3) 本卡既有時間戳 15:00 晚於實際時間。NOT RUN：⑦／⑧ GREEN 可行性、Linux cargo、cargo clippy、實機 U-7／U-10～U-12（屬 FIX-01／FIX-02 驗收）。未經高階審查，理由：純文件規格卡，不動程式與 Port。"
+        },
+        {
+          "at": "2026-12-03T13:55:00+08:00",
+          "by": "reviewer (Claude Opus 5.5, independent high-tier)",
+          "text": "獨立高階審查：通過，無 blocking（審查者非作者、非 TDD 驗證者）。審的 head 8c3d3979（已 merge main c2a957de）。報告：https://github.com/roy791202/AIAD/pull/149#issuecomment-7369206824 。B-1 主流程已由 02-14／02-15／02-16 涵蓋；02-5、02-12 改為「指向」與 02-2／02-6／02-13 及 BOOT-01 相容，BOOT-01 UI 測試不用改成立；兩份 patch 測行為、RED 為 assert 失敗；⑦→⑧ 切卡可各自合併、⑦ 單獨不退步；分層無違反。non-blocking：N-1 規則 3 漏掉巢狀專案（例如 worktree 在 repo 底下）與被 #144 轉成完整路徑的自訂相對路徑，07 §4 ⑧「任何專案」說得太滿，建議派 ⑧ 前 Owner 決定（建議接受為已知限制並改措辭）；N-2 相對值以 args.project_root 計算、以 settings.project_root 讀回，規格未寫前提；N-3 02-16／02-14 斷言先 norm，未強制 \"/\" 分隔；N-4 正規化／在根目錄底下的判斷分散兩層；N-5 07 §2 合計應為 16 小時、合併順序缺 ⑦⑧；N-6 存檔失敗後同一工作階段不再重試；N-7 Linux 大小寫。合併、Done、藍燈、approvedBy 由 Owner 決定。"
         }
       ],
       "history": [
@@ -28362,6 +28367,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "verifier（獨立驗證代理）：head 44d14378 AC-1～AC-6 PASS，tdd Red → Green，light 維持 Green。S-02 的 02-14／02-15／02-16 與 FIX-01、FIX-02 維持 Red。Done／藍燈／approvedBy 由 Owner 設定。"
+        },
+        {
+          "at": "2026-12-03T13:55:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "reviewer (Claude Opus 5.5, independent high-tier)",
+          "note": "reviewer（獨立高階審查）：head 8c3d3979 通過，無 blocking；non-blocking N-1～N-7 見 #149 審查留言。status／light／tdd 不變。"
         }
       ]
     },
