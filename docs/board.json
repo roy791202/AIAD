@@ -27493,7 +27493,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-01T10:00:00+08:00",
+      "updatedAt": "2026-12-03T15:00:00+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27513,7 +27513,10 @@
         { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" }
+        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root"], "status": "Red" }
       ],
       "notes": [
         {
@@ -27530,6 +27533,11 @@
           "at": "2026-12-01T10:00:00+08:00",
           "by": "verifier (Claude Opus 5.5, independent)",
           "text": "PD-BOARD-LIVE-JSON-TOOLS-01 獨立驗證 TDD_PASS（PR #134 head 10446f87）：bdd 02-9 標 Green（02-9 只有工具部分，兩個測試都在本卡）。報告：reports/dispatch-pd/PD-BOARD-LIVE-JSON-TOOLS-01-TDD-VERIFY.md"
+        },
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "PD-BOARD-LIVE-JSON-PREPROD-04（BOOT-01 事後審查 B-1）：新增 02-14（重開 App 後換專案讀新專案的看板，FIX-02）、02-15（路徑沒變不寫設定檔，審查 N-2，FIX-01）、02-16（存回相對於 project_root 的路徑，FIX-01），都標 Red。02-5、02-12 只改措辭為存回的路徑「指向」<project_root>/docs/board.json，維持 Green；02-5 的 IPC 測試斷言由 06-tdd-red-fix-ipc.patch 改成同義的「組回完整路徑後指向同一個檔案」，修正前後都通過。"
         }
       ],
       "history": [
@@ -28119,6 +28127,11 @@
           "at": "2026-12-03T13:30:00+08:00",
           "by": "high-tier reviewer (Claude Opus 5.5, independent)",
           "text": "高階審查（合併後）：通過，沒有 blocking 項目。報告：https://github.com/roy791202/AIAD/pull/144#issuecomment-7367681714。範圍：app.js 的 12 個 hunk 都在兩段允許切片內；測試檔跟 06-tdd-red-boot.patch 一致（blob ace9cdf4，git apply -R --check 通過）。07 §4 ⑥ 第 1～5 點都 PASS。我重跑 node --test ui/*test.cjs，28/28。開發者、兩位 TDD 驗證者、審查者是 4 個不同的代理。non-blocking 項目：N-1 PR 在實機 U 步驟還是 NOT RUN 時就合併（事後補驗都 PASS），建議記入 LESSONS；N-2 綁定失敗時仍跳「已自動載入看板＋Git 投影」（保護範圍內的既有行為），要不要處理由 Owner 決定；N-3 error／catch 分支的 fallback 文字跟 toast 不一致（nit）；N-4 手動載入的狀態列不含 host message（符合規格）；N-5 Story 的情境 status 被驗證者更新，07 §3 寫 board.json 唯讀，跟實際做法有落差，建議下次修規格時註明。status 不變；Done／藍燈／approvedBy 由 Owner 設定。"
+        },
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "2026-12-03 PREPROD-04：#144 合併後的獨立高階審查（REVIEW_FAIL，B-1）發現，開機存回的是 <project_root>/docs/board.json 完整路徑，重開 App 後用 OPEN 換到另一個專案，會讀到上一個專案的看板而且顯示成功。根因在 02-12／03 §4 的規格，不是本卡偏離規格。Owner 選擇不回滾 #144，改由 PD-BOARD-LIVE-JSON-FIX-01（commands.rs 存相對路徑、路徑沒變不寫）與 PD-BOARD-LIVE-JSON-FIX-02（settings.rs 認得 #144 留下的完整預設路徑）修正。本卡的 UI 行為與測試不用改；狀態、tdd 不由本則 note 變更。"
         }
       ],
       "history": [
@@ -28305,6 +28318,101 @@
           "to": "Done",
           "by": "PM (Claude Opus 5.5, Owner-directed closeout)",
           "note": "PR #140 已合併（89e979f6）、CI 全部 pass、獨立 TDD_PASS；Owner 授權設 Done／藍燈（board-closeout，批次結案）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-PREPROD-04",
+      "level": "Task",
+      "title": "預製期規格：02-16 存回相對路徑、02-14 換專案讀新專案看板、02-15 路徑沒變不寫（BOOT-01 審查 B-1）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "startedAt": "2026-12-03T15:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-03 決定 BOOT-01（#144，已合併）事後高階審查 B-1 的處理方式：用預製期規格卡修正，不回滾 #144。純文件卡，不含產品程式碼。B-1：開機把 <project_root>/docs/board.json 完整路徑存回設定，綁 A → 重開 → OPEN 換 B 會讀到 A 的看板並顯示成功。決定：(a) 存回相對路徑＋讀時認得 #144 留下的完整預設路徑（03 §4 規則 3）＋路徑沒變不寫（N-2）；不採用 (b) 拒絕 project_root 以外的完整路徑，因為會推翻 Owner 核准的 02-4，且路徑欄位 hidden、被拒的使用者無處可改。N-1（綁定時 02-13 警告被場景訊息蓋掉）不改，理由記在 02 §3、03 §5。範圍：docs/bdd/S-BOARD-LIVE-JSON-02.feature 02-5、02-12 措辭改為「指向」（仍 Green），新增 02-14、02-15、02-16，02-4 加註（需要 spec-change 標籤）；02 §3 補充、§4 第 2.4 步；03 §4 規則 3 與「存回設定的值」、§5 情境 5 與 N-1／N-2 決定、§7；06 §3.1、§4.1、§4.2、§5.1 註、§6（U-7 修訂、U-10～U-12）、§8、§9；07 §2、§4 ⑦⑧、§5；新增 06-tdd-red-fix-ipc.patch、06-tdd-red-fix-stale.patch；board.json 的 S-02 bdd、BOOT-01 note、本卡、FIX-01、FIX-02。AC-1：06-tdd-red-fix-ipc.patch 在 main cc2236c3 可 git apply --check，套用後 src-tauri 的 cargo test --lib board_live_json_ipc_tests 只有 02-15、02-16 的 2 個測試失敗，都是斷言失敗（不是編譯錯誤），其餘 14 個通過（含改寫斷言的 02-5）；AC-2：06-tdd-red-fix-stale.patch 在套用 fix-ipc patch 之後可 git apply --check，加上 ⑦ 的實作後，settings 的 02-14 主測試與 IPC 的 02-14 測試失敗（斷言失敗），02-14 保護性測試通過；AC-3：02-14、02-15、02-16 同時存在於 .feature、S-02 的 bdd、FIX-01／FIX-02 的 scenarioIds，測試名稱與 06 §3.1、§4.1、§4.2 一致；AC-4：validate-board 通過；AC-5：PR 只改 docs/ 底下的檔案；AC-6：02 與 03 都記錄了 N-1 的處理決定。由獨立驗證代理核對。"
+        },
+        {
+          "at": "2026-12-03T13:50:00+08:00",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "text": "TDD_PASS（獨立 TDD 驗證代理，session local_6228242d 派出，非作者；作者：PM preproduction session），PR #149 head 44d14378。在 origin/main c2a957de（產品程式與 cc2236c3 相同）的乾淨 detached worktree、Windows 本機重跑。AC-1 PASS：fix-ipc patch apply --check exit 0；src-tauri cargo test --lib board_live_json_ipc_tests --no-fail-fast 為 14 passed／2 failed，失敗的是 02-15（message 多了「；看板路徑沒有存回設定：port: io: disk locked」）與 02-16（left \"D:/work/repo/docs/board.json\"，right \"docs/board.json\"），都是 assert 失敗、不是編譯錯誤；改寫斷言的 02-5 與 02-13 兩個測試通過；fix-stale patch 直接套 main 失敗、套 fix-ipc 之後 --check 通過。AC-2 PASS（不含 ⑦ 實作）：再套 fix-stale，cargo test -p sgenaxis-host board_path_tests 6 passed／1 failed（02-14 主測試，left \"/work/repo_a/docs/board.json\"，與 06 §8 一致），保護性 02_14_other_paths_still_kept 通過；IPC 14 passed／3 failed（02-14、02-15、02-16，皆 assert）。06 §8「加上 ⑦ 實作後 16／1、left 5 right 2」需要寫產品程式，驗證者不做，記 NOT RUN。套 patch 前 host board_path_tests 5／5 Green。node --test ui/*test.cjs（BOOT-01）28／28。AC-3 PASS：.feature、S-02 bdd、FIX-01／FIX-02 scenarioIds、06 §3.1／§4.1／§4.2、patch 的測試名稱全部一致；02-5、02-12 只把「becomes／is」改成「points to」。AC-4 PASS：pwsh 7.7 validate-board（-OldPath origin/main 與 cc2236c3）通過。AC-5 PASS：只動 docs/ 9 個檔案；BOOT-01 只多一則 PM note，status／tdd 未變。AC-6 PASS。非阻擋：(1) #149 與 main 的 board.json 衝突（#148 在 BOOT-01 notes 同位置追加），合併前需作者 rebase；(2) 07 §2「合計 12.5 小時」與合併順序未納入 ⑦⑧（應為 16 小時）；(3) 本卡既有時間戳 15:00 晚於實際時間。NOT RUN：⑦／⑧ GREEN 可行性、Linux cargo、cargo clippy、實機 U-7／U-10～U-12（屬 FIX-01／FIX-02 驗收）。未經高階審查，理由：純文件規格卡，不動程式與 Port。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：02-14／02-15／02-16 規格修訂文件包，待獨立驗證代理核對 AC-1～AC-6。"
+        },
+        {
+          "at": "2026-12-03T13:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "verifier（獨立驗證代理）：head 44d14378 AC-1～AC-6 PASS，tdd Red → Green，light 維持 Green。S-02 的 02-14／02-15／02-16 與 FIX-01、FIX-02 維持 Red。Done／藍燈／approvedBy 由 Owner 設定。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-FIX-01",
+      "level": "Task",
+      "title": "IPC 存回相對於專案根目錄的看板路徑，路徑沒變不寫設定（commands.rs）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-BOARD-LIVE-JSON-02-15",
+        "S-BOARD-LIVE-JSON-02-16"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑦（以該節為準）。來源：BOOT-01 事後審查 B-1、N-2（PREPROD-04）。TDD 封包：06-tdd.md §4.1，patch 06-tdd-red-fix-ipc.patch（基底 main cc2236c3；會把既有 02-5 斷言改成同義的「指向」，這是預製期依 02-5 措辭修訂所改）；06 §6 U-7（修訂）、U-10、U-12，重跑 U-6。允許修改：apps/sgenaxis-desktop/src-tauri/src/commands.rs，產品程式只動 load_local_board_core 的存回設定那一段（可新增私有 helper），測試模組就是 patch。保護：commands.rs 其他 command、resolve_board_path_under_root、resolve_bound_project_root、dto.rs、dispatch.rs、settings.rs、app.js。相依：IPC-01（#136）、BOOT-01（#144）已合併。完成定義：cargo test --lib board_live_json_ipc_tests 全部 Green（含 02-13），共通完成定義，驗證代理實機 U-7／U-10／U-12。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BOARD-LIVE-JSON-FIX-02",
+      "level": "Task",
+      "title": "host 認得別的專案留下的完整預設看板路徑（settings.rs effective_board_path）",
+      "parentId": "S-BOARD-LIVE-JSON-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1.5,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-BOARD-LIVE-JSON-02-14"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-03T15:00:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑧（以該節為準）。來源：BOOT-01 事後審查 B-1（PREPROD-04）。TDD 封包：06-tdd.md §3.1、§4.2，patch 06-tdd-red-fix-stale.patch（基底：main cc2236c3 套用 06-tdd-red-fix-ipc.patch 之後，FIX-01 合併後即 main）；06 §6 U-11，重跑 U-10。允許修改：apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs（只動 effective_board_path 與 board_path_tests），apps/sgenaxis-desktop/src-tauri/src/commands.rs（只套用 patch 新增的測試，產品程式不改）。規則：03 §4 規則 3。相依：PD-BOARD-LIVE-JSON-FIX-01 合併後才派工。完成定義：cargo test -p sgenaxis-host board_path_tests 與 src-tauri cargo test --lib board_live_json_ipc_tests 全部 Green，共通完成定義，驗證代理實機 U-11。"
         }
       ]
     }
