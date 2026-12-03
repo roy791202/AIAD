@@ -1,8 +1,8 @@
 diff --git a/apps/sgenaxis-desktop/src-tauri/src/commands.rs b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
-index fb35b48c..daec6aa1 100644
+index fb35b48c..1a0da64c 100644
 --- a/apps/sgenaxis-desktop/src-tauri/src/commands.rs
 +++ b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
-@@ -6887,6 +6887,137 @@ mod file_save_tests {
+@@ -6887,6 +6887,164 @@ mod file_save_tests {
      }
  }
  
@@ -39,6 +39,18 @@ index fb35b48c..daec6aa1 100644
 +            ("", "/docs/board.json", "/docs/board.json"),
 +            // Windows rule (03 §4, N-2 known limitation): case and separators ignored
 +            ("D:/Work/Repo", r"d:\work\repo\docs\board.json", "docs/board.json"),
++            // root and path each mixing `\` and `/`
++            ("D:/work/repo/", r"D:\work\repo/docs\board.json", "docs/board.json"),
++            // `\\?\` on both sides, or on one side only (string rule: one side only is not under)
++            (r"\\?\D:\work\repo", r"\\?\D:\work\repo\docs\board.json", "docs/board.json"),
++            (r"\\?\D:\work\repo", r"D:\work\repo\docs\board.json", r"D:\work\repo\docs\board.json"),
++            (r"D:\work\repo", r"\\?\D:\work\repo\docs\board.json", r"\\?\D:\work\repo\docs\board.json"),
++            // drive root as the project root
++            (r"D:\", r"D:\docs\board.json", "docs/board.json"),
++            // non-ASCII; lowercasing `İ` changes its byte length: no panic
++            ("/work/İ", "/work/İ/docs/board.json", "docs/board.json"),
++            ("/work/İ", "/work/i̇/docs/board.json", "/work/i̇/docs/board.json"),
++            ("/work/ab", "/work/aaİ/board.json", "/work/aaİ/board.json"),
 +        ];
 +        for (root, full, expected) in cases {
 +            assert_eq!(
@@ -49,8 +61,9 @@ index fb35b48c..daec6aa1 100644
 +        }
 +    }
 +
-+    /// 02-17 (N-1): a `..` segment after the root may leave it, so the full path
-+    /// is saved; it must not follow the next bound project.
++    /// 02-17 (#152 review N-1, PREPROD-05 review B-2): after the root, an empty
++    /// first segment (a separator right after the root) or a `..` segment may leave
++    /// the root, so the full path is saved; it must not follow the next bound project.
 +    #[test]
 +    fn s_board_live_json_02_17_parent_segment_keeps_full_path() {
 +        let full_kept = [
@@ -61,12 +74,16 @@ index fb35b48c..daec6aa1 100644
 +            ("/work/repo", "/work/repo/docs/../board.json"),
 +            ("/work/repo", "/work/repo/docs/.."),
 +            (r"\\server\share\repo", r"\\server\share\repo\..\other\board.json"),
++            // a separator right after the root: the first segment is empty
++            (r"D:\work\repo", r"D:\work\repo\\docs\board.json"),
++            ("/work/repo", "/work/repo//docs/board.json"),
++            (r"D:\work\repo\\", r"D:\work\repo\\docs\board.json"),
 +        ];
 +        for (root, full) in full_kept {
 +            assert_eq!(
 +                board_path_for_settings(root, full),
 +                full,
-+                "{root:?} + {full:?}：含 `..` 片段要存完整路徑"
++                "{root:?} + {full:?}：第一段是空的或含 `..` 片段，要存完整路徑"
 +            );
 +        }
 +        // Names that only contain dots are not `..` segments: still relative.
@@ -75,12 +92,14 @@ index fb35b48c..daec6aa1 100644
 +            ("/work/repo", "/work/repo/docs/a..b.json", "docs/a..b.json"),
 +            ("/work/repo", "/work/repo/docs/.../board.json", "docs/.../board.json"),
 +            ("/work/repo", "/work/repo/./docs/board.json", "./docs/board.json"),
++            // an empty segment in the middle points at the same file: still relative
++            ("/work/repo", "/work/repo/docs//board.json", "docs//board.json"),
 +        ];
 +        for (root, full, expected) in relative {
 +            assert_eq!(
 +                board_path_for_settings(root, full),
 +                expected,
-+                "{root:?} + {full:?}：不是 `..` 片段，照舊存相對路徑"
++                "{root:?} + {full:?}：不是 `..` 片段、第一段也不是空的，照舊存相對路徑"
 +            );
 +        }
 +    }
@@ -90,7 +109,8 @@ index fb35b48c..daec6aa1 100644
 +            .to_string()
 +    }
 +
-+    /// 02-17 through the IPC body: the request or saved path has `..`.
++    /// 02-17 through the IPC body: the request or saved path has `..`, or a
++    /// separator right after the root.
 +    #[test]
 +    fn s_board_live_json_02_17_parent_segment_path_is_saved_in_full() {
 +        let proj = if cfg!(windows) { r"D:\work\repo" } else { "/work/repo" };
@@ -98,6 +118,11 @@ index fb35b48c..daec6aa1 100644
 +        let full_slash = format!("{proj}/../other/board.json");
 +        let full_back = format!(r"{proj}\..\other\board.json");
 +        let dot_name = format!("{proj}/..data/board.json");
++        let double_sep = if cfg!(windows) {
++            format!(r"{proj}\\docs\board.json")
++        } else {
++            format!("{proj}//docs/board.json")
++        };
 +        // (saved, request path, board file that exists, value in settings afterwards)
 +        let cases: Vec<(&str, Option<&str>, &str, &str)> = vec![
 +            ("", Some("../other/board.json"), &rel_req, &rel_req),
@@ -105,6 +130,8 @@ index fb35b48c..daec6aa1 100644
 +            ("../other/board.json", None, &rel_req, &rel_req),
 +            ("", Some(&full_slash), &full_slash, &full_slash),
 +            ("", Some(&full_back), &full_back, &full_back),
++            // a separator right after the root (empty first segment)
++            ("", Some(&double_sep), &double_sep, &double_sep),
 +            // protective: a name with dots is not a `..` segment
 +            ("", Some(&dot_name), &dot_name, "..data/board.json"),
 +        ];

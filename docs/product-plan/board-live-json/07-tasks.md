@@ -57,6 +57,9 @@
   - N-1：⑦（#152）的「在底下」只比對字串前綴，`<project_root>/../other/board.json` 會存成 `../other/board.json`，換專案後指向新專案旁邊的資料夾。修規則：含 `..` 片段就存完整路徑（03 §4「存回設定的值」第 1 點、`..` 片段的理由），新增情境 02-17，由 ⑨ FIX-03 實作。
   - N-2：比對採 Windows 規則（不分大小寫、`\` 與 `/` 相同），在大小寫敏感的檔案系統上會誤判。記成已知限制（03 §4「比對方式是 Windows 規則」），不新增情境，也沒有工單。
   - N-4：路徑邊界的直接單元測試（結尾分隔符、共用前綴的兄弟資料夾、UNC、等於根目錄、`/` 根）一起放進 ⑨ 的 TDD 封包（06 §4.3），在 main 上就是 Green，屬保護性測試。
+  - 同日依 #154 獨立高階審查（REQUEST CHANGES，Owner 指示交給作者修）：
+    - B-2：根目錄後面緊接分隔符（第一段是空的）也會讀到根目錄外的檔案，規則改成「第一段是空的，或任何一段剛好是 `..`，就存完整路徑」，02-17 與 patch 一併補案例。
+    - N-1：邊界表補 `\\?\`、磁碟根、混用分隔符、非 ASCII，都是保護性測試。
   - ⑨ 跟 ⑧ 互不相依，可以任意順序合併：⑨ 的測試放在新的測試模組 `board_path_for_settings_tests`，位置在 `board_live_json_ipc_tests` 之前，不碰 ⑧ 的 patch 追加的那幾行。⑨ 的產品改動只在 `board_path_for_settings`，⑧ 不碰它。
 - 共用檔案：
   - `lib.rs`：① 移除 `extract_snapshot_json` 的 re-export，② 新增 `effective_board_path` 的 re-export。兩者改的是不同行；後合併的那張 rebase 時再處理。
@@ -303,10 +306,10 @@
   - 這兩種是已知限制（#149 審查 N-1，Owner 選 (1)），處理方式見 03 §4「規則 3 的理由」的「已知限制」。
 - **工時**：1.5 小時
 
-### ⑨ PD-BOARD-LIVE-JSON-FIX-03：含 `..` 片段的看板路徑存完整路徑
+### ⑨ PD-BOARD-LIVE-JSON-FIX-03：含 `..` 片段（或根目錄後面緊接分隔符）的看板路徑存完整路徑
 
 - **所屬**：Story S-BOARD-LIVE-JSON-02
-- **層級**：API 層（`src-tauri`），單元測試加整合測試；沒有介面實測（路徑欄位是 hidden，UI 上做不出 `..` 路徑）
+- **層級**：API 層（`src-tauri`），單元測試加整合測試；沒有介面實測（路徑欄位是 hidden，UI 上做不出這些路徑）
 - **scenarioIds**：S-BOARD-LIVE-JSON-02-17
   - patch 另外加一個 02-16 的邊界測試 `s_board_live_json_02_16_board_path_for_settings_boundaries`（#152 審查 N-4），main 上就是 Green，屬保護性測試。02-16 仍掛在 ⑦，不重複列。
 - **TDD 封包**：06-tdd.md §4.3；patch 是 [06-tdd-red-fix-dotdot.patch](06-tdd-red-fix-dotdot.patch)，基底 main `19c39405`
@@ -317,15 +320,16 @@
   - 測試模組 `board_path_for_settings_tests` 就是 patch 的內容，套用後不可以再改。
 - **保護的範圍**：`board_path_key`、`load_local_board_core`、`resolve_board_path_under_root`、`commands.rs` 裡其他所有 command 和測試模組（包括 `board_live_json_ipc_tests`）、`settings.rs`、`app.js`。只改註解也不行。
 - **要做的事**（依 03 §4「存回設定的值」第 1 點新增的那一項）：
-  1. 去掉根目錄之後的部分用 `/` 切開（`\` 先換成 `/`），只要有一段剛好等於 `..`，就回傳 `full_path.trim()` 原字串。
-  2. 只比對「剛好是 `..`」的片段：`..data`、`a..b.json`、`...`、`.` 都照舊回傳相對路徑。
+  1. 去掉根目錄之後的部分用 `/` 切開（`\` 先換成 `/`），**第一段是空的**（根目錄後面緊接分隔符，例如 `<project_root>\\docs\board.json`，或根目錄本身結尾有兩個分隔符），**或任何一段剛好等於 `..`**，就回傳 `full_path.trim()` 原字串。
+  2. 只看這兩種：名稱含點的 `..data`、`a..b.json`、`...`、`.` 片段，以及中間的空段（`docs//board.json`），都照舊回傳相對路徑。
   3. 其他情況的回傳值不變，02-16、02-15、02-13、02-5 的測試全部維持 Green。
   4. 只用字串處理，不整理 `..`，不呼叫 `std::fs`、`Path::canonicalize`。
 - **這張的完成定義**：共通完成定義之外，再加上：
   - `cargo test --lib board_path_for_settings_tests`（在 `src-tauri`）3 個全部 Green。
   - `cargo test --lib board_live_json_ipc_tests`（在 `src-tauri`）全部 Green，沒有退步。
   - 驗證代理不跑實機步驟，理由見「層級」；改看 PR diff 確認只動了 `board_path_for_settings`。
-- **合併後 App 的狀態**：含 `..` 片段的路徑存完整路徑，換專案後仍指向原本的檔案。#152 已經存下的 `../other/board.json`，在原專案載入一次就會換成完整路徑；已經換到別的專案的情況見 03 §4「`..` 片段存完整路徑的理由」。
+- **合併後 App 的狀態**：含 `..` 片段、或根目錄後面緊接分隔符的路徑存完整路徑，換專案後仍指向原本的檔案。#152 已經存下的 `../other/board.json`，在原專案載入一次就會換成完整路徑；已經換到別的專案的情況見 03 §4「`..` 片段存完整路徑的理由」。
+  - **已經換專案才載入的舊設定，要手動改 `host-settings.json`，這不算 FIX-03 的失敗**：App 無從分辨那個相對值原本屬於哪個專案，驗證代理不要把它當成退回理由。
 - **工時**：1 小時
 
 ## 5. 切片規則檢查

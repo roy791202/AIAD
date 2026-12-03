@@ -27493,7 +27493,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-03T18:00:00+08:00",
+      "updatedAt": "2026-12-03T18:13:48+08:00",
       "owner": "AIAD",
       "tdd": "None",
       "ci": "None",
@@ -27517,9 +27517,14 @@
         { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root", "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path with a \"..\" segment is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path that may leave the project root is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Red" }
       ],
       "notes": [
+        {
+          "at": "2026-12-03T18:13:48+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "PREPROD-05 依 #154 審查 B-2 修訂 02-17：根目錄後面緊接分隔符（第一段是空的）也存完整路徑，Examples 加兩列，情境標題改成「A board path that may leave the project root is saved in full」。02-17 維持 Red。"
+        },
         {
           "at": "2026-12-03T18:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
@@ -28460,14 +28465,19 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-03T18:00:00+08:00",
+      "updatedAt": "2026-12-03T18:13:48+08:00",
       "startedAt": "2026-12-03T18:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Green",
+      "tdd": "Red",
       "ci": "None",
       "notes": [
+        {
+          "at": "2026-12-03T18:13:48+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依 #154 獨立高階審查 REQUEST CHANGES（comment 7374714599），Owner 指示交給作者修（含 nits）。B-1：06 §4.3 兩張表的控制字元（寫檔時反斜線被當跳脫字元）已重寫，改動的檔案逐一掃描 ord(c)<32（排除 tab、LF、CR）為 0。B-2：規則 (a) 改成「去掉根目錄之後的部分用 / 切開，第一段是空的，或任何一段剛好是 ..，就存完整路徑」，同步 03 §4、07 ⑨、06 §4.3／§8、02-17 Examples（加兩列）、patch full_kept 加三種（含根目錄結尾兩個反斜線）與 IPC 一種。N-1：02-16 邊界表與 patch 補 8 種（兩邊／一邊的長路徑前綴、磁碟根、混用分隔符、非 ASCII），main 上都是 Green。N-2：02-17 註解寫明 after 裡的反斜線與斜線視為相同。N-3：07 ⑨ 註明已換專案才載入的舊設定要手動改 host-settings.json，不算 FIX-03 的失敗。重做 RED（1 passed／2 failed，斷言失敗；只加 .. 條件時 B-2 案例仍以斷言失敗）、GREEN 可行性（加 !rest.starts_with('/') 與 .. 條件，cargo test --lib 291／291，已還原）、兩種順序疊加 git apply --check 通過。驗證者先前的 Green 不能沿用，tdd 改回 Red，待重新驗證。"
+        },
         {
           "at": "2026-12-03T18:05:00+08:00",
           "by": "verifier (Claude Opus 5.5, independent)",
@@ -28493,18 +28503,25 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "verifier（獨立驗證代理）：head a863c985 AC-1～AC-6 PASS，tdd Red → Green，light 維持 Green。S-02 的 02-17 與 FIX-03 維持 Red。Done／藍燈由 Owner 設定。"
+        },
+        {
+          "at": "2026-12-03T18:13:48+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "tdd Green → Red：審查 B-2 改了 patch，需要重新驗證。"
         }
       ]
     },
     {
       "id": "PD-BOARD-LIVE-JSON-FIX-03",
       "level": "Task",
-      "title": "含 `..` 片段的看板路徑存完整路徑（commands.rs board_path_for_settings）",
+      "title": "含 `..` 片段或根目錄後面緊接分隔符的看板路徑存完整路徑（commands.rs board_path_for_settings）",
       "parentId": "S-BOARD-LIVE-JSON-02",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-03T18:00:00+08:00",
+      "updatedAt": "2026-12-03T18:13:48+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
@@ -28514,6 +28531,11 @@
         "S-BOARD-LIVE-JSON-02-17"
       ],
       "notes": [
+        {
+          "at": "2026-12-03T18:13:48+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "規格修訂（#154 審查 B-2、N-1、N-3）：要做的事改成「第一段是空的，或任何一段剛好是 ..，就回傳原字串」，見 07 ⑨ 第 1、2 點；patch 06-tdd-red-fix-dotdot.patch 已更新（full_kept 多 3 種、邊界表多 8 種、IPC 多 1 種）。已經換專案才載入的舊設定要手動改 host-settings.json，不算本卡的失敗（07 ⑨「合併後 App 的狀態」）。"
+        },
         {
           "at": "2026-12-03T18:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",

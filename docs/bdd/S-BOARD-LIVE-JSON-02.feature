@@ -235,8 +235,16 @@ Feature: Default the board path to docs/board.json and switch old saved paths
   # to the new project. A path with a ".." segment after the root may leave the root, so it
   # is saved in full and keeps pointing at the same file. Names that only contain dots
   # ("..data", "a..b.json") are not ".." segments and stay relative.
+  # Revised the same day (review B-2 of #154): a separator right after the root (an empty
+  # first segment, e.g. "<project_root>\\docs\board.json") is also saved in full. Saved as
+  # "/docs/board.json" it would be joined to the drive root on Windows, or be a full path
+  # elsewhere, and read a file outside the root. An empty segment in the middle
+  # ("docs//board.json") points at the same file and stays relative.
+  # In <after>, "\" and "/" are treated as the same (review N-1 of #154): the value saved is
+  # the full path as the host resolved it, e.g. "D:\work\repo\../other/board.json" on Windows
+  # for the first two rows.
   @S-BOARD-LIVE-JSON-02-17
-  Scenario Outline: A board path with a ".." segment is saved in full
+  Scenario Outline: A board path that may leave the project root is saved in full
     Given the saved board path is <saved>
     And <board> is a valid board
     And the load request gives path <request> and asks to persist the path
@@ -250,4 +258,6 @@ Feature: Default the board path to docs/board.json and switch old saved paths
       | "../other/board.json"  | none                                   | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   |
       | ""                     | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   |
       | ""                     | "<project_root>\..\other\board.json"   | "<project_root>\..\other\board.json"   | "<project_root>\..\other\board.json"   |
+      | ""                     | "<project_root>\\docs\board.json"      | "<project_root>\\docs\board.json"      | "<project_root>\\docs\board.json"      |
+      | ""                     | "<project_root>//docs/board.json"      | "<project_root>//docs/board.json"      | "<project_root>//docs/board.json"      |
       | ""                     | "<project_root>/..data/board.json"     | "<project_root>/..data/board.json"     | "..data/board.json"                    |
