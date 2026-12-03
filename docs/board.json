@@ -28470,9 +28470,14 @@
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
+        {
+          "at": "2026-12-03T23:50:00+08:00",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "text": "TDD_PASS（重驗，獨立 TDD 驗證代理，非作者；作者：PM preproduction session local_8e3a1e0f），PR #154 head 8e24377a（開工時 fetch）。先前在 a863c985 的 Green 不沿用，全部重跑。Windows 本機，產品程式與 main 19c39405 相同（main 已到 58ec3594，只差 board.json）。B-1 PASS：7 個改動檔案的 git blob 逐字掃描，排除 tab、LF 後 ord(c)<32 為 0；06 §4.3 兩張表的 `\\r`、`\\b`、`\\\\server`、`\\\\?\\` 路徑正確。B-2 PASS：「第一段是空的，或任何一段剛好是 `..`，就存完整路徑」在 03 §4、06 §4.3／§8、07 ⑨、02-17（6 個 Examples）一致；patch full_kept 有 D:\\work\\repo\\\\docs\\board.json、/work/repo//docs/board.json、根目錄結尾兩個反斜線；IPC 6 種對應 Examples 6 列；邊界 19 種、full_kept 10 種、relative 5 種與 06 §4.3 表一致。RED PASS：patch apply --check exit 0；不改產品程式時 cargo test --lib 為 290 passed／2 failed（只有 02-17 兩個，assert 失敗，left \"../other/board.json\"），另以暫時的列印測試確認 full_kept 10 種全被存成相對路徑；只加 `..` 條件時仍 2 failed，失敗在 B-2 案例（left \"/docs/board.json\"），列印確認 B-2 的 3 種都仍是相對路徑，所以新案例各自都是斷言失敗。GREEN 可行性 PASS：加 `!rest.starts_with('/')` 與 `..` 條件後，cargo test --lib 全過（291 個加 1 個暫時列印測試）；已還原、未 commit。N-1 PASS：02-16 邊界測試（含 `\\\\?\\`、`D:\\`、混用分隔符、`/work/İ`）在 main 程式上通過、不 panic。疊加 PASS：在 19c39405 與 origin/main 58ec3594 兩個基底，dotdot→stale、stale→dotdot 都 git apply --check 通過。validate-board -Role verifier 通過。只動 docs/。NOT RUN：Linux cargo、cargo clippy。CI guard 失敗原因是本卡 tdd 不是 Green 與缺 spec-change 標籤（Owner 決定），不是規格問題。FIX-03 與 02-17 維持 Red。"
+        },
         {
           "at": "2026-12-03T18:13:48+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
@@ -28510,6 +28515,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "tdd Green → Red：審查 B-2 改了 patch，需要重新驗證。"
+        },
+        {
+          "at": "2026-12-03T23:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent)",
+          "note": "verifier（獨立驗證代理，重驗）：head 8e24377a B-1、B-2、RED、GREEN 可行性、疊加、validate-board 都 PASS，tdd Red → Green，light 維持 Green。02-17 與 FIX-03 維持 Red。Done／藍燈由 Owner 設定。"
         }
       ]
     },
