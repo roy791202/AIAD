@@ -28085,16 +28085,17 @@
       "level": "Task",
       "title": "UI 開機載入看板：存回切換後路徑、顯示 host 訊息與成功 toast（app.js）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-01T01:35:00+08:00",
-      "updatedAt": "2026-12-03T13:30:00+08:00",
+      "updatedAt": "2026-12-03T15:05:00+08:00",
+      "completedAt": "2026-12-03T15:05:00+08:00",
       "startedAt": "2026-12-02T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/144",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-10", "S-BOARD-LIVE-JSON-02-11", "S-BOARD-LIVE-JSON-02-12"],
       "notes": [
@@ -28190,6 +28191,13 @@
           "to": "In Review",
           "by": "high-tier reviewer (Claude Opus 5.5, independent)",
           "note": "高階審查（合併後）：通過，沒有 blocking 項目；只有 5 個 non-blocking 項目（N-1～N-5）。報告：https://github.com/roy791202/AIAD/pull/144#issuecomment-7367681714。狀態不變。"
+        },
+        {
+          "at": "2026-12-03T15:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，Owner 於 session 中明確指示「把 BOOT-01 卡片設成 Done」）",
+          "note": "結案：(1) 產出 PR #144 已合併 000fac3d，CI guard／tests／lint + test subset／rust-windows 全 pass；(2) 獨立 TDD_PASS（自動化 7233e7c4＋實機 U-3、U-6～U-9），驗證者≠開發者；(3) PR 已合併。高階審查（合併後）通過，無 blocking（#144 留言 7367681714）。B-1 依 PREPROD-04（#149）另由 FIX-01／FIX-02 修正，Owner 決定 BOOT-01 先結案。"
         }
       ]
     },
