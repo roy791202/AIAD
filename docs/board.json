@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：修正 7ed8643c 的 F-1（B4-02 吸附改為三條邊都在 8 px 內才吸、永不對齊 Grid）與 F-2（復原出處改 :13195-13208），並補 7 項非阻擋備註，待獨立驗證代理重跑。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：F-3 UIP-B4-04 稱拖曳位移除以縮放倍率不實，beginDesignDrag 固定 scale: 1（app.js:13985），拖曳不依 designZoom 換算；F-1、F-2 已修正屬實。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-03T13:54:15+08:00",
+      "updatedAt": "2026-12-03T13:58:01+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28362,6 +28362,11 @@
           "at": "2026-12-03T13:54:15+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier（7ed8643c）的發現：F-1 UIP-B4-02 改寫成每軸三條候選邊都在 8 px 內才吸到最近的對齊線，否則選「對齊自己」不動；Grid 分支（:13531、:13538）走不到（node 實測：x=5 不吸、a{205,306} 吸到 200／300、8×8 x=395 吸到 396）；note 的 R-UI-18 說明同步改。F-2 UIP-B4-01 復原出處改成 applyDesignRecoveryState :13195-13208。非阻擋備註一併補上：B4-04 加 alignSelectedDesign（:14470-14491）與縮放時拖曳產生小數；B4-03 加復原路徑不呼叫 setDesignFormSize、Form 根節點 x／y 可編輯；B4-13 加舊 sgenaxis.design 格式 .esui 不會被拒、.esui 的 NaN 讀回變 null；B4-09 加 behaviorHints 讀回不丟空項；B4-14 加 .ess type 預設 Form；B4-10 加移動參考線時對齊線包含自己。check_confirmations.py exit 0；pytest 50 passed。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T13:58:01+08:00",
+          "by": "verifier (Claude, independent subagent, re-run)",
+          "text": "verifier（獨立驗證代理 re-run 2）：head 1407e09e TDD_FAIL。F-1、F-2 已修正並經 node 重測屬實。新阻擋 F-3（AC-1）：UIP-B4-04 稱「畫布縮放不是 1 時，拖曳位移除以縮放倍率」不實——app.js:13946-13947 雖除以 designDrag.scale，但 beginDesignDrag 固定 scale: 1（app.js:13985），全檔無其他指派，拖曳位移不依 designZoom 換算；:13946-13950 的引用說明亦不符。此說法源自上一輪驗證報告備註 1 的錯誤。AC-2 PASS（§2.3 無漏列、note 屬實）。AC-3 PASS（checker OK、pytest 50 passed）。AC-4 PASS（只動 B4 表與 board.json；tdd Red、approvedBy／decision 全 null）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28385,6 +28390,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-03T13:58:01+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run)",
+          "note": "verifier re-run TDD_FAIL（head 1407e09e）：AC-1 FAIL（F-3 UIP-B4-04 縮放拖曳說法不實），AC-2／AC-3／AC-4 PASS；tdd 維持 Red，light Yellow → Red。"
         }
       ]
     }
