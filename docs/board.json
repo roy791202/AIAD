@@ -28330,6 +28330,39 @@
           "note": "verifier（獨立驗證代理，re-run 4）：head dc82181e TDD_PASS，tdd Red → Green，light Yellow → Green；status 維持 In Review，等使用者對 19 項逐項決定後核准。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B4-01",
+      "level": "Task",
+      "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：B4 UI Designer 共通屬性確認表 14 項（UIP-B4-01～14），decision 全為 null；待獨立驗證代理核對 AC-1～AC-4。",
+      "createdAt": "2026-12-03T13:41:55+08:00",
+      "updatedAt": "2026-12-03T13:41:55+08:00",
+      "startedAt": "2026-12-03T13:41:55+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-03T13:41:55+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-03 要求做 B4 UI Designer 元件共通屬性確認表。疊在 PD-UIPARAM-CONFIRM-B3-01（PR #145）之上。只新增 docs/requirements-confirmation/ui-parameters/B4-designer-props.json（14 項 UIP-B4-01～14，decision 全為 null；對應 ui-parameters.md §2.3 的 R-UI-17～23、25～27；R-UI-24 種類專屬屬性留給 B5；R-UI-28 卡在 G01／G02 不列）並更新同目錄 README 批次表；不改產品程式、不改 ui-parameters.md。AC-1：每項 current 和 apps/sgenaxis-desktop/ui/app.js、index.html、crates/sgenaxis-host/src/uidesign_doc.rs、src-tauri/src/commands.rs 一致，引用行號指到所述程式。AC-2：§2.3 範圍內有處理規則的 Designer 共通屬性沒有漏列，note 的排除與差異說明屬實。AC-3：check_confirmations.py exit 0、pytest tests/test_ui_param_confirmations.py 通過。AC-4：validate-board 通過，開發代理沒有設 tdd Green、approvedBy 或 decision。盤點時發現：Designer 拖曳吸附實際不生效（node 實測 snapNodeToGuides 永遠選距離 0 的自己）、Inspector 改 Form W／H 繞過 64／7680 限制、(C) .ess 也丟 guides 與 properties 且 Grid 0 讀回變 8。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-03T13:41:55+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        }
+      ]
     }
   ],
   "migration": {
