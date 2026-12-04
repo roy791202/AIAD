@@ -29093,6 +29093,39 @@
           "note": "verifier re-run 9 TDD_PASS（head 0bbafe44）：AC-1..AC-4 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy／decision 沒有更動。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-DOC-SYNC-01",
+      "level": "Task",
+      "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "READY_FOR_TDD：ui-parameters.md 依 B1～B4 APPROVED 確認表更新，待獨立驗證代理核對。",
+      "createdAt": "2026-12-04T14:35:54+08:00",
+      "updatedAt": "2026-12-04T14:35:54+08:00",
+      "startedAt": "2026-12-04T14:35:54+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-04T14:35:54+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-04 要求在 B1～B4 確認表合併後（PR #141、#142、#145、#150 已合併）另開 PR 更新 .agents/skills/ai-dev-product-tests/references/ui-parameters.md（README 核可規則第 4 條）。只改這一份文件與 board.json，不改產品程式、不改確認表。AC-1：每一列引用 UIP-Bn-NN 且寫「已核准」的地方，都對到 decision 是 approve 或 modify 的項目，規則文字和該項 current（approve）或 target（modify）一致；modify 項標明現況不符、待改程式。AC-2：defer、drop 項與確認表沒涵蓋的參數（R-UI-24、2.4 的 id／description／secretRefs 等）沒有被寫成已核准；R-UI-11／28／42（G01／G02）維持待決策。AC-3：§4 測試矩陣、§5、§6、§7 和新的核准結果一致，§7 已結案的衝突註明依據。AC-4：check_confirmations.py exit 0、pytest tests/test_ui_param_confirmations.py 通過；validate-board 通過，開發代理沒有設 tdd Green。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T14:35:54+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        }
+      ]
     }
   ],
   "migration": {
