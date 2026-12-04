@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：re-run 7（1e54b495）AC-1/2 FAIL：Save/Build/Ask 先套用選取節點的路徑沒寫；.sgendesign 存檔 w/h 最小 8、選 Form 夾子元件；空名稱下次套用寫回類型名。AC-3/4 PASS。",
+      "light": "Yellow",
+      "lightReason": "修正 re-run 7 F-1..F-3：補 Inspector 套用路徑（Save／Build／Ask 先套用選取元件），改 UIP-B4-02／03／04／05／06／07，待獨立驗證代理重跑（re-run 8）。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T08:35:52+08:00",
+      "updatedAt": "2026-12-04T10:40:16+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28417,6 +28417,11 @@
           "at": "2026-12-04T08:35:52+08:00",
           "by": "verifier (Claude, independent subagent, re-run 7)",
           "text": "verifier（獨立驗證代理 re-run 7）：head 1e54b495 TDD_FAIL。re-run 6 F-1／F-2 讀檔當下已正確標路徑；.esui／.ess 讀檔夾子元件 x／y 經 node 確認。但表漏了 Save（.sgendesign）／Build／Ask 指令先對選取節點跑 applyPropsFromInputs（app.js:14634、:14711、:14747），fillDesignProps 回填 Inspector（:14290-14311）。F-1 UIP-B4-05「再存檔也照寫出去」在 .sgendesign 不成立：選取的 w=2、h=3 存檔時變 8（:14339-14340）。F-2 UIP-B4-02／03／04 漏這條路徑：選 Form 存 .sgendesign 時子元件夾回 Form（:14360-14366，node：x -50→0、y 9999→568），Form W／H 最小 8（w 2→8）；選子元件時跑吸附（:14368）。F-3 UIP-B4-07 空名稱只維持到下一次套用：desName 回填 name || type（:14299），再套用寫回類型名，Form 寫回 \"Form\" 且 meta.title＝\"Form\"。AC-1 FAIL、AC-2 FAIL、AC-3 PASS（checker exit 0、pytest 50 passed）、AC-4 PASS。非阻擋：.esui Form 無 props 不夾（:562）；只夾 Form 直接子節點；B4-02「layout≠none 完全不吸附」不含參考線；zIndex 缺值套用後寫 0。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-04T10:40:16+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run 7：note 新增 Inspector 套用一段——觸發時機（九欄 change／blur :14544-14558、種類屬性 change :13135、Save .sgendesign／Build／Ask 先套用 :14634、:14711、:14747；存 .esui／.ess 不先套用）、欄位由 fillDesignProps 回填（:14290-14311、套用結束再回填 :14372），所以讀檔不檢查的值在下次套用時被 Inspector 規則改寫，「讀檔不檢查」只指讀檔當下。F-1 UIP-B4-05：選取並套用後 w／h 變 8，未選取的元件照寫出。F-2 UIP-B4-02／03／04：補 Save／Build／Ask 前套用的吸附、夾回 Form、Form W／H 最小 8，讀 .sgendesign／復原的不檢查註明只限讀檔當下；UIP-B4-02 改「layout 不是 none 時元件不吸附，參考線照常吸附」。F-3 UIP-B4-07：空字串只維持一次套用，下次寫回類型名，Form 的 meta.title 變 \"Form\"（:14298）。另補 UIP-B4-06 zIndex 沒有值回填 0、套用後寫 0（:14305）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
         }
       ],
       "history": [
@@ -28517,6 +28522,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 7)",
           "note": "verifier re-run 7 TDD_FAIL（head 1e54b495）：AC-1、AC-2 FAIL（Save／Build／Ask 先套用選取節點的路徑沒寫，UIP-B4-02／03／04／05／07 受影響）；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 沒有更動。"
+        },
+        {
+          "at": "2026-12-04T10:40:16+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 8）。"
         }
       ]
     }
