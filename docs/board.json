@@ -29563,10 +29563,10 @@
       "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
       "parentId": "S-UIPARAM-FIX-B4-03",
       "status": "In Review",
-      "light": "Green",
-      "lightReason": "READY_FOR_TDD：實作完成，待獨立驗證代理重跑",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：9 測試全綠，但復原時 Form 寬高被 Math.round，Inspector 小數尺寸（如 800.5）清空後復原再重做會 WORKSPACE_STALE 並清掉復原紀錄（base 正常）",
       "createdAt": "2026-12-04T16:07:00+08:00",
-      "updatedAt": "2026-12-04T16:10:00+08:00",
+      "updatedAt": "2026-12-04T16:22:25+08:00",
       "startedAt": "2026-12-04T16:10:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -29594,6 +29594,11 @@
           "at": "2026-12-04T16:10:00+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "dev-agent 實作（只改 apps/sgenaxis-desktop/ui/app.js）：designFormSizeToken～setDesignGridPx 之間新增 DESIGN_FORM_MIN_PX/MAX_W/MAX_H 常數、clampDesignFormDim（Inspector：夾到 64～7680×4320，非數字保留原值）與 normalizeDesignFormRootSize（讀檔規則同 setDesignFormSize：非數字或 <64 → 800/600，超過上限 → 上限；不夾子元件 x/y）；applyPropsFromInputs 只對 Form 套用上下限，非 Form 仍是 w/h 最小 8、無上限，x/y 不夾；cmdUidesignLoad 與 applyDesignRecoveryState 呼叫 normalizeDesignFormRootSize；snapGuidePos 在 Grid 進位與吸附後夾回 0～Form 寬/高。setDesignFormSize 與前卡的 snap/拖曳邏輯未改。指令與結果（開發者自測，不算驗收）：node --test ui/designer-form-guides.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 43 pass / 0 fail；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（皆為既有的 git_workbench_interactive.html 缺檔）。"
+        },
+        {
+          "at": "2026-12-04T16:22:25+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier 獨立驗收 TDD_FAIL（函式層級，未實際操作 App 介面）。通過：node --test ui/*test.cjs 43/43；RED cd56b179 有 7 個斷言失敗；Inspector、讀檔、復原、參考線的隨機性質測試全過；setDesignFormSize、snapNodeToGuides、endDesignDrag 和 base 相同；沒有 TDZ 問題；pytest 只有既有 3 個失敗。阻擋：app.js:13198 復原時呼叫 normalizeDesignFormRootSize，app.js:13339 會 Math.round，而 Inspector（app.js:13328）允許小數。例如 Form w=800.5 清空後 undo 會變成 801，redo 回 WORKSPACE_STALE 並清掉復原紀錄；base 正常。需補 RED 測試並修正。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
         }
       ],
       "history": [
@@ -29610,6 +29615,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T16:22:25+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_FAIL：復原時 Form 尺寸正規化會讓小數 Form 尺寸的 undo／redo 失效，退回實作期；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
         }
       ]
     }
