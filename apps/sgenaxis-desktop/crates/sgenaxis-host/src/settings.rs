@@ -57,7 +57,27 @@ pub fn effective_board_path(saved: &str, project_root: &str) -> String {
     if !root.is_empty() && norm == format!("{root}/{old_rel}") {
         return DEFAULT_BOARD_PATH_HINT.to_string();
     }
+    if is_saved_full_default(&norm, &root) {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
     saved.to_string()
+}
+
+/// 03 §4 rule 3 (S-BOARD-LIVE-JSON-02-14): a full `<some root>/docs/board.json`
+/// the app itself saved (#144), either this project's own or one that is not
+/// under `root` at all (left over from another project). Both arguments are
+/// already [`normalize_board_path`]-ed. String-only, like the rest of Q3.
+fn is_saved_full_default(norm: &str, root: &str) -> bool {
+    let bytes = norm.as_bytes();
+    let is_full = norm.starts_with('/')
+        || (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/");
+    let tail = format!("/{}", DEFAULT_BOARD_PATH_HINT.to_ascii_lowercase());
+    if !is_full || !norm.ends_with(&tail) {
+        return false;
+    }
+    let own_default = format!("{root}{tail}");
+    let under_root = !root.is_empty() && norm.starts_with(&format!("{root}/"));
+    norm == own_default || !under_root
 }
 
 /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).
