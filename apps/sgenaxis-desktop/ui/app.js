@@ -8457,14 +8457,18 @@
     if (bdd != null) node.bddSpecs = parseArchLineList(bdd);
     const tdd = val("archNodeTddSpecs");
     if (tdd != null) node.tddSpecs = parseArchLineList(tdd);
+    // UIP-B3-06: width/height accept positive integers (min 1) only;
+    // blank, 0, negatives and decimals become auto ("").
+    const sizeOrAuto = function (raw) {
+      const t = String(raw).trim();
+      if (!/^[0-9]+$/.test(t)) return "";
+      const n = Number(t);
+      return n >= 1 ? n : "";
+    };
     const width = val("archNodeWidth");
-    if (width != null) {
-      node.width = width.trim() === "" ? "" : Number(width) || "";
-    }
+    if (width != null) node.width = sizeOrAuto(width);
     const height = val("archNodeHeight");
-    if (height != null) {
-      node.height = height.trim() === "" ? "" : Number(height) || "";
-    }
+    if (height != null) node.height = sizeOrAuto(height);
     document
       .querySelectorAll(
         "#archInList [data-arch-port-line], #archOutList [data-arch-port-line]"
@@ -9774,10 +9778,12 @@
       node.parentRefs = getVal("archWiParentRefs");
       node.dependencyRefs = getVal("archWiDepRefs");
       node.blockerNote = getVal("archWiBlocker");
-      const it = Number(getVal("archWiInTok"));
-      if (!Number.isNaN(it)) node.inputTokens = it;
-      const ot = Number(getVal("archWiOutTok"));
-      if (!Number.isNaN(ot)) node.outputTokens = ot;
+      // UIP-B3-11: tokens accept non-negative integers (min 0); blank,
+      // negatives and decimals are rejected and the current value is kept.
+      const it = getVal("archWiInTok");
+      if (/^[0-9]+$/.test(it)) node.inputTokens = Number(it);
+      const ot = getVal("archWiOutTok");
+      if (/^[0-9]+$/.test(ot)) node.outputTokens = Number(ot);
       node.apiCost = getVal("archWiCost");
       ensureWorkItemFields(node);
       const changes = [];
@@ -9818,8 +9824,13 @@
       node.healthCheck = getVal("archDepHealth");
       node.rollbackPolicy = getVal("archDepRollback");
       node.approvalPolicy = getVal("archDepApproval");
-      const to = Number(getVal("archDepTimeout"));
-      if (!Number.isNaN(to)) node.timeoutSeconds = to;
+      // UIP-B3-12: timeoutSeconds accepts positive integers (min 1); blank
+      // resets to 600; 0, negatives and decimals are rejected (value kept).
+      const to = getVal("archDepTimeout");
+      if (to === "") node.timeoutSeconds = 600;
+      else if (/^[0-9]+$/.test(to) && Number(to) >= 1) {
+        node.timeoutSeconds = Number(to);
+      }
       node.retryPolicy = getVal("archDepRetry");
       node.resourceLimits = getVal("archDepResources");
       node.costBudget = getVal("archDepCost");
@@ -14027,7 +14038,7 @@
       startY: ev.clientY,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
-      scale: 1,
+      scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,
     };
     designDoc.selection = node.id;
     document.querySelectorAll("#designNodes .design-node").forEach(function (b) {

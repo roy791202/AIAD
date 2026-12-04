@@ -27439,12 +27439,13 @@
       "level": "Story",
       "title": "身為使用桌面 App 的 Owner，我想要 App 從 docs/board.json 載入看板，看到每張卡的 ID、標題和燈號，載入失敗時看得出原因",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-11-30T15:10:00+08:00",
+      "updatedAt": "2026-12-04T16:54:37+08:00",
+      "completedAt": "2026-12-04T16:54:37+08:00",
       "owner": "AIAD",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -27473,6 +27474,11 @@
           "at": "2026-11-30T15:10:00+08:00",
           "by": "verifier (Claude Sonnet, independent)",
           "text": "PD-BOARD-LIVE-JSON-HOST-01 獨立驗證 TDD_PASS（PR #132 head b2572b40），01-1～01-12 標 Green。01-1／01-4／01-5／01-7／01-9 另有 IPC 部分測試隨 PD-BOARD-LIVE-JSON-IPC-01 交付；本次為 host 部分。報告：reports/dispatch-pd/PD-BOARD-LIVE-JSON-HOST-01-TDD-REVIEW.md"
+        },
+        {
+          "at": "2026-12-04T16:26:59+08:00",
+          "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
+          "text": "Story 獨立驗收 TDD_PASS：01-1～01-12 全部 PASS。main 288acc2d（Windows 10）。cargo test -p sgenaxis-host：lib 130/130＋整合測試全過；src-tauri cargo test：lib 292/292（含 board_live_json_ipc_tests 與 board_path_for_settings_tests 共 20 個 s_board_live_json 測試）、184/184、173/173，0 ignored；node --test ui/*test.cjs 34/34（含 board-live-boot 5 個）；pytest tests/test_board_live_json_02.py 3/3（02-8、02-9 含 tools/verify/seed_default_data.py）。實機（同 SHA 的 debug exe，每步截圖）：U-1／U-6 Tasks 406＝docs/board.json 的卡數，toast「已載入本機看板投影」，狀態列「已載入 406 張卡（資料時間 2026-11-21T11:54:44+08:00）」；U-3／U-8 找不到看板檔案；U-4 S6 格式不符；U-5 title 原樣顯示、沒有圖片也沒有 alert。全部 PASS。Linux、macOS NOT RUN。已知非阻擋 nit：#156 N-1、#155 N-1～N-3。驗證者不是任何子卡的開發者，沒有改產品程式、規格或測試；host-settings.json 已還原（cmp 相同）。Story 移到 In Review、tdd Green，不設 Done，等 Owner 結案。"
         }
       ],
       "history": [
@@ -27482,6 +27488,20 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-12-04T16:26:59+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
+          "note": "Story 獨立驗收 TDD_PASS（main 288acc2d），子卡全部 Done，BDD 全 Green；移到 In Review 等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-04T16:54:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（Claude Opus 5.5 代改，非開發者）",
+          "note": "12 個情境 01-1～01-12全部 Green。Owner 在 session 中指示「合併 #160，然後開結案 PR」。Done 三條件：有產出（子卡全部 Done 並已合併，BDD 全 Green）；獨立 Story 驗收 TDD_PASS（main 288acc2d，自動化全過、實機 U-1～U-12 全 PASS；Linux、macOS NOT RUN）；In Review 變更已合併（#160 → main 22b577df。該 PR 的 lint、tests、rust-windows 為 SUCCESS，guard 因 Story 層 PR 沒有 In Review 的 Task 卡可對應而失敗，Owner 同意覆寫合併）。未處理的非阻擋 nit：#156 N-1、#155 N-1～N-3。"
         }
       ]
     },
@@ -27490,12 +27510,13 @@
       "level": "Story",
       "title": "身為之前用過舊版看板的 Owner，我想要 App 預設讀 docs/board.json，舊路徑自動換成新路徑，升級後不用自己改設定",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-03T18:13:48+08:00",
+      "updatedAt": "2026-12-04T16:54:37+08:00",
+      "completedAt": "2026-12-04T16:54:37+08:00",
       "owner": "AIAD",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -27549,6 +27570,11 @@
           "at": "2026-12-03T15:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "PD-BOARD-LIVE-JSON-PREPROD-04（BOOT-01 事後審查 B-1）：新增 02-14（重開 App 後換專案讀新專案的看板，FIX-02）、02-15（路徑沒變不寫設定檔，審查 N-2，FIX-01）、02-16（存回相對於 project_root 的路徑，FIX-01），都標 Red。02-5、02-12 只改措辭為存回的路徑「指向」<project_root>/docs/board.json，維持 Green；02-5 的 IPC 測試斷言由 06-tdd-red-fix-ipc.patch 改成同義的「組回完整路徑後指向同一個檔案」，修正前後都通過。"
+        },
+        {
+          "at": "2026-12-04T16:26:59+08:00",
+          "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
+          "text": "Story 獨立驗收 TDD_PASS：02-1～02-17 全部 PASS。main 288acc2d（Windows 10）。cargo test -p sgenaxis-host：lib 130/130＋整合測試全過；src-tauri cargo test：lib 292/292（含 board_live_json_ipc_tests 與 board_path_for_settings_tests 共 20 個 s_board_live_json 測試）、184/184、173/173，0 ignored；node --test ui/*test.cjs 34/34（含 board-live-boot 5 個）；pytest tests/test_board_live_json_02.py 3/3（02-8、02-9 含 tools/verify/seed_default_data.py）。實機（同 SHA 的 debug exe，每步截圖）：U-1、U-2、U-6、U-7（board_path 存成 docs/board.json，重開不變）、U-8、U-9（唯讀時狀態列帶「看板路徑沒有存回設定」、設定不變）、U-10（OPEN A→406、重開、OPEN B→只有 U10-1／U10-2、board_path=docs/board.json、重開仍是 B）、U-11、U-12（唯讀，修改時間與雜湊不變）全部 PASS。Linux、macOS NOT RUN。已知非阻擋 nit：#156 N-1、#155 N-1～N-3。驗證者不是任何子卡的開發者，沒有改產品程式、規格或測試；host-settings.json 已還原（cmp 相同）。Story 移到 In Review、tdd Green，不設 Done，等 Owner 結案。"
         }
       ],
       "history": [
@@ -27558,6 +27584,20 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡（預製期步驟 8，Owner 核准）。"
+        },
+        {
+          "at": "2026-12-04T16:26:59+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
+          "note": "Story 獨立驗收 TDD_PASS（main 288acc2d），子卡全部 Done，BDD 全 Green；移到 In Review 等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-04T16:54:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（Claude Opus 5.5 代改，非開發者）",
+          "note": "17 個情境 02-1～02-17全部 Green。Owner 在 session 中指示「合併 #160，然後開結案 PR」。Done 三條件：有產出（子卡全部 Done 並已合併，BDD 全 Green）；獨立 Story 驗收 TDD_PASS（main 288acc2d，自動化全過、實機 U-1～U-12 全 PASS；Linux、macOS NOT RUN）；In Review 變更已合併（#160 → main 22b577df。該 PR 的 lint、tests、rust-windows 為 SUCCESS，guard 因 Story 層 PR 沒有 In Review 的 Task 卡可對應而失敗，Owner 同意覆寫合併）。未處理的非阻擋 nit：#156 N-1、#155 N-1～N-3。"
         }
       ]
     },
@@ -29684,6 +29724,326 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "note": "TDD_PASS：tdd Red → Green，light Green（re-run 2，B1 已修正）；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B4-04",
+      "level": "Story",
+      "title": "身為設計 UI 的使用者，我想要在縮放後的畫布上拖曳元件時，元件跟著游標走",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:54:54+08:00",
+      "startedAt": "2026-12-04T16:48:04+08:00",
+      "owner": "AIAD",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B4-04-1",
+          "title": "畫布放大 2 倍時，游標移動 100／60 px，元件移動 50／30",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-1"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04-2",
+          "title": "畫布縮小到 0.5 倍時，游標移動 50／30 px，元件移動 100／60",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-2"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04-3",
+          "title": "畫布 1 倍時，游標移動多少，元件就移動多少",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-3"
+          ],
+          "status": "Green"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B4-04（modify，target：拖曳位移依畫布縮放換算，位移除以 zoom；其餘照現況），ui-parameters.md R-UI-20。根因：beginDesignDrag 把 designDrag.scale 寫死成 1，onDesignPointerMove 用游標位移除以 scale，所以縮放 2 倍時元件移動量是游標的兩倍。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B4-04-01 獨立驗證 TDD_PASS：BDD S-UIPARAM-FIX-B4-04-1..3 全部 Green，Story tdd Green。Done 待 PR 合併。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境 1～3（RED：1、2 失敗；3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "BDD 1..3 Red→Green、tdd Red→Green（verifier TDD_PASS）"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B4-04-01",
+      "level": "Task",
+      "title": "拖曳位移依畫布縮放換算（UIP-B4-04）",
+      "parentId": "S-UIPARAM-FIX-B4-04",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "TDD_PASS：獨立驗證 node --test 47/47、RED 情境1/2 斷言失敗、5000 次隨機位移/zoom 測試通過；待 Owner 合併 PR",
+      "createdAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:54:54+08:00",
+      "startedAt": "2026-12-04T16:49:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Green",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B4-04-1",
+        "S-UIPARAM-FIX-B4-04-2",
+        "S-UIPARAM-FIX-B4-04-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-drag-zoom.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認：情境 1、2 斷言失敗（x 530≠480、480≠530），3 通過（回歸）。修正範圍只限 app.js 的 beginDesignDrag（scale 改用目前的畫布縮放 designZoom，非數字或 0 時用 1）；必要時可動 onDesignPointerMove。不可改測試；不可動吸附、夾回 Form、Inspector 不夾 x／y 的規則與前兩張卡（#159、#161）的行為。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 只有 main 原有的 3 個失敗。"
+        },
+        {
+          "at": "2026-12-04T16:49:21+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent：只改 apps/sgenaxis-desktop/ui/app.js 的 beginDesignDrag 一行，scale 由寫死的 1 改為目前畫布縮放 designZoom（非有限正數時退回 1）；onDesignPointerMove 未改，吸附、Form 夾限、Inspector 規則未動。指令與結果：node --test ui/designer-drag-zoom.test.cjs 修改前 3 測 1 過 2 敗（x 480≠530），修改後 3/3 過；node --test ui/*test.cjs 47/47 過；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q 為 12 passed、3 failed（皆為 main 既有的 git_workbench_interactive.html 缺檔）。tdd 維持 Red，待獨立驗證代理。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier TDD_PASS（報告 reports/dispatch-pd/PD-UIPARAM-FIX-B4-04-01-TDD-REVIEW.md）：node --test ui/*test.cjs 47/47；RED 45c5103d 情境1、2 斷言失敗、3 通過；測試資料避開對齊線與 Grid，手算正確；#designBoard 只有 scale(designZoom)、祖先無其他縮放，除以 designZoom 正確；5000 次隨機測試吸附前=origin+offset/zoom、吸附/夾回與 base 相同、zoom 1 相同、無效 zoom 退回 1；pytest 12 passed、3 個既有失敗；範圍只動 beginDesignDrag。未實際操作 App UI（函式層級驗證）。非阻擋：拖曳中滾輪縮放仍用起始 zoom。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T16:49:21+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B3-NUM",
+      "level": "Story",
+      "title": "身為編輯架構圖的使用者，我想要節點寬高、tokens、逾時秒數只接受合理的數字，打錯不會存進去",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T17:22:23+08:00",
+      "updatedAt": "2026-12-04T17:30:46+08:00",
+      "startedAt": "2026-12-04T17:22:23+08:00",
+      "owner": "AIAD",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-1",
+          "title": "寬高輸入負數時變成自動",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-1"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-2",
+          "title": "寬高輸入小數時變成自動",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-2"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-3",
+          "title": "寬高輸入 0 或空白時變成自動，正整數照存",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-3"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-4",
+          "title": "WorkItem tokens 輸入負數時拒絕，維持原值",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-4"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-5",
+          "title": "WorkItem tokens 輸入小數時拒絕，維持原值",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-5"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-6",
+          "title": "WorkItem tokens 清成空白時不改，0 與正整數照存",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-6"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-7",
+          "title": "逾時秒數輸入 0 時拒絕，維持原值",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-7"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-8",
+          "title": "逾時秒數輸入負數或小數時拒絕，維持原值",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-8"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM-9",
+          "title": "逾時秒數清成空白時回到 600，1 與正整數照存",
+          "tests": [
+            "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-9"
+          ],
+          "status": "Green"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T17:22:23+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 B3 modify 三項——UIP-B3-06（width／height min 1，只收正整數；負數、小數、0 變自動 \"\"）、UIP-B3-11（WorkItem tokens min 0，負數、小數拒絕，空白不改）、UIP-B3-12（Deployment timeoutSeconds min 1，0、負數、小數拒絕，空白回到 600）；ui-parameters.md R-UI-33、R-UI-37、R-UI-38。PM 決定：「拒絕」＝不採用這次輸入、欄位值維持原值；本卡只改 Inspector 套用路徑（readArchCommonInspector、applyArchInspectorInputs），讀 esml 時的同一套規則需要 DOMParser 測試環境，另開卡。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B3-NUM-01 獨立驗證 TDD_PASS：BDD S-UIPARAM-FIX-B3-NUM-1..9 全部 GREEN（node --test 56/56），RED 證據有效。非阻擋備註見 Task 與報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T17:22:23+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境 1～9（RED：3 以外都失敗；3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "Task TDD_PASS：bdd 1..9 Red→Green，tdd Red→Green"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B3-NUM-01",
+      "level": "Task",
+      "title": "架構 Inspector 寬高、tokens、逾時秒數驗證（UIP-B3-06、11、12）",
+      "parentId": "S-UIPARAM-FIX-B3-NUM",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "獨立驗證 TDD_PASS：9 情境 GREEN、RED 8 項斷言失敗、node 56/56、隨機 6000 組與規格一致、pytest 回歸同 RED；報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md",
+      "createdAt": "2026-12-04T17:22:23+08:00",
+      "updatedAt": "2026-12-04T17:30:46+08:00",
+      "startedAt": "2026-12-04T17:24:39+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B3-NUM-1",
+        "S-UIPARAM-FIX-B3-NUM-2",
+        "S-UIPARAM-FIX-B3-NUM-3",
+        "S-UIPARAM-FIX-B3-NUM-4",
+        "S-UIPARAM-FIX-B3-NUM-5",
+        "S-UIPARAM-FIX-B3-NUM-6",
+        "S-UIPARAM-FIX-B3-NUM-7",
+        "S-UIPARAM-FIX-B3-NUM-8",
+        "S-UIPARAM-FIX-B3-NUM-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T17:22:23+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/arch-inspector-numbers.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，8 個斷言失敗：寬高 -5、1.5 照存；tokens -1、1.5 照存、空白變 0；逾時 0、-5 照存、空白變 0；情境 3 通過（回歸）。修正範圍只限 app.js 的 readArchCommonInspector（width／height）與 applyArchInspectorInputs（WorkItem tokens、Deployment timeoutSeconds）；新 helper 要放在測試切片範圍內（這兩個函式，或 isArchDeploymentNode、isArchWorkItemNode、ensureWorkItemFields、normalizeDeploymentType、ensureDeploymentFields 之內）。不可改讀 esml 的 archDocFromXml、不可改 ensureWorkItemFields／ensureDeploymentFields 的既有預設行為、不可改測試。驗收：node --test ui/*test.cjs 全綠；python -m pytest tests/test_pd_arch_dag_shell_01.py 通過數不少於 main。"
+        },
+        {
+          "at": "2026-12-04T17:24:39+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "READY_FOR_TDD。只改 apps/sgenaxis-desktop/ui/app.js：readArchCommonInspector 的寬高改為只收正整數（>=1），空白、0、負數、小數一律變自動 \"\"（UIP-B3-06）；applyArchInspectorInputs 的 inputTokens/outputTokens 只收非負整數（>=0），空白、負數、小數不採用、保留原值（UIP-B3-11）；timeoutSeconds 只收正整數（>=1），空白回 600，0、負數、小數不採用、保留原值（UIP-B3-12）。未動 archDocFromXml、ensureWorkItemFields/ensureDeploymentFields 預設值。指令與結果（apps/sgenaxis-desktop）：node --test ui/arch-inspector-numbers.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 56 pass / 0 fail。repo 根目錄 python -m pytest tests/test_pd_arch_dag_shell_01.py -q → 3 failed / 20 passed（與改動前相同，失敗為既有的 test_strict_arch_node_kinds、test_arch_layer_pack_same_attr_and_single_inter_layer_edge、test_arch_kind_picker_graphical_icons）。tdd 維持 Red，待獨立驗證代理。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_PASS（函式層＋headless Edge 量 type=number 值；未跑真實 app UI）。node --test ui/*test.cjs 56/56；RED 1de80d55 情境 1、2、4–9 AssertionError、3 通過；測試檔未改、無 skip。隨機 6000 組：數值欄位與 UIP-B3-06/11/12 一致、其他欄位與 base 相同。pytest arch_dag_shell 3F/20P、uidesigner 3F/12P，皆與 RED 相同。非阻擋：整數值寫法 \"1.0\"、\"1e3\"、tokens 的 \"-0\"/\"0.0\" 被當小數拒絕；無上限可存超過安全整數的值；建議 PM 決定是否改為「HTML 有效數字且 Number.isSafeInteger 且 ≥ 下限」並補 BDD。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T17:22:23+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T17:24:39+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "獨立驗證 TDD_PASS：tdd Red→Green，light Green（理由更新）"
         }
       ]
     },
