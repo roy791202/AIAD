@@ -30055,10 +30055,10 @@
       "status": "In Progress",
       "light": "Green",
       "createdAt": "2026-12-04T18:15:12+08:00",
-      "updatedAt": "2026-12-04T18:15:12+08:00",
+      "updatedAt": "2026-12-04T18:29:04+08:00",
       "startedAt": "2026-12-04T18:15:12+08:00",
       "owner": "AIAD",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -30070,7 +30070,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-1"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-2",
@@ -30078,7 +30078,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-2"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-3",
@@ -30086,7 +30086,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-3"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-4",
@@ -30094,7 +30094,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-4"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-5",
@@ -30102,7 +30102,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-5"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-6",
@@ -30110,7 +30110,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-6"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-7",
@@ -30118,7 +30118,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-7"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-8",
@@ -30126,7 +30126,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-8"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-07-9",
@@ -30134,7 +30134,7 @@
           "tests": [
             "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-9"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -30142,6 +30142,11 @@
           "at": "2026-12-04T18:15:12+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "來源：確認表 UIP-B3-07（modify，target：Module 內 1..n 連號且不重複；重新放入同一 Module 不產生重號；空白不改），ui-parameters.md R-UI-34。PM 決定（target 沒寫的部分）：Inspector 改 order＝把節點移到第 k 位（k 夾在 1..n），其他成員依原順序補位；非整數（空白、小數）不改；小於 1 視為 1、大於 n 視為 n。同步路徑（syncArchAssignmentsFromModules，讀檔後與重畫時）把每個 Module 依 (layoutOrder, id) 排序後重編 1..n，null 排最後。重新放入同一 Module 時維持原位置。"
+        },
+        {
+          "at": "2026-12-04T18:29:04+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B3-07-01 獨立 TDD_PASS：BDD S-UIPARAM-FIX-B3-07-1..9 全部通過（ui/arch-layout-order.test.cjs 9/9，ui/*test.cjs 65/65），Story tdd 與 bdd 設 Green。函式層級驗證，未開 App 實機操作。"
         }
       ],
       "history": [
@@ -30151,6 +30156,13 @@
           "to": "In Progress",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立 Story 與 BDD 情境 1～9（RED：2～9 失敗；1 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T18:29:04+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "BDD 1..9 與 tdd Red→Green（PD-UIPARAM-FIX-B3-07-01 TDD_PASS）。"
         }
       ]
     },
@@ -30161,14 +30173,14 @@
       "parentId": "S-UIPARAM-FIX-B3-07",
       "status": "In Review",
       "light": "Green",
-      "lightReason": "READY_FOR_TDD：實作完成，待獨立 TDD 驗證",
+      "lightReason": "TDD_PASS：獨立驗證 65/65 node 測試綠、RED 2..9 斷言失敗、隨機不變量 0 失敗、pytest 回歸不變；待高階審查與合併",
       "createdAt": "2026-12-04T18:15:12+08:00",
       "startedAt": "2026-12-04T18:17:45+08:00",
-      "updatedAt": "2026-12-04T18:17:45+08:00",
+      "updatedAt": "2026-12-04T18:29:04+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "S-UIPARAM-FIX-B3-07-1",
@@ -30191,6 +30203,11 @@
           "at": "2026-12-04T18:17:45+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "開發代理實作（只改 apps/sgenaxis-desktop/ui/app.js 測試切片內的函式）：sortedModuleMemberIds 依 (layoutOrder, id) 排序、null/非數值排最後；syncArchAssignmentsFromModules 每個 Module 一律重新編成 1..n；assignNodeToModule 若節點已在該 Module 且目前 order 在 1..n 且未被其他成員佔用就保留（重新放入不重號），否則放到第 n 位；applyArchInspectorInputs 的 order：只接受整數（空白、小數不改），把節點移到第 k 位（k 夾在 1..n），其他成員依原順序補位。clearNodeAssignment、packNodeIntoModule、findArchModuleContaining 未改。移出 Module 的成員留下的空號由下一次同步重新編號（讀檔 app.js 載入路徑、renderArchDag→renderArchUnassigned 都會呼叫 syncArchAssignmentsFromModules）。指令與結果（apps/sgenaxis-desktop）：node --test ui/arch-layout-order.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 65 pass / 0 fail；（repo 根目錄）python -m pytest tests/test_pd_arch_dag_shell_01.py -q → 3 failed / 20 passed（與改前相同，失敗為既有的 archNodeKind 等，與本卡無關）。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-04T18:29:04+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_PASS（驗證者≠開發者 dev-agent，≠測試作者 PM）。函式層級驗證，未開 App 實機操作。node --test ui/*test.cjs → 65/65 pass；RED 03cad58b 情境 2..9 皆 AssertionError、情境 1 通過（回歸保護）。隨機序列（pack/move 跨 Module 與 Layer/unpack/重新放入/Inspector 輸入，真函式切片）每次 sync 後 1..n 不重號、Module 外為 null、相對順序符合 PM 規則：3000 runs/120000 次 sync 0 失敗；舊資料 5000 組重編 0 失敗；已 1..n 文件 sync 不變。sync 不觸發 persist/dirty/render/事件。pytest arch_dag_shell 3F/20P 與 uidesigner 3F/12P 與 RED 相同、失敗名稱相同。範圍只動 app.js 四個函式段與 board。非阻擋：未 sync 的批次中新成員取 memberIds.length 可能與舊最大號同號（現行 UI 不可達）。報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-07-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -30207,6 +30224,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T18:29:04+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）。"
         }
       ]
     }
