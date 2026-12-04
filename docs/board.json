@@ -30331,10 +30331,10 @@
       "status": "In Progress",
       "light": "Green",
       "createdAt": "2026-12-05T00:29:39+08:00",
-      "updatedAt": "2026-12-05T00:29:39+08:00",
+      "updatedAt": "2026-12-05T00:35:49+08:00",
       "startedAt": "2026-12-05T00:29:39+08:00",
       "owner": "AIAD",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 1
@@ -30346,7 +30346,7 @@
           "tests": [
             "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-1"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B2-02-2",
@@ -30354,7 +30354,7 @@
           "tests": [
             "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-2"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B2-02-3",
@@ -30362,7 +30362,7 @@
           "tests": [
             "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-3"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -30370,6 +30370,11 @@
           "at": "2026-12-05T00:29:39+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "來源：確認表 UIP-B2-02（modify，target：#56a8ff，新增 --status-running 並用在執行中狀態燈），ui-parameters.md R-UI-12。PM 決定範圍：「執行中狀態燈」＝Run 面板分類徽章 .run-class-badge[data-class=\"running\"]（app.js setRunClassification 設 data-class，現況寫死 #6db3f2）；看板 zone-chip 的藍色是分區色，不屬於 running，不改。"
+        },
+        {
+          "at": "2026-12-05T00:35:49+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B2-02-01 獨立驗證 TDD_PASS：BDD 情境 S-UIPARAM-FIX-B2-02-1～3 全部通過（node --test 與 headless Edge 計算樣式）；bdd 與 tdd 設 Green。未設 Done／藍燈，待 Owner 合併。"
         }
       ],
       "history": [
@@ -30379,6 +30384,13 @@
           "to": "In Progress",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立 Story 與 BDD 情境 1～3（RED：1、2 失敗；3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-05T00:35:49+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：bdd 1～3 Red→Green，tdd Red→Green"
         }
       ]
     },
@@ -30389,14 +30401,14 @@
       "parentId": "S-UIPARAM-FIX-B2-02",
       "status": "In Review",
       "light": "Green",
-      "lightReason": "實作完成，待獨立 TDD 驗證（READY_FOR_TDD）",
+      "lightReason": "獨立驗證 TDD_PASS：node --test 68/68、RED 1/2 斷言失敗、Edge 計算樣式 running 徽章 rgb(86,168,255)、ok 徽章不變；待 Owner 合併",
       "createdAt": "2026-12-05T00:29:39+08:00",
       "startedAt": "2026-12-05T00:32:04+08:00",
-      "updatedAt": "2026-12-05T00:32:04+08:00",
+      "updatedAt": "2026-12-05T00:35:49+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "S-UIPARAM-FIX-B2-02-1",
@@ -30413,6 +30425,11 @@
           "at": "2026-12-05T00:32:04+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "只改 apps/sgenaxis-desktop/ui/styles.css：:root 狀態色群組新增 --status-running: #56a8ff；.run-class-badge[data-class=\"running\"] 的 color、border-color 由 #6db3f2 改為 var(--status-running)。其他顏色與規則未動。指令與結果：node --test ui/tokens-running.test.cjs（apps/sgenaxis-desktop）3/3 pass；node --test ui/*test.cjs 68 pass / 0 fail；python docs/verify_ui_design.py 改前改後輸出相同、exit 0（該腳本會改寫 docs/ui-design/verification.json，已還原不提交）。tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-05T00:35:49+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_PASS（開發者 dev-agent (Claude, implementation subagent)；測試作者 PM；驗證者本代理，三者不同）。重跑 node --test ui/*test.cjs 68 pass/0 fail；RED 09b001b7 上情境 1、2 斷言失敗、3 通過；headless Edge 計算樣式：:root --status-running=#56a8ff，running 徽章 color/border-color=rgb(86, 168, 255)（base 為 rgb(109, 179, 242)），ok 徽章 rgb(91, 201, 139) 與 base 相同；verify_ui_design.py base/head 輸出相同 exit 0；diff 僅 styles.css 3 行。報告 reports/dispatch-pd/PD-UIPARAM-FIX-B2-02-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -30429,6 +30446,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-05T00:35:49+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
         }
       ]
     }
