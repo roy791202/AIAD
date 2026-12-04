@@ -79,10 +79,10 @@
       "unit": "px",
       "current": {
         "default": "Form 為 0, 0；新元件 x＝24＋(序號 mod 8)×16、y＝40＋(序號 mod 8)×16（序號每加入或複製一次加 1）；複製＝原座標＋16",
-        "min": "拖曳與 Form 改尺寸時 0",
-        "max": "拖曳與 Form 改尺寸時＝Form 寬／高 − 元件寬／高（元件比 Form 大時為 0）",
-        "outOfRange": "拖曳放開、Form 改尺寸時夾在 Form 內（clampDesignNodeInForm，非數字先當 0）。Inspector 輸入：空白不改；負數、超出 Form、小數都照存，不夾。程式直接設成非數字時存成 NaN，但子元件在 layout＝none 時會經過吸附步驟被寫成 0（Form 根節點和 layout 不是 none 時維持 NaN）。複製出來的元件 +16 後不夾，可能超出 Form。拖曳與 Inspector 套用後的吸附規則見 UIP-B4-02（多數情況位置不變；Inspector 任何欄位改動或失焦都會觸發，只改名稱也會）。對齊指令 alignSelectedDesign：left／top 設 0，hmid／vmid 設 Math.max(0, (Form − 元件)/2)、right／bottom 設 Math.max(0, Form − 元件)，Form 與元件尺寸非數字時用 800／600／120／32 備用值，結果可能是 .5，之後再跑吸附。拖曳位移不依畫布縮放換算：位移除以 designDrag.scale，但 beginDesignDrag 把 scale 寫死成 1，所以縮放 2 倍時元件在畫面上的移動量是游標的兩倍。拖曳放開時先夾回 Form 內再吸附；吸附移動的距離不會超過該邊到 Form 邊的距離（Form 的 0 和寬／高本身就是對齊線），所以不會被吸出 Form；元件比 Form 大時，夾到 0 後左邊對齊 Form 的 0，吸附位移是 0，位置也不變（驗證時用 node 隨機測試 30 萬次確認）",
-        "source": "apps/sgenaxis-desktop/ui/app.js:14337-14338（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14368（套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13896-13905（clampDesignNodeInForm）；apps/sgenaxis-desktop/ui/app.js:13919-13934（endDesignDrag）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode）；apps/sgenaxis-desktop/ui/app.js:14429-14457（duplicateSelectedDesignNode）；apps/sgenaxis-desktop/ui/index.html:1218-1219；apps/sgenaxis-desktop/ui/app.js:14470-14491（alignSelectedDesign）；apps/sgenaxis-desktop/ui/app.js:15870（對齊指令）；apps/sgenaxis-desktop/ui/app.js:13946-13950（拖曳位移除以 designDrag.scale）；apps/sgenaxis-desktop/ui/app.js:13979-13986（beginDesignDrag，scale: 1 在 :13985）；apps/sgenaxis-desktop/ui/app.js:13925-13926（放開時先夾再吸附）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）"
+        "min": "拖曳、Form 改尺寸、讀 .esui／.ess 時 0；Inspector、讀 .sgendesign、復原：不檢查",
+        "max": "拖曳、Form 改尺寸、讀 .esui／.ess 時＝Form 寬／高 − 元件寬／高（元件比 Form 大時為 0）；Inspector、讀 .sgendesign、復原：不檢查",
+        "outOfRange": "拖曳放開、Form 改尺寸時夾在 Form 內（clampDesignNodeInForm，非數字先當 0）。Inspector 輸入：空白不改；負數、超出 Form、小數都照存，不夾。程式直接設成非數字時存成 NaN，但子元件在 layout＝none 時會經過吸附步驟被寫成 0（Form 根節點和 layout 不是 none 時維持 NaN）。複製出來的元件 +16 後不夾，可能超出 Form。拖曳與 Inspector 套用後的吸附規則見 UIP-B4-02（多數情況位置不變；Inspector 任何欄位改動或失焦都會觸發，只改名稱也會）。對齊指令 alignSelectedDesign：left／top 設 0，hmid／vmid 設 Math.max(0, (Form − 元件)/2)、right／bottom 設 Math.max(0, Form − 元件)，Form 與元件尺寸非數字時用 800／600／120／32 備用值，結果可能是 .5，之後再跑吸附。拖曳位移不依畫布縮放換算：位移除以 designDrag.scale，但 beginDesignDrag 把 scale 寫死成 1，所以縮放 2 倍時元件在畫面上的移動量是游標的兩倍。拖曳放開時先夾回 Form 內再吸附；吸附移動的距離不會超過該邊到 Form 邊的距離（Form 的 0 和寬／高本身就是對齊線），所以不會被吸出 Form；元件比 Form 大時，夾到 0 後左邊對齊 Form 的 0，吸附位移是 0，位置也不變（驗證時用 node 隨機測試 30 萬次確認）。讀檔：.esui、.ess 讀進來後會跑 setDesignFormSize，把每個子元件的 x／y 夾回 Form 內（非數字先當 0）；讀 .sgendesign 和復原不跑 setDesignFormSize，x／y 照存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14337-14338（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14368（套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13896-13905（clampDesignNodeInForm）；apps/sgenaxis-desktop/ui/app.js:13919-13934（endDesignDrag）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode）；apps/sgenaxis-desktop/ui/app.js:14429-14457（duplicateSelectedDesignNode）；apps/sgenaxis-desktop/ui/index.html:1218-1219；apps/sgenaxis-desktop/ui/app.js:14470-14491（alignSelectedDesign）；apps/sgenaxis-desktop/ui/app.js:15870（對齊指令）；apps/sgenaxis-desktop/ui/app.js:13946-13950（拖曳位移除以 designDrag.scale）；apps/sgenaxis-desktop/ui/app.js:13979-13986（beginDesignDrag，scale: 1 在 :13985）；apps/sgenaxis-desktop/ui/app.js:13925-13926（放開時先夾再吸附）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）；apps/sgenaxis-desktop/ui/app.js:563、:1077（讀 .esui／.ess 後呼叫 setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13348-13350（setDesignFormSize 夾子元件）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不呼叫）；apps/sgenaxis-desktop/ui/app.js:13195-13208（復原不呼叫）"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -98,10 +98,10 @@
       "unit": "px",
       "current": {
         "default": "新元件 120×32；Form 800×600",
-        "min": 8,
-        "max": "未定義",
-        "outOfRange": "Inspector：空白不改；小於 8 變 8（Math.max(8, Number(x))）；小數照存；不會因為變大而把元件夾回 Form 內。程式直接設成非數字時 Math.max(8, NaN)＝NaN 照存，畫面用 Number(w) || 120、|| 32 的備用值顯示，且顯示時最小 8。存成 .ess 再讀回時 NaN 會變成字串 \"NaN\"（只有整數、小數格式才轉回數字）。Form 的 W／H 見 UIP-B4-03",
-        "source": "apps/sgenaxis-desktop/ui/app.js:14339-14340（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:13907-13917（updateDesignNodeDom 備用值 120／32、最小 8）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode 120×32）；apps/sgenaxis-desktop/ui/app.js:962-972（.ess 讀回數字判斷）；apps/sgenaxis-desktop/ui/index.html:1222-1223"
+        "min": "Inspector：8；讀檔（.esui／.ess／.sgendesign）與復原：不檢查",
+        "max": "未定義（各路徑都沒有上限）",
+        "outOfRange": "Inspector：空白不改；小於 8 變 8（Math.max(8, Number(x))）；小數照存；不會因為變大而把元件夾回 Form 內。程式直接設成非數字時 Math.max(8, NaN)＝NaN 照存，畫面用 Number(w) || 120、|| 32 的備用值顯示，且顯示時最小 8。存成 .ess 再讀回時 NaN 會變成字串 \"NaN\"（只有整數、小數格式才轉回數字）。Form 的 W／H 見 UIP-B4-03。讀檔不夾寬高：.esui、.ess、.sgendesign 讀進來的 w／h 照存（例如 w＝2、h＝3），畫面用 Math.max(8, …) 顯示成 8，但存的值仍是 2／3，再存檔也照寫出去（.esui 經 node 實測，.ess 與 .sgendesign 依程式推論）；setDesignFormSize 對子元件只夾 x／y，不改 w／h",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14339-14340（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:13907-13917（updateDesignNodeDom 備用值 120／32、最小 8）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode 120×32）；apps/sgenaxis-desktop/ui/app.js:962-972（.ess 讀回數字判斷）；apps/sgenaxis-desktop/ui/index.html:1222-1223；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:13348-13350、:13895-13905（setDesignFormSize 只夾子元件 x／y）"
       },
       "resolvesConflict": [],
       "decision": null,
@@ -200,10 +200,10 @@
           "v": [],
           "h": []
         },
-        "min": 0,
-        "max": "沒有上限：只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高",
-        "outOfRange": "從尺規拉出、在 Form 範圍內放開才建立；位置先對齊 Grid（Grid 開啟時，Math.round(位置／Grid)×Grid），再吸到 8 px 內最近的對齊線（Form 邊與中線、其他元件邊、其他參考線）。只檢查放開點，不檢查進位後的位置：進位後離 Form 邊超過 8 px 就不會被吸回，參考線會存在 Form 外，例如 Form 1366 寬、Grid 32 時在 x＝1361 放開存成 1376，Form 1280×720、Grid 32 時在 y＝720 放開存成 736；最小值不會小於 0。移動既有參考線時同樣規則，而且對齊線集合包含這條參考線自己目前存的位置：拖曳中每次移動都先吸附、再把結果寫回，所以第一次移動（以及按下後沒移動就放開）比對的是原位置，之後比對的是上一次的預覽位置。拖曳既有參考線到 Form 外或雙擊會刪除。不去重、沒有數量上限。guides 或 v／h 不是陣列時修成空陣列。存檔：(A) .sgendesign 和 (C) .ess 都不保存參考線，只有 (B) .esui JSON 保存",
-        "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）；apps/sgenaxis-desktop/ui/app.js:13605（Grid 進位）、:13608-13609（8 px 內才吸附）；apps/sgenaxis-desktop/ui/app.js:13718-13724（建立時只檢查放開點 inForm）"
+        "min": "從尺規建立、移動：0；讀 .esui：不檢查",
+        "max": "從尺規建立、移動：沒有上限（只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高；實際最大約 Form 寬／高＋Grid／2＋8）；讀 .esui：不檢查",
+        "outOfRange": "從尺規拉出、在 Form 範圍內放開才建立；位置先對齊 Grid（Grid 開啟時，Math.round(位置／Grid)×Grid），再吸到 8 px 內最近的對齊線（Form 邊與中線、其他元件邊、其他參考線）。只檢查放開點，不檢查進位後的位置：進位後離 Form 邊超過 8 px 就不會被吸回，參考線會存在 Form 外，例如 Form 1366 寬、Grid 32 時在 x＝1361 放開存成 1376，Form 1280×720、Grid 32 時在 y＝720 放開存成 736；最小值不會小於 0。移動既有參考線時同樣規則，而且對齊線集合包含這條參考線自己目前存的位置：拖曳中每次移動都先吸附、再把結果寫回，所以第一次移動（以及按下後沒移動就放開）比對的是原位置，之後比對的是上一次的預覽位置。拖曳既有參考線到 Form 外或雙擊會刪除。不去重、沒有數量上限。guides 或 v／h 不是陣列時修成空陣列，但不檢查陣列裡的值：讀 .esui 時 meta.guides 整份照收，例如 v＝[-50, \"abc\", 99999]、h＝[null] 都原樣保留；畫面只畫 Number(值) 是有限數的參考線（\"abc\" 不畫，null 畫在 0），吸附時用 Number(值) || 0。存檔：(A) .sgendesign 和 (C) .ess 都不保存參考線，只有 (B) .esui JSON 保存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）；apps/sgenaxis-desktop/ui/app.js:13605（Grid 進位）、:13608-13609（8 px 內才吸附）；apps/sgenaxis-desktop/ui/app.js:13718-13724（建立時只檢查放開點 inForm）；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 照收 meta.guides）；apps/sgenaxis-desktop/ui/app.js:13484-13489（吸附用 Number(值) || 0）；apps/sgenaxis-desktop/ui/app.js:13621-13623、:13632-13634（畫面只畫有限數）"
       },
       "resolvesConflict": [],
       "decision": null,
