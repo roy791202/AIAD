@@ -6887,6 +6887,164 @@ mod file_save_tests {
     }
 }
 
+/// PD-BOARD-LIVE-JSON-FIX-03 (06-tdd.md §4.3, PREPROD-05): the value saved for a
+/// board path — boundaries of 03 §4「存回設定的值」(#152 review N-4) and the `..`
+/// rule (02-17, #152 review N-1). Kept apart from `board_live_json_ipc_tests` so it
+/// does not touch the lines FIX-02's patch appends to.
+#[cfg(test)]
+mod board_path_for_settings_tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use sgenaxis_host::CompositionRoot;
+
+    /// 02-16 boundaries (N-4). Protective: Green on main `19c39405`.
+    #[test]
+    fn s_board_live_json_02_16_board_path_for_settings_boundaries() {
+        // (project_root, full path read, value to save)
+        let cases = [
+            // root written with a trailing separator
+            ("/work/repo/", "/work/repo/docs/board.json", "docs/board.json"),
+            (r"D:\work\repo\", r"D:\work\repo\docs\board.json", "docs/board.json"),
+            // sibling folder sharing the root as a string prefix
+            ("/work/repo", "/work/repo2/docs/board.json", "/work/repo2/docs/board.json"),
+            (r"D:\work\repo", r"D:\work\repo2\docs\board.json", r"D:\work\repo2\docs\board.json"),
+            // UNC root
+            (r"\\server\share\repo", r"\\server\share\repo\docs\board.json", "docs/board.json"),
+            (r"\\server\share\repo", r"\\server\share\repo2\board.json", r"\\server\share\repo2\board.json"),
+            // the path is the root itself: nothing under it
+            ("/work/repo", "/work/repo", "/work/repo"),
+            ("/work/repo", "/work/repo/", "/work/repo/"),
+            // "/" or an empty root is not a project folder: keep the full path
+            ("/", "/docs/board.json", "/docs/board.json"),
+            ("", "/docs/board.json", "/docs/board.json"),
+            // Windows rule (03 §4, N-2 known limitation): case and separators ignored
+            ("D:/Work/Repo", r"d:\work\repo\docs\board.json", "docs/board.json"),
+            // root and path each mixing `\` and `/`
+            ("D:/work/repo/", r"D:\work\repo/docs\board.json", "docs/board.json"),
+            // `\\?\` on both sides, or on one side only (string rule: one side only is not under)
+            (r"\\?\D:\work\repo", r"\\?\D:\work\repo\docs\board.json", "docs/board.json"),
+            (r"\\?\D:\work\repo", r"D:\work\repo\docs\board.json", r"D:\work\repo\docs\board.json"),
+            (r"D:\work\repo", r"\\?\D:\work\repo\docs\board.json", r"\\?\D:\work\repo\docs\board.json"),
+            // drive root as the project root
+            (r"D:\", r"D:\docs\board.json", "docs/board.json"),
+            // non-ASCII; lowercasing `İ` changes its byte length: no panic
+            ("/work/İ", "/work/İ/docs/board.json", "docs/board.json"),
+            ("/work/İ", "/work/i̇/docs/board.json", "/work/i̇/docs/board.json"),
+            ("/work/ab", "/work/aaİ/board.json", "/work/aaİ/board.json"),
+        ];
+        for (root, full, expected) in cases {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                expected,
+                "{root:?} + {full:?} 要存的值"
+            );
+        }
+    }
+
+    /// 02-17 (#152 review N-1, PREPROD-05 review B-2): after the root, an empty
+    /// first segment (a separator right after the root) or a `..` segment may leave
+    /// the root, so the full path is saved; it must not follow the next bound project.
+    #[test]
+    fn s_board_live_json_02_17_parent_segment_keeps_full_path() {
+        let full_kept = [
+            ("/work/repo", "/work/repo/../other/board.json"),
+            (r"D:\work\repo", r"D:\work\repo\..\other\board.json"),
+            (r"D:\work\repo", r"D:\work\repo\../other/board.json"),
+            ("/work/repo", "/work/repo/docs/../../other/board.json"),
+            ("/work/repo", "/work/repo/docs/../board.json"),
+            ("/work/repo", "/work/repo/docs/.."),
+            (r"\\server\share\repo", r"\\server\share\repo\..\other\board.json"),
+            // a separator right after the root: the first segment is empty
+            (r"D:\work\repo", r"D:\work\repo\\docs\board.json"),
+            ("/work/repo", "/work/repo//docs/board.json"),
+            (r"D:\work\repo\\", r"D:\work\repo\\docs\board.json"),
+        ];
+        for (root, full) in full_kept {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                full,
+                "{root:?} + {full:?}：第一段是空的或含 `..` 片段，要存完整路徑"
+            );
+        }
+        // Names that only contain dots are not `..` segments: still relative.
+        let relative = [
+            ("/work/repo", "/work/repo/..data/board.json", "..data/board.json"),
+            ("/work/repo", "/work/repo/docs/a..b.json", "docs/a..b.json"),
+            ("/work/repo", "/work/repo/docs/.../board.json", "docs/.../board.json"),
+            ("/work/repo", "/work/repo/./docs/board.json", "./docs/board.json"),
+            // an empty segment in the middle points at the same file: still relative
+            ("/work/repo", "/work/repo/docs//board.json", "docs//board.json"),
+        ];
+        for (root, full, expected) in relative {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                expected,
+                "{root:?} + {full:?}：不是 `..` 片段、第一段也不是空的，照舊存相對路徑"
+            );
+        }
+    }
+
+    fn board_one() -> String {
+        r#"{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [{"id": "T-1", "title": "Task 1", "light": "Green"}]}"#
+            .to_string()
+    }
+
+    /// 02-17 through the IPC body: the request or saved path has `..`, or a
+    /// separator right after the root.
+    #[test]
+    fn s_board_live_json_02_17_parent_segment_path_is_saved_in_full() {
+        let proj = if cfg!(windows) { r"D:\work\repo" } else { "/work/repo" };
+        let rel_req = resolve_board_path_under_root(proj, "../other/board.json");
+        let full_slash = format!("{proj}/../other/board.json");
+        let full_back = format!(r"{proj}\..\other\board.json");
+        let dot_name = format!("{proj}/..data/board.json");
+        let double_sep = if cfg!(windows) {
+            format!(r"{proj}\\docs\board.json")
+        } else {
+            format!("{proj}//docs/board.json")
+        };
+        // (saved, request path, board file that exists, value in settings afterwards)
+        let cases: Vec<(&str, Option<&str>, &str, &str)> = vec![
+            ("", Some("../other/board.json"), &rel_req, &rel_req),
+            // the value #152 saved before FIX-03
+            ("../other/board.json", None, &rel_req, &rel_req),
+            ("", Some(&full_slash), &full_slash, &full_slash),
+            ("", Some(&full_back), &full_back, &full_back),
+            // a separator right after the root (empty first segment)
+            ("", Some(&double_sep), &double_sep, &double_sep),
+            // protective: a name with dots is not a `..` segment
+            ("", Some(&dot_name), &dot_name, "..data/board.json"),
+        ];
+        for (saved, request, file, expected) in cases {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut s = root.host_settings().clone();
+            s.project_root = proj.into();
+            s.board_path = saved.into();
+            root.set_host_settings(s).unwrap();
+            root.fs().write_atomic(file, board_one().as_bytes()).unwrap();
+            let d = Mutex::new(DispatchHost::new());
+            let r = load_local_board_core(
+                &d,
+                &mut root,
+                LoadLocalBoardArgs {
+                    path: request.map(str::to_string),
+                    project_root: None,
+                    persist_path: true,
+                },
+            )
+            .expect("command body never returns Err for load outcomes");
+            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
+            assert_eq!(r.board.tasks.len(), 1);
+            assert_eq!(
+                root.host_settings().board_path.replace('\\', "/"),
+                expected.replace('\\', "/"),
+                "{saved:?}／{request:?}：含 `..` 片段的路徑要存完整路徑，不跟著下一個專案走"
+            );
+        }
+    }
+}
+
 /// S-BOARD-LIVE-JSON-01／-02 — `load_local_board` behaviour through the IPC body
 /// (TDD packet 06-tdd.md §4). Fake ports only; no OS, no network.
 #[cfg(test)]
