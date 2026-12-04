@@ -29695,10 +29695,10 @@
       "status": "In Progress",
       "light": "Green",
       "createdAt": "2026-12-04T16:48:04+08:00",
-      "updatedAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:54:54+08:00",
       "startedAt": "2026-12-04T16:48:04+08:00",
       "owner": "AIAD",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 1
@@ -29710,7 +29710,7 @@
           "tests": [
             "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-1"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-04-2",
@@ -29718,7 +29718,7 @@
           "tests": [
             "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-2"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-04-3",
@@ -29726,7 +29726,7 @@
           "tests": [
             "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-3"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -29734,6 +29734,11 @@
           "at": "2026-12-04T16:48:04+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "來源：確認表 UIP-B4-04（modify，target：拖曳位移依畫布縮放換算，位移除以 zoom；其餘照現況），ui-parameters.md R-UI-20。根因：beginDesignDrag 把 designDrag.scale 寫死成 1，onDesignPointerMove 用游標位移除以 scale，所以縮放 2 倍時元件移動量是游標的兩倍。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B4-04-01 獨立驗證 TDD_PASS：BDD S-UIPARAM-FIX-B4-04-1..3 全部 Green，Story tdd Green。Done 待 PR 合併。"
         }
       ],
       "history": [
@@ -29743,6 +29748,13 @@
           "to": "In Progress",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立 Story 與 BDD 情境 1～3（RED：1、2 失敗；3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "BDD 1..3 Red→Green、tdd Red→Green（verifier TDD_PASS）"
         }
       ]
     },
@@ -29753,14 +29765,14 @@
       "parentId": "S-UIPARAM-FIX-B4-04",
       "status": "In Review",
       "light": "Green",
-      "lightReason": "實作完成，READY_FOR_TDD，待獨立驗證",
+      "lightReason": "TDD_PASS：獨立驗證 node --test 47/47、RED 情境1/2 斷言失敗、5000 次隨機位移/zoom 測試通過；待 Owner 合併 PR",
       "createdAt": "2026-12-04T16:48:04+08:00",
-      "updatedAt": "2026-12-04T16:49:21+08:00",
+      "updatedAt": "2026-12-04T16:54:54+08:00",
       "startedAt": "2026-12-04T16:49:21+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "S-UIPARAM-FIX-B4-04-1",
@@ -29777,6 +29789,11 @@
           "at": "2026-12-04T16:49:21+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "dev-agent：只改 apps/sgenaxis-desktop/ui/app.js 的 beginDesignDrag 一行，scale 由寫死的 1 改為目前畫布縮放 designZoom（非有限正數時退回 1）；onDesignPointerMove 未改，吸附、Form 夾限、Inspector 規則未動。指令與結果：node --test ui/designer-drag-zoom.test.cjs 修改前 3 測 1 過 2 敗（x 480≠530），修改後 3/3 過；node --test ui/*test.cjs 47/47 過；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q 為 12 passed、3 failed（皆為 main 既有的 git_workbench_interactive.html 缺檔）。tdd 維持 Red，待獨立驗證代理。"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier TDD_PASS（報告 reports/dispatch-pd/PD-UIPARAM-FIX-B4-04-01-TDD-REVIEW.md）：node --test ui/*test.cjs 47/47；RED 45c5103d 情境1、2 斷言失敗、3 通過；測試資料避開對齊線與 Grid，手算正確；#designBoard 只有 scale(designZoom)、祖先無其他縮放，除以 designZoom 正確；5000 次隨機測試吸附前=origin+offset/zoom、吸附/夾回與 base 相同、zoom 1 相同、無效 zoom 退回 1；pytest 12 passed、3 個既有失敗；範圍只動 beginDesignDrag。未實際操作 App UI（函式層級驗證）。非阻擋：拖曳中滾輪縮放仍用起始 zoom。"
         }
       ],
       "history": [
@@ -29793,6 +29810,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T16:54:54+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）"
         }
       ]
     }
