@@ -30052,16 +30052,17 @@
       "level": "Task",
       "title": "AI Dev Guard：支援 Story 驗收 PR（標題含 Story ID、沒有 Task 對應時）",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-04T16:30:00+08:00",
-      "updatedAt": "2026-12-04T18:19:34+08:00",
+      "updatedAt": "2026-12-04T18:47:00+08:00",
+      "completedAt": "2026-12-04T18:47:00+08:00",
       "startedAt": "2026-12-04T16:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/164",
       "notes": [
         {
@@ -30125,6 +30126,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent TDD, tdd-verify-164)",
           "note": "TDD_PASS：tdd Red→Green（head 93b0e048）；待高階複審、Owner 加 guard-change 標籤與合併。"
+        },
+        {
+          "at": "2026-12-04T18:47:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」）",
+          "note": "Done 三條件：產出（#164：guard.ps1 在沒有 Task 對應時，依標題的 Story ID 對應 Story 驗收 PR；validate-board.ps1 新增 Test-StoryAcceptance，以 base 看板判斷、只允許指名的 Story 變動）；獨立 TDD_PASS（重驗 head 93b0e048，#164 comment 7408582610）；PR 已合併（#164 → main 471fdeb7，head f377e29b 的 guard／tests／lint／rust-windows 全 SUCCESS，guard-change 標籤由 Owner 指示加上）。高階審查第一輪 REQUEST CHANGES（B-1、B-2 已修），第二輪 APPROVE WITH NITS（#164 comment 7407770257，2 個 nit 未處理）。未處理：讀不到 base 看板的分支沒有單元測試；合併前沒有 CODEOWNERS 核准（main 無分支保護）。"
         }
       ]
     }
