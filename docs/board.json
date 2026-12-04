@@ -27439,10 +27439,11 @@
       "level": "Story",
       "title": "身為使用桌面 App 的 Owner，我想要 App 從 docs/board.json 載入看板，看到每張卡的 ID、標題和燈號，載入失敗時看得出原因",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-04T16:26:59+08:00",
+      "updatedAt": "2026-12-04T16:54:37+08:00",
+      "completedAt": "2026-12-04T16:54:37+08:00",
       "owner": "AIAD",
       "tdd": "Green",
       "ci": "None",
@@ -27494,6 +27495,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
           "note": "Story 獨立驗收 TDD_PASS（main 288acc2d），子卡全部 Done，BDD 全 Green；移到 In Review 等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-04T16:54:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（Claude Opus 5.5 代改，非開發者）",
+          "note": "12 個情境 01-1～01-12全部 Green。Owner 在 session 中指示「合併 #160，然後開結案 PR」。Done 三條件：有產出（子卡全部 Done 並已合併，BDD 全 Green）；獨立 Story 驗收 TDD_PASS（main 288acc2d，自動化全過、實機 U-1～U-12 全 PASS；Linux、macOS NOT RUN）；In Review 變更已合併（#160 → main 22b577df。該 PR 的 lint、tests、rust-windows 為 SUCCESS，guard 因 Story 層 PR 沒有 In Review 的 Task 卡可對應而失敗，Owner 同意覆寫合併）。未處理的非阻擋 nit：#156 N-1、#155 N-1～N-3。"
         }
       ]
     },
@@ -27502,10 +27510,11 @@
       "level": "Story",
       "title": "身為之前用過舊版看板的 Owner，我想要 App 預設讀 docs/board.json，舊路徑自動換成新路徑，升級後不用自己改設定",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-04T16:26:59+08:00",
+      "updatedAt": "2026-12-04T16:54:37+08:00",
+      "completedAt": "2026-12-04T16:54:37+08:00",
       "owner": "AIAD",
       "tdd": "Green",
       "ci": "None",
@@ -27582,6 +27591,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent Story acceptance, story-accept-live-json)",
           "note": "Story 獨立驗收 TDD_PASS（main 288acc2d），子卡全部 Done，BDD 全 Green；移到 In Review 等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-04T16:54:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（Claude Opus 5.5 代改，非開發者）",
+          "note": "17 個情境 02-1～02-17全部 Green。Owner 在 session 中指示「合併 #160，然後開結案 PR」。Done 三條件：有產出（子卡全部 Done 並已合併，BDD 全 Green）；獨立 Story 驗收 TDD_PASS（main 288acc2d，自動化全過、實機 U-1～U-12 全 PASS；Linux、macOS NOT RUN）；In Review 變更已合併（#160 → main 22b577df。該 PR 的 lint、tests、rust-windows 為 SUCCESS，guard 因 Story 層 PR 沒有 In Review 的 Task 卡可對應而失敗，Owner 同意覆寫合併）。未處理的非阻擋 nit：#156 N-1、#155 N-1～N-3。"
         }
       ]
     },
