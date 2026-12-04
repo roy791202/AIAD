@@ -28723,16 +28723,18 @@
       "level": "Task",
       "title": "UI/UX 參數確認表 B1（專案偏好設定）＋一致性檢查工具",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#141 已合併（main 2ae418eb）。",
       "createdAt": "2026-12-01T15:00:00+08:00",
-      "updatedAt": "2026-12-02T12:32:15+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-01T15:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-01T15:00:00+08:00",
@@ -28783,6 +28785,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run)",
           "note": "verifier（獨立驗證代理重跑）：head 50f1d91e AC-1～AC-4 與三個修正 PASS，tdd Red → Green，light Yellow → Green（移除已過時的 lightReason）；status 維持 In Review，待 Owner 填 decision。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#141：B1 專案偏好確認表＋一致性檢查工具；Owner 決策填入 95b18e85）；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#141 → main 2ae418eb，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -28791,16 +28800,18 @@
       "level": "Task",
       "title": "UI/UX 參數確認表 B2（設計 tokens）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#142 已合併（main 34b69b81）。",
       "createdAt": "2026-12-02T12:35:09+08:00",
-      "updatedAt": "2026-12-02T23:42:37+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-02T12:35:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-02T12:35:09+08:00",
@@ -28875,6 +28886,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "note": "verifier（獨立驗證代理第 2 次重跑）：head 8285e025 TDD_PASS（B2-01 新計數文字正確，AC-3、AC-4 通過，其餘沿用 99b05a7a 結論），tdd Red → Green，light Yellow → Green，移除 lightReason；status 維持 In Review，待 Owner 合併 PR #142。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#142：B2 設計 tokens 確認表；Owner 決策填入 efe69103）；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#142 → main 34b69b81，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -28883,17 +28901,18 @@
       "level": "Task",
       "title": "UI/UX 參數確認表 B3（架構 DAG Inspector）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS（dc82181e）：19 項 current 與 app.js／index.html 一致；B3-07 兩條序號路徑與 B3-19 enabled 已補；檢查與 pytest 通過。待使用者逐項決定。",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#145 已合併（main 76fc2b96）。",
       "createdAt": "2026-12-02T23:55:07+08:00",
-      "updatedAt": "2026-12-03T12:28:22+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-02T23:55:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-02T23:55:07+08:00",
@@ -28992,6 +29011,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 4)",
           "note": "verifier（獨立驗證代理，re-run 4）：head dc82181e TDD_PASS，tdd Red → Green，light Yellow → Green；status 維持 In Review，等使用者對 19 項逐項決定後核准。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#145：B3 架構 DAG Inspector 確認表；Owner 決策填入 b90f9999）；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#145 → main 76fc2b96，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29000,17 +29026,18 @@
       "level": "Task",
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS：re-run 9（0bbafe44）number 欄位不產生 NaN 的改寫經 Edge＋node 確認；全表 14 項現況與行號相符，§2.3 無遺漏；checker exit 0、pytest 50 passed；只改 B4 表與 board。",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#150 已合併（main b3946957）。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T12:41:25+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-03T13:41:55+08:00",
@@ -29229,6 +29256,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 9)",
           "note": "verifier re-run 9 TDD_PASS（head 0bbafe44）：AC-1..AC-4 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy／decision 沒有更動。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#150：B4 UI Designer 共通屬性確認表；Owner 決策填入 a962fa5b）；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#150 → main b3946957，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29237,17 +29271,18 @@
       "level": "Task",
       "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "verifier re-run 3 TDD_PASS（head c8aae9d8）：AC-1～AC-4 全部 PASS，re-run 2 的阻擋項目已修好；status 維持 In Review，等 Owner 核准。",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#157 已合併（main 8b722711）。",
       "createdAt": "2026-12-04T14:35:54+08:00",
-      "updatedAt": "2026-12-04T14:56:20+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-04T14:35:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-04T14:35:54+08:00",
@@ -29322,6 +29357,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 3)",
           "note": "verifier re-run 3 TDD_PASS（head c8aae9d8）：AC-1～AC-4 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy 沒有更動。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#157：ui-parameters.md 同步 B1～B4 核准結果）；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#157 → main 8b722711，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29425,17 +29467,18 @@
       "level": "Task",
       "title": "修正 UI Designer 拖曳吸附（UIP-B4-02）",
       "parentId": "S-UIPARAM-FIX-B4-02",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS：獨立驗證通過（node 34/34、RED 1/3/4/6 斷言失敗、性質測試 20000 組、pytest 失敗數同 main），等審查與合併",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#159 已合併（main 288acc2d）。",
       "createdAt": "2026-12-04T15:29:18+08:00",
-      "updatedAt": "2026-12-04T15:38:29+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-04T15:34:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B4-02-1",
         "S-UIPARAM-FIX-B4-02-2",
@@ -29487,6 +29530,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#159：Designer 拖曳吸附（UIP-B4-02））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#159 → main 288acc2d，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29627,17 +29677,18 @@
       "level": "Task",
       "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
       "parentId": "S-UIPARAM-FIX-B4-03",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS（re-run 2）：44/44 node 測試過，RED 證據有效；B1 已修，小數 Form 尺寸清空→復原→重做與 base 一致；隨機測試全過；pytest 只有既有 3 失敗",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#161 已合併（main 5333f96a）。",
       "createdAt": "2026-12-04T16:07:00+08:00",
-      "updatedAt": "2026-12-04T16:32:24+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-04T16:10:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B4-03-1",
         "S-UIPARAM-FIX-B4-03-2",
@@ -29724,6 +29775,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "note": "TDD_PASS：tdd Red → Green，light Green（re-run 2，B1 已修正）；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#161：Form 尺寸限制與參考線範圍（UIP-B4-03、B4-10））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#161 → main 5333f96a，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29803,17 +29861,18 @@
       "level": "Task",
       "title": "拖曳位移依畫布縮放換算（UIP-B4-04）",
       "parentId": "S-UIPARAM-FIX-B4-04",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS：獨立驗證 node --test 47/47、RED 情境1/2 斷言失敗、5000 次隨機位移/zoom 測試通過；待 Owner 合併 PR",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#163 已合併（main 597247c3）。",
       "createdAt": "2026-12-04T16:48:04+08:00",
-      "updatedAt": "2026-12-04T16:54:54+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-04T16:49:21+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B4-04-1",
         "S-UIPARAM-FIX-B4-04-2",
@@ -29857,6 +29916,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#163：拖曳位移依畫布縮放換算（UIP-B4-04））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#163 → main 597247c3，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -29984,17 +30050,18 @@
       "level": "Task",
       "title": "架構 Inspector 寬高、tokens、逾時秒數驗證（UIP-B3-06、11、12）",
       "parentId": "S-UIPARAM-FIX-B3-NUM",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "獨立驗證 TDD_PASS：9 情境 GREEN、RED 8 項斷言失敗、node 56/56、隨機 6000 組與規格一致、pytest 回歸同 RED；報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#165 已合併（main 63ffec97）。",
       "createdAt": "2026-12-04T17:22:23+08:00",
-      "updatedAt": "2026-12-04T17:30:46+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "startedAt": "2026-12-04T17:24:39+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B3-NUM-1",
         "S-UIPARAM-FIX-B3-NUM-2",
@@ -30044,6 +30111,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "獨立驗證 TDD_PASS：tdd Red→Green，light Green（理由更新）"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#165：架構 Inspector 寬高、tokens、逾時驗證（UIP-B3-06、11、12））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#165 → main 63ffec97，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -30260,17 +30334,18 @@
       "level": "Task",
       "title": "Module 內 layoutOrder 1..n 連號且不重複（UIP-B3-07）",
       "parentId": "S-UIPARAM-FIX-B3-07",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "TDD_PASS：獨立驗證 65/65 node 測試綠、RED 2..9 斷言失敗、隨機不變量 0 失敗、pytest 回歸不變；待高階審查與合併",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#166 已合併（main 1a7fc6f1）。",
       "createdAt": "2026-12-04T18:15:12+08:00",
       "startedAt": "2026-12-04T18:17:45+08:00",
-      "updatedAt": "2026-12-04T18:29:04+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B3-07-1",
         "S-UIPARAM-FIX-B3-07-2",
@@ -30320,6 +30395,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）。"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#166：Module layoutOrder 1..n 不重號（UIP-B3-07））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#166 → main 1a7fc6f1，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     },
@@ -30399,17 +30481,18 @@
       "level": "Task",
       "title": "running 狀態色 #56a8ff（UIP-B2-02）",
       "parentId": "S-UIPARAM-FIX-B2-02",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "獨立驗證 TDD_PASS：node --test 68/68、RED 1/2 斷言失敗、Edge 計算樣式 running 徽章 rgb(86,168,255)、ok 徽章不變；待 Owner 合併",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#168 已合併（main c7d2fd5e）。",
       "createdAt": "2026-12-05T00:29:39+08:00",
       "startedAt": "2026-12-05T00:32:04+08:00",
-      "updatedAt": "2026-12-05T00:35:49+08:00",
+      "updatedAt": "2026-12-05T00:55:29+08:00",
+      "completedAt": "2026-12-05T00:55:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "S-UIPARAM-FIX-B2-02-1",
         "S-UIPARAM-FIX-B2-02-2",
@@ -30453,6 +30536,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        },
+        {
+          "at": "2026-12-05T00:55:29+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#168：running 狀態色 #56a8ff（UIP-B2-02））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#168 → main c7d2fd5e，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
       ]
     }
