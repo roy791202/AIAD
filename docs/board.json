@@ -29576,10 +29576,10 @@
       "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
       "parentId": "S-UIPARAM-FIX-B4-03",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "驗證退回一次（復原四捨五入使重做失敗），已補 RED 情境 B4-03-7，待開發代理修正。",
+      "light": "Green",
+      "lightReason": "READY_FOR_TDD：已修正讀檔/復原不再四捨五入範圍內的值，待獨立驗證代理重跑",
       "createdAt": "2026-12-04T16:07:00+08:00",
-      "updatedAt": "2026-12-04T16:25:12+08:00",
+      "updatedAt": "2026-12-04T16:26:56+08:00",
       "startedAt": "2026-12-04T16:10:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -29618,6 +29618,11 @@
           "at": "2026-12-04T16:25:12+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "退回修正：normalizeDesignFormRootSize（讀 .sgendesign 與復原用）不可四捨五入範圍內的值，只處理非數字、低於 64、超過上限；setDesignFormSize 與 Inspector 規則不變。補 RED 情境 B4-03-7（ui/designer-form-guides.test.cjs）：復原 800.5×600.4 與讀 .sgendesign 1280.5 都要照存。"
+        },
+        {
+          "at": "2026-12-04T16:26:56+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent 修正 TDD_FAIL（只改 apps/sgenaxis-desktop/ui/app.js 的 normalizeDesignFormRootSize）：拿掉 Math.round；逐軸只在非數字或 <64（→800/600）、超過上限（→上限）時改值，範圍內的值（含小數、數字字串）原樣保留，不改型別也不改 meta，所以復原快照不會失配、redo 不再 WORKSPACE_STALE。setDesignFormSize 與 Inspector 規則未改。自測（不算驗收）：node --test ui/*test.cjs → 44 pass / 0 fail（含 S-UIPARAM-FIX-B4-03-7）；pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（既有 git_workbench_interactive.html 缺檔）。"
         }
       ],
       "history": [
@@ -29648,6 +29653,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "驗證退回：light Red → Yellow，補 RED 情境 B4-03-7，待開發代理修正。"
+        },
+        {
+          "at": "2026-12-04T16:26:56+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }

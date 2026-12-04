@@ -13331,17 +13331,20 @@
     return Math.min(max, Math.max(DESIGN_FORM_MIN_PX, n));
   }
 
-  // Load rule (same as setDesignFormSize): non-number or < 64 -> 800/600, above max -> max.
+  // Load rule: non-number or < 64 -> 800/600, above max -> max; in-range values
+  // (decimals included) are kept as-is so recovery snapshots still match.
   // Used for .sgendesign load and recovery; does NOT clamp child x/y.
   function normalizeDesignFormRootSize() {
     const root = formRootNode();
     if (!root || !root.props) return;
-    let ww = Math.round(Number(root.props.w));
-    let hh = Math.round(Number(root.props.h));
-    if (!isFinite(ww) || ww < DESIGN_FORM_MIN_PX) ww = 800;
-    if (!isFinite(hh) || hh < DESIGN_FORM_MIN_PX) hh = 600;
-    if (ww > DESIGN_FORM_MAX_W) ww = DESIGN_FORM_MAX_W;
-    if (hh > DESIGN_FORM_MAX_H) hh = DESIGN_FORM_MAX_H;
+    function fix(v, fallback, max) {
+      const n = Number(v);
+      if (!isFinite(n) || n < DESIGN_FORM_MIN_PX) return fallback;
+      if (n > max) return max;
+      return v;
+    }
+    const ww = fix(root.props.w, 800, DESIGN_FORM_MAX_W);
+    const hh = fix(root.props.h, 600, DESIGN_FORM_MAX_H);
     if (root.props.w === ww && root.props.h === hh) return;
     root.props.w = ww;
     root.props.h = hh;
