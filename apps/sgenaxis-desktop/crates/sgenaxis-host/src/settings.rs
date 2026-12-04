@@ -57,7 +57,27 @@ pub fn effective_board_path(saved: &str, project_root: &str) -> String {
     if !root.is_empty() && norm == format!("{root}/{old_rel}") {
         return DEFAULT_BOARD_PATH_HINT.to_string();
     }
+    if is_saved_full_default(&norm, &root) {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
     saved.to_string()
+}
+
+/// 03 §4 rule 3 (S-BOARD-LIVE-JSON-02-14): a full `<some root>/docs/board.json`
+/// the app itself saved (#144), either this project's own or one that is not
+/// under `root` at all (left over from another project). Both arguments are
+/// already [`normalize_board_path`]-ed. String-only, like the rest of Q3.
+fn is_saved_full_default(norm: &str, root: &str) -> bool {
+    let bytes = norm.as_bytes();
+    let is_full = norm.starts_with('/')
+        || (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/");
+    let tail = format!("/{}", DEFAULT_BOARD_PATH_HINT.to_ascii_lowercase());
+    if !is_full || !norm.ends_with(&tail) {
+        return false;
+    }
+    let own_default = format!("{root}{tail}");
+    let under_root = !root.is_empty() && norm.starts_with(&format!("{root}/"));
+    norm == own_default || !under_root
 }
 
 /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).
@@ -571,5 +591,45 @@ mod board_path_tests {
     #[test]
     fn s_board_live_json_02_8_host_default_hint_is_board_json() {
         assert_eq!(DEFAULT_BOARD_PATH_HINT, "docs/board.json");
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-02 (06-tdd.md §3.1, PREPROD-04) ─────────────────
+
+    /// 02-14: a full path ending in `/docs/board.json` is the app's own saved
+    /// default (written by #144), not a custom path. Outside the bound root, or
+    /// exactly `<root>/docs/board.json`, it becomes `docs/board.json`.
+    #[test]
+    fn s_board_live_json_02_14_saved_default_of_any_project_uses_board_json() {
+        let cases = [
+            ("/work/repo_a/docs/board.json", "/work/repo"),
+            ("  /work/repo_a/docs/board.json  ", "/work/repo"),
+            (r"C:\work\repo_a\docs\board.json", r"C:\work\repo"),
+            (r"C:\work\repo_a\docs/board.json", "C:/work/repo"),
+            ("D:/Other/DOCS/Board.JSON", "/work/repo"),
+            ("/work/repo/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\docs\board.json", r"C:\work\repo"),
+            ("c:/WORK/Repo/docs/board.json", r"C:\work\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
+        }
+    }
+
+    /// 02-14 guard (02-4 still holds): every other path is returned unchanged.
+    #[test]
+    fn s_board_live_json_02_14_other_paths_still_kept() {
+        let cases = [
+            ("docs/board.json", "/work/repo"),
+            ("sub/docs/board.json", "/work/repo"),
+            ("/work/repo/sub/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\sub\docs\board.json", r"C:\work\repo"),
+            ("/other_root/boards/board.json", "/work/repo"),
+            ("/other_root/mydocs/board.json", "/work/repo"),
+            ("/other_root/docs/board.json.bak", "/work/repo"),
+            ("/other_root/docs/PROJECT-BOARD.html", "/work/repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), saved, "{saved:?} under {root:?}");
+        }
     }
 }

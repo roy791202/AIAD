@@ -27514,7 +27514,7 @@
         { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
+        { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root", "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path that may leave the project root is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Green" }
@@ -28453,23 +28453,53 @@
       "level": "Task",
       "title": "host 認得別的專案留下的完整預設看板路徑（settings.rs effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-03T15:00:00+08:00",
-      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-04T14:30:00+08:00",
+      "startedAt": "2026-12-04T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/156",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-02-14"
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T13:51:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-FIX-02-full-default-path（基底 origin/main 4b167cf1）。"
+        },
+        {
+          "at": "2026-12-04T13:58:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD，draft PR #156。RED（cb7ceeae）：host board_path_tests 6/1、ipc 16/1（02-14，斷言失敗）。GREEN（2d1604b7）：host lib 130/130、src-tauri lib 289/289。tdd 維持 Red，等獨立驗證（含 U-11、重跑 U-10）。"
+        },
+        {
+          "at": "2026-12-04T14:30:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent TDD verifier session tdd-verify-156-fix-02)",
+          "note": "TDD_PASS（head df05f666）：tdd Red → Green，Story bdd S-BOARD-LIVE-JSON-02-14 Red → Green；status、light 不變，沒有設 Done。"
+        }
       ],
       "notes": [
         {
           "at": "2026-12-03T15:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "工單：docs/product-plan/board-live-json/07-tasks.md §4 ⑧（以該節為準）。來源：BOOT-01 事後審查 B-1（PREPROD-04）。TDD 封包：06-tdd.md §3.1、§4.2，patch 06-tdd-red-fix-stale.patch（基底：main cc2236c3 套用 06-tdd-red-fix-ipc.patch 之後，FIX-01 合併後即 main）；06 §6 U-11，重跑 U-10。允許修改：apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs（只動 effective_board_path 與 board_path_tests），apps/sgenaxis-desktop/src-tauri/src/commands.rs（只套用 patch 新增的測試，產品程式不改）。規則：03 §4 規則 3。相依：PD-BOARD-LIVE-JSON-FIX-01 合併後才派工。完成定義：cargo test -p sgenaxis-host board_path_tests 與 src-tauri cargo test --lib board_live_json_ipc_tests 全部 Green，共通完成定義，驗證代理實機 U-11。"
+        },
+        {
+          "at": "2026-12-04T14:30:00+08:00",
+          "by": "verifier (Claude Opus 5.5, independent TDD verifier session tdd-verify-156-fix-02)",
+          "text": "TDD_PASS（head df05f666，開發者 dev-agent Claude Opus 5.5，驗證者為另一個獨立工作階段）。封包：cb7ceeae 新增的測試行與 06-tdd-red-fix-stale.patch 逐行相同；2d1604b7 只加 settings.rs 的 20 行產品程式；commands.rs 產品程式未改。重跑（Windows 10）：sgenaxis-host board_path_tests 7/7（含 02-14 兩個、02-2、02-4）；sgenaxis-host 全部 lib 130/130＋整合測試全過；src-tauri board_live_json_ipc_tests 17/17（含 02-14 IPC、02-2、02-4）；src-tauri cargo test lib 289/289＋其他 target 全過。突變：M1 停用規則 3 → host 02-14 與 IPC 02-14 都失敗；M2 只認自己專案（拿掉「不在 root 底下」）→ 同兩個失敗；M3 拿掉 root 底下的保護 → 02-14 other_paths_still_kept 失敗（/work/repo/sub/docs/board.json）；三個都已還原。實機（PR head 的 debug exe）：U-11 PASS（project_root=B、board_path=A 的完整路徑用反斜線 → Tasks 2，只有 U10-1、U10-2，狀態列「已載入 2 張卡（資料時間 2026-12-03T00:00:00+08:00）」，關閉後 board_path=docs/board.json）；重跑 U-10 PASS（OPEN 綁 A 399 張 → 重開仍 A → OPEN 換 B：Tasks 2、toast「已載入本機看板投影」、狀態列「已載入 2 張卡（資料時間 2026-12-03T00:00:00+08:00）」→ 關閉後 board_path=docs/board.json、project_root=B → 重開仍 B 2 張）。host-settings.json 已還原（cmp 相同）。NOT RUN：Linux／macOS、cargo clippy、cargo fmt。證據：reports/dispatch-pd/PD-BOARD-LIVE-JSON-FIX-02-evidence（本機）。"
         }
       ]
     },
