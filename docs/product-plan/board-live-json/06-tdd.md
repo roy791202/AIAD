@@ -111,7 +111,7 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 9 | `/w/repo/sub/docs/board.json` | `/w/./repo` | Red | 根目錄有 `.` 片段，`/` 寫法 |
 | 10 | `C:\w\\repo\sub\docs\board.json` | `C:\w\repo` | Red | 路徑有兩個分隔符（空的片段） |
 | 11 | `C:\w\repo\sub\docs\board.json` | `C:\w\\repo` | Red | 根目錄有兩個分隔符 |
-| 12 | `C:\w\repo\.\docs\board.json` | `C:\w\repo` | Red | 長得像這個專案的預設，但有 `.` 片段：手動設的，原樣讀取（讀到的是同一個檔案） |
+| 12 | `C:\w\repo\.\docs\board.json` | `C:\w\repo` | Green | 保護性：長得像這個專案的預設，但有 `.` 片段，是手動設的，要原樣讀取（讀到的是同一個檔案）。main 上已經原樣保留：字串前綴比對認為它在根目錄底下，又不等於這個專案的預設，所以走規則 4。FIX-04 之後改成因為 `.` 片段而保留。這列守住的是：實作不可以把 `saved` 的 `.` 收掉再比對 |
 | 13 | `C:\w\\repo\docs\board.json` | `C:\w\repo` | Red | 同上，空的片段；跟 02-17 一致：`<project_root>\\docs\board.json` 原樣讀取 |
 | 14 | `C:\w\x\..\repo\sub\docs\board.json` | `C:\w\repo` | Red | `..` 片段：手動設的，不整理 |
 | 15 | `C:\w\a\..\other\docs\board.json` | `C:\w\b` | Red | `..` 片段、不在根目錄底下：仍算自訂（03 §4「`..` 片段存完整路徑的理由」的修訂） |
@@ -501,7 +501,7 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 第 1 步，產品程式不動：
   - `cargo test -p sgenaxis-host --lib board_path_tests`：**8 個通過、1 個失敗**，斷言失敗，不是編譯錯誤。失敗的是 `s_board_live_json_03_1_custom_path_under_root_kept_however_written`，第 1 種 `"C:\\w\\ä\\sub\\docs\\board.json" 在 "C:\\w\\Ä" 底下`：`left: "docs/board.json"`，`right: "C:\\w\\ä\\sub\\docs\\board.json"`（Rust 的除錯輸出）。保護性的 `s_board_live_json_03_1_saved_default_still_switches` 和既有 7 個都通過。
   - `src-tauri` 的 `cargo test --lib`：**292 個通過、1 個失敗**。失敗的是 `s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc`：`"D:\\work\\Ä"／"D:\\work\\ä\\sub\\docs\\board.json"：要讀自訂的看板，不是根目錄的 docs/board.json`，`left: 1`，`right: 2`。這正是審查的 N-1：讀到根目錄自己的 1 張卡，還顯示成功。
-- 第 2 步，逐列確認哪些是 Red：用暫時的列印測試對兩張表的每一列呼叫 `effective_board_path`。§3.2 保留表第 1～16 列在 main 上被換成 `docs/board.json`（Red），第 17～21 列原樣回傳（Green）；照舊換掉表 10 列都回傳 `docs/board.json`（Green）。列印測試已刪除。
+- 第 2 步，逐列確認哪些是 Red：用暫時的列印測試對兩張表的每一列呼叫 `effective_board_path`。§3.2 保留表第 1～11、13～16 列在 main 上被換成 `docs/board.json`（Red），第 12、17～21 列原樣回傳（Green）；照舊換掉表 10 列都回傳 `docs/board.json`（Green）。列印測試已刪除。
 - 第 3 步，GREEN 可行性：`settings.rs` 把規則 3 改成 03 §4「規則 3 的路徑比對鍵」（一個轉比對鍵的 helper 加上片段比對，約 30 行）。`cargo test -p sgenaxis-host --lib` **132 個全部通過**；`src-tauri` 的 `cargo test --lib` **293 個全部通過**。之後已還原。
   - 這一步抓到一個規格衝突，已在規格裡改掉：第一版的比對鍵把 `saved` 的空的片段和 `.` 也收掉，結果 02-17 的 `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` 失敗（`<project_root>\\docs\board.json` 被當成這個專案的預設換掉，`找不到看板檔案：D:\work\repo\docs/board.json`）。所以規則改成「`saved` 有空的片段、`.` 或 `..` 就算自訂路徑」，只有根目錄的空的片段和 `.` 收掉。§3.2 的保留表第 12、13 列就是這個決定。
 - 沒有跑的：Linux 上的測試（CI 的 `tests` job 會跑。單元測試只用字串；IPC 測試在其他系統用 `/work/Ä`、`/work/./repo` 這兩種寫法）、實機步驟（沒有，理由見 §4.4）。
