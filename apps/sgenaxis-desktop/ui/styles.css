@@ -32,6 +32,7 @@
   --color-yellow-bg: rgba(242, 181, 68, 0.15);
   --status-gray: #8b949e;
   --status-yellow: #f2b544;
+  --status-running: #56a8ff;
   --color-gray: #a4adba;
   --radius-sm: 3px;
   --radius-md: 5px;
@@ -2894,8 +2895,8 @@ body.is-design-dragging .design-node {
 }
 
 .run-class-badge[data-class="running"] {
-  color: #6db3f2;
-  border-color: #6db3f2;
+  color: var(--status-running);
+  border-color: var(--status-running);
 }
 
 .run-class-badge[data-class="ok"] {

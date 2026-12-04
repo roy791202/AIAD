@@ -30387,11 +30387,12 @@
       "level": "Task",
       "title": "running 狀態色 #56a8ff（UIP-B2-02）",
       "parentId": "S-UIPARAM-FIX-B2-02",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "實作完成，待獨立 TDD 驗證（READY_FOR_TDD）",
       "createdAt": "2026-12-05T00:29:39+08:00",
-      "updatedAt": "2026-12-05T00:29:39+08:00",
+      "startedAt": "2026-12-05T00:32:04+08:00",
+      "updatedAt": "2026-12-05T00:32:04+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
@@ -30407,6 +30408,11 @@
           "at": "2026-12-05T00:29:39+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "TDD 封包：apps/sgenaxis-desktop/ui/tokens-running.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認：情境 1（:root 沒有 --status-running）、2（徽章 color 是 #6db3f2）斷言失敗；3 通過（回歸）。修正範圍只限 apps/sgenaxis-desktop/ui/styles.css：在 :root 的狀態色區塊新增 --status-running: #56a8ff，並把 .run-class-badge[data-class=\"running\"] 的 color、border-color 改成 var(--status-running)。不可改其他顏色、不可改 zone-chip、不可改測試。驗收：node --test ui/*test.cjs 全綠；python docs/verify_ui_design.py（若存在）不比 main 差。"
+        },
+        {
+          "at": "2026-12-05T00:32:04+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "只改 apps/sgenaxis-desktop/ui/styles.css：:root 狀態色群組新增 --status-running: #56a8ff；.run-class-badge[data-class=\"running\"] 的 color、border-color 由 #6db3f2 改為 var(--status-running)。其他顏色與規則未動。指令與結果：node --test ui/tokens-running.test.cjs（apps/sgenaxis-desktop）3/3 pass；node --test ui/*test.cjs 68 pass / 0 fail；python docs/verify_ui_design.py 改前改後輸出相同、exit 0（該腳本會改寫 docs/ui-design/verification.json，已還原不提交）。tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -30416,6 +30422,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-05T00:32:04+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
