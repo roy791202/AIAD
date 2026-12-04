@@ -7976,9 +7976,17 @@
       const nb = pool.find(function (x) {
         return x && x.id === b;
       });
-      const oa = na && na.layoutOrder != null ? Number(na.layoutOrder) : 0;
-      const ob = nb && nb.layoutOrder != null ? Number(nb.layoutOrder) : 0;
-      if (oa !== ob) return oa - ob;
+      // UIP-B3-07: sort by (layoutOrder, id); members without a numeric
+      // layoutOrder go last.
+      const oa =
+        na && na.layoutOrder != null && Number.isFinite(Number(na.layoutOrder))
+          ? Number(na.layoutOrder)
+          : Infinity;
+      const ob =
+        nb && nb.layoutOrder != null && Number.isFinite(Number(nb.layoutOrder))
+          ? Number(nb.layoutOrder)
+          : Infinity;
+      if (oa !== ob) return oa < ob ? -1 : 1;
       return String(a).localeCompare(String(b));
     });
   }
@@ -8005,7 +8013,8 @@
           assigned[mid] = true;
           n.layerRef = L.id;
           n.moduleRef = mod.moduleId || mod.slotId;
-          if (n.layoutOrder == null) n.layoutOrder = idx;
+          /* UIP-B3-07: renumber each Module 1..n (no duplicates, no gaps). */
+          n.layoutOrder = idx + 1;
           n.packedIn = L.id;
           n.packedSlotId = mod.slotId;
         });
@@ -8028,7 +8037,29 @@
 
   function assignNodeToModule(node, layer, mod) {
     if (!node || !layer || !mod) return;
-    const order = (mod.memberIds || []).length;
+    // UIP-B3-07: memberIds already contains node here, so n is the member
+    // count. Keep the node's current order when it is a valid slot (1..n)
+    // that no other member holds (re-pack into the same Module); otherwise
+    // append it at the end.
+    const ids = mod.memberIds || [];
+    const n = ids.length;
+    const pool = (archDoc && archDoc.nodes) || [];
+    const taken = {};
+    ids.forEach(function (mid) {
+      if (mid === node.id) return;
+      const m = pool.find(function (x) {
+        return x && x.id === mid;
+      });
+      if (m && m.layoutOrder != null) taken[Number(m.layoutOrder)] = true;
+    });
+    const cur = node.layoutOrder;
+    const keep =
+      ids.indexOf(node.id) >= 0 &&
+      Number.isInteger(cur) &&
+      cur >= 1 &&
+      cur <= n &&
+      !taken[cur];
+    const order = keep ? cur : n;
     node.layerRef = layer.id;
     node.moduleRef = mod.moduleId || mod.slotId;
     node.layoutOrder = order;
@@ -9743,8 +9774,23 @@
     }
     if (colEl) node.collapsed = !!colEl.checked;
     if (orderEl && node.moduleRef && !orderEl.disabled) {
-      const o = Number(orderEl.value);
-      if (!Number.isNaN(o)) node.layoutOrder = o;
+      // UIP-B3-07: move the node to position k (clamped to 1..n); the other
+      // members keep their relative order. Blank or non-integer input is
+      // ignored.
+      const raw = String(orderEl.value == null ? "" : orderEl.value).trim();
+      const hit = /^-?[0-9]+$/.test(raw) ? findArchModuleContaining(node.id) : null;
+      if (hit) {
+        const others = sortedModuleMemberIds(hit.module).filter(function (mid) {
+          return mid !== node.id;
+        });
+        const n = others.length + 1;
+        const k = Math.min(n, Math.max(1, Number(raw)));
+        others.splice(k - 1, 0, node.id);
+        others.forEach(function (mid, idx) {
+          const m = mid === node.id ? node : findArchNode(mid);
+          if (m) m.layoutOrder = idx + 1;
+        });
+      }
     }
     if (isArchUiLayerNode(node)) {
       ensureUiLayerFields(node);
