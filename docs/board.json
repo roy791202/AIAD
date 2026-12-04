@@ -29956,11 +29956,12 @@
       "level": "Task",
       "title": "架構 Inspector 寬高、tokens、逾時秒數驗證（UIP-B3-06、11、12）",
       "parentId": "S-UIPARAM-FIX-B3-NUM",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "實作完成，9 個情境本機 GREEN，等待獨立 TDD 驗證",
       "createdAt": "2026-12-04T17:22:23+08:00",
-      "updatedAt": "2026-12-04T17:22:23+08:00",
+      "updatedAt": "2026-12-04T17:24:39+08:00",
+      "startedAt": "2026-12-04T17:24:39+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
@@ -29982,6 +29983,11 @@
           "at": "2026-12-04T17:22:23+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "TDD 封包：apps/sgenaxis-desktop/ui/arch-inspector-numbers.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，8 個斷言失敗：寬高 -5、1.5 照存；tokens -1、1.5 照存、空白變 0；逾時 0、-5 照存、空白變 0；情境 3 通過（回歸）。修正範圍只限 app.js 的 readArchCommonInspector（width／height）與 applyArchInspectorInputs（WorkItem tokens、Deployment timeoutSeconds）；新 helper 要放在測試切片範圍內（這兩個函式，或 isArchDeploymentNode、isArchWorkItemNode、ensureWorkItemFields、normalizeDeploymentType、ensureDeploymentFields 之內）。不可改讀 esml 的 archDocFromXml、不可改 ensureWorkItemFields／ensureDeploymentFields 的既有預設行為、不可改測試。驗收：node --test ui/*test.cjs 全綠；python -m pytest tests/test_pd_arch_dag_shell_01.py 通過數不少於 main。"
+        },
+        {
+          "at": "2026-12-04T17:24:39+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "READY_FOR_TDD。只改 apps/sgenaxis-desktop/ui/app.js：readArchCommonInspector 的寬高改為只收正整數（>=1），空白、0、負數、小數一律變自動 \"\"（UIP-B3-06）；applyArchInspectorInputs 的 inputTokens/outputTokens 只收非負整數（>=0），空白、負數、小數不採用、保留原值（UIP-B3-11）；timeoutSeconds 只收正整數（>=1），空白回 600，0、負數、小數不採用、保留原值（UIP-B3-12）。未動 archDocFromXml、ensureWorkItemFields/ensureDeploymentFields 預設值。指令與結果（apps/sgenaxis-desktop）：node --test ui/arch-inspector-numbers.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 56 pass / 0 fail。repo 根目錄 python -m pytest tests/test_pd_arch_dag_shell_01.py -q → 3 failed / 20 passed（與改動前相同，失敗為既有的 test_strict_arch_node_kinds、test_arch_layer_pack_same_attr_and_single_inter_layer_edge、test_arch_kind_picker_graphical_icons）。tdd 維持 Red，待獨立驗證代理。"
         }
       ],
       "history": [
@@ -29991,6 +29997,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T17:24:39+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
