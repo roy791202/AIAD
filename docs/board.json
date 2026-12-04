@@ -29253,10 +29253,10 @@
       "status": "In Progress",
       "light": "Green",
       "createdAt": "2026-12-04T15:29:18+08:00",
-      "updatedAt": "2026-12-04T15:29:18+08:00",
+      "updatedAt": "2026-12-04T15:38:29+08:00",
       "startedAt": "2026-12-04T15:29:18+08:00",
       "owner": "AIAD",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -29268,7 +29268,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-1"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-02-2",
@@ -29276,7 +29276,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-2"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-02-3",
@@ -29284,7 +29284,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-3"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-02-4",
@@ -29292,7 +29292,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-4"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-02-5",
@@ -29300,7 +29300,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-5"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-02-6",
@@ -29308,7 +29308,7 @@
           "tests": [
             "ui/designer-snap.test.cjs::S-UIPARAM-FIX-B4-02-6"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -29316,6 +29316,11 @@
           "at": "2026-12-04T15:29:18+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "來源：確認表 UIP-B4-02（modify，Owner 2026-12-04 核准），target＝每一軸取 8 px 內最近的對齊線吸附（任一候選邊靠近即可）；沒有對齊線時對齊 Grid（ui-parameters.md R-UI-18）。拖曳放開後仍要在 Form 內（R-UI-20）。Form layout 不是 none 的行為隨 UIP-B4-08 延後，不在範圍。"
+        },
+        {
+          "at": "2026-12-04T15:38:29+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "獨立驗證 TDD_PASS（PD-UIPARAM-FIX-B4-02-01，head b810e04d）：情境 1～6 在 head 全部通過；RED commit 9309e246 上 1、3、4、6 斷言失敗、2、5 為回歸保護。BDD 全部設 Green。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-02-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -29325,6 +29330,13 @@
           "to": "In Progress",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立 Story 與 BDD 情境 1～6（RED：1、3、4、6 失敗；2、5 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T15:38:29+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS：BDD 情境 1～6 與 Story tdd 設 Green；狀態不變，等 PR 合併。"
         }
       ]
     },
@@ -29335,14 +29347,14 @@
       "parentId": "S-UIPARAM-FIX-B4-02",
       "status": "In Review",
       "light": "Green",
-      "lightReason": "READY_FOR_TDD：實作完成，等獨立驗證",
+      "lightReason": "TDD_PASS：獨立驗證通過（node 34/34、RED 1/3/4/6 斷言失敗、性質測試 20000 組、pytest 失敗數同 main），等審查與合併",
       "createdAt": "2026-12-04T15:29:18+08:00",
-      "updatedAt": "2026-12-04T15:34:38+08:00",
+      "updatedAt": "2026-12-04T15:38:29+08:00",
       "startedAt": "2026-12-04T15:34:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "S-UIPARAM-FIX-B4-02-1",
@@ -29367,6 +29379,11 @@
           "at": "2026-12-04T15:34:38+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "實作（只改 apps/sgenaxis-desktop/ui/app.js 切片內）：新增 nearestDesignGuide（8 px 內最近對齊線，沒有回傳 null）；snapDesignValue 改用它（找不到回傳原值，snapGuidePos 行為不變）；snapNodeToGuides 只把真的找到的對齊線算命中，沒有時走 Grid；endDesignDrag 吸附後再 clampDesignNodeInForm 一次（R-UI-20），仍呼叫 clearDesignGuides()。驗證：node --test ui/*test.cjs → 34 pass / 0 fail；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（main 既有：缺 git_workbench_interactive.html，與本卡無關，數量未增加）。範圍外發現：onDesignPointerMove 拖曳中仍先夾再吸附，拖曳過程可能暫時超出 Form，放開時會夾回。"
+        },
+        {
+          "at": "2026-12-04T15:38:29+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_PASS（開發者 dev-agent (Claude, implementation subagent)，驗證者為獨立代理）。node --test ui/*test.cjs 34 pass／0 fail；RED 9309e246 上情境 1、3、4、6 斷言失敗（203≠200、209≠208、403≠400、690≠700），2、5 為回歸保護；手算各情境候選邊與對齊線皆符合規則。函式層級隨機性質測試 20000 組：命中時最近邊落在線上且無更近者、未命中時對齊 Grid（Grid 0 不變）、endDesignDrag 後在 Form 內、snapGuidePos 與 base 完全相同（R-UI-43）、applyDesignSnap 不夾 x／y（x=-50 保持）。pytest 三檔 3 failed／12 passed，與 main 相同。範圍只動 app.js 切片、測試檔與 board。未做真實 App UI 操作（此卡依派工以函式層級驗證，不要求 UI 實跑）。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-02-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -29383,6 +29400,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T15:38:29+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_PASS"
         }
       ]
     }
