@@ -29100,10 +29100,10 @@
       "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "READY_FOR_TDD：ui-parameters.md 依 B1～B4 APPROVED 確認表更新，待獨立驗證代理核對。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：ui-parameters.md §2.4 width/height、Deployment 列舉兩列與 UIP-B3-15/B3-13 現況矛盾，R-UI-39 寫得比現況強，R-UI-19 寫出確認表沒有的讀檔重設；待修文件後重驗。",
       "createdAt": "2026-12-04T14:35:54+08:00",
-      "updatedAt": "2026-12-04T14:35:54+08:00",
+      "updatedAt": "2026-12-04T14:43:08+08:00",
       "startedAt": "2026-12-04T14:35:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -29115,6 +29115,11 @@
           "at": "2026-12-04T14:35:54+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 2026-12-04 要求在 B1～B4 確認表合併後（PR #141、#142、#145、#150 已合併）另開 PR 更新 .agents/skills/ai-dev-product-tests/references/ui-parameters.md（README 核可規則第 4 條）。只改這一份文件與 board.json，不改產品程式、不改確認表。AC-1：每一列引用 UIP-Bn-NN 且寫「已核准」的地方，都對到 decision 是 approve 或 modify 的項目，規則文字和該項 current（approve）或 target（modify）一致；modify 項標明現況不符、待改程式。AC-2：defer、drop 項與確認表沒涵蓋的參數（R-UI-24、2.4 的 id／description／secretRefs 等）沒有被寫成已核准；R-UI-11／28／42（G01／G02）維持待決策。AC-3：§4 測試矩陣、§5、§6、§7 和新的核准結果一致，§7 已結案的衝突註明依據。AC-4：check_confirmations.py exit 0、pytest tests/test_ui_param_confirmations.py 通過；validate-board 通過，開發代理沒有設 tdd Green。"
+        },
+        {
+          "at": "2026-12-04T14:43:08+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier TDD_FAIL（head 11ab3010）：AC-1 FAIL、AC-2 PASS、AC-3 PASS（有非阻擋意見）、AC-4 PASS（check_confirmations exit 0；pytest 50 passed；diff 只動 ui-parameters.md 與 board.json）。阻擋：(1) §2.4 第 179/184/189 行存放欄寫 contentHash、width/height 不在 esml、Deployment「esml 只寫 deploymentType、targetRef」，和 UIP-B3-15 現況（app.js:5511-5521、:5548 起都有寫入）矛盾；(2) 第 186/189 行預設「第一個選項」，但 UIP-B3-13 現況 priority＝medium、deploymentType＝desktop（index.html:1046 low、:1071 local 才是第一個選項）；(3) R-UI-39 寫「列舉欄位不在清單時重設成預設」比現況強：priority、artifactType、environment、executionStatus 不在清單的值照存；(4) R-UI-19 寫「選單與讀檔低於 64 重設成 800×600」，但讀 .sgendesign／復原現況不檢查，target 也沒規定要重設；現況不符的註記只提 Inspector。報告：reports/dispatch-pd/PD-UIPARAM-DOC-SYNC-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -29124,6 +29129,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        },
+        {
+          "at": "2026-12-04T14:43:08+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "verifier TDD_FAIL（head 11ab3010）：AC-1 FAIL（4 項阻擋，見 notes 與報告），AC-2～AC-4 PASS；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy 未動。"
         }
       ]
     }
