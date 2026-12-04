@@ -13195,6 +13195,7 @@
 
   function applyDesignRecoveryState(doc, dirty) {
     designDoc = doc;
+    normalizeDesignFormRootSize();
     designDirty = !!dirty.design;
     // sceneDirty is aggregate workspace state; never restore it from a document-only checkpoint.
     markSceneDirty();
@@ -13316,6 +13317,39 @@
 
   function designFormSizeToken(w, h) {
     return Math.round(Number(w) || 0) + "x" + Math.round(Number(h) || 0);
+  }
+
+  // UIP-B4-03: Form size limits shared by every path that sets the Form size.
+  const DESIGN_FORM_MIN_PX = 64;
+  const DESIGN_FORM_MAX_W = 7680;
+  const DESIGN_FORM_MAX_H = 4320;
+
+  // Inspector rule: clamp into [64, max]; a non-number keeps the previous value.
+  function clampDesignFormDim(v, prev, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return prev;
+    return Math.min(max, Math.max(DESIGN_FORM_MIN_PX, n));
+  }
+
+  // Load rule: non-number or < 64 -> 800/600, above max -> max; in-range values
+  // (decimals included) are kept as-is so recovery snapshots still match.
+  // Used for .sgendesign load and recovery; does NOT clamp child x/y.
+  function normalizeDesignFormRootSize() {
+    const root = formRootNode();
+    if (!root || !root.props) return;
+    function fix(v, fallback, max) {
+      const n = Number(v);
+      if (!isFinite(n) || n < DESIGN_FORM_MIN_PX) return fallback;
+      if (n > max) return max;
+      return v;
+    }
+    const ww = fix(root.props.w, 800, DESIGN_FORM_MAX_W);
+    const hh = fix(root.props.h, 600, DESIGN_FORM_MAX_H);
+    if (root.props.w === ww && root.props.h === hh) return;
+    root.props.w = ww;
+    root.props.h = hh;
+    if (!designDoc.meta) designDoc.meta = {};
+    designDoc.meta.formSize = designFormSizeToken(ww, hh);
   }
 
   function syncDesFormSizeSelect() {
@@ -13610,6 +13644,12 @@
     const pool = axis === "v" ? guides.xs : guides.ys;
     const snapped = snapDesignValue(out, pool);
     if (Math.abs(snapped - out) <= DESIGN_SNAP_PX) out = snapped;
+    // UIP-B4-10: keep the guide inside 0..Form width/height after Grid rounding.
+    const root = formRootNode();
+    if (root && root.props) {
+      const max = Number(axis === "v" ? root.props.w : root.props.h) || 0;
+      out = Math.max(0, Math.min(out, max));
+    }
     return out;
   }
 
@@ -14341,8 +14381,15 @@
     if (nameEl) n.props.name = nameEl.value;
     if (xEl && xEl.value !== "") n.props.x = Number(xEl.value);
     if (yEl && yEl.value !== "") n.props.y = Number(yEl.value);
-    if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
-    if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    if (n.type === "Form") {
+      if (wEl && wEl.value !== "")
+        n.props.w = clampDesignFormDim(wEl.value, n.props.w, DESIGN_FORM_MAX_W);
+      if (hEl && hEl.value !== "")
+        n.props.h = clampDesignFormDim(hEl.value, n.props.h, DESIGN_FORM_MAX_H);
+    } else {
+      if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
+      if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    }
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
     document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
@@ -14689,6 +14736,7 @@
       designDoc = retainUiExclusiveNodes(dto.doc);
       designDoc.product_pass = false;
       if (!designDoc.meta) designDoc.meta = {};
+      normalizeDesignFormRootSize();
       designDirty = false;
       setDesignGridPx(
         designDoc.meta.gridSize != null

@@ -29449,6 +29449,243 @@
           "note": "TDD_PASS"
         }
       ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B4-03",
+      "level": "Story",
+      "title": "身為設計 UI 的使用者，我想要 Form 尺寸不管從哪裡改都在 64～7680×4320 內，參考線也不會跑到 Form 外",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T16:07:00+08:00",
+      "updatedAt": "2026-12-04T16:32:24+08:00",
+      "startedAt": "2026-12-04T16:07:00+08:00",
+      "owner": "AIAD",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B4-03-1",
+          "title": "Inspector 把 Form 寬設成 63 時，不可低於 64",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-1"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-2",
+          "title": "Inspector 把 Form 寬高設成超過上限時，夾到 7680×4320",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-2"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-3",
+          "title": "Inspector 設成剛好 64×64 與 7680×4320 時照存",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-3"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-4",
+          "title": "讀 .sgendesign 時 Form 尺寸照 .esui 規則處理，但不夾子元件位置",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-4"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-5",
+          "title": "復原時 Form 尺寸也套 64～7680×4320",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-5"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-6",
+          "title": "Inspector 改 Form 尺寸後子元件仍夾回 Form 內",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-6"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-1",
+          "title": "新參考線 Grid 進位後超出 Form 寬時夾回 Form 寬",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-1"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-2",
+          "title": "水平參考線 Grid 進位後超出 Form 高時夾回 Form 高",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-2"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-3",
+          "title": "Form 內的參考線照原規則對齊 Grid 與吸附",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-3"
+          ],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-7",
+          "title": "讀 .sgendesign 與復原時，範圍內的小數尺寸照存，不四捨五入",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-7"
+          ],
+          "status": "Green"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B4-03（modify，target min 64×64、max 7680×4320，所有路徑含 Inspector）與 UIP-B4-10（modify，target max＝Form 寬／高，Grid 進位後夾回 0～Form）；ui-parameters.md R-UI-19、R-UI-43。PM 決定（target 沒規定超出範圍時的處理）：Inspector 改 Form 寬高時夾到界限（63→64、7681→7680），因為使用者正在輸入；讀 .sgendesign 與復原照既有讀檔規則（setDesignFormSize：非數字或低於 64 重設 800／600、超過上限夾到上限），但不夾子元件 x／y（UIP-B4-04 approve：讀 .sgendesign 不夾）。讀 .esui 的參考線值不檢查（UIP-B4-10 current，不在 target）。"
+        },
+        {
+          "at": "2026-12-04T16:25:12+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "驗證退回 B1（復原把小數 Form 尺寸四捨五入，之後重做 WORKSPACE_STALE 並清掉復原紀錄）屬實。PM 決定：讀 .sgendesign 與復原只改超出範圍的值（非數字或低於 64 → 800／600，超過上限 → 上限），範圍內的值（含小數）原樣保留、不四捨五入，讓復原結果和快照一致。新增情境 B4-03-7（RED：復原 800.5 變 801）。"
+        },
+        {
+          "at": "2026-12-04T16:32:24+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "text": "verifier re-run 2 獨立驗收 PD-UIPARAM-FIX-B4-03-01 TDD_PASS：BDD 情境 S-UIPARAM-FIX-B4-03-1～7、S-UIPARAM-FIX-B4-10-1～3 全部 Green（ui/designer-form-guides.test.cjs 10/10），Story tdd Green。函式層級驗證，未實際操作 App 介面。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境（RED：B4-03-1、2、4、5、6 與 B4-10-1、2 失敗；B4-03-3、B4-10-3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T16:32:24+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "note": "BDD 10 個情境 Red → Green、Story tdd Red → Green（PD-UIPARAM-FIX-B4-03-01 re-run 2 TDD_PASS）"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B4-03-01",
+      "level": "Task",
+      "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
+      "parentId": "S-UIPARAM-FIX-B4-03",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "TDD_PASS（re-run 2）：44/44 node 測試過，RED 證據有效；B1 已修，小數 Form 尺寸清空→復原→重做與 base 一致；隨機測試全過；pytest 只有既有 3 失敗",
+      "createdAt": "2026-12-04T16:07:00+08:00",
+      "updatedAt": "2026-12-04T16:32:24+08:00",
+      "startedAt": "2026-12-04T16:10:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B4-03-1",
+        "S-UIPARAM-FIX-B4-03-2",
+        "S-UIPARAM-FIX-B4-03-3",
+        "S-UIPARAM-FIX-B4-03-4",
+        "S-UIPARAM-FIX-B4-03-5",
+        "S-UIPARAM-FIX-B4-03-6",
+        "S-UIPARAM-FIX-B4-10-1",
+        "S-UIPARAM-FIX-B4-10-2",
+        "S-UIPARAM-FIX-B4-10-3",
+        "S-UIPARAM-FIX-B4-03-7"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-form-guides.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，7 個都是斷言失敗：Inspector 63 照存、7681 照存、讀 .sgendesign w=2 照存、復原 w=50 照存、參考線 1376／736 超出 Form。修正範圍只限 app.js：applyPropsFromInputs 的 Form 寬高、cmdUidesignLoad、applyDesignRecoveryState、snapGuidePos（結果夾到 0～Form 寬／高），以及 designFormSizeToken～setDesignGridPx 之間（可抽出共用的尺寸正規化 helper，setDesignFormSize 行為不變）。新 helper 要放在測試切片範圍內。不可改測試；讀 .sgendesign 與復原不可夾子元件 x／y；非 Form 元件的 w／h 仍是最小 8、沒有上限；讀 .esui 的參考線值不檢查。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 失敗數不超過 main 原有的 3 個。"
+        },
+        {
+          "at": "2026-12-04T16:10:00+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent 實作（只改 apps/sgenaxis-desktop/ui/app.js）：designFormSizeToken～setDesignGridPx 之間新增 DESIGN_FORM_MIN_PX/MAX_W/MAX_H 常數、clampDesignFormDim（Inspector：夾到 64～7680×4320，非數字保留原值）與 normalizeDesignFormRootSize（讀檔規則同 setDesignFormSize：非數字或 <64 → 800/600，超過上限 → 上限；不夾子元件 x/y）；applyPropsFromInputs 只對 Form 套用上下限，非 Form 仍是 w/h 最小 8、無上限，x/y 不夾；cmdUidesignLoad 與 applyDesignRecoveryState 呼叫 normalizeDesignFormRootSize；snapGuidePos 在 Grid 進位與吸附後夾回 0～Form 寬/高。setDesignFormSize 與前卡的 snap/拖曳邏輯未改。指令與結果（開發者自測，不算驗收）：node --test ui/designer-form-guides.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 43 pass / 0 fail；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（皆為既有的 git_workbench_interactive.html 缺檔）。"
+        },
+        {
+          "at": "2026-12-04T16:22:25+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "verifier 獨立驗收 TDD_FAIL（函式層級，未實際操作 App 介面）。通過：node --test ui/*test.cjs 43/43；RED cd56b179 有 7 個斷言失敗；Inspector、讀檔、復原、參考線的隨機性質測試全過；setDesignFormSize、snapNodeToGuides、endDesignDrag 和 base 相同；沒有 TDZ 問題；pytest 只有既有 3 個失敗。阻擋：app.js:13198 復原時呼叫 normalizeDesignFormRootSize，app.js:13339 會 Math.round，而 Inspector（app.js:13328）允許小數。例如 Form w=800.5 清空後 undo 會變成 801，redo 回 WORKSPACE_STALE 並清掉復原紀錄；base 正常。需補 RED 測試並修正。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        },
+        {
+          "at": "2026-12-04T16:25:12+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "退回修正：normalizeDesignFormRootSize（讀 .sgendesign 與復原用）不可四捨五入範圍內的值，只處理非數字、低於 64、超過上限；setDesignFormSize 與 Inspector 規則不變。補 RED 情境 B4-03-7（ui/designer-form-guides.test.cjs）：復原 800.5×600.4 與讀 .sgendesign 1280.5 都要照存。"
+        },
+        {
+          "at": "2026-12-04T16:26:56+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent 修正 TDD_FAIL（只改 apps/sgenaxis-desktop/ui/app.js 的 normalizeDesignFormRootSize）：拿掉 Math.round；逐軸只在非數字或 <64（→800/600）、超過上限（→上限）時改值，範圍內的值（含小數、數字字串）原樣保留，不改型別也不改 meta，所以復原快照不會失配、redo 不再 WORKSPACE_STALE。setDesignFormSize 與 Inspector 規則未改。自測（不算驗收）：node --test ui/*test.cjs → 44 pass / 0 fail（含 S-UIPARAM-FIX-B4-03-7）；pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（既有 git_workbench_interactive.html 缺檔）。"
+        },
+        {
+          "at": "2026-12-04T16:32:24+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "text": "verifier re-run 2 獨立驗收 TDD_PASS（函式層級，未實際操作 App 介面）。node --test ui/*test.cjs 44/44；RED cd56b179 有 7 個斷言失敗、26792456 的 03-7 斷言失敗（801≠800.5）；B1 重現（真實 uidesign_recovery.js＋app.js 切片）：800.5、800.4×600.4、1280.5×720.25 等清空→undo→redo 都成功且與 base 相同；Inspector、讀檔、復原、參考線、setDesignFormSize、snapNodeToGuides、endDesignDrag 隨機測試全過；TDZ 安全；pytest 只有既有 3 失敗；範圍正確。不阻擋：超出範圍的快照（只有 devtools 做得到）復原後 redo 會 WORKSPACE_STALE；數字字串原樣保留合理。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T16:10:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T16:22:25+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "TDD_FAIL：復原時 Form 尺寸正規化會讓小數 Form 尺寸的 undo／redo 失效，退回實作期；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        },
+        {
+          "at": "2026-12-04T16:25:44+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "驗證退回：light Red → Yellow，補 RED 情境 B4-03-7，待開發代理修正。"
+        },
+        {
+          "at": "2026-12-04T16:26:56+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T16:32:24+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "note": "TDD_PASS：tdd Red → Green，light Green（re-run 2，B1 已修正）；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
+        }
+      ]
     }
   ],
   "migration": {
