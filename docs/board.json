@@ -30322,6 +30322,102 @@
           "note": "TDD_PASS：tdd Red→Green，light Green（READY_FOR_TDD→TDD_PASS）。"
         }
       ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B2-02",
+      "level": "Story",
+      "title": "身為使用 SGenAxis 的人，我想要執行中的狀態用設計規格的 running 藍色 #56a8ff 顯示",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-05T00:29:39+08:00",
+      "updatedAt": "2026-12-05T00:29:39+08:00",
+      "startedAt": "2026-12-05T00:29:39+08:00",
+      "owner": "AIAD",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B2-02-1",
+          "title": ":root 定義 --status-running 為 #56a8ff",
+          "tests": [
+            "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-1"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B2-02-2",
+          "title": "Run 面板的 running 徽章文字與邊框用 var(--status-running)",
+          "tests": [
+            "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-2"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B2-02-3",
+          "title": "其他狀態徽章的顏色不變",
+          "tests": [
+            "ui/tokens-running.test.cjs::S-UIPARAM-FIX-B2-02-3"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-05T00:29:39+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B2-02（modify，target：#56a8ff，新增 --status-running 並用在執行中狀態燈），ui-parameters.md R-UI-12。PM 決定範圍：「執行中狀態燈」＝Run 面板分類徽章 .run-class-badge[data-class=\"running\"]（app.js setRunClassification 設 data-class，現況寫死 #6db3f2）；看板 zone-chip 的藍色是分區色，不屬於 running，不改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T00:29:39+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境 1～3（RED：1、2 失敗；3 是回歸保護）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B2-02-01",
+      "level": "Task",
+      "title": "running 狀態色 #56a8ff（UIP-B2-02）",
+      "parentId": "S-UIPARAM-FIX-B2-02",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-05T00:29:39+08:00",
+      "updatedAt": "2026-12-05T00:29:39+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B2-02-1",
+        "S-UIPARAM-FIX-B2-02-2",
+        "S-UIPARAM-FIX-B2-02-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-05T00:29:39+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/tokens-running.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認：情境 1（:root 沒有 --status-running）、2（徽章 color 是 #6db3f2）斷言失敗；3 通過（回歸）。修正範圍只限 apps/sgenaxis-desktop/ui/styles.css：在 :root 的狀態色區塊新增 --status-running: #56a8ff，並把 .run-class-badge[data-class=\"running\"] 的 color、border-color 改成 var(--status-running)。不可改其他顏色、不可改 zone-chip、不可改測試。驗收：node --test ui/*test.cjs 全綠；python docs/verify_ui_design.py（若存在）不比 main 差。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-05T00:29:39+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        }
+      ]
     }
   ],
   "migration": {
