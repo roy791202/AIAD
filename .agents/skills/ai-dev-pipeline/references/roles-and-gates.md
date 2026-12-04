@@ -41,9 +41,10 @@
 
 ## Story 驗收 PR（Story 移到 In Review）
 - Story 的子卡全部結案後，由**獨立 Story 驗收代理**（≠ 任何子卡的開發者）跑完 Story 的全部情境，再開 PR 把 Story 移到 In Review、綠燈、`tdd` Green。
-- **PR 標題要包含 Story ID**（可列多個，以空白、逗號或 `/` 分隔，每個都寫完整 ID）。guard 只在**沒有任何 Task 對應**（分支或標題）時才改對應 Story；有 Task 對應就照一般 PR 檢查。
-- guard 對標題裡的每個 Story 檢查：狀態 In Review、`tdd` Green、`bdd` 非空且全部 Green、至少一張子卡（`parentId` 指向它）且全部 Done。此 PR 改了狀態的 Story 都必須列在標題裡（例如寫 `S-X-01/-02` 時 `-02` 不算列出）。
-- **只改 `docs/board.json`**；驗收證據放 `reports/`（被 gitignore，不進 PR）或驗收紀錄。不需要標籤。
+- **PR 標題要包含完整 Story ID**（可列多個；ID 前後可接空白、`[ ] ( ) , / :`，大小寫要相符，Task ID 也一樣）。guard 只在**沒有任何 Task 對應**（分支或標題）時才改對應 Story；有 Task 對應就照一般 PR 檢查。
+- 條件一律看 **base 看板**（`Test-StoryAcceptance`）：Story 在 base 尚未 In Review／Done；base 時 `bdd` 非空且全部 Green；base 時所有**子孫卡**（`parentId` 遞迴）都是 Done，且至少一張。子卡要先用結案 PR 設 Done，不能在同一個 PR 裡結案。
+- head 只可把標題列出的 Story 移到 In Review、`tdd` Green；這些 Story 只可改 `status`、`light`、`tdd`、`updatedAt`、`ci`、`lightReason`，`notes`、`history` 只能追加（`bdd` 不可改）。其他卡片不可新增、刪除或修改；看板最上層只可改 `updatedAt`。
+- **只改 `docs/board.json`**；沒有 `BASE_SHA` 或讀不到 base 看板就失敗。驗收證據放 `reports/`（被 gitignore，不進 PR）或驗收紀錄。不需要標籤。
 - Story 設 Done 仍走上面的結案 PR（base 要先是 In Review）。
 
 ## 驗收紀錄必填

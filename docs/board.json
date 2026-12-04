@@ -29695,12 +29695,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T16:30:00+08:00",
-      "updatedAt": "2026-12-04T17:18:37+08:00",
+      "updatedAt": "2026-12-04T17:28:23+08:00",
       "startedAt": "2026-12-04T16:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
-      "tdd": "Green",
+      "tdd": "Red",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/164",
       "notes": [
@@ -29718,6 +29718,11 @@
           "at": "2026-12-04T17:18:37+08:00",
           "by": "verifier (Claude Opus 5.5, independent TDD, tdd-verify-164)",
           "text": "獨立 TDD 驗證 TDD_PASS（PR #164 head 1b2dc762）：pytest tests/test_ai_dev_guard_closeout.py 48 passed；python scripts/pd_ci_pr_gate.py PASS。guard.ps1 diff 審閱：只在沒有 Task 對應時才走 Story；Story 需 In Review、tdd Green、bdd 非空且全 Green、至少一張子卡且全 Done；只可改 docs/board.json；改了狀態的 Story 必須以完整 ID 列在標題；board-closeout 區塊與 validate-board.ps1 未改。Mutation：拿掉 tdd／bdd Green／子卡 Done／子卡數量／In Review／檔案範圍／標題列名／Task 優先 各一項，8 個都有測試失敗（另 1 個等價變異已排除）。端到端：在 PR head 上重放 #160 的看板變更，標題列出 S-BOARD-LIVE-JSON-01, S-BOARD-LIVE-JSON-02 → 通過；標題寫 -01/-02 → 失敗（-02 未列）；多改一個檔案 → 失敗；加列 S-UIPARAM-FIX-B4-02 → 失敗（In Progress、子卡未 Done）；無 ID → 失敗。Linux／macOS NOT RUN（Windows 10、pwsh 7）。驗證者不是開發者，沒有改產品、guard 或測試。"
+        },
+        {
+          "at": "2026-12-04T17:28:23+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD（修正高階審查 REQUEST CHANGES，PR #164 comment 7406938632）：B-1 條件改看 base 看板；B-2 新增 Test-StoryAcceptance（三份 validate-board.ps1 一致），只有標題列出的 Story 可變、只可改 status/light/tdd/updatedAt/ci/lightReason，notes/history 只能追加，其他卡與最上層（updatedAt 除外）不可變；N-1 沒有 BASE_SHA 就失敗；N-2 Task 與 Story 的 ID 分隔字元一致（空白 [ ] ( ) , / :）；N-3 改 -cmatch；N-4 檢查所有子孫卡。程式已變更，tdd 退回 Red，待重新獨立驗證。"
         }
       ],
       "history": [
@@ -29741,6 +29746,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent TDD, tdd-verify-164)",
           "note": "TDD_PASS：tdd Red→Green（head 1b2dc762）；待高階審查、Owner 加 guard-change 標籤與合併。"
+        },
+        {
+          "at": "2026-12-04T17:28:23+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "審查退回後修正 B-1/B-2/N-1..N-4；tdd Green→Red，READY_FOR_TDD，待重新獨立 TDD 驗證與高階審查。"
         }
       ]
     }

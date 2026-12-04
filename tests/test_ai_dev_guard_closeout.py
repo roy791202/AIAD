@@ -144,11 +144,11 @@ def _rebase_fixture(repo: Path, board: dict) -> None:
 
 
 def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-closeout",
-               ref: str = "chore/closeout") -> subprocess.CompletedProcess:
+               ref: str = "chore/closeout", base_sha: str | None = None) -> subprocess.CompletedProcess:
     env = os.environ.copy()
     env.update(
         BOARD_PATH=str(BOARD).replace("\\", "/"),
-        BASE_SHA=_git(repo, "rev-parse", "HEAD~1"),
+        BASE_SHA=_git(repo, "rev-parse", "HEAD~1") if base_sha is None else base_sha,
         PR_TITLE=title,
         HEAD_REF=ref,
         PR_LABELS=labels,
@@ -424,11 +424,14 @@ def test_should_pass_when_closeout_keeps_unchanged_approved_by(repo: Path) -> No
 
 
 # --- PD-GUARD-STORY-ACCEPT-01: Story acceptance PRs (no Task card, Story ID in the title) ----------
+# Rules come from the BASE board (Story not yet In Review/Done, bdd all Green, every descendant Done);
+# the head may only move the named Stories to In Review (Test-StoryAcceptance).
 
 SA = "PD-S-02"
 SB = "PD-S-03"
 CHILD = "PD-T-03"
 CHILD_B = "PD-T-04"
+GRANDCHILD = "PD-T-05"
 
 
 def _done(card: dict) -> dict:
@@ -463,6 +466,12 @@ def _child(task_id: str, parent: str) -> dict:
     return card
 
 
+def _open_child(task_id: str, parent: str) -> dict:
+    card = _task(task_id)  # In Review, tdd Green
+    card["parentId"] = parent
+    return card
+
+
 def _story_base() -> dict:
     """Base board: two Backlog Stories, each with one Done child Task."""
     board = _base_board()
@@ -475,21 +484,28 @@ def _accept(board: dict, story_id: str = SA) -> dict:
     card = _card(board, story_id)
     card.update(status="In Review", light="Green", tdd="Green", updatedAt=T2)
     card["notes"].append({"at": T2, "by": "story-acceptance-agent", "text": "TDD_PASS (Story acceptance)"})
-    card["history"].append({"at": T2, "from": "Backlog", "to": "In Review", "by": "story-acceptance-agent"})
+    card["history"].append({"at": T2, "from": card["history"][-1]["to"], "to": "In Review", "by": "story-acceptance-agent"})
     board["updatedAt"] = T2
     return board
 
 
-def _story_repo(repo: Path) -> dict:
-    """Rebase the fixture onto the Story base board and return a fresh copy to edit as head."""
-    base = _story_base()
+def _copy(board: dict) -> dict:
+    return json.loads(json.dumps(board))
+
+
+def _story_repo(repo: Path, base: dict | None = None) -> dict:
+    """Rebase the fixture onto a Story base board and return a fresh copy to edit as head."""
+    base = base or _story_base()
     _rebase_fixture(repo, base)
-    return json.loads(json.dumps(base))
+    return _copy(base)
 
 
-def _run_story(repo: Path, title: str = f"chore(board): {SA} to In Review (Story acceptance)") -> subprocess.CompletedProcess:
-    return _run_guard(repo, title=title, labels="", ref="claude/story-accept")
+def _run_story(repo: Path, title: str = f"chore(board): {SA} to In Review (Story acceptance)",
+               **kw: object) -> subprocess.CompletedProcess:
+    return _run_guard(repo, title=title, labels="", ref="claude/story-accept", **kw)
 
+
+# happy paths
 
 def test_should_pass_when_story_acceptance_pr_meets_all_conditions(repo: Path) -> None:
     _head(repo, _accept(_story_repo(repo)))
@@ -500,26 +516,36 @@ def test_should_pass_when_story_acceptance_pr_meets_all_conditions(repo: Path) -
 
 
 def test_should_pass_when_story_acceptance_pr_names_two_stories(repo: Path) -> None:
-    board = _accept(_accept(_story_repo(repo)), SB)
-    _head(repo, board)
+    _head(repo, _accept(_accept(_story_repo(repo)), SB))
     p = _run_story(repo, title=f"chore(board): {SA}, {SB} to In Review")
     assert p.returncode == 0, _out(p)
     assert f"對應 Story 卡片：{SA}" in _out(p) and f"對應 Story 卡片：{SB}" in _out(p)
 
 
+def test_should_pass_when_story_acceptance_pr_sets_allowed_fields(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    _card(board, SA).update(ci="Green", lightReason="accepted")
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 0, _out(p)
+
+
+def test_should_pass_when_story_base_status_is_todo(repo: Path) -> None:
+    base = _story_base()
+    _card(base, SA).update(status="Todo")
+    _card(base, SA)["history"].append({"at": T1, "from": "Backlog", "to": "Todo", "by": "PM"})
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 0, _out(p)
+
+
+# head-side conditions
+
 def test_should_fail_when_second_story_in_title_is_not_accepted(repo: Path) -> None:
     _head(repo, _accept(_story_repo(repo)))
     p = _run_story(repo, title=f"chore(board): {SA}/{SB} to In Review")
     assert p.returncode == 1, _out(p)
-    assert f"{SB} 的狀態是 Backlog" in _out(p)
-
-
-def test_should_fail_when_story_status_changes_without_full_id_in_title(repo: Path) -> None:
-    board = _accept(_accept(_story_repo(repo)), SB)
-    _head(repo, board)
-    p = _run_story(repo, title=f"chore(board): {SA}/-03 to In Review")
-    assert p.returncode == 1, _out(p)
-    assert f"{SB} 的狀態在此 PR 有變更，但 PR 標題沒有列出完整 Story ID" in _out(p)
+    assert f"{SB}: Story 驗收後狀態必須是 In Review（目前是 Backlog）" in _out(p)
 
 
 def test_should_fail_when_story_not_in_review(repo: Path) -> None:
@@ -528,7 +554,7 @@ def test_should_fail_when_story_not_in_review(repo: Path) -> None:
     _head(repo, board)
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
-    assert f"{SA} 的狀態是 Backlog，Story 驗收 PR 送審時必須是 In Review" in _out(p)
+    assert f"{SA}: Story 驗收後狀態必須是 In Review（目前是 Backlog）" in _out(p)
 
 
 def test_should_fail_when_story_tdd_not_green(repo: Path) -> None:
@@ -537,50 +563,14 @@ def test_should_fail_when_story_tdd_not_green(repo: Path) -> None:
     _head(repo, board)
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
-    assert f"{SA} 的 TDD 不是 Green" in _out(p)
+    assert f"{SA}: Story 驗收後 tdd 必須是 Green" in _out(p)
 
 
-def test_should_fail_when_story_bdd_entry_not_green(repo: Path) -> None:
-    board = _accept(_story_repo(repo))
-    _card(board, SA)["bdd"][1]["status"] = "Red"
-    _head(repo, board)
-    p = _run_story(repo)
+def test_should_fail_when_story_status_changes_without_full_id_in_title(repo: Path) -> None:
+    _head(repo, _accept(_accept(_story_repo(repo)), SB))
+    p = _run_story(repo, title=f"chore(board): {SA}/-03 to In Review")
     assert p.returncode == 1, _out(p)
-    assert f"{SA} 的 BDD 情境 {SA}-B02 不是 Green" in _out(p)
-
-
-def test_should_fail_when_story_has_no_bdd(repo: Path) -> None:
-    board = _accept(_story_repo(repo))
-    card = _card(board, SA)
-    del card["bdd"]
-    card["acceptance"] = ["accepted by hand"]
-    _head(repo, board)
-    p = _run_story(repo)
-    assert p.returncode == 1, _out(p)
-    assert f"{SA} 沒有 BDD 情境" in _out(p)
-
-
-def test_should_fail_when_story_child_not_done(repo: Path) -> None:
-    base = _story_base()
-    child = _card(base, CHILD)
-    child.update(status="In Review", light="Green", ci="Pending")
-    child.pop("completedAt")
-    child["history"].pop()
-    _rebase_fixture(repo, base)
-    _head(repo, _accept(json.loads(json.dumps(base))))
-    p = _run_story(repo)
-    assert p.returncode == 1, _out(p)
-    assert f"{SA} 的子卡 {CHILD} 是 In Review，Story 驗收前所有子卡必須是 Done" in _out(p)
-
-
-def test_should_fail_when_story_has_no_children(repo: Path) -> None:
-    base = _story_base()
-    base["items"] = [it for it in base["items"] if it["id"] != CHILD]
-    _rebase_fixture(repo, base)
-    _head(repo, _accept(json.loads(json.dumps(base))))
-    p = _run_story(repo)
-    assert p.returncode == 1, _out(p)
-    assert f"{SA} 沒有子卡" in _out(p)
+    assert f"{SB}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
 
 
 def test_should_fail_when_story_acceptance_pr_changes_other_files(repo: Path) -> None:
@@ -592,6 +582,165 @@ def test_should_fail_when_story_acceptance_pr_changes_other_files(repo: Path) ->
     assert "Story 驗收 PR 只能修改 docs/board.json（另改了：README.md）" in _out(p)
 
 
+# B-1: conditions are read from the BASE board (probes B, D)
+
+def test_should_fail_when_child_closed_in_same_pr(repo: Path) -> None:
+    """Probe B: child In Review at base, closed in the same PR as the Story acceptance."""
+    base = _story_base()
+    base["items"] = [it for it in base["items"] if it["id"] != CHILD] + [_open_child(CHILD, SA)]
+    board = _story_repo(repo, base)
+    _close(board, CHILD)
+    _accept(board)
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的子孫卡 {CHILD} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+    assert f"{CHILD}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
+
+
+def test_should_fail_when_bdd_flipped_green_in_same_pr(repo: Path) -> None:
+    """Probe D: a scenario Red at base and flipped Green in the PR."""
+    base = _story_base()
+    _card(base, SA)["bdd"][1]["status"] = "Red"
+    board = _story_repo(repo, base)
+    _card(board, SA)["bdd"][1]["status"] = "Green"
+    _accept(board)
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的 BDD 情境 {SA}-B02 不是 Green" in _out(p)
+    assert f"{SA}: Story 驗收時不可修改欄位 bdd" in _out(p)
+
+
+def test_should_fail_when_story_bdd_entry_not_green_at_base(repo: Path) -> None:
+    base = _story_base()
+    _card(base, SA)["bdd"][1]["status"] = "Red"
+    _rebase_fixture(repo, base)
+    _head(repo, _accept(_copy(base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的 BDD 情境 {SA}-B02 不是 Green" in _out(p)
+
+
+def test_should_fail_when_story_has_no_bdd_at_base(repo: Path) -> None:
+    base = _story_base()
+    card = _card(base, SA)
+    del card["bdd"]
+    card["acceptance"] = ["accepted by hand"]
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 沒有 BDD 情境" in _out(p)
+
+
+def test_should_fail_when_story_child_not_done_at_base(repo: Path) -> None:
+    base = _story_base()
+    base["items"] = [it for it in base["items"] if it["id"] != CHILD] + [_open_child(CHILD, SA)]
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的子孫卡 {CHILD} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+
+
+def test_should_fail_when_story_grandchild_not_done_at_base(repo: Path) -> None:
+    """N-4: every descendant (not only direct children) must be Done at base."""
+    base = _story_base()
+    base["items"].append(_open_child(GRANDCHILD, CHILD))
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的子孫卡 {GRANDCHILD} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+
+
+def test_should_fail_when_story_has_no_children(repo: Path) -> None:
+    base = _story_base()
+    base["items"] = [it for it in base["items"] if it["id"] != CHILD]
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 沒有子卡" in _out(p)
+
+
+# B-2: the board diff is limited to the named Stories (probes A, C)
+
+def test_should_fail_when_story_pr_also_closes_unrelated_task(repo: Path) -> None:
+    """Probe A: Story acceptance that also closes another In Review Task."""
+    board = _close(_accept(_story_repo(repo)), OTHER)
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
+
+
+def test_should_fail_when_named_story_already_in_review_at_base(repo: Path) -> None:
+    """Probe C: a Story already In Review at base is not a free pass for other edits."""
+    base = _accept(_story_base())
+    board = _story_repo(repo, base)
+    _card(board, OTHER)["title"] = "rewritten"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的狀態是 In Review，Story 驗收 PR 只能把尚未送審的 Story 移到 In Review" in _out(p)
+    assert f"{OTHER}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
+
+
+def test_should_fail_when_story_pr_deletes_card(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    board["items"] = [it for it in board["items"] if it["id"] not in (SB, CHILD_B)]
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SB}: Story 驗收 PR 不可刪除卡片" in _out(p)
+
+
+def test_should_fail_when_story_pr_adds_card(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    board["items"].append(_task("PD-T-99"))
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert "PD-T-99: Story 驗收 PR 不可新增卡片" in _out(p)
+
+
+@pytest.mark.parametrize(("field", "value"), [("title", "renamed"), ("parentId", None), ("storyPoints", 3)])
+def test_should_fail_when_story_pr_changes_disallowed_story_field(repo: Path, field: str, value: object) -> None:
+    board = _accept(_story_repo(repo))
+    _card(board, SA)[field] = value
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: Story 驗收時不可修改欄位 {field}" in _out(p)
+
+
+def test_should_fail_when_story_pr_rewrites_old_history(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    _card(board, SA)["history"][0]["by"] = "someone else"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: history 只能追加，不可修改或刪除舊紀錄" in _out(p)
+
+
+def test_should_fail_when_story_pr_changes_top_level_field(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    board["project"] = "renamed"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 不可修改看板最上層欄位：project" in _out(p)
+
+
+# N-1: fail closed without a base
+
+def test_should_fail_when_story_pr_has_no_base_sha(repo: Path) -> None:
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, base_sha="")
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 需要 BASE_SHA 才能比對 base 的看板" in _out(p)
+
+
+# mapping rules (Task first, separators, case, no match)
+
 def test_should_map_task_first_when_title_has_task_and_story(repo: Path) -> None:
     board = _story_repo(repo)  # Story stays Backlog: it would fail if the guard checked it
     _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
@@ -601,6 +750,34 @@ def test_should_map_task_first_when_title_has_task_and_story(repo: Path) -> None
     assert p.returncode == 0, _out(p)
     assert f"對應卡片：{TASK}" in _out(p)
     assert "對應 Story 卡片" not in _out(p)
+
+
+def test_should_map_task_when_ids_are_comma_separated(repo: Path) -> None:
+    """Probe E / N-2: the Task regex accepts the same separators as the Story regex."""
+    board = _story_repo(repo)
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    _head(repo, board)
+    p = _run_story(repo, title=f"chore: {SA},{TASK}")
+    assert p.returncode == 0, _out(p)
+    assert f"對應卡片：{TASK}" in _out(p)
+    assert "對應 Story 卡片" not in _out(p)
+
+
+def test_should_not_map_lowercase_story_id(repo: Path) -> None:
+    """Probe G / N-3: ID matching is case-sensitive."""
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, title=f"chore(board): {SA.lower()} to In Review")
+    assert p.returncode == 1, _out(p)
+    assert "PR 沒有對應的 Task 卡片" in _out(p)
+    assert "對應 Story 卡片" not in _out(p)
+
+
+def test_should_not_map_story_id_prefix(repo: Path) -> None:
+    """Probe F: PD-S-020 does not map PD-S-02."""
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, title=f"chore(board): {SA}0 to In Review")
+    assert p.returncode == 1, _out(p)
+    assert "PR 沒有對應的 Task 卡片" in _out(p)
 
 
 def test_should_fail_with_original_error_when_neither_task_nor_story_matches(repo: Path) -> None:
