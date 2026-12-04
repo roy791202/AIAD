@@ -1,4 +1,4 @@
-// S-UIPARAM-FIX-B4-03-1..6、S-UIPARAM-FIX-B4-10-1..3 — Form 尺寸限制與尺規參考線範圍（PD-UIPARAM-FIX-B4-03-01）。
+// S-UIPARAM-FIX-B4-03-1..7、S-UIPARAM-FIX-B4-10-1..3 — Form 尺寸限制與尺規參考線範圍（PD-UIPARAM-FIX-B4-03-01）。
 // 規格：docs/requirements-confirmation/ui-parameters/B4-designer-props.json UIP-B4-03、UIP-B4-10（modify），
 //       ui-parameters.md R-UI-19、R-UI-20、R-UI-43。
 // 做法：從 app.js 切出真正的函式原始碼，在 vm 裡用替身的 DOM、invoke 執行，斷言 designDoc 的值。
@@ -130,6 +130,18 @@ test("S-UIPARAM-FIX-B4-03-5 復原時，Form 尺寸也套 64～7680×4320", () =
   const p = ctx.__doc().nodes[0].props;
   assert.equal(p.w, 800);
   assert.equal(p.h, 4320);
+});
+
+test("S-UIPARAM-FIX-B4-03-7 讀 .sgendesign 與復原時，範圍內的小數尺寸照存，不四捨五入", async () => {
+  // 復原要和復原紀錄裡的快照一模一樣，否則之後的重做會因為比對不到而失敗（WORKSPACE_STALE）。
+  const ctx = makeEnv({ meta: {}, nodes: [form(800, 600)] });
+  ctx.__recover({ meta: {}, nodes: [form(800.5, 600.4)] }, { design: false });
+  assert.equal(ctx.__doc().nodes[0].props.w, 800.5);
+  assert.equal(ctx.__doc().nodes[0].props.h, 600.4);
+  const loaded = { format: "sgenaxis.design", formatVersion: 1, meta: {}, nodes: [form(1280.5, 720)], selection: "node-form-root", product_pass: false };
+  const ctx2 = makeEnv({ meta: {}, nodes: [form(800, 600)] }, { invoke: async () => ({ doc: loaded }) });
+  await ctx2.__load();
+  assert.equal(ctx2.__doc().nodes[0].props.w, 1280.5);
 });
 
 test("S-UIPARAM-FIX-B4-03-6 Inspector 改 Form 尺寸後，子元件仍夾回 Form 內", () => {
