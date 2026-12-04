@@ -30159,11 +30159,12 @@
       "level": "Task",
       "title": "Module 內 layoutOrder 1..n 連號且不重複（UIP-B3-07）",
       "parentId": "S-UIPARAM-FIX-B3-07",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "READY_FOR_TDD：實作完成，待獨立 TDD 驗證",
       "createdAt": "2026-12-04T18:15:12+08:00",
-      "updatedAt": "2026-12-04T18:15:12+08:00",
+      "startedAt": "2026-12-04T18:17:45+08:00",
+      "updatedAt": "2026-12-04T18:17:45+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
@@ -30185,6 +30186,11 @@
           "at": "2026-12-04T18:15:12+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "TDD 封包：apps/sgenaxis-desktop/ui/arch-layout-order.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，8 個斷言失敗：再放一次 a 變 3（重號）、同步從 0 開始、重號跳號不重編、null 未排最後、Inspector 直接寫值（1、空白變 0、9、1.5 照存）；情境 1 通過（回歸）。修正範圍只限 app.js 的 sortedModuleMemberIds、syncArchAssignmentsFromModules、clearNodeAssignment、assignNodeToModule、packNodeIntoModule、findArchModuleContaining、applyArchInspectorInputs 的 order 段；新 helper 要放在這些函式之內。不可改讀 esml、不可改其他 Inspector 欄位、不可改測試。驗收：node --test ui/*test.cjs 全綠；python -m pytest tests/test_pd_arch_dag_shell_01.py 不比 main 的 3 failed／20 passed 差。"
+        },
+        {
+          "at": "2026-12-04T18:17:45+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "開發代理實作（只改 apps/sgenaxis-desktop/ui/app.js 測試切片內的函式）：sortedModuleMemberIds 依 (layoutOrder, id) 排序、null/非數值排最後；syncArchAssignmentsFromModules 每個 Module 一律重新編成 1..n；assignNodeToModule 若節點已在該 Module 且目前 order 在 1..n 且未被其他成員佔用就保留（重新放入不重號），否則放到第 n 位；applyArchInspectorInputs 的 order：只接受整數（空白、小數不改），把節點移到第 k 位（k 夾在 1..n），其他成員依原順序補位。clearNodeAssignment、packNodeIntoModule、findArchModuleContaining 未改。移出 Module 的成員留下的空號由下一次同步重新編號（讀檔 app.js 載入路徑、renderArchDag→renderArchUnassigned 都會呼叫 syncArchAssignmentsFromModules）。指令與結果（apps/sgenaxis-desktop）：node --test ui/arch-layout-order.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 65 pass / 0 fail；（repo 根目錄）python -m pytest tests/test_pd_arch_dag_shell_01.py -q → 3 failed / 20 passed（與改前相同，失敗為既有的 archNodeKind 等，與本卡無關）。tdd 維持 Red，待獨立驗證代理重跑。"
         }
       ],
       "history": [
@@ -30194,6 +30200,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T18:17:45+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
