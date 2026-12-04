@@ -3,7 +3,7 @@
  用法：
    validate-board.ps1 -Path docs/board.json                  # 驗證格式與規則，錯誤時 exit 1
    validate-board.ps1 -Path new.json -OldPath old.json -Role dev-agent   # 另外檢查角色權限（開發代理不可設 Done/藍燈/Released/approvedBy）
-   . validate-board.ps1 -Library                             # 只載入函式（Test-Board / Test-BoardRole / Test-BoardBookkeeping / Test-BoardCloseout / Read-BoardJson）
+   . validate-board.ps1 -Library                             # 只載入函式（Test-Board / Test-BoardRole / Test-BoardBookkeeping / Test-BoardCloseout / Test-StoryAcceptance / Read-BoardJson）
  結束碼：0 通過；1 規則不符；2 無法讀取或解析（呼叫端應視為失敗＝fail closed）。
 #>
 param([string]$Path, [string]$OldPath, [string]$Role = '', [switch]$Library, [switch]$AsJson)
@@ -248,6 +248,63 @@ function Test-BoardCloseout($old, $new) {
     }
   }
   if (-not $touched) { $e.Add('board-closeout PR 沒有結案任何卡片') }
+  return @($e)
+}
+
+# Story 驗收 PR（PD-GUARD-STORY-ACCEPT-01）：只可把 $ids 列出的 Story 從 base（尚未 In Review／Done）移到 In Review。
+# 條件一律看 base：bdd 非空且全 Green、所有子孫卡（parentId 遞迴）都 Done。head 只可改 status、light、tdd、updatedAt、ci、lightReason，
+# notes、history 只能追加；其他卡片、最上層欄位（updatedAt 除外）一律不可變。
+function Test-StoryAcceptance($old, $new, [string[]]$ids) {
+  $e = [Collections.Generic.List[string]]::new()
+  if (-not ((IsObj $old) -and (IsArr (Get-V $old 'items')) -and (IsObj $new) -and (IsArr (Get-V $new 'items')))) { return @('Story 驗收 PR 無法讀取 base 或 head 的 items') }
+  $J = { param($v) ConvertTo-Json -InputObject $v -Depth 64 -Compress }
+  $allowed = 'status', 'light', 'tdd', 'updatedAt', 'ci', 'lightReason'
+  $top = @(@($old.Keys) + @($new.Keys) | Select-Object -Unique | Where-Object { $_ -cnotin 'items', 'updatedAt' })
+  foreach ($k in $top) { if ((& $J (Get-V $old $k)) -cne (& $J (Get-V $new $k)) -or $old.Contains($k) -ne $new.Contains($k)) { $e.Add("Story 驗收 PR 不可修改看板最上層欄位：$k") } }
+  $om = [ordered]@{}; foreach ($it in $old['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $om[[string]$it['id']] = $it } }
+  $nm = [ordered]@{}; foreach ($it in $new['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $nm[[string]$it['id']] = $it } }
+  foreach ($id in $om.Keys) { if (-not $nm.Contains($id)) { $e.Add("${id}: Story 驗收 PR 不可刪除卡片") } }
+  foreach ($id in $nm.Keys) {
+    $n = $nm[$id]
+    if (-not $om.Contains($id)) { $e.Add("${id}: Story 驗收 PR 不可新增卡片"); continue }
+    $o = $om[$id]
+    $keys = @(@($o.Keys) + @($n.Keys) | Select-Object -Unique)
+    $diff = @($keys | Where-Object { (& $J (Get-V $o $_)) -cne (& $J (Get-V $n $_)) -or $o.Contains($_) -ne $n.Contains($_) })
+    if (-not $diff.Count) { continue }
+    if ($id -cnotin $ids) { $e.Add("${id}: Story 驗收 PR 不可修改未列在標題的卡片（改了：" + ($diff -join ', ') + '）'); continue }
+    foreach ($k in $diff) {
+      if ($k -cin 'notes', 'history') {
+        $oa = @(Get-V $o $k | ForEach-Object { $_ }); $na = @(Get-V $n $k | ForEach-Object { $_ })
+        $ok = $na.Count -ge $oa.Count
+        for ($i = 0; $ok -and $i -lt $oa.Count; $i++) { if ((& $J $oa[$i]) -cne (& $J $na[$i])) { $ok = $false } }
+        if (-not $ok) { $e.Add("${id}: $k 只能追加，不可修改或刪除舊紀錄") }
+      }
+      elseif ($k -cnotin $allowed) { $e.Add("${id}: Story 驗收時不可修改欄位 $k") }
+    }
+  }
+  foreach ($id in $ids) {
+    $o = $om[$id]; $n = $nm[$id]
+    if (-not $o -or -not $n) { $e.Add("${id}: base 或 head 找不到這張 Story"); continue }
+    if ((Get-V $o 'level') -cne 'Story' -or (Get-V $n 'level') -cne 'Story') { $e.Add("${id}: 不是 Story"); continue }
+    $bs = Get-V $o 'status'
+    if ($bs -cin 'In Review', 'Done') { $e.Add("${id}: base 的狀態是 $bs，Story 驗收 PR 只能把尚未送審的 Story 移到 In Review") }
+    if ((Get-V $n 'status') -cne 'In Review') { $e.Add("${id}: Story 驗收後狀態必須是 In Review（目前是 $(Get-V $n 'status')）") }
+    if ((Get-V $n 'tdd') -cne 'Green') { $e.Add("${id}: Story 驗收後 tdd 必須是 Green") }
+    $bdd = @(if (IsArr (Get-V $o 'bdd')) { $o['bdd'] })
+    if (-not $bdd.Count) { $e.Add("${id}: base 沒有 BDD 情境（Story 驗收 PR 需要 bdd 且全部 Green）") }
+    foreach ($s in $bdd) { if (-not ((IsObj $s) -and (Get-V $s 'status') -ceq 'Green')) { $e.Add("${id}: base 的 BDD 情境 $(Get-V $s 'id') 不是 Green") } }
+    $seen = @{ $id = 1 }; $queue = [Collections.Generic.Queue[string]]::new(); $queue.Enqueue($id); $count = 0
+    while ($queue.Count) {
+      $p = $queue.Dequeue()
+      foreach ($it in $om.Values) {
+        $cid = [string]$it['id']
+        if ((Get-V $it 'parentId') -cne $p -or $seen.ContainsKey($cid)) { continue }
+        $seen[$cid] = 1; $count++; $queue.Enqueue($cid)
+        if ((Get-V $it 'status') -cne 'Done') { $e.Add("${id}: base 的子孫卡 $cid 是 $(Get-V $it 'status')，Story 驗收前所有子孫卡必須是 Done") }
+      }
+    }
+    if (-not $count) { $e.Add("${id}: base 沒有子卡，Story 驗收 PR 需要至少一張子卡且全部 Done") }
+  }
   return @($e)
 }
 
