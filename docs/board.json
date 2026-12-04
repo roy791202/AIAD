@@ -29100,10 +29100,10 @@
       "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL：ui-parameters.md §2.4 width/height、Deployment 列舉兩列與 UIP-B3-15/B3-13 現況矛盾，R-UI-39 寫得比現況強，R-UI-19 寫出確認表沒有的讀檔重設；待修文件後重驗。",
+      "light": "Yellow",
+      "lightReason": "修正驗證 F1～F4（§2.4 esml 存放與列舉預設、R-UI-39、R-UI-19）並補 N1～N7，待獨立驗證代理重跑（re-run 2）。",
       "createdAt": "2026-12-04T14:35:54+08:00",
-      "updatedAt": "2026-12-04T14:43:08+08:00",
+      "updatedAt": "2026-12-04T14:46:23+08:00",
       "startedAt": "2026-12-04T14:35:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -29120,6 +29120,11 @@
           "at": "2026-12-04T14:43:08+08:00",
           "by": "verifier (Claude, independent subagent)",
           "text": "verifier TDD_FAIL（head 11ab3010）：AC-1 FAIL、AC-2 PASS、AC-3 PASS（有非阻擋意見）、AC-4 PASS（check_confirmations exit 0；pytest 50 passed；diff 只動 ui-parameters.md 與 board.json）。阻擋：(1) §2.4 第 179/184/189 行存放欄寫 contentHash、width/height 不在 esml、Deployment「esml 只寫 deploymentType、targetRef」，和 UIP-B3-15 現況（app.js:5511-5521、:5548 起都有寫入）矛盾；(2) 第 186/189 行預設「第一個選項」，但 UIP-B3-13 現況 priority＝medium、deploymentType＝desktop（index.html:1046 low、:1071 local 才是第一個選項）；(3) R-UI-39 寫「列舉欄位不在清單時重設成預設」比現況強：priority、artifactType、environment、executionStatus 不在清單的值照存；(4) R-UI-19 寫「選單與讀檔低於 64 重設成 800×600」，但讀 .sgendesign／復原現況不檢查，target 也沒規定要重設；現況不符的註記只提 Inspector。報告：reports/dispatch-pd/PD-UIPARAM-DOC-SYNC-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-04T14:46:23+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier 第 1 輪：F1 §2.4 width／height、Deployment 列舉、contentHash 的存放欄改成 esml 屬性（UIP-B3-15），R-UI-41 寫出實際寫入與讀回規則；F2 WorkItem／Deployment 列舉預設改成 NotStarted／NotRun／medium、desktop／exe／development／Idle；F3 R-UI-39 改成只有 workflowStatus、testStatus 重設，priority 等不在清單照存，§4.4 對應列同步；F4 R-UI-19 改成所有路徑適用、重設只限選單與讀 .esui／.ess，現況不符註記補讀 .sgendesign 與復原。非阻擋 N1～N7 全部補上（跨層落差列、架構 Grid 讀檔不夾與空值變 0、R-UI-17／29 排除空字串與 null、§3／§4 補 R-UI-43～49、gridSize 存放補 (C)、R-UI-21 排除 Form、第 3 行舊路徑）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
         }
       ],
       "history": [
@@ -29136,6 +29141,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "verifier TDD_FAIL（head 11ab3010）：AC-1 FAIL（4 項阻擋，見 notes 與報告），AC-2～AC-4 PASS；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy 未動。"
+        },
+        {
+          "at": "2026-12-04T14:46:23+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 2）。"
         }
       ]
     }

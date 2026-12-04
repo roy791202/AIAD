@@ -1,6 +1,6 @@
 # UI/UX 參數：測試參考
 
-> 路徑以 repo 根 `D:\AIAD\.claude\worktrees\skills-index-structure-f8398d` 為基準；產品前綴 `apps/sgenaxis-desktop/`（下稱 `APP/`）。
+> 路徑以 repo 根為基準；產品前綴 `apps/sgenaxis-desktop/`（下稱 `APP/`）。
 > 狀態語意：**已核准**＝有規格／設計文件出處，或依 L3 決策 1 列「模組採納」（RC-29 SET01–SET14、ui-spec ALIGNED PROPOSAL），核准依據欄會註明；**待確認**＝只在程式碼或參考稿找到，沒有正式規格，不得判 TDD_PASS；**待決策**＝依賴 G01–G04（全部 PENDING_ARCHITECTURE_REVIEW），不寫成可驗收斷言。
 > Owner 確認表（`docs/requirements-confirmation/ui-parameters/` B1～B4，全部 APPROVED，2026-12-04）：核准依據寫「正式核准：UIP-Bn-NN」。確認表 decision＝approve 的參數，規則＝確認表的現況（current）；decision＝modify 的參數，規則＝確認表的 target，現況不符，標「現況不符，待改程式」，先寫 RED 測試再改程式；defer 維持待確認；drop 只留型別或列舉檢查。確認表裡的細節（各讀檔路徑、Inspector 套用時機）以確認表為準，本文只摘要。
 > 「現況」欄的數值是程式目前的行為，只供盤點，不是規則。
@@ -115,7 +115,7 @@
 
 | 參數 | 型別 | 預設 | 最小 | 最大 | 單位 | 存放位置 | 影響元件 | 狀態(已核准/待確認/待決策) |
 |---|---|---|---|---|---|---|---|---|
-| `meta.gridSize`（Grid 格距） | 整數 | 8 | 0（關）；1 會被改成 2 | 64（超過夾成 64） | px | (A) 會丟失／(B) | `#desGridSize`（選項 0/4/8/10/16/20/25/32）、`#designBoard` 的 `--grid-size` | 已核准（正式核准：UIP-B4-01） |
+| `meta.gridSize`（Grid 格距） | 整數 | 8 | 0（關）；1 會被改成 2 | 64（超過夾成 64） | px | (A) 會丟失／(B)／(C)（存成 0 時讀回變 8） | `#desGridSize`（選項 0/4/8/10/16/20/25/32）、`#designBoard` 的 `--grid-size` | 已核准（正式核准：UIP-B4-01） |
 | 吸附距離 `DESIGN_SNAP_PX` | 常數 | 8 | — | — | px | 程式常數 | 拖曳吸附、對齊線 | 已核准（正式核准：UIP-B4-02，現況不符，待改程式） |
 | `meta.formSize`／Form 根節點的 `w`、`h` | 整數 | 800×600 | 64（所有路徑，含 Inspector） | 7680×4320（所有路徑，含 Inspector） | px | (A) w/h 保留、formSize 會丟失／(B) | `#desFormSize`（9 個預設＋custom）、Inspector W／H | 已核准（正式核准：UIP-B4-03，Inspector 現況不符，待改程式） |
 | `props.x`／`props.y` | 數字 | 新元件 24＋(序號 mod 8)×16／40＋(序號 mod 8)×16；Form 0, 0 | 0（拖曳、Form 改尺寸、讀 .esui／.ess 時夾限；Inspector 輸入不夾） | Form 寬／高 − 節點寬／高 | px | (A)(B)(C) | `#desX`／`#desY`、畫布位置 | 已核准（正式核准：UIP-B4-04；拖曳依縮放換算現況不符，待改程式） |
@@ -133,11 +133,11 @@
 
 | 規則 ID | 規則 | 規格出處 | 核准依據 |
 |---|---|---|---|
-| R-UI-17 | Grid 格距 0＝關閉；1 改成 2；超過 64 夾成 64；非數字或四捨五入後小於 0 回到 8；所有讀檔路徑都經過同一個夾值 | 確認表 B4 | 正式核准：UIP-B4-01 |
+| R-UI-17 | Grid 格距 0＝關閉；1 改成 2；超過 64 夾成 64；非數字（空字串、null 除外）或四捨五入後小於 0 回到 8；直接設定空字串或 null 變 0（關閉），讀檔遇到 null 或沒有值先換成 8；所有讀檔路徑都經過同一個夾值 | 確認表 B4 | 正式核准：UIP-B4-01 |
 | R-UI-18 | 拖曳與 Inspector 套用時，每一軸取 8 px 內最近的對齊線吸附（任一候選邊靠近即可）；沒有對齊線時對齊 Grid；Form layout 不是 none 時元件不吸附（現況不符，待改程式：現況多數情況不吸附、永遠不對齊 Grid） | 確認表 B4 | 正式核准：UIP-B4-02 |
-| R-UI-19 | Form 尺寸 64–7680 × 64–4320，選單、讀檔、Inspector 都適用；選單與讀檔低於 64 重設成 800×600；改 Form 尺寸時子元件夾回 Form 內（現況不符，待改程式：Inspector 只有最小 8、沒有上限） | 確認表 B4 | 正式核准：UIP-B4-03 |
+| R-UI-19 | Form 尺寸 64–7680 × 64–4320，所有路徑（選單、讀檔、復原、Inspector）都適用；選單與讀 .esui／.ess 時低於 64 重設成 800×600、超過上限夾到上限；改 Form 尺寸時子元件夾回 Form 內（現況不符，待改程式：Inspector 只有最小 8、沒有上限；讀 .sgendesign 與復原在讀檔當下不檢查） | 確認表 B4 | 正式核准：UIP-B4-03 |
 | R-UI-20 | 新元件從 24／40 起依序位移；拖曳放開、Form 改尺寸、讀 .esui／.ess 時 x、y 夾在 Form 內；Inspector 輸入不夾；拖曳位移依畫布縮放換算（現況不符，待改程式：縮放 2 倍時元件移動量是游標的兩倍） | 確認表 B4 | 正式核准：UIP-B4-04 |
-| R-UI-21 | w、h 在 Inspector 套用時最小 8，空白不改；欄位是 type=number，非數字被瀏覽器清成空白，不會存成 NaN；讀檔不檢查，直到該元件下一次套用 | 確認表 B4 | 正式核准：UIP-B4-05 |
+| R-UI-21 | 元件（不含 Form 根節點，Form 見 R-UI-19）的 w、h 在 Inspector 套用時最小 8，空白不改；欄位是 type=number，非數字被瀏覽器清成空白，不會存成 NaN；讀檔不檢查，直到該元件下一次套用 | 確認表 B4 | 正式核准：UIP-B4-05 |
 | R-UI-22 | zIndex 任意數字，沒有上下限；Raise／Lower 把 zIndex（沒有值或 0 時當 1）加減 1 | 確認表 B4 | 正式核准：UIP-B4-06 |
 | R-UI-23 | 縮放 0.4–2 倍，每格 ±0.1，不存檔 | 確認表 B4 | 正式核准：UIP-B4-11 |
 | R-UI-25 | 名稱照存、不 trim；空字串在下一次套用時寫回類型名；Form 名稱同步成 `meta.title` | 確認表 B4 | 正式核准：UIP-B4-07 |
@@ -176,17 +176,17 @@
 | `kind` | 列舉 17 種（API…Layer） | 建立時決定 | — | — | — | esml | `#archNodeType`（唯讀，建立後不能改） | 已核准（正式核准：UIP-B3-10） |
 | `packsKind`（Layer） | 列舉，由子物件推導 | — | — | — | — | esml | `#archNodePacksKind`（disabled） | 已核准（正式核准：UIP-B3-10） |
 | `id`／`createdAt`／`updatedAt` | 字串（唯讀） | 系統產生 | — | — | — | esml | 唯讀欄位 | 待確認 |
-| `description`／`contentHash` | 字串 | "" | — | — | — | contentHash 不在 esml 節點屬性清單裡 | `#archNodeDesc`／`#archNodeContentHash` | 待確認 |
+| `description`／`contentHash` | 字串 | "" | — | — | — | esml：contentHash 寫成屬性、description 用子元素 | `#archNodeDesc`／`#archNodeContentHash` | 待確認 |
 | `schemaVersion` | 字串 | "1"（空白改成 "1"） | — | — | — | esml | `#archNodeSchemaVersion` | 已核准（正式核准：UIP-B3-09） |
 | `dependencies`／`bddSpecs`／`tddSpecs` | 每行一筆 | [] | — | — | — | 節點 | textarea | 已核准（正式核准：UIP-B3-18） |
 | `collapsed` | 布林 | false | — | — | — | esml | `#archNodeCollapsed` | 已核准（正式核准：UIP-B3-16；Node Spec：收合只改 UI Layout，不改架構關係） |
 | `layoutOrder`（order） | 數字 | 放進 Module 時依序編號 | 1（Module 內 1..n 連號） | n | — | esml `order` | `#archNodeOrder`（只在節點有 moduleRef 時可改） | 已核准（正式核准：UIP-B3-07，現況會重號、空白變 0，待改程式；Node Spec：視覺順序不是執行順序） |
-| `width`／`height` | 正整數或 ""（自動） | ""（自動） | 1（0、負數、小數變自動） | 未定義 | px | width／height 不在 esml 節點屬性清單裡 | `#archNodeWidth`／`#archNodeHeight` | 已核准（正式核准：UIP-B3-06，現況負數與小數照存，待改程式） |
+| `width`／`height` | 正整數或 ""（自動） | ""（自動） | 1（0、負數、小數變自動） | 未定義 | px | esml 屬性（讀回時空白或 0 變自動） | `#archNodeWidth`／`#archNodeHeight` | 已核准（正式核准：UIP-B3-06，現況負數與小數照存，待改程式） |
 | WorkItem `inputTokens`／`outputTokens` | 整數 | 0 | 0（負數、小數拒絕；空白不改） | 未定義 | token | 節點 | `#archWiInTok`／`#archWiOutTok` | 已核准（正式核准：UIP-B3-11，現況負數與小數照存、空白變 0，待改程式） |
-| WorkItem 列舉 | workflowStatus（7）／testStatus（6）／priority（low…critical） | 第一個選項 | — | — | — | 節點 | `#archWiWorkflow`／`#archWiTest`／`#archWiPriority`；`#archWiLamp` 推導、唯讀 | 已核准（正式核准：UIP-B3-13） |
+| WorkItem 列舉 | workflowStatus（7）／testStatus（6）／priority（low…critical） | NotStarted／NotRun／medium | — | — | — | 節點 | `#archWiWorkflow`／`#archWiTest`／`#archWiPriority`；`#archWiLamp` 推導、唯讀 | 已核准（正式核准：UIP-B3-13） |
 | WorkItem 日期 | date | modifiedDate 空白補今天（UTC）；build／completed 空白存空字串 | — | — | 日 | 節點 | build／modified／completed date | 已核准（正式核准：UIP-B3-17） |
 | Deployment `timeoutSeconds` | 整數 | 600 | 1（0、負數、小數拒絕；空白回到 600） | 未定義 | 秒 | 節點 | `#archDepTimeout` | 已核准（正式核准：UIP-B3-12，現況空白變 0、負數與小數照存，待改程式） |
-| Deployment 列舉 | deploymentType（6）／artifactType（4）／environment（3）／strategy（4）／executionStatus（6） | 第一個選項 | — | — | — | esml 只寫 deploymentType、targetRef | `#archDep*` | 已核准（正式核准：UIP-B3-13） |
+| Deployment 列舉 | deploymentType（6）／artifactType（4）／environment（3）／strategy（依 deploymentType）／executionStatus（6） | desktop／exe／development／該類型第一個策略（目前都是 replace）／Idle | — | — | — | esml 屬性 | `#archDep*` | 已核准（正式核准：UIP-B3-13） |
 | Deployment `secretRefs` | 字串（只存參照） | 空 | — | — | — | 節點 | `#archDepSecretRefs` | 待確認 |
 | UI Layer `uiDefinitionRef`／`themeRef`／`rootNodeId`／`assetRefs` | 字串／每行一筆 | `design/main.sgendesign`／空 | — | — | — | esml | `#archUi*` | 已核准（正式核准：UIP-B3-14） |
 | Deployment `enabled` | 布林 | true | — | — | — | 節點 | 勾選框 | 已核准（正式核准：UIP-B3-19） |
@@ -195,7 +195,7 @@
 
 | 規則 ID | 規則 | 規格出處 | 核准依據 |
 |---|---|---|---|
-| R-UI-29 | 架構 Grid：0 關、1 改成 2、超過 64 夾成 64、非數字或四捨五入後小於 0 回到 8 | 確認表 B3 | 正式核准：UIP-B3-01 |
+| R-UI-29 | 架構 Grid：0 關、1 改成 2、超過 64 夾成 64、非數字（空字串、null 除外）或四捨五入後小於 0 回到 8；空字串和 null 變 0（關閉）；讀檔走 quiet 路徑，直接用存檔值、不夾範圍 | 確認表 B3 | 正式核准：UIP-B3-01 |
 | R-UI-30 | 底板最小 320×240（低於夾到界限），沒有上限；格式不是 `寬x高` 時忽略 | 確認表 B3 | 正式核准：UIP-B3-04 |
 | R-UI-31 | 縮放 0.4–2 倍，非數字或 0 回到 1 | 確認表 B3 | 正式核准：UIP-B3-05 |
 | R-UI-32 | 拖曳吸附 8 px；沒命中時對齊 Grid；拖曳時座標不可為負，讀檔照存 | 確認表 B3 | 正式核准：UIP-B3-02、UIP-B3-03 |
@@ -205,9 +205,9 @@
 | R-UI-36 | kind 建立後不能改；Layer 的 packsKind 只從子物件推導 | 確認表 B3 | 正式核准：UIP-B3-10 |
 | R-UI-37 | WorkItem tokens 最小 0、只收整數，負數與小數拒絕，空白不改（現況不符，待改程式） | 確認表 B3 | 正式核准：UIP-B3-11 |
 | R-UI-38 | Deployment timeoutSeconds 最小 1、只收整數，0、負數與小數拒絕，空白回到 600（現況不符，待改程式） | 確認表 B3 | 正式核准：UIP-B3-12 |
-| R-UI-39 | 列舉欄位不在清單時重設成預設；deploymentType 去空白、轉小寫後比對；strategy 依 deploymentType 限制；lamp 是推導值、不能手改 | 確認表 B3 | 正式核准：UIP-B3-13 |
+| R-UI-39 | workflowStatus、testStatus 不在清單時重設成預設；deploymentType 去空白、轉小寫後比對，空白或比對不到變 desktop；strategy 不在該 deploymentType 允許的策略裡時改成第一個；priority、artifactType、environment、executionStatus 只在沒有值時補預設，不在清單的值照存；lamp 是推導值、不能手改 | 確認表 B3 | 正式核准：UIP-B3-13 |
 | R-UI-40 | uiDefinitionRef 空白保留舊值；themeRef、rootNodeId 空白存空字串；assetRefs 每行一筆 | 確認表 B3 | 正式核准：UIP-B3-14 |
-| R-UI-41 | 寫入 esml 的節點屬性範圍以確認表的現況為準 | 確認表 B3 | 正式核准：UIP-B3-15 |
+| R-UI-41 | esml 寫入並讀回 contentHash、width、height、order、timeoutSeconds、inputTokens、outputTokens、workflowStatus 等 WorkItem 與 Deployment 欄位，description 用子元素；讀回時 width／height 空白或 0 變自動，timeoutSeconds、tokens 空白補 600／0，非數字讀成 0 | 確認表 B3 | 正式核准：UIP-B3-15 |
 | R-UI-46 | collapsed 只有勾選／不勾；讀檔只有屬性值剛好是 "true" 才算收合 | 確認表 B3 | 正式核准：UIP-B3-16 |
 | R-UI-47 | modifiedDate 空白時補今天（UTC 日期） | 確認表 B3 | 正式核准：UIP-B3-17 |
 | R-UI-48 | dependencies／bddSpecs／tddSpecs 每行一筆、去前後空白、丟空行；dependencies 以直線符號切成 target、dependencyType、required 三欄 | 確認表 B3 | 正式核准：UIP-B3-18 |
@@ -247,6 +247,7 @@
 | R-UI-26 | `APP/crates/sgenaxis-host/src/uidesign_doc.rs` 內單元測試 `rejects_product_pass_true`、`rejects_wrong_format`、`roundtrip_sgendesign` | 無效輸入、正常 | — |
 | R-UI-27 | `uidesign_doc.rs::roundtrip_sgendesign`、`save_load_via_fake_fs` | 正常（只測 HOST 已宣告的欄位） | 沒測 JS 擴充欄位經 HOST 存檔後讀回 |
 | R-UI-29～R-UI-41 | `tests/test_pd_arch_dag_shell_01.py::test_arch_grid_infinite_extend`、`test_deployment_node_inspector_and_registry`、`test_workitem_node_lamp_and_event_log`、`test_collapse_and_ports_left_in_right_out`、`test_arch_middle_button_pan_and_wheel_zoom`、`test_strict_arch_node_kinds` | 只檢查字串存在 | 沒有 Inspector 數值邊界或 esml 存檔讀回的行為測試 |
+| R-UI-43～R-UI-49 | 無 | — | 確認表新增的規則，還沒有測試 |
 | R-UI-28、R-UI-42 | 無 | — | 待決策（G01／G02） |
 
 ## 4. 測試矩陣
@@ -272,7 +273,7 @@
 | R-UI-02 | 空值（預算） | input=`""` | 存成 null 未配置（UIP-B1-05） | ui |
 | R-UI-02 | 錯型別 | `"abc"`、`"1.5"`、`"-1"`；JSON 裡是 `"100"`、`true`、`1.5` | 拒絕 | ui／spec |
 | R-UI-02 | 失敗 | 已有有效設定，再存不合法值 | 檔案 bytes 不變，狀態列顯示「未保存：…」 | host／ui |
-| 待確認 | 跨層落差 | 檔案中 `maxOutputTokens = 2^53+1` 經 IPC 載入 UI | 預期未定義：JS 會失去精度；載入後再存會被 UI 擋；**暫不斷言（見 §7）** | command／ui |
+| 待確認 | 跨層落差 | 檔案中 `maxOutputTokens = 2^53+1` 經 IPC 載入 UI | 預期未定義：JS 會失去精度；載入後再存會被 UI 擋。兩層上限照現況（UIP-B1-05～08），精度落差本身不斷言 | command／ui |
 
 **`batch.maxConcurrent`（相對上限＝maxTasks；以 tasks=4 為例）**
 
@@ -354,7 +355,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 
 ### 4.3 UI Designer（確認表 B4；approve 列預期＝現況，modify 列預期＝target）
 
-**數值參數代表列：`meta.gridSize`**（同樣套用到架構 Grid R-UI-29，差別：架構選項是 0/8/16/24）。透過載入含 gridSize 的 `.esui`／recovery，或直接呼叫 `setDesignGridPx` 測試，因為下拉只能選固定值。
+**數值參數代表列：`meta.gridSize`**（同樣套用到架構 Grid R-UI-29，差別：架構選項是 0/8/16/24，讀檔不夾範圍）。透過載入含 gridSize 的 `.esui`／recovery，或直接呼叫 `setDesignGridPx` 測試，因為下拉只能選固定值。
 
 | 規則 ID | 類別 | 輸入 | 預期 | 層 |
 |---|---|---|---|---|
@@ -396,6 +397,8 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | R-UI-26 | 無效輸入 | 經 HOST 載入 `product_pass:true` | 拒絕 | host |
 | R-UI-26 | 無效輸入 | 讀含 `<product_pass>true</product_pass>` 的 .ess | 改成 false（UIP-B4-12；現況讀成 true → RED） | ui |
 | R-UI-43 | 邊界 max+1 | Form 1366 寬、Grid 32，在 x=1361 放開新參考線 | 存的值不超過 1366（UIP-B4-10；現況 1376 → RED） | ui |
+| R-UI-44 | 正常／空值 | behaviorHints 輸入 `"a, ,b"` | 存成 ["a", "b"]（UIP-B4-09） | ui |
+| R-UI-45 | 無效輸入 | 讀含非 UI 節點、沒有 Form 的 .esui | 非 UI 節點被丟掉，最前面補 800×600 的 Form（UIP-B4-14） | ui |
 
 **持久化三項（Designer）**
 
@@ -418,6 +421,10 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | R-UI-33 | 錯型別 | `"-5"`、`"1.5"` | 變成自動（""）（UIP-B3-06；現況照存 → RED） | ui |
 | R-UI-37 | 邊界 min−1／min | tokens -1／0 | -1 拒絕、0 接受；1.5 拒絕；空白不改（UIP-B3-11；現況 -1、1.5 照存、空白變 0 → RED） | ui |
 | R-UI-38 | 邊界 min−1／min | timeoutSeconds 0／1 | 0 拒絕、1 接受；空白回到 600（UIP-B3-12；現況 0 照存、空白變 0 → RED） | ui |
+| R-UI-46 | 讀檔 | esml 的 collapsed="True"／"true" | 前者不收合、後者收合（UIP-B3-16） | ui |
+| R-UI-47 | 空值 | WorkItem modifiedDate 清空後套用 | 補今天（UTC 日期）（UIP-B3-17） | ui |
+| R-UI-48 | 正常 | dependencies 輸入 `"api\|uses\|true"`（required 欄前面不可有空白，`" true"` 算 false） 與一行空白 | 一筆，target＝api、dependencyType＝uses、required＝true；空行丟掉（UIP-B3-18） | ui |
+| R-UI-49 | 讀檔 | esml 的 enabled="False"／"false" | 前者 true、後者 false（UIP-B3-19） | ui |
 | R-UI-34 | 正常 | 把同一個節點重新放進同一個 Module | order 維持 1..n 連號、沒有重號（UIP-B3-07；現況重號 → RED） | ui |
 | R-UI-30 | 邊界 | 底板 319×239／320×240／321×241 | 320×240／原值／原值 | ui |
 | R-UI-31 | 邊界 | 縮放 0.3／0.4／2／2.1／"x" | 0.4／0.4／2／2／1 | ui |
@@ -425,14 +432,14 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | R-UI-34 | 無效輸入 | 不在 Module 內的節點改 order | 欄位 disabled，不改 | ui |
 | R-UI-35 | 空值 | name=`""`、schemaVersion=`""` | 保留舊名；"1" | ui |
 | R-UI-36 | 無效輸入 | 嘗試改 kind、packsKind | 唯讀，不能改 | ui |
-| R-UI-39 | 無效輸入 | 用程式把 workflowStatus 設成不在清單的值；deploymentType 設成 " Web " | 前者重設成預設；後者變成 web（UIP-B3-13） | ui |
-| R-UI-29 | 代表 | 套用 4.3 gridSize 那七列 | 同 4.3 | ui |
+| R-UI-39 | 無效輸入 | 用程式把 workflowStatus 設成不在清單的值；deploymentType 設成 " Web "；priority 設成 "urgent" | workflowStatus 重設成 NotStarted；deploymentType 變成 web；priority 照存 "urgent"（UIP-B3-13） | ui |
+| R-UI-29 | 代表 | 直接呼叫 `setArchGridPx`，套用 4.3 gridSize 那七列 | 同 4.3；`""` 變 0；讀 esml 時 gridSize=100 照存、不夾 | ui |
 
 **持久化三項（架構）**
 
 | 規則 ID | 類別 | 輸入 | 預期 | 層 |
 |---|---|---|---|---|
-| R-UI-41 | 重開後保留 | 改 name、collapsed、order、width=200、contentHash → scene.save → 重開 | 依確認表 UIP-B3-15 的現況比對 | ui（實機） |
+| R-UI-41 | 重開後保留 | 改 name、collapsed、order、width=200、contentHash → scene.save → 重開 | 全部保留（UIP-B3-15） | ui（實機） |
 | R-UI-41 | 存檔讀回一致 | 比對 `scene/default.esml` 與 localStorage 草稿 | 兩邊的值一致；不一致就記錄 | ui |
 | R-UI-42 | Undo 還原 | 改屬性後 Ctrl+Z | **待決策（G02）**；現況是走 edit_undo 復原選取 | ui |
 
