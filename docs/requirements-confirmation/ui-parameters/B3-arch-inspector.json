@@ -1,9 +1,9 @@
 {
   "batch": "B3",
   "title": "架構 DAG Inspector 節點屬性",
-  "status": "DRAFT",
-  "approvedBy": null,
-  "approvedAt": null,
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
   "sources": [
     "apps/sgenaxis-desktop/ui/app.js",
     "apps/sgenaxis-desktop/ui/index.html",
@@ -26,7 +26,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:6656-6662（setArchGridPx）；apps/sgenaxis-desktop/ui/app.js:5376、:5419（預設 8）；apps/sgenaxis-desktop/ui/app.js:6103-6104（讀檔 quiet 路徑不夾值）；apps/sgenaxis-desktop/ui/index.html:528-533（選項）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -45,7 +45,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:5369；apps/sgenaxis-desktop/ui/app.js:6747-6770（snapArchNode）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -64,9 +64,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:6771-6773（snapArchNode）；apps/sgenaxis-desktop/ui/app.js:7466-7471（snapInteriorCoord）；apps/sgenaxis-desktop/ui/app.js:5819-5820（讀檔）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "讀檔照存負值不影響操作"
     },
     {
       "id": "UIP-B3-04",
@@ -83,7 +83,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:6635-6640（setArchFormSize）；apps/sgenaxis-desktop/ui/app.js:5418（預設）；apps/sgenaxis-desktop/ui/index.html:518-524（選項）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -102,7 +102,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:11436-11439（setArchZoom）；apps/sgenaxis-desktop/ui/app.js:12049、:12052、:12084（步進 0.1）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -121,9 +121,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:8459-8466（readArchCommonInspector）；apps/sgenaxis-desktop/ui/app.js:5839-5846（讀回時同樣規則）；apps/sgenaxis-desktop/ui/index.html:1185-1186"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"min": 1, "outOfRange": "只收正整數；負數、小數、0 變自動（\"\"）"},
+      "reason": "負數與小數照存"
     },
     {
       "id": "UIP-B3-07",
@@ -140,9 +140,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9740-9743（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:8094-8103（packNodeIntoModule：已在 Module :8097-8098、push :8102、指定 :8103）；apps/sgenaxis-desktop/ui/app.js:8028-8036（assignNodeToModule，order＝memberIds.length :8030、:8033）；apps/sgenaxis-desktop/ui/app.js:8130-8152、:8164-8165（movePackedNodeToSlot）；apps/sgenaxis-desktop/ui/app.js:7986-8017（syncArchAssignmentsFromModules，補序號 :8007、清成 null :8015；呼叫點 :6037、:10364）；apps/sgenaxis-desktop/ui/app.js:5813、:5829（讀檔）；apps/sgenaxis-desktop/ui/index.html:1183"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"outOfRange": "Module 內 1..n 連號且不重複；重新放入同一 Module 不產生重號；空白不改"},
+      "reason": "重新放入會產生重號，空白變 0"
     },
     {
       "id": "UIP-B3-08",
@@ -159,7 +159,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9733（node.name = nameEl.value || node.name，沒有 trim）；apps/sgenaxis-desktop/ui/index.html:969"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -178,7 +178,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:8446（readArchCommonInspector）；apps/sgenaxis-desktop/ui/index.html:1007"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -197,7 +197,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:4974-4992（ARCH_NODE_KINDS）；apps/sgenaxis-desktop/ui/app.js:9735-9738（packsKind 由 syncLayerIdentityFromMembers 推導）；apps/sgenaxis-desktop/ui/index.html:971、:975"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -216,9 +216,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9776-9779（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6868-6869（ensureWorkItemFields 預設 0）；apps/sgenaxis-desktop/ui/index.html:1059-1060"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"min": 0, "outOfRange": "reject（負數、小數）；空白不改"},
+      "reason": "負數與小數照存，空白變 0"
     },
     {
       "id": "UIP-B3-12",
@@ -235,9 +235,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9820-9821（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6958-6960（ensureDeploymentFields 預設 600）；apps/sgenaxis-desktop/ui/index.html:1114"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"min": 1, "outOfRange": "reject（0、負數、小數）；空白回到 600"},
+      "reason": "空白變 0，負數與小數照存"
     },
     {
       "id": "UIP-B3-13",
@@ -264,7 +264,7 @@
         "source": "apps/sgenaxis-desktop/ui/index.html:1018-1125（選項清單，到 RolledBack）；apps/sgenaxis-desktop/ui/index.html:1091（checksumPolicy 文字框）；apps/sgenaxis-desktop/ui/app.js:5098-5122（DEPLOYMENT_TYPES、DEPLOYMENT_NODE_REGISTRY）；apps/sgenaxis-desktop/ui/app.js:6850-6858（ensureWorkItemFields）；apps/sgenaxis-desktop/ui/app.js:6935-6938（normalizeDeploymentType）；apps/sgenaxis-desktop/ui/app.js:6940-6972（ensureDeploymentFields，strategy 校正在 :6967-6970）；apps/sgenaxis-desktop/ui/app.js:7038-7050（syncDeploymentStrategyOptions）；apps/sgenaxis-desktop/ui/app.js:9810（checksumPolicy 空白保留舊值）；apps/sgenaxis-desktop/ui/index.html:1041（archWiLamp readonly）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -288,7 +288,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9745-9751（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:8479-8485（readArchCommonInspector）；apps/sgenaxis-desktop/ui/index.html:1143-1146"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -307,7 +307,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:5446-5756（archDocToXml，contentHash :5511、width :5516、height :5520、timeoutSeconds :5548、inputTokens :5571）；apps/sgenaxis-desktop/ui/app.js:5764-6075（archDocFromXml，補預設值在 :5938-5939）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -326,7 +326,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9739（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:5821（讀檔）；apps/sgenaxis-desktop/ui/index.html:1182"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -345,7 +345,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9770-9771（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/index.html:1054"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -364,9 +364,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:8447-8458（readArchCommonInspector）；apps/sgenaxis-desktop/ui/app.js:6176-6203（normalizeArchDependency）；apps/sgenaxis-desktop/ui/app.js:6205-6214（parseArchLineList）；apps/sgenaxis-desktop/ui/app.js:6299-6322（ensureArchCommonAttrs 再整理一次）；apps/sgenaxis-desktop/ui/app.js:5918-5932（讀檔）；apps/sgenaxis-desktop/ui/index.html:1008-1010"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "required 的大小寫規則只影響手改檔"
     },
     {
       "id": "UIP-B3-19",
@@ -383,7 +383,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:9805-9806（applyArchInspectorInputs）；apps/sgenaxis-desktop/ui/app.js:6944（ensureDeploymentFields 補 true）；apps/sgenaxis-desktop/ui/app.js:5854-5857（讀檔）；apps/sgenaxis-desktop/ui/index.html:1080"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     }
