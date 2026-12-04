@@ -29449,6 +29449,156 @@
           "note": "TDD_PASS"
         }
       ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B4-03",
+      "level": "Story",
+      "title": "身為設計 UI 的使用者，我想要 Form 尺寸不管從哪裡改都在 64～7680×4320 內，參考線也不會跑到 Form 外",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T16:07:00+08:00",
+      "updatedAt": "2026-12-04T16:07:00+08:00",
+      "startedAt": "2026-12-04T16:07:00+08:00",
+      "owner": "AIAD",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B4-03-1",
+          "title": "Inspector 把 Form 寬設成 63 時，不可低於 64",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-1"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-2",
+          "title": "Inspector 把 Form 寬高設成超過上限時，夾到 7680×4320",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-2"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-3",
+          "title": "Inspector 設成剛好 64×64 與 7680×4320 時照存",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-3"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-4",
+          "title": "讀 .sgendesign 時 Form 尺寸照 .esui 規則處理，但不夾子元件位置",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-4"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-5",
+          "title": "復原時 Form 尺寸也套 64～7680×4320",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-5"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-03-6",
+          "title": "Inspector 改 Form 尺寸後子元件仍夾回 Form 內",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-03-6"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-1",
+          "title": "新參考線 Grid 進位後超出 Form 寬時夾回 Form 寬",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-1"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-2",
+          "title": "水平參考線 Grid 進位後超出 Form 高時夾回 Form 高",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-2"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-10-3",
+          "title": "Form 內的參考線照原規則對齊 Grid 與吸附",
+          "tests": [
+            "ui/designer-form-guides.test.cjs::S-UIPARAM-FIX-B4-10-3"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B4-03（modify，target min 64×64、max 7680×4320，所有路徑含 Inspector）與 UIP-B4-10（modify，target max＝Form 寬／高，Grid 進位後夾回 0～Form）；ui-parameters.md R-UI-19、R-UI-43。PM 決定（target 沒規定超出範圍時的處理）：Inspector 改 Form 寬高時夾到界限（63→64、7681→7680），因為使用者正在輸入；讀 .sgendesign 與復原照既有讀檔規則（setDesignFormSize：非數字或低於 64 重設 800／600、超過上限夾到上限），但不夾子元件 x／y（UIP-B4-04 approve：讀 .sgendesign 不夾）。讀 .esui 的參考線值不檢查（UIP-B4-10 current，不在 target）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境（RED：B4-03-1、2、4、5、6 與 B4-10-1、2 失敗；B4-03-3、B4-10-3 是回歸保護）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B4-03-01",
+      "level": "Task",
+      "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
+      "parentId": "S-UIPARAM-FIX-B4-03",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-04T16:07:00+08:00",
+      "updatedAt": "2026-12-04T16:07:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B4-03-1",
+        "S-UIPARAM-FIX-B4-03-2",
+        "S-UIPARAM-FIX-B4-03-3",
+        "S-UIPARAM-FIX-B4-03-4",
+        "S-UIPARAM-FIX-B4-03-5",
+        "S-UIPARAM-FIX-B4-03-6",
+        "S-UIPARAM-FIX-B4-10-1",
+        "S-UIPARAM-FIX-B4-10-2",
+        "S-UIPARAM-FIX-B4-10-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-form-guides.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，7 個都是斷言失敗：Inspector 63 照存、7681 照存、讀 .sgendesign w=2 照存、復原 w=50 照存、參考線 1376／736 超出 Form。修正範圍只限 app.js：applyPropsFromInputs 的 Form 寬高、cmdUidesignLoad、applyDesignRecoveryState、snapGuidePos（結果夾到 0～Form 寬／高），以及 designFormSizeToken～setDesignGridPx 之間（可抽出共用的尺寸正規化 helper，setDesignFormSize 行為不變）。新 helper 要放在測試切片範圍內。不可改測試；讀 .sgendesign 與復原不可夾子元件 x／y；非 Form 元件的 w／h 仍是最小 8、沒有上限；讀 .esui 的參考線值不檢查。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 失敗數不超過 main 原有的 3 個。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:07:00+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        }
+      ]
     }
   ],
   "migration": {
