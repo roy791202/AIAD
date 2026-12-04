@@ -12,7 +12,7 @@
 | 檔案 | 範圍 | 狀態 |
 |---|---|---|
 | [B1-project-preferences.json](B1-project-preferences.json) | 專案偏好設定（Settings 的模型與資源政策） | APPROVED |
-| [B2-design-tokens.json](B2-design-tokens.json) | 設計 tokens（只列和實作不一致或對應不明的項目） | DRAFT |
+| [B2-design-tokens.json](B2-design-tokens.json) | 設計 tokens（只列和實作不一致或對應不明的項目） | APPROVED |
 | B3-arch-inspector.json | 架構 DAG Inspector 節點屬性 | 尚未建立 |
 | B4-designer-props.json | UI Designer 元件共通屬性 | 尚未建立 |
 | B5-designer-kind-props.json | UI Designer 各元件專屬屬性（先定型別再定範圍） | 尚未建立 |
