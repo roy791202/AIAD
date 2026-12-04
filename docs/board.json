@@ -29686,6 +29686,102 @@
           "note": "TDD_PASS：tdd Red → Green，light Green（re-run 2，B1 已修正）；見 reports/dispatch-pd/PD-UIPARAM-FIX-B4-03-01-TDD-REVIEW.md"
         }
       ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B4-04",
+      "level": "Story",
+      "title": "身為設計 UI 的使用者，我想要在縮放後的畫布上拖曳元件時，元件跟著游標走",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:48:04+08:00",
+      "startedAt": "2026-12-04T16:48:04+08:00",
+      "owner": "AIAD",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B4-04-1",
+          "title": "畫布放大 2 倍時，游標移動 100／60 px，元件移動 50／30",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-1"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04-2",
+          "title": "畫布縮小到 0.5 倍時，游標移動 50／30 px，元件移動 100／60",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-2"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04-3",
+          "title": "畫布 1 倍時，游標移動多少，元件就移動多少",
+          "tests": [
+            "ui/designer-drag-zoom.test.cjs::S-UIPARAM-FIX-B4-04-3"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B4-04（modify，target：拖曳位移依畫布縮放換算，位移除以 zoom；其餘照現況），ui-parameters.md R-UI-20。根因：beginDesignDrag 把 designDrag.scale 寫死成 1，onDesignPointerMove 用游標位移除以 scale，所以縮放 2 倍時元件移動量是游標的兩倍。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境 1～3（RED：1、2 失敗；3 是回歸保護）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B4-04-01",
+      "level": "Task",
+      "title": "拖曳位移依畫布縮放換算（UIP-B4-04）",
+      "parentId": "S-UIPARAM-FIX-B4-04",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:48:04+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B4-04-1",
+        "S-UIPARAM-FIX-B4-04-2",
+        "S-UIPARAM-FIX-B4-04-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-drag-zoom.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認：情境 1、2 斷言失敗（x 530≠480、480≠530），3 通過（回歸）。修正範圍只限 app.js 的 beginDesignDrag（scale 改用目前的畫布縮放 designZoom，非數字或 0 時用 1）；必要時可動 onDesignPointerMove。不可改測試；不可動吸附、夾回 Form、Inspector 不夾 x／y 的規則與前兩張卡（#159、#161）的行為。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 只有 main 原有的 3 個失敗。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T16:48:04+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        }
+      ]
     }
   ],
   "migration": {
