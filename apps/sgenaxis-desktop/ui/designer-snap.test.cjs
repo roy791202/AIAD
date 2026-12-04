@@ -3,7 +3,7 @@
 //       與 .agents/skills/ai-dev-product-tests/references/ui-parameters.md R-UI-18、R-UI-20。
 // 做法：從 app.js 切出真正的函式原始碼，在 vm 裡用替身的 designDoc 與 DOM 執行，斷言元件的 x／y。
 // 限制：切片外的 app.js 函式由本檔的替身提供（getDesignGridPx、formRootNode、childDesignNodes、
-// touchDesignDirty、updateDesignNodeDom、fillDesignProps、document）。實作若要新增 helper，
+// touchDesignDirty、updateDesignNodeDom、fillDesignProps、clearDesignGuides、document）。實作若要新增 helper，
 // 必須放在下面三個切片範圍內：snapDesignValue～clearDesignGuides 之前、clampDesignNodeInForm 本身、
 // endDesignDrag 本身。
 const { test } = require("node:test");
@@ -52,6 +52,7 @@ function makeEnv(opts) {
   ctx.touchDesignDirty = () => ctx.calls.push("dirty");
   ctx.updateDesignNodeDom = () => ctx.calls.push("dom");
   ctx.fillDesignProps = () => ctx.calls.push("fill");
+  ctx.clearDesignGuides = () => ctx.calls.push("clearGuides");
   vm.createContext(ctx);
   vm.runInContext(
     SNAP_SRC + "\n" + CLAMP_SRC + "\n" + END_SRC +
@@ -92,9 +93,10 @@ test("S-UIPARAM-FIX-B4-02-4 兩軸分開判斷：x 吸到對齊線時，y 沒有
 });
 
 test("S-UIPARAM-FIX-B4-02-5 Grid 關閉而且沒有對齊線時，位置不變", () => {
-  const { ctx, b } = makeEnv({ grid: 0, b: { x: 403, y: 403, w: 60, h: 20 } });
+  // x：左 430、中 460、右 490，離 Form 中線 400 與其他對齊線都超過 8 px；y：上 403、中 413、下 423 同樣沒有。
+  const { ctx, b } = makeEnv({ grid: 0, b: { x: 430, y: 403, w: 60, h: 20 } });
   ctx.__applySnap(b);
-  assert.equal(b.props.x, 403);
+  assert.equal(b.props.x, 430);
   assert.equal(b.props.y, 403);
 });
 
