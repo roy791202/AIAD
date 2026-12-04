@@ -27517,7 +27517,7 @@
         { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Red" },
         { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
         { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root", "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"], "status": "Green" },
-        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path that may leave the project root is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path that may leave the project root is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Green" }
       ],
       "notes": [
         {
@@ -28549,12 +28549,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-04T13:52:00+08:00",
+      "updatedAt": "2026-12-04T14:19:00+08:00",
       "startedAt": "2026-12-04T13:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/155",
       "scenarioIds": [
@@ -28598,6 +28598,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "READY_FOR_TDD，draft PR #155；tdd Red 待獨立驗證。"
+        },
+        {
+          "at": "2026-12-04T14:19:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier（獨立 TDD 驗證代理，Claude Opus 5.5；非 FIX-03 開發者）",
+          "note": "TDD_PASS（head b36fd0f5）：測試與 06-tdd-red-fix-dotdot.patch 逐行相同、實作 commit 未改測試；src-tauri board_path_for_settings_tests 3/3、board_live_json_ipc_tests 16/16（含 02-15／02-16 迴歸）、cargo test --lib 291/291；變異 4 種（拿掉 .. 判斷、拿掉第一段空白判斷、== 改 contains、不呼叫 stays_under_root）都被測試抓到。無介面實測步驟（06-tdd §4.3）。tdd Red → Green，02-17 → Green；狀態不變，Done 由 Owner 於合併後設。"
         }
       ]
     }
