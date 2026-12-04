@@ -29695,12 +29695,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T16:30:00+08:00",
-      "updatedAt": "2026-12-04T17:28:23+08:00",
+      "updatedAt": "2026-12-04T18:19:34+08:00",
       "startedAt": "2026-12-04T16:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/164",
       "notes": [
@@ -29723,6 +29723,11 @@
           "at": "2026-12-04T17:28:23+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
           "text": "READY_FOR_TDD（修正高階審查 REQUEST CHANGES，PR #164 comment 7406938632）：B-1 條件改看 base 看板；B-2 新增 Test-StoryAcceptance（三份 validate-board.ps1 一致），只有標題列出的 Story 可變、只可改 status/light/tdd/updatedAt/ci/lightReason，notes/history 只能追加，其他卡與最上層（updatedAt 除外）不可變；N-1 沒有 BASE_SHA 就失敗；N-2 Task 與 Story 的 ID 分隔字元一致（空白 [ ] ( ) , / :）；N-3 改 -cmatch；N-4 檢查所有子孫卡。程式已變更，tdd 退回 Red，待重新獨立驗證。"
+        },
+        {
+          "at": "2026-12-04T18:19:34+08:00",
+          "by": "verifier (Claude Opus 5.5, independent TDD, tdd-verify-164)",
+          "text": "重新獨立 TDD 驗證 TDD_PASS（PR #164 head 93b0e048）：pytest tests/test_ai_dev_guard_closeout.py 66 passed；test_validate_board_copies＋test_skills_sync 23 passed；pd_ci_pr_gate PASS；sync_skills --check OK；三份 validate-board.ps1 位元組相同。Mutation 19 個被測試抓到：base 看板的子孫卡／bdd／狀態、head 的 status／tdd、未列名卡片不可改、不可新增／刪除卡、notes/history 只能追加、允許欄位、最上層欄位、遞迴子孫、至少一張子卡、沒有 BASE_SHA 失敗、-cmatch、Task 優先、檔案範圍。1 個存活：base 看板讀不到時的 Note 沒有單元測試（端到端實測會失敗，exit 1，非阻擋）。端到端（真實看板，PR head 上重放 #160）：完整 ID 標題 → 通過；-01/-02 → 失敗；沒有 BASE_SHA → 失敗；小寫 ID → 失敗；探針 A 順便結案無關 Task、B 同 PR 結案子卡、C base 已 In Review 再改別張卡、D 同 PR 把 bdd 翻成 Green → 全部失敗；Owner 結案 4de24590 加 board-closeout 標籤 → 通過、不加 → 失敗。Linux／macOS NOT RUN。驗證者不是開發者，沒有改產品、guard 或測試。"
         }
       ],
       "history": [
@@ -29753,6 +29758,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "審查退回後修正 B-1/B-2/N-1..N-4；tdd Green→Red，READY_FOR_TDD，待重新獨立 TDD 驗證與高階審查。"
+        },
+        {
+          "at": "2026-12-04T18:19:34+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent TDD, tdd-verify-164)",
+          "note": "TDD_PASS：tdd Red→Green（head 93b0e048）；待高階複審、Owner 加 guard-change 標籤與合併。"
         }
       ]
     }
