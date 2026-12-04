@@ -523,18 +523,29 @@ fn board_path_key(p: &str) -> String {
 /// 03 §4「存回設定的值」(02-16): the value saved in host settings for a board
 /// read from `full_path`. Under `<project_root>/` → relative path with `/`;
 /// otherwise the full path unchanged. String-only, like [`board_path_key`].
+/// 02-17: a rest whose first segment is empty or that has a `..` segment may
+/// leave the root, so the full path is kept (no `..` normalising).
 fn board_path_for_settings(project_root: &str, full_path: &str) -> String {
     let full = full_path.trim().replace('\\', "/");
     let root = project_root.trim().replace('\\', "/");
     let prefix = format!("{}/", root.trim_end_matches('/'));
     if prefix.len() > 1 {
         if let (Some(head), Some(rest)) = (full.get(..prefix.len()), full.get(prefix.len()..)) {
-            if !rest.is_empty() && head.to_lowercase() == prefix.to_lowercase() {
+            if !rest.is_empty()
+                && head.to_lowercase() == prefix.to_lowercase()
+                && stays_under_root(rest)
+            {
                 return rest.to_string();
             }
         }
     }
     full_path.trim().to_string()
+}
+
+/// 02-17: `rest` (after `<project_root>/`, `/`-separated) stays under the root
+/// only when its first segment is not empty and no segment is exactly `..`.
+fn stays_under_root(rest: &str) -> bool {
+    !rest.starts_with('/') && !rest.split('/').any(|seg| seg == "..")
 }
 
 /// S-BOARD-LIVE-JSON (06-tdd.md §4): testable body of [`load_local_board`].
