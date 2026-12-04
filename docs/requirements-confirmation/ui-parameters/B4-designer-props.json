@@ -1,9 +1,9 @@
 {
   "batch": "B4",
   "title": "UI Designer 元件共通屬性",
-  "status": "DRAFT",
-  "approvedBy": null,
-  "approvedAt": null,
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
   "sources": [
     "apps/sgenaxis-desktop/ui/app.js",
     "apps/sgenaxis-desktop/ui/index.html",
@@ -28,9 +28,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13358-13384（setDesignGridPx）；apps/sgenaxis-desktop/ui/app.js:13158（DESIGN_GRID_DEFAULT）；apps/sgenaxis-desktop/ui/app.js:14571-14577（選單 change）；apps/sgenaxis-desktop/ui/app.js:555-560（讀 .esui JSON）；apps/sgenaxis-desktop/ui/app.js:936-939（讀 .ess：Number(...) || 8）；apps/sgenaxis-desktop/ui/app.js:1070-1074（.ess 套用）；apps/sgenaxis-desktop/ui/app.js:14687-14692（讀 .sgendesign）；apps/sgenaxis-desktop/ui/app.js:13195-13208（applyDesignRecoveryState 復原）；apps/sgenaxis-desktop/ui/app.js:14620-14625（wireDesignerUi 初始化）；apps/sgenaxis-desktop/ui/index.html:1356-1365（選項）；apps/sgenaxis-desktop/ui/app.js:556-559、:1070-1073、:13200-13204、:14620-14624、:14688-14692（null 或沒有值先換成 8）；apps/sgenaxis-desktop/ui/app.js:5758-5762（archXmlAttr）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "範圍合理；存檔遺失 gridSize 在 UIP-B4-13 處理"
     },
     {
       "id": "UIP-B4-02",
@@ -47,9 +47,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13034（DESIGN_SNAP_PX）；apps/sgenaxis-desktop/ui/app.js:13441-13452（snapDesignValue）；apps/sgenaxis-desktop/ui/app.js:13493-13546（snapNodeToGuides）；apps/sgenaxis-desktop/ui/app.js:13548-13554（applyDesignSnap）；apps/sgenaxis-desktop/ui/app.js:13936-13963（拖曳）；apps/sgenaxis-desktop/ui/app.js:14368（Inspector 套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13514、:13521（嚴格 < 取最小）；apps/sgenaxis-desktop/ui/app.js:13531、:13538（Grid 分支）；apps/sgenaxis-desktop/ui/app.js:13606（snapGuidePos 對齊線集合）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"outOfRange": "每一軸取 8 px 內最近的對齊線吸附（任一候選邊靠近即可）；沒有對齊線時對齊 Grid"},
+      "reason": "現況多數情況不吸附且永遠不對齊 Grid，照 R-UI-18 修正"
     },
     {
       "id": "UIP-B4-03",
@@ -66,9 +66,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13298-13308（DESIGN_FORM_SIZE_PRESETS）；apps/sgenaxis-desktop/ui/app.js:13332-13356（setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13320-13330（syncDesFormSizeSelect，也在 :14311 fillDesignProps 呼叫）；apps/sgenaxis-desktop/ui/app.js:14578-14591（選單 change、custom 提示）；apps/sgenaxis-desktop/ui/app.js:14339-14340、:14360-14367（Inspector 改 Form W／H）；apps/sgenaxis-desktop/ui/app.js:561-564、:1075-1078（.esui／.ess 讀檔）；apps/sgenaxis-desktop/ui/app.js:14666-14695（cmdUidesignLoad 不呼叫 setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13386-13414（blankDesignDoc 800×600）；apps/sgenaxis-desktop/ui/index.html:1341-1352（選項）；apps/sgenaxis-desktop/ui/app.js:13195-13208（applyDesignRecoveryState）；apps/sgenaxis-desktop/ui/app.js:13316-13318（designFormSizeToken 四捨五入）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"min": "64×64（所有路徑，含 Inspector）", "max": "7680×4320（所有路徑，含 Inspector）"},
+      "reason": "Inspector 繞過選單與讀檔的限制"
     },
     {
       "id": "UIP-B4-04",
@@ -85,9 +85,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14337-14338（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14368（套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13896-13905（clampDesignNodeInForm）；apps/sgenaxis-desktop/ui/app.js:13919-13934（endDesignDrag）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode）；apps/sgenaxis-desktop/ui/app.js:14429-14457（duplicateSelectedDesignNode）；apps/sgenaxis-desktop/ui/index.html:1218-1219；apps/sgenaxis-desktop/ui/app.js:14470-14491（alignSelectedDesign）；apps/sgenaxis-desktop/ui/app.js:15870（對齊指令）；apps/sgenaxis-desktop/ui/app.js:13946-13950（拖曳位移除以 designDrag.scale）；apps/sgenaxis-desktop/ui/app.js:13979-13986（beginDesignDrag，scale: 1 在 :13985）；apps/sgenaxis-desktop/ui/app.js:13925-13926（放開時先夾再吸附）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）；apps/sgenaxis-desktop/ui/app.js:563、:1077（讀 .esui／.ess 後呼叫 setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13348-13350（setDesignFormSize 夾子元件）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不呼叫）；apps/sgenaxis-desktop/ui/app.js:13195-13208（復原不呼叫）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14301-14302（x／y 沒有值回填 0）；apps/sgenaxis-desktop/ui/index.html:1218-1219（X／Y 是 type＝number）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"outOfRange": "拖曳位移依畫布縮放換算（位移除以 zoom）；其餘照現況"},
+      "reason": "縮放時元件移動量和游標不一致"
     },
     {
       "id": "UIP-B4-05",
@@ -104,9 +104,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14339-14340（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:13907-13917（updateDesignNodeDom 備用值 120／32、最小 8）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode 120×32）；apps/sgenaxis-desktop/ui/app.js:962-972（.ess 讀回數字判斷）；apps/sgenaxis-desktop/ui/index.html:1222-1223；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:13348-13350、:13895-13905（setDesignFormSize 只夾子元件 x／y）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14303-14304（w／h 沒有值留空）；apps/sgenaxis-desktop/ui/index.html:1222-1223（W／H 是 type＝number）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "Inspector 最小 8 合理"
     },
     {
       "id": "UIP-B4-06",
@@ -123,7 +123,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14341（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14459-14468（bumpDesignZ）；apps/sgenaxis-desktop/ui/app.js:15857-15866（uidesign.raise／lower）；apps/sgenaxis-desktop/ui/app.js:14429-14457（複製）；apps/sgenaxis-desktop/ui/app.js:14211-14215、:14231（排序與 CSS z-index）；apps/sgenaxis-desktop/ui/index.html:1225；apps/sgenaxis-desktop/ui/app.js:14305（沒有值回填 0）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/index.html:1225（type＝number）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -142,7 +142,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14336（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14360-14362（同步 meta.title）；apps/sgenaxis-desktop/ui/app.js:14183（Form 標籤）；apps/sgenaxis-desktop/ui/app.js:14442（複製名稱）；apps/sgenaxis-desktop/ui/index.html:1214；apps/sgenaxis-desktop/ui/app.js:14298（名稱回填 name || type）；apps/sgenaxis-desktop/ui/app.js:14372（套用結束再回填）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -161,9 +161,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14560-14569（選單 change）；apps/sgenaxis-desktop/ui/app.js:13973-13977（beginDesignDrag）；apps/sgenaxis-desktop/ui/app.js:13548-13552（applyDesignSnap）；apps/sgenaxis-desktop/ui/app.js:14172、:14197-14204（排版 class）；apps/sgenaxis-desktop/ui/index.html:1333-1338"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "defer",
       "target": null,
-      "reason": null
+      "reason": "layout 模式尚未定義，等 B5／版面功能"
     },
     {
       "id": "UIP-B4-09",
@@ -184,7 +184,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:14350-14359（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:779-787（.ess 寫入）；apps/sgenaxis-desktop/ui/app.js:984-990（.ess 讀回 trim）；apps/sgenaxis-desktop/ui/index.html:1229、:1232-1233；apps/sgenaxis-desktop/ui/app.js:14306（回填用 \", \" 串起來）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先套用）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -206,9 +206,9 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）；apps/sgenaxis-desktop/ui/app.js:13605（Grid 進位）、:13608-13609（8 px 內才吸附）；apps/sgenaxis-desktop/ui/app.js:13718-13724（建立時只檢查放開點 inForm）；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 照收 meta.guides）；apps/sgenaxis-desktop/ui/app.js:13484-13489（吸附用 Number(值) || 0）；apps/sgenaxis-desktop/ui/app.js:13621-13623、:13632-13634（畫面只畫有限數）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"max": "Form 寬／高；Grid 進位後夾回 0～Form 範圍"},
+      "reason": "Grid 進位後參考線可能存到 Form 外"
     },
     {
       "id": "UIP-B4-11",
@@ -225,7 +225,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13162-13171（designZoom、setDesignZoom）；apps/sgenaxis-desktop/ui/app.js:14507-14512（zoomBy 每格 0.1）；apps/sgenaxis-desktop/ui/app.js:11517-11526（wireCanvasMiddleNav 滾輪）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -244,9 +244,9 @@
         "source": "apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:101-120（validate）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:130-136（serialize_design 強制 false）；apps/sgenaxis-desktop/ui/app.js:14680-14686（cmdUidesignLoad）；apps/sgenaxis-desktop/ui/app.js:14370（套用時寫 false）；apps/sgenaxis-desktop/ui/app.js:428-438（buildDesignSguiJson）；apps/sgenaxis-desktop/ui/app.js:999-1002（.ess 讀 product_pass）；apps/sgenaxis-desktop/ui/app.js:1003-1005、:13412（沒有元件時換成空白設計，product_pass false）；apps/sgenaxis-desktop/ui/app.js:858-861（.ess 寫 product_pass）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"outOfRange": "讀 .ess 時 true 也強制改成 false，和其他路徑一致"},
+      "reason": ".ess 是唯一不擋 true 的讀檔路徑"
     },
     {
       "id": "UIP-B4-13",
@@ -263,9 +263,9 @@
         "source": "apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:15-23（DesignMeta）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:29-44（DesignNode）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:46-60（DesignDoc）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:101-110（format 檢查）；apps/sgenaxis-desktop/src-tauri/src/commands.rs:4471-4488（uidesign_save_design）；apps/sgenaxis-desktop/ui/app.js:428-438（buildDesignSguiJson）；apps/sgenaxis-desktop/ui/app.js:615-624（saveSceneBundleToProject）；apps/sgenaxis-desktop/ui/app.js:753-790（designNodeToXml）；apps/sgenaxis-desktop/ui/app.js:837-861（.ess 寫 design）；apps/sgenaxis-desktop/ui/app.js:925-1007（designFromSgsDesign）；apps/sgenaxis-desktop/ui/app.js:547-554（applyDesignSguiJson 不改 format）；apps/sgenaxis-desktop/ui/app.js:765（略過 null props）；apps/sgenaxis-desktop/ui/app.js:1003-1005、:13386-13389（有 <design> 但沒有元件時換成 blankDesignDoc，format＝sgenaxis.design）；apps/sgenaxis-desktop/ui/app.js:947、:928（沒有 <design> 時直接回傳，format＝eluslot.esui）；apps/sgenaxis-desktop/ui/app.js:1067（讀場景後跑 retainUiExclusiveNodes，不改 format）"
       },
       "resolvesConflict": ["§7 Designer 經 HOST 存檔丟掉 meta.gridSize、meta.formSize、meta.guides 與節點 properties"],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"outOfRange": ".sgendesign 保存 gridSize、formSize、guides、properties；.ess 保存 guides、properties；讀 .esui／.ess 後存 .sgendesign 不被拒（format 改寫成 sgenaxis.design）"},
+      "reason": "存檔遺失設計資料，並結案 §7 衝突"
     },
     {
       "id": "UIP-B4-14",
@@ -282,7 +282,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13142-13157（retainUiExclusiveNodes）；apps/sgenaxis-desktop/ui/app.js:13064-13070（stampUiExclusiveNode）；apps/sgenaxis-desktop/ui/app.js:13036-13038（isUiExclusiveNodeType）；apps/sgenaxis-desktop/ui/app.js:947、:991-995、:1003-1005（.ess）；apps/sgenaxis-desktop/ui/app.js:951（.ess type 預設 Form）；apps/sgenaxis-desktop/ui/app.js:14167（renderDesignCanvas 每次重畫都過濾）；apps/sgenaxis-desktop/ui/app.js:5758-5762（archXmlAttr：空字串也用預設值）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     }
