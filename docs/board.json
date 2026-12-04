@@ -29562,11 +29562,12 @@
       "level": "Task",
       "title": "Form 尺寸所有路徑都套 64～7680×4320、參考線夾回 Form（UIP-B4-03、UIP-B4-10）",
       "parentId": "S-UIPARAM-FIX-B4-03",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "READY_FOR_TDD：實作完成，待獨立驗證代理重跑",
       "createdAt": "2026-12-04T16:07:00+08:00",
-      "updatedAt": "2026-12-04T16:07:00+08:00",
+      "updatedAt": "2026-12-04T16:10:00+08:00",
+      "startedAt": "2026-12-04T16:10:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
@@ -29588,6 +29589,11 @@
           "at": "2026-12-04T16:07:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-form-guides.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，7 個都是斷言失敗：Inspector 63 照存、7681 照存、讀 .sgendesign w=2 照存、復原 w=50 照存、參考線 1376／736 超出 Form。修正範圍只限 app.js：applyPropsFromInputs 的 Form 寬高、cmdUidesignLoad、applyDesignRecoveryState、snapGuidePos（結果夾到 0～Form 寬／高），以及 designFormSizeToken～setDesignGridPx 之間（可抽出共用的尺寸正規化 helper，setDesignFormSize 行為不變）。新 helper 要放在測試切片範圍內。不可改測試；讀 .sgendesign 與復原不可夾子元件 x／y；非 Form 元件的 w／h 仍是最小 8、沒有上限；讀 .esui 的參考線值不檢查。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 失敗數不超過 main 原有的 3 個。"
+        },
+        {
+          "at": "2026-12-04T16:10:00+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent 實作（只改 apps/sgenaxis-desktop/ui/app.js）：designFormSizeToken～setDesignGridPx 之間新增 DESIGN_FORM_MIN_PX/MAX_W/MAX_H 常數、clampDesignFormDim（Inspector：夾到 64～7680×4320，非數字保留原值）與 normalizeDesignFormRootSize（讀檔規則同 setDesignFormSize：非數字或 <64 → 800/600，超過上限 → 上限；不夾子元件 x/y）；applyPropsFromInputs 只對 Form 套用上下限，非 Form 仍是 w/h 最小 8、無上限，x/y 不夾；cmdUidesignLoad 與 applyDesignRecoveryState 呼叫 normalizeDesignFormRootSize；snapGuidePos 在 Grid 進位與吸附後夾回 0～Form 寬/高。setDesignFormSize 與前卡的 snap/拖曳邏輯未改。指令與結果（開發者自測，不算驗收）：node --test ui/designer-form-guides.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 43 pass / 0 fail；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（皆為既有的 git_workbench_interactive.html 缺檔）。"
         }
       ],
       "history": [
@@ -29597,6 +29603,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T16:10:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
