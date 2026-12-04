@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 1 規則 | 本 skill 組、`AGENTS.md`、`CLAUDE.md` 等 | 讓 AI 知道流程 | 只靠自律，所以需要下面三層 |
 | 2 AI Hooks | `.ai-hooks/ai-hook.ps1`（Claude Code、Cursor 等） | 危險指令、讀機密檔；board.json 不合規則（`validate-board.ps1`）；開發代理設 Done／藍燈／Released／`approvedBy`；改 `.feature`、hook、CI 設定；`--no-verify`、改 `core.hooksPath`；改了檔案卻沒更新卡片 | board 檢查本身出錯一律阻擋（fail closed） |
-| 3 Git Hooks + CI | `.githooks`（pre-commit、commit-msg）、`.github/workflows/*` | 看板規則、Conventional Commits、新增 skip/only/`#[ignore]`、版本不同步、PR 沒對應 In Review＋TDD Green 的 Task（結案 PR 改走 `board-closeout` 檢查，見 [roles-and-gates.md](roles-and-gates.md)）、未經 spec-change 標籤改 `.feature`、發版沒改 CHANGELOG；跑測試 | 本機 `--no-verify` 可跳過 Git Hooks，但 CI 一定跑 |
+| 3 Git Hooks + CI | `.githooks`（pre-commit、commit-msg）、`.github/workflows/*` | 看板規則、Conventional Commits、新增 skip/only/`#[ignore]`、版本不同步、PR 沒對應 In Review＋TDD Green 的 Task（Story 驗收 PR 改對應標題裡的 Story；結案 PR 改走 `board-closeout` 檢查；都見 [roles-and-gates.md](roles-and-gates.md)）、未經 spec-change 標籤改 `.feature`、發版沒改 CHANGELOG；跑測試 | 本機 `--no-verify` 可跳過 Git Hooks，但 CI 一定跑 |
 | 4 分支保護 | GitHub 分支保護＋CODEOWNERS | 直推 main、必要檢查沒過就合併、`.feature`／hook／CI 修改未經核准、force push | 管理員也不可略過 |
 
 ## AI Hooks 的時機
