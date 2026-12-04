@@ -18,6 +18,17 @@ FIXTURE_BOARD = ROOT / "fixtures" / "sgenaxis-verify-default" / "board.json"
 OLD_DEFAULT = "docs/PROJECT-BOARD.html"
 
 
+def test_s_board_live_json_02_8_ui_defaults_are_board_json():
+    app_js = (UI / "app.js").read_text(encoding="utf-8")
+    index_html = (UI / "index.html").read_text(encoding="utf-8")
+    assert OLD_DEFAULT not in app_js
+    assert OLD_DEFAULT not in index_html
+    m = re.search(r'id="board-path-input"[^>]*value="([^"]*)"', index_html)
+    assert m, "board-path-input missing"
+    assert m.group(1) == "docs/board.json"
+    assert app_js.count('"docs/board.json"') >= 5
+
+
 def test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture():
     spec = importlib.util.spec_from_file_location("seed_default_data", SEED)
     mod = importlib.util.module_from_spec(spec)

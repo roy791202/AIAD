@@ -2034,7 +2034,7 @@
     const v = el && el.value ? el.value.trim() : "";
     if (v) return v;
     if (cachedBoardPath) return cachedBoardPath;
-    return "docs/PROJECT-BOARD.html";
+    return "docs/board.json";
   }
 
   async function refreshBoard() {
@@ -2096,11 +2096,8 @@
         return;
       }
       renderBoard(result.board);
-      const n = result.board && result.board.tasks ? result.board.tasks.length : 0;
-      const msg =
-        (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-        (result.path || path);
-      setBoardLiveStatus(msg, false);
+      // S-BOARD-LIVE-JSON-02-10：直接顯示 host 的 message（可能帶 02-13 存檔警告），不自組。
+      setBoardLiveStatus(result.message || "", false);
       toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       setStatus("load_local_board → " + result.status + " write_back=false");
       showPanel("board", { quiet: true });
@@ -4526,36 +4523,38 @@
       /* continue — commands return readable empty／not_run */
     }
 
+    // S-BOARD-LIVE-JSON-02-10..02-13：host 的 message 原文顯示（含存檔警告），不自組、不截斷。
+    let boardMsg = "";
     try {
       const path = boardPathFromInput();
       const pathEl = document.getElementById("board-path-input");
       if (pathEl && !pathEl.value.trim()) pathEl.value = path;
-      const args = { path: path, persist_path: false };
+      // 02-12：路徑原樣交給 host；host 換新路徑並只在成功時存回設定。
+      const args = { path: path, persist_path: true };
       if (cachedProjectRoot) args.project_root = cachedProjectRoot;
       setBoardLiveStatus("boot 載入看板…", false);
       const result = await invoke("load_local_board", { args: args });
       if (result.write_back) {
+        boardMsg = "write_back 違規";
         showBoardError("契約違規：write_back 必須為 false");
-        setBoardLiveStatus("write_back 違規", true);
+        setBoardLiveStatus(boardMsg, true);
       } else if (result.status === "error") {
+        boardMsg = result.message || "error";
         if (result.board) renderBoard(result.board);
         else renderBoard(null);
         showBoardError(result.message || "看板載入失敗（可讀空態）");
-        setBoardLiveStatus(result.message || "error", true);
+        setBoardLiveStatus(boardMsg, true);
       } else {
+        boardMsg = result.message || "";
         renderBoard(result.board);
-        const n =
-          result.board && result.board.tasks ? result.board.tasks.length : 0;
-        setBoardLiveStatus(
-          (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-            (result.path || path || ""),
-          false
-        );
+        setBoardLiveStatus(boardMsg, false);
+        toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       }
     } catch (err) {
+      boardMsg = String(err);
       renderBoard(null);
-      showBoardError("load_local_board 失敗：" + String(err));
-      setBoardLiveStatus(String(err), true);
+      showBoardError("load_local_board 失敗：" + boardMsg);
+      setBoardLiveStatus(boardMsg, true);
     }
 
     if (isGitUxMockMode()) {
@@ -4579,7 +4578,9 @@
     setStatus(
       "wire-boot (" +
         reason +
-        ") → load_local_board＋" +
+        ") → 看板：" +
+        boardMsg +
+        "＋" +
         (isGitUxMockMode() ? "git-ux-mock" : "git_workbench_summary")
     );
     if (!quiet) toast("已自動載入看板＋Git 投影");
@@ -16112,7 +16113,7 @@
   async function prefBoardPath() {
     const el = document.getElementById("board-path-input");
     if (!el || !invoke) {
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16121,11 +16122,11 @@
       if (dto && dto.board_path) {
         el.value = dto.board_path;
       } else if (!el.value) {
-        el.value = "docs/PROJECT-BOARD.html";
+        el.value = "docs/board.json";
       }
       return dto;
     } catch (_e) {
-      if (!el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (!el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16455,7 +16456,7 @@
         renderGitNotRun("瀏覽器模式：無 IPC → Git NOT RUN");
       }
       const el = document.getElementById("board-path-input");
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       dismissAppSplash({ caption: "Ready" });
     }
   } catch (err) {
