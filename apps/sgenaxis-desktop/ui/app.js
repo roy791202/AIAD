@@ -13440,16 +13440,20 @@
   }
 
   function snapDesignValue(v, guides) {
-    let best = v;
-    let bestDist = DESIGN_SNAP_PX + 1;
+    const hit = nearestDesignGuide(v, guides);
+    return hit ? hit.guide : v;
+  }
+
+  /** 8 px 內最近的對齊線；沒有就回傳 null。 */
+  function nearestDesignGuide(v, guides) {
+    let hit = null;
     for (let i = 0; i < guides.length; i++) {
       const d = Math.abs(v - guides[i]);
-      if (d <= DESIGN_SNAP_PX && d < bestDist) {
-        bestDist = d;
-        best = guides[i];
+      if (d <= DESIGN_SNAP_PX && (!hit || d < hit.dist)) {
+        hit = { guide: guides[i], dist: d };
       }
     }
-    return best;
+    return hit;
   }
 
   function ensureDesignGuidesMeta() {
@@ -13510,17 +13514,15 @@
     let bestX = null;
     let bestY = null;
     candidatesX.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.xs);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestX || dist < bestX.dist)) {
-        bestX = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.xs);
+      if (hit && (!bestX || hit.dist < bestX.dist)) {
+        bestX = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     candidatesY.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.ys);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestY || dist < bestY.dist)) {
-        bestY = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.ys);
+      if (hit && (!bestY || hit.dist < bestY.dist)) {
+        bestY = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     const g = getDesignGridPx();
@@ -13925,6 +13927,8 @@
     if (node && commit) {
       clampDesignNodeInForm(node);
       applyDesignSnap(node);
+      // 對齊 Grid 可能進位到 Form 外，吸附後再夾回 Form 內（R-UI-20）。
+      clampDesignNodeInForm(node);
       touchDesignDirty();
       updateDesignNodeDom(node);
       fillDesignProps();
