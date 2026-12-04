@@ -73,6 +73,17 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 - 02-4：骨架原樣回傳，所以會通過。
 - 02-7：現在的程式已經會拒絕網路位址。
 
+### 3.1 ⑧ FIX-02：完整預設路徑（02-14，2026-12-03 補，PD-BOARD-LIVE-JSON-PREPROD-04）
+
+- 測試在 [06-tdd-red-fix-stale.patch](06-tdd-red-fix-stale.patch) 的 `settings.rs` hunk，接在 `board_path_tests` 模組最後。規則見 03 §4 規則 3。
+
+| 情境 | 測試 | 輸入（saved, project_root） | 斷言與預期值 |
+|---|---|---|---|
+| 02-14 | `s_board_live_json_02_14_saved_default_of_any_project_uses_board_json` | 8 種：別的專案 `/work/repo_a/docs/board.json`（含前後空白）、`C:\work\repo_a\docs\board.json`、`\` 和 `/` 混用、大小寫混合的 `D:/Other/DOCS/Board.JSON`、自己專案的 `/work/repo/docs/board.json`、`C:\work\repo\docs\board.json`、`c:/WORK/Repo/docs/board.json`（root 用 `\`） | 都回傳 `docs/board.json` |
+| 02-14 | `s_board_live_json_02_14_other_paths_still_kept` | 8 種：相對的 `docs/board.json`、`sub/docs/board.json`；專案底下別的資料夾 `/work/repo/sub/docs/board.json`、`C:\work\repo\sub\docs\board.json`；別的資料夾 `/other_root/boards/board.json`、`/other_root/mydocs/board.json`、`/other_root/docs/board.json.bak`、`/other_root/docs/PROJECT-BOARD.html` | 原樣回傳，一個字元都不改 |
+
+- 第二個是保護性測試，RED 時就是 Green，用來守住 02-4：規則 3 只認「完整路徑 + `/docs/board.json`」這一種形狀。
+
 ## 4. IPC 整合測試（`commands.rs`）
 
 位置：`src-tauri/src/commands.rs`，新模組 `board_live_json_ipc_tests`。
@@ -109,6 +120,103 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 02-13 | `s_board_live_json_02_13_persist_failure_empty_board_still_returns` | 同上，但 `items: []` | 不回傳 `Err`；`status = empty`；`message` 開頭是 `看板沒有卡片：<result.path>；看板路徑沒有存回設定：`，而且包含 `disk locked` |
 
 - 斷言只要求「開頭」和「包含原因」，錯誤文字怎麼包（例如 `HostError` 的前綴）留給開發代理決定。
+
+### 4.1 ⑦ FIX-01：存回相對路徑、路徑沒變不寫（2026-12-03 補，PD-BOARD-LIVE-JSON-PREPROD-04）
+
+- 測試在 [06-tdd-red-fix-ipc.patch](06-tdd-red-fix-ipc.patch)，基底 main `cc2236c3`。patch 做三件事：
+  - 改寫既有的 02-5 測試斷言：原本是「存回的值結尾是 `/work/repo/docs/board.json`」，⑦ 改存相對路徑後一定會失敗。改成「存回的值用 `resolve_board_path_under_root` 組回完整路徑後，結尾是 `/work/repo/docs/board.json`」，也就是 02-5 改寫後的「指向」。修正前後都成立，所以 02-5 維持 Green。這是預製期依 02-5 的措辭修訂改的，不是削弱斷言：「存成什麼樣子」改由 02-16 的測試用更嚴格的「等於」來斷言。
+  - 新增 helper `setup_at(proj, saved, files)`：專案根目錄用真正的完整路徑（Windows 是 `D:\work\repo`，其他系統是 `/work/repo`）。原本的 `ROOT = /work/repo` 在 Windows 上不算完整路徑，測不出「在根目錄底下」的判斷。
+  - 新增 02-16、02-15 的測試，接在模組最後。
+- 02-15 沿用 02-13 的 `WriteFailingFs`：只要有呼叫寫入，`message` 就會多出警告，所以「沒有警告」就代表沒有寫設定檔。
+- 為什麼不直接改寫 02-5、02-12 的預期值：這兩個情境已經由 ③（#136）、⑥（#144）驗證為 Green。把它們改成新的行為，等於把已交付卡的情境改回 Red，`validate-board` 也會擋（tdd Green 的卡，情境都要 Green）。所以 02-5、02-12 只改成不限定寫法的「指向」，新的寫法放在新情境 02-16。
+
+| 情境 | 測試 | 設定 | 斷言與預期值 |
+|---|---|---|---|
+| 02-5 | `s_board_live_json_02_5_success_persists_new_path`（改寫斷言） | 存 `/work/repo/docs/PROJECT-BOARD.html`，`persist_path = true` | `status = ok`；存回的值組回完整路徑後，把 `\` 換成 `/`，結尾是 `/work/repo/docs/board.json` |
+| 02-16 | `s_board_live_json_02_16_persisted_path_is_relative_to_project_root` | `persist_path = true`，6 種（存的值／請求帶的路徑 → 預期存回的值）：空白 → `docs/board.json`；`<proj>\docs\PROJECT-BOARD.html` → `docs/board.json`；請求帶 `<proj>/docs/PROJECT-BOARD.html` → `docs/board.json`；#144 留下的 `<proj>` 底下完整路徑 `docs/board.json` → `docs/board.json`；`<proj>` 底下的 `boards/team.json` 完整路徑 → `boards/team.json`；請求帶別的資料夾 `<other_root>/boards/team.json` → 原樣的完整路徑 | 每一種都 `status = ok`；存回的值把 `\` 換成 `/` 後等於預期 |
+| 02-15 | `s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings` | 存 `docs/board.json` 或 `docs\board.json`，看板 3 張卡，`persist_path = true`，寫入一律失敗 | `status = ok`；3 張卡；`message` 完全等於 `已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）`，後面沒有警告；`board_path` 仍是原本的值 |
+
+- 02-13 的 2 個測試不改，必須維持 Green：存的是 `docs/PROJECT-BOARD.html`，要存的 `docs/board.json` 不一樣，所以仍會寫入、仍會帶警告。
+- 02-16 最後一種是保護性的：別的資料夾照舊存完整路徑。
+- 02-5 改寫後在 main 上仍然 Green（保護性）。
+
+### 4.2 ⑧ FIX-02：換專案讀新專案的看板（2026-12-03 補，PD-BOARD-LIVE-JSON-PREPROD-04）
+
+- 測試在 [06-tdd-red-fix-stale.patch](06-tdd-red-fix-stale.patch) 的 `commands.rs` hunk，接在 §4.1 的測試之後，用 §4.1 的 `setup_at`。所以這份 patch 的基底是「main `cc2236c3` 套用 §4.1 的 patch 之後」，⑦ 合併後就是 main。
+
+| 情境 | 測試 | 設定 | 斷言與預期值 |
+|---|---|---|---|
+| 02-14 | `s_board_live_json_02_14_switching_project_reads_new_project_board` | A、B 兩個專案根目錄（Windows `D:\work\repo_a`、`D:\work\repo_b`），A 的看板 5 張卡、B 的看板 2 張卡；綁定的是 B，`persist_path = true`。6 種（存的值, 請求帶的路徑）：(`docs/board.json`, 無)、(`docs/board.json`, `docs/board.json`)、(A 的完整路徑, 無)、(A 的完整路徑但用 `\`, 無)、(空白, A 的完整路徑)、(A 的完整路徑, A 的完整路徑) | 每一種都 `status = ok`；2 張卡；`path` 是 B 的 `docs/board.json`；`message = 已載入 2 張卡（資料時間 2026-11-29T10:00:00+08:00）`；存回的值是 `docs/board.json` |
+
+- 前兩種是修正後的正常狀態，⑦ 合併後就通過；後四種是 #144 留下的值，要等 ⑧。
+- 為什麼不加 UI 層的測試：UI 只是把路徑欄位原樣送出，`args.path` 原樣送出已經由 §5.1 的 02-12 UI 測試守住；`args.project_root` 是目前綁定的專案，也在同一個測試裡。B-1 的錯誤在 host 怎麼解讀這個路徑，所以測試放在 IPC 層。實機上的整條流程由 §6 的 U-10、U-11 驗證。
+
+### 4.3 ⑨ FIX-03：第一段是空的或含 `..` 片段的路徑存完整路徑，與路徑邊界（2026-12-03 補，PD-BOARD-LIVE-JSON-PREPROD-05；同日依 #154 審查 B-2、N-1 修訂）
+
+- 來源：#152（⑦ FIX-01）獨立高階審查的 N-1（`..` 片段）和 N-4（路徑邊界缺直接的單元測試）；#154 審查的 B-2（根目錄後面緊接分隔符，第一段是空的）和 N-1（邊界表補 `\\?\`、磁碟根、混用分隔符、非 ASCII）。N-2 是已知限制，沒有測試，見 03 §4「比對方式是 Windows 規則」。
+- 測試在 [06-tdd-red-fix-dotdot.patch](06-tdd-red-fix-dotdot.patch)，基底 main `19c39405`。
+- 放在新的測試模組 `board_path_for_settings_tests`，位置在 `board_live_json_ipc_tests` 之前，不放在後者的最後：
+  - ⑧ 的 [06-tdd-red-fix-stale.patch](06-tdd-red-fix-stale.patch) 會在 `board_live_json_ipc_tests` 的最後追加測試，放在同一處兩份 patch 會互相擋住。
+  - 已確認兩份 patch 在 main 上依任意順序疊加都能 `git apply --check`，所以 ⑧、⑨ 誰先合併都可以。
+  - 模組自己帶一個最小的 `board_one()` 和 setup，不引用 `board_live_json_ipc_tests` 的私有 helper。
+- 前兩個測試直接呼叫 `board_path_for_settings`（測試模組是 `commands` 的子模組，可以呼叫私有函式），斷言用「完全等於」，連 `\` 都要一樣：完整路徑一律原字串回傳。
+- 下面表格裡的路徑都是字面值，`\` 就是一個反斜線字元，`\\` 就是兩個；Rust 測試用 `r"..."` 寫，內容相同。
+
+| 情境 | 測試 | 輸入 | 預期值 |
+|---|---|---|---|
+| 02-16（邊界，保護性） | `s_board_live_json_02_16_board_path_for_settings_boundaries` | (根目錄, 完整路徑) 19 種，見下方邊界表 | 見下方邊界表 |
+| 02-17 | `s_board_live_json_02_17_parent_segment_keeps_full_path` | 存完整路徑的 10 種，見下方 02-17 表的前 10 列；照舊存相對路徑的 5 種（保護性），見後 5 列 | 前 10 種：原樣回傳完整路徑；後 5 種：回傳去掉根目錄的相對路徑 |
+| 02-17 | `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` | 專案 `D:\work\repo`（其他系統 `/work/repo`），`persist_path = true`，看板 1 張卡。6 種（存的值, 請求帶的路徑）：(空白, `../other/board.json`)、(#152 存下的 `../other/board.json`, 無)、(空白, `<proj>/../other/board.json`)、(空白, `<proj>\..\other\board.json`)、(空白, 根目錄後面兩個分隔符：Windows `<proj>\\docs\board.json`，其他系統 `<proj>//docs/board.json`)、(空白, `<proj>/..data/board.json`，保護性) | 每一種都 `status = ok`、1 張卡；存回的值把 `\` 換成 `/` 後，前五種等於讀到的完整路徑，最後一種等於 `..data/board.json` |
+
+**02-17 表（`s_board_live_json_02_17_parent_segment_keeps_full_path`）**
+
+| # | 根目錄 | 完整路徑 | 要存的值 | 守住什麼 |
+|---|---|---|---|---|
+| 1 | `/work/repo` | `/work/repo/../other/board.json` | 原字串 | `..` 離開根目錄 |
+| 2 | `D:\work\repo` | `D:\work\repo\..\other\board.json` | 原字串 | 同上，Windows 寫法 |
+| 3 | `D:\work\repo` | `D:\work\repo\../other/board.json` | 原字串 | `resolve_board_path_under_root` 在 Windows 組出來的樣子 |
+| 4 | `/work/repo` | `/work/repo/docs/../../other/board.json` | 原字串 | `..` 在中間 |
+| 5 | `/work/repo` | `/work/repo/docs/../board.json` | 原字串 | 其實在根目錄裡也存完整路徑（不整理 `..`） |
+| 6 | `/work/repo` | `/work/repo/docs/..` | 原字串 | `..` 在結尾 |
+| 7 | `\\server\share\repo` | `\\server\share\repo\..\other\board.json` | 原字串 | UNC 的 `..` |
+| 8 | `D:\work\repo` | `D:\work\repo\\docs\board.json` | 原字串 | B-2：根目錄後面兩個 `\`，第一段是空的 |
+| 9 | `/work/repo` | `/work/repo//docs/board.json` | 原字串 | B-2：根目錄後面兩個 `/` |
+| 10 | `D:\work\repo\\` | `D:\work\repo\\docs\board.json` | 原字串 | B-2：根目錄本身結尾有兩個 `\` |
+| 11 | `/work/repo` | `/work/repo/..data/board.json` | `..data/board.json` | 保護性：名稱含點不是 `..` 片段 |
+| 12 | `/work/repo` | `/work/repo/docs/a..b.json` | `docs/a..b.json` | 保護性：同上 |
+| 13 | `/work/repo` | `/work/repo/docs/.../board.json` | `docs/.../board.json` | 保護性：`...` 不是 `..` |
+| 14 | `/work/repo` | `/work/repo/./docs/board.json` | `./docs/board.json` | 保護性：`.` 不離開根目錄 |
+| 15 | `/work/repo` | `/work/repo/docs//board.json` | `docs//board.json` | 保護性：中間的空段組回去是同一個檔案 |
+
+**02-16 邊界表（`s_board_live_json_02_16_board_path_for_settings_boundaries`，#152 審查 N-4、#154 審查 N-1）**
+
+| # | 根目錄 | 完整路徑 | 要存的值 | 守住什麼 |
+|---|---|---|---|---|
+| 1 | `/work/repo/` | `/work/repo/docs/board.json` | `docs/board.json` | 根目錄結尾有 `/` |
+| 2 | `D:\work\repo\` | `D:\work\repo\docs\board.json` | `docs/board.json` | 根目錄結尾有 `\` |
+| 3 | `/work/repo` | `/work/repo2/docs/board.json` | 原字串 | 共用字串前綴的兄弟資料夾 |
+| 4 | `D:\work\repo` | `D:\work\repo2\docs\board.json` | 原字串 | 同上，Windows 寫法 |
+| 5 | `\\server\share\repo` | `\\server\share\repo\docs\board.json` | `docs/board.json` | UNC 根目錄 |
+| 6 | `\\server\share\repo` | `\\server\share\repo2\board.json` | 原字串 | UNC 的兄弟資料夾 |
+| 7 | `/work/repo` | `/work/repo` | 原字串 | 路徑等於根目錄 |
+| 8 | `/work/repo` | `/work/repo/` | 原字串 | 根目錄後面沒有東西 |
+| 9 | `/` | `/docs/board.json` | 原字串 | `/` 不是專案資料夾 |
+| 10 | 空白 | `/docs/board.json` | 原字串 | 沒有根目錄 |
+| 11 | `D:/Work/Repo` | `d:\work\repo\docs\board.json` | `docs/board.json` | Windows 規則：不分大小寫、`\` 和 `/` 相同（N-2 已知限制，見 03 §4） |
+| 12 | `D:/work/repo/` | `D:\work\repo/docs\board.json` | `docs/board.json` | 根目錄和路徑各自混用 `\` 和 `/` |
+| 13 | `\\?\D:\work\repo` | `\\?\D:\work\repo\docs\board.json` | `docs/board.json` | 兩邊都有 `\\?\` |
+| 14 | `\\?\D:\work\repo` | `D:\work\repo\docs\board.json` | 原字串 | 只有根目錄有 `\\?\`：字串比對不算在底下，存完整路徑一樣指向正確的檔案 |
+| 15 | `D:\work\repo` | `\\?\D:\work\repo\docs\board.json` | 原字串 | 只有路徑有 `\\?\`：同上 |
+| 16 | `D:\` | `D:\docs\board.json` | `docs/board.json` | 磁碟根當專案根目錄 |
+| 17 | `/work/İ` | `/work/İ/docs/board.json` | `docs/board.json` | 非 ASCII 根目錄 |
+| 18 | `/work/İ` | `/work/i̇/docs/board.json` | 原字串 | `İ` 小寫後是 `i̇`，位元組長度會變；不 panic，字串不同就不算在底下 |
+| 19 | `/work/ab` | `/work/aaİ/board.json` | 原字串 | 根目錄長度落在多位元組字元中間：`str::get` 回傳 `None`，不 panic |
+
+- 邊界表在 main 上就是 Green，是保護性測試，防止 ⑨ 的改動弄壞既有判斷（例如改用會 panic 的字串切片）。
+- 02-17 表的第 8～10 列：去掉根目錄之後的部分以分隔符開頭，用 `/` 切開後第一段是空的。如果存成 `/docs/board.json`，下次 `resolve_board_path_under_root` 在 Windows 會把它接到磁碟根（`D:\docs\board.json`），在其他系統它本身就是完整路徑，都會讀到根目錄外的檔案（#154 審查 B-2）。
+- 只比對「剛好是 `..`」的片段和「第一段是空的」，所以保護性的 5 種要維持相對路徑。
+- `<root>/docs/../board.json` 其實在根目錄裡，也存完整路徑：不整理 `..` 是 03 §4 的決定，存完整路徑一樣指向正確的檔案。
+- 沒有介面實測：路徑欄位 `#board-path-input` 是 hidden，UI 上做不出這些路徑；實機只會走手動編輯 `host-settings.json`，IPC 測試已經涵蓋這條路（第 2 種）。
 
 ## 5. E2E 與工具測試
 
@@ -159,6 +267,7 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 | 02-10（手動） | `s_board_live_json_02_10_manual_load_shows_host_message` | OK、EMPTY | 手動載入 `cmdLoadLocalBoard` 的 `#board-live-status` 等於 `message`；toast 分別是「已載入本機看板投影」「本機看板為空」；維持 `persist_path: true` |
 
 - 02-12 只驗證 UI 有要求 host 存路徑。「成功才存」「存的是換過之後的路徑」由 §4 的 IPC 測試 02-5、02-6 負責，這裡不重複測。
+- 2026-12-03（PREPROD-04）：02-12 改成只說「指向」之後，這個 UI 測試不用改，仍然有效。存成什麼樣子由 §4.1 的 IPC 測試 `s_board_live_json_02_16_persisted_path_is_relative_to_project_root` 負責。
 
 ## 6. 介面實測步驟（PR 驗收時由驗證代理執行）
 
@@ -172,9 +281,25 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 | U-4 | 01-7 | ③ | 把 `board_path` 指向舊的 `docs/PROJECT-BOARD.pre-m2-green.bak.html` | 工項表清空；toast 顯示 S6 格式不符訊息 |
 | U-5 | 01-10 | ③ | 用 fixture 專案，看板裡放一張 title 含 `<img src=x onerror=alert(1)>` 的卡 | 畫面上顯示原始文字；沒有出現圖片，也沒有跳出 alert |
 | U-6 | 01-1、02-1、02-10 | ⑥ | 同 U-1 | 同 U-1；toast 顯示「已載入本機看板投影」；畫面最下方的狀態列包含「已載入 <N> 張卡（資料時間 <updatedAt>）」，N 等於看板卡片數，`updatedAt` 等於 `docs/board.json` 的 `updatedAt` |
-| U-7 | 02-2、02-5、02-12 | ⑥ | 同 U-2；看板出現後關閉 App，打開 `host-settings.json` | `board_path` 把 `\` 換成 `/` 之後，開頭是專案根目錄、結尾是 `/docs/board.json`；再重開一次 App，看板照常顯示，`board_path` 不變 |
+| U-7 | 02-2、02-5、02-12、02-16 | ⑥；⑦ 依修訂重跑 | 同 U-2；看板出現後關閉 App，打開 `host-settings.json` | （2026-12-03 修訂）`board_path` 是 `docs/board.json`；再重開一次 App，看板照常顯示，`board_path` 不變。⑥ 在 #146 是依修訂前的預期「開頭是專案根目錄、結尾是 `/docs/board.json`」驗過的，那份紀錄不改。 |
 | U-8 | 01-5、02-11 | ⑥ | 同 U-3 | 同 U-3；狀態列包含同一段「找不到看板檔案：…missing.json」；沒有出現「已載入本機看板投影」 |
 | U-9 | 02-13、02-10 | ⑥ | 先照 U-2 把 `board_path` 改成舊預設，再把 `host-settings.json` 設成唯讀（檔案內容 → 內容 → 唯讀），重開 App。做完要把唯讀取消。 | 看板照常顯示，卡片數跟 U-1 相同；toast 顯示「已載入本機看板投影」；狀態列包含「已載入 <N> 張卡（資料時間 …）；看板路徑沒有存回設定：」和寫入失敗的原因；關掉 App 後 `host-settings.json` 的 `board_path` 仍是舊值。如果系統在唯讀下仍然寫入成功，這一步記為 N/A 並附上截圖，02-13 改由 §4 的整合測試證明。 |
+| U-10 | 02-14、02-16 | ⑦；⑧ 重跑 | 準備專案 B（見下方）。1. 用 OPEN 綁定 AIAD repo（專案 A），看板出現後關閉 App。2. 重開 App，確認看板是 A 的。3. 用 OPEN 換到專案 B。4. 關閉 App，打開 `host-settings.json`。5. 再重開 App。 | 第 3 步：工項表只有 B 的 2 張卡（`U10-1`、`U10-2`），沒有 A 的卡；toast 顯示「已載入本機看板投影」；載入完成當下狀態列包含「已載入 2 張卡（資料時間 2026-12-03T00:00:00+08:00）」（之後可能被場景訊息蓋掉，見 02-10 註解）。第 4 步：`board_path` 是 `docs/board.json`，`project_root` 是 B。第 5 步：看板仍是 B 的 2 張卡。修正前的錯誤結果是第 3 步顯示 A 的卡數。 |
+| U-11 | 02-14 | ⑧ | 模擬 #144 留下的設定：關閉 App，把 `host-settings.json` 的 `project_root` 設成專案 B，`board_path` 設成 `<AIAD repo>\docs\board.json`（A 的完整路徑，用 `\`），存檔後開 App。看板出現後關閉 App，再打開 `host-settings.json`。 | 工項表只有 B 的 2 張卡；狀態列包含「已載入 2 張卡（資料時間 2026-12-03T00:00:00+08:00）」；關閉後 `board_path` 是 `docs/board.json`。只有 ⑦、沒有 ⑧ 時，這一步會顯示 A 的卡數。 |
+| U-12 | 02-15 | ⑦ | 接在 U-10 之後（`board_path` 已經是 `docs/board.json`）。關閉 App，記下 `host-settings.json` 的修改時間，把它設成唯讀，重開 App。看板出現後關閉 App。做完要把唯讀取消。 | 看板照常顯示；狀態列是「已載入 2 張卡（資料時間 …）」，後面**沒有**「；看板路徑沒有存回設定：」；`host-settings.json` 的修改時間沒有變。 |
+
+**U-10 到 U-12 用的專案 B**（2026-12-03 補）：
+- 開一個新資料夾，例如 `%TEMP%\aiad-u10-b`，在裡面建 `docs\board.json`，內容如下：
+
+```json
+{"version": 1, "updatedAt": "2026-12-03T00:00:00+08:00", "items": [
+  {"id": "U10-1", "title": "B project card 1", "light": "Green"},
+  {"id": "U10-2", "title": "B project card 2", "light": "Yellow"}
+]}
+```
+
+- 這個資料夾不需要是 Git repo。Git 投影顯示 NOT RUN 不影響這三步。
+- 做完後把 App 綁回 AIAD repo。
 
 **2026-12-01 修訂（PD-BOARD-LIVE-JSON-PREPROD-02）**
 - 原因：PR #136（③）驗收時，原本的 U-1、U-2 在實機上不成立。問題出在 UI 開機路徑 `wireBootLoadProjections`，不在 `commands.rs`：
@@ -194,6 +319,12 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 新增 U-9，屬於 ⑥：路徑存不回設定時，看板照常顯示，狀態列看得到警告。
 - ③ 的 02-13 由 §4 的整合測試證明，不另外加 ③ 的介面步驟。原因是 ③ 合併前沒有任何實機入口會帶 `persist_path: true`，跟 02-5 一樣要等到 ⑥。
 - ③ 的重驗條件因此多了一項：#136 要先讓 02-13 的 2 個測試 Green，再依修訂後的 U-1 到 U-5 重新判定。
+
+**2026-12-03 再修訂（PD-BOARD-LIVE-JSON-PREPROD-04，BOOT-01 事後審查 B-1）**
+- 原本的 U-7 只在同一個專案裡重開 App，所以抓不到「重開後換專案讀到上一個專案的看板」。新增 U-10（正常流程）和 U-11（#144 留下的舊設定），都要換到另一個真的有看板的專案。
+- U-7 的預期改成 `board_path` 是 `docs/board.json`，由 ⑦ 依修訂重跑。⑥ 在 #146 的 U-7 結果是依當時的規格驗的，不回頭改。
+- U-12 是審查 N-2 的實機驗證：路徑沒變就不寫設定檔。
+- U-10 要用 OPEN 換專案，不能只重開 App，因為 B-1 只在換專案時出現。換專案後狀態列可能被場景訊息蓋掉，所以第 3 步以工項表和 toast 為主，狀態列只看載入完成當下。
 
 ## 7. 分層與平台
 
@@ -264,6 +395,39 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 在 main 上：這份 patch 套不上（`git apply --check` 回報 `patch does not apply`），因為 `load_local_board_core` 和 `board_live_json_ipc_tests` 都是 ③ 新增的，main 還沒有。所以 RED 一律以 #136 的 head 為準。等 #136 合併後，main 上也一樣會失敗。
 - GREEN 可行性：在同一個臨時 worktree 把 `?` 改成 `if let Err(e)`，再把警告接到 `message` 後面。`commands.rs` 增加 6 行、刪除 1 行，`board_live_json_ipc_tests` 14 個全部通過。之後已還原，臨時 worktree 也已刪除。
 
+**⑦ FIX-01、⑧ FIX-02 的 RED（2026-12-03，PD-BOARD-LIVE-JSON-PREPROD-04，基底 main `cc2236c3`）**
+- 做法：在 `cc2236c3` 開一個臨時 detached worktree，Windows 本機執行，依序做下面幾步。產品程式的改動只用來確認 GREEN 可行，做完都已還原，臨時 worktree 也已刪除。
+- 第 1 步，套用 [06-tdd-red-fix-ipc.patch](06-tdd-red-fix-ipc.patch)（`git apply --check` 在 main 上通過），在 `src-tauri` 跑 `cargo test --lib board_live_json_ipc_tests --no-fail-fast`：**14 個通過、2 個失敗**，失敗的就是 §4.1 新增的 2 個，都是斷言失敗，不是編譯錯誤。改寫斷言的 02-5 通過（保護性）。
+
+| 測試 | 失敗訊息（節錄） |
+|---|---|
+| `s_board_live_json_02_16_persisted_path_is_relative_to_project_root` | `""／None 存回的路徑`：`left: "D:/work/repo/docs/board.json"`，`right: "docs/board.json"` |
+| `s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings` | `left: Some("已載入 3 張卡（…）；看板路徑沒有存回設定：port: io: disk locked")`，`right: Some("已載入 3 張卡（…）")` |
+
+- 第 2 步，⑦ 的 GREEN 可行性：`commands.rs` 增加 25 行、刪除 3 行（一個字串比對用的正規化 helper、一個算出要存的值的 helper、存回那一段先比對再寫）。
+- 第 3 步，在第 2 步的狀態上套用 [06-tdd-red-fix-stale.patch](06-tdd-red-fix-stale.patch)（patch 就是在「main 套用 fix-ipc patch」之上產生的）：
+  - `cargo test -p sgenaxis-host board_path_tests --no-fail-fast`：6 個通過、1 個失敗。失敗的是 `s_board_live_json_02_14_saved_default_of_any_project_uses_board_json`：`"/work/repo_a/docs/board.json" under "/work/repo"`，`left: "/work/repo_a/docs/board.json"`，`right: "docs/board.json"`。保護性的 `s_board_live_json_02_14_other_paths_still_kept` 通過。
+  - `src-tauri` 的 `cargo test --lib board_live_json_ipc_tests --no-fail-fast`：16 個通過、1 個失敗。通過的 16 個包含 ⑦ 的 02-15、02-16、改寫的 02-5，以及 02-13，所以第 2 步的 ⑦ 實作是 GREEN。失敗的是 `s_board_live_json_02_14_switching_project_reads_new_project_board`：`"D:\\work\\repo_a\\docs/board.json"／None：要載入 B 的看板，不是 A 的`，`left: 5`，`right: 2`。這正是審查的 B-1：在 B 專案讀到 A 的 5 張卡。
+- 第 4 步，⑧ 的 GREEN 可行性：`settings.rs` 增加 9 行（03 §4 規則 3）。`cargo test -p sgenaxis-host --lib` 130 個全部通過；`src-tauri` 的 `cargo test --lib` 289 個全部通過。
+- 沒有跑的：`cargo clippy`、Linux 上的測試（CI 的 `tests` job 會跑）、實機 U-10 到 U-12。
+- 這兩份 patch 只改 `commands.rs` 的測試模組和 `settings.rs` 的 `board_path_tests`，不碰 UI，不會跟 ⑥ 的 `board-live-boot.test.cjs` 衝突。
+
+**⑨ FIX-03 的 RED（2026-12-03，PD-BOARD-LIVE-JSON-PREPROD-05，基底 main `19c39405`；同日依 #154 審查 B-2、N-1 改 patch 後重做）**
+- 做法：在預製分支直接套用 [06-tdd-red-fix-dotdot.patch](06-tdd-red-fix-dotdot.patch)（就是從這份改動產生的），Windows 本機執行。確認完把 `commands.rs` 還原，分支上只留文件和 patch。
+- 第 1 步，產品程式不動，在 `src-tauri` 跑 `cargo test --lib board_path_for_settings_tests --no-fail-fast`：**1 個通過、2 個失敗**，都是斷言失敗，不是編譯錯誤。通過的是保護性的邊界測試（19 種，包含 #154 審查 N-1 新增的 8 種）。
+
+| 測試 | 失敗訊息（節錄） |
+|---|---|
+| `s_board_live_json_02_17_parent_segment_keeps_full_path` | 第 1 種 `"/work/repo" + "/work/repo/../other/board.json"`：`left: "../other/board.json"`，`right: "/work/repo/../other/board.json"` |
+| `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` | `""／Some("../other/board.json")`：`left: "../other/board.json"`，`right: "D:/work/repo/../other/board.json"` |
+
+- 第 2 步，確認 B-2 的新案例自己也會失敗：只加上原本的 `..` 條件 `!rest.split('/').any(|seg| seg == "..")`，再跑一次：仍然 **1 個通過、2 個失敗**，這次失敗在 B-2 的案例，也是斷言失敗：
+  - `..._keeps_full_path`：`left: "/docs/board.json"`，`right: "D:\\work\\repo\\\\docs\\board.json"`（Rust 的除錯輸出，實際字串是 02-17 表第 8 列）
+  - `..._path_is_saved_in_full`：`left: "/docs/board.json"`，`right: "D:/work/repo//docs/board.json"`
+- 第 3 步，GREEN 可行性：`board_path_for_settings` 的判斷多加兩個條件 `!rest.starts_with('/')`（第一段是空的）和 `!rest.split('/').any(|seg| seg == "..")`（`commands.rs` 增加 5 行、刪除 1 行）。`src-tauri` 的 `cargo test --lib`：**291 個全部通過**（main 的 288 個加上新的 3 個）。之後已還原。
+- 第 4 步，跟 ⑧ 的 patch 疊加：在 main 上「先 dotdot 再 stale」「先 stale 再 dotdot」兩種順序，`git apply --check` 都通過。
+- 沒有跑的：`cargo clippy`、Linux 上的測試（CI 的 `tests` job 會跑；測試裡的 Windows 寫法只用字串比對，Linux 上也會成立）。
+
 ## 9. 追溯表
 
 Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
@@ -277,4 +441,7 @@ Task 編號依 [07-tasks.md](07-tasks.md)（步驟 7 定案）。
 | S-BOARD-LIVE-JSON-02 | 02-9 | §5 的 02-9（靜態） | ⑤ TOOLS-01 | — |
 | S-BOARD-LIVE-JSON-02 | 02-10、02-11、02-12 | §5.1 `board-live-boot.test.cjs`（UI 行為） | ⑥ BOOT-01 | #138（預製） |
 | 兩者 | 01-1、01-5、01-7、01-10、02-1、02-2、02-3 | §6 U-1 到 U-5（介面實測，U-1、U-2 只驗 IPC 層） | ③ 驗收；④ 驗收重跑 U-1 | #136 |
-| 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12、02-13 | §6 U-6 到 U-9（介面實測） | ⑥ 驗收 | — |
+| 兩者 | 01-1、01-5、02-1、02-2、02-5、02-10、02-11、02-12、02-13 | §6 U-6 到 U-9（介面實測） | ⑥ 驗收 | #144 |
+| S-BOARD-LIVE-JSON-02 | 02-15、02-16（另改寫 02-5 的測試斷言，02-5 仍屬 ③） | §4.1，`06-tdd-red-fix-ipc.patch`（整合）；§6 U-7（修訂）、U-10、U-12 | ⑦ FIX-01 | — |
+| S-BOARD-LIVE-JSON-02 | 02-14 | §3.1（單元）、§4.2（整合），`06-tdd-red-fix-stale.patch`；§6 U-11、重跑 U-10 | ⑧ FIX-02 | — |
+| S-BOARD-LIVE-JSON-02 | 02-17（另加 02-16 的邊界測試，02-16 仍屬 ⑦） | §4.3 `board_path_for_settings_tests`（單元與整合），`06-tdd-red-fix-dotdot.patch`；沒有介面實測 | ⑨ FIX-03 | — |

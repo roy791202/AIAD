@@ -43,6 +43,8 @@ Feature: Default the board path to docs/board.json and switch old saved paths
     When the Owner loads the local board
     Then the board file read is "<project_root>/docs/board.json"
 
+  # 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04): a full path ending in "/docs/board.json"
+  # is the app's own saved default, not a custom path; see 02-14.
   @S-BOARD-LIVE-JSON-02-4
   Scenario Outline: A custom saved path is kept as it is
     Given the saved board path is <saved>
@@ -56,12 +58,14 @@ Feature: Default the board path to docs/board.json and switch old saved paths
       | "other/docs/PROJECT-BOARD.html"        | "<project_root>/other/docs/PROJECT-BOARD.html" |
       | "<other_root>/docs/PROJECT-BOARD.html" | "<other_root>/docs/PROJECT-BOARD.html" |
 
+  # Reworded 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04, review B-1 of BOOT-01): this
+  # scenario only says where the saved path points. How it is written is 02-16.
   @S-BOARD-LIVE-JSON-02-5
   Scenario: After a successful load the new path is saved
     Given the saved board path is "<project_root>/docs/PROJECT-BOARD.html"
     And the load request asks to persist the path
     When the Owner loads the local board
-    Then the saved board path becomes "<project_root>/docs/board.json"
+    Then the saved board path points to "<project_root>/docs/board.json"
 
   @S-BOARD-LIVE-JSON-02-6
   Scenario: A failed load does not change the saved path
@@ -128,12 +132,16 @@ Feature: Default the board path to docs/board.json and switch old saved paths
     And the status bar shows that same message
     And no toast says "已載入本機看板投影"
 
+  # Reworded 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04, review B-1 of BOOT-01).
+  # The first version said the saved path "is <project_root>/docs/board.json", a full path.
+  # A full path does not follow the bound project (see 02-14). This scenario now only says
+  # where the saved path points; how it is written is 02-16.
   @S-BOARD-LIVE-JSON-02-12
   Scenario: Loading the board at startup saves the switched path
     Given the saved board path is "<project_root>\docs\PROJECT-BOARD.html"
     When the app loads the board at startup
     Then the board shows the cards from "<project_root>/docs/board.json"
-    And after the app is closed the saved board path is "<project_root>/docs/board.json"
+    And after the app is closed the saved board path points to "<project_root>/docs/board.json"
 
   # Added 2026-12-01 (PD-BOARD-LIVE-JSON-PREPROD-03, high-tier review B-1 of PREPROD-02).
   # With BOOT-01 every startup asks to persist the path. A settings file that cannot be
@@ -156,3 +164,100 @@ Feature: Default the board path to docs/board.json and switch old saved paths
       | cards       | status | message                                         |
       | three items | ok     | "已載入 3 張卡（資料時間 <updatedAt>）"         |
       | no items    | empty  | "看板沒有卡片：<project_root>/docs/board.json"  |
+
+  # Added 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04, review B-1 of BOOT-01, merged in #144).
+  # Project A is bound, the app is restarted, and OPEN switches to project B. The path box
+  # and the settings may still hold the full path that #144 saved for A. A full path that
+  # ends in "/docs/board.json" is the app's own saved default, so it means "this project's
+  # docs/board.json" (03 §4 rule 3). "<root_a>" and "<root_b>" are both real folders.
+  @S-BOARD-LIVE-JSON-02-14
+  Scenario Outline: After a restart, switching to another project loads that project's board
+    Given project A at "<root_a>" was bound and the app was restarted
+    And "<root_a>/docs/board.json" is a valid board with five items
+    And "<root_b>/docs/board.json" is a valid board with two items
+    And the saved board path is <saved>
+    When the Owner opens project B at "<root_b>"
+    Then the board shows the two items from "<root_b>/docs/board.json"
+    And the load status is "ok"
+    And the message is "已載入 2 張卡（資料時間 <updatedAt>）"
+    And after the app is closed the saved board path is "docs/board.json"
+
+    Examples:
+      | saved                          |
+      | "docs/board.json"              |
+      | "<root_a>/docs/board.json"     |
+      | "<root_a>\docs\board.json"     |
+
+  # Added 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04, review N-2 of BOOT-01).
+  # Every startup asks to persist the path. When the value to save is the saved value,
+  # the settings file is not written, so a locked settings file gives no 02-13 warning.
+  @S-BOARD-LIVE-JSON-02-15
+  Scenario Outline: The settings file is not rewritten when the saved path does not change
+    Given the saved board path is <saved>
+    And "<project_root>/docs/board.json" is a valid board with three items
+    And the host settings file cannot be written
+    And the load request asks to persist the path
+    When the Owner loads the local board
+    Then the load status is "ok"
+    And the message is "已載入 3 張卡（資料時間 <updatedAt>）" with no warning after it
+    And the saved board path is still <saved>
+
+    Examples:
+      | saved               |
+      | "docs/board.json"   |
+      | "docs\board.json"   |
+
+  # Added 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-04, review B-1 of BOOT-01).
+  # #144 saved "<project_root>/docs/board.json", a full path that does not follow the bound
+  # project. A board under the project root is saved relative to it, with "/"; only a
+  # custom board outside the root keeps its full path.
+  @S-BOARD-LIVE-JSON-02-16
+  Scenario Outline: The saved board path is relative to the project root
+    Given the saved board path is <saved>
+    And <board> is a valid board
+    And the load request gives path <request> and asks to persist the path
+    When the Owner loads the local board
+    Then the load status is "ok"
+    And the saved board path becomes <after>
+
+    Examples:
+      | saved                                     | request                                   | board                             | after                             |
+      | ""                                        | none                                      | "<project_root>/docs/board.json"  | "docs/board.json"                 |
+      | "<project_root>\docs\PROJECT-BOARD.html"  | none                                      | "<project_root>/docs/board.json"  | "docs/board.json"                 |
+      | ""                                        | "<project_root>/docs/PROJECT-BOARD.html"  | "<project_root>/docs/board.json"  | "docs/board.json"                 |
+      | "<project_root>/docs/board.json"          | none                                      | "<project_root>/docs/board.json"  | "docs/board.json"                 |
+      | "<project_root>/boards/team.json"         | none                                      | "<project_root>/boards/team.json" | "boards/team.json"                |
+      | ""                                        | "<other_root>/boards/team.json"           | "<other_root>/boards/team.json"   | "<other_root>/boards/team.json"   |
+
+  # Added 2026-12-03 (PD-BOARD-LIVE-JSON-PREPROD-05, review N-1 of #152 / FIX-01).
+  # 02-16 checks "under the root" by string prefix only, so "<project_root>/../other/board.json"
+  # was saved as "../other/board.json" and, after a project switch, pointed at a folder next
+  # to the new project. A path with a ".." segment after the root may leave the root, so it
+  # is saved in full and keeps pointing at the same file. Names that only contain dots
+  # ("..data", "a..b.json") are not ".." segments and stay relative.
+  # Revised the same day (review B-2 of #154): a separator right after the root (an empty
+  # first segment, e.g. "<project_root>\\docs\board.json") is also saved in full. Saved as
+  # "/docs/board.json" it would be joined to the drive root on Windows, or be a full path
+  # elsewhere, and read a file outside the root. An empty segment in the middle
+  # ("docs//board.json") points at the same file and stays relative.
+  # In <after>, "\" and "/" are treated as the same (review N-1 of #154): the value saved is
+  # the full path as the host resolved it, e.g. "D:\work\repo\../other/board.json" on Windows
+  # for the first two rows.
+  @S-BOARD-LIVE-JSON-02-17
+  Scenario Outline: A board path that may leave the project root is saved in full
+    Given the saved board path is <saved>
+    And <board> is a valid board
+    And the load request gives path <request> and asks to persist the path
+    When the Owner loads the local board
+    Then the load status is "ok"
+    And the saved board path becomes <after>
+
+    Examples:
+      | saved                  | request                                | board                                  | after                                  |
+      | ""                     | "../other/board.json"                  | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   |
+      | "../other/board.json"  | none                                   | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   |
+      | ""                     | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   | "<project_root>/../other/board.json"   |
+      | ""                     | "<project_root>\..\other\board.json"   | "<project_root>\..\other\board.json"   | "<project_root>\..\other\board.json"   |
+      | ""                     | "<project_root>\\docs\board.json"      | "<project_root>\\docs\board.json"      | "<project_root>\\docs\board.json"      |
+      | ""                     | "<project_root>//docs/board.json"      | "<project_root>//docs/board.json"      | "<project_root>//docs/board.json"      |
+      | ""                     | "<project_root>/..data/board.json"     | "<project_root>/..data/board.json"     | "..data/board.json"                    |
