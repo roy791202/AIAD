@@ -29852,10 +29852,10 @@
       "status": "In Progress",
       "light": "Green",
       "createdAt": "2026-12-04T17:22:23+08:00",
-      "updatedAt": "2026-12-04T17:22:23+08:00",
+      "updatedAt": "2026-12-04T17:30:46+08:00",
       "startedAt": "2026-12-04T17:22:23+08:00",
       "owner": "AIAD",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -29867,7 +29867,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-1"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-2",
@@ -29875,7 +29875,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-2"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-3",
@@ -29883,7 +29883,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-3"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-4",
@@ -29891,7 +29891,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-4"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-5",
@@ -29899,7 +29899,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-5"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-6",
@@ -29907,7 +29907,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-6"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-7",
@@ -29915,7 +29915,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-7"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-8",
@@ -29923,7 +29923,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-8"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM-9",
@@ -29931,7 +29931,7 @@
           "tests": [
             "ui/arch-inspector-numbers.test.cjs::S-UIPARAM-FIX-B3-NUM-9"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -29939,6 +29939,11 @@
           "at": "2026-12-04T17:22:23+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "來源：確認表 B3 modify 三項——UIP-B3-06（width／height min 1，只收正整數；負數、小數、0 變自動 \"\"）、UIP-B3-11（WorkItem tokens min 0，負數、小數拒絕，空白不改）、UIP-B3-12（Deployment timeoutSeconds min 1，0、負數、小數拒絕，空白回到 600）；ui-parameters.md R-UI-33、R-UI-37、R-UI-38。PM 決定：「拒絕」＝不採用這次輸入、欄位值維持原值；本卡只改 Inspector 套用路徑（readArchCommonInspector、applyArchInspectorInputs），讀 esml 時的同一套規則需要 DOMParser 測試環境，另開卡。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "PD-UIPARAM-FIX-B3-NUM-01 獨立驗證 TDD_PASS：BDD S-UIPARAM-FIX-B3-NUM-1..9 全部 GREEN（node --test 56/56），RED 證據有效。非阻擋備註見 Task 與報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -29948,6 +29953,13 @@
           "to": "In Progress",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立 Story 與 BDD 情境 1～9（RED：3 以外都失敗；3 是回歸保護）。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "Task TDD_PASS：bdd 1..9 Red→Green，tdd Red→Green"
         }
       ]
     },
@@ -29958,14 +29970,14 @@
       "parentId": "S-UIPARAM-FIX-B3-NUM",
       "status": "In Review",
       "light": "Green",
-      "lightReason": "實作完成，9 個情境本機 GREEN，等待獨立 TDD 驗證",
+      "lightReason": "獨立驗證 TDD_PASS：9 情境 GREEN、RED 8 項斷言失敗、node 56/56、隨機 6000 組與規格一致、pytest 回歸同 RED；報告 reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md",
       "createdAt": "2026-12-04T17:22:23+08:00",
-      "updatedAt": "2026-12-04T17:24:39+08:00",
+      "updatedAt": "2026-12-04T17:30:46+08:00",
       "startedAt": "2026-12-04T17:24:39+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "S-UIPARAM-FIX-B3-NUM-1",
@@ -29988,6 +30000,11 @@
           "at": "2026-12-04T17:24:39+08:00",
           "by": "dev-agent (Claude, implementation subagent)",
           "text": "READY_FOR_TDD。只改 apps/sgenaxis-desktop/ui/app.js：readArchCommonInspector 的寬高改為只收正整數（>=1），空白、0、負數、小數一律變自動 \"\"（UIP-B3-06）；applyArchInspectorInputs 的 inputTokens/outputTokens 只收非負整數（>=0），空白、負數、小數不採用、保留原值（UIP-B3-11）；timeoutSeconds 只收正整數（>=1），空白回 600，0、負數、小數不採用、保留原值（UIP-B3-12）。未動 archDocFromXml、ensureWorkItemFields/ensureDeploymentFields 預設值。指令與結果（apps/sgenaxis-desktop）：node --test ui/arch-inspector-numbers.test.cjs → 9 pass / 0 fail；node --test ui/*test.cjs → 56 pass / 0 fail。repo 根目錄 python -m pytest tests/test_pd_arch_dag_shell_01.py -q → 3 failed / 20 passed（與改動前相同，失敗為既有的 test_strict_arch_node_kinds、test_arch_layer_pack_same_attr_and_single_inter_layer_edge、test_arch_kind_picker_graphical_icons）。tdd 維持 Red，待獨立驗證代理。"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_PASS（函式層＋headless Edge 量 type=number 值；未跑真實 app UI）。node --test ui/*test.cjs 56/56；RED 1de80d55 情境 1、2、4–9 AssertionError、3 通過；測試檔未改、無 skip。隨機 6000 組：數值欄位與 UIP-B3-06/11/12 一致、其他欄位與 base 相同。pytest arch_dag_shell 3F/20P、uidesigner 3F/12P，皆與 RED 相同。非阻擋：整數值寫法 \"1.0\"、\"1e3\"、tokens 的 \"-0\"/\"0.0\" 被當小數拒絕；無上限可存超過安全整數的值；建議 PM 決定是否改為「HTML 有效數字且 Number.isSafeInteger 且 ≥ 下限」並補 BDD。報告：reports/dispatch-pd/PD-UIPARAM-FIX-B3-NUM-01-TDD-REVIEW.md"
         }
       ],
       "history": [
@@ -30004,6 +30021,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude, implementation subagent)",
           "note": "READY_FOR_TDD"
+        },
+        {
+          "at": "2026-12-04T17:30:46+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "獨立驗證 TDD_PASS：tdd Red→Green，light Green（理由更新）"
         }
       ]
     }
