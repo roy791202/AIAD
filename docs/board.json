@@ -28546,19 +28546,26 @@
       "level": "Task",
       "title": "含 `..` 片段或根目錄後面緊接分隔符的看板路徑存完整路徑（commands.rs board_path_for_settings）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-03T18:13:48+08:00",
+      "updatedAt": "2026-12-04T13:52:00+08:00",
+      "startedAt": "2026-12-04T13:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Red",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/155",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-02-17"
       ],
       "notes": [
+        {
+          "at": "2026-12-04T13:52:00+08:00",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "text": "READY_FOR_TDD（draft PR #155，基底 main 4b167cf1）。只改 commands.rs：board_path_for_settings 加條件＋私有 helper stays_under_root（去掉根目錄後第一段是空的或任一段剛好是 .. 就回傳原字串；字串處理，不整理 ..、不呼叫 std::fs）。測試＝06-tdd-red-fix-dotdot.patch 原樣（commit 17f54c23）。RED：board_path_for_settings_tests 1 passed／2 failed（02-17 兩個，斷言失敗 left \"../other/board.json\"）。GREEN 自測（commit ce9d9cc5）：board_path_for_settings_tests 3/3、board_live_json_ipc_tests 16/16、src-tauri cargo test --lib 291/291；clippy 新增行無警告。tdd 維持 Red，待獨立驗證代理重跑。N-2 已知限制未處理；未動 settings.rs（FIX-02 並行）。"
+        },
         {
           "at": "2026-12-03T18:13:48+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
@@ -28577,6 +28584,20 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建卡（PREPROD-05，#152 審查 N-1）。"
+        },
+        {
+          "at": "2026-12-04T13:40:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "領卡，分支 feature/PD-BOARD-LIVE-JSON-FIX-03-dotdot-full-path（基底 main 4b167cf1）。"
+        },
+        {
+          "at": "2026-12-04T13:52:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 5.5)",
+          "note": "READY_FOR_TDD，draft PR #155；tdd Red 待獨立驗證。"
         }
       ]
     }
