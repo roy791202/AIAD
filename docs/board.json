@@ -28647,6 +28647,98 @@
           "note": "verifier（獨立驗證代理重跑）：head 50f1d91e AC-1～AC-4 與三個修正 PASS，tdd Red → Green，light Yellow → Green（移除已過時的 lightReason）；status 維持 In Review，待 Owner 填 decision。"
         }
       ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B2-01",
+      "level": "Task",
+      "title": "UI/UX 參數確認表 B2（設計 tokens）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-02T12:35:09+08:00",
+      "updatedAt": "2026-12-02T23:42:37+08:00",
+      "startedAt": "2026-12-02T12:35:09+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "Green",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-02T12:35:09+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "Owner 2026-12-02 要求做 B2 設計 tokens 確認表。疊在 PD-UIPARAM-CONFIRM-B1-01（PR #141）之上。只新增 docs/requirements-confirmation/ui-parameters/B2-design-tokens.json（10 項 UIP-B2-01～10，decision 全為 null；只列和實作不一致或對應不明的 tokens）並更新同目錄 README 批次表；不改產品程式、不改 ui-spec、不改 ui-parameters.md。AC-1：每項 current 與 ui-spec.json、styles.css、tauri.conf.json 引用行一致，計數（使用處數）可重現；AC-2：B2-02～04 的 resolvesConflict 與 ui-parameters.md §7 原文一致；AC-3：python tools/ui_params/check_confirmations.py exit 0，pytest tests/test_ui_param_confirmations.py 全過；AC-4：validate-board 通過。"
+        },
+        {
+          "at": "2026-12-02T12:44:11+08:00",
+          "by": "verifier (Claude, independent subagent)",
+          "text": "TDD_FAIL（獨立驗證代理，head b1424177）。AC-1 FAIL：10 項引用行與所有計數重算皆一致（--text-muted 74、--text-secondary 34、font-size 12px×71／11px×41／10px×21／12.5px×19／14px×3／18px×2／16px×1／15px×1、radius 字面 4px×30／6px×10／3px×10、間距 6px×93／10px×72／2px×46、ui/ 無 #56a8ff），但 note 宣稱 gray 已一致而不列入不成立：ui-spec gray #a4adba 對應的 --color-gray（styles.css:35）0 處使用，畫面灰色狀態用 --gray→--status-gray #8b949e（styles.css:33、:52；var(--gray) 5 處＋字面 #8b949e 2 處），屬「對應不明」應列入讓 Owner 決定。AC-2 PASS：B2-02～04 resolvesConflict 與 §7 逐字一致；AC-3 PASS：check_confirmations.py exit 0，pytest 50 passed、0 skip（-rA）；AC-4 PASS：validate-board exit 0。diff 只動 3 檔、sync_skills --check exit 0。非阻擋建議：B2-10 漏列 32px 與負值、B2-03 註明字面計數口徑（含 var 後備值為 33）、其他規格沒有的額外色（--bg-sidebar 等）說明是否列入。docs PR，無 UI 實測。未經高階審查（不符必要條件）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-02T13:49:46+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依 TDD_FAIL 修正（Owner 2026-12-02 要求「修好並重跑」）：新增 UIP-B2-11 gray 狀態色的對應（R-UI-12；畫面用 --gray→--status-gray #8b949e，var(--gray) 5 處：styles.css:495、:1131、:1139、:2532、:2665，字面 #8b949e 2 處：:2791-2792；ui-spec #a4adba 只在 --color-gray，ui/ 0 處使用；ui-parameters.md:76 把 gray 標已核准並對到 --color-gray），note 移除 gray。非阻擋建議：B2-03 註明計數口徑（字面 30＋var(--radius, 4px) 後備 3＝33）；B2-06 補 font-size: 13px 13 處；B2-10 補 32px（:2346）與負 margin -1/-3/-4px（行號列出），min/max 改 -4/32，定位用負偏移不算；note 說明 :root 另有 6 個 ui-spec 沒定義的介面層次色不列入。共 11 項，decision 仍全為 null。check_confirmations.py exit 0；pytest 50 passed。"
+        },
+        {
+          "at": "2026-12-02T13:52:33+08:00",
+          "by": "verifier (Claude, independent subagent, re-run)",
+          "text": "TDD_PASS（獨立驗證代理重跑，head 99b05a7a；未採信開發者宣稱，全部重算）。AC-1 PASS：ui-spec 22 個 tokens 逐一核對，不一致或對應不明的 11 項全列（UIP-B2-01～11），其餘（background、panel、panelRaised、border、text、blue、attention、failed、complete、font、mono、reference_canvas）確實一致且有用到；UIP-B2-11 gray：--color-gray #a4adba（styles.css:35）var 使用 0 處、ui/ 他處 0 處，畫面用 --gray→--status-gray #8b949e（:33、:52），var(--gray) 5 處（:495、:1131、:1139、:2532、:2665）＋字面 #8b949e 2 處（:2791-2792），ui-parameters.md:76 對到 --color-gray，皆一致。計數重算（去註解）：var(--text-muted) 74、--text-secondary 34；font-size 12px 71／11px 41／10px 21／12.5px 19／13px 13／14px 3／18px 2／16px 1／15px 1；radius 字面 4px 30＋var(--radius, 4px) 3＝33、6px 10、3px 10；間距 6px 93／10px 72／2px 46，32px 1（:2346），-1px 2（:774、:4432）、-3px 3（:1012、:2436、:4437）、-4px 2（:2036、:2047）；height 28/26/22 各 3；ui/ 無 #56a8ff（grep exit 1）；tauri 1280×800、min 960×600。AC-2 PASS：B2-02～04 resolvesConflict 去掉「§7 」後與 §7 表格第一欄逐字 MATCH。AC-3 PASS：check_confirmations.py exit 0；pytest -rA 50 passed、0 skipped、exit 0。AC-4 PASS：validate-board -OldPath HEAD~1 -Role verifier exit 0（-Role dev-agent 亦 exit 0）。範圍：相對 base 只動 B2 JSON、README、board.json 3 檔；開發者未設 tdd Green、approvedBy null、decision 全 null；sync_skills --check exit 0。非阻擋：B2-01 的 74 是 var(--text-muted) 字面口徑，另有 3 處 var(--text-muted, #9aa3b2)（:1585、:1701、:4884）實際也用到，含之為 77，建議比照 B2-03 註明口徑。docs PR，無 UI 實測。未經高階審查（純文件，不符必要條件）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-02T23:41:04+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "依驗證代理非阻擋建議 1（Owner 2026-12-02 要求「補上算法」）：UIP-B2-01 註明計數算法——var(--text-secondary) 34 處（沒有帶後備值的寫法）；var(--text-muted) 74 處＋var(--text-muted, #9aa3b2) 3 處（styles.css:1585、:1701、:4884）＝77 處，後備值因變數已定義不會顯示。只改這一欄文字。確認表在 TDD_PASS（head 99b05a7a）之後有改，tdd 改回 Red、light Green → Yellow，待重驗。check_confirmations.py exit 0；pytest 50 passed。"
+        },
+        {
+          "at": "2026-12-02T23:42:37+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "text": "TDD_PASS（獨立驗證代理第 2 次重跑，head 8285e025；未採信開發者宣稱，自行重算）。範圍：git diff 6d85aec5 8285e025 只動 2 檔——B2-design-tokens.json 僅 UIP-B2-01 current.default 一欄（1 行）；board.json 僅 B2 卡的 light、lightReason、updatedAt、tdd（Green → Red）加 1 則 note、1 筆 history，開發者未設 tdd Green、未設 approvedBy。計數重算（styles.css，去註解後結果相同）：var(--text-secondary) 34 處，帶後備值寫法 0 處；var(--text-muted) 74 處；var(--text-muted, #9aa3b2) 3 處（:1585、:1701、:4884），合計 77；--text-secondary: #aeb5bf（:8）、--text-muted: #6e7681（:9）定義在 :root（:2–:74），ui/ 內無其他 --text-muted 定義，後備值 #9aa3b2 不會顯示——新文字全部正確。AC-3 PASS：check_confirmations.py exit 0（0 error）；pytest tests/test_ui_param_confirmations.py -rA 50 passed、0 skipped、exit 0。AC-4 PASS：validate-board -OldPath（git show HEAD:docs/board.json 匯出，HEAD=8285e025）-Role verifier exit 0。AC-1 其他項與 AC-2 在 head 99b05a7a 已驗證通過，本次 diff 未觸及，結論沿用。docs PR，無 UI 實測；未經高階審查（純文件，不符必要條件）。無新建議。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B2-01-TDD-REVIEW.md（重跑 2 段）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-02T12:35:09+08:00",
+          "from": "new",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "READY_FOR_TDD：待獨立驗證代理核對 AC-1～AC-4。"
+        },
+        {
+          "at": "2026-12-02T12:44:11+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent)",
+          "note": "verifier（獨立驗證代理）：head b1424177 TDD_FAIL（AC-1 漏列 gray 對應不一致），tdd 維持 Red，light Yellow → Red；status 維持 In Review，退回 PM 補列 gray 項後重驗。"
+        },
+        {
+          "at": "2026-12-02T13:49:46+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "補列 gray 後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-02T13:52:33+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run)",
+          "note": "verifier（獨立驗證代理重跑）：head 99b05a7a TDD_PASS（AC-1～AC-4 全過），tdd Red → Green，light Yellow → Green，移除 lightReason；status 維持 In Review，待 Owner 合併 PR #142。"
+        },
+        {
+          "at": "2026-12-02T23:41:04+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "B2-01 補計數算法後 READY_FOR_TDD：tdd Green → Red，light Green → Yellow，待獨立驗證代理重跑。"
+        },
+        {
+          "at": "2026-12-02T23:42:37+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 2)",
+          "note": "verifier（獨立驗證代理第 2 次重跑）：head 8285e025 TDD_PASS（B2-01 新計數文字正確，AC-3、AC-4 通過，其餘沿用 99b05a7a 結論），tdd Red → Green，light Yellow → Green，移除 lightReason；status 維持 In Review，待 Owner 合併 PR #142。"
+        }
+      ]
     }
   ],
   "migration": {
