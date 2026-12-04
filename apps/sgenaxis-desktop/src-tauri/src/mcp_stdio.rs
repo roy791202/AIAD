@@ -852,11 +852,15 @@ mod tests {
 
     #[test]
     fn timed_out_tool_closes_or_retains_child_without_blocking_or_reconnecting() {
-        let (_temp, target) = fixture_with_timeouts(
-            "hang_tool",
-            Duration::from_millis(60),
-            Duration::from_millis(60),
-        );
+        // hang_tool sleeps 10s and ignores stdin EOF, so cleanup must take the
+        // kill path: close_session kills at 0.75 x close_timeout and then has
+        // the remaining quarter to observe the exit and settle the three IO
+        // workers. A 60ms close deadline left a 15ms post-kill window, which
+        // loaded Windows CI runners intermittently missed (PD-RUST-MCP-FLAKE-01).
+        // 1s leaves a 250ms window (production CLOSE_TIMEOUT leaves 500ms).
+        let tool_timeout = Duration::from_millis(60);
+        let close_timeout = Duration::from_millis(1_000);
+        let (_temp, target) = fixture_with_timeouts("hang_tool", tool_timeout, close_timeout);
         let mut client = StdioMcpClient::new(target);
         let session = client.connect(&settings()).expect("initialize fixture");
         let started = Instant::now();
@@ -864,8 +868,20 @@ mod tests {
             client.call_tool(session, "fixture_echo", "{}"),
             Err(ExecError::Mcp(_))
         ));
-        assert!(started.elapsed() < Duration::from_millis(500));
+        let elapsed = started.elapsed();
+        // Bounded by the configured tool + close deadlines (plus scheduling
+        // slack), never by the fixture's 10s hang.
+        assert!(
+            elapsed < tool_timeout + close_timeout + Duration::from_millis(500),
+            "timed-out call blocked for {elapsed:?}"
+        );
         assert!(client.session.is_none(), "timed-out child must be closed");
+        // The closed session is gone and is not silently reconnected.
+        assert!(matches!(
+            client.call_tool(session, "fixture_echo", "{}"),
+            Err(ExecError::Mcp(_))
+        ));
+        assert!(client.session.is_none(), "no implicit reconnect");
     }
 
     #[test]
