@@ -514,6 +514,14 @@ def test_should_fail_when_second_story_in_title_is_not_accepted(repo: Path) -> N
     assert f"{SB} 的狀態是 Backlog" in _out(p)
 
 
+def test_should_fail_when_story_status_changes_without_full_id_in_title(repo: Path) -> None:
+    board = _accept(_accept(_story_repo(repo)), SB)
+    _head(repo, board)
+    p = _run_story(repo, title=f"chore(board): {SA}/-03 to In Review")
+    assert p.returncode == 1, _out(p)
+    assert f"{SB} 的狀態在此 PR 有變更，但 PR 標題沒有列出完整 Story ID" in _out(p)
+
+
 def test_should_fail_when_story_not_in_review(repo: Path) -> None:
     board = _story_repo(repo)
     _card(board, SA)["notes"].append({"at": T2, "by": "story-acceptance-agent", "text": "progress"})

@@ -29711,7 +29711,7 @@
         {
           "at": "2026-12-04T16:56:00+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
-          "text": "READY_FOR_TDD。規則：只在沒有 Task 對應時，才把 PR 標題中的 Story ID（可多個，以空白、逗號或 / 分隔）當成 Story 驗收 PR；每個 Story 必須 In Review、tdd Green、bdd 非空且全 Green、至少一張子卡（parentId）且全部 Done；PR 只能改 docs/board.json（reports/ 被 gitignore，證據不進 PR）。board-closeout 與 Task 對應不變。自測 RED 11 failed → GREEN（見 PR）。tdd 由獨立驗證代理設 Green。"
+          "text": "READY_FOR_TDD。規則：只在沒有 Task 對應時，才把 PR 標題中的 Story ID（可多個，以空白、逗號或 / 分隔）當成 Story 驗收 PR；每個 Story 必須 In Review、tdd Green、bdd 非空且全 Green、至少一張子卡（parentId）且全部 Done；此 PR 改了狀態的 Story 都必須以完整 ID 列在標題；PR 只能改 docs/board.json（reports/ 被 gitignore，證據不進 PR）。board-closeout 與 Task 對應不變。自測 RED 11 failed → GREEN（見 PR）。tdd 由獨立驗證代理設 Green。"
         }
       ],
       "history": [

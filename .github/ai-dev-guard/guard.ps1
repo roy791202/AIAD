@@ -1,7 +1,7 @@
 <#
  CI Guard（第 3 層強制）：GitHub Actions 在 pull_request 時執行。PowerShell 7（ubuntu-latest 內建 pwsh）。
  檢查：board.json 規則、PR 對應的 Task 卡片（In Review + TDD Green + 涵蓋情境 Green）；沒有 Task 對應時，
-       標題含 Story ID 的 Story 驗收 PR（只可改 docs/board.json；Story In Review + TDD Green + bdd 全 Green + 子卡全 Done）；有 board-closeout 標籤時
+       標題含 Story ID 的 Story 驗收 PR（只可改 docs/board.json；Story In Review + TDD Green + bdd 全 Green + 子卡全 Done；改了狀態的 Story 都要列在標題）；有 board-closeout 標籤時
        改為結案模式（只可改 docs/board.json，以 Test-BoardCloseout 檢查，不做卡片對應）、
        .feature 修改需 spec-change 標籤、強制機制檔案（含 .github/ai-dev-guard/）需 guard-change 標籤、
        不可新增略過的測試、版本與 CHANGELOG（有佈署或版本變更時）。測試本身在 workflow 的 tests job 跑。
@@ -53,6 +53,11 @@ if ($d -and -not $isRelease -and -not $closeout) {
     $boardRel = $board -replace '\\', '/'
     $other = @($changed | Where-Object { $_ -cne $boardRel })
     if ($other.Count) { Note ("Story 驗收 PR 只能修改 ${boardRel}（另改了：" + ($other -join ', ') + '）') }
+    # 此 PR 改了狀態的 Story 都必須列在標題裡（才會被下面檢查）
+    $named = @{}; foreach ($st in $stories) { $named[[string]$st['id']] = 1 }
+    $ot = if ($base) { G @('show', "${base}:$board") } else { $null }
+    if ($ot) { try { $od = Read-BoardJson $ot; $was = @{}; foreach ($it in $od['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Story') { $was[[string]$it['id']] = $it['status'] } }
+        foreach ($it in $d['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Story' -and -not $named.ContainsKey([string]$it['id']) -and $was[[string]$it['id']] -cne $it['status']) { Note "$($it['id']) 的狀態在此 PR 有變更，但 PR 標題沒有列出完整 Story ID" } } } catch { Note "Story 驗收 PR 無法比對 base 的看板：$($_.Exception.Message)" } }
     foreach ($st in $stories) {
       $id = $st['id']
       if ($st['status'] -cne 'In Review') { Note "$id 的狀態是 $($st['status'])，Story 驗收 PR 送審時必須是 In Review" }
