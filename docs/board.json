@@ -29333,11 +29333,12 @@
       "level": "Task",
       "title": "修正 UI Designer 拖曳吸附（UIP-B4-02）",
       "parentId": "S-UIPARAM-FIX-B4-02",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "READY_FOR_TDD：實作完成，等獨立驗證",
       "createdAt": "2026-12-04T15:29:18+08:00",
-      "updatedAt": "2026-12-04T15:33:11+08:00",
+      "updatedAt": "2026-12-04T15:34:38+08:00",
+      "startedAt": "2026-12-04T15:34:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
@@ -29361,6 +29362,11 @@
           "at": "2026-12-04T15:33:11+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "開發代理回報 SPEC_CONFLICT，屬實，是 PM 的測試錯：情境 5 的 x=403 離 Form 中線 400 只有 3 px，照規格應吸附；已把資料改成 x=430（三條候選邊都離對齊線 8 px 以上）。另外情境 6 原本因為切片外的 clearDesignGuides 沒有替身而 ReferenceError，不是有效 RED；已在測試補替身，重跑後情境 1、3、4、6 都是斷言失敗（203≠200、209≠208、403≠400、690≠700），2、5 通過。驗收指令更正：tests/test_pd_uidesigner_edit_p1.py、edit_p2.py 在 main 上就有 3 個失敗（repo 根沒有 git_workbench_interactive.html，FileNotFoundError），和本卡無關，只要求失敗數不增加。"
+        },
+        {
+          "at": "2026-12-04T15:34:38+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "實作（只改 apps/sgenaxis-desktop/ui/app.js 切片內）：新增 nearestDesignGuide（8 px 內最近對齊線，沒有回傳 null）；snapDesignValue 改用它（找不到回傳原值，snapGuidePos 行為不變）；snapNodeToGuides 只把真的找到的對齊線算命中，沒有時走 Grid；endDesignDrag 吸附後再 clampDesignNodeInForm 一次（R-UI-20），仍呼叫 clearDesignGuides()。驗證：node --test ui/*test.cjs → 34 pass / 0 fail；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q → 12 passed, 3 failed（main 既有：缺 git_workbench_interactive.html，與本卡無關，數量未增加）。範圍外發現：onDesignPointerMove 拖曳中仍先夾再吸附，拖曳過程可能暫時超出 Form，放開時會夾回。"
         }
       ],
       "history": [
@@ -29370,6 +29376,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T15:34:38+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
