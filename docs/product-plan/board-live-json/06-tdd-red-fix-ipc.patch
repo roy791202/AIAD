@@ -1,0 +1,91 @@
+diff --git a/apps/sgenaxis-desktop/src-tauri/src/commands.rs b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
+index 548c7f0c..d91f92ec 100644
+--- a/apps/sgenaxis-desktop/src-tauri/src/commands.rs
++++ b/apps/sgenaxis-desktop/src-tauri/src/commands.rs
+@@ -7043,7 +7043,9 @@ mod board_live_json_ipc_tests {
+         );
+         let r = load(&d, &mut root, None, true);
+         assert_eq!(r.status, "ok", "{:?}", r.message);
+-        let saved = norm(&root.host_settings().board_path);
++        // 2026-12-03 (PREPROD-04): 02-5 only asks where the saved value points to.
++        // How it is written (relative to the project root) is 02-16.
++        let saved = norm(&resolve_board_path_under_root(ROOT, &root.host_settings().board_path));
+         assert!(saved.ends_with("/work/repo/docs/board.json"), "{saved}");
+     }
+ 
+@@ -7129,4 +7131,75 @@ mod board_live_json_ipc_tests {
+         assert!(msg.starts_with(&head), "message 要是 S3 原文接上存檔警告，實際是：{msg}");
+         assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+     }
++
++    // ── PD-BOARD-LIVE-JSON-FIX-01 (06-tdd.md §4.1, PREPROD-04) ──────────────────
++
++    /// Fake root bound at `proj` (a truly absolute path on every OS) with `saved`
++    /// as the board path; `files` are full paths.
++    fn setup_at(proj: &str, saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
++        let mut root = CompositionRoot::boot_fake().unwrap();
++        let mut s = root.host_settings().clone();
++        s.project_root = proj.into();
++        s.board_path = saved.into();
++        root.set_host_settings(s).unwrap();
++        for (full, content) in files {
++            root.fs().write_atomic(full, content.as_bytes()).unwrap();
++        }
++        (Mutex::new(DispatchHost::new()), root)
++    }
++
++    /// 02-16 (review B-1 of BOOT-01): the saved value is relative to the project
++    /// root when the board is under it, and the full path otherwise (a custom
++    /// path in another folder).
++    #[test]
++    fn s_board_live_json_02_16_persisted_path_is_relative_to_project_root() {
++        let (proj, other_abs) = if cfg!(windows) {
++            (r"D:\work\repo", r"D:\other_root\boards\team.json")
++        } else {
++            ("/work/repo", "/other_root/boards/team.json")
++        };
++        let board = resolve_board_path_under_root(proj, "docs/board.json");
++        let team = resolve_board_path_under_root(proj, "boards/team.json");
++        let old_backslash = format!(r"{proj}\docs\PROJECT-BOARD.html");
++        let old_slash = format!("{proj}/docs/PROJECT-BOARD.html");
++        // (saved, request path, board file that exists, value in settings afterwards)
++        let cases: Vec<(&str, Option<&str>, &str, &str)> = vec![
++            ("", None, &board, "docs/board.json"),
++            (&old_backslash, None, &board, "docs/board.json"),
++            ("", Some(&old_slash), &board, "docs/board.json"),
++            // the value #144 left in settings: the full path under this root
++            (&board, None, &board, "docs/board.json"),
++            (&team, None, &team, "boards/team.json"),
++            // a custom path outside the root stays a full path
++            ("", Some(other_abs), other_abs, other_abs),
++        ];
++        for (saved, request, file, expected) in cases {
++            let (d, mut root) = setup_at(proj, saved, &[(file, board_with(1))]);
++            let r = load(&d, &mut root, request, true);
++            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
++            assert_eq!(
++                norm(&root.host_settings().board_path),
++                norm(expected),
++                "{saved:?}／{request:?} 存回的路徑"
++            );
++        }
++    }
++
++    /// 02-15 (review N-2): when the value to save equals the saved one, the
++    /// settings file is not written at all, so a locked file gives no warning.
++    #[test]
++    fn s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings() {
++        for saved in ["docs/board.json", r"docs\board.json"] {
++            let (d, mut root) = setup_write_failing(saved, &[("docs/board.json", board_with(3))]);
++            let r = load(&d, &mut root, None, true);
++            assert_eq!(r.status, "ok", "{saved:?}: {:?}", r.message);
++            assert_eq!(r.board.tasks.len(), 3);
++            assert_eq!(
++                r.message.as_deref(),
++                Some("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
++                "{saved:?}：路徑沒變就不寫設定檔，不會有存檔警告"
++            );
++            assert_eq!(root.host_settings().board_path, saved);
++        }
++    }
+ }
