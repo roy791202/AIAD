@@ -28766,7 +28766,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-05T01:00:00+08:00",
-      "updatedAt": "2026-12-05T01:00:00+08:00",
+      "updatedAt": "2026-12-05T12:00:00+08:00",
       "startedAt": "2026-12-05T00:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28775,6 +28775,11 @@
       "ci": "None",
       "notes": [
         {
+          "at": "2026-12-05T12:00:00+08:00",
+          "by": "spec fix (Claude Opus 5.5, session tdd-verify-171)",
+          "text": "依 TDD_FAIL（PR #171 comment 7418541196，head d54cac0f）修正文件：§3.2 保留表第 12 列（C:\\w\\repo\\.\\docs\\board.json，根目錄 C:\\w\\repo）在 main 上已原樣保留（字串前綴比對：在根目錄底下但不等於預設，走規則 4），所以改標 Green／保護性；06 §8 ⑩ 第 2 步與本卡 AC-2 改成「第 1～11、13～16 列 Red，第 12、17～21 列 Green」。規則、.feature、patch 都不變。這個工作階段改了規格，不能再驗證本卡；需另起獨立驗證代理重跑 AC-1～AC-7。tdd 維持 Red。"
+        },
+        {
           "at": "2026-12-05T01:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "Owner 指示修 PR #156（FIX-02）獨立高階審查 N-1（comment 7403265191）：規則 3 的「在專案底下」只比字串前綴、只轉 ASCII 小寫，專案底下寫法不同的自訂完整路徑（非 ASCII 大小寫、只有一邊帶 \\\\?\\、.、兩個分隔符）被當成別的專案的預設，改讀根目錄的 docs/board.json 還顯示成功。決定：(1) 規則 3 改用路徑比對鍵（03 §4）：trim、\\ 換 /、Unicode 小寫（同 board_path_key），去掉 //?/unc/→//、//?/、//./ 前綴，片段比對；saved 有空的片段、. 或 .. 就算自訂路徑（App 只存資料夾選擇器根目錄＋docs/board.json）；根目錄去掉空的片段和 .。不碰檔案系統。(2) N-2 根目錄 / 一併涵蓋。(3) 規則 2 與 commands.rs 的 board_path_key／board_path_for_settings 不改：錯判是安全的方向。(4) 8.3、符號連結、subst、網路磁碟機、根目錄的 .. 記為已知限制。(5) S-02 已 Done，開新 Story S-BOARD-LIVE-JSON-03（情境 03-1），實作卡 FIX-04。GREEN 可行性抓到第一版（saved 的空片段也收掉）會推翻 02-17，已改規則。範圍：新增 docs/bdd/S-BOARD-LIVE-JSON-03.feature（需要 spec-change 標籤）、06-tdd-red-fix-spelling.patch；改 03 §4／§7、04 §2、06 §3.2／§4.4／§8／§9、07 §2／§4 ⑩／§5、LESSONS.md；board.json 新增 S-03、本卡、FIX-04。"
@@ -28782,7 +28787,7 @@
         {
           "at": "2026-12-05T01:00:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
-          "text": "給獨立驗證代理的 AC。AC-1：06-tdd-red-fix-spelling.patch 在 main c7d2fd5e 可 git apply --check；套用後不改產品程式，cargo test -p sgenaxis-host --lib board_path_tests 為 8 passed／1 failed（只有 03_1_custom_path_under_root_kept_however_written，斷言失敗），src-tauri cargo test --lib 為 292 passed／1 failed（只有 03_1_custom_path_under_root_is_read_through_ipc，斷言失敗，left 1 right 2）。AC-2：06 §3.2 保留表第 1～16 列在 main 上被換掉、第 17～21 列與照舊換掉表 10 列原樣（逐列確認）。AC-3：依 03 §4「規則 3 的路徑比對鍵」實作可 GREEN（host 132／132、src-tauri 293／293，含 02-17）；驗證後還原。AC-4：03-1 在 .feature、S-03 的 bdd、FIX-04 的 scenarioIds 一致，測試名稱與 06 §3.2／§4.4／§9、07 ⑩、patch 一致。AC-5：validate-board 通過。AC-6：PR 只改 docs/ 底下的檔案。AC-7：03 §4 寫明比對規則、N-2 的處理、已知限制、為什麼開新 Story（04 §2）。我的 RED／GREEN 結果在 06 §8，驗證者不可沿用，要自己重跑。"
+          "text": "給獨立驗證代理的 AC。AC-1：06-tdd-red-fix-spelling.patch 在 main c7d2fd5e 可 git apply --check；套用後不改產品程式，cargo test -p sgenaxis-host --lib board_path_tests 為 8 passed／1 failed（只有 03_1_custom_path_under_root_kept_however_written，斷言失敗），src-tauri cargo test --lib 為 292 passed／1 failed（只有 03_1_custom_path_under_root_is_read_through_ipc，斷言失敗，left 1 right 2）。AC-2：06 §3.2 保留表第 1～11、13～16 列在 main 上被換掉（Red）；第 12、17～21 列在 main 上已原樣保留，照舊換掉表 10 列在 main 上已被換掉（都是 Green，逐列確認）。AC-3：依 03 §4「規則 3 的路徑比對鍵」實作可 GREEN（host 132／132、src-tauri 293／293，含 02-17）；驗證後還原。AC-4：03-1 在 .feature、S-03 的 bdd、FIX-04 的 scenarioIds 一致，測試名稱與 06 §3.2／§4.4／§9、07 ⑩、patch 一致。AC-5：validate-board 通過。AC-6：PR 只改 docs/ 底下的檔案。AC-7：03 §4 寫明比對規則、N-2 的處理、已知限制、為什麼開新 Story（04 §2）。我的 RED／GREEN 結果在 06 §8，驗證者不可沿用，要自己重跑。"
         },
         {
           "at": "2026-12-05T01:17:00+08:00",
@@ -28797,6 +28802,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "READY_FOR_TDD：S-03 規格、03-1 情境、FIX-04 工單與 RED patch，待獨立驗證代理核對 AC-1～AC-7。"
+        },
+        {
+          "at": "2026-12-05T12:00:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "spec fix (Claude Opus 5.5, session tdd-verify-171)",
+          "note": "TDD_FAIL（AC-2 第 12 列）後修文件：06 §3.2、§8 與 AC-2 改成第 12 列在 main 上是 Green。tdd 維持 Red，待另一位獨立驗證代理重驗。"
         }
       ]
     },
