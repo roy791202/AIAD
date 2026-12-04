@@ -29100,10 +29100,10 @@
       "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "TDD_FAIL re-run 2：F1～F4 已修；ui-parameters.md 第 383 行把 Inspector x／y 最小值寫成 0，和 UIP-B4-04（Inspector 不夾、負數照存）及第 392 行矛盾；待修後重驗。",
+      "light": "Yellow",
+      "lightReason": "修正 re-run 2 B1（§4.3 矩陣標題 x／y 最小 0 與 R-UI-20 矛盾）並補非阻擋 1～5、7，待獨立驗證代理重跑（re-run 3）。",
       "createdAt": "2026-12-04T14:35:54+08:00",
-      "updatedAt": "2026-12-04T14:50:38+08:00",
+      "updatedAt": "2026-12-04T14:52:21+08:00",
       "startedAt": "2026-12-04T14:35:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -29130,6 +29130,11 @@
           "at": "2026-12-04T14:50:38+08:00",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "text": "verifier re-run 2 TDD_FAIL（head d53eab62）：第 1 輪 F1～F4 都已修好；AC-1 FAIL、AC-2 PASS、AC-3 FAIL、AC-4 PASS（check_confirmations exit 0；pytest 50 passed；diff 只動 ui-parameters.md 與 board.json；開發代理沒有把 tdd 改成 Green）。阻擋 B1：ui-parameters.md 第 383 行矩陣標題寫「代表套用所有 Inspector 數值欄 x／y／zIndex…x/y=0」，但 UIP-B4-04（modify，其餘照現況）規定 Inspector 的 x／y 不夾、負數照存，和同文件第 121、139、392 行矛盾；照這行寫的測試會預期 x=-1 變 0。非阻擋：checksumPolicy（UIP-B3-13）沒寫進文件；R-UI-35 的「空白」要分空字串與只有空白字元；R-UI-18 的 layout 條件；§2.4 存放欄寫法不統一等。報告：reports/dispatch-pd/PD-UIPARAM-DOC-SYNC-01-TDD-REVIEW.md。"
+        },
+        {
+          "at": "2026-12-04T14:52:21+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "修正 verifier re-run 2：B1 §4.3 w／h 矩陣標題拿掉「x/y=0」，改成 Inspector 的 x／y 沒有最小值、照存不夾（R-UI-20），zIndex 沒有上下限（R-UI-22）。非阻擋：checksumPolicy 補進 Deployment 列舉列與 R-UI-39；R-UI-35 與 name 列區分空字串保留舊名、只有空白字元照存；R-UI-18 的 layout 不是 none 改成隨 UIP-B4-08 延後；§2.4 tokens、WorkItem 列舉、timeoutSeconds 存放改成 esml 屬性；R-UI-32 補 Grid 關閉時不對齊；§7 styles.css 範圍改成 :24-35。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
         }
       ],
       "history": [
@@ -29160,6 +29165,13 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "note": "verifier re-run 2 TDD_FAIL（head d53eab62）：AC-1、AC-3 FAIL（1 項阻擋：第 383 行 Inspector x／y 最小值和 UIP-B4-04 矛盾），AC-2、AC-4 PASS；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy 未動。"
+        },
+        {
+          "at": "2026-12-04T14:52:21+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 3）。"
         }
       ]
     }
