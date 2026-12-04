@@ -29751,11 +29751,12 @@
       "level": "Task",
       "title": "拖曳位移依畫布縮放換算（UIP-B4-04）",
       "parentId": "S-UIPARAM-FIX-B4-04",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "實作完成，READY_FOR_TDD，待獨立驗證",
       "createdAt": "2026-12-04T16:48:04+08:00",
-      "updatedAt": "2026-12-04T16:48:04+08:00",
+      "updatedAt": "2026-12-04T16:49:21+08:00",
+      "startedAt": "2026-12-04T16:49:21+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
@@ -29771,6 +29772,11 @@
           "at": "2026-12-04T16:48:04+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "TDD 封包：apps/sgenaxis-desktop/ui/designer-drag-zoom.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認：情境 1、2 斷言失敗（x 530≠480、480≠530），3 通過（回歸）。修正範圍只限 app.js 的 beginDesignDrag（scale 改用目前的畫布縮放 designZoom，非數字或 0 時用 1）；必要時可動 onDesignPointerMove。不可改測試；不可動吸附、夾回 Form、Inspector 不夾 x／y 的規則與前兩張卡（#159、#161）的行為。驗收：node --test ui/*test.cjs 全綠；pytest tests/test_pd_uidesigner_*.py 只有 main 原有的 3 個失敗。"
+        },
+        {
+          "at": "2026-12-04T16:49:21+08:00",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "text": "dev-agent：只改 apps/sgenaxis-desktop/ui/app.js 的 beginDesignDrag 一行，scale 由寫死的 1 改為目前畫布縮放 designZoom（非有限正數時退回 1）；onDesignPointerMove 未改，吸附、Form 夾限、Inspector 規則未動。指令與結果：node --test ui/designer-drag-zoom.test.cjs 修改前 3 測 1 過 2 敗（x 480≠530），修改後 3/3 過；node --test ui/*test.cjs 47/47 過；python -m pytest tests/test_pd_uidesigner_canvas_edit_01.py tests/test_pd_uidesigner_edit_p1.py tests/test_pd_uidesigner_edit_p2.py -q 為 12 passed、3 failed（皆為 main 既有的 git_workbench_interactive.html 缺檔）。tdd 維持 Red，待獨立驗證代理。"
         }
       ],
       "history": [
@@ -29780,6 +29786,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "建立工單與 RED 測試，待派開發代理。"
+        },
+        {
+          "at": "2026-12-04T16:49:21+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude, implementation subagent)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
