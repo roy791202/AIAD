@@ -14027,7 +14027,7 @@
       startY: ev.clientY,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
-      scale: 1,
+      scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,
     };
     designDoc.selection = node.id;
     document.querySelectorAll("#designNodes .design-node").forEach(function (b) {
