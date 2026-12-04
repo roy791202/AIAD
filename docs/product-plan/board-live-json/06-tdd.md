@@ -94,7 +94,7 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 情境 | 測試 | 輸入（saved, project_root） | 斷言與預期值 |
 |---|---|---|---|
 | 03-1 | `s_board_live_json_03_1_custom_path_under_root_kept_however_written` | 21 種，見下方「保留」表 | 原樣回傳 `saved` |
-| 03-1（保護性） | `s_board_live_json_03_1_saved_default_still_switches` | 10 種，見下方「照舊換掉」表 | 回傳 `docs/board.json`（`DEFAULT_BOARD_PATH_HINT`） |
+| 03-1（保護性） | `s_board_live_json_03_1_saved_default_still_switches` | 11 種，見下方「照舊換掉」表 | 回傳 `docs/board.json`（`DEFAULT_BOARD_PATH_HINT`） |
 
 **保留表（`s_board_live_json_03_1_custom_path_under_root_kept_however_written`）**
 
@@ -111,7 +111,7 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 9 | `/w/repo/sub/docs/board.json` | `/w/./repo` | Red | 根目錄有 `.` 片段，`/` 寫法 |
 | 10 | `C:\w\\repo\sub\docs\board.json` | `C:\w\repo` | Red | 路徑有兩個分隔符（空的片段） |
 | 11 | `C:\w\repo\sub\docs\board.json` | `C:\w\\repo` | Red | 根目錄有兩個分隔符 |
-| 12 | `C:\w\repo\.\docs\board.json` | `C:\w\repo` | Red | 長得像這個專案的預設，但有 `.` 片段：手動設的，原樣讀取（讀到的是同一個檔案） |
+| 12 | `C:\w\repo\.\docs\board.json` | `C:\w\repo` | Green | 保護性（2026-12-05 依 #171 TDD 驗證更正，原本誤標 Red）：長得像這個專案的預設，但有 `.` 片段。main 上因為字串前綴「在底下、不等於預設」而保留；FIX-04 之後因為 `.` 片段算手動設的而保留。守住「不可以把 `saved` 的 `.` 收掉」：收掉的話會等於這個專案的預設，被換成 `docs/board.json` |
 | 13 | `C:\w\\repo\docs\board.json` | `C:\w\repo` | Red | 同上，空的片段；跟 02-17 一致：`<project_root>\\docs\board.json` 原樣讀取 |
 | 14 | `C:\w\x\..\repo\sub\docs\board.json` | `C:\w\repo` | Red | `..` 片段：手動設的，不整理 |
 | 15 | `C:\w\a\..\other\docs\board.json` | `C:\w\b` | Red | `..` 片段、不在根目錄底下：仍算自訂（03 §4「`..` 片段存完整路徑的理由」的修訂） |
@@ -136,6 +136,7 @@ fixture 路徑是 `/repo/docs/board.json`，以 `FakeFileSystem::seed` 放入內
 | 8 | `C:\w\repo\docs\board.json` | `C:\w\repo\\` | 根目錄結尾兩個分隔符 |
 | 9 | `C:\docs\board.json` | `C:\` | 磁碟根的預設 |
 | 10 | `/docs/board.json` | `/` | 根目錄是 `/` 的預設（N-2 的另一面） |
+| 11 | `C:\w\a\docs\board.json` | `.` | 2026-12-05 補（#171 審查 N-4）：根目錄的比對鍵不是完整路徑，什麼都不算在它底下。守住「不要用『片段是空的』判斷沒有根目錄」：照那樣寫，`.` 會把所有 `c:/...` 當成在它底下而保留 |
 
 - 第 6、7 列在 main 上是因為「不在底下」被換掉，FIX-04 之後是因為「等於這個專案的預設」被換掉。結果相同，讀的都是這個專案的 `docs/board.json`。
 - 規則 1、2 和 §3、§3.1 的測試都要維持 Green：`normalize_board_path` 不改。
@@ -501,7 +502,9 @@ Python 測試只做靜態檢查，不執行 `seed_default_data.main()`，因為�
 - 第 1 步，產品程式不動：
   - `cargo test -p sgenaxis-host --lib board_path_tests`：**8 個通過、1 個失敗**，斷言失敗，不是編譯錯誤。失敗的是 `s_board_live_json_03_1_custom_path_under_root_kept_however_written`，第 1 種 `"C:\\w\\ä\\sub\\docs\\board.json" 在 "C:\\w\\Ä" 底下`：`left: "docs/board.json"`，`right: "C:\\w\\ä\\sub\\docs\\board.json"`（Rust 的除錯輸出）。保護性的 `s_board_live_json_03_1_saved_default_still_switches` 和既有 7 個都通過。
   - `src-tauri` 的 `cargo test --lib`：**292 個通過、1 個失敗**。失敗的是 `s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc`：`"D:\\work\\Ä"／"D:\\work\\ä\\sub\\docs\\board.json"：要讀自訂的看板，不是根目錄的 docs/board.json`，`left: 1`，`right: 2`。這正是審查的 N-1：讀到根目錄自己的 1 張卡，還顯示成功。
-- 第 2 步，逐列確認哪些是 Red：用暫時的列印測試對兩張表的每一列呼叫 `effective_board_path`。§3.2 保留表第 1～16 列在 main 上被換成 `docs/board.json`（Red），第 17～21 列原樣回傳（Green）；照舊換掉表 10 列都回傳 `docs/board.json`（Green）。列印測試已刪除。
+- 第 2 步，逐列確認哪些是 Red：用暫時的列印測試對兩張表的每一列呼叫 `effective_board_path`。§3.2 保留表**第 1～11、13～16 列**在 main 上被換成 `docs/board.json`（Red），**第 12、17～21 列**原樣回傳（Green）；照舊換掉表 11 列都回傳 `docs/board.json`（Green）。列印測試已刪除。
+  - 更正（2026-12-05，#171 獨立 TDD 驗證 TDD_FAIL AC-2）：第一版寫「第 1～16 列 Red」是錯的。我先跑列印測試，之後才把第 12 列從照舊換掉表移到保留表，沒有重跑。這次在最後的表上重跑，結果如上。
+- 修訂（2026-12-05，#171 審查 N-4）：照舊換掉表加第 11 列（根目錄 `.`），patch 重新產生。重跑結果：host `board_path_tests` 仍是 8 passed／1 failed，src-tauri `cargo test --lib` 仍是 292 passed／1 failed，失敗的測試和訊息跟第 1 步相同。變異檢查：GREEN 草稿拿掉「根目錄不是完整路徑就什麼都不在底下」，`s_board_live_json_03_1_saved_default_still_switches` 會失敗。
 - 第 3 步，GREEN 可行性：`settings.rs` 把規則 3 改成 03 §4「規則 3 的路徑比對鍵」（一個轉比對鍵的 helper 加上片段比對，約 30 行）。`cargo test -p sgenaxis-host --lib` **132 個全部通過**；`src-tauri` 的 `cargo test --lib` **293 個全部通過**。之後已還原。
   - 這一步抓到一個規格衝突，已在規格裡改掉：第一版的比對鍵把 `saved` 的空的片段和 `.` 也收掉，結果 02-17 的 `s_board_live_json_02_17_parent_segment_path_is_saved_in_full` 失敗（`<project_root>\\docs\board.json` 被當成這個專案的預設換掉，`找不到看板檔案：D:\work\repo\docs/board.json`）。所以規則改成「`saved` 有空的片段、`.` 或 `..` 就算自訂路徑」，只有根目錄的空的片段和 `.` 收掉。§3.2 的保留表第 12、13 列就是這個決定。
 - 沒有跑的：Linux 上的測試（CI 的 `tests` job 會跑。單元測試只用字串；IPC 測試在其他系統用 `/work/Ä`、`/work/./repo` 這兩種寫法）、實機步驟（沒有，理由見 §4.4）。

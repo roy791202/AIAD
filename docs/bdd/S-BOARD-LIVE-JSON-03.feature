@@ -16,6 +16,9 @@ Feature: Keep a custom board path under the project root however the folder is w
   # root are ignored. The app only ever saved "<folder>/docs/board.json" without ".", ".."
   # or empty parts, so a saved path that has one was set by hand: it is a custom path and is
   # kept as it is. Nothing is looked up on disk to decide.
+  # A saved path that ends with a separator ("...\docs\board.json\") is not the app's
+  # default either: it is kept as it is, and the load reports that the file is missing
+  # (03 §4 known limitations, review N-2 of #171).
   #
   # The cells are literal text, as in 02-17: "\" is one backslash character and "\\" is two
   # (the tests are Rust, not a Gherkin runner). <read> "the saved path" means the board is
@@ -35,6 +38,7 @@ Feature: Keep a custom board path under the project root however the folder is w
       | "\\?\" on the root only           | "\\?\C:\w\repo"       | "C:\w\repo\sub\docs\board.json"                   | the saved path     |
       | "\\?\" on the saved path only     | "C:\w\repo"           | "\\?\C:\w\repo\sub\docs\board.json"               | the saved path     |
       | "\\?\UNC\" on the saved path only | "\\srv\share\repo"    | "\\?\UNC\srv\share\repo\sub\docs\board.json"      | the saved path     |
+      | "\\.\" on the saved path only     | "C:\w\repo"           | "\\.\C:\w\repo\sub\docs\board.json"               | the saved path     |
       | "." part in the root              | "C:\w\.\repo"         | "C:\w\repo\sub\docs\board.json"                   | the saved path     |
       | doubled separator in the root     | "C:\w\\repo"          | "C:\w\repo\sub\docs\board.json"                   | the saved path     |
       | doubled separator in the path     | "C:\w\repo"           | "C:\w\\repo\sub\docs\board.json"                  | the saved path     |
@@ -43,6 +47,8 @@ Feature: Keep a custom board path under the project root however the folder is w
       | the root is "/"                   | "/"                   | "/sub/docs/board.json"                            | the saved path     |
       | ASCII case                        | "D:\Work\Repo"        | "d:\work\repo\sub\docs\board.json"                | the saved path     |
       | trailing separator on the root    | "D:\work\repo\"       | "D:\work\repo\sub\docs\board.json"                | the saved path     |
+      | "\" and "/" mixed                 | "D:/work/repo"        | "D:\work\repo/sub\docs/board.json"                | the saved path     |
+      | the root is a drive root          | "C:\"                 | "C:\sub\docs\board.json"                          | the saved path     |
 
     Examples: The app's own saved default of this or another project is still switched
       | case                              | root                  | saved                                             | read                         |
@@ -52,3 +58,5 @@ Feature: Keep a custom board path under the project root however the folder is w
       | another folder on the same share  | "\\srv\share\b"       | "\\srv\share\a\docs\board.json"                   | "\\srv\share\b\docs\board.json" |
       | this project, non-ASCII case      | "C:\w\Ä"              | "C:\w\ä\docs\board.json"                          | "C:\w\Ä\docs\board.json"     |
       | this project, the root is "/"     | "/"                   | "/docs/board.json"                                | "/docs/board.json"           |
+      | this project, a drive root        | "C:\"                 | "C:\docs\board.json"                              | "C:\docs\board.json"         |
+      | root ends with two separators     | "C:\w\repo\\"         | "C:\w\repo\docs\board.json"                       | "C:\w\repo\docs\board.json"  |

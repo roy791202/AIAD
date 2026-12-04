@@ -1,8 +1,8 @@
 diff --git a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
-index 6d595db2..0db9377d 100644
+index 6d595db2..9b4c9728 100644
 --- a/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
 +++ b/apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs
-@@ -632,4 +632,78 @@ mod board_path_tests {
+@@ -632,4 +632,80 @@ mod board_path_tests {
              assert_eq!(effective_board_path(saved, root), saved, "{saved:?} under {root:?}");
          }
      }
@@ -71,6 +71,8 @@ index 6d595db2..0db9377d 100644
 +            (r"C:\w\repo\docs\board.json", r"C:\w\repo\\"),
 +            (r"C:\docs\board.json", r"C:\"),
 +            ("/docs/board.json", "/"),
++            // a root that is not a full path has nothing under it (#171 review N-4)
++            (r"C:\w\a\docs\board.json", "."),
 +        ];
 +        for (saved, root) in cases {
 +            assert_eq!(

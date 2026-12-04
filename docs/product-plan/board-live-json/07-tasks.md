@@ -355,7 +355,7 @@
   1. `saved` 和 `project_root` 用同一套步驟轉成比對鍵：去掉頭尾空白、`\` 換成 `/`、Unicode 小寫（`str::to_lowercase`）、去掉 `//?/unc/`（換成 `//`）、`//?/`、`//./` 前綴，再記下開頭（`//`、`/` 或沒有）並用 `/` 切成片段。
   2. `saved` 的片段原樣保留；有空的片段、`.` 或 `..` 時，規則 3 不成立（走規則 4，原樣回傳）。
   3. `project_root` 的片段去掉空的和 `.`，`..` 照原樣。
-  4. 完整路徑（開頭 `/`、`//`，或第一段是「一個 ASCII 字母加 `:`」）、最後兩段是 `docs`、`board.json`，而且「等於根目錄片段加上 `docs`、`board.json`」或「不在根目錄底下」（開頭不同，或根目錄片段不是 `saved` 片段的開頭部分），才回傳 `docs/board.json`。根目錄是 `/` 時片段是空的。`project_root` 是空的時，跟原本一樣算「不在底下」。
+  4. 完整路徑（開頭 `/`、`//`，或第一段是「一個 ASCII 字母加 `:`」）、最後兩段是 `docs`、`board.json`，而且「等於根目錄片段加上 `docs`、`board.json`」或「不在根目錄底下」（開頭不同，或根目錄片段不是 `saved` 片段的開頭部分），才回傳 `docs/board.json`。根目錄是 `/` 時片段是空的。`project_root` 去掉頭尾空白後的原始字串是空的，或它的比對鍵不是完整路徑（例如 `.`），都算「不在底下」（#171 審查 N-4；不要用「片段是空的」判斷，根目錄 `/` 的片段也是空的）。
   5. 文件註解（#156 審查 N-3）：`effective_board_path` 的註解補上規則 3，把「anything else is returned unchanged」改成規則 4 的說法；`commands.rs` 呼叫端的「custom paths pass through unchanged」改成也提到規則 3。只改註解。
   6. 只用字串處理，不呼叫 `std::fs`、`Path::canonicalize`，不引入平台判斷（`cfg!(windows)`）。
   7. §3、§3.1 的測試、02-17 的測試（`board_path_for_settings_tests`）和 `board_live_json_ipc_tests` 全部維持 Green。
