@@ -572,4 +572,44 @@ mod board_path_tests {
     fn s_board_live_json_02_8_host_default_hint_is_board_json() {
         assert_eq!(DEFAULT_BOARD_PATH_HINT, "docs/board.json");
     }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-02 (06-tdd.md §3.1, PREPROD-04) ─────────────────
+
+    /// 02-14: a full path ending in `/docs/board.json` is the app's own saved
+    /// default (written by #144), not a custom path. Outside the bound root, or
+    /// exactly `<root>/docs/board.json`, it becomes `docs/board.json`.
+    #[test]
+    fn s_board_live_json_02_14_saved_default_of_any_project_uses_board_json() {
+        let cases = [
+            ("/work/repo_a/docs/board.json", "/work/repo"),
+            ("  /work/repo_a/docs/board.json  ", "/work/repo"),
+            (r"C:\work\repo_a\docs\board.json", r"C:\work\repo"),
+            (r"C:\work\repo_a\docs/board.json", "C:/work/repo"),
+            ("D:/Other/DOCS/Board.JSON", "/work/repo"),
+            ("/work/repo/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\docs\board.json", r"C:\work\repo"),
+            ("c:/WORK/Repo/docs/board.json", r"C:\work\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
+        }
+    }
+
+    /// 02-14 guard (02-4 still holds): every other path is returned unchanged.
+    #[test]
+    fn s_board_live_json_02_14_other_paths_still_kept() {
+        let cases = [
+            ("docs/board.json", "/work/repo"),
+            ("sub/docs/board.json", "/work/repo"),
+            ("/work/repo/sub/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\sub\docs\board.json", r"C:\work\repo"),
+            ("/other_root/boards/board.json", "/work/repo"),
+            ("/other_root/mydocs/board.json", "/work/repo"),
+            ("/other_root/docs/board.json.bak", "/work/repo"),
+            ("/other_root/docs/PROJECT-BOARD.html", "/work/repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), saved, "{saved:?} under {root:?}");
+        }
+    }
 }

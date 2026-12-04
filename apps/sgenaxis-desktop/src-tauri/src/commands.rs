@@ -7230,4 +7230,48 @@ mod board_live_json_ipc_tests {
             assert_eq!(root.host_settings().board_path, saved);
         }
     }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-02 (06-tdd.md §4.2, PREPROD-04) ──────────────────
+
+    /// 02-14 (review B-1 of BOOT-01): bind A, restart, OPEN switches to B. The
+    /// path #144 saved for A, or the one the UI path box still carries, must not
+    /// load A's board inside B.
+    #[test]
+    fn s_board_live_json_02_14_switching_project_reads_new_project_board() {
+        let (a, b) = if cfg!(windows) {
+            (r"D:\work\repo_a", r"D:\work\repo_b")
+        } else {
+            ("/work/repo_a", "/work/repo_b")
+        };
+        let a_board = resolve_board_path_under_root(a, "docs/board.json");
+        let b_board = resolve_board_path_under_root(b, "docs/board.json");
+        let a_backslash = format!(r"{a}\docs\board.json");
+        // (saved board path, request path) right after the bound root became B
+        let cases: Vec<(&str, Option<&str>)> = vec![
+            ("docs/board.json", None),
+            ("docs/board.json", Some("docs/board.json")),
+            (&a_board, None),
+            (&a_backslash, None),
+            ("", Some(&a_board)),
+            (&a_board, Some(&a_board)),
+        ];
+        for (saved, request) in cases {
+            let (d, mut root) =
+                setup_at(b, saved, &[(&a_board, board_with(5)), (&b_board, board_with(2))]);
+            let r = load(&d, &mut root, request, true);
+            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
+            assert_eq!(r.board.tasks.len(), 2, "{saved:?}／{request:?}：要載入 B 的看板，不是 A 的");
+            assert_eq!(norm(&r.path), norm(&b_board), "{saved:?}／{request:?}");
+            assert_eq!(
+                r.message.as_deref(),
+                Some("已載入 2 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
+                "{saved:?}／{request:?}"
+            );
+            assert_eq!(
+                norm(&root.host_settings().board_path),
+                "docs/board.json",
+                "{saved:?}／{request:?}：存回的是相對路徑，不再是 A 的完整路徑"
+            );
+        }
+    }
 }
