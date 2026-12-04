@@ -28823,12 +28823,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-05T01:00:00+08:00",
-      "updatedAt": "2026-12-05T12:00:00+08:00",
+      "updatedAt": "2026-12-05T01:29:52+08:00",
       "startedAt": "2026-12-05T00:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -28850,6 +28850,11 @@
           "at": "2026-12-05T01:17:00+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "依 #171 獨立 TDD 驗證 TDD_FAIL（只有 AC-2）與獨立高階審查 APPROVE WITH NITS（N-1～N-5）修改，規則本身不變。AC-2 更正：06 §3.2 保留表第 12 列（C:\\w\\repo\\.\\docs\\board.json）在 main 上是 Green（字串前綴保留），改標保護性；06 §8 第 2 步改成「第 1～11、13～16 列 Red，第 12、17～21 列 Green」。根因：我先跑逐列列印，之後才把第 12 列移到保留表，沒有重跑。審查 N-4：03 §4 與 07 ⑩ 寫明「project_root 去掉空白後的原始字串是空的，或比對鍵不是完整路徑（例如 .），都算什麼都不在底下」；照舊換掉表加第 11 列（根目錄 .），patch 重新產生。N-1：03 §4 改正「原樣讀取一定是正確檔案」的說法，手動帶空片段／. 的完整路徑換專案後也原樣讀取，列入已知限制。N-2：saved 結尾帶分隔符會原樣讀取、顯示 S4，記入已知限制與 feature 註解。N-4：\\\\.\\UNC\\ 記入已知限制。N-3：feature 補 \\\\.\\、\\ 和 / 混用、磁碟根（保留），磁碟根、根目錄結尾兩個分隔符（照舊換掉），保留 15 列、照舊換掉 8 列，每列都對得到 patch。N-5：04 §3 對照表加 S-03 欄。取代上面 AC note 的數字：AC-1 不變（host 8 passed／1 failed，src-tauri 292 passed／1 failed）；AC-2 改成保留表第 1～11、13～16 列 Red，第 12、17～21 列與照舊換掉表 11 列 Green；AC-3 不變（host 132／132、src-tauri 293／293），另外確認拿掉「根目錄不是完整路徑」的判斷時，03_1_saved_default_still_switches 會失敗。tdd 維持 Red，請另起獨立驗證代理重驗，先前的結果不可沿用。"
+        },
+        {
+          "at": "2026-12-05T01:29:52+08:00",
+          "by": "verifier (Claude Opus 5.5, independent TDD session; not author, not tdd-verify-171)",
+          "text": "TDD_PASS（PR #171 head 08e47a34，= fbf08a5c 加上 merge origin/main 34259bf5）。全部自己重跑：AC-1 patch 在 origin/main 34259bf5 git apply --check 通過，套用後產品程式不動：host board_path_tests 8 passed／1 failed（只有 03_1_custom_path_under_root_kept_however_written，C:\\w\\ä 對 C:\\w\\Ä，left docs/board.json），src-tauri cargo test --lib 292 passed／1 failed（只有 03_1_custom_path_under_root_is_read_through_ipc，left 1 right 2）。AC-2 暫時列印測試：保留表第 1～11、13～16 列 Red，第 12、17～21 列 Green；照舊換掉表 11 列（含第 11 列根目錄 .）全 Green；列印測試已刪除。AC-3 自寫比對鍵實作（依 03 §4 與 07 ⑩，未看作者草稿）：host 132／132、src-tauri 293／293（含 02-17、03-1）；變異（拿掉根目錄非完整路徑的判斷）使 03_1_saved_default_still_switches 在第 11 列失敗；已還原。AC-4 feature 保留 15 列、換掉 8 列都對得到 patch 列；06 §3.2 兩張表與 patch 逐列相同；測試名與 S-03 bdd、FIX-04 scenarioIds、06 §3.2／§4.4／§9 一致。AC-5 validate-board -Role verifier exit 0。AC-6 PR 只改 docs/。AC-7 與審查 N-1～N-5 都已寫進文件。NOT RUN：Linux／macOS、cargo clippy、介面實測（本卡無）。附註：上面 tdd-verify-171 的 note 與 history 時間 2026-12-05T12:00:00 晚於實際時間，未改動。"
         }
       ],
       "history": [
@@ -28866,6 +28871,13 @@
           "to": "In Review",
           "by": "spec fix (Claude Opus 5.5, session tdd-verify-171)",
           "note": "TDD_FAIL（AC-2 第 12 列）後修文件：06 §3.2、§8 與 AC-2 改成第 12 列在 main 上是 Green。tdd 維持 Red，待另一位獨立驗證代理重驗。"
+        },
+        {
+          "at": "2026-12-05T01:29:52+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent TDD verification session)",
+          "note": "TDD_PASS（head 08e47a34）：AC-1～AC-7 全部重跑通過，tdd Red → Green。等 Owner 合併。"
         }
       ]
     },
