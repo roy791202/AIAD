@@ -28337,10 +28337,10 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "修正 re-run 7 F-1..F-3：補 Inspector 套用路徑（Save／Build／Ask 先套用選取元件），改 UIP-B4-02／03／04／05／06／07，待獨立驗證代理重跑（re-run 8）。",
+      "light": "Red",
+      "lightReason": "TDD_FAIL：re-run 8（3d2c83d3）re-run 7 三項已修正；但 #desX..#desZ 是 type=number，非數字被清成空白不改，表上 B4-05/04「程式設非數字→NaN」不成立（Edge 實測）。AC-3/4 PASS。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T10:40:16+08:00",
+      "updatedAt": "2026-12-04T10:48:15+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -28422,6 +28422,11 @@
           "at": "2026-12-04T10:40:16+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 7：note 新增 Inspector 套用一段——觸發時機（九欄 change／blur :14544-14558、種類屬性 change :13135、Save .sgendesign／Build／Ask 先套用 :14634、:14711、:14747；存 .esui／.ess 不先套用）、欄位由 fillDesignProps 回填（:14290-14311、套用結束再回填 :14372），所以讀檔不檢查的值在下次套用時被 Inspector 規則改寫，「讀檔不檢查」只指讀檔當下。F-1 UIP-B4-05：選取並套用後 w／h 變 8，未選取的元件照寫出。F-2 UIP-B4-02／03／04：補 Save／Build／Ask 前套用的吸附、夾回 Form、Form W／H 最小 8，讀 .sgendesign／復原的不檢查註明只限讀檔當下；UIP-B4-02 改「layout 不是 none 時元件不吸附，參考線照常吸附」。F-3 UIP-B4-07：空字串只維持一次套用，下次寫回類型名，Form 的 meta.title 變 \"Form\"（:14298）。另補 UIP-B4-06 zIndex 沒有值回填 0、套用後寫 0（:14305）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
+        },
+        {
+          "at": "2026-12-04T10:48:15+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 8)",
+          "text": "verifier（獨立驗證代理 re-run 8）：head 3d2c83d3 TDD_FAIL。re-run 7 F-1..F-3 修正經 node 確認：Save／Build／Ask 先套用（app.js:14634、:14711、:14747），fillDesignProps 回填（:14290-14311）；Form w=2、h=10000 → w=8、formSize「8x10000」；子元件 x -50→0、y 9999→568；選取 w=2／h=3 → 8／8、未選取照存；zIndex 缺值 → 0；空名稱下次套用寫回類型名、Form 的 meta.title 變「Form」。新阻擋 F-1（從早期版本就有）：#desX／#desY／#desW／#desH／#desZ 是 type=number（index.html:1218-1225），瀏覽器把「abc」「NaN」「Infinity」「1e999」清成空字串，applyPropsFromInputs 當空白不改（:14337-14341）；headless Edge 實測確認。UIP-B4-05「程式直接設成非數字時 Math.max(8, NaN)＝NaN 照存」與 UIP-B4-04「程式直接設成非數字時存成 NaN…」不成立；note 也沒列出 ui-parameters.md R-UI-21／§4.3「輸入非數字變 NaN」與現況不符。AC-1 FAIL、AC-2 FAIL（同一根因）、AC-3 PASS（checker exit 0、pytest 50 passed）、AC-4 PASS。非阻擋：B4-01 null 讀檔被 != null 擋成 8；B4-09 .ess 空提示項目在下次套用被丟；B4-13 NaN 情境只有 devtools 才會發生；Form w 非數字時套用 formSize 變「0x600」。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28529,6 +28534,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 8）。"
+        },
+        {
+          "at": "2026-12-04T10:48:15+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 8)",
+          "note": "verifier re-run 8 TDD_FAIL（head 3d2c83d3）：re-run 7 F-1..F-3 已修正；新阻擋 F-1：number 欄位非數字被清成空白，UIP-B4-05／04「非數字→NaN」不成立，AC-1、AC-2 FAIL；tdd 維持 Red，light Yellow → Red；status 維持 In Review，approvedBy／decision 沒有更動。"
         }
       ]
     }
