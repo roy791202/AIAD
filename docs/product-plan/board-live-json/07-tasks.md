@@ -34,8 +34,9 @@
 | ⑦ | PD-BOARD-LIVE-JSON-FIX-01 | IPC 存回相對路徑，路徑沒變不寫設定 | S-02 | API 層（src-tauri） | ③、⑥（都已合併） | 2 h |
 | ⑧ | PD-BOARD-LIVE-JSON-FIX-02 | host 認得別的專案留下的完整預設路徑 | S-02 | 應用層（sgenaxis-host） | ⑦ | 1.5 h |
 | ⑨ | PD-BOARD-LIVE-JSON-FIX-03 | 含 `..` 片段的看板路徑存完整路徑 | S-02 | API 層（src-tauri） | ⑦（已合併） | 1 h |
+| ⑩ | PD-BOARD-LIVE-JSON-FIX-04 | host 規則 3 用路徑比對鍵，專案底下寫法不同的自訂路徑原樣讀取 | S-03 | 應用層（sgenaxis-host） | ⑧（已合併） | 1.5 h |
 
-- 合計 13.5 小時，不含 PR 驗收（⑦、⑧ 補卡前是 9 小時，PREPROD-04 補 3.5 小時，PREPROD-05 補 1 小時）。
+- 合計 15 小時，不含 PR 驗收（⑦、⑧ 補卡前是 9 小時，PREPROD-04 補 3.5 小時，PREPROD-05 補 1 小時，PREPROD-06 補 1.5 小時）。
 - 合併順序：① 和 ② 可以同時做 → ③ → ④ → ⑥；⑤ 在 ① 合併後任何時候都可以做。
 - ⑥ 是 2026-12-01 補的卡（Owner 指示「Add a UI card」）。
   - ③ 的 PR #136 驗收時，原本的 U-1、U-2 在實機上不成立。原因在 UI 開機路徑，不在 `commands.rs`，原本 5 張卡都沒有涵蓋。
@@ -61,6 +62,12 @@
     - B-2：根目錄後面緊接分隔符（第一段是空的）也會讀到根目錄外的檔案，規則改成「第一段是空的，或任何一段剛好是 `..`，就存完整路徑」，02-17 與 patch 一併補案例。
     - N-1：邊界表補 `\\?\`、磁碟根、混用分隔符、非 ASCII，都是保護性測試。
   - ⑨ 跟 ⑧ 互不相依，可以任意順序合併：⑨ 的測試放在新的測試模組 `board_path_for_settings_tests`，位置在 `board_live_json_ipc_tests` 之前，不碰 ⑧ 的 patch 追加的那幾行。⑨ 的產品改動只在 `board_path_for_settings`，⑧ 不碰它。
+- 2026-12-05 再補（PD-BOARD-LIVE-JSON-PREPROD-06，Owner 選擇修 #156 獨立高階審查的 N-1，不只記成限制）：
+  - N-1：⑧（#156）的規則 3 判斷「在專案底下」只比對字串前綴、只轉 ASCII 小寫。專案底下的自訂完整路徑寫法跟根目錄不同（非 ASCII 大小寫、`\\?\`、`.`、兩個分隔符）時，會被當成別的專案的預設，改讀根目錄的 `docs/board.json`，還顯示成功。修法見 03 §4「規則 3 的路徑比對鍵」。
+  - N-2：根目錄是 `/` 時規則 3 永遠認為「不在底下」。片段比對一起涵蓋，不另外記限制。
+  - N-3：`settings.rs` 的 `effective_board_path` 文件註解沒寫規則 3、`commands.rs` 呼叫端的註解過時。放進 ⑩ 的「要做的事」，只改註解。
+  - S-02 已經 Done（#160 驗收、#162 結案），看板規則和 `validate-board.ps1` 不允許 Done 的 Story 掛 Red 的情境，所以開新的 Story S-BOARD-LIVE-JSON-03（04 §2），情境 03-1，由 ⑩ FIX-04 實作。S-02 的 `.feature` 和卡片都不改。
+  - ⑩ 只相依已合併的 ⑧，跟其他卡都沒有衝突。
 - 共用檔案：
   - `lib.rs`：① 移除 `extract_snapshot_json` 的 re-export，② 新增 `effective_board_path` 的 re-export。兩者改的是不同行；後合併的那張 rebase 時再處理。
   - `tests/test_board_live_json_02.py`：④ 只放 02-8，⑤ 只放 02-9。先合併的那張建立檔案，連同 patch 裡的檔頭（import、`ROOT`、`FIXTURE_BOARD`）一起放；後合併的那張只補上自己的測試。
@@ -332,16 +339,43 @@
   - **已經換專案才載入的舊設定，要手動改 `host-settings.json`，這不算 FIX-03 的失敗**：App 無從分辨那個相對值原本屬於哪個專案，驗證代理不要把它當成退回理由。
 - **工時**：1 小時
 
+### ⑩ PD-BOARD-LIVE-JSON-FIX-04：host 規則 3 用路徑比對鍵，專案底下寫法不同的自訂路徑原樣讀取
+
+- **所屬**：Story S-BOARD-LIVE-JSON-03（2026-12-05 新增，見 04 §2）
+- **層級**：應用層（`sgenaxis-host`），單元測試；IPC 整合測試只新增測試、不改產品程式。沒有介面實測（路徑欄位是 hidden，UI 上做不出這些寫法）
+- **scenarioIds**：S-BOARD-LIVE-JSON-03-1
+- **TDD 封包**：06-tdd.md §3.2、§4.4；patch 是 [06-tdd-red-fix-spelling.patch](06-tdd-red-fix-spelling.patch)，基底 main `c7d2fd5e`
+- **為什麼要補這張**：見 §2 的 PREPROD-06 說明。
+- **相依**：⑧ FIX-02（#156，已合併）。跟其他卡都沒有衝突。
+- **允許修改的檔案**（2 個）：
+  - `apps/sgenaxis-desktop/crates/sgenaxis-host/src/settings.rs`：只動 `effective_board_path` 的規則 3、`is_saved_full_default`（可以改寫或換成新的私有 helper）、`effective_board_path` 的文件註解，以及 patch 在 `board_path_tests` 模組最後新增的 2 個測試（套用後不可以再改）。
+  - `apps/sgenaxis-desktop/src-tauri/src/commands.rs`：套用 patch 在 `board_live_json_ipc_tests` 模組最後新增的 1 個測試（套用後不可以再改）；另外只可以改 `load_local_board_core` 呼叫 `effective_board_path` 前面那兩行註解（#156 審查 N-3）。產品程式一行都不改。
+- **保護的範圍**：`normalize_board_path` 和規則 1、2 的行為；`validate`、`HostSettings` 的欄位和版本；`commands.rs` 的 `board_path_key`、`board_path_for_settings`、`resolve_board_path_under_root`、`load_local_board_core` 的程式碼；其他測試模組；`app.js`。
+- **要做的事**（依 03 §4 規則 3 與「規則 3 的路徑比對鍵」）：
+  1. `saved` 和 `project_root` 用同一套步驟轉成比對鍵：去掉頭尾空白、`\` 換成 `/`、Unicode 小寫（`str::to_lowercase`）、去掉 `//?/unc/`（換成 `//`）、`//?/`、`//./` 前綴，再記下開頭（`//`、`/` 或沒有）並用 `/` 切成片段。
+  2. `saved` 的片段原樣保留；有空的片段、`.` 或 `..` 時，規則 3 不成立（走規則 4，原樣回傳）。
+  3. `project_root` 的片段去掉空的和 `.`，`..` 照原樣。
+  4. 完整路徑（開頭 `/`、`//`，或第一段是「一個 ASCII 字母加 `:`」）、最後兩段是 `docs`、`board.json`，而且「等於根目錄片段加上 `docs`、`board.json`」或「不在根目錄底下」（開頭不同，或根目錄片段不是 `saved` 片段的開頭部分），才回傳 `docs/board.json`。根目錄是 `/` 時片段是空的。`project_root` 是空的時，跟原本一樣算「不在底下」。
+  5. 文件註解（#156 審查 N-3）：`effective_board_path` 的註解補上規則 3，把「anything else is returned unchanged」改成規則 4 的說法；`commands.rs` 呼叫端的「custom paths pass through unchanged」改成也提到規則 3。只改註解。
+  6. 只用字串處理，不呼叫 `std::fs`、`Path::canonicalize`，不引入平台判斷（`cfg!(windows)`）。
+  7. §3、§3.1 的測試、02-17 的測試（`board_path_for_settings_tests`）和 `board_live_json_ipc_tests` 全部維持 Green。
+- **這張的完成定義**：共通完成定義之外，再加上：
+  - `cargo test -p sgenaxis-host board_path_tests` 全部 Green，包含 §3.2 的 2 個測試。
+  - `cargo test --lib`（在 `src-tauri`）全部 Green，包含 §4.4 的 1 個測試和 02-17 的 3 個測試。
+  - 驗證代理不跑實機步驟，理由見「層級」；改看 PR diff，確認 `settings.rs` 只動規則 3、helper 和註解，`commands.rs` 只多了測試和那兩行註解。
+- **合併後 App 的狀態**：專案底下的自訂完整路徑，不論根目錄怎麼寫，都原樣讀取；App 存的預設（這個專案的或別的專案的）照舊換成 `docs/board.json`。含 `..` 的自訂路徑在別的專案裡也原樣讀取（03 §4 的修訂）。要碰檔案系統才分得出的寫法（8.3 短檔名、符號連結、`subst`、網路磁碟機跟 UNC）、根目錄裡的 `..` 是已知限制，見 03 §4「規則 3 的路徑比對鍵」，驗證代理不要把它們當成退回理由。
+- **工時**：1.5 小時
+
 ## 5. 切片規則檢查
 
-| 規則 | ① | ② | ③ | ④ | ⑤ | ⑥ | ⑦ | ⑧ | ⑨ |
-|---|---|---|---|---|---|---|---|---|---|
-| 情境 1–3 個 | ✗ 12 個（見下方例外） | ✗ 5 個（見下方例外） | ✗ 13 個（見下方例外） | ✓ 1 | ✓ 1 | ✓ 3 | ✓ 2 | ✓ 1 | ✓ 1 |
-| 修改檔案約 5 個 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 3 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 2（`commands.rs` 只加測試） | ✓ 1 |
-| 最多跨 2 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層產品程式＋1 層測試 | ✓ 1 層 |
-| 可以獨立合併 | ✓ | ✓ | ✓（①、② 合併後） | ✓（③ 合併後） | ✓（① 合併後） | ✓（③ 合併後） | ✓（③、⑥ 已合併） | ✓（⑦ 合併後） | ✓（⑦ 已合併；跟 ⑧ 無關） |
-| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 不需要 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 規則 | ① | ② | ③ | ④ | ⑤ | ⑥ | ⑦ | ⑧ | ⑨ | ⑩ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 情境 1–3 個 | ✗ 12 個（見下方例外） | ✗ 5 個（見下方例外） | ✗ 13 個（見下方例外） | ✓ 1 | ✓ 1 | ✓ 3 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 1 |
+| 修改檔案約 5 個 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 3 | ✓ 5 | ✓ 2 | ✓ 1 | ✓ 2（`commands.rs` 只加測試） | ✓ 1 | ✓ 2（`commands.rs` 只加測試和改註解） |
+| 最多跨 2 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層 | ✓ 1 層產品程式＋1 層測試 | ✓ 1 層 | ✓ 1 層產品程式＋1 層測試 |
+| 可以獨立合併 | ✓ | ✓ | ✓（①、② 合併後） | ✓（③ 合併後） | ✓（① 合併後） | ✓（③ 合併後） | ✓（③、⑥ 已合併） | ✓（⑦ 合併後） | ✓（⑦ 已合併；跟 ⑧ 無關） | ✓（⑧ 已合併） |
+| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 不需要 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 - ⑦、⑧ 為什麼不合成一張：合起來是 3 個情境、2 個檔案、2 層，仍在上限內；但工單內容要求「盡量一張只動一層」，所以依層切開：⑦ 只動 API 層，⑧ 只動應用層的產品程式。⑦ 單獨合併就是可觀察的改善（新寫入的值跟著專案走、不再每次寫設定檔），⑧ 只處理 #144 留下的舊值，兩張各自完整，不是同一個改動的前後半。
 
