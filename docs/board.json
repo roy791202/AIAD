@@ -28337,15 +28337,15 @@
       "title": "UI/UX 參數確認表 B4（UI Designer 元件共通屬性）",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "修正 re-run 8 F-1（Inspector 數字欄位不會產生 NaN，改 UIP-B4-04／05／06／13 與 note），並補 UIP-B4-01、09 的非阻擋備註，待獨立驗證代理重跑（re-run 9）。",
+      "light": "Green",
+      "lightReason": "TDD_PASS：re-run 9（0bbafe44）number 欄位不產生 NaN 的改寫經 Edge＋node 確認；全表 14 項現況與行號相符，§2.3 無遺漏；checker exit 0、pytest 50 passed；只改 B4 表與 board。",
       "createdAt": "2026-12-03T13:41:55+08:00",
-      "updatedAt": "2026-12-04T12:35:17+08:00",
+      "updatedAt": "2026-12-04T12:41:25+08:00",
       "startedAt": "2026-12-03T13:41:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -28432,6 +28432,11 @@
           "at": "2026-12-04T12:35:17+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 8：F-1 UIP-B4-04／05 刪除「程式設成非數字存成 NaN」，改成 X／Y／W／H 是 type＝number（index.html:1218-1219、:1222-1223），瀏覽器把非數字清成空白、套用時不改，Inspector 不會產生 NaN，只有直接改 designDoc 才會出現；UIP-B4-06 同樣補 zIndex 是 type＝number（:1225）；UIP-B4-13 註明 NaN 只來自直接改 designDoc；note 補 R-UI-21 與 §4.3 的 NaN 說法與現況不符。另補非阻擋：UIP-B4-01 讀檔與復原遇到 null 或沒有值先換 8（:557、:1071、:13201、:14621、:14689），.ess 空字串也讀成 8，只有 .esui 空字串變 0；UIP-B4-09 .ess 讀回的空項目與含逗號的提示，選取並套用一次後被丟掉或切開（:14306、:14350-14357）。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
+        },
+        {
+          "at": "2026-12-04T12:41:25+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 9)",
+          "text": "verifier（獨立驗證代理 re-run 9）：head 0bbafe44 TDD_PASS。re-run 8 F-1 已修正：#desX／#desY／#desW／#desH／#desZ 是 type=number（index.html:1218-1225），headless Edge 實測 \"abc\"／\"NaN\"／\"Infinity\"／\"1e400\" 被清成空白、\"1e3\"／\".5\"／\"1e308\" 保留，applyPropsFromInputs 空白不改（app.js:14337-14341）；對齊、複製、拖曳、夾限、吸附都用 Number(x)||備用值，node 確認沒有 UI 路徑會存成 NaN。新增非阻擋備註確認：UIP-B4-01 讀檔／復原 null→8（:556-559、:1070-1073、:13200-13204、:14620-14624、:14688-14692），.ess 空字串→8，setDesignGridPx 會寫回正規化值（:13366），只有 .esui 空字串→0；UIP-B4-09 回填 \", \" 串接、套用逗號切開丟空項（:14306、:14350-14357）。全表重驗：node 抽 app.js 函式確認 B4-02 吸附範例（x=5 不吸、a→200/300、395→396）、B4-01 夾值、B4-10 參考線 1376／736、B4-04 隨機 30 萬次夾後吸附不出 Form、B4-11 0.40000000000000013；三條讀檔、三條存檔、復原、Inspector 套用與觸發、指令皆相符，所有引用行號正確。AC-1 PASS、AC-2 PASS、AC-3 PASS（checker exit 0、pytest 50 passed）、AC-4 PASS。非阻擋：B4-05「Math.max(8, NaN)＝NaN 照存」機制描述不準（NaN 回填後被清空，不經 Math.max）；B4-04 devtools NaN 在 layout≠none 時選 Form 套用／改 Form 尺寸／重讀 .esui／.ess 仍會夾成 0；Form w 非數字套用 formSize「0x600」（沿用 re-run 8）。報告：reports/dispatch-pd/PD-UIPARAM-CONFIRM-B4-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -28553,6 +28558,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 9）。"
+        },
+        {
+          "at": "2026-12-04T12:41:25+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 9)",
+          "note": "verifier re-run 9 TDD_PASS（head 0bbafe44）：AC-1..AC-4 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy／decision 沒有更動。"
         }
       ]
     }
