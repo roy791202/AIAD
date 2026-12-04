@@ -1,9 +1,9 @@
 {
   "batch": "B2",
   "title": "設計 tokens（只列和實作不一致或對應不明的項目）",
-  "status": "DRAFT",
-  "approvedBy": null,
-  "approvedAt": null,
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
   "sources": [
     "docs/ui-design/ui-spec.json",
     "apps/sgenaxis-desktop/ui/styles.css",
@@ -27,9 +27,9 @@
         "source": "docs/ui-design/ui-spec.json:93；apps/sgenaxis-desktop/ui/styles.css:8-9"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "以實作為準，ui-spec 補 --text-muted"
     },
     {
       "id": "UIP-B2-02",
@@ -46,9 +46,9 @@
         "source": "docs/ui-design/ui-spec.json:96；apps/sgenaxis-desktop/ui/styles.css:24-35（:root 色彩變數）"
       },
       "resolvesConflict": ["§7 running 狀態色 #56a8ff 沒有實作"],
-      "decision": null,
-      "target": null,
-      "reason": null
+      "decision": "modify",
+      "target": {"default": "#56a8ff，新增 --status-running 並用在執行中狀態燈"},
+      "reason": "規格色沒有實作"
     },
     {
       "id": "UIP-B2-03",
@@ -65,9 +65,9 @@
         "source": "docs/ui-design/ui-spec.json:106；apps/sgenaxis-desktop/ui/styles.css:36-38、:53"
       },
       "resolvesConflict": ["§7 圓角：規格 4 px，實作 3／5／8 px"],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "以實作 3／5／8 為準，ui-spec 改寫"
     },
     {
       "id": "UIP-B2-04",
@@ -84,9 +84,9 @@
         "source": "docs/ui-design/ui-spec.json:118-121；apps/sgenaxis-desktop/src-tauri/tauri.conf.json:18-19"
       },
       "resolvesConflict": ["§7 主視窗最小尺寸：規格 1024×720，實作 960×600"],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "960×600 比規格寬鬆，ui-spec 改寫"
     },
     {
       "id": "UIP-B2-05",
@@ -103,7 +103,7 @@
         "source": "apps/sgenaxis-desktop/src-tauri/tauri.conf.json:16-17"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -122,9 +122,9 @@
         "source": "docs/ui-design/ui-spec.json:102；apps/sgenaxis-desktop/ui/styles.css:89-93"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "13px 已是全介面基準，改 14 是全面視覺變動"
     },
     {
       "id": "UIP-B2-07",
@@ -141,9 +141,9 @@
         "source": "docs/ui-design/ui-spec.json:103；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "defer",
       "target": null,
-      "reason": null
+      "reason": "沒有對應變數，等字級 token 化再定"
     },
     {
       "id": "UIP-B2-08",
@@ -160,9 +160,9 @@
         "source": "docs/ui-design/ui-spec.json:104；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "defer",
       "target": null,
-      "reason": null
+      "reason": "同 UIP-B2-07"
     },
     {
       "id": "UIP-B2-09",
@@ -179,9 +179,9 @@
         "source": "docs/ui-design/ui-spec.json:105；apps/sgenaxis-desktop/ui/styles.css:56、:60、:100"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "defer",
       "target": null,
-      "reason": null
+      "reason": "同 UIP-B2-07"
     },
     {
       "id": "UIP-B2-10",
@@ -198,9 +198,9 @@
         "source": "docs/ui-design/ui-spec.json:107-113；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 px）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "defer",
       "target": null,
-      "reason": null
+      "reason": "同 UIP-B2-07"
     },
     {
       "id": "UIP-B2-11",
@@ -217,9 +217,9 @@
         "source": "docs/ui-design/ui-spec.json:95；apps/sgenaxis-desktop/ui/styles.css:33、:35、:52；.agents/skills/ai-dev-product-tests/references/ui-parameters.md:76"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "以畫面實際用的 #8b949e 為準；ui-parameters.md 改指 --gray"
     }
   ]
 }

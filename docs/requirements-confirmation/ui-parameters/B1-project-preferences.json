@@ -1,9 +1,9 @@
 {
   "batch": "B1",
   "title": "專案偏好設定（Settings 的模型與資源政策）",
-  "status": "DRAFT",
-  "approvedBy": null,
-  "approvedAt": null,
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
   "sources": [
     "apps/sgenaxis-desktop/crates/sgenaxis-spec/src/project_preferences.rs",
     "apps/sgenaxis-desktop/ui/project-preferences-ui.js",
@@ -25,9 +25,9 @@
         "source": "project_preferences.rs:117-122（未知 id 回 UnknownPreset）；project-preferences-ui.js:15（保存寫 custom）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "現況合理"
     },
     {
       "id": "UIP-B1-02",
@@ -44,9 +44,9 @@
         "source": "project_preferences.rs:118-121（preset()）；project-preferences-ui.js:46、:65（選單文字）"
       },
       "resolvesConflict": ["§7 系統方案數值 保守 1/1、平衡 4/2、效率 8/4 沒有規格出處"],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "以現況 1/1、4/2、8/4 為正式出處"
     },
     {
       "id": "UIP-B1-03",
@@ -63,7 +63,7 @@
         "source": "project_preferences.rs:84-89；project-preferences-ui.js:10-12"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -82,7 +82,7 @@
         "source": "project_preferences.rs:90-97；project-preferences-ui.js:11-12"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -104,9 +104,9 @@
         "§7 預算欄空白＝未配置（null），但 SET02 寫「儲存空白…要拒絕」",
         "§7 數值上限兩層不同：UI 用 JS 安全整數 2^53−1，Rust 用 u64"
       ],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "空白＝未配置（null）為正式規則，SET02 之後改寫；Rust u64 比 UI 寬，不影響使用者"
     },
     {
       "id": "UIP-B1-06",
@@ -126,9 +126,9 @@
         "§7 預算欄空白＝未配置（null），但 SET02 寫「儲存空白…要拒絕」",
         "§7 數值上限兩層不同：UI 用 JS 安全整數 2^53−1，Rust 用 u64"
       ],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "同 UIP-B1-05"
     },
     {
       "id": "UIP-B1-07",
@@ -148,9 +148,9 @@
         "§7 預算欄空白＝未配置（null），但 SET02 寫「儲存空白…要拒絕」",
         "§7 數值上限兩層不同：UI 用 JS 安全整數 2^53−1，Rust 用 u64"
       ],
-      "decision": null,
+      "decision": "approve",
       "target": null,
-      "reason": null
+      "reason": "同 UIP-B1-05"
     },
     {
       "id": "UIP-B1-08",
@@ -167,7 +167,7 @@
         "source": "project_preferences.rs:107-112；project-preferences-ui.js:6-7、:13、:28"
       },
       "resolvesConflict": ["§7 數值上限兩層不同：UI 用 JS 安全整數 2^53−1，Rust 用 u64"],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -186,7 +186,7 @@
         "source": "project_preferences.rs:107-112；project-preferences-ui.js:13-14"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": null
     },
@@ -205,9 +205,9 @@
         "source": "project-preferences-ui.js:15；project_preferences.rs:116（v1 只支援建議模式）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "drop",
       "target": null,
-      "reason": null
+      "reason": "UI 一律寫固定值，只留列舉檢查"
     },
     {
       "id": "UIP-B1-11",
@@ -224,9 +224,9 @@
         "source": "project-preferences-ui.js:15；project_preferences.rs:144"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "drop",
       "target": null,
-      "reason": null
+      "reason": "UI 一律寫 true，只留型別檢查"
     }
   ]
 }
