@@ -1,4 +1,5 @@
-"""PD-CI-GUARD-CLOSEOUT-01 — AI Dev Guard close-out PRs (``board-closeout`` label).
+"""PD-CI-GUARD-CLOSEOUT-01 — AI Dev Guard close-out PRs (``board-closeout`` label);
+PD-GUARD-STORY-ACCEPT-01 — Story acceptance PRs (Story ID in the title, no Task card).
 
 Each case builds a throwaway git repo with a base board and a head board, runs
 ``.github/ai-dev-guard/guard.ps1`` under pwsh with the env vars the workflow
@@ -420,3 +421,191 @@ def test_should_pass_when_closeout_keeps_unchanged_approved_by(repo: Path) -> No
     _head(repo, _close(json.loads(json.dumps(base))))
     p = _run_guard(repo)
     assert p.returncode == 0, _out(p)
+
+
+# --- PD-GUARD-STORY-ACCEPT-01: Story acceptance PRs (no Task card, Story ID in the title) ----------
+
+SA = "PD-S-02"
+SB = "PD-S-03"
+CHILD = "PD-T-03"
+CHILD_B = "PD-T-04"
+
+
+def _done(card: dict) -> dict:
+    card.update(status="Done", light="Blue", ci="Green", updatedAt=T1, completedAt=T1)
+    card["history"].append({"at": T1, "from": "In Review", "to": "Done", "by": "Owner"})
+    return card
+
+
+def _backlog_story(story_id: str) -> dict:
+    return {
+        "id": story_id,
+        "level": "Story",
+        "title": f"Story {story_id}",
+        "parentId": "PD-E-01",
+        "status": "Backlog",
+        "light": "Gray",
+        "createdAt": T0,
+        "updatedAt": T0,
+        "tdd": "None",
+        "bdd": [
+            {"id": f"{story_id}-B01", "title": "scenario 1", "status": "Green"},
+            {"id": f"{story_id}-B02", "title": "scenario 2", "status": "Green"},
+        ],
+        "notes": [],
+        "history": [{"at": T0, "from": "new", "to": "Backlog", "by": "PM"}],
+    }
+
+
+def _child(task_id: str, parent: str) -> dict:
+    card = _done(_task(task_id))
+    card["parentId"] = parent
+    return card
+
+
+def _story_base() -> dict:
+    """Base board: two Backlog Stories, each with one Done child Task."""
+    board = _base_board()
+    board["items"] += [_backlog_story(SA), _child(CHILD, SA), _backlog_story(SB), _child(CHILD_B, SB)]
+    return board
+
+
+def _accept(board: dict, story_id: str = SA) -> dict:
+    """Independent Story acceptance: Backlog -> In Review, light Green, tdd Green."""
+    card = _card(board, story_id)
+    card.update(status="In Review", light="Green", tdd="Green", updatedAt=T2)
+    card["notes"].append({"at": T2, "by": "story-acceptance-agent", "text": "TDD_PASS (Story acceptance)"})
+    card["history"].append({"at": T2, "from": "Backlog", "to": "In Review", "by": "story-acceptance-agent"})
+    board["updatedAt"] = T2
+    return board
+
+
+def _story_repo(repo: Path) -> dict:
+    """Rebase the fixture onto the Story base board and return a fresh copy to edit as head."""
+    base = _story_base()
+    _rebase_fixture(repo, base)
+    return json.loads(json.dumps(base))
+
+
+def _run_story(repo: Path, title: str = f"chore(board): {SA} to In Review (Story acceptance)") -> subprocess.CompletedProcess:
+    return _run_guard(repo, title=title, labels="", ref="claude/story-accept")
+
+
+def test_should_pass_when_story_acceptance_pr_meets_all_conditions(repo: Path) -> None:
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo)
+    assert p.returncode == 0, _out(p)
+    assert f"對應 Story 卡片：{SA}" in _out(p)
+    assert "PR 沒有對應的 Task 卡片" not in _out(p)
+
+
+def test_should_pass_when_story_acceptance_pr_names_two_stories(repo: Path) -> None:
+    board = _accept(_accept(_story_repo(repo)), SB)
+    _head(repo, board)
+    p = _run_story(repo, title=f"chore(board): {SA}, {SB} to In Review")
+    assert p.returncode == 0, _out(p)
+    assert f"對應 Story 卡片：{SA}" in _out(p) and f"對應 Story 卡片：{SB}" in _out(p)
+
+
+def test_should_fail_when_second_story_in_title_is_not_accepted(repo: Path) -> None:
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, title=f"chore(board): {SA}/{SB} to In Review")
+    assert p.returncode == 1, _out(p)
+    assert f"{SB} 的狀態是 Backlog" in _out(p)
+
+
+def test_should_fail_when_story_not_in_review(repo: Path) -> None:
+    board = _story_repo(repo)
+    _card(board, SA)["notes"].append({"at": T2, "by": "story-acceptance-agent", "text": "progress"})
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 的狀態是 Backlog，Story 驗收 PR 送審時必須是 In Review" in _out(p)
+
+
+def test_should_fail_when_story_tdd_not_green(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    _card(board, SA)["tdd"] = "Red"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 的 TDD 不是 Green" in _out(p)
+
+
+def test_should_fail_when_story_bdd_entry_not_green(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    _card(board, SA)["bdd"][1]["status"] = "Red"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 的 BDD 情境 {SA}-B02 不是 Green" in _out(p)
+
+
+def test_should_fail_when_story_has_no_bdd(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    card = _card(board, SA)
+    del card["bdd"]
+    card["acceptance"] = ["accepted by hand"]
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 沒有 BDD 情境" in _out(p)
+
+
+def test_should_fail_when_story_child_not_done(repo: Path) -> None:
+    base = _story_base()
+    child = _card(base, CHILD)
+    child.update(status="In Review", light="Green", ci="Pending")
+    child.pop("completedAt")
+    child["history"].pop()
+    _rebase_fixture(repo, base)
+    _head(repo, _accept(json.loads(json.dumps(base))))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 的子卡 {CHILD} 是 In Review，Story 驗收前所有子卡必須是 Done" in _out(p)
+
+
+def test_should_fail_when_story_has_no_children(repo: Path) -> None:
+    base = _story_base()
+    base["items"] = [it for it in base["items"] if it["id"] != CHILD]
+    _rebase_fixture(repo, base)
+    _head(repo, _accept(json.loads(json.dumps(base))))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA} 沒有子卡" in _out(p)
+
+
+def test_should_fail_when_story_acceptance_pr_changes_other_files(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    (repo / "README.md").write_text("changed\n", encoding="utf-8")
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 只能修改 docs/board.json（另改了：README.md）" in _out(p)
+
+
+def test_should_map_task_first_when_title_has_task_and_story(repo: Path) -> None:
+    board = _story_repo(repo)  # Story stays Backlog: it would fail if the guard checked it
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    (repo / "README.md").write_text("changed\n", encoding="utf-8")
+    _head(repo, board)
+    p = _run_story(repo, title=f"feat: work ({TASK}) for {SA}")
+    assert p.returncode == 0, _out(p)
+    assert f"對應卡片：{TASK}" in _out(p)
+    assert "對應 Story 卡片" not in _out(p)
+
+
+def test_should_fail_with_original_error_when_neither_task_nor_story_matches(repo: Path) -> None:
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, title="chore(board): accept some stories")
+    assert p.returncode == 1, _out(p)
+    assert "PR 沒有對應的 Task 卡片" in _out(p)
+
+
+def test_should_not_map_epic_id_in_title(repo: Path) -> None:
+    board = _story_repo(repo)
+    board["updatedAt"] = T2
+    _head(repo, board)
+    p = _run_story(repo, title="chore(board): PD-E-01 accepted")
+    assert p.returncode == 1, _out(p)
+    assert "PR 沒有對應的 Task 卡片" in _out(p)

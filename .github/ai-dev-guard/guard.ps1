@@ -1,6 +1,7 @@
 <#
  CI Guard（第 3 層強制）：GitHub Actions 在 pull_request 時執行。PowerShell 7（ubuntu-latest 內建 pwsh）。
- 檢查：board.json 規則、PR 對應的 Task 卡片（In Review + TDD Green + 涵蓋情境 Green）；有 board-closeout 標籤時
+ 檢查：board.json 規則、PR 對應的 Task 卡片（In Review + TDD Green + 涵蓋情境 Green）；沒有 Task 對應時，
+       標題含 Story ID 的 Story 驗收 PR（只可改 docs/board.json；Story In Review + TDD Green + bdd 全 Green + 子卡全 Done）；有 board-closeout 標籤時
        改為結案模式（只可改 docs/board.json，以 Test-BoardCloseout 檢查，不做卡片對應）、
        .feature 修改需 spec-change 標籤、強制機制檔案（含 .github/ai-dev-guard/）需 guard-change 標籤、
        不可新增略過的測試、版本與 CHANGELOG（有佈署或版本變更時）。測試本身在 workflow 的 tests job 跑。
@@ -39,13 +40,33 @@ if ($closeout) {
   }
 }
 
-# 2) PR 對應的 Task 卡片（結案模式不做卡片對應）
+# 2) PR 對應的 Task 卡片；沒有 Task 時才對應標題裡的 Story（Story 驗收 PR）。結案模式不做卡片對應
 $isRelease = $ref -match '^(release|hotfix)/'
 if ($d -and -not $isRelease -and -not $closeout) {
   $tasks = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Task' })
   $card = $tasks | Where-Object { $ref -like "feature/$($_['id'])-*" } | Select-Object -First 1
   if (-not $card) { $card = $tasks | Where-Object { $title -match ('(^|[\s\[(])' + [regex]::Escape($_['id']) + '([\s\]):]|$)') } | Select-Object -First 1 }
-  if (-not $card) { Note "PR 沒有對應的 Task 卡片：分支要叫 feature/<task-id>-<slug>，或 PR 標題要包含 Task ID（目前分支 $ref）" }
+  # Story 驗收 PR：沒有 Task 對應時才看標題裡的 Story ID（可列多個，以空白、逗號或 / 分隔；每一個都要符合）
+  $stories = @()
+  if (-not $card) { $stories = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Story' -and $title -match ('(^|[\s\[(,/])' + [regex]::Escape($_['id']) + '([\s\]),:/]|$)') }) }
+  if (-not $card -and $stories.Count) {
+    $boardRel = $board -replace '\\', '/'
+    $other = @($changed | Where-Object { $_ -cne $boardRel })
+    if ($other.Count) { Note ("Story 驗收 PR 只能修改 ${boardRel}（另改了：" + ($other -join ', ') + '）') }
+    foreach ($st in $stories) {
+      $id = $st['id']
+      if ($st['status'] -cne 'In Review') { Note "$id 的狀態是 $($st['status'])，Story 驗收 PR 送審時必須是 In Review" }
+      if ($st['tdd'] -cne 'Green') { Note "$id 的 TDD 不是 Green" }
+      $bdd = @(if (IsArr $st['bdd']) { $st['bdd'] })
+      if (-not $bdd.Count) { Note "$id 沒有 BDD 情境（Story 驗收 PR 需要 bdd 且全部 Green）" }
+      foreach ($s in $bdd) { if (-not ((IsObj $s) -and $s['status'] -ceq 'Green')) { Note "$id 的 BDD 情境 $(if (IsObj $s) { $s['id'] }) 不是 Green" } }
+      $kids = @($d['items'] | Where-Object { (IsObj $_) -and $_['parentId'] -ceq $id })
+      if (-not $kids.Count) { Note "$id 沒有子卡，Story 驗收 PR 需要至少一張子卡且全部 Done" }
+      foreach ($k in $kids) { if ($k['status'] -cne 'Done') { Note "$id 的子卡 $($k['id']) 是 $($k['status'])，Story 驗收前所有子卡必須是 Done" } }
+      Write-Host "對應 Story 卡片：$id $($st['title'])"
+    }
+  }
+  elseif (-not $card) { Note "PR 沒有對應的 Task 卡片：分支要叫 feature/<task-id>-<slug>，或 PR 標題要包含 Task ID（Story 驗收 PR 則標題要包含 Story ID；目前分支 $ref）" }
   else {
     $id = $card['id']
     if ($card['status'] -cne 'In Review') { Note "$id 的狀態是 $($card['status'])，PR 送審時必須是 In Review（結案 PR 需由 Owner 加 board-closeout 標籤）" }

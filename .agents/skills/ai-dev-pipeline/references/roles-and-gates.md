@@ -39,5 +39,12 @@
 - 看板最上層只可改 `updatedAt`；`version`、`project`、`migration` 等其他最上層欄位不可新增、刪除或修改。
 - `approvedBy` 有變更時，必須是非空字串，而且不可以是開發代理。
 
+## Story 驗收 PR（Story 移到 In Review）
+- Story 的子卡全部結案後，由**獨立 Story 驗收代理**（≠ 任何子卡的開發者）跑完 Story 的全部情境，再開 PR 把 Story 移到 In Review、綠燈、`tdd` Green。
+- **PR 標題要包含 Story ID**（可列多個，以空白、逗號或 `/` 分隔，每個都寫完整 ID）。guard 只在**沒有任何 Task 對應**（分支或標題）時才改對應 Story；有 Task 對應就照一般 PR 檢查。
+- guard 對標題裡的每個 Story 檢查：狀態 In Review、`tdd` Green、`bdd` 非空且全部 Green、至少一張子卡（`parentId` 指向它）且全部 Done。
+- **只改 `docs/board.json`**；驗收證據放 `reports/`（被 gitignore，不進 PR）或驗收紀錄。不需要標籤。
+- Story 設 Done 仍走上面的結案 PR（base 要先是 In Review）。
+
 ## 驗收紀錄必填
 開發代理身分、驗證代理身分（審查代理身分）、BDD ID、執行的指令與結果、截圖錄影路徑、`TDD_PASS`／`TDD_FAIL`、NOT RUN 清單與原因。
