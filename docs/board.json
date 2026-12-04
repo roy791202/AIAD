@@ -30046,6 +30046,156 @@
           "note": "獨立驗證 TDD_PASS：tdd Red→Green，light Green（理由更新）"
         }
       ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B3-07",
+      "level": "Story",
+      "title": "身為編輯架構圖的使用者，我想要 Module 裡的節點順序永遠是 1..n 不重複，以便排序清楚",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-04T18:15:12+08:00",
+      "updatedAt": "2026-12-04T18:15:12+08:00",
+      "startedAt": "2026-12-04T18:15:12+08:00",
+      "owner": "AIAD",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B3-07-1",
+          "title": "依序放入 a、b、c，order 是 1、2、3",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-1"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-2",
+          "title": "把已在 Module 的 a 再放一次，order 不重號，a 維持 1",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-2"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-3",
+          "title": "同步時，order 是 null 的成員從 1 開始編號",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-3"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-4",
+          "title": "同步時，重號或跳號依原順序重新編成 1..n",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-4"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-5",
+          "title": "同步時，有值的排前面，null 的排最後",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-5"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-6",
+          "title": "Inspector 把 c 改成 1，c 移到第一位，其他依原順序補位",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-6"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-7",
+          "title": "Inspector 清成空白時 order 不變",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-7"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-8",
+          "title": "Inspector 輸入大於 n 視為 n、小於 1 視為 1",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-8"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-07-9",
+          "title": "Inspector 輸入小數時 order 不變",
+          "tests": [
+            "ui/arch-layout-order.test.cjs::S-UIPARAM-FIX-B3-07-9"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T18:15:12+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "來源：確認表 UIP-B3-07（modify，target：Module 內 1..n 連號且不重複；重新放入同一 Module 不產生重號；空白不改），ui-parameters.md R-UI-34。PM 決定（target 沒寫的部分）：Inspector 改 order＝把節點移到第 k 位（k 夾在 1..n），其他成員依原順序補位；非整數（空白、小數）不改；小於 1 視為 1、大於 n 視為 n。同步路徑（syncArchAssignmentsFromModules，讀檔後與重畫時）把每個 Module 依 (layoutOrder, id) 排序後重編 1..n，null 排最後。重新放入同一 Module 時維持原位置。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T18:15:12+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立 Story 與 BDD 情境 1～9（RED：2～9 失敗；1 是回歸保護）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B3-07-01",
+      "level": "Task",
+      "title": "Module 內 layoutOrder 1..n 連號且不重複（UIP-B3-07）",
+      "parentId": "S-UIPARAM-FIX-B3-07",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-04T18:15:12+08:00",
+      "updatedAt": "2026-12-04T18:15:12+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 3,
+      "tdd": "Red",
+      "ci": "None",
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B3-07-1",
+        "S-UIPARAM-FIX-B3-07-2",
+        "S-UIPARAM-FIX-B3-07-3",
+        "S-UIPARAM-FIX-B3-07-4",
+        "S-UIPARAM-FIX-B3-07-5",
+        "S-UIPARAM-FIX-B3-07-6",
+        "S-UIPARAM-FIX-B3-07-7",
+        "S-UIPARAM-FIX-B3-07-8",
+        "S-UIPARAM-FIX-B3-07-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-04T18:15:12+08:00",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "text": "TDD 封包：apps/sgenaxis-desktop/ui/arch-layout-order.test.cjs（node --test，在 apps/sgenaxis-desktop 下跑）。RED 已確認，8 個斷言失敗：再放一次 a 變 3（重號）、同步從 0 開始、重號跳號不重編、null 未排最後、Inspector 直接寫值（1、空白變 0、9、1.5 照存）；情境 1 通過（回歸）。修正範圍只限 app.js 的 sortedModuleMemberIds、syncArchAssignmentsFromModules、clearNodeAssignment、assignNodeToModule、packNodeIntoModule、findArchModuleContaining、applyArchInspectorInputs 的 order 段；新 helper 要放在這些函式之內。不可改讀 esml、不可改其他 Inspector 欄位、不可改測試。驗收：node --test ui/*test.cjs 全綠；python -m pytest tests/test_pd_arch_dag_shell_01.py 不比 main 的 3 failed／20 passed 差。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-04T18:15:12+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "PM (Claude Opus 5.5, preproduction)",
+          "note": "建立工單與 RED 測試，待派開發代理。"
+        }
+      ]
     }
   ],
   "migration": {
