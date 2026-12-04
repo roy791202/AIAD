@@ -29100,15 +29100,15 @@
       "title": "ui-parameters.md 同步 B1～B4 確認表核准結果",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "修正 re-run 2 B1（§4.3 矩陣標題 x／y 最小 0 與 R-UI-20 矛盾）並補非阻擋 1～5、7，待獨立驗證代理重跑（re-run 3）。",
+      "light": "Green",
+      "lightReason": "verifier re-run 3 TDD_PASS（head c8aae9d8）：AC-1～AC-4 全部 PASS，re-run 2 的阻擋項目已修好；status 維持 In Review，等 Owner 核准。",
       "createdAt": "2026-12-04T14:35:54+08:00",
-      "updatedAt": "2026-12-04T14:52:21+08:00",
+      "updatedAt": "2026-12-04T14:56:20+08:00",
       "startedAt": "2026-12-04T14:35:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "notes": [
         {
@@ -29135,6 +29135,11 @@
           "at": "2026-12-04T14:52:21+08:00",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "text": "修正 verifier re-run 2：B1 §4.3 w／h 矩陣標題拿掉「x/y=0」，改成 Inspector 的 x／y 沒有最小值、照存不夾（R-UI-20），zIndex 沒有上下限（R-UI-22）。非阻擋：checksumPolicy 補進 Deployment 列舉列與 R-UI-39；R-UI-35 與 name 列區分空字串保留舊名、只有空白字元照存；R-UI-18 的 layout 不是 none 改成隨 UIP-B4-08 延後；§2.4 tokens、WorkItem 列舉、timeoutSeconds 存放改成 esml 屬性；R-UI-32 補 Grid 關閉時不對齊；§7 styles.css 範圍改成 :24-35。checker OK exit 0、pytest 50 passed。READY_FOR_TDD：light Red → Yellow，tdd 維持 Red。"
+        },
+        {
+          "at": "2026-12-04T14:56:20+08:00",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "text": "verifier re-run 3 TDD_PASS（head c8aae9d8）：AC-1～AC-4 全部 PASS。re-run 2 的阻擋項目（§4.3 矩陣標題寫 x／y 最小 0）已修好，第 383 行和 UIP-B4-04 一致；整份 diff 重新比對 B1～B4 共 57 項，已核准的規則都對到 approve 的 current 或 modify 的 target，modify 項目都有標記；defer、drop 和不在確認表的參數都沒有寫成已核准；R-UI-11／28／42 仍是待決策；表格欄數一致。check_confirmations exit 0，pytest 50 passed。非阻擋：R-UI-20 x=-50 列和 R-UI-18 拖曳／吸附列要註明 Grid 的狀態；縮放 0.4 有浮點誤差；部分存放位置欄是摘要。詳見 reports/dispatch-pd/PD-UIPARAM-DOC-SYNC-01-TDD-REVIEW.md。"
         }
       ],
       "history": [
@@ -29172,6 +29177,13 @@
           "to": "In Review",
           "by": "PM (Claude Opus 5.5, preproduction)",
           "note": "修正後 READY_FOR_TDD：light Red → Yellow，tdd 維持 Red，待獨立驗證代理重跑（re-run 3）。"
+        },
+        {
+          "at": "2026-12-04T14:56:20+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude, independent subagent, re-run 3)",
+          "note": "verifier re-run 3 TDD_PASS（head c8aae9d8）：AC-1～AC-4 PASS；tdd Red → Green，light Yellow → Green；status 維持 In Review，approvedBy 沒有更動。"
         }
       ]
     }
