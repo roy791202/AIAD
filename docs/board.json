@@ -27830,16 +27830,17 @@
       "level": "Task",
       "title": "UI 預設看板路徑改成 docs/board.json（app.js、index.html）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-29T13:40:00+08:00",
-      "updatedAt": "2026-12-02T12:50:00+08:00",
+      "updatedAt": "2026-12-04T15:06:00+08:00",
+      "completedAt": "2026-12-04T15:06:00+08:00",
       "startedAt": "2026-11-30T16:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/135",
       "scenarioIds": ["S-BOARD-LIVE-JSON-02-8"],
       "notes": [
@@ -27911,6 +27912,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "TDD_PASS（獨立重驗，head 5d0940ce，基底 36efe367）；報告 reports/dispatch-pd/PD-BOARD-LIVE-JSON-UI-01-TDD-VERIFY.md"
+        },
+        {
+          "at": "2026-12-04T15:06:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#135：UI 預設看板路徑改成 docs/board.json）；獨立 TDD_PASS（2026-12-02 重驗 head 5d0940ce，報告 reports/dispatch-pd/PD-BOARD-LIVE-JSON-UI-01-TDD-VERIFY.md）；PR 已合併（#135 → main dc617826，2026-12-02T13:01+08:00，head ce670776 的 guard／tests／lint／rust-windows 全 SUCCESS）。"
         }
       ]
     },
@@ -28345,16 +28353,17 @@
       "level": "Task",
       "title": "預製期規格：02-16 存回相對路徑、02-14 換專案讀新專案看板、02-15 路徑沒變不寫（BOOT-01 審查 B-1）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-03T15:00:00+08:00",
-      "updatedAt": "2026-12-03T15:00:00+08:00",
+      "updatedAt": "2026-12-04T15:06:00+08:00",
+      "completedAt": "2026-12-04T15:06:00+08:00",
       "startedAt": "2026-12-03T15:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 2,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-03T15:00:00+08:00",
@@ -28381,6 +28390,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "verifier（獨立驗證代理）：head 44d14378 AC-1～AC-6 PASS，tdd Red → Green，light 維持 Green。S-02 的 02-14／02-15／02-16 與 FIX-01、FIX-02 維持 Red。Done／藍燈／approvedBy 由 Owner 設定。"
+        },
+        {
+          "at": "2026-12-04T15:06:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#149：02-14／02-15／02-16 規格與 FIX-01、FIX-02 工單）；獨立 TDD 驗證 AC-1～AC-6 PASS（head 44d14378）；PR 已合併（#149 → main 66988b8c，2026-12-03T14:08+08:00，head 67c3a245 的 guard／tests／lint／rust-windows 全 SUCCESS）。後續實作 FIX-01（#152）、FIX-02（#156）都已合併。"
         }
       ]
     },
@@ -28453,16 +28469,17 @@
       "level": "Task",
       "title": "host 認得別的專案留下的完整預設看板路徑（settings.rs effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-03T15:00:00+08:00",
-      "updatedAt": "2026-12-04T14:30:00+08:00",
+      "updatedAt": "2026-12-04T15:06:00+08:00",
+      "completedAt": "2026-12-04T15:06:00+08:00",
       "startedAt": "2026-12-04T13:51:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/156",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-02-14"
@@ -28488,6 +28505,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent TDD verifier session tdd-verify-156-fix-02)",
           "note": "TDD_PASS（head df05f666）：tdd Red → Green，Story bdd S-BOARD-LIVE-JSON-02-14 Red → Green；status、light 不變，沒有設 Done。"
+        },
+        {
+          "at": "2026-12-04T15:06:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#156：settings.rs effective_board_path 認得別的專案留下的完整預設看板路徑）；獨立 TDD_PASS（#156 驗證留言，head df05f666，含實機 U-11 與重跑 U-10 全 PASS；Linux／macOS NOT RUN）；PR 已合併（#156 → main f4fbdc29，2026-12-04T14:41+08:00，head a7c495c8 的 guard／tests／lint／rust-windows 全 SUCCESS）。高階審查 APPROVE WITH NITS（#156 comment 7403265191，0 blocker、4 nit；N-1 根目錄底下寫法不同的自訂完整路徑會被誤判，未處理）。"
         }
       ],
       "notes": [
@@ -28508,16 +28532,17 @@
       "level": "Task",
       "title": "預製規格：02-17 含 `..` 片段的路徑存完整路徑、比對採 Windows 規則記為已知限制（#152 審查 N-1、N-2）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-03T18:13:48+08:00",
+      "updatedAt": "2026-12-04T15:06:00+08:00",
+      "completedAt": "2026-12-04T15:06:00+08:00",
       "startedAt": "2026-12-03T18:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-03T23:50:00+08:00",
@@ -28568,6 +28593,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent)",
           "note": "verifier（獨立驗證代理，重驗）：head 8e24377a B-1、B-2、RED、GREEN 可行性、疊加、validate-board 都 PASS，tdd Red → Green，light 維持 Green。02-17 與 FIX-03 維持 Red。Done／藍燈由 Owner 設定。"
+        },
+        {
+          "at": "2026-12-04T15:06:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#154：02-17 規格、FIX-03 工單、N-2 記為已知限制）；獨立 TDD 驗證重驗 PASS（head 8e24377a）；高階審查第二輪 APPROVE WITH NITS（#154 comment 7383626987）；PR 已合併（#154 → main 4b167cf1，2026-12-04T01:10+08:00，head c68e9aa4 的 guard／tests／lint／rust-windows 全 SUCCESS）。後續實作 FIX-03（#155）已合併。"
         }
       ]
     },
@@ -28576,16 +28608,17 @@
       "level": "Task",
       "title": "含 `..` 片段或根目錄後面緊接分隔符的看板路徑存完整路徑（commands.rs board_path_for_settings）",
       "parentId": "S-BOARD-LIVE-JSON-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-03T18:00:00+08:00",
-      "updatedAt": "2026-12-04T14:19:00+08:00",
+      "updatedAt": "2026-12-04T15:06:00+08:00",
+      "completedAt": "2026-12-04T15:06:00+08:00",
       "startedAt": "2026-12-04T13:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/155",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-02-17"
@@ -28635,6 +28668,13 @@
           "to": "In Review",
           "by": "verifier（獨立 TDD 驗證代理，Claude Opus 5.5；非 FIX-03 開發者）",
           "note": "TDD_PASS（head b36fd0f5）：測試與 06-tdd-red-fix-dotdot.patch 逐行相同、實作 commit 未改測試；src-tauri board_path_for_settings_tests 3/3、board_live_json_ipc_tests 16/16（含 02-15／02-16 迴歸）、cargo test --lib 291/291；變異 4 種（拿掉 .. 判斷、拿掉第一段空白判斷、== 改 contains、不呼叫 stays_under_root）都被測試抓到。無介面實測步驟（06-tdd §4.3）。tdd Red → Green，02-17 → Green；狀態不變，Done 由 Owner 於合併後設。"
+        },
+        {
+          "at": "2026-12-04T15:06:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#155：commands.rs 含 `..` 片段或第一段空白的路徑存完整路徑）；獨立 TDD_PASS（head b36fd0f5，3/3、16/16、291/291，4 種變異都被抓到；非 Windows 分支 NOT RUN）；PR 已合併（#155 → main 5d98065d，2026-12-04T14:34+08:00，head fd0fa686 的 guard／tests／lint／rust-windows 全 SUCCESS）。高階審查 APPROVE WITH NITS（#155 comment 7403258541，0 blocker、3 nit，未處理）。"
         }
       ]
     },
