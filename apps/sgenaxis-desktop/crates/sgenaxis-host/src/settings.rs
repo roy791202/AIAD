@@ -632,4 +632,80 @@ mod board_path_tests {
             assert_eq!(effective_board_path(saved, root), saved, "{saved:?} under {root:?}");
         }
     }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-04 (06-tdd.md §3.2, PREPROD-06; #156 review N-1, N-2) ──
+
+    /// 03-1: a custom full path under the project root is kept, however the root
+    /// or the path is written (03 §4 rule 3 compares path keys by whole segments).
+    #[test]
+    fn s_board_live_json_03_1_custom_path_under_root_kept_however_written() {
+        // (saved, project_root)
+        let cases = [
+            // non-ASCII case (N-1, reproduced by the #156 reviewer)
+            (r"C:\w\ä\sub\docs\board.json", r"C:\w\Ä"),
+            (r"C:\w\Ä\sub\docs\board.json", r"C:\w\ä"),
+            // `\\?\` on one side only (N-1, reproduced by the #156 reviewer)
+            (r"C:\w\repo\sub\docs\board.json", r"\\?\C:\w\repo"),
+            (r"\\?\C:\w\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"\\?\UNC\srv\share\repo\sub\docs\board.json", r"\\srv\share\repo"),
+            (r"\\.\C:\w\repo\sub\docs\board.json", r"C:\w\repo"),
+            // `.` segments
+            (r"C:\w\repo\sub\docs\board.json", r"C:\w\.\repo"),
+            (r"C:\w\.\repo\sub\docs\board.json", r"C:\w\repo"),
+            ("/w/repo/sub/docs/board.json", "/w/./repo"),
+            // doubled separators
+            (r"C:\w\\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\repo\sub\docs\board.json", r"C:\w\\repo"),
+            // a `.`, `..` or empty segment in the saved path: the app never saved
+            // such a default, so it is custom even when it ends in /docs/board.json
+            (r"C:\w\repo\.\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\\repo\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\x\..\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\a\..\other\docs\board.json", r"C:\w\b"),
+            // root `/` (N-2)
+            ("/sub/docs/board.json", "/"),
+            // protective: already kept on main
+            (r"d:\work\repo\sub\docs\board.json", r"D:\Work\Repo"),
+            (r"D:\work\repo\sub\docs\board.json", r"D:\work\repo\"),
+            (r"D:\work\repo/sub\docs/board.json", "D:/work/repo"),
+            (r"C:\sub\docs\board.json", r"C:\"),
+            (r"\\srv\share\repo\sub\docs\board.json", r"\\srv\share\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(
+                effective_board_path(saved, root),
+                saved,
+                "{saved:?} 在 {root:?} 底下，是自訂路徑，要原樣保留"
+            );
+        }
+    }
+
+    /// 03-1 (protective, Green on main): a saved full `<folder>/docs/board.json`
+    /// that is this project's own default or is not under the root is still
+    /// switched (02-14), whichever spelling the root or the path uses.
+    #[test]
+    fn s_board_live_json_03_1_saved_default_still_switches() {
+        // (saved, project_root)
+        let cases = [
+            (r"C:\w\a\docs\board.json", r"C:\w\b"),
+            (r"\\?\C:\w\a\docs\board.json", r"C:\w\b"),
+            (r"C:\w\repo2\docs\board.json", r"C:\w\repo"),
+            (r"\\srv\share\a\docs\board.json", r"\\srv\share\b"),
+            ("/w/a/docs/board.json", "/w/b"),
+            (r"C:\w\ä\docs\board.json", r"C:\w\Ä"),
+            (r"\\?\C:\w\repo\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\repo\docs\board.json", r"C:\w\repo\\"),
+            (r"C:\docs\board.json", r"C:\"),
+            ("/docs/board.json", "/"),
+            // a root that is not a full path has nothing under it (#171 review N-4)
+            (r"C:\w\a\docs\board.json", "."),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(
+                effective_board_path(saved, root),
+                DEFAULT_BOARD_PATH_HINT,
+                "{saved:?}（根目錄 {root:?}）是 App 存的預設，要換成 docs/board.json"
+            );
+        }
+    }
 }
