@@ -28799,7 +28799,7 @@
         "storyPoints": 1
       },
       "bdd": [
-        { "id": "S-BOARD-LIVE-JSON-03-1", "title": "A saved full path is switched only when it is the app's own default, however it is written", "tests": ["settings::s_board_live_json_03_1_custom_path_under_root_kept_however_written", "settings::s_board_live_json_03_1_saved_default_still_switches", "commands::s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc"], "status": "Red" }
+        { "id": "S-BOARD-LIVE-JSON-03-1", "title": "A saved full path is switched only when it is the app's own default, however it is written", "tests": ["settings::s_board_live_json_03_1_custom_path_under_root_kept_however_written", "settings::s_board_live_json_03_1_saved_default_still_switches", "commands::s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc"], "status": "Green" }
       ],
       "notes": [
         {
@@ -28897,11 +28897,11 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-05T01:00:00+08:00",
-      "updatedAt": "2026-12-05T21:40:00+08:00",
+      "updatedAt": "2026-12-05T23:12:46+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "Pending",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-03-1"
@@ -28927,6 +28927,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "READY_FOR_TDD，分支 feature/PD-BOARD-LIVE-JSON-FIX-04-rule3-path-key（基底 origin/main f9150a01）。RED（c670f9fc，patch 原樣套用）：host board_path_tests 8/1（03-1 custom_path_under_root_kept_however_written，Ä／ä 斷言失敗）、ipc 03-1 0/1（讀到根目錄的看板，1≠2）。GREEN：host board_path_tests 9/9、src-tauri lib 293/293（含 02-17、03-1）。tdd 維持 Red，等獨立驗證。"
+        },
+        {
+          "at": "2026-12-05T23:12:46+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.5, independent TDD agent)",
+          "note": "TDD_PASS（head 5f1d0fa8）。RED c670f9fc 的 tree 與 06-tdd-red-fix-spelling.patch（CRLF→LF）套在 f9150a01 上相同，之後的 commit 沒動 3 個測試；RED 重跑：host board_path_tests 8/1、src-tauri lib 292/1（03-1）。head：host board_path_tests 9/9、src-tauri lib 293/293（含 02-14～02-17、03-1）、workspace 只有 sgenaxis-adapters phase1_file_commit 191/30（缺 FILE_COMMIT_PROBE_PATH，main f9150a01 對照同為 191/30，與本卡無關）。範圍符合 07 §4 ⑩。tdd Red→Green，Story 03-1 bdd Red→Green；status／light 不變。"
         }
       ]
     },
