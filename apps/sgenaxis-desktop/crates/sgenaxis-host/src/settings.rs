@@ -41,7 +41,13 @@ fn normalize_board_path(p: &str) -> String {
 /// - the retired default (`docs/PROJECT-BOARD.html`, either relative or under
 ///   `project_root`; compared trimmed, slash- and case-insensitively)
 ///   → [`DEFAULT_BOARD_PATH_HINT`];
-/// - anything else is returned unchanged.
+/// - a full `<folder>/docs/board.json` the app itself saved (rule 3, 02-14 /
+///   03-1) — this project's own default, or one not under `project_root` at
+///   all — → [`DEFAULT_BOARD_PATH_HINT`]. Compared by whole-segment path keys
+///   (03 §4 "規則 3 的路徑比對鍵"), so a custom path under the root is kept however
+///   the root or the path is written; a saved path with an empty, `.` or `..`
+///   segment is always custom;
+/// - rule 4: any other value (a custom path) is returned unchanged.
 ///
 /// Pure function: no I/O.
 pub fn effective_board_path(saved: &str, project_root: &str) -> String {
@@ -57,27 +63,74 @@ pub fn effective_board_path(saved: &str, project_root: &str) -> String {
     if !root.is_empty() && norm == format!("{root}/{old_rel}") {
         return DEFAULT_BOARD_PATH_HINT.to_string();
     }
-    if is_saved_full_default(&norm, &root) {
+    if is_saved_full_default(saved, project_root) {
         return DEFAULT_BOARD_PATH_HINT.to_string();
     }
     saved.to_string()
 }
 
-/// 03 §4 rule 3 (S-BOARD-LIVE-JSON-02-14): a full `<some root>/docs/board.json`
+/// 03 §4 "規則 3 的路徑比對鍵": trim, `\` → `/`, Unicode lower-case, drop the
+/// `//?/unc/` (→ `//`), `//?/` and `//./` prefixes, then split into the lead
+/// (`//`, `/` or none) and the raw `/`-separated segments. String-only.
+fn rule3_path_key(p: &str) -> (&'static str, Vec<String>) {
+    let mut key = p.trim().replace('\\', "/").to_lowercase();
+    if let Some(rest) = key.strip_prefix("//?/unc/") {
+        key = format!("//{rest}");
+    } else if let Some(rest) = key.strip_prefix("//?/").or_else(|| key.strip_prefix("//./")) {
+        key = rest.to_string();
+    }
+    let (lead, rest) = if let Some(rest) = key.strip_prefix("//") {
+        ("//", rest)
+    } else if let Some(rest) = key.strip_prefix('/') {
+        ("/", rest)
+    } else {
+        ("", key.as_str())
+    };
+    (lead, rest.split('/').map(str::to_string).collect())
+}
+
+/// A path key is a full path: it has a lead, or its first segment is a drive
+/// (one ASCII letter followed by `:`).
+fn is_full_path_key(lead: &str, segs: &[String]) -> bool {
+    if !lead.is_empty() {
+        return true;
+    }
+    let first = segs.first().map(|s| s.as_bytes()).unwrap_or_default();
+    first.len() == 2 && first[0].is_ascii_alphabetic() && first[1] == b':'
+}
+
+/// 03 §4 rule 3 (S-BOARD-LIVE-JSON-02-14, 03-1): a full `<some root>/docs/board.json`
 /// the app itself saved (#144), either this project's own or one that is not
-/// under `root` at all (left over from another project). Both arguments are
-/// already [`normalize_board_path`]-ed. String-only, like the rest of Q3.
-fn is_saved_full_default(norm: &str, root: &str) -> bool {
-    let bytes = norm.as_bytes();
-    let is_full = norm.starts_with('/')
-        || (bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && &bytes[1..3] == b":/");
-    let tail = format!("/{}", DEFAULT_BOARD_PATH_HINT.to_ascii_lowercase());
-    if !is_full || !norm.ends_with(&tail) {
+/// under `project_root` at all (left over from another project). Compared by
+/// [`rule3_path_key`] segments; a saved path with an empty, `.` or `..` segment
+/// was written by hand, so it is custom (rule 4). String-only, like the rest of Q3.
+fn is_saved_full_default(saved: &str, project_root: &str) -> bool {
+    let (lead, segs) = rule3_path_key(saved);
+    if !is_full_path_key(lead, &segs)
+        || segs.len() < 2
+        || segs[segs.len() - 2..] != ["docs", "board.json"]
+        || segs.iter().any(|s| s.is_empty() || s == "." || s == "..")
+    {
         return false;
     }
-    let own_default = format!("{root}{tail}");
-    let under_root = !root.is_empty() && norm.starts_with(&format!("{root}/"));
-    norm == own_default || !under_root
+    if project_root.trim().is_empty() {
+        return true;
+    }
+    let (root_lead, root_raw) = rule3_path_key(project_root);
+    if !is_full_path_key(root_lead, &root_raw) {
+        return true;
+    }
+    let root: Vec<&str> = root_raw
+        .iter()
+        .map(String::as_str)
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    if lead != root_lead {
+        return true;
+    }
+    let own_default = segs.len() == root.len() + 2 && segs[..root.len()] == root[..];
+    let under_root = segs.len() > root.len() && segs[..root.len()] == root[..];
+    own_default || !under_root
 }
 
 /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).

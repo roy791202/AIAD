@@ -581,8 +581,8 @@ pub(crate) fn load_local_board_core(
         .map(|s| s.to_string())
         .unwrap_or_else(|| root.host_settings().board_path.trim().to_string());
 
-    // S-BOARD-LIVE-JSON-02 (03 §4): retired PROJECT-BOARD.html defaults switch to
-    // docs/board.json; custom paths pass through unchanged.
+    // S-BOARD-LIVE-JSON-02/03 (03 §4): old PROJECT-BOARD.html and app-saved full
+    // `<folder>/docs/board.json` defaults (rule 3) → docs/board.json; others unchanged.
     let path_raw = sgenaxis_host::effective_board_path(&path_raw, &project_root);
     let path = resolve_board_path_under_root(&project_root, &path_raw);
 
