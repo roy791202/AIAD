@@ -8,16 +8,18 @@
       "level": "Task",
       "title": "穩定 mcp_stdio 逾時測試：timed_out_tool_closes_or_retains_child 在 Windows CI 間歇失敗",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-05T00:32:00+08:00",
-      "updatedAt": "2026-12-05T01:20:00+08:00",
+      "updatedAt": "2026-12-05T21:14:55+08:00",
+      "completedAt": "2026-12-05T21:14:55+08:00",
       "startedAt": "2026-12-05T00:32:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
+      "lightReason": "已結案：#169 合併（34259bf5），CI 全綠，獨立 TDD_PASS。",
       "notes": [
         {
           "at": "2026-12-05T00:32:00+08:00",
@@ -56,9 +58,15 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "獨立驗證 TDD_PASS（看板紀錄由 dev-agent 代寫）"
+        },
+        {
+          "at": "2026-12-05T21:14:55+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，Owner 於 session 中明確指示「close out the PD-RUST-MCP-FLAKE-01 card」）",
+          "note": "Done 三條件：產出（#169：mcp_stdio.rs 測試 timed_out_tool_closes_or_retains_child_without_blocking_or_reconnecting 的 close_timeout 60ms→1s，時間上限依設定期限，產品程式未改）；獨立 TDD_PASS（verifier，independent subagent：GREEN 480/480、base 5/480 於 868 行失敗、cargo test --lib 292/292）；PR 已合併（#169 → main 34259bf5，guard／tests／lint + test subset／rust-windows 全 pass）。"
         }
-      ],
-      "lightReason": "獨立驗證 TDD_PASS：根因確認；GREEN 480/480、RED 基線 5/480 於 868 行失敗；cargo test --lib 292/292；產品程式未改。"
+      ]
     },
     {
       "id": "PD-UIDESIGNER-EDIT-P2",
