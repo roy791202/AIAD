@@ -30521,7 +30521,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-05T10:00:00+08:00",
-      "updatedAt": "2026-12-05T11:00:00+08:00",
+      "updatedAt": "2026-12-05T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -30536,6 +30536,11 @@
           "at": "2026-12-05T11:00:00+08:00",
           "by": "high-tier review agent (Claude Opus 5.5, review-164)",
           "text": "Owner 決策（2026-12-05）：\n- [x] D1 只限只改 docs/board.json 的一般模式 PR；程式 PR 照舊。\n- [x] D2 對應的 Task 必須在 base 已存在。\n- [x] D3 只可改對應的 Task；notes／history 只能追加；不可移到 Done；不可新增、刪除或修改其他卡；看板最上層只可改 updatedAt。\n- [x] D4 驗證代理的看板 commit、預製期 PR（有改看板以外檔案，不受 D1 影響）、Story 驗收、board-closeout 路徑不變。\n已知影響：只建卡的看板 PR（例如 #172）在這個規則下仍無法通過，維持由 Owner 處理。下一步：L1 架構（尚未展開）。"
+        },
+        {
+          "at": "2026-12-05T12:00:00+08:00",
+          "by": "high-tier review agent (Claude Opus 5.5, review-164)",
+          "text": "L1 架構（Owner 2026-12-05 定案 A、B）：\n- 邊界：validate-board.ps1 新增純比對函式（輸入 base 看板、head 看板、對應的 Task ID；輸出錯誤清單；不讀 git 與環境變數），三份副本保持一致。guard.ps1 第 2 節只判斷模式、讀 base 看板並呼叫此函式。文件：roles-and-gates.md 新增一段，enforcement.md 補一句。\n- 判斷順序：release/hotfix 跳過 → board-closeout 不變 → 對應到 Task：有改看板以外檔案照現行檢查；只改看板則加做 base 比對（D2、D3），缺 BASE_SHA 或讀不到 base 看板即失敗 → 無 Task、標題有 Story ID 走 Story 驗收 → 其餘照原錯誤。\n- [x] A 抽出共用的看板比對器（最上層只可改 updatedAt、不可新增或刪除卡、notes／history 只能追加），board-closeout、Story 驗收與新檢查共用；既有 closeout 與 Story 測試作為保護網。\n- [x] B「只改看板」＝變更檔案剛好只有 docs/board.json；沒有任何變更檔案的 PR 當一般 PR，不套用新規則。\n下一步：L2 介面（D3 允許欄位與狀態轉換、函式簽名），尚未展開。"
         }
       ],
       "history": [
