@@ -581,8 +581,8 @@ pub(crate) fn load_local_board_core(
         .map(|s| s.to_string())
         .unwrap_or_else(|| root.host_settings().board_path.trim().to_string());
 
-    // S-BOARD-LIVE-JSON-02 (03 §4): retired PROJECT-BOARD.html defaults switch to
-    // docs/board.json; custom paths pass through unchanged.
+    // S-BOARD-LIVE-JSON-02/03 (03 §4): old PROJECT-BOARD.html and app-saved full
+    // `<folder>/docs/board.json` defaults (rule 3) → docs/board.json; others unchanged.
     let path_raw = sgenaxis_host::effective_board_path(&path_raw, &project_root);
     let path = resolve_board_path_under_root(&project_root, &path_raw);
 
@@ -7440,6 +7440,50 @@ mod board_live_json_ipc_tests {
                 norm(&root.host_settings().board_path),
                 "docs/board.json",
                 "{saved:?}／{request:?}：存回的是相對路徑，不再是 A 的完整路徑"
+            );
+        }
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-04 (06-tdd.md §4.4, PREPROD-06; #156 review N-1) ──
+
+    /// 03-1: a custom full path under the project root, written differently from
+    /// the root, is read as it is — not switched to the root's docs/board.json.
+    #[test]
+    fn s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc() {
+        // (project_root, saved custom path, value in settings afterwards)
+        let cases: Vec<(&str, &str, &str)> = if cfg!(windows) {
+            vec![
+                // non-ASCII case: the same folder on NTFS
+                (r"D:\work\Ä", r"D:\work\ä\sub\docs\board.json", "sub/docs/board.json"),
+                // a `.` segment: 02-16 compares strings, so the full path is saved
+                (r"D:\work\repo", r"D:\work\.\repo\sub\docs\board.json", r"D:\work\.\repo\sub\docs\board.json"),
+            ]
+        } else {
+            vec![
+                ("/work/Ä", "/work/ä/sub/docs/board.json", "sub/docs/board.json"),
+                ("/work/repo", "/work/./repo/sub/docs/board.json", "/work/./repo/sub/docs/board.json"),
+            ]
+        };
+        for (proj, saved, expected) in cases {
+            let own = resolve_board_path_under_root(proj, "docs/board.json");
+            let (d, mut root) = setup_at(proj, saved, &[(&own, board_with(1)), (saved, board_with(2))]);
+            let r = load(&d, &mut root, None, true);
+            assert_eq!(r.status, "ok", "{proj:?}／{saved:?}: {:?}", r.message);
+            assert_eq!(
+                r.board.tasks.len(),
+                2,
+                "{proj:?}／{saved:?}：要讀自訂的看板，不是根目錄的 docs/board.json"
+            );
+            assert_eq!(norm(&r.path), norm(saved), "{proj:?}／{saved:?}");
+            assert_eq!(
+                r.message.as_deref(),
+                Some("已載入 2 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
+                "{proj:?}／{saved:?}"
+            );
+            assert_eq!(
+                norm(&root.host_settings().board_path),
+                norm(expected),
+                "{proj:?}／{saved:?} 存回的路徑"
             );
         }
     }
