@@ -252,7 +252,7 @@ function Test-BoardCloseout($old, $new) {
 }
 
 # Story 驗收 PR（PD-GUARD-STORY-ACCEPT-01）：只可把 $ids 列出的 Story 從 base（尚未 In Review／Done）移到 In Review。
-# 條件一律看 base：bdd 非空且全 Green、所有子孫卡（parentId 遞迴）都 Done。head 只可改 status、light、tdd、updatedAt、ci、lightReason，
+# 條件一律看 base：bdd 非空且全 Green、所有子孫卡（parentId 遞迴，Deployment 卡本身除外）都 Done；卡片 ID 大小寫須相符。head 只可改 status、light、tdd、updatedAt、ci、lightReason，
 # notes、history 只能追加；其他卡片、最上層欄位（updatedAt 除外）一律不可變。
 function Test-StoryAcceptance($old, $new, [string[]]$ids) {
   $e = [Collections.Generic.List[string]]::new()
@@ -261,8 +261,9 @@ function Test-StoryAcceptance($old, $new, [string[]]$ids) {
   $allowed = 'status', 'light', 'tdd', 'updatedAt', 'ci', 'lightReason'
   $top = @(@($old.Keys) + @($new.Keys) | Select-Object -Unique | Where-Object { $_ -cnotin 'items', 'updatedAt' })
   foreach ($k in $top) { if ((& $J (Get-V $old $k)) -cne (& $J (Get-V $new $k)) -or $old.Contains($k) -ne $new.Contains($k)) { $e.Add("Story 驗收 PR 不可修改看板最上層欄位：$k") } }
-  $om = [ordered]@{}; foreach ($it in $old['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $om[[string]$it['id']] = $it } }
-  $nm = [ordered]@{}; foreach ($it in $new['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $nm[[string]$it['id']] = $it } }
+  # ID 大小寫須相符（N-2）：用 Ordinal 比較的字典，大小寫不同的兩張卡不會合併
+  $om = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal); foreach ($it in $old['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $om[[string]$it['id']] = $it } }
+  $nm = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal); foreach ($it in $new['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $nm[[string]$it['id']] = $it } }
   foreach ($id in $om.Keys) { if (-not $nm.Contains($id)) { $e.Add("${id}: Story 驗收 PR 不可刪除卡片") } }
   foreach ($id in $nm.Keys) {
     $n = $nm[$id]
@@ -293,13 +294,17 @@ function Test-StoryAcceptance($old, $new, [string[]]$ids) {
     $bdd = @(if (IsArr (Get-V $o 'bdd')) { $o['bdd'] })
     if (-not $bdd.Count) { $e.Add("${id}: base 沒有 BDD 情境（Story 驗收 PR 需要 bdd 且全部 Green）") }
     foreach ($s in $bdd) { if (-not ((IsObj $s) -and (Get-V $s 'status') -ceq 'Green')) { $e.Add("${id}: base 的 BDD 情境 $(Get-V $s 'id') 不是 Green") } }
-    $seen = @{ $id = 1 }; $queue = [Collections.Generic.Queue[string]]::new(); $queue.Enqueue($id); $count = 0
+    # Deployment 子孫卡（N-1）：狀態是 Planned…Released，不會是 Done，所以不要求 Done、也不算子卡；它底下的卡仍要 Done
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal); [void]$seen.Add($id)
+    $queue = [Collections.Generic.Queue[string]]::new(); $queue.Enqueue($id); $count = 0
     while ($queue.Count) {
       $p = $queue.Dequeue()
       foreach ($it in $om.Values) {
         $cid = [string]$it['id']
-        if ((Get-V $it 'parentId') -cne $p -or $seen.ContainsKey($cid)) { continue }
-        $seen[$cid] = 1; $count++; $queue.Enqueue($cid)
+        if ((Get-V $it 'parentId') -cne $p -or -not $seen.Add($cid)) { continue }
+        $queue.Enqueue($cid)
+        if ((Get-V $it 'level') -ceq 'Deployment') { continue }
+        $count++
         if ((Get-V $it 'status') -cne 'Done') { $e.Add("${id}: base 的子孫卡 $cid 是 $(Get-V $it 'status')，Story 驗收前所有子孫卡必須是 Done") }
       }
     }

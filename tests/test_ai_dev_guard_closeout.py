@@ -794,3 +794,131 @@ def test_should_not_map_epic_id_in_title(repo: Path) -> None:
     p = _run_story(repo, title="chore(board): PD-E-01 accepted")
     assert p.returncode == 1, _out(p)
     assert "PR 沒有對應的 Task 卡片" in _out(p)
+
+
+# --- PD-GUARD-STORY-ACCEPT-02: follow-ups to PR #164 -----------------------------------------------
+
+# G2 (verifier): fail closed when the base board cannot be read
+
+def _drop_base_board(repo: Path) -> None:
+    """Make HEAD~1 (the BASE_SHA the harness passes) a commit without docs/board.json."""
+    (repo / BOARD).unlink()
+    _commit(repo, "base without board")
+
+
+def test_should_fail_when_story_pr_base_commit_has_no_board(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    _drop_base_board(repo)
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 讀不到 base 的 docs/board.json" in _out(p)
+    assert f"對應 Story 卡片：{SA}" in _out(p)
+
+
+def test_should_fail_when_story_pr_base_sha_is_unknown(repo: Path) -> None:
+    _head(repo, _accept(_story_repo(repo)))
+    p = _run_story(repo, base_sha="0" * 40)
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 讀不到 base 的 docs/board.json" in _out(p)
+
+
+def test_should_fail_when_story_pr_base_board_is_not_json(repo: Path) -> None:
+    board = _accept(_story_repo(repo))
+    (repo / BOARD).write_text("{ not json\n", encoding="utf-8")
+    _commit(repo, "base with broken board")
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert "Story 驗收 PR 無法比對看板：" in _out(p)
+
+
+# N-1 (review round 2): Deployment descendants use Planned..Released and never reach Done.
+# Decision: a Deployment descendant is not held to Done and does not count as a child,
+# but the guard still walks below it, so any Task/Story under a Deployment must be Done.
+
+DEPLOY = "PD-D-01"
+
+
+def _deployment(dep_id: str, parent: str, status: str = "Planned") -> dict:
+    return {
+        "id": dep_id,
+        "level": "Deployment",
+        "title": f"Deployment {dep_id}",
+        "parentId": parent,
+        "status": status,
+        "light": "Gray",
+        "createdAt": T0,
+        "updatedAt": T0,
+        "version": "v1.0.0",
+        "releaseType": "Minor",
+        "environment": "Staging",
+        "history": [{"at": T0, "from": "new", "to": status, "by": "PM"}],
+    }
+
+
+@pytest.mark.parametrize("status", ["Planned", "Deploying", "Verifying", "Rolled Back"])
+def test_should_pass_when_story_has_deployment_descendant_not_released(repo: Path, status: str) -> None:
+    base = _story_base()
+    dep = _deployment(DEPLOY, SA, status)
+    if status == "Rolled Back":
+        dep.update(light="Red", lightReason="rolled back")
+    base["items"].append(dep)
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 0, _out(p)
+    assert DEPLOY not in _out(p)
+
+
+def test_should_fail_when_task_under_deployment_descendant_not_done(repo: Path) -> None:
+    base = _story_base()
+    base["items"] += [_deployment(DEPLOY, SA), _open_child(GRANDCHILD, DEPLOY)]
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的子孫卡 {GRANDCHILD} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+
+
+def test_should_fail_when_story_only_child_is_deployment(repo: Path) -> None:
+    base = _story_base()
+    base["items"] = [it for it in base["items"] if it["id"] != CHILD]
+    base["items"].append(_deployment(DEPLOY, SA))
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 沒有子卡" in _out(p)
+
+
+# N-2 (review round 2): card IDs are case-sensitive everywhere on the Story path.
+# Test-Board allows two IDs that differ only in case, so the maps must not merge them.
+
+def test_should_fail_when_story_pr_changes_card_with_case_twin(repo: Path) -> None:
+    base = _story_base()
+    base["items"].append(_task(OTHER.lower()))  # later in items than OTHER
+    board = _accept(_story_repo(repo, base))
+    _card(board, OTHER)["title"] = "rewritten"
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}: Story 驗收 PR 不可修改未列在標題的卡片（改了：title）" in _out(p)
+
+
+def test_should_fail_when_story_descendant_case_twin_not_done(repo: Path) -> None:
+    base = _story_base()
+    base["items"].append(_open_child(CHILD.lower(), SA))  # CHILD is Done, its case twin is not
+    _head(repo, _accept(_story_repo(repo, base)))
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA}: base 的子孫卡 {CHILD.lower()} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+
+
+def test_should_fail_when_story_has_only_case_twin_of_named_story(repo: Path) -> None:
+    """A Story card whose ID differs from the named Story only in case is a different card."""
+    base = _story_base()
+    base["items"].append(_backlog_story(SA.lower()))
+    board = _accept(_story_repo(repo, base))
+    _accept(board, SA.lower())
+    _head(repo, board)
+    p = _run_story(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{SA.lower()}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
