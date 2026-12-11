@@ -28828,16 +28828,17 @@
       "level": "Task",
       "title": "預製規格：S-BOARD-LIVE-JSON-03 規則 3 用路徑比對鍵，專案底下寫法不同的自訂路徑原樣讀取（#156 審查 N-1、N-2）",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-05T01:00:00+08:00",
-      "updatedAt": "2026-12-05T01:29:52+08:00",
+      "updatedAt": "2026-12-07T01:10+08:00",
+      "completedAt": "2026-12-07T01:10+08:00",
       "startedAt": "2026-12-05T00:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "notes": [
         {
           "at": "2026-12-05T12:00:00+08:00",
@@ -28886,6 +28887,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent TDD verification session)",
           "note": "TDD_PASS（head 08e47a34）：AC-1～AC-7 全部重跑通過，tdd Red → Green。等 Owner 合併。"
+        },
+        {
+          "at": "2026-12-07T01:10+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這些卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#171：新增 Story S-BOARD-LIVE-JSON-03、情境 03-1、規則 3 的路徑比對鍵、RED patch，以及 FIX-04 工單；來源 #156 審查 N-1）；獨立 TDD_PASS（tdd-reverify-171 重驗 head 08e47a34，#171 comment 7419046448）；PR 已合併（#171 → main a4c69a1f，head 29dca949 的 guard／tests／lint／rust-windows 全 SUCCESS，spec-change 標籤由 Owner 指示加上）。高階審查第二輪 APPROVE（#171 comment 7418893492）。"
         }
       ]
     },
@@ -28894,15 +28902,16 @@
       "level": "Task",
       "title": "host 規則 3 用路徑比對鍵，專案底下寫法不同的自訂路徑原樣讀取（settings.rs effective_board_path）",
       "parentId": "S-BOARD-LIVE-JSON-03",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-05T01:00:00+08:00",
-      "updatedAt": "2026-12-05T23:12:46+08:00",
+      "updatedAt": "2026-12-07T01:10+08:00",
+      "completedAt": "2026-12-07T01:10+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1.5,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "scenarioIds": [
         "S-BOARD-LIVE-JSON-03-1"
       ],
@@ -28934,6 +28943,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.5, independent TDD agent)",
           "note": "TDD_PASS（head 5f1d0fa8）。RED c670f9fc 的 tree 與 06-tdd-red-fix-spelling.patch（CRLF→LF）套在 f9150a01 上相同，之後的 commit 沒動 3 個測試；RED 重跑：host board_path_tests 8/1、src-tauri lib 292/1（03-1）。head：host board_path_tests 9/9、src-tauri lib 293/293（含 02-14～02-17、03-1）、workspace 只有 sgenaxis-adapters phase1_file_commit 191/30（缺 FILE_COMMIT_PROBE_PATH，main f9150a01 對照同為 191/30，與本卡無關）。範圍符合 07 §4 ⑩。tdd Red→Green，Story 03-1 bdd Red→Green；status／light 不變。"
+        },
+        {
+          "at": "2026-12-07T01:10+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這些卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#175：settings.rs effective_board_path 規則 3 改用逐段路徑比對鍵，專案底下寫法不同的自訂完整路徑原樣讀取；修 #156 審查 N-1）；獨立 TDD_PASS（PM 派 tdd-verify-175-fix-04-2 驗 head 5f1d0fa8，舊規則 3 加 5 種破壞都被抓到，host 132/132、src-tauri 293/293；Linux／macOS NOT RUN）；PR 已合併（#175 → main f0f637c2，head 67f3c18d 的 guard／tests／lint／rust-windows 全 SUCCESS）。高階審查 APPROVE WITH NITS（PM 派 review-175-fix-04-2，#175 comment 7440189550，0 blocker、4 nit 未處理）。說明：把 tdd／bdd 轉 Green 的看板 commit 67f3c18d 由開發派驗證者推送，但程式在 5f1d0fa8 已經 PM 獨立驗過，67f3c18d 僅多看板一項。"
         }
       ]
     },
@@ -30360,16 +30376,17 @@
       "level": "Task",
       "title": "AI Dev Guard：Story 驗收路徑補強（base 讀不到的測試、Deployment 子孫卡、ID 大小寫一致）",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-05T01:06:00+08:00",
-      "updatedAt": "2026-12-05T01:30:00+08:00",
+      "updatedAt": "2026-12-07T01:10+08:00",
+      "completedAt": "2026-12-07T01:10+08:00",
       "startedAt": "2026-12-05T01:06:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/173",
       "notes": [
         {
@@ -30402,6 +30419,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "READY_FOR_TDD：draft PR；待獨立 TDD 驗證與審查；需 Owner 加 guard-change 標籤。"
+        },
+        {
+          "at": "2026-12-07T01:10+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這些卡的開發者，Owner 於 session 中明確指示「開 closeout PR」把 In Review 的卡結案）",
+          "note": "Done 三條件：產出（#173：guard Story 驗收路徑補強 — 讀不到 base 的 3 個 fail-closed 測試、Deployment 子孫卡處理 N-1、卡片 ID 區分大小寫 N-2）；兩次獨立 TDD_PASS（PM 派 tdd-verify-173-guard 驗 d579a570，#173 comment 7440380556；#164 驗證者另驗 78 tests、8/8 mutant、7/7 e2e）；PR 已合併（#173 → main 7d80b8ac，head 8f176da4 的 guard／tests／lint／rust-windows 全 SUCCESS，guard-change 標籤由 Owner 指示加上，並由 Owner 指示把 origin/main 合併進分支以更新 base）。高階審查 APPROVE WITH NITS（review-173-guard，0 blocker、2 文件 nit）；審查另指出一個本來就存在、三種 guard 模式皆有的欄位名稱大小寫繞過（屬探測 P 範圍，未處理）。"
         }
       ]
     },
