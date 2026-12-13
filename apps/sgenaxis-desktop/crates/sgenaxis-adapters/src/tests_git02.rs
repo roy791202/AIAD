@@ -1642,6 +1642,37 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    // PD-GIT-FETCH-PRUNE-01-2: local-only tags survive fetch.pruneTags=true.
+    #[test]
+    fn pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let _other = seed_origin_stale_tracking(&work, &bare);
+        git(&work, &["tag", "local-only-tag"]);
+        git(&work, &["config", "fetch.pruneTags", "true"]);
+        git(&work, &["config", "remote.origin.pruneTags", "true"]);
+        assert!(
+            ref_exists(repo, "refs/tags/local-only-tag"),
+            "setup must create a local-only tag"
+        );
+
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", Some("--prune"), GitWriteApproval::granted())
+            .expect_err("ordinary fetch must still reject --prune");
+        w.fetch_prune(repo, "origin", GitWriteApproval::granted())
+            .expect("approved fetch-prune");
+        assert!(
+            !ref_exists(repo, "refs/remotes/origin/stale"),
+            "fetch-prune must still delete stale remote-tracking refs"
+        );
+        assert!(
+            ref_exists(repo, "refs/tags/local-only-tag"),
+            "fetch-prune must keep local-only tags when fetch.pruneTags is true"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     // PD-GIT-FETCH-PRUNE-01-3: ghost / --force / +refspec / --prune-tags / empty fail honestly.
     #[test]
     fn pd_git_fetch_prune_01_3_std_ghost_force_refspec_prune_tags_empty_fail_honestly() {

@@ -106,7 +106,7 @@ pub enum AllowedIpcCommand {
     GitWriteConflictSkip,
     /// Approval-gated `git fetch -- remote` via GitWritePort (never merge/pull/force/prune).
     GitWriteFetch,
-    /// Approval-gated `git fetch --prune -- remote` via GitWritePort (never prune-tags/force/pull).
+    /// Approval-gated `git fetch --prune --no-prune-tags -- remote` via GitWritePort (never prune-tags/force/pull).
     GitWriteFetchPrune,
     /// Approval-gated `git pull --ff-only -- remote [branch]` via GitWritePort (never rebase/no-ff/force).
     GitWritePullFfOnly,

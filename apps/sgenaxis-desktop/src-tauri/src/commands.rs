@@ -3745,7 +3745,7 @@ fn perform_git_write_fetch_prune(
     }
 }
 
-/// Approval-gated `git fetch --prune -- remote`. Never merge / pull / --prune-tags / force.
+/// Approval-gated `git fetch --prune --no-prune-tags -- remote`. Never merge / pull / --prune-tags / force.
 #[tauri::command]
 pub fn git_write_fetch_prune(
     state: State<'_, HostState>,
