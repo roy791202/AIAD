@@ -1260,19 +1260,33 @@ mod std_write_temp {
 
     fn write_git_argv_wrapper(dir: &Path) -> (PathBuf, PathBuf) {
         let log = dir.join("git-argv.log");
-        let wrap = dir.join("git-wrap.sh");
         let log_txt = log.to_str().expect("utf8 log path");
-        fs::write(
-            &wrap,
-            format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log_txt}'\nexec git \"$@\"\n"),
-        )
-        .unwrap();
-        let chmod = Command::new("chmod")
-            .args(["+x", wrap.to_str().unwrap()])
-            .status()
-            .expect("chmod wrapper");
-        assert!(chmod.success(), "chmod +x git wrapper failed");
-        (wrap, log)
+        // Windows CreateProcess cannot spawn a shebang .sh (os error 193).
+        // A .cmd file is executed via cmd.exe; Unix keeps a POSIX wrapper.
+        if cfg!(windows) {
+            let wrap = dir.join("git-wrap.cmd");
+            fs::write(
+                &wrap,
+                format!(
+                    "@echo off\r\nsetlocal EnableDelayedExpansion\r\n>>\"{log_txt}\" echo %*\r\ngit.exe %*\r\nexit /b !ERRORLEVEL!\r\n"
+                ),
+            )
+            .unwrap();
+            (wrap, log)
+        } else {
+            let wrap = dir.join("git-wrap.sh");
+            fs::write(
+                &wrap,
+                format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log_txt}'\nexec git \"$@\"\n"),
+            )
+            .unwrap();
+            let chmod = Command::new("chmod")
+                .args(["+x", wrap.to_str().unwrap()])
+                .status()
+                .expect("chmod wrapper");
+            assert!(chmod.success(), "chmod +x git wrapper failed");
+            (wrap, log)
+        }
     }
 
     fn assert_argv_has_no_fetch_set_url_push(log: &str) {
