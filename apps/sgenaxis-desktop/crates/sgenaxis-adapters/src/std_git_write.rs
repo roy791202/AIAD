@@ -81,6 +81,8 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Cherry-pick: `git cherry-pick -- <oid>`. Never `--ff` / `-n` /
+//!   `--continue` / `--abort` / `--skip`. Never rebase / push / `-x`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -294,6 +296,23 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
+        if oid.trim().is_empty() {
+            return Err(PortError::Other("empty cherry-pick oid".into()));
+        }
+        if oid.contains('\n') || oid.contains('\0') {
+            return Err(PortError::Other(
+                "cherry-pick oid must be a single line".into(),
+            ));
+        }
+        if crate::git_write::cherry_pick_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "ff/no-commit/continue/abort/skip cherry-pick writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
         if refspec.trim().is_empty() {
             return Ok(());
@@ -396,12 +415,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1282,22 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = oid.trim();
+        Self::require_cherry_pick_oid(name)?;
+        // One commit only: `git cherry-pick -- <oid>`. `--` stops option parse.
+        // Never `--ff` / `-n` / `--continue` / `--abort` / `--skip`.
+        // Never rebase / push / `-x`.
+        self.run(repo, &["cherry-pick", "--", name])?;
         Ok(())
     }
 }

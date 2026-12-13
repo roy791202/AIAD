@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T02:40:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26410,14 +26410,15 @@
       "level": "Task",
       "title": "GIT：審核式 cherry_pick（不 rebase／不 --ff／不 push）",
       "parentId": "S-GIT-WRITE-CHERRY-PICK-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-14T02:40:00+08:00",
+      "startedAt": "2026-12-14T02:15:00+08:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -26427,11 +26428,47 @@
         "PD-GIT-CHERRY-PICK-01-2",
         "PD-GIT-CHERRY-PICK-01-3"
       ],
+      "bdd": [
+        {
+          "id": "PD-GIT-CHERRY-PICK-01-1",
+          "title": "Denied approval does not cherry-pick",
+          "status": "Green",
+          "given": "local commit exists",
+          "when": "cherry_pick denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-CHERRY-PICK-01-2",
+          "title": "Approved cherry-pick applies one commit",
+          "status": "Green",
+          "given": "reachable commit oid",
+          "when": "cherry_pick granted",
+          "then": "new commit; no push/rebase"
+        },
+        {
+          "id": "PD-GIT-CHERRY-PICK-01-3",
+          "title": "Missing oid, dirty overwrite, option-like names fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "ghost or -n or --ff",
+          "then": "fail without mutation"
+        }
+      ],
       "notes": [
         {
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.cherry_pick. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for ADV-CHERRY only, reports/dispatch-pd/PD-GIT-CHERRY-PICK-01.md. Command: git cherry-pick -- <oid>. Never --ff, -n, --continue/--skip/--abort (those are conflict_*), never rebase, never push, never -x force. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed PD-GIT-CHERRY-PICK-01. Branch cursor/git-cherry-pick-write-8bce (pipeline slug feature/PD-GIT-CHERRY-PICK-01-cherry-pick). TDD Red then Green for GitWritePort.cherry_pick; host/tauri/ADV-CHERRY allowlist optional and not required for Port contract. Occupying Run/lease remains host-layer (same as other writes). Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:40:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Self-test Green: cargo test -p sgenaxis-adapters -- cherry_pick (4 passed). RED evidence then GREEN in reports/dispatch-pd/PD-GIT-CHERRY-PICK-01.md (gitignored). Command git cherry-pick -- <oid>. No Done/blue. Independent TDD required."
         }
       ],
       "history": [
@@ -26441,6 +26478,20 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed; startedAt set; role=dev-agent; green light. Implementing GitWritePort.cherry_pick."
+        },
+        {
+          "at": "2026-12-14T02:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD; tdd=Green; draft PR to follow. Developer self-test is not acceptance."
         }
       ]
     },

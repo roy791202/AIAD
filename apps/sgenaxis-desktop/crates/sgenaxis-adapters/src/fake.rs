@@ -617,6 +617,12 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved cherry-pick source oid.
+    last_cherry_pick: HashMap<String, String>,
+    /// repo → reachable local commit oids that may be cherry-picked.
+    reachable_oids: HashMap<String, Vec<String>>,
+    /// repo → dirty worktree would be overwritten by cherry-pick.
+    cherry_pick_dirty_overwrite: HashMap<String, bool>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -644,6 +650,37 @@ struct FakeGitWriteState {
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
     next_hash: u64,
+}
+
+impl FakeGitWriteState {
+    fn apply_cherry_pick(&mut self, key: String, name: &str) -> Result<(), PortError> {
+        self.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        if self
+            .cherry_pick_dirty_overwrite
+            .get(&key)
+            .copied()
+            .unwrap_or(false)
+        {
+            return Err(PortError::Git(
+                "Your local changes to the following files would be overwritten by merge".into(),
+            ));
+        }
+        let reachable = self.reachable_oids.get(&key).cloned().unwrap_or_default();
+        if !reachable.iter().any(|existing| existing == name) {
+            return Err(PortError::Git(format!("bad revision '{name}'")));
+        }
+        self.next_hash = self.next_hash.saturating_add(1);
+        let new_oid = format!("{:012x}", self.next_hash);
+        self.commits
+            .entry(key.clone())
+            .or_default()
+            .push((format!("cherry-pick {name}"), new_oid.clone()));
+        self.local_head.insert(key.clone(), new_oid);
+        self.last_cherry_pick.insert(key, name.to_string());
+        Ok(())
+    }
 }
 
 /// In-memory approving [`GitWritePort`] for unit tests (no OS / no user repos).
@@ -905,6 +942,27 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved cherry-pick source oid for `repo`, if any.
+    pub fn last_cherry_pick(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_cherry_pick.get(&Self::key(repo)).cloned()
+    }
+
+    /// Mark a local oid as reachable for cherry-pick tests.
+    pub fn seed_reachable_oid(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.reachable_oids
+            .entry(Self::key(repo))
+            .or_default()
+            .push(oid.into());
+    }
+
+    /// Mark `repo` as having dirty overwrites that block cherry-pick.
+    pub fn mark_cherry_pick_dirty_overwrite(&self, repo: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.cherry_pick_dirty_overwrite.insert(Self::key(repo), true);
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2375,6 +2433,30 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = oid.trim();
+        if name.is_empty() || crate::git_write::cherry_pick_oid_out_of_scope(name) {
+            return Err(PortError::Other(
+                "ff/no-commit/continue/abort/skip cherry-pick writes are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.apply_cherry_pick(Self::key(repo), name)
     }
 }
 

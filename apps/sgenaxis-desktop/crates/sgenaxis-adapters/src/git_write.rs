@@ -115,6 +115,33 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Oids that would become flags or cherry-pick shortcuts (`--ff`, `-n`, skip/abort).
+pub(crate) fn cherry_pick_oid_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains(' ')
+        || t.contains('\\')
+        || t.contains("..")
+        || matches!(
+            lower.as_str(),
+            "-n" | "--no-commit"
+                | "--ff"
+                | "--continue"
+                | "--abort"
+                | "--skip"
+                | "-x"
+                | "--rebase"
+                | "rebase"
+                | "push"
+        )
+        || t.len() < 4
+        || t.len() > 64
+        || !t.chars().all(|c| c.is_ascii_hexdigit())
+}
+
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -587,6 +614,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn cherry_pick(
+        &self,
+        _repo: &str,
+        _oid: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
