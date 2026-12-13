@@ -1270,6 +1270,151 @@ fn fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success() {
 }
 
 #[test]
+fn pd_git_pull_ff_01_1_denied_approval_does_not_pull() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed tracking");
+    let head_before = w.local_head("/r");
+
+    let err = w.pull_ff_only("/r", "origin", None, GitWriteApproval::denied());
+    assert!(
+        matches!(err, Err(PortError::PermissionDenied(_))),
+        "denied pull must be PermissionDenied: {err:?}"
+    );
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+}
+
+#[test]
+fn pd_git_pull_ff_01_2_granted_ff_only_fast_forwards_head() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed tracking");
+    let before = w.local_head("/r");
+
+    w.pull_ff_only("/r", "origin", Some("main"), GitWriteApproval::granted())
+        .expect("approved ff-only pull");
+    assert_eq!(
+        w.last_pull_ff_only("/r"),
+        Some(("origin".to_string(), Some("main".to_string())))
+    );
+    assert_ne!(w.local_head("/r"), before);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed tracking");
+    let head_before = w.local_head("/r");
+
+    w.pull_ff_only("/r", "--rebase", None, GitWriteApproval::granted())
+        .expect_err("--rebase remote is out of scope");
+    w.pull_ff_only("/r", "origin", Some("--no-ff"), GitWriteApproval::granted())
+        .expect_err("--no-ff branch is out of scope");
+    w.pull_ff_only("/r", "--force", None, GitWriteApproval::granted())
+        .expect_err("--force remote is out of scope");
+    w.pull_ff_only("/r", "+refs/heads/main", None, GitWriteApproval::granted())
+        .expect_err("+refspec remote is out of scope");
+    w.pull_ff_only("/r", "origin", Some("+main"), GitWriteApproval::granted())
+        .expect_err("+refspec in branch slot is out of scope");
+    w.pull_ff_only(
+        "/r",
+        "origin",
+        Some("+refs/heads/main"),
+        GitWriteApproval::granted(),
+    )
+    .expect_err("+refs/heads/main in branch slot is out of scope");
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+
+    w.mark_pull_local_ahead("/r");
+    let diverged = w.pull_ff_only("/r", "origin", None, GitWriteApproval::granted());
+    assert!(
+        matches!(diverged, Err(PortError::Git(_))),
+        "diverged must fail as Git: {diverged:?}"
+    );
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+
+    let w2 = FakeGitWrite::new();
+    w2.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w2.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed");
+    let dirty_head = w2.local_head("/r");
+    w2.mark_pull_dirty_overwrite("/r");
+    let dirty = w2.pull_ff_only("/r", "origin", None, GitWriteApproval::granted());
+    assert!(
+        matches!(dirty, Err(PortError::Git(_))),
+        "dirty overwrite must fail as Git: {dirty:?}"
+    );
+    assert!(w2.last_pull_ff_only("/r").is_none());
+    assert_eq!(w2.local_head("/r"), dirty_head);
+
+    let ghost = w.pull_ff_only("/r", "ghost", None, GitWriteApproval::granted());
+    assert!(
+        matches!(ghost, Err(PortError::Git(ref m)) if m.contains("No such remote")),
+        "ghost remote must fail honestly: {ghost:?}"
+    );
+    let empty = w.pull_ff_only("/r", "  ", None, GitWriteApproval::granted());
+    assert!(
+        matches!(empty, Err(PortError::Other(_))),
+        "empty remote must fail honestly: {empty:?}"
+    );
+    assert_eq!(w.local_head("/r"), head_before);
+}
+
+#[test]
+fn pd_git_pull_ff_01_3_plus_refspec_in_branch_slot_is_refused() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed tracking");
+    let head_before = w.local_head("/r");
+    let err = w.pull_ff_only("/r", "origin", Some("+main"), GitWriteApproval::granted());
+    assert!(
+        matches!(err, Err(PortError::Other(_))),
+        "branch-slot + must be out of scope before mutation: {err:?}"
+    );
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+}
+
+#[test]
 fn gated_git_write_blocks_remote_set_url_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.set_remote_url(

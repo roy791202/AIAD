@@ -2318,7 +2318,9 @@ impl GitWritePort for FakeGitWrite {
         }
         let branch_owned = branch.map(str::trim).filter(|s| !s.is_empty());
         if let Some(b) = branch_owned {
-            if crate::git_write::branch_name_out_of_scope(b) {
+            if crate::git_write::branch_name_out_of_scope(b)
+                || crate::git_write::fetch_refspec_out_of_scope(b)
+            {
                 return Err(PortError::Other(
                     "force/delete/upstream/switch branch writes are out of scope".into(),
                 ));

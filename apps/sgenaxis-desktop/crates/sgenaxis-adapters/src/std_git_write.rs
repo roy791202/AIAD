@@ -79,8 +79,8 @@
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
-//! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
-//!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Pull (ff-only): `git pull --ff-only --no-autostash -- <remote> [<branch>]`.
+//!   Never `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1256,14 +1251,20 @@ impl GitWritePort for StdGitWrite {
         let branch_owned = branch.map(str::trim).filter(|s| !s.is_empty());
         if let Some(b) = branch_owned {
             Self::require_branch_name(b)?;
+            if crate::git_write::fetch_refspec_out_of_scope(b) {
+                return Err(PortError::Other(
+                    "force/rebase/no-ff pull branches are out of scope".into(),
+                ));
+            }
         }
         let listed = self.run(repo, &["remote"])?;
         if !listed.lines().any(|line| line.trim() == name) {
             return Err(PortError::Git(format!("No such remote: '{name}'")));
         }
-        // Only fast-forward pull: `git pull --ff-only -- <remote> [<branch>]`.
+        // Only fast-forward pull: `git pull --ff-only --no-autostash -- <remote> [<branch>]`.
         // `--` stops option parse. Never `--rebase` / `--no-ff` / `--force`.
-        let mut args = vec!["pull", "--ff-only", "--", name];
+        // `--no-autostash` so merge.autostash=true cannot hide a dirty overwrite.
+        let mut args = vec!["pull", "--ff-only", "--no-autostash", "--", name];
         if let Some(b) = branch_owned {
             args.push(b);
         }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T03:58:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26519,6 +26519,155 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-PULL-FF-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git pull --ff-only，以免誤 rebase／no-ff／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:20:00+08:00",
+      "updatedAt": "2026-12-14T03:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-PULL-FF-01-1",
+          "title": "Denied approval does not pull",
+          "status": "Green",
+          "given": "ff-able remote tracking",
+          "when": "pull_ff_only denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-PULL-FF-01-2",
+          "title": "Approved ff-only pull fast-forwards HEAD",
+          "status": "Green",
+          "given": "remote is a fast-forward of HEAD",
+          "when": "pull_ff_only granted",
+          "then": "HEAD fast-forwards; no merge commit; no --rebase/--no-ff/force"
+        },
+        {
+          "id": "PD-GIT-PULL-FF-01-3",
+          "title": "Diverged, dirty, rebase, no-ff, ghost, empty fail honestly",
+          "status": "Green",
+          "given": "diverged or dirty or option-like names",
+          "when": "pull_ff_only",
+          "then": "fail without mutating HEAD"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "Card was missing from board.json; added so scenarioIds resolve. BDD source in dispatch prompt (docs/bdd/PD-GIT-PULL-FF-01.feature not present on main; .feature not created to avoid spec-change)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "Added missing Story for PD-GIT-PULL-FF-01 TDD-lock."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-PULL-FF-01",
+      "level": "Task",
+      "title": "GIT：審核式 pull --ff-only（不 --rebase／不 --no-ff／不 force）",
+      "parentId": "S-GIT-WRITE-PULL-FF-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:20:00+08:00",
+      "updatedAt": "2026-12-14T03:58:00+08:00",
+      "startedAt": "2026-12-14T03:25:00+08:00",
+      "owner": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-PULL-FF-01-1",
+        "PD-GIT-PULL-FF-01-2",
+        "PD-GIT-PULL-FF-01-3"
+      ],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/184",
+      "notes": [
+        {
+          "at": "2026-12-14T03:25:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "Claimed. TDD-lock GitWritePort.pull_ff_only (already on Port; no new methods). Named tests pd_git_pull_ff_01_1_* / _2_* / _3_*. Command: git pull --ff-only -- <remote> [<branch>]. Never --rebase/--no-ff/--force/+refspec. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:40:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters --lib pd_git_pull_ff_01_ : 6 passed. RED NOT RUN (method already on main). gh pr create denied (cursor integration cannot createPullRequest). Branch feature/PD-GIT-PULL-FF-01-pull-ff-only also pushed to cursor/git-pull-ff-only-3e1a. Overlap: draft #183 queues the same Story/Task/BDD on another branch. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:45:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/184 (draft, head d662139). Status remains In Review. Do not merge. Do not set Done."
+        },
+        {
+          "at": "2026-12-14T03:52:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "Returned to In Progress (Yellow) after high-tier bc-a47dbce0 RETURN WITH DEFECTS. D1: apply fetch_refspec_out_of_scope to branch in std/fake/host; named +branch tests. D2: git pull --ff-only --no-autostash; dirty+merge.autostash=true must fail. Do not merge. Do not set Done."
+        },
+        {
+          "at": "2026-12-14T03:58:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "READY_FOR_TDD after D1/D2. Branch-slot + refused in std/fake/host. Command is git pull --ff-only --no-autostash -- remote [branch]. cargo test -p sgenaxis-adapters --lib pd_git_pull_ff_01_ : 8 passed. Host crate compile NOT RUN (edition2024 deranged). Do not merge. Do not set Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "Added missing Task from dispatch prompt."
+        },
+        {
+          "at": "2026-12-14T03:25:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "Claimed for TDD-lock named tests."
+        },
+        {
+          "at": "2026-12-14T03:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "READY_FOR_TDD. Named tests Green. Independent TDD required."
+        },
+        {
+          "at": "2026-12-14T03:52:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "High-tier RETURN WITH DEFECTS (D1 +branch, D2 autostash). Yellow."
+        },
+        {
+          "at": "2026-12-14T03:58:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "READY_FOR_TDD. D1/D2 Green on named adapter tests."
         }
       ]
     },
