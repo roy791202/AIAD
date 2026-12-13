@@ -2461,6 +2461,121 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn index_tree(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "write-tree"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn oid_of(repo: &str, rev: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", rev])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn git_write_restore_from_rev_denied_leaves_tree_unchanged() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "v2\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "v2"]);
+        let oid_v1 = oid_of(repo, "HEAD~1");
+        fs::write(work.join("a.txt"), "dirty\n").unwrap();
+        let head_before = head_of(repo);
+        let index_before = index_tree(repo);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .restore_from_rev(repo, &oid_v1, "a.txt", GitWriteApproval::denied())
+            .expect_err("denied restore-from-rev");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), head_before);
+        assert_eq!(index_tree(repo), index_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_restore_from_rev_granted_writes_worktree_from_oid() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "v2\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "v2"]);
+        let oid_v1 = oid_of(repo, "HEAD~1");
+        fs::write(work.join("a.txt"), "dirty\n").unwrap();
+        let head_before = head_of(repo);
+        let index_before = index_tree(repo);
+        let branch_before = {
+            let out = Command::new("git")
+                .args(["-C", repo, "symbolic-ref", "--short", "HEAD"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let w = StdGitWrite::new();
+        w.restore_from_rev(repo, &oid_v1, "a.txt", GitWriteApproval::granted())
+            .expect("approved restore --source=<rev> --worktree -- path");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "v1\n");
+        assert_eq!(head_of(repo), head_before, "HEAD must not move");
+        assert_eq!(index_tree(repo), index_before, "index must not --staged");
+        let branch_after = {
+            let out = Command::new("git")
+                .args(["-C", repo, "symbolic-ref", "--short", "HEAD"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        assert_eq!(branch_after, branch_before, "must not checkout a branch");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_restore_from_rev_rejects_missing_and_option_like() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "dirty\n").unwrap();
+        let head_before = head_of(repo);
+        let index_before = index_tree(repo);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        for (rev, path) in [
+            ("", "a.txt"),
+            (".", "a.txt"),
+            ("..", "a.txt"),
+            ("-", "a.txt"),
+            ("--staged", "a.txt"),
+            ("--overlay", "a.txt"),
+            ("-f", "a.txt"),
+            ("--force", "a.txt"),
+            ("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", "a.txt"),
+            ("HEAD", ""),
+            ("HEAD", "."),
+            ("HEAD", ".."),
+            ("HEAD", "-"),
+            ("HEAD", "missing.txt"),
+        ] {
+            w.restore_from_rev(repo, rev, path, GitWriteApproval::granted())
+                .expect_err(&format!("must refuse {rev:?} {path:?}"));
+            assert_eq!(head_of(repo), head_before, "{rev} {path}");
+            assert_eq!(index_tree(repo), index_before, "{rev} {path}");
+            assert_eq!(
+                fs::read_to_string(work.join("a.txt")).unwrap(),
+                worktree_before,
+                "{rev} {path}"
+            );
+        }
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn first_hunk_patch(full: &str) -> String {
         let mut out = String::new();
         let mut hunks = 0;

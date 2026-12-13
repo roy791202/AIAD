@@ -725,6 +725,18 @@ pub struct GitWriteUnstageFileArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git restore --source=<rev> --worktree -- path` (FILE-RESTORE-REV).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteRestoreFromRevArgs {
+    pub repo: Option<String>,
+    /// Tree-ish / commit oid. Never empty / `.` / `..` / flags / `--source=-`.
+    pub rev: String,
+    /// Single relative path. Never `.` / flags / `..`.
+    pub path: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git apply --cached` (HUNK-STAGE). Text hunks only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteStageHunkArgs {
