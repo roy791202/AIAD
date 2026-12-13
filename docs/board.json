@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T18:20:00+00:00",
+  "updatedAt": "2026-12-13T18:35:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25682,16 +25682,17 @@
       "level": "Task",
       "title": "GIT：審核式 add_remote（不 fetch／不 -f）",
       "parentId": "S-GIT-WRITE-ADD-REMOTE-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-13T18:20:00+00:00",
+      "updatedAt": "2026-12-13T18:35:00+00:00",
       "startedAt": "2026-12-13T18:20:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/68",
       "estimate": {
         "hours": 4
       },
@@ -25699,6 +25700,44 @@
         "PD-GIT-ADD-REMOTE-01-1",
         "PD-GIT-ADD-REMOTE-01-2",
         "PD-GIT-ADD-REMOTE-01-3"
+      ],
+      "bdd": [
+        {
+          "id": "PD-GIT-ADD-REMOTE-01-1",
+          "title": "Denied approval does not add a remote",
+          "status": "Green",
+          "given": "repo without upstream",
+          "when": "add_remote denied",
+          "then": "PermissionDenied; no remote mutation",
+          "tests": [
+            "pd_git_add_remote_01_1_fake_denied_is_permission_denied",
+            "pd_git_add_remote_01_1_std_denied_is_permission_denied"
+          ]
+        },
+        {
+          "id": "PD-GIT-ADD-REMOTE-01-2",
+          "title": "Approved add records URL without fetching",
+          "status": "Green",
+          "given": "repo without upstream",
+          "when": "add_remote granted",
+          "then": "remote listed; no fetch, prune, or push",
+          "tests": [
+            "pd_git_add_remote_01_2_fake_granted_records_without_fetch_prune_push",
+            "pd_git_add_remote_01_2_std_granted_records_without_fetch_prune_push"
+          ]
+        },
+        {
+          "id": "PD-GIT-ADD-REMOTE-01-3",
+          "title": "Duplicate and option-like names fail honestly",
+          "status": "Green",
+          "given": "origin exists",
+          "when": "duplicate origin or -f/--mirror or empty",
+          "then": "fail without mutation",
+          "tests": [
+            "pd_git_add_remote_01_3_fake_duplicate_origin_and_option_like_fail_without_mutation",
+            "pd_git_add_remote_01_3_std_duplicate_origin_and_option_like_fail_without_mutation"
+          ]
+        }
       ],
       "notes": [
         {
@@ -25710,6 +25749,11 @@
           "at": "2026-12-13T18:20:00+00:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "Claimed In Progress after independent TDD_FAIL (verifier bc-2f578811-131b-589a-804e-27cb4284eedb). Packet-named tests pd_git_add_remote_01_* on Fake+Std; no .feature edits; never force fetch. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:35:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Self-test Green: cargo test -p sgenaxis-adapters -- pd_git_add_remote_01 (6/6). Gaps from TDD_FAIL locked: Std/Fake PermissionDenied on deny; duplicate origin no mutation; granted add no fetch/prune/push; Fake --mirror and empty name/URL fail. Evidence reports/dispatch-pd/PD-GIT-ADD-REMOTE-01.md. PR #68. Not Done."
         }
       ],
       "history": [
@@ -25726,6 +25770,13 @@
           "to": "In Progress",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "Claimed for TDD-lock add_remote after independent TDD_FAIL; branch feature/PD-GIT-ADD-REMOTE-01-add-remote."
+        },
+        {
+          "at": "2026-12-13T18:35:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD; packet tests Green; PR https://github.com/roy791202/AIAD/pull/68"
         }
       ]
     },
