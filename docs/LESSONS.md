@@ -2,6 +2,16 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-13：功能先進巨大 PR #1，卡片與具名 BDD 測試後補，結案卡在舊 PR（PD-GIT-UNSET-UPSTREAM-01）
+
+- **卡片／PR**：PD-GIT-UNSET-UPSTREAM-01；具名測試在 roy791202/AIAD#79；行為已在 main（高階審查 PASS @ 962c0a6，審查者 bc-68fa63dc）。
+- **發生什麼**：`GitWritePort.unset_upstream` 隨 PR #1 的 79 個 commit 進 main，當時這張卡還不存在。獨立 TDD 只能重跑適配器測試；BDD 標籤測試與 detached-HEAD 案例留在 #79。#79 與 main 的 `docs/board.json` 衝突，且 base 早於 Windows `/bin/true` editor 修正，`rust-windows` 紅燈來自無關的 remote／conflict 測試。看板仍 Todo／Gray，無法結案。
+- **根因**：先把寫入 Port 塞進巨型 PR，再切開單卡 PR；單卡 PR 沒有 rebase 到現行 main，CI 紅被當成這張卡的失敗。
+- **防範**：
+  1. 一張 Task 一個 PR，從當時的 main 開 `feature/<task-id>-<slug>`；禁止把尚未建卡的 Port 方法混進 unrelated mega-PR。
+  2. 行為已在 main、具名測試在舊 PR 時：先 rebase 舊 PR（或把具名測試重開到新分支），等四項 CI 全綠再請 Owner squash-merge；不要用舊 base 的紅燈否定已在 main 的實作。
+  3. 高階審查通過 ≠ 結案：仍要獨立 TDD_PASS、PR 合併、Owner 才可 Done／藍燈。
+
 ## 2026-12-05：「在根目錄底下」只看字串，專案底下寫法不同的自訂路徑被換掉（PR #156 審查 N-1）
 
 - **卡片／PR**：PD-BOARD-LIVE-JSON-FIX-02，roy791202/AIAD#156（已合併）；修正規格 PD-BOARD-LIVE-JSON-PREPROD-06，新 Story S-BOARD-LIVE-JSON-03，實作卡 FIX-04。
