@@ -26294,7 +26294,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
+      "updatedAt": "2026-12-14T02:40:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -26306,26 +26306,39 @@
         {
           "id": "PD-GIT-MERGE-FF-01-1",
           "title": "Denied approval does not merge",
-          "status": "None",
+          "status": "Green",
           "given": "fast-forwardable local branch",
           "when": "merge_ff_only denied",
-          "then": "HEAD unchanged"
+          "then": "HEAD unchanged",
+          "tests": [
+            "tests_git::fake_git_write_merge_ff_only_denied_granted_and_diverged",
+            "tests_git02::std_write_temp::std_write_merge_ff_only_denied_granted_and_diverged"
+          ]
         },
         {
           "id": "PD-GIT-MERGE-FF-01-2",
           "title": "Approved ff-only merge moves HEAD",
-          "status": "None",
+          "status": "Green",
           "given": "ancestor local branch",
           "when": "merge_ff_only granted",
-          "then": "HEAD fast-forwards; no merge commit"
+          "then": "HEAD fast-forwards; no merge commit",
+          "tests": [
+            "tests_git::fake_git_write_merge_ff_only_denied_granted_and_diverged",
+            "tests_git02::std_write_temp::std_write_merge_ff_only_denied_granted_and_diverged",
+            "tests_git02::std_write_temp::std_write_merge_ff_only_uses_heads_ref_when_tag_shadows_branch"
+          ]
         },
         {
           "id": "PD-GIT-MERGE-FF-01-3",
           "title": "Diverged histories and option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "diverged local branch",
           "when": "--no-ff or -X or missing branch",
-          "then": "fail without mutation"
+          "then": "fail without mutation",
+          "tests": [
+            "tests_git::fake_git_write_merge_ff_only_denied_granted_and_diverged",
+            "tests_git02::std_write_temp::std_write_merge_ff_only_denied_granted_and_diverged"
+          ]
         }
       ],
       "notes": [
@@ -26449,15 +26462,17 @@
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",
       "parentId": "S-GIT-WRITE-MERGE-FF-01",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "退回一次：high-tier CHANGES_REQUIRED 已修 M1/M2/M3；待新獨立 TDD＋high-tier 重跑。Returned once.",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-14T02:45:00+08:00",
+      "startedAt": "2026-12-14T02:15:00+08:00",
+      "owner": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/181",
       "estimate": {
         "hours": 4
       },
@@ -26471,6 +26486,31 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.merge_ff_only. Same adapter/port/test paths plus optional host/tauri/ui BRANCH-MERGE, reports/dispatch-pd/PD-GIT-MERGE-FF-01.md. Command: git merge --ff-only -- <local-branch>. Never --no-ff, -X theirs/ours, --squash, remote merge, pull, rebase, push. Occupying Run/lease refuses. Diverged histories fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "Claimed In Progress. Branch cursor/git-merge-ff-only-bc24. TDD self-test Green for merge_ff_only (not acceptance). Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:30:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "READY_FOR_TDD pending draft PR: pushed origin/cursor/git-merge-ff-only-bc24 (2f5235c). gh pr create --draft failed (Resource not accessible by integration). Compare: https://github.com/roy791202/AIAD/compare/main...cursor/git-merge-ff-only-bc24 . Independent TDD required. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:35:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "READY_FOR_TDD. Draft PR https://github.com/roy791202/AIAD/pull/181. Independent TDD agent bc-b0b87ba8-ceeb-5666-9aee-22a4c3325e80. Card In Review. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:40:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "High-tier CHANGES_REQUIRED @ 49f1b5fa. M1: merge --ff-only -- refs/heads/<name> (tag-shadow + FETCH_HEAD). M2: Story bdd 01-1..3 Green + test names; Story stays Todo. M3: live PR is #181; stale #91 remains open — Owner must pick one; this branch does not fight #91. Independent TDD/high-tier will re-run after READY_FOR_TDD. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:45:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "READY_FOR_TDD. M1/M2/M3 addressed on this branch. cargo test -p sgenaxis-adapters --lib merge_ff_only: 4 passed. New independent TDD then high-tier (not previous verifiers). Do not set Done/blue."
         }
       ],
       "history": [
@@ -26480,6 +26520,34 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "Development agent claimed card; implementing GitWritePort.merge_ff_only."
+        },
+        {
+          "at": "2026-12-14T02:35:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "Draft PR #181; READY_FOR_TDD. Independent TDD is a different agent. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:40:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "Returned once (Yellow). Fixing M1 heads refspec, M2 Story bdd, M3 note on stale #91."
+        },
+        {
+          "at": "2026-12-14T02:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "READY_FOR_TDD after M1/M2/M3. merge uses refs/heads/<name>. Story bdd Green, Story still Todo. Live PR #181; stale #91 not touched. New independent TDD then high-tier. Do not set Done/blue."
         }
       ]
     },

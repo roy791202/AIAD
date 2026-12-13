@@ -1434,6 +1434,143 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root2);
     }
 
+    fn parent_count(repo: &str, rev: &str) -> usize {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-list", "--parents", "-n", "1", rev])
+            .output()
+            .expect("rev-list --parents");
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .count()
+            .saturating_sub(1)
+    }
+
+    fn make_local_ff_repo() -> PathBuf {
+        let root = unique_temp("merge-ff");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "v1\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "seed"]);
+        git(&root, &["branch", "topic"]);
+        git(&root, &["checkout", "topic"]);
+        fs::write(root.join("a.txt"), "v2-topic\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "topic tip"]);
+        git(&root, &["checkout", "main"]);
+        root
+    }
+
+    #[test]
+    fn std_write_merge_ff_only_denied_granted_and_diverged() {
+        // PD-GIT-MERGE-FF-01-1 / -2 / -3
+        let work = make_local_ff_repo();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let topic = rev_parse(repo, "topic");
+        assert_ne!(head_before, topic);
+
+        let w = StdGitWrite::new();
+        w.merge_ff_only(repo, "topic", GitWriteApproval::denied())
+            .expect_err("denied merge must not mutate");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(
+            parent_count(repo, "HEAD") < 2,
+            "denied must not create a merge commit"
+        );
+
+        w.merge_ff_only(repo, "topic", GitWriteApproval::granted())
+            .expect("approved ff-only merge");
+        assert_eq!(rev_parse(repo, "HEAD"), topic);
+        assert_eq!(parent_count(repo, "HEAD"), 1);
+        assert!(!Path::new(repo).join(".git").join("MERGE_HEAD").exists());
+        assert!(!Path::new(repo).join(".git").join("rebase-merge").exists());
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "v2-topic\n"
+        );
+
+        // Diverged histories: unique commits on main and topic2.
+        git(&work, &["checkout", "-b", "topic2"]);
+        fs::write(work.join("b.txt"), "topic2-only\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        git(&work, &["commit", "-m", "topic2"]);
+        git(&work, &["checkout", "main"]);
+        fs::write(work.join("c.txt"), "main-only\n").unwrap();
+        git(&work, &["add", "c.txt"]);
+        git(&work, &["commit", "-m", "main unique"]);
+        let diverged_head = rev_parse(repo, "HEAD");
+        let diverged = w
+            .merge_ff_only(repo, "topic2", GitWriteApproval::granted())
+            .expect_err("diverged must refuse");
+        assert!(matches!(diverged, PortError::Git(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), diverged_head);
+        assert!(!Path::new(repo).join(".git").join("MERGE_HEAD").exists());
+
+        w.merge_ff_only(repo, "--no-ff", GitWriteApproval::granted())
+            .expect_err("--no-ff");
+        w.merge_ff_only(repo, "-X", GitWriteApproval::granted())
+            .expect_err("-X");
+        w.merge_ff_only(repo, "", GitWriteApproval::granted())
+            .expect_err("missing name");
+        w.merge_ff_only(repo, "no-such-branch", GitWriteApproval::granted())
+            .expect_err("missing branch");
+        assert_eq!(rev_parse(repo, "HEAD"), diverged_head);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn std_write_merge_ff_only_uses_heads_ref_when_tag_shadows_branch() {
+        // PD-GIT-MERGE-FF-01-2: git prefers tags over branches for an
+        // unqualified name. Merge must use refs/heads/<name>.
+        let work = make_local_ff_repo();
+        let repo = work.to_str().unwrap();
+        let main_oid = rev_parse(repo, "HEAD");
+        let branch_oid = rev_parse(repo, "refs/heads/topic");
+        assert_ne!(main_oid, branch_oid);
+        git(&work, &["tag", "topic", "HEAD"]);
+        let tag_oid = rev_parse(repo, "refs/tags/topic");
+        assert_eq!(tag_oid, main_oid);
+        assert_ne!(tag_oid, branch_oid);
+
+        StdGitWrite::new()
+            .merge_ff_only(repo, "topic", GitWriteApproval::granted())
+            .expect("ff-only merge must follow the local branch, not the tag");
+        assert_eq!(
+            rev_parse(repo, "HEAD"),
+            branch_oid,
+            "HEAD must match refs/heads/topic, not the shadowing tag"
+        );
+        assert_eq!(parent_count(repo, "HEAD"), 1);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn std_write_merge_ff_only_uses_heads_ref_when_name_is_fetch_head() {
+        let work = make_local_ff_repo();
+        let repo = work.to_str().unwrap();
+        let main_oid = rev_parse(repo, "HEAD");
+        let topic_oid = rev_parse(repo, "refs/heads/topic");
+        git(&work, &["branch", "FETCH_HEAD", "topic"]);
+        fs::write(
+            work.join(".git").join("FETCH_HEAD"),
+            format!("{main_oid}\tnot-for-merge\tbranch 'main' of local\n"),
+        )
+        .unwrap();
+        assert_eq!(rev_parse(repo, "FETCH_HEAD"), main_oid);
+        assert_eq!(rev_parse(repo, "refs/heads/FETCH_HEAD"), topic_oid);
+
+        StdGitWrite::new()
+            .merge_ff_only(repo, "FETCH_HEAD", GitWriteApproval::granted())
+            .expect("ff-only merge must follow refs/heads/FETCH_HEAD");
+        assert_eq!(rev_parse(repo, "HEAD"), topic_oid);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
     fn ref_exists(repo: &str, rev: &str) -> bool {
         Command::new("git")
             .args(["-C", repo, "show-ref", "--verify", "--quiet", rev])

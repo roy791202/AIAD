@@ -1198,6 +1198,54 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let merge = w.merge_ff_only("/any", "topic", GitWriteApproval::granted());
+    assert!(matches!(merge, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_merge_ff_only_denied_granted_and_diverged() {
+    // PD-GIT-MERGE-FF-01-1 / -2 / -3
+    let w = FakeGitWrite::new();
+    w.seed_merge_ff_branch("/r", "topic", "ff-tip-oid");
+    let head_before = w.local_head("/r");
+
+    let denied = w.merge_ff_only("/r", "topic", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_merge_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_pull_ff_only("/r").is_none());
+
+    w.merge_ff_only("/r", "topic", GitWriteApproval::granted())
+        .expect("approved ff-only merge");
+    assert_eq!(w.last_merge_ff_only("/r").as_deref(), Some("topic"));
+    assert_eq!(w.local_head("/r"), "ff-tip-oid");
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert!(w.last_fetch("/r").is_none());
+
+    let w2 = FakeGitWrite::new();
+    w2.seed_merge_ff_branch("/r", "topic", "ff-tip-oid");
+    let before2 = w2.local_head("/r");
+    w2.mark_merge_diverged("/r", "topic");
+    let diverged = w2
+        .merge_ff_only("/r", "topic", GitWriteApproval::granted())
+        .expect_err("diverged must refuse");
+    assert!(matches!(diverged, PortError::Git(_)));
+    assert_eq!(w2.local_head("/r"), before2);
+    assert!(w2.last_merge_ff_only("/r").is_none());
+
+    w2.merge_ff_only("/r", "--no-ff", GitWriteApproval::granted())
+        .expect_err("--no-ff");
+    w2.merge_ff_only("/r", "-X", GitWriteApproval::granted())
+        .expect_err("-X");
+    w2.merge_ff_only("/r", "", GitWriteApproval::granted())
+        .expect_err("missing name");
+    w2.merge_ff_only("/r", "missing-branch", GitWriteApproval::granted())
+        .expect_err("missing branch");
+    assert_eq!(w2.local_head("/r"), before2);
+    assert!(w2.last_merge_ff_only("/r").is_none());
+    assert_eq!(w2.push_count("/r"), 0);
 }
 
 #[test]
