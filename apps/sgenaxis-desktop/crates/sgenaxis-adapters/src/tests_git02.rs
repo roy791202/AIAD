@@ -1258,6 +1258,174 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&next);
     }
 
+    fn write_git_argv_wrapper(dir: &Path) -> (PathBuf, PathBuf) {
+        let log = dir.join("git-argv.log");
+        let wrap = dir.join("git-wrap.sh");
+        let log_txt = log.to_str().expect("utf8 log path");
+        fs::write(
+            &wrap,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log_txt}'\nexec git \"$@\"\n"),
+        )
+        .unwrap();
+        let chmod = Command::new("chmod")
+            .args(["+x", wrap.to_str().unwrap()])
+            .status()
+            .expect("chmod wrapper");
+        assert!(chmod.success(), "chmod +x git wrapper failed");
+        (wrap, log)
+    }
+
+    fn assert_argv_has_no_fetch_set_url_push(log: &str) {
+        for line in log.lines() {
+            let forbidden = line
+                .split_whitespace()
+                .any(|tok| matches!(tok, "fetch" | "push" | "set-url" | "--push" | "--mirror"));
+            assert!(
+                !forbidden,
+                "rename_remote must not spawn fetch/set-url/push: {line}"
+            );
+        }
+        assert!(
+            log.split_whitespace().any(|tok| tok == "rename"),
+            "expected git remote rename in argv log: {log}"
+        );
+    }
+
+    #[test]
+    fn std_write_rename_remote_denied_does_not_mutate() {
+        // PD-GIT-RENAME-REMOTE-01-1
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+        assert!(
+            before.contains("origin"),
+            "fixture missing origin: {before}"
+        );
+
+        w.rename_remote(repo, "origin", "upstream", GitWriteApproval::denied())
+            .expect_err("denied rename must not mutate");
+        let after = remote_list(repo);
+        assert!(after.contains("origin"), "origin must remain: {after}");
+        assert!(
+            !after.contains("upstream"),
+            "denied rename listed upstream: {after}"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_rename_remote_keeps_url_without_fetch_when_approved() {
+        // PD-GIT-RENAME-REMOTE-01-2
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let old_url = bare.to_str().unwrap().replace('\\', "/");
+        let listed_before = remote_list(repo);
+        assert!(listed_before.contains("origin"));
+        assert!(listed_before.contains(&old_url) || listed_before.contains(bare.to_str().unwrap()));
+        let bare_head_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "rev-parse", "HEAD"])
+            .output()
+            .expect("bare rev-parse");
+        let wrap_dir = unique_temp("rename-wrap");
+        fs::create_dir_all(&wrap_dir).unwrap();
+        let (wrap, log_path) = write_git_argv_wrapper(&wrap_dir);
+        let w = StdGitWrite::with_program(wrap.to_str().unwrap());
+
+        w.rename_remote(repo, "origin", "upstream", GitWriteApproval::granted())
+            .expect("approved rename");
+        let listed = remote_list(repo);
+        assert!(listed.contains("upstream"), "upstream missing: {listed}");
+        assert!(
+            !listed
+                .lines()
+                .any(|l| l.split_whitespace().next() == Some("origin")),
+            "origin must be gone: {listed}"
+        );
+        assert!(
+            listed.contains(&old_url) || listed.contains(bare.to_str().unwrap()),
+            "URL must be unchanged: {listed}"
+        );
+        assert!(
+            !work.join(".git").join("FETCH_HEAD").exists(),
+            "rename must not fetch as a side effect"
+        );
+        let log = fs::read_to_string(&log_path).unwrap_or_default();
+        assert_argv_has_no_fetch_set_url_push(&log);
+        let bare_head_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "rev-parse", "HEAD"])
+            .output()
+            .expect("bare rev-parse after");
+        assert_eq!(
+            bare_head_before.stdout, bare_head_after.stdout,
+            "rename must not push to the remote"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&wrap_dir);
+    }
+
+    #[test]
+    fn std_write_rename_remote_unknown_duplicate_invalid_fail_honestly() {
+        // PD-GIT-RENAME-REMOTE-01-3
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url_buf = bare.to_str().unwrap().replace('\\', "/");
+        let url = url_buf.as_str();
+        git(&work, &["remote", "add", "upstream", url]);
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+        assert!(before.contains("origin"));
+        assert!(before.contains("upstream"));
+
+        let missing = w
+            .rename_remote(repo, "ghost", "fork", GitWriteApproval::granted())
+            .expect_err("unknown old name must fail honestly");
+        assert!(matches!(missing, PortError::Git(_)));
+        let miss_msg = missing.to_string().to_ascii_lowercase();
+        assert!(
+            miss_msg.contains("no such remote") || miss_msg.contains("ghost"),
+            "missing old must fail honestly: {missing}"
+        );
+
+        let dup = w
+            .rename_remote(repo, "origin", "upstream", GitWriteApproval::granted())
+            .expect_err("duplicate new name must fail honestly");
+        assert!(matches!(dup, PortError::Git(_)));
+        let dup_msg = dup.to_string().to_ascii_lowercase();
+        assert!(
+            dup_msg.contains("already exists") || dup_msg.contains("upstream"),
+            "duplicate new must fail honestly: {dup}"
+        );
+
+        w.rename_remote(repo, "  ", "fork", GitWriteApproval::granted())
+            .expect_err("empty old name must fail");
+        w.rename_remote(repo, "origin", "  ", GitWriteApproval::granted())
+            .expect_err("empty new name must fail");
+        w.rename_remote(repo, "-f", "fork", GitWriteApproval::granted())
+            .expect_err("flag old name is out of scope");
+        w.rename_remote(repo, "origin", "--mirror", GitWriteApproval::granted())
+            .expect_err("flag new name is out of scope");
+        w.rename_remote(
+            repo,
+            "origin",
+            "https://example.invalid/r.git",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("url-like new name is out of scope");
+
+        let after = remote_list(repo);
+        assert!(after.contains("origin"), "origin mutated: {after}");
+        assert!(after.contains("upstream"), "upstream mutated: {after}");
+        assert!(!after.contains("ghost"), "ghost appeared: {after}");
+        assert!(!after.contains("fork"), "fork appeared: {after}");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn rev_parse(repo: &str, rev: &str) -> String {
         let out = Command::new("git")
             .args(["-C", repo, "rev-parse", rev])

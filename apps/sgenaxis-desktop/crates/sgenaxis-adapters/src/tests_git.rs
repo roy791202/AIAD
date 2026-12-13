@@ -1295,6 +1295,13 @@ fn fake_git_write_remote_rename_records_when_approved() {
     let denied = w.rename_remote("/r", "origin", "upstream", GitWriteApproval::denied());
     assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
     assert!(w.last_remote_rename("/r").is_none());
+    assert_eq!(
+        w.configured_remotes("/r"),
+        vec![(
+            "origin".to_string(),
+            "https://example.invalid/r.git".to_string()
+        )]
+    );
 
     let empty = w.rename_remote("/r", "  ", "upstream", GitWriteApproval::granted());
     assert!(matches!(empty, Err(PortError::Other(_))));
@@ -1316,6 +1323,24 @@ fn fake_git_write_remote_rename_records_when_approved() {
         GitWriteApproval::granted(),
     );
     assert!(matches!(url_name, Err(PortError::Other(_))));
+
+    w.add_remote(
+        "/r",
+        "upstream",
+        "https://example.invalid/u.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed duplicate target");
+    let remotes_before_dup = w.configured_remotes("/r");
+    let dup = w.rename_remote("/r", "origin", "upstream", GitWriteApproval::granted());
+    assert!(
+        matches!(dup, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("already exists")),
+        "duplicate new name must fail honestly: {dup:?}"
+    );
+    assert_eq!(w.configured_remotes("/r"), remotes_before_dup);
+    assert!(w.last_remote_rename("/r").is_none());
+    w.remove_remote("/r", "upstream", GitWriteApproval::granted())
+        .expect("clear duplicate target");
 
     w.rename_remote("/r", "origin", "upstream", GitWriteApproval::granted())
         .expect("rename");
