@@ -1189,6 +1189,93 @@ fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head(
     assert!(w.last_fetch("/r").is_none());
 }
 
+fn seed_fake_origin_with_stale_tracking(w: &FakeGitWrite) {
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.create_branch("/r", "keep-local", GitWriteApproval::granted())
+        .expect("seed local branch");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "aaa");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/stale", "bbb");
+    w.mark_stale_remote_tracking("/r", "refs/remotes/origin/stale");
+}
+
+// PD-GIT-FETCH-PRUNE-01-1: denied approval does not prune.
+#[test]
+fn pd_git_fetch_prune_01_1_denied_approval_does_not_prune() {
+    let w = FakeGitWrite::new();
+    seed_fake_origin_with_stale_tracking(&w);
+    let head_before = w.local_head("/r");
+
+    let err = w.fetch_prune("/r", "origin", GitWriteApproval::denied());
+    assert!(matches!(err, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert!(w
+        .remote_tracking_refs("/r")
+        .iter()
+        .any(|(r, _)| r == "refs/remotes/origin/stale"));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+// PD-GIT-FETCH-PRUNE-01-2: approved prune deletes stale remote-tracking refs.
+#[test]
+fn pd_git_fetch_prune_01_2_approved_prune_deletes_stale_remote_tracking() {
+    let w = FakeGitWrite::new();
+    seed_fake_origin_with_stale_tracking(&w);
+    let head_before = w.local_head("/r");
+    let branches_before = w.created_branches("/r");
+
+    w.fetch_prune("/r", "origin", GitWriteApproval::granted())
+        .expect("fetch-prune");
+    assert_eq!(w.last_fetch_prune("/r"), Some("origin".to_string()));
+    let refs = w.remote_tracking_refs("/r");
+    assert!(refs.iter().any(|(r, _)| r == "refs/remotes/origin/main"));
+    assert!(!refs.iter().any(|(r, _)| r == "refs/remotes/origin/stale"));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+// PD-GIT-FETCH-PRUNE-01-3: ghost / --force / +refspec / --prune-tags / empty fail honestly.
+#[test]
+fn pd_git_fetch_prune_01_3_ghost_force_refspec_prune_tags_empty_fail_honestly() {
+    let w = FakeGitWrite::new();
+    seed_fake_origin_with_stale_tracking(&w);
+    let refs_before = w.remote_tracking_refs("/r");
+    let head_before = w.local_head("/r");
+
+    w.fetch_prune("/r", "--force", GitWriteApproval::granted())
+        .expect_err("force flag remote is out of scope");
+    w.fetch_prune(
+        "/r",
+        "+refs/heads/main:refs/remotes/origin/main",
+        GitWriteApproval::granted(),
+    )
+    .expect_err("force refspec remote is out of scope");
+    w.fetch_prune("/r", "--prune-tags", GitWriteApproval::granted())
+        .expect_err("prune-tags is out of scope");
+    let missing = w.fetch_prune("/r", "ghost", GitWriteApproval::granted());
+    assert!(
+        matches!(missing, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("no such remote"))
+    );
+    w.fetch_prune("/r", "", GitWriteApproval::granted())
+        .expect_err("empty remote must fail honestly");
+
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.remote_tracking_refs("/r"), refs_before);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
 #[test]
 fn gated_git_write_blocks_fetch_even_when_approved() {
     let w = GatedGitWrite::new();
