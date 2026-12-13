@@ -288,6 +288,20 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Empty, option-like (`-…`), and NUL commit messages must not reach `git commit --amend`.
+pub(crate) fn amend_message_refused(message: &str) -> Option<&'static str> {
+    if message.trim().is_empty() {
+        return Some("empty commit message");
+    }
+    if message.trim_start().starts_with('-') {
+        return Some("option-like commit message");
+    }
+    if message.contains('\0') {
+        return Some("commit message must be text");
+    }
+    None
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -307,6 +321,15 @@ impl GatedGitWrite {
 
 impl GitWritePort for GatedGitWrite {
     fn commit(
+        &self,
+        _repo: &str,
+        _message: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn amend(
         &self,
         _repo: &str,
         _message: &str,

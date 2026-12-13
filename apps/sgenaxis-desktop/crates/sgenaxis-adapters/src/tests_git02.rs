@@ -2671,4 +2671,139 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn parent_of(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD^"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn subject_of(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "log", "-1", "--pretty=%s"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn remote_head(bare: &Path) -> String {
+        let out = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "rev-parse", "refs/heads/main"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn commit_count(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-list", "--all", "--count"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    // PD-GIT-AMEND-01-1: Denied approval does not amend HEAD.
+    #[test]
+    fn std_amend_pd_git_amend_01_1_denied_leaves_head_unchanged() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["commit", "--allow-empty", "-m", "head"]);
+        fs::write(work.join("extra.txt"), "staged\n").unwrap();
+        git(&work, &["add", "extra.txt"]);
+        let head_before = head_of(repo);
+        let parent_before = parent_of(repo);
+        let w = StdGitWrite::new();
+        let err = w
+            .amend(repo, "should not land", GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), head_before);
+        assert_eq!(parent_of(repo), parent_before);
+        assert_eq!(subject_of(repo), "head");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    // PD-GIT-AMEND-01-2: Granted amend replaces HEAD oid + message; parent stays.
+    #[test]
+    fn std_amend_pd_git_amend_01_2_granted_replaces_head_keeps_parent() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["commit", "--allow-empty", "-m", "head"]);
+        let parent_before = parent_of(repo);
+        let head_before = head_of(repo);
+        let remote_before = remote_head(&bare);
+        fs::write(work.join("extra.txt"), "staged\n").unwrap();
+        git(&work, &["add", "extra.txt"]);
+        let w = StdGitWrite::new();
+        w.amend(repo, "amended message", GitWriteApproval::granted())
+            .expect("amend");
+        let head_after = head_of(repo);
+        assert_ne!(head_after, head_before, "amend must replace HEAD oid");
+        assert_eq!(subject_of(repo), "amended message");
+        assert_eq!(
+            parent_of(repo),
+            parent_before,
+            "amend must keep the original parent"
+        );
+        let tree = Command::new("git")
+            .args(["-C", repo, "ls-tree", "-r", "--name-only", "HEAD"])
+            .output()
+            .unwrap();
+        let tree = String::from_utf8_lossy(&tree.stdout);
+        assert!(
+            tree.contains("extra.txt"),
+            "amended tree must include staged file: {tree}"
+        );
+        assert_eq!(
+            remote_head(&bare),
+            remote_before,
+            "amend must never push / force-push"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    // PD-GIT-AMEND-01-3: Unborn HEAD, empty message, option-like message fail honestly.
+    #[test]
+    fn std_amend_pd_git_amend_01_3_unborn_empty_option_like_fail() {
+        let root = unique_temp("unborn-amend");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        let repo = root.to_str().unwrap();
+        assert_eq!(commit_count(repo), "0");
+        let w = StdGitWrite::new();
+        w.amend(repo, "msg", GitWriteApproval::granted())
+            .expect_err("unborn HEAD must fail");
+        assert_eq!(
+            commit_count(repo),
+            "0",
+            "unborn amend must not create a commit"
+        );
+        let _ = fs::remove_dir_all(&root);
+
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["commit", "--allow-empty", "-m", "head"]);
+        let head_before = head_of(repo);
+        let remote_before = remote_head(&bare);
+        for msg in ["", "   ", "-m", "--force", "-F"] {
+            w.amend(repo, msg, GitWriteApproval::granted())
+                .expect_err("invalid message must fail");
+            assert_eq!(head_of(repo), head_before);
+            assert_eq!(subject_of(repo), "head");
+            assert_eq!(remote_head(&bare), remote_before);
+        }
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn gated_amend_pd_git_amend_01_denied_even_when_granted() {
+        let w = GatedGitWrite::new();
+        let err = w
+            .amend("/any", "msg", GitWriteApproval::granted())
+            .expect_err("gated");
+        assert!(matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_GATED_MSG));
+    }
 }

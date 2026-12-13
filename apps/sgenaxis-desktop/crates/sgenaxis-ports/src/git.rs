@@ -212,6 +212,11 @@ pub trait GitPort: Send + Sync {
 /// - Push failure must not discard local commits.
 /// - Error strings must not leak credentials (adapters redact).
 /// - No force push.
+/// - Amend requires approval (no skip default). Local only:
+///   `git commit --amend --file=-` (message on stdin). Never `--no-edit` as
+///   an empty-message default. Never `--force` / `--force-with-lease` /
+///   push / rebase / `reset --hard`. Unborn HEAD, empty messages, and
+///   messages starting with `-` fail honestly.
 /// - Settings writes are local-only: never `--global` / `--system`, never
 ///   credential helpers, never `git rm --cached` / untrack existing files.
 /// - Stash apply/pop/drop/push require approval (no skip default). Never quiet.
@@ -304,6 +309,15 @@ pub trait GitWritePort: Send + Sync {
         message: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Amend HEAD. Requires approval.
+    /// `git commit --amend --file=-` with the message on stdin.
+    /// Never `--no-edit` as an empty-message default.
+    /// Never `--force` / `--force-with-lease` / push / rebase / `reset --hard`.
+    /// Unborn HEAD, empty messages, and option-like messages (leading `-`)
+    /// fail honestly.
+    fn amend(&self, repo: &str, message: &str, approval: GitWriteApproval)
+        -> Result<(), PortError>;
 
     fn push(
         &self,
