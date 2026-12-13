@@ -26449,16 +26449,17 @@
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",
       "parentId": "S-GIT-WRITE-MERGE-FF-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-14T02:15:00+08:00",
+      "updatedAt": "2026-12-14T02:35:00+08:00",
       "startedAt": "2026-12-14T02:15:00+08:00",
       "owner": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/181",
       "estimate": {
         "hours": 4
       },
@@ -26482,6 +26483,11 @@
           "at": "2026-12-14T02:30:00+08:00",
           "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
           "text": "READY_FOR_TDD pending draft PR: pushed origin/cursor/git-merge-ff-only-bc24 (2f5235c). gh pr create --draft failed (Resource not accessible by integration). Compare: https://github.com/roy791202/AIAD/compare/main...cursor/git-merge-ff-only-bc24 . Independent TDD required. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:35:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "READY_FOR_TDD. Draft PR https://github.com/roy791202/AIAD/pull/181. Independent TDD agent bc-b0b87ba8-ceeb-5666-9aee-22a4c3325e80. Card In Review. Do not set Done/blue."
         }
       ],
       "history": [
@@ -26498,6 +26504,13 @@
           "to": "In Progress",
           "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
           "note": "Development agent claimed card; implementing GitWritePort.merge_ff_only."
+        },
+        {
+          "at": "2026-12-14T02:35:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "Draft PR #181; READY_FOR_TDD. Independent TDD is a different agent. Do not set Done/blue."
         }
       ]
     },
