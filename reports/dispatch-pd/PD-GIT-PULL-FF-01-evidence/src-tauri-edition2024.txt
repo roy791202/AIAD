@@ -1,0 +1,15 @@
+cwd: apps/sgenaxis-desktop/src-tauri
+command: cargo test --lib git_write_pull_ff_only_gated_and_allowlisted -- --nocapture
+exit: 101
+toolchain: rustc 1.83.0 / cargo 1.83.0
+
+error: failed to parse manifest at `/usr/local/cargo/registry/src/index.crates.io-6f17d22bba15001f/cssparser-macros-0.7.1/Cargo.toml`
+
+Caused by:
+  feature `edition2024` is required
+
+  The package requires the Cargo feature called `edition2024`, but that feature is not stabilized in this version of Cargo (1.83.0 (5ffbef321 2024-10-29)).
+  Consider trying a newer version of Cargo (this may require the nightly release).
+  See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#edition-2024 for more information about the status of this feature.
+
+Result: NOT RUN (not FAIL). git_write_pull_ff_only_gated_and_allowlisted was not executed.
