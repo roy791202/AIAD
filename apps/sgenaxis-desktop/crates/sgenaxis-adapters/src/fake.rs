@@ -1,6 +1,6 @@
 //! In-memory fake adapters — no OS; for Core / contract unit tests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use sgenaxis_ports::{
@@ -643,6 +643,8 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// dirs successfully initialized by `init_repo` (non-bare, no remotes).
+    inited: HashSet<String>,
     next_hash: u64,
 }
 
@@ -958,6 +960,18 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_else(|| "local-head".into())
+    }
+
+    /// Whether an approved `init_repo` recorded `dir` as a non-bare worktree.
+    pub fn was_inited(&self, dir: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.inited.contains(&Self::key(dir))
+    }
+
+    /// Seed `dir` as an existing repo so a later `init_repo` must fail honestly.
+    pub fn mark_inited(&self, dir: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.inited.insert(Self::key(&dir.into()));
     }
 
     /// Local remotes recorded for `repo` as `(name, url)` (add order).
@@ -2374,6 +2388,25 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dir = crate::git_write::require_init_dir(dir)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(dir);
+        if st.inited.contains(&key) {
+            return Err(PortError::Git("already a git repository".into()));
+        }
+        st.inited.insert(key);
         Ok(())
     }
 }

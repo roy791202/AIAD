@@ -276,6 +276,10 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Repo init requires approval (no skip default). Non-bare only:
+///   `git init -- <dir>`. Never `--bare`. Never untrusted `--template`.
+///   Never `-b` force. Never clone / fetch / add remote. Existing repos and
+///   option-like `--bare` / `--template` / `-b` paths fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -655,4 +659,11 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Initialize a non-bare Git worktree. Requires approval.
+    /// `git init -- <dir>`. Never `--bare`. Never untrusted `--template`.
+    /// Never `-b` / `--initial-branch` force. Never clone / fetch / add remote.
+    /// Existing repositories and option-like paths fail honestly without
+    /// adding remotes.
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

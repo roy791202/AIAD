@@ -115,6 +115,40 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Paths that would become `git init` flags (`--bare`, `--template`, `-b`).
+pub(crate) fn init_dir_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    if t.is_empty() || t.starts_with('-') || t.contains('\0') || t.contains('\n') {
+        return true;
+    }
+    t.split(['/', '\\']).any(|part| {
+        let lower = part.to_ascii_lowercase();
+        lower == "--bare"
+            || lower == "-b"
+            || lower == "--template"
+            || lower.starts_with("--template=")
+            || lower == "--separate-git-dir"
+            || lower.starts_with("--separate-git-dir=")
+            || lower == "--initial-branch"
+            || lower.starts_with("--initial-branch=")
+            || lower == "--shared"
+            || lower.starts_with("--shared=")
+    })
+}
+
+pub(crate) fn require_init_dir(dir: &str) -> Result<&str, PortError> {
+    let dir = dir.trim();
+    if dir.is_empty() {
+        return Err(PortError::InvalidPath("empty git init path".into()));
+    }
+    if init_dir_out_of_scope(dir) {
+        return Err(PortError::InvalidPath(
+            "bare/template/force-branch init paths are out of scope".into(),
+        ));
+    }
+    Ok(dir)
+}
+
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -589,6 +623,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn init_repo(&self, _dir: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }
