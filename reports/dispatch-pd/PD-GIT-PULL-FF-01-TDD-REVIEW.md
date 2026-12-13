@@ -1,13 +1,18 @@
 # PD-GIT-PULL-FF-01 — Independent TDD review
 
-**Verdict:** **TDD_PASS**
+**Verdict:** **TDD_FAIL** — prior **TDD_PASS** on `d662139` is **withdrawn** and **not valid for merge**.
 
-Named `pd_git_pull_ff_01_*` tests were **NOT RUN** on `main` (absent). They were re-run on implementer SHA **`d662139`** and **PASS** (6/6, 0 ignored). `TDD_PASS` is kept only because those named tests passed.
+High-tier **RETURN WITH DEFECTS** on draft PR **#184**:
+- **D1:** `+refspec` in the **branch** slot must be refused
+- **D2:** `--no-autostash` / dirty overwrite must fail honestly
 
-**Date (UTC):** 2026-12-13T19:20:17Z (named-test re-run; prior main re-run 2026-12-13T19:16:38Z)  
+Named `pd_git_pull_ff_01_*` 6/6 PASS on `d662139` did **not** cover D1/D2. Independent TDD will re-run named tests **after** the implementer pushes those fixes. Until that re-run, do not merge.
+
+**Date (UTC):** 2026-12-13T19:22:30Z (TDD_PASS withdrawn; waiting for D1/D2)  
+**Prior named-test re-run:** 2026-12-13T19:20:17Z on `d662139` (PASS, superseded)  
 **Verifier:** `bc-63a44347-f5e4-5db8-90a6-71e9e6656928` (`independent-tdd-PD-GIT-PULL-FF-01`; did **not** implement this slice)  
 **Implementer:** `dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)` — test commit `2886976` (`Cursor Agent`), READY_FOR_TDD board commit `d662139` — **distinct** from verifier  
-**High-tier review:** **NOT RUN by this agent.** Coordinator dispatched Port review as `bc-a47dbce0` (on `main`). This report is TDD only.
+**High-tier review:** **RETURN WITH DEFECTS** (`bc-a47dbce0`). This TDD agent does not merge or implement D1/D2.
 
 **Reviewed implementer tree:** `feature/PD-GIT-PULL-FF-01-pull-ff-only` / `cursor/git-pull-ff-only-3e1a` at **`d6621395dfdee7f40ee0fb91754457feebf9412c`** (detached checkout; product/tests not edited)  
 **Draft PR:** https://github.com/roy791202/AIAD/pull/184  
@@ -102,4 +107,4 @@ This verifier did not change product code or assertions.
 
 - Do **not** set Done / Blue / `approvedBy`.
 - Do **not** merge. Draft PR **#184** from `feature/PD-GIT-PULL-FF-01-pull-ff-only`.
-- High-tier is a separate agent (`bc-a47dbce0`).
+- High-tier **RETURN WITH DEFECTS** (`bc-a47dbce0`). Waiting for implementer D1/D2; named tests will be re-run then.
