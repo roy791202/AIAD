@@ -1842,6 +1842,55 @@ fn std_git_is_git_port_type() {
     let _g: &dyn GitPort = &host.git;
 }
 
+#[test]
+fn fake_git_write_init_repo_denied_leaves_uninited_pd_git_repo_init_01_1() {
+    let w = FakeGitWrite::new();
+    let err = w.init_repo("/empty", GitWriteApproval::denied());
+    assert!(matches!(err, Err(PortError::PermissionDenied(_))));
+    assert!(!w.was_inited("/empty"));
+    assert!(w.configured_remotes("/empty").is_empty());
+    assert!(w.last_remote_add("/empty").is_none());
+    assert!(w.last_fetch("/empty").is_none());
+}
+
+#[test]
+fn fake_git_write_init_repo_granted_non_bare_no_remote_pd_git_repo_init_01_2() {
+    let w = FakeGitWrite::new();
+    w.init_repo("/empty", GitWriteApproval::granted())
+        .expect("approved init");
+    assert!(w.was_inited("/empty"), "granted init must record a worktree");
+    assert!(w.configured_remotes("/empty").is_empty());
+    assert!(w.last_remote_add("/empty").is_none());
+    assert!(w.last_fetch("/empty").is_none());
+    assert_eq!(w.push_count("/empty"), 0);
+}
+
+#[test]
+fn fake_git_write_init_repo_existing_and_option_paths_fail_pd_git_repo_init_01_3() {
+    let w = FakeGitWrite::new();
+    w.mark_inited("/already");
+    let again = w.init_repo("/already", GitWriteApproval::granted());
+    assert!(again.is_err(), "existing repo must fail honestly");
+    assert!(w.was_inited("/already"));
+    assert!(w.configured_remotes("/already").is_empty());
+    assert!(w.last_remote_add("/already").is_none());
+
+    for flag_path in ["--bare", "--template=/tmp/evil", "-b", "--initial-branch=main"] {
+        let err = w.init_repo(flag_path, GitWriteApproval::granted());
+        assert!(err.is_err(), "option-like path must fail: {flag_path}");
+        assert!(!w.was_inited(flag_path));
+        assert!(w.configured_remotes(flag_path).is_empty());
+        assert!(w.last_remote_add(flag_path).is_none());
+    }
+}
+
+#[test]
+fn gated_git_write_blocks_init_repo_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.init_repo("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[cfg(feature = "std-adapters")]
 #[test]
 fn std_git_porcelain_parser_via_module_tests() {

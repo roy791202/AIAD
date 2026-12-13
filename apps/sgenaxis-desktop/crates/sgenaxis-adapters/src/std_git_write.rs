@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Repo init: `git init -- <dir>` (non-bare). Never `--bare` / untrusted
+//!   `--template` / `-b`. Never clone / fetch / add remote. Existing repos
+//!   fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -206,6 +209,30 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn existing_git_repo(dir: &str) -> bool {
+        let path = Path::new(dir);
+        path.join(".git").exists()
+            || (path.join("HEAD").is_file()
+                && path.join("objects").is_dir()
+                && path.join("refs").is_dir())
+    }
+
+    fn run_init(&self, dir: &str) -> Result<(), PortError> {
+        let output = Command::new(&self.program)
+            .args(["init", "--", dir])
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let code = output.status.code().unwrap_or(-1);
+        Err(git_error_redacted(
+            &format!("git [\"init\", \"--\", {dir:?}] exit {code}"),
+            &stderr,
+        ))
     }
 
     fn write_root_gitignore(repo: &str, contents: &str) -> Result<(), PortError> {
@@ -1268,6 +1295,22 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dir = crate::git_write::require_init_dir(dir)?;
+        if Self::existing_git_repo(dir) {
+            return Err(PortError::Git("already a git repository".into()));
+        }
+        // Non-bare only: `git init -- <dir>`. Never `--bare` / `--template` /
+        // `-b`. Never clone / fetch / `remote add`. `--` stops option parse.
+        self.run_init(dir)?;
+        let bare = self.run(dir, &["rev-parse", "--is-bare-repository"])?;
+        if bare.trim() == "true" {
+            return Err(PortError::Git("refusing bare repository".into()));
+        }
         Ok(())
     }
 }

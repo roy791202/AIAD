@@ -26488,14 +26488,15 @@
       "level": "Task",
       "title": "GIT：審核式 git init（不 clone／不 --bare）",
       "parentId": "S-GIT-WRITE-REPO-INIT-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-13T18:20:00+00:00",
+      "startedAt": "2026-12-13T18:20:00+00:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Red",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -26510,6 +26511,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.init_repo. Same adapter/port/test paths plus optional host/tauri/ui REPO-INIT, reports/dispatch-pd/PD-GIT-REPO-INIT-01.md. Command: git init -- <dir> (non-bare, no --template from untrusted, no -b force). Never clone, never fetch, never add remote. Existing repos fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:20:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed In Progress. Branch cursor/git-init-repo-4139 (cloud designated; skill slug feature/PD-GIT-REPO-INIT-01-init). No host/tauri/ui: BDD is GitWritePort only. RED next."
         }
       ],
       "history": [
@@ -26519,6 +26525,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:20:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed for GitWritePort.init_repo TDD (PD-GIT-REPO-INIT-01)."
         }
       ]
     },

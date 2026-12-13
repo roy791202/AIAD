@@ -2671,4 +2671,103 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    #[test]
+    fn std_write_init_repo_denied_does_not_create_git_pd_git_repo_init_01_1() {
+        let root = unique_temp("init-deny");
+        fs::create_dir_all(&root).unwrap();
+        let dir = root.join("empty");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_str().unwrap();
+        let w = StdGitWrite::new();
+
+        w.init_repo(path, GitWriteApproval::denied())
+            .expect_err("denied init must not mutate");
+        assert!(
+            !dir.join(".git").exists(),
+            "denied init must not create .git"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_init_repo_granted_non_bare_no_remote_pd_git_repo_init_01_2() {
+        let root = unique_temp("init-ok");
+        fs::create_dir_all(&root).unwrap();
+        let dir = root.join("empty");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.to_str().unwrap();
+        let w = StdGitWrite::new();
+
+        w.init_repo(path, GitWriteApproval::granted())
+            .expect("approved init");
+        assert!(
+            dir.join(".git").is_dir(),
+            "approved init must create a non-bare .git directory"
+        );
+        let bare = Command::new("git")
+            .args(["-C", path, "rev-parse", "--is-bare-repository"])
+            .output()
+            .expect("rev-parse bare");
+        assert_eq!(
+            String::from_utf8_lossy(&bare.stdout).trim(),
+            "false",
+            "init must not be --bare"
+        );
+        let remotes = Command::new("git")
+            .args(["-C", path, "remote", "-v"])
+            .output()
+            .expect("remote -v");
+        assert!(
+            String::from_utf8_lossy(&remotes.stdout).trim().is_empty(),
+            "init must not add a remote"
+        );
+        assert!(
+            !dir.join(".git").join("FETCH_HEAD").exists(),
+            "init must not fetch or clone"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_init_repo_existing_and_option_paths_fail_pd_git_repo_init_01_3() {
+        let root = unique_temp("init-exist");
+        fs::create_dir_all(&root).unwrap();
+        let dir = root.join("already");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "-b", "main"]);
+        init_identity(&dir);
+        git(
+            &dir,
+            &[
+                "remote",
+                "add",
+                "origin",
+                "https://example.invalid/seed.git",
+            ],
+        );
+        let path = dir.to_str().unwrap();
+        let remotes_before = remote_list(path);
+        let w = StdGitWrite::new();
+
+        w.init_repo(path, GitWriteApproval::granted())
+            .expect_err("existing repo must fail honestly");
+        let remotes_after = remote_list(path);
+        assert_eq!(
+            remotes_after, remotes_before,
+            "failed init must not add remotes"
+        );
+
+        w.init_repo("--bare", GitWriteApproval::granted())
+            .expect_err("--bare path must fail");
+        w.init_repo("--template=/tmp/evil", GitWriteApproval::granted())
+            .expect_err("--template path must fail");
+        w.init_repo("-b", GitWriteApproval::granted())
+            .expect_err("-b path must fail");
+        assert_eq!(remote_list(path), remotes_before);
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }
