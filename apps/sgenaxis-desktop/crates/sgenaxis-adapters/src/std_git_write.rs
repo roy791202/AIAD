@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1263,56 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn clone_repo(
+        &self,
+        url: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let url = url.trim();
+        let dest = dest.trim();
+        if dest.is_empty() {
+            return Err(PortError::InvalidPath("empty clone dest".into()));
+        }
+        if url.is_empty() {
+            return Err(PortError::Other("empty clone url".into()));
+        }
+        if crate::git_write::clone_url_out_of_scope(url) {
+            return Err(PortError::Other(
+                "bare/mirror/userinfo/force clone writes are out of scope".into(),
+            ));
+        }
+        if crate::git_write::clone_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "bare/quiet/cwd clone dests are out of scope".into(),
+            ));
+        }
+        if let Some(reason) = crate::git_write::clone_dest_refused(dest) {
+            return Err(PortError::AlreadyExists(reason.into()));
+        }
+        self.run_clone(url, dest)
+    }
+}
+
+impl StdGitWrite {
+    fn run_clone(&self, url: &str, dest: &str) -> Result<(), PortError> {
+        let args = ["clone", "--progress", "--", url, dest];
+        let output = Command::new(&self.program)
+            .args(args)
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let code = output.status.code().unwrap_or(-1);
+            return Err(git_error_redacted(
+                &format!("git {:?} exit {code}", args),
+                &stderr,
+            ));
+        }
         Ok(())
     }
 }

@@ -204,7 +204,8 @@ function execute(id){if(state&&state.live){toast('Live 模式為唯讀投影：�
  if(id==='BRANCH-DELETE'&&value('target')===state.branch)return error('不能刪除目前分支。');
  if(['BRANCH-MERGE','ADV-REBASE'].includes(id)&&value('target')===state.branch)return error('來源與目前分支相同，沒有需要執行的內容。');
  if(['REPO-OPEN','REPO-INIT','REPO-CLONE'].includes(id)&&!value('path').trim())return error('請指定專案路徑。');
- if(['REMOTE-ADD','REMOTE-EDIT','REPO-CLONE'].includes(id)){const u=value('url');if(!u.trim()||/^https?:\/\/[^/]*@/.test(u))return error('URL 不可為空或包含內嵌憑證。');}
+ if(['REMOTE-ADD','REMOTE-EDIT','REPO-CLONE'].includes(id)){const u=value('url');if(!u.trim()||/^https?:\/\/[^/]*@/.test(u)||u.startsWith('-')||['--bare','--mirror','--recurse-submodules','--force','-f'].includes(u))return error('URL 不可為空、含內嵌憑證，或為 --bare／--mirror／force。');}
+ if(id==='REPO-CLONE'){const p=value('path');if(!p.trim()||p==='.'||p.startsWith('-')||['--bare','-q','--quiet','--force','-f'].includes(p))return error('目的資料夾不可為空、cwd、--bare 或 -q。');}
  if(['REMOTE-ADD','REMOTE-EDIT','REMOTE-RENAME'].includes(id)&&(!value('name').trim()||value('name').startsWith('-')))return error('遠端名稱無效。');
  if(id==='REMOTE-RENAME'&&value('name').trim()===state.remote)return error('新名稱與目前遠端相同。');
  if(id==='REMOTE-RENAME'&&state.remoteEntries.some(r=>r.name===value('name')))return error('遠端名稱已存在。');
@@ -284,6 +285,7 @@ function handle(el){const id=el.dataset.op;if($('#git-ux-inspect')?.checked){spe
  if(id==='BRANCH-RENAME'&&state&&state.live){if(liveHooks&&liveHooks.branchRename){Promise.resolve(liveHooks.branchRename(el.dataset.value)).catch(function(){});return}}
  if(id==='TAG-DELETE'&&state&&state.live){if(liveHooks&&liveHooks.tagDelete){Promise.resolve(liveHooks.tagDelete(el.dataset.value)).catch(function(){});return}}
  if(id==='TAG-PUSH'&&state&&state.live){if(liveHooks&&liveHooks.tagPush){Promise.resolve(liveHooks.tagPush(el.dataset.value,state.remote)).catch(function(){});return}}
+ if(id==='REPO-CLONE'&&state&&state.live){if(liveHooks&&liveHooks.cloneRepo){Promise.resolve(liveHooks.cloneRepo(value('url')||state.url||'',value('path')||'')).catch(function(){});return}}
  if(id==='REMOTE-ADD'&&state&&state.live){if(liveHooks&&liveHooks.remoteAdd){Promise.resolve(liveHooks.remoteAdd()).catch(function(){});return}}
  if(id==='REMOTE-EDIT'&&state&&state.live){if(liveHooks&&liveHooks.remoteSetUrl){Promise.resolve(liveHooks.remoteSetUrl(el.dataset.value||state.remote)).catch(function(){});return}}
  if(id==='REMOTE-RENAME'&&state&&state.live){if(liveHooks&&liveHooks.remoteRename){Promise.resolve(liveHooks.remoteRename(el.dataset.value||state.remote)).catch(function(){});return}}

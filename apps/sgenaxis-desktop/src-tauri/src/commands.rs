@@ -36,16 +36,15 @@ use sgenaxis_exec::{
 use sgenaxis_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
-    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
-    DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
+    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file,
+    perform_git_stage_hunk, perform_git_switch, perform_git_unset_upstream,
+    perform_git_unstage_all, perform_git_unstage_file, save_design_file, save_scene_text,
+    CompositionRoot, DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
-    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
-    GitUnsetUpstreamResult,
-    GuardDecisionView, GuardPacketDto,
-    HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
+    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult,
+    GitUnsetUpstreamResult, GitUnstageAllResult, GitUnstageFileResult, GuardDecisionView,
+    GuardPacketDto, HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL,
+    DEFAULT_SGS_REL,
 };
 use sgenaxis_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -57,18 +56,18 @@ use crate::dto::{
     EvidenceSummaryDto, GetEvidenceSummaryArgs, GitBranchDto, GitCommitDto, GitConflictDto,
     GitConflictFileDto, GitDiffDto, GitEntryDto, GitRemoteDto, GitSettingsDto, GitStashDto,
     GitTagDto, GitWorkbenchDto, GitWriteBranchCreateArgs, GitWriteBranchDeleteArgs,
-    GitWriteBranchRenameArgs, GitWriteCommitArgs, GitWriteConflictOpArgs, GitWriteConflictSaveArgs,
-    GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
-    GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
-    GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
-    GitWriteStashPushArgs, GitWriteUnstageFileArgs,
-    GitWriteSwitchArgs, GitWriteUnstageAllArgs,
+    GitWriteBranchRenameArgs, GitWriteCloneArgs, GitWriteCommitArgs, GitWriteConflictOpArgs,
+    GitWriteConflictSaveArgs, GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs,
+    GitWriteIgnoreArgs, GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs,
+    GitWriteRemoteRemoveArgs, GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs,
+    GitWriteResultDto, GitWriteSetUpstreamArgs, GitWriteStageAllArgs, GitWriteStageFileArgs,
+    GitWriteStageHunkArgs, GitWriteStashArgs, GitWriteStashPushArgs, GitWriteSwitchArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
-    ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
-    PollResult, ProviderDto, SetZoneArgs, SpecApproveArgs, SpecGetRevisionArgs, SpecProjectionDto,
-    SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
-    StartRunResult, UpsertTaskArgs, WorkItemGateArgs,
+    GitWriteUnstageAllArgs, GitWriteUnstageFileArgs, ListenProjectionDto, LoadLocalBoardArgs,
+    LoadLocalBoardResult, OwnerClassifyGuardTaskArgs, PollResult, ProviderDto, SetZoneArgs,
+    SpecApproveArgs, SpecGetRevisionArgs, SpecProjectionDto, SpecReviseArgs, SpecRevisionDto,
+    SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs, StartRunResult, UpsertTaskArgs,
+    WorkItemGateArgs,
 };
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
@@ -454,6 +453,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_clone",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3834,97 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn clone_url_host_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    if t.starts_with('-') || remote_url_out_of_scope(t) {
+        return true;
+    }
+    if let Some((_, rest)) = t.split_once("://") {
+        let host = rest.split('/').next().unwrap_or("");
+        if host.contains('@') {
+            return true;
+        }
+    }
+    matches!(
+        t.to_ascii_lowercase().as_str(),
+        "--bare" | "--mirror" | "--recurse-submodules" | "--force" | "-f" | "-q" | "--quiet"
+    )
+}
+
+fn clone_dest_host_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || matches!(
+            t.to_ascii_lowercase().as_str(),
+            "--bare" | "--mirror" | "-q" | "--quiet" | "--force" | "-f"
+        )
+}
+
+fn clone_scope_refused(url: &str, dest: &str) -> Result<(), String> {
+    let u = url.trim();
+    let d = dest.trim();
+    if !u.is_empty() && clone_url_host_out_of_scope(u) {
+        return Err("bare/mirror/userinfo/force clone writes are out of scope".into());
+    }
+    if !d.is_empty() && clone_dest_host_out_of_scope(d) {
+        return Err("bare/quiet/cwd clone dests are out of scope".into());
+    }
+    Ok(())
+}
+
+fn perform_git_write_clone(
+    write: &dyn GitWritePort,
+    url: &str,
+    dest: &str,
+    approved: bool,
+) -> Result<GitWriteResultDto, String> {
+    clone_scope_refused(url, dest)?;
+    if !approved {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "clone".into(),
+            message: "approval denied; no mutation".into(),
+            local_preserved: true,
+        });
+    }
+    match write.clone_repo(url, dest, GitWriteApproval::granted()) {
+        Ok(()) => Ok(GitWriteResultDto {
+            ok: true,
+            op: "clone".into(),
+            message: "clone ok".into(),
+            local_preserved: true,
+        }),
+        Err(e) => Ok(GitWriteResultDto {
+            ok: false,
+            op: "clone".into(),
+            message: e.to_string(),
+            local_preserved: true,
+        }),
+    }
+}
+
+/// Approval-gated `git clone --progress -- url dest`. Never `--bare` / overwrite / URL userinfo.
+/// Empty dest is refused by GitWritePort (never mapped to cwd).
+#[tauri::command]
+pub fn git_write_clone(
+    state: State<'_, HostState>,
+    args: GitWriteCloneArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_clone").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "clone".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_clone(root.git_write(), &args.url, &args.dest, args.approved)
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6365,6 +6456,35 @@ mod git_ui_tests {
     }
 
     #[test]
+    fn git_write_clone_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_clone"));
+        assert!(!is_allowed("git_clone"));
+
+        let w = FakeGitWrite::new();
+        let denied = perform_git_write_clone(&w, "/src", "/dest", false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_clone("/dest").is_none());
+
+        let empty = perform_git_write_clone(&w, "/src", "  ", true).unwrap();
+        assert!(!empty.ok);
+        assert!(empty.message.contains("invalid path"));
+        assert!(w.last_clone("").is_none());
+
+        let userinfo = perform_git_write_clone(
+            &w,
+            "https://alice:s3cret@example.invalid/r.git",
+            "/dest",
+            true,
+        )
+        .unwrap_err();
+        assert!(userinfo.contains("out of scope"));
+        let bare = perform_git_write_clone(&w, "--bare", "/dest", true).unwrap_err();
+        assert!(bare.contains("out of scope"));
+    }
+
+    #[test]
     fn git_write_pull_ff_only_gated_and_allowlisted() {
         use sgenaxis_host::is_allowed;
         assert!(is_allowed("git_write_pull_ff_only"));
@@ -6915,14 +7035,38 @@ mod board_path_for_settings_tests {
         // (project_root, full path read, value to save)
         let cases = [
             // root written with a trailing separator
-            ("/work/repo/", "/work/repo/docs/board.json", "docs/board.json"),
-            (r"D:\work\repo\", r"D:\work\repo\docs\board.json", "docs/board.json"),
+            (
+                "/work/repo/",
+                "/work/repo/docs/board.json",
+                "docs/board.json",
+            ),
+            (
+                r"D:\work\repo\",
+                r"D:\work\repo\docs\board.json",
+                "docs/board.json",
+            ),
             // sibling folder sharing the root as a string prefix
-            ("/work/repo", "/work/repo2/docs/board.json", "/work/repo2/docs/board.json"),
-            (r"D:\work\repo", r"D:\work\repo2\docs\board.json", r"D:\work\repo2\docs\board.json"),
+            (
+                "/work/repo",
+                "/work/repo2/docs/board.json",
+                "/work/repo2/docs/board.json",
+            ),
+            (
+                r"D:\work\repo",
+                r"D:\work\repo2\docs\board.json",
+                r"D:\work\repo2\docs\board.json",
+            ),
             // UNC root
-            (r"\\server\share\repo", r"\\server\share\repo\docs\board.json", "docs/board.json"),
-            (r"\\server\share\repo", r"\\server\share\repo2\board.json", r"\\server\share\repo2\board.json"),
+            (
+                r"\\server\share\repo",
+                r"\\server\share\repo\docs\board.json",
+                "docs/board.json",
+            ),
+            (
+                r"\\server\share\repo",
+                r"\\server\share\repo2\board.json",
+                r"\\server\share\repo2\board.json",
+            ),
             // the path is the root itself: nothing under it
             ("/work/repo", "/work/repo", "/work/repo"),
             ("/work/repo", "/work/repo/", "/work/repo/"),
@@ -6930,18 +7074,42 @@ mod board_path_for_settings_tests {
             ("/", "/docs/board.json", "/docs/board.json"),
             ("", "/docs/board.json", "/docs/board.json"),
             // Windows rule (03 §4, N-2 known limitation): case and separators ignored
-            ("D:/Work/Repo", r"d:\work\repo\docs\board.json", "docs/board.json"),
+            (
+                "D:/Work/Repo",
+                r"d:\work\repo\docs\board.json",
+                "docs/board.json",
+            ),
             // root and path each mixing `\` and `/`
-            ("D:/work/repo/", r"D:\work\repo/docs\board.json", "docs/board.json"),
+            (
+                "D:/work/repo/",
+                r"D:\work\repo/docs\board.json",
+                "docs/board.json",
+            ),
             // `\\?\` on both sides, or on one side only (string rule: one side only is not under)
-            (r"\\?\D:\work\repo", r"\\?\D:\work\repo\docs\board.json", "docs/board.json"),
-            (r"\\?\D:\work\repo", r"D:\work\repo\docs\board.json", r"D:\work\repo\docs\board.json"),
-            (r"D:\work\repo", r"\\?\D:\work\repo\docs\board.json", r"\\?\D:\work\repo\docs\board.json"),
+            (
+                r"\\?\D:\work\repo",
+                r"\\?\D:\work\repo\docs\board.json",
+                "docs/board.json",
+            ),
+            (
+                r"\\?\D:\work\repo",
+                r"D:\work\repo\docs\board.json",
+                r"D:\work\repo\docs\board.json",
+            ),
+            (
+                r"D:\work\repo",
+                r"\\?\D:\work\repo\docs\board.json",
+                r"\\?\D:\work\repo\docs\board.json",
+            ),
             // drive root as the project root
             (r"D:\", r"D:\docs\board.json", "docs/board.json"),
             // non-ASCII; lowercasing `İ` changes its byte length: no panic
             ("/work/İ", "/work/İ/docs/board.json", "docs/board.json"),
-            ("/work/İ", "/work/i̇/docs/board.json", "/work/i̇/docs/board.json"),
+            (
+                "/work/İ",
+                "/work/i̇/docs/board.json",
+                "/work/i̇/docs/board.json",
+            ),
             ("/work/ab", "/work/aaİ/board.json", "/work/aaİ/board.json"),
         ];
         for (root, full, expected) in cases {
@@ -6965,7 +7133,10 @@ mod board_path_for_settings_tests {
             ("/work/repo", "/work/repo/docs/../../other/board.json"),
             ("/work/repo", "/work/repo/docs/../board.json"),
             ("/work/repo", "/work/repo/docs/.."),
-            (r"\\server\share\repo", r"\\server\share\repo\..\other\board.json"),
+            (
+                r"\\server\share\repo",
+                r"\\server\share\repo\..\other\board.json",
+            ),
             // a separator right after the root: the first segment is empty
             (r"D:\work\repo", r"D:\work\repo\\docs\board.json"),
             ("/work/repo", "/work/repo//docs/board.json"),
@@ -6980,12 +7151,28 @@ mod board_path_for_settings_tests {
         }
         // Names that only contain dots are not `..` segments: still relative.
         let relative = [
-            ("/work/repo", "/work/repo/..data/board.json", "..data/board.json"),
+            (
+                "/work/repo",
+                "/work/repo/..data/board.json",
+                "..data/board.json",
+            ),
             ("/work/repo", "/work/repo/docs/a..b.json", "docs/a..b.json"),
-            ("/work/repo", "/work/repo/docs/.../board.json", "docs/.../board.json"),
-            ("/work/repo", "/work/repo/./docs/board.json", "./docs/board.json"),
+            (
+                "/work/repo",
+                "/work/repo/docs/.../board.json",
+                "docs/.../board.json",
+            ),
+            (
+                "/work/repo",
+                "/work/repo/./docs/board.json",
+                "./docs/board.json",
+            ),
             // an empty segment in the middle points at the same file: still relative
-            ("/work/repo", "/work/repo/docs//board.json", "docs//board.json"),
+            (
+                "/work/repo",
+                "/work/repo/docs//board.json",
+                "docs//board.json",
+            ),
         ];
         for (root, full, expected) in relative {
             assert_eq!(
@@ -7005,7 +7192,11 @@ mod board_path_for_settings_tests {
     /// separator right after the root.
     #[test]
     fn s_board_live_json_02_17_parent_segment_path_is_saved_in_full() {
-        let proj = if cfg!(windows) { r"D:\work\repo" } else { "/work/repo" };
+        let proj = if cfg!(windows) {
+            r"D:\work\repo"
+        } else {
+            "/work/repo"
+        };
         let rel_req = resolve_board_path_under_root(proj, "../other/board.json");
         let full_slash = format!("{proj}/../other/board.json");
         let full_back = format!(r"{proj}\..\other\board.json");
@@ -7033,7 +7224,9 @@ mod board_path_for_settings_tests {
             s.project_root = proj.into();
             s.board_path = saved.into();
             root.set_host_settings(s).unwrap();
-            root.fs().write_atomic(file, board_one().as_bytes()).unwrap();
+            root.fs()
+                .write_atomic(file, board_one().as_bytes())
+                .unwrap();
             let d = Mutex::new(DispatchHost::new());
             let r = load_local_board_core(
                 &d,
@@ -7131,11 +7324,18 @@ mod board_live_json_ipc_tests {
 
     #[test]
     fn s_board_live_json_01_4_empty_board_status_and_message() {
-        let (d, mut root) = setup("", &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())]);
+        let (d, mut root) = setup(
+            "",
+            &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())],
+        );
         let r = load(&d, &mut root, None, false);
         assert_eq!(r.status, "empty", "{:?}", r.message);
         assert_eq!(r.message, Some(format!("看板沒有卡片：{}", r.path)));
-        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(
+            norm(&r.path).ends_with("/work/repo/docs/board.json"),
+            "{}",
+            r.path
+        );
     }
 
     #[test]
@@ -7144,7 +7344,11 @@ mod board_live_json_ipc_tests {
         let r = load(&d, &mut root, None, false);
         assert_eq!(r.status, "error");
         assert_eq!(r.message, Some(format!("找不到看板檔案：{}", r.path)));
-        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(
+            norm(&r.path).ends_with("/work/repo/docs/board.json"),
+            "{}",
+            r.path
+        );
         assert!(r.board.tasks.is_empty());
     }
 
@@ -7171,14 +7375,21 @@ mod board_live_json_ipc_tests {
         let r = load(&d, &mut root, None, false);
         assert_eq!(r.status, "ok", "{:?}", r.message);
         assert!(!r.write_back);
-        assert_eq!(root.fs().read("/work/repo/docs/board.json").unwrap(), before);
+        assert_eq!(
+            root.fs().read("/work/repo/docs/board.json").unwrap(),
+            before
+        );
     }
 
     #[test]
     fn s_board_live_json_02_1_no_saved_path_reads_board_json() {
         let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
         let r = load(&d, &mut root, None, false);
-        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(
+            norm(&r.path).ends_with("/work/repo/docs/board.json"),
+            "{}",
+            r.path
+        );
         assert_eq!(r.status, "ok", "{:?}", r.message);
     }
 
@@ -7207,7 +7418,11 @@ mod board_live_json_ipc_tests {
     fn s_board_live_json_02_3_old_default_request_path_switches() {
         let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
         let r = load(&d, &mut root, Some("docs/PROJECT-BOARD.html"), false);
-        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(
+            norm(&r.path).ends_with("/work/repo/docs/board.json"),
+            "{}",
+            r.path
+        );
     }
 
     #[test]
@@ -7218,8 +7433,14 @@ mod board_live_json_ipc_tests {
             "/other_root/docs/PROJECT-BOARD.html"
         };
         for (saved, read_suffix) in [
-            ("boards/team.json", "/work/repo/boards/team.json".to_string()),
-            ("docs/PROJECT-BOARD.json", "/work/repo/docs/PROJECT-BOARD.json".to_string()),
+            (
+                "boards/team.json",
+                "/work/repo/boards/team.json".to_string(),
+            ),
+            (
+                "docs/PROJECT-BOARD.json",
+                "/work/repo/docs/PROJECT-BOARD.json".to_string(),
+            ),
             (
                 "other/docs/PROJECT-BOARD.html",
                 "/work/repo/other/docs/PROJECT-BOARD.html".to_string(),
@@ -7228,7 +7449,11 @@ mod board_live_json_ipc_tests {
         ] {
             let (d, mut root) = setup(saved, &[]);
             let r = load(&d, &mut root, None, false);
-            assert!(norm(&r.path).ends_with(&read_suffix), "{saved:?} → {}", r.path);
+            assert!(
+                norm(&r.path).ends_with(&read_suffix),
+                "{saved:?} → {}",
+                r.path
+            );
         }
     }
 
@@ -7242,7 +7467,10 @@ mod board_live_json_ipc_tests {
         assert_eq!(r.status, "ok", "{:?}", r.message);
         // 2026-12-03 (PREPROD-04): 02-5 only asks where the saved value points to.
         // How it is written (relative to the project root) is 02-16.
-        let saved = norm(&resolve_board_path_under_root(ROOT, &root.host_settings().board_path));
+        let saved = norm(&resolve_board_path_under_root(
+            ROOT,
+            &root.host_settings().board_path,
+        ));
         assert!(saved.ends_with("/work/repo/docs/board.json"), "{saved}");
     }
 
@@ -7289,7 +7517,10 @@ mod board_live_json_ipc_tests {
     }
 
     /// Bound root like [`setup`], then every settings write fails from here on.
-    fn setup_write_failing(saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+    fn setup_write_failing(
+        saved: &str,
+        files: &[(&str, String)],
+    ) -> (Mutex<DispatchHost>, CompositionRoot) {
         let (d, mut root) = setup(saved, files);
         let inner = std::mem::replace(
             &mut root.ports.fs,
@@ -7303,16 +7534,28 @@ mod board_live_json_ipc_tests {
 
     #[test]
     fn s_board_live_json_02_13_persist_failure_still_returns_board() {
-        let (d, mut root) =
-            setup_write_failing("docs/PROJECT-BOARD.html", &[("docs/board.json", board_with(3))]);
+        let (d, mut root) = setup_write_failing(
+            "docs/PROJECT-BOARD.html",
+            &[("docs/board.json", board_with(3))],
+        );
         let r = load(&d, &mut root, None, true);
         assert_eq!(r.status, "ok", "{:?}", r.message);
         assert_eq!(r.board.tasks.len(), 3, "看板要照常回傳");
-        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(
+            norm(&r.path).ends_with("/work/repo/docs/board.json"),
+            "{}",
+            r.path
+        );
         let msg = r.message.unwrap_or_default();
         let head = format!("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）{PERSIST_WARN}");
-        assert!(msg.starts_with(&head), "message 要是 S2 原文接上存檔警告，實際是：{msg}");
-        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+        assert!(
+            msg.starts_with(&head),
+            "message 要是 S2 原文接上存檔警告，實際是：{msg}"
+        );
+        assert!(
+            msg.contains("disk locked"),
+            "警告要帶寫入失敗的原因，實際是：{msg}"
+        );
     }
 
     #[test]
@@ -7325,15 +7568,25 @@ mod board_live_json_ipc_tests {
         assert_eq!(r.status, "empty", "{:?}", r.message);
         let msg = r.message.clone().unwrap_or_default();
         let head = format!("看板沒有卡片：{}{PERSIST_WARN}", r.path);
-        assert!(msg.starts_with(&head), "message 要是 S3 原文接上存檔警告，實際是：{msg}");
-        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+        assert!(
+            msg.starts_with(&head),
+            "message 要是 S3 原文接上存檔警告，實際是：{msg}"
+        );
+        assert!(
+            msg.contains("disk locked"),
+            "警告要帶寫入失敗的原因，實際是：{msg}"
+        );
     }
 
     // ── PD-BOARD-LIVE-JSON-FIX-01 (06-tdd.md §4.1, PREPROD-04) ──────────────────
 
     /// Fake root bound at `proj` (a truly absolute path on every OS) with `saved`
     /// as the board path; `files` are full paths.
-    fn setup_at(proj: &str, saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+    fn setup_at(
+        proj: &str,
+        saved: &str,
+        files: &[(&str, String)],
+    ) -> (Mutex<DispatchHost>, CompositionRoot) {
         let mut root = CompositionRoot::boot_fake().unwrap();
         let mut s = root.host_settings().clone();
         s.project_root = proj.into();
@@ -7425,11 +7678,18 @@ mod board_live_json_ipc_tests {
             (&a_board, Some(&a_board)),
         ];
         for (saved, request) in cases {
-            let (d, mut root) =
-                setup_at(b, saved, &[(&a_board, board_with(5)), (&b_board, board_with(2))]);
+            let (d, mut root) = setup_at(
+                b,
+                saved,
+                &[(&a_board, board_with(5)), (&b_board, board_with(2))],
+            );
             let r = load(&d, &mut root, request, true);
             assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
-            assert_eq!(r.board.tasks.len(), 2, "{saved:?}／{request:?}：要載入 B 的看板，不是 A 的");
+            assert_eq!(
+                r.board.tasks.len(),
+                2,
+                "{saved:?}／{request:?}：要載入 B 的看板，不是 A 的"
+            );
             assert_eq!(norm(&r.path), norm(&b_board), "{saved:?}／{request:?}");
             assert_eq!(
                 r.message.as_deref(),
@@ -7454,19 +7714,39 @@ mod board_live_json_ipc_tests {
         let cases: Vec<(&str, &str, &str)> = if cfg!(windows) {
             vec![
                 // non-ASCII case: the same folder on NTFS
-                (r"D:\work\Ä", r"D:\work\ä\sub\docs\board.json", "sub/docs/board.json"),
+                (
+                    r"D:\work\Ä",
+                    r"D:\work\ä\sub\docs\board.json",
+                    "sub/docs/board.json",
+                ),
                 // a `.` segment: 02-16 compares strings, so the full path is saved
-                (r"D:\work\repo", r"D:\work\.\repo\sub\docs\board.json", r"D:\work\.\repo\sub\docs\board.json"),
+                (
+                    r"D:\work\repo",
+                    r"D:\work\.\repo\sub\docs\board.json",
+                    r"D:\work\.\repo\sub\docs\board.json",
+                ),
             ]
         } else {
             vec![
-                ("/work/Ä", "/work/ä/sub/docs/board.json", "sub/docs/board.json"),
-                ("/work/repo", "/work/./repo/sub/docs/board.json", "/work/./repo/sub/docs/board.json"),
+                (
+                    "/work/Ä",
+                    "/work/ä/sub/docs/board.json",
+                    "sub/docs/board.json",
+                ),
+                (
+                    "/work/repo",
+                    "/work/./repo/sub/docs/board.json",
+                    "/work/./repo/sub/docs/board.json",
+                ),
             ]
         };
         for (proj, saved, expected) in cases {
             let own = resolve_board_path_under_root(proj, "docs/board.json");
-            let (d, mut root) = setup_at(proj, saved, &[(&own, board_with(1)), (saved, board_with(2))]);
+            let (d, mut root) = setup_at(
+                proj,
+                saved,
+                &[(&own, board_with(1)), (saved, board_with(2))],
+            );
             let r = load(&d, &mut root, None, true);
             assert_eq!(r.status, "ok", "{proj:?}／{saved:?}: {:?}", r.message);
             assert_eq!(
