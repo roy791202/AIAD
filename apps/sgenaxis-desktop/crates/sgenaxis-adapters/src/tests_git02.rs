@@ -1521,6 +1521,56 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&work);
     }
 
+    #[test]
+    fn std_write_merge_ff_only_uses_heads_ref_when_tag_shadows_branch() {
+        // PD-GIT-MERGE-FF-01-2: git prefers tags over branches for an
+        // unqualified name. Merge must use refs/heads/<name>.
+        let work = make_local_ff_repo();
+        let repo = work.to_str().unwrap();
+        let main_oid = rev_parse(repo, "HEAD");
+        let branch_oid = rev_parse(repo, "refs/heads/topic");
+        assert_ne!(main_oid, branch_oid);
+        git(&work, &["tag", "topic", "HEAD"]);
+        let tag_oid = rev_parse(repo, "refs/tags/topic");
+        assert_eq!(tag_oid, main_oid);
+        assert_ne!(tag_oid, branch_oid);
+
+        StdGitWrite::new()
+            .merge_ff_only(repo, "topic", GitWriteApproval::granted())
+            .expect("ff-only merge must follow the local branch, not the tag");
+        assert_eq!(
+            rev_parse(repo, "HEAD"),
+            branch_oid,
+            "HEAD must match refs/heads/topic, not the shadowing tag"
+        );
+        assert_eq!(parent_count(repo, "HEAD"), 1);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn std_write_merge_ff_only_uses_heads_ref_when_name_is_fetch_head() {
+        let work = make_local_ff_repo();
+        let repo = work.to_str().unwrap();
+        let main_oid = rev_parse(repo, "HEAD");
+        let topic_oid = rev_parse(repo, "refs/heads/topic");
+        git(&work, &["branch", "FETCH_HEAD", "topic"]);
+        fs::write(
+            work.join(".git").join("FETCH_HEAD"),
+            format!("{main_oid}\tnot-for-merge\tbranch 'main' of local\n"),
+        )
+        .unwrap();
+        assert_eq!(rev_parse(repo, "FETCH_HEAD"), main_oid);
+        assert_eq!(rev_parse(repo, "refs/heads/FETCH_HEAD"), topic_oid);
+
+        StdGitWrite::new()
+            .merge_ff_only(repo, "FETCH_HEAD", GitWriteApproval::granted())
+            .expect("ff-only merge must follow refs/heads/FETCH_HEAD");
+        assert_eq!(rev_parse(repo, "HEAD"), topic_oid);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
     fn ref_exists(repo: &str, rev: &str) -> bool {
         Command::new("git")
             .args(["-C", repo, "show-ref", "--verify", "--quiet", rev])

@@ -81,10 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
-//! - Merge (ff-only): `git merge --ff-only -- <local-branch>`. Never
+//! - Merge (ff-only): `git merge --ff-only -- refs/heads/<name>`. Never
 //!   `--no-ff` / `-X theirs|ours` / `--squash`. Never remote merge.
 //!   Never pull / rebase / push. Diverged / missing / option-like names
-//!   fail honestly (HEAD unchanged).
+//!   fail honestly (HEAD unchanged). Unqualified names are not passed
+//!   (tag / FETCH_HEAD would otherwise win DWIM).
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1296,10 +1297,11 @@ impl GitWritePort for StdGitWrite {
         {
             return Err(PortError::Git(format!("branch '{name}' not found")));
         }
-        // Local ff-only only: `git merge --ff-only -- <local-branch>`.
+        // Local ff-only only: `git merge --ff-only -- refs/heads/<name>`.
         // Never `--no-ff` / `-X` / `--squash`. Never pull / rebase / push.
-        // `--` stops option parse so a name cannot be read as a flag.
-        self.run(repo, &["merge", "--ff-only", "--", name])?;
+        // Fully qualified heads ref: an unqualified name can resolve to a
+        // tag or FETCH_HEAD instead of the local branch.
+        self.run(repo, &["merge", "--ff-only", "--", &local_ref])?;
         Ok(())
     }
 }
