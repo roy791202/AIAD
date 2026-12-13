@@ -1434,6 +1434,187 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root2);
     }
 
+    fn parent_oids(repo: &str, rev: &str) -> Vec<String> {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-list", "--parents", "-n", "1", rev])
+            .output()
+            .expect("git rev-list --parents");
+        let line = String::from_utf8_lossy(&out.stdout);
+        line.split_whitespace()
+            .skip(1)
+            .map(|s| s.to_string())
+            .collect()
+    }
+
+    fn ref_verify_ok(repo: &str, rev: &str) -> bool {
+        Command::new("git")
+            .args(["-C", repo, "rev-parse", "--verify", "--quiet", rev])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn pd_git_pull_ff_01_1_std_denied_does_not_move_head() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w.pull_ff_only(repo, "origin", None, GitWriteApproval::denied());
+        assert!(
+            matches!(err, Err(PortError::PermissionDenied(_))),
+            "denied pull must be PermissionDenied: {err:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+        assert!(!ref_verify_ok(repo, "MERGE_HEAD"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pd_git_pull_ff_01_2_std_granted_fast_forwards_without_merge_commit() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let head_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+        w.pull_ff_only(repo, "origin", Some("main"), GitWriteApproval::granted())
+            .expect("approved ff-only pull");
+        let head_after = rev_parse(repo, "HEAD");
+        assert_ne!(head_after, head_before);
+        assert_eq!(rev_parse(repo, "origin/main"), head_after);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "v2-remote\n"
+        );
+        assert_eq!(
+            parent_oids(repo, "HEAD").len(),
+            1,
+            "ff-only pull must not create a merge commit"
+        );
+        assert!(!ref_verify_ok(repo, "MERGE_HEAD"));
+        assert!(!ref_verify_ok(repo, "REBASE_HEAD"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pd_git_pull_ff_01_3_std_diverged_dirty_rebase_noff_ghost_empty_fail_honestly() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let w = StdGitWrite::new();
+        let head_seed = rev_parse(repo, "HEAD");
+        w.pull_ff_only(repo, "--rebase", None, GitWriteApproval::granted())
+            .expect_err("--rebase remote is out of scope");
+        w.pull_ff_only(repo, "origin", Some("--no-ff"), GitWriteApproval::granted())
+            .expect_err("--no-ff branch is out of scope");
+        w.pull_ff_only(repo, "--force", None, GitWriteApproval::granted())
+            .expect_err("--force remote is out of scope");
+        w.pull_ff_only(repo, "+refs/heads/main", None, GitWriteApproval::granted())
+            .expect_err("+refspec remote is out of scope");
+        assert_eq!(rev_parse(repo, "HEAD"), head_seed);
+
+        w.pull_ff_only(repo, "origin", None, GitWriteApproval::granted())
+            .expect("ff pull to set up diverge");
+        fs::write(work.join("b.txt"), "local-only\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        git(&work, &["commit", "-m", "local ahead"]);
+        let local_head = rev_parse(repo, "HEAD");
+        fs::write(other.join("c.txt"), "remote-only\n").unwrap();
+        git(&other, &["add", "c.txt"]);
+        git(&other, &["commit", "-m", "remote ahead"]);
+        git(&other, &["push", "origin", "main"]);
+        let diverged = w.pull_ff_only(repo, "origin", None, GitWriteApproval::granted());
+        assert!(
+            matches!(diverged, Err(PortError::Git(_))),
+            "diverged must refuse merge: {diverged:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), local_head);
+        assert!(work.join("b.txt").exists());
+        assert!(!work.join("c.txt").exists());
+        assert!(!ref_verify_ok(repo, "MERGE_HEAD"));
+
+        let ghost = w.pull_ff_only(repo, "ghost", None, GitWriteApproval::granted());
+        assert!(
+            matches!(ghost, Err(PortError::Git(ref m)) if m.contains("No such remote")),
+            "ghost remote must fail honestly: {ghost:?}"
+        );
+        let empty = w.pull_ff_only(repo, "  ", None, GitWriteApproval::granted());
+        assert!(
+            matches!(empty, Err(PortError::Other(_))),
+            "empty remote must fail honestly: {empty:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), local_head);
+
+        let (work2, bare2) = make_worktree_with_bare_remote();
+        let repo2 = work2.to_str().unwrap();
+        let root2 = work2.parent().unwrap();
+        let other2 = root2.join("other");
+        git(
+            root2,
+            &["clone", bare2.to_str().unwrap(), other2.to_str().unwrap()],
+        );
+        init_identity(&other2);
+        fs::write(other2.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other2, &["add", "a.txt"]);
+        git(&other2, &["commit", "-m", "remote tip"]);
+        git(&other2, &["push", "origin", "main"]);
+        fs::write(work2.join("a.txt"), "dirty local\n").unwrap();
+        let head_dirty = rev_parse(repo2, "HEAD");
+        let dirty =
+            StdGitWrite::new().pull_ff_only(repo2, "origin", None, GitWriteApproval::granted());
+        assert!(
+            matches!(dirty, Err(PortError::Git(_))),
+            "dirty overwrite must fail: {dirty:?}"
+        );
+        assert_eq!(rev_parse(repo2, "HEAD"), head_dirty);
+        assert_eq!(
+            fs::read_to_string(work2.join("a.txt")).unwrap(),
+            "dirty local\n"
+        );
+
+        let _ = fs::remove_dir_all(root);
+        let _ = fs::remove_dir_all(root2);
+    }
+
     fn ref_exists(repo: &str, rev: &str) -> bool {
         Command::new("git")
             .args(["-C", repo, "show-ref", "--verify", "--quiet", rev])
