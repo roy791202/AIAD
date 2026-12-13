@@ -161,6 +161,18 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Paths that would become flags, recurse, untrack (`--cached`), or ignore-unmatch for `git rm`.
+pub(crate) fn remove_file_path_out_of_scope(value: &str) -> bool {
+    if stage_file_path_out_of_scope(value) {
+        return true;
+    }
+    let lower = value.trim().to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "--cached" | "-r" | "--recursive" | "--ignore-unmatch" | "--force" | "-f"
+    )
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -523,6 +535,15 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn unstage_file(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn remove_file(
         &self,
         _repo: &str,
         _path: &str,

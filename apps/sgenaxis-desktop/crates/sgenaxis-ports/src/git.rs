@@ -214,6 +214,13 @@ pub trait GitPort: Send + Sync {
 /// - No force push.
 /// - Settings writes are local-only: never `--global` / `--system`, never
 ///   credential helpers, never `git rm --cached` / untrack existing files.
+/// - File remove requires approval (no skip default). Distinct from
+///   [`Self::set_ignore`] (never `git rm --cached`). Tracked path only:
+///   `git rm -- <path>` from the repo root. Exactly one relative pathspec.
+///   Never `-f` / `--force` / `-r` / `--cached` / `--ignore-unmatch`.
+///   Never `git mv`. Never `reset --hard`. Never push / rebase.
+///   Missing, untracked, empty, `..`, `.`, and option-like names fail honestly
+///   with no mutation.
 /// - Stash apply/pop/drop/push require approval (no skip default). Never quiet.
 ///   Conflicts surface as errors; pop must not invent success or drop.
 ///   Drop of a missing stash must fail honestly. Push is tracked-only
@@ -568,6 +575,20 @@ pub trait GitWritePort: Send + Sync {
     /// honestly (`OPERATION_IN_PROGRESS`). An already-unstaged path succeeds as
     /// a no-op. Untracked files remain untracked. Missing paths fail honestly.
     fn unstage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Remove one tracked path from index and worktree. Requires approval.
+    /// `git rm -- <path>` from the repo root. Exactly one relative pathspec.
+    /// Never `-f` / `--force` / `-r` / `--cached` / `--ignore-unmatch`.
+    /// Never `git mv` / `reset --hard` / push / rebase.
+    /// Distinct from [`Self::set_ignore`] (never `git rm --cached`).
+    /// Missing, untracked, empty, `..`, `.`, and option-like names fail honestly
+    /// with no mutation.
+    fn remove_file(
         &self,
         repo: &str,
         path: &str,

@@ -605,6 +605,12 @@ struct FakeGitWriteState {
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
     last_unstage_file: HashMap<String, String>,
+    /// repo → last approved remove-file path.
+    last_remove_file: HashMap<String, String>,
+    /// repo → tracked paths (seeded for FILE-RM tests).
+    tracked_files: HashMap<String, Vec<String>>,
+    /// repo → untracked paths (must not be removed via `git rm`).
+    untracked_files: HashMap<String, Vec<String>>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
@@ -866,6 +872,46 @@ impl FakeGitWrite {
     pub fn last_unstage_file(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved remove-file path for `repo`, if any.
+    pub fn last_remove_file(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_remove_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a tracked path for FILE-RM tests (no OS).
+    pub fn seed_tracked_file(&self, repo: &str, path: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.tracked_files
+            .entry(Self::key(repo))
+            .or_default()
+            .push(path.to_string());
+    }
+
+    /// Seed an untracked path that `remove_file` must refuse.
+    pub fn seed_untracked_file(&self, repo: &str, path: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.untracked_files
+            .entry(Self::key(repo))
+            .or_default()
+            .push(path.to_string());
+    }
+
+    pub fn is_tracked(&self, repo: &str, path: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.tracked_files
+            .get(&Self::key(repo))
+            .map(|files| files.iter().any(|p| p == path))
+            .unwrap_or(false)
+    }
+
+    pub fn is_untracked(&self, repo: &str, path: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.untracked_files
+            .get(&Self::key(repo))
+            .map(|files| files.iter().any(|p| p == path))
+            .unwrap_or(false)
     }
 
     /// Last approved stage-hunk `(path, patch, content_hash)` for `repo`, if any.
@@ -2004,6 +2050,58 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn remove_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty remove path".into()));
+        }
+        if crate::git_write::remove_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/cached remove paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let untracked = st
+            .untracked_files
+            .get(&key)
+            .map(|files| files.iter().any(|p| p == rel))
+            .unwrap_or(false);
+        if untracked {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' is untracked; never git rm --cached"
+            )));
+        }
+        let tracked = st
+            .tracked_files
+            .get(&key)
+            .map(|files| files.iter().any(|p| p == rel))
+            .unwrap_or(false);
+        if !tracked {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        if let Some(files) = st.tracked_files.get_mut(&key) {
+            files.retain(|p| p != rel);
+        }
+        st.last_remove_file.insert(key, rel.to_string());
         Ok(())
     }
 

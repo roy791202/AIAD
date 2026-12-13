@@ -64,6 +64,11 @@
 //!   revert fails with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` / `.`
 //!   paths fail honestly. Already-unstaged path → success no-op. Untracked
 //!   files remain untracked. Missing path fails honestly.
+//! - Remove-file: `git rm -- <path>` from the repo root (exactly one relative
+//!   pathspec). Never `-f` / `--force` / `-r` / `--cached` /
+//!   `--ignore-unmatch`. Never `git mv` / `reset --hard` / push / rebase.
+//!   Distinct from set_ignore (never `git rm --cached`). Missing / untracked /
+//!   empty / `.` / `..` / option-like paths fail honestly with no mutation.
 //! - Stage-hunk: `git apply --cached --check -` then `git apply --cached -`
 //!   with a text hunk on stdin. Never commit / push / `git add -A` /
 //!   `git add -- .` / `reset --hard` / `--force`. Distinct from stage-file
@@ -396,12 +401,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1065,6 +1065,40 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
         self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn remove_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty remove path".into()));
+        }
+        if crate::git_write::remove_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/cached remove paths are out of scope".into(),
+            ));
+        }
+        let indexed = self.run(repo, &["ls-files", "--", rel])?;
+        if indexed.trim().is_empty() {
+            let on_disk = Path::new(repo).join(rel).exists();
+            if on_disk {
+                return Err(PortError::Git(format!(
+                    "pathspec '{rel}' is untracked; never git rm --cached"
+                )));
+            }
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        // Tracked-only: exactly one pathspec. Never -f / --cached / -r /
+        // --ignore-unmatch. Never mv / reset --hard / push.
+        self.run(repo, &["rm", "--", rel])?;
         Ok(())
     }
 
