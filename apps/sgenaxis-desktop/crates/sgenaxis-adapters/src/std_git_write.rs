@@ -76,7 +76,7 @@
 //! - Fetch: `git fetch -- <remote>` with an optional non-force refspec.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
-//! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
+//! - Fetch-prune: `git fetch --prune --no-prune-tags -- <remote>`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1235,11 +1230,13 @@ impl GitWritePort for StdGitWrite {
         if !listed.lines().any(|line| line.trim() == name) {
             return Err(PortError::Git(format!("No such remote: '{name}'")));
         }
-        // Remote-tracking refs only: `git fetch --prune -- <remote>`.
-        // `--prune` is a dedicated flag on this path; `--` stops option parse.
+        // Remote-tracking refs only:
+        // `git fetch --prune --no-prune-tags -- <remote>`.
+        // Dedicated flags on this path; `--` stops option parse.
+        // `--no-prune-tags` overrides fetch.pruneTags / remote.*.pruneTags.
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
-        // Never pull / merge / rebase / checkout.
-        self.run(repo, &["fetch", "--prune", "--", name])?;
+        // Never pull / merge / rebase / checkout. Never shared with `fetch`.
+        self.run(repo, &["fetch", "--prune", "--no-prune-tags", "--", name])?;
         Ok(())
     }
 

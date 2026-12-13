@@ -267,7 +267,8 @@ pub trait GitPort: Send + Sync {
 ///   `--update-head-ok`. Never prune in this command. Unknown remotes fail
 ///   honestly and must not be created. HEAD and the worktree stay unchanged.
 /// - Fetch-prune requires approval (no skip default). Distinct from fetch:
-///   `git fetch --prune -- <remote>` deletes stale remote-tracking refs only.
+///   `git fetch --prune --no-prune-tags -- <remote>` deletes stale
+///   remote-tracking refs only. `--no-prune-tags` overrides fetch.pruneTags.
 ///   Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok` /
 ///   `--add` / `--delete` / `--push` / `--mirror`. Never pull / merge / rebase.
 ///   HEAD, local branches, and the worktree stay unchanged.
@@ -632,10 +633,11 @@ pub trait GitWritePort: Send + Sync {
     ) -> Result<(), PortError>;
 
     /// Delete stale remote-tracking refs. Requires approval.
-    /// `git fetch --prune -- <remote>`. Never `--prune-tags`. Never `--force` /
-    /// `+refspec` / `--update-head-ok` / `--add` / `--delete` / `--push` /
-    /// `--mirror`. Never pull / merge / rebase. HEAD and the worktree stay
-    /// unchanged. Unknown remotes fail honestly.
+    /// `git fetch --prune --no-prune-tags -- <remote>`. `--no-prune-tags`
+    /// overrides fetch.pruneTags / remote.*.pruneTags. Never `--prune-tags`.
+    /// Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete`
+    /// / `--push` / `--mirror`. Never pull / merge / rebase. HEAD and the
+    /// worktree stay unchanged. Unknown remotes fail honestly.
     fn fetch_prune(
         &self,
         repo: &str,

@@ -1532,6 +1532,181 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root);
     }
 
+    fn seed_origin_stale_tracking(work: &Path, bare: &Path) -> PathBuf {
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        git(&other, &["checkout", "-b", "stale"]);
+        fs::write(other.join("s.txt"), "stale\n").unwrap();
+        git(&other, &["add", "s.txt"]);
+        git(&other, &["commit", "-m", "stale branch"]);
+        git(&other, &["push", "origin", "stale"]);
+        git(&other, &["checkout", "main"]);
+
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", None, GitWriteApproval::granted())
+            .expect("fetch stale tracking");
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/stale"),
+            "setup must create origin/stale"
+        );
+        git(&other, &["push", "origin", "--delete", "stale"]);
+        other
+    }
+
+    // PD-GIT-FETCH-PRUNE-01-1: denied approval does not prune.
+    #[test]
+    fn pd_git_fetch_prune_01_1_std_denied_approval_does_not_prune() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let _other = seed_origin_stale_tracking(&work, &bare);
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+
+        let w = StdGitWrite::new();
+        w.fetch_prune(repo, "origin", GitWriteApproval::denied())
+            .expect_err("denied fetch-prune must not mutate");
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/stale"),
+            "denied must leave stale remote-tracking"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    // PD-GIT-FETCH-PRUNE-01-2: approved prune deletes stale remote-tracking refs.
+    #[test]
+    fn pd_git_fetch_prune_01_2_std_approved_prune_deletes_stale_remote_tracking() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let _other = seed_origin_stale_tracking(&work, &bare);
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let branches_before = local_branch_list(repo);
+        git(&work, &["tag", "keep-local-tag"]);
+        assert!(!branches_before.contains("stale"));
+
+        let w = StdGitWrite::new();
+        w.fetch_prune(repo, "origin", GitWriteApproval::granted())
+            .expect("approved fetch-prune");
+        assert!(
+            !ref_exists(repo, "refs/remotes/origin/stale"),
+            "fetch-prune must delete stale remote-tracking refs"
+        );
+        assert!(ref_exists(repo, "refs/remotes/origin/main"));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "fetch-prune must not change the worktree"
+        );
+        assert_eq!(local_branch_list(repo), branches_before);
+        assert_eq!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap(),
+            "main"
+        );
+        let tags = Command::new("git")
+            .args(["-C", repo, "tag", "--list", "keep-local-tag"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap();
+        assert_eq!(tags, "keep-local-tag", "fetch-prune must not --prune-tags");
+        assert!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "-q", "--verify", "MERGE_HEAD"])
+                .status()
+                .map(|s| !s.success())
+                .unwrap_or(true),
+            "fetch-prune must not start a merge"
+        );
+        assert!(
+            !work.join(".git").join("rebase-merge").exists()
+                && !work.join(".git").join("rebase-apply").exists(),
+            "fetch-prune must not start a rebase"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    // PD-GIT-FETCH-PRUNE-01-2: local-only tags survive fetch.pruneTags=true.
+    #[test]
+    fn pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let _other = seed_origin_stale_tracking(&work, &bare);
+        git(&work, &["tag", "local-only-tag"]);
+        git(&work, &["config", "fetch.pruneTags", "true"]);
+        git(&work, &["config", "remote.origin.pruneTags", "true"]);
+        assert!(
+            ref_exists(repo, "refs/tags/local-only-tag"),
+            "setup must create a local-only tag"
+        );
+
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", Some("--prune"), GitWriteApproval::granted())
+            .expect_err("ordinary fetch must still reject --prune");
+        w.fetch_prune(repo, "origin", GitWriteApproval::granted())
+            .expect("approved fetch-prune");
+        assert!(
+            !ref_exists(repo, "refs/remotes/origin/stale"),
+            "fetch-prune must still delete stale remote-tracking refs"
+        );
+        assert!(
+            ref_exists(repo, "refs/tags/local-only-tag"),
+            "fetch-prune must keep local-only tags when fetch.pruneTags is true"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    // PD-GIT-FETCH-PRUNE-01-3: ghost / --force / +refspec / --prune-tags / empty fail honestly.
+    #[test]
+    fn pd_git_fetch_prune_01_3_std_ghost_force_refspec_prune_tags_empty_fail_honestly() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let _other = seed_origin_stale_tracking(&work, &bare);
+        let head_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+
+        w.fetch_prune(repo, "--force", GitWriteApproval::granted())
+            .expect_err("force flag is out of scope");
+        w.fetch_prune(
+            repo,
+            "+refs/heads/main:refs/remotes/origin/main",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("force refspec is out of scope");
+        w.fetch_prune(repo, "--prune-tags", GitWriteApproval::granted())
+            .expect_err("prune-tags is out of scope");
+        w.fetch_prune(repo, "", GitWriteApproval::granted())
+            .expect_err("empty remote must fail honestly");
+        let missing = w
+            .fetch_prune(repo, "ghost", GitWriteApproval::granted())
+            .expect_err("unknown remote must fail honestly");
+        assert!(matches!(missing, PortError::Git(_)));
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/stale"),
+            "failed names must not prune"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn make_merge_conflict() -> PathBuf {
         let root = unique_temp("merge-conflict");
         fs::create_dir_all(&root).unwrap();

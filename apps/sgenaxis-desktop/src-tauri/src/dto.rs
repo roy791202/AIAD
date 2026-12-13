@@ -779,7 +779,7 @@ pub struct GitWriteFetchArgs {
     pub approved: bool,
 }
 
-/// Args for approval-gated `git fetch --prune -- remote`. Never prune-tags/force/pull/merge.
+/// Args for approval-gated `git fetch --prune --no-prune-tags -- remote`. Never prune-tags/force/pull/merge.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteFetchPruneArgs {
     pub repo: Option<String>,

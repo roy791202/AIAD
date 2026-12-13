@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T20:00:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26519,6 +26519,178 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 prune 過期遠端追蹤 refs，以免誤 --prune-tags／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-13T19:45:00+00:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-1",
+          "title": "Denied approval does not prune",
+          "status": "Green",
+          "given": "stale tracking ref",
+          "when": "fetch_prune denied",
+          "then": "stale ref remains",
+          "tests": [
+            "pd_git_fetch_prune_01_1_denied_approval_does_not_prune",
+            "pd_git_fetch_prune_01_1_std_denied_approval_does_not_prune"
+          ]
+        },
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-2",
+          "title": "Approved prune deletes stale remote-tracking refs",
+          "status": "Green",
+          "given": "stale origin branch",
+          "when": "fetch_prune granted",
+          "then": "stale gone; HEAD unchanged",
+          "tests": [
+            "pd_git_fetch_prune_01_2_approved_prune_deletes_stale_remote_tracking",
+            "pd_git_fetch_prune_01_2_std_approved_prune_deletes_stale_remote_tracking",
+            "pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config"
+          ]
+        },
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "Green",
+          "given": "origin exists",
+          "when": "ghost or --force or --prune-tags",
+          "then": "fail without mutation",
+          "tests": [
+            "pd_git_fetch_prune_01_3_ghost_force_refspec_prune_tags_empty_fail_honestly",
+            "pd_git_fetch_prune_01_3_std_ghost_force_refspec_prune_tags_empty_fail_honestly"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T19:12Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-13T19:45:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "Guard: Task PD-GIT-FETCH-PRUNE-01 tdd Green requires covered Story bdd rows Green. Set 01-1/2/3 status Green only. Story stays Todo/Gray. Not Done/blue. Independent TDD_PASS is a different agent."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 fetch --prune（不 --prune-tags／不 force）",
+      "parentId": "S-GIT-WRITE-FETCH-PRUNE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-13T20:00:00+00:00",
+      "startedAt": "2026-12-13T19:20:00+00:00",
+      "owner": "cloud-dev-agent-pd-git-fetch-prune-01",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/186",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-PRUNE-01-1",
+        "PD-GIT-FETCH-PRUNE-01-2",
+        "PD-GIT-FETCH-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.fetch_prune. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-FETCH-PRUNE-01.md. Command: git fetch --prune -- <remote>. Never --prune-tags, --force, +refspec, --update-head-ok, pull, merge, rebase. HEAD/worktree unchanged. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T19:20:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "Claimed PD-GIT-FETCH-PRUNE-01. fetch_prune already on GitWritePort; no new methods. Packet tests pd_git_fetch_prune_01_*. Branch cursor/git-fetch-prune-write-4d79 (feature/PD-GIT-FETCH-PRUNE-01-fetch-prune). Agent bc-23bf7e07-5767-506a-8383-ef7cf4edb375. Not Done."
+        },
+        {
+          "at": "2026-12-13T19:45:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "READY_FOR_TDD. Packet tests pd_git_fetch_prune_01_* for 01-1/2/3 on FakeGitWrite + StdGitWrite. Product fetch_prune unchanged (git fetch --prune -- <remote>). RED: 0 packet tests then 01-2 FAILED after injected fetch without --prune (reverted). GREEN: cargo test -p sgenaxis-adapters --features std-adapters pd_git_fetch_prune_01_ → 6 passed. Evidence reports/dispatch-pd/PD-GIT-FETCH-PRUNE-01.md. Independent verifier required. Not Done/blue."
+        },
+        {
+          "at": "2026-12-13T19:50:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "Filled prUrl https://github.com/roy791202/AIAD/pull/186 (draft). Re-ran pd_git_fetch_prune_01_* → 6 passed. Standing down unless TDD_FAIL. Not Done/blue."
+        },
+        {
+          "at": "2026-12-13T19:55:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "High-tier bc-ea8bcc63 CHANGES_REQUIRED D1: argv must be git fetch --prune --no-prune-tags -- <remote> so fetch.pruneTags cannot delete local tags. D2(b) keep Port empty reject; host \"\"→origin unchanged. Yellow In Progress. Not Done."
+        },
+        {
+          "at": "2026-12-13T20:00:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "READY_FOR_TDD after D1. StdGitWrite argv is git fetch --prune --no-prune-tags -- <remote> (not shared with fetch). RED: pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config failed with fetch.pruneTags=true. GREEN: pd_git_fetch_prune_01_* 7 passed. D2(b) empty Port still rejects; host \"\"→origin unchanged. Independent TDD re-run. Not Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T19:20:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "Dev agent started TDD-lock fetch_prune named packet tests."
+        },
+        {
+          "at": "2026-12-13T19:45:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "READY_FOR_TDD: PD-GIT-FETCH-PRUNE-01-1/2/3 packet tests Green on FakeGitWrite + StdGitWrite."
+        },
+        {
+          "at": "2026-12-13T19:55:00+00:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "CHANGES_REQUIRED D1 prune-tags config; Yellow while adding --no-prune-tags TDD-lock."
+        },
+        {
+          "at": "2026-12-13T20:00:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "READY_FOR_TDD: D1 --no-prune-tags lock Green; D2(b) empty Port reject unchanged."
         }
       ]
     },
