@@ -2084,21 +2084,12 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
-            return Err(PortError::Other("empty unstage path".into()));
-        }
-        if crate::git_write::stage_file_path_out_of_scope(rel) {
-            return Err(PortError::Other(
-                "flag/traversal/all unstage paths are out of scope".into(),
-            ));
-        }
-        if content_hash.trim().is_empty() {
-            return Err(PortError::Other("empty content hash".into()));
-        }
-        if let Some(reason) = crate::git_write::stage_hunk_patch_refused(patch) {
-            return Err(PortError::Git(reason.into()));
-        }
+        let rel = crate::git_write::hunk_write_inputs(
+            path,
+            patch,
+            content_hash,
+            "empty unstage path",
+        )?;
         let mut st = self
             .inner
             .lock()
@@ -2119,6 +2110,13 @@ impl GitWritePort for FakeGitWrite {
                 "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-hunk to clear conflict state"
                     .into(),
             ));
+        }
+        if let Some(staged) = st.last_stage_hunk.get(&key) {
+            if staged.2 != content_hash {
+                return Err(PortError::Git(
+                    "patch drift: content hash mismatch; no mutation".into(),
+                ));
+            }
         }
         st.last_unstage_hunk.insert(
             key,

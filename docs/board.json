@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T20:16:00Z",
+  "updatedAt": "2026-12-13T20:22:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30818,7 +30818,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-13T20:09:00Z",
-      "updatedAt": "2026-12-13T20:16:00Z",
+      "updatedAt": "2026-12-13T20:22:00Z",
       "startedAt": "2026-12-13T20:11:00Z",
       "owner": "cursor-grok-4.6-low-fast",
       "role": "dev-agent",
@@ -30848,6 +30848,16 @@
           "at": "2026-12-13T20:16:00Z",
           "by": "cursor-grok-4.6-low-fast",
           "text": "Draft PR recorded: https://github.com/roy791202/AIAD/pull/188 (opened by coordinator). Standing by for independent TDD. Do not merge. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T20:18:00Z",
+          "by": "cursor-grok-4.6-low-fast",
+          "text": "TDD_PASS then high-tier CHANGES_REQUIRED (bc-4315447c). Fixing D1 ACL + UI cached hunk + refuse worktree-only remainder. Do not merge. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T20:22:00Z",
+          "by": "cursor-grok-4.6-low-fast",
+          "text": "READY_FOR_TDD (D1). RED: 5 failing pd_git_hunk_unstage tests (ACL/UI/wrong-side). GREEN: 10 adapter tests + 4 host. Independent TDD must re-run. Do not merge. Do not set Done/blue."
         }
       ],
       "history": [
@@ -30871,6 +30881,20 @@
           "to": "In Review",
           "by": "cursor-grok-4.6-low-fast",
           "note": "READY_FOR_TDD. Self-test Green on Fake+Std pd_git_hunk_unstage_01_*. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T20:18:00Z",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "cursor-grok-4.6-low-fast",
+          "note": "High-tier RETURN WITH DEFECTS (bc-4315447c). Yellow: ACL + UI wrong-diff + false no-op."
+        },
+        {
+          "at": "2026-12-13T20:22:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-grok-4.6-low-fast",
+          "note": "READY_FOR_TDD after D1: allow-git-unstage-hunk, cached hunk UI, refuse worktree remainder. Do not merge/Done."
         }
       ]
     }

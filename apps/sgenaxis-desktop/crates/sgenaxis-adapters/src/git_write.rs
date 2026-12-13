@@ -161,6 +161,31 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Shared path/patch/hash guards for stage-hunk and unstage-hunk.
+pub(crate) fn hunk_write_inputs<'a>(
+    path: &'a str,
+    patch: &str,
+    content_hash: &str,
+    empty_path_msg: &'static str,
+) -> Result<&'a str, PortError> {
+    let rel = path.trim();
+    if rel.is_empty() {
+        return Err(PortError::Other(empty_path_msg.into()));
+    }
+    if stage_file_path_out_of_scope(rel) {
+        return Err(PortError::Other(
+            "flag/traversal/all hunk paths are out of scope".into(),
+        ));
+    }
+    if content_hash.trim().is_empty() {
+        return Err(PortError::Other("empty content hash".into()));
+    }
+    if let Some(reason) = stage_hunk_patch_refused(patch) {
+        return Err(PortError::Git(reason.into()));
+    }
+    Ok(rel)
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();

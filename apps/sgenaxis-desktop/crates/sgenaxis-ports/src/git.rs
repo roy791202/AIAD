@@ -605,9 +605,9 @@ pub trait GitWritePort: Send + Sync {
     /// and rename patches fail honestly. Content-hash mismatch or reverse
     /// `--check` failure is patch drift: refuse with no mutation (do not guess
     /// hunk positions). In-progress merge/rebase/cherry-pick/revert with
-    /// unmerged paths fails honestly (`OPERATION_IN_PROGRESS`). An already-
-    /// unstaged matching hunk succeeds as a no-op when Git can forward-check
-    /// the cached patch.
+    /// unmerged paths fails honestly (`OPERATION_IN_PROGRESS`). A worktree-only
+    /// remainder (forward `--cached --check` would succeed) is patch drift /
+    /// wrong-side: refuse with no mutation. Do not treat that as Ok no-op.
     fn unstage_hunk(
         &self,
         repo: &str,

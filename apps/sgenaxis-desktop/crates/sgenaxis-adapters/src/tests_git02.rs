@@ -2756,10 +2756,58 @@ mod std_write_temp {
         assert_eq!(wt_before, dirty);
         assert_eq!(head_of(&repo), head_seed, "unstage-hunk must never commit");
 
-        w.unstage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
-            .expect("already-unstaged matching hunk is success no-op");
+        let again = w
+            .unstage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect_err("already-unstaged / wrong-side must not Ok no-op");
+        assert!(
+            again.to_string().to_ascii_lowercase().contains("drift")
+                || again.to_string().to_ascii_lowercase().contains("wrong"),
+            "expected drift/wrong-side, got {again}"
+        );
         assert_eq!(head_of(&repo), head_seed);
         assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), wt_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hunk_unstage_01_3_std_worktree_remainder_is_drift() {
+        let (work, repo, _staged_patch, hash, dirty) = seed_partial_staged_hunk();
+        let w = StdGitWrite::new();
+        let index_before = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let wt_diff = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert!(
+            !wt_diff.trim().is_empty(),
+            "worktree remainder must exist after partial stage"
+        );
+        let wrong = w
+            .unstage_hunk(&repo, "a.txt", &wt_diff, &hash, GitWriteApproval::granted())
+            .expect_err("worktree-only remainder must not unstage via forward check no-op");
+        assert!(
+            wrong.to_string().to_ascii_lowercase().contains("drift")
+                || wrong.to_string().to_ascii_lowercase().contains("wrong"),
+            "expected drift/wrong-side, got {wrong}"
+        );
+        let index_after = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(index_after, index_before, "wrong-side must not mutate index");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), dirty);
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
