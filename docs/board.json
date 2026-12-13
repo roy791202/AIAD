@@ -25725,7 +25725,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:15:29Z",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "None",
@@ -25743,6 +25743,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.remove_remote. Same adapter/port/test paths as ADD-REMOTE plus reports/dispatch-pd/PD-GIT-REMOVE-REMOTE-01.md. Missing remotes fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:15:29Z",
+          "by": "independent-tdd-agent",
+          "text": "TDD_FAIL (independent TDD; verifier ≠ developer). Developer: Cursor Agent 4a1e2a8 gated add/remove remotes; owner cron-pipeline-high-tier. Verifier: independent TDD cloud agent. Evidence reports/dispatch-pd/PD-GIT-REMOVE-REMOTE-01-TDD-REVIEW.md (gitignored). Re-ran cargo test -p sgenaxis-adapters --lib: 3 targeted tests PASS (fake_git_write_add_and_remove_remote_records_when_approved; gated_git_write_blocks_remote_even_when_approved; std_write_add_and_remove_remote_without_fetch_when_approved). Full --lib 198 passed / 2 failed unrelated std_process rustc-helper NotFound (NOT RUN for this card). BDD not covered → FAIL, no product/test edits: 01-3 never calls remove_remote with option-like --prune (only missing ghost); 01-2 Std approved remove does not assert no fetch/prune/push (origin remains only; FETCH_HEAD after add). 01-1 covered. RED file PD-GIT-REMOVE-REMOTE-01.md absent. status Todo / light Gray / tdd None; not Done/blue."
         }
       ],
       "history": [
@@ -25752,6 +25757,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:15:29Z",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "independent-tdd-agent",
+          "note": "Independent TDD_FAIL recorded in notes; status/light unchanged; not Done/blue."
         }
       ]
     },
