@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T18:15:22+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25610,7 +25610,7 @@
         {
           "id": "PD-P1-M03-VIEWER-REFRESH-REVIEW-01-1",
           "title": "Read-only reacceptance of viewer-refresh-review",
-          "status": "None",
+          "status": "Green",
           "given": "sealed packet",
           "when": "independent review",
           "then": "report only; no product edits"
@@ -25760,14 +25760,15 @@
       "level": "Task",
       "title": "M03｜獨立複驗 viewer-refresh-review",
       "parentId": "S-M03-VIEWER-REFRESH-REVIEW-01",
-      "status": "Todo",
-      "light": "Gray",
-      "lightReason": "",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "Independent TDD_PASS of sealed packet; Owner adoption still PENDING; not Done/blue.",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:15:22+00:00",
+      "startedAt": "2026-12-13T18:15:22+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 3
@@ -25780,6 +25781,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Read-only reacceptance of docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-review/. Write only reports/dispatch-pd/. No product code. Not Owner adoption. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:15:22+00:00",
+          "by": "cursor-cloud-agent/bc-fe52b5cc-17e1-56b0-8f5c-b5355ba35946",
+          "text": "TDD_PASS PD-P1-M03-VIEWER-REFRESH-REVIEW-01-1. Verifier cursor-cloud-agent/bc-fe52b5cc-17e1-56b0-8f5c-b5355ba35946 ≠ /root/m03_viewer_refresh_review ≠ /root/m03_viewer_refresh_packet. Owner_adoption PENDING (not adoption). seal PASS_SCOPED_DOCUMENT_REVIEW_PENDING_OWNER probes=54 checks=227. 10 before-after rows PROPOSED_PENDING_OWNER. Product/tests/.feature unchanged. reports/dispatch-pd/PD-P1-M03-VIEWER-REFRESH-REVIEW-01-TDD-REVIEW.md (gitignored). Hashes vs artifact-hashes: checker.py LF f0ba882e2e829091e4ca1b7c3d9952cfcc51dca556f1bfbbeeefa539874a026a PASS; generated JSON/HTML match after CRLF reconstruct (Windows seal / git LF). seal.manifest_sha256 d9807514c00f0a24ce1d1a33627a64b2fb5dec6f2ad5cceb13a78f255cc5710a. NOT RUN: checker.py re-exec (mutates seal; historical HEAD 5b709343); product/native/build/valid_RED/module_acceptance; G01–G04/F01–F12; UI. Story bdd status Green only so Task tdd Green is valid. Not Done/blue."
         }
       ],
       "history": [
@@ -25789,6 +25795,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:15:22+00:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "cursor-cloud-agent/bc-fe52b5cc-17e1-56b0-8f5c-b5355ba35946",
+          "note": "Independent TDD_PASS; In Review; not Done/blue; not Owner adoption."
         }
       ]
     },
