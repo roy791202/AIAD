@@ -159,11 +159,10 @@ pub fn fetch_refspec_out_of_scope(value: &str, remote: Option<&str>) -> bool {
         return true;
     }
     let Some(name) = remote.map(str::trim).filter(|s| !s.is_empty()) else {
-        return !dest_l.starts_with("refs/remotes/");
+        return !dest.starts_with("refs/remotes/");
     };
     let prefix = format!("refs/remotes/{name}/");
-    let prefix_l = prefix.to_ascii_lowercase();
-    (!dest.starts_with(&prefix) && !dest_l.starts_with(&prefix_l)) || dest.len() <= prefix.len()
+    !dest.starts_with(&prefix) || dest.len() <= prefix.len()
 }
 
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {

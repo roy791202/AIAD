@@ -1473,7 +1473,7 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
-    fn assert_std_fetch_dest_refspec_does_not_mutate(spec: &str, forbidden_ref: &str) {
+    fn assert_std_fetch_dest_refspec_does_not_mutate(spec: &str, forbidden_refs: &[&str]) {
         let (work, _bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let head_before = rev_parse(repo, "HEAD");
@@ -1485,29 +1485,51 @@ mod std_write_temp {
         assert_eq!(rev_parse(repo, "HEAD"), head_before);
         assert_eq!(rev_parse(repo, "refs/remotes/origin/main"), tracking_before);
         assert_eq!(local_branch_list(repo), branches_before);
-        assert!(
-            !ref_exists(repo, forbidden_ref),
-            "must not create {forbidden_ref}"
-        );
+        for forbidden_ref in forbidden_refs {
+            assert!(
+                !ref_exists(repo, forbidden_ref),
+                "must not create {forbidden_ref}"
+            );
+        }
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
     #[test]
     fn pd_git_fetch_01_3_main_colon_side_does_not_mutate() {
-        assert_std_fetch_dest_refspec_does_not_mutate("main:side", "refs/heads/side");
+        assert_std_fetch_dest_refspec_does_not_mutate("main:side", &["refs/heads/side"]);
     }
 
     #[test]
     fn pd_git_fetch_01_3_main_colon_refs_heads_does_not_mutate() {
         assert_std_fetch_dest_refspec_does_not_mutate(
             "main:refs/heads/newbr",
-            "refs/heads/newbr",
+            &["refs/heads/newbr"],
         );
     }
 
     #[test]
     fn pd_git_fetch_01_3_main_colon_refs_tags_does_not_mutate() {
-        assert_std_fetch_dest_refspec_does_not_mutate("main:refs/tags/t1", "refs/tags/t1");
+        assert_std_fetch_dest_refspec_does_not_mutate("main:refs/tags/t1", &["refs/tags/t1"]);
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_uppercase_refs_remotes_does_not_mutate() {
+        assert_std_fetch_dest_refspec_does_not_mutate(
+            "main:REFS/REMOTES/ORIGIN/x",
+            &[
+                "refs/heads/REFS/REMOTES/ORIGIN/x",
+                "REFS/REMOTES/ORIGIN/x",
+                "refs/remotes/ORIGIN/x",
+            ],
+        );
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_wrong_case_remote_does_not_mutate() {
+        assert_std_fetch_dest_refspec_does_not_mutate(
+            "main:refs/remotes/ORIGIN/x",
+            &["refs/remotes/ORIGIN/x", "refs/heads/refs/remotes/ORIGIN/x"],
+        );
     }
 
     #[test]

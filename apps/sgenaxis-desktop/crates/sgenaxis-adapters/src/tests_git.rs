@@ -1244,6 +1244,16 @@ fn pd_git_fetch_01_3_main_colon_refs_tags_does_not_mutate() {
 }
 
 #[test]
+fn pd_git_fetch_01_3_main_colon_uppercase_refs_remotes_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:REFS/REMOTES/ORIGIN/x");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_wrong_case_remote_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/remotes/ORIGIN/x");
+}
+
+#[test]
 fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head() {
     let w = FakeGitWrite::new();
     w.add_remote(

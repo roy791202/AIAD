@@ -26607,7 +26607,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T03:20:00+08:00",
-      "updatedAt": "2026-12-14T04:10:00+08:00",
+      "updatedAt": "2026-12-14T04:30:00+08:00",
       "startedAt": "2026-12-14T03:20:00+08:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
@@ -26647,6 +26647,16 @@
           "at": "2026-12-14T04:10:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD after D1/D2. Dest src:dst must be refs/remotes/<remote>/; git fetch --no-prune. Shared fetch_refspec_out_of_scope. Empty Port reject; host \"\"→origin unchanged. Named pd_git_fetch_01_3_main_colon_* Fake+Std GREEN. Do not merge/Done."
+        },
+        {
+          "at": "2026-12-14T04:20:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier RETURN D1 open: dest prefix_l allows main:REFS/REMOTES/ORIGIN/x and main:refs/remotes/ORIGIN/x. Fix shared helper case-sensitive dest.starts_with(prefix). Do not edit .feature."
+        },
+        {
+          "at": "2026-12-14T04:30:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Dest prefix case-sensitive dest.starts_with(refs/remotes/<remote>/). Named Fake+Std+host pd_git_fetch_01_3_main_colon_uppercase/wrong_case GREEN. D2 closed. Do not merge/Done."
         }
       ],
       "history": [
@@ -26691,6 +26701,20 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "READY_FOR_TDD D1 dest + D2 --no-prune GREEN."
+        },
+        {
+          "at": "2026-12-14T04:20:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "D1 dest prefix still case-insensitive; D2 closed."
+        },
+        {
+          "at": "2026-12-14T04:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD dest prefix case-sensitive GREEN."
         }
       ]
     },

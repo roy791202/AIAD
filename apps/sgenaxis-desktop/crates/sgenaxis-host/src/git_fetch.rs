@@ -255,4 +255,37 @@ mod tests {
         // matching git_write_fetch_gated_and_allowlisted. Empty is not asserted
         // here; do not change that command test or the .feature.
     }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_wrong_case_dest_does_not_mutate() {
+        let w = FakeGitWrite::new();
+        seed(&w);
+        let tracking_before = w.remote_tracking_refs("/r");
+        let branches_before = w.created_branches("/r");
+
+        perform_git_write_fetch(
+            &w,
+            "/r",
+            "origin",
+            Some("main:REFS/REMOTES/ORIGIN/x"),
+            true,
+            None,
+        )
+        .unwrap_err();
+        perform_git_write_fetch(
+            &w,
+            "/r",
+            "origin",
+            Some("main:refs/remotes/ORIGIN/x"),
+            true,
+            None,
+        )
+        .unwrap_err();
+
+        assert!(w.last_fetch("/r").is_none());
+        assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+        assert_eq!(w.created_branches("/r"), branches_before);
+        assert!(w.switched_branch("/r").is_none());
+        assert_eq!(w.push_count("/r"), 0);
+    }
 }
