@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T18:50:00+00:00",
+  "updatedAt": "2026-12-13T18:55:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25725,12 +25725,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-13T18:50:00+00:00",
+      "updatedAt": "2026-12-13T18:55:00+00:00",
       "startedAt": "2026-12-13T18:25:00+00:00",
       "owner": "cloud-dev-agent-pd-git-remove-remote-01",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/182",
       "estimate": {
         "hours": 4
       },
@@ -25754,6 +25755,11 @@
           "at": "2026-12-13T18:50:00+00:00",
           "by": "cloud-dev-agent-pd-git-remove-remote-01",
           "text": "READY_FOR_TDD. Packet tests pd_git_remove_remote_01_* for 01-1/2/3. Std 01-2 asserts origin remains and no fetch (FETCH_HEAD), prune (origin/stale tracking), or push (origin HEAD). 01-3 calls ghost and --prune. RED: 0 packet tests then 01-2 FAILED after injected fetch --prune (reverted). GREEN: cargo test --features std-adapters pd_git_remove_remote → 6 passed. Evidence reports/dispatch-pd/PD-GIT-REMOVE-REMOTE-01.md. Independent verifier required. Not Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:55:00+00:00",
+          "by": "cloud-dev-agent-pd-git-remove-remote-01",
+          "text": "Filled prUrl https://github.com/roy791202/AIAD/pull/182 (draft). Independent TDD is bc-9b3f361d-0a60-5656-af56-baa5a7b85394. Stale #69 out of scope. Standing down unless TDD_FAIL. Not Done/blue."
         }
       ],
       "history": [
