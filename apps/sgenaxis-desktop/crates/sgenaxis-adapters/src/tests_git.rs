@@ -1611,6 +1611,51 @@ fn gated_git_write_blocks_unstage_file_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+#[test]
+fn fake_git_write_restore_from_rev_records_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.restore_from_rev("/r", "abc123", "a.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_restore_from_rev("/r").is_none());
+
+    w.restore_from_rev("/r", "abc123", "a.txt", GitWriteApproval::granted())
+        .expect("approved restore-from-rev records");
+    assert_eq!(
+        w.last_restore_from_rev("/r"),
+        Some(("abc123".into(), "a.txt".into()))
+    );
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    for (rev, path) in [
+        ("", "a.txt"),
+        ("-", "a.txt"),
+        ("--staged", "a.txt"),
+        ("..", "a.txt"),
+        (".", "a.txt"),
+        ("abc123", ""),
+        ("abc123", "-"),
+        ("abc123", ".."),
+        ("abc123", "."),
+        ("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", "a.txt"),
+        ("abc123", "missing.txt"),
+    ] {
+        let err = w.restore_from_rev("/r", rev, path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{rev} {path}");
+        assert_eq!(
+            w.last_restore_from_rev("/r"),
+            Some(("abc123".into(), "a.txt".into()))
+        );
+    }
+}
+
+#[test]
+fn gated_git_write_blocks_restore_from_rev_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.restore_from_rev("/any", "abc123", "a.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 const TEXT_HUNK: &str =
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 
