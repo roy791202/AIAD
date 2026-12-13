@@ -725,6 +725,16 @@ pub struct GitWriteUnstageFileArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git reset --soft oid` (ADV-RESET soft only).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteResetSoftArgs {
+    pub repo: Option<String>,
+    /// Reachable ancestor commit oid. Never `--hard` / `--mixed` / `-f` / flags.
+    pub oid: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git apply --cached` (HUNK-STAGE). Text hunks only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteStageHunkArgs {

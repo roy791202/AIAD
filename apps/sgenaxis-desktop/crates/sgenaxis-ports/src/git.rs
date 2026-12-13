@@ -276,6 +276,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Reset-soft requires approval (no skip default). Distinct from unstage
+///   (`git reset -- .` / `git reset -- <path>`): `git reset --soft <oid>`
+///   moves HEAD to a reachable ancestor oid only. Index and worktree stay
+///   unchanged. Never `--hard` / `--mixed` / `-f` / `--force`. Never push /
+///   rebase / checkout. Missing and option-like oids fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +658,18 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Move HEAD only (`git reset --soft <oid>`). Requires approval.
+    /// `oid` must be a reachable ancestor of HEAD. Index and worktree stay
+    /// unchanged. Never `--hard` / `--mixed` / `-f` / `--force`. Never push /
+    /// rebase / checkout. Missing and option-like oids (`-…`, including
+    /// `--hard` as oid) fail honestly with no mutation.
+    fn reset_soft(
+        &self,
+        repo: &str,
+        oid: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

@@ -2498,6 +2498,7 @@
       contents: payload.contents,
       patch: payload.patch,
       contentHash: payload.contentHash,
+      oid: payload.oid,
     };
     const box = document.getElementById("git-approve");
     const title = document.getElementById("git-approve-title");
@@ -2570,6 +2571,8 @@
           ? "審核 Fetch prune"
           : op === "pull-ff-only"
           ? "審核 Pull (ff-only)"
+          : op === "reset-soft"
+          ? "審核 Reset --soft"
           : op === "conflict-save"
           ? "審核 Conflict Save"
           : op === "conflict-continue"
@@ -2662,6 +2665,10 @@
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
           ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          : op === "reset-soft"
+          ? "核准後經 git_write_reset_soft → GitWritePort；執行 git reset --soft " +
+            (payload.oid || "") +
+            "。只移動 HEAD 到可達祖先；不改 Index／工作區。不加 --hard／--mixed／-f／--force，不 push／rebase／checkout。缺漏與選項型 OID 誠實失敗。拒絕則無突變。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +
@@ -3685,6 +3692,39 @@
           toast("Pull 失敗（未假裝成功）");
           await cmdGitRefresh();
         }
+      } else if (op === "reset-soft") {
+        const oid = pendingGitWrite.oid || "";
+        if (!oid || oid.charAt(0) === "-" || oid.indexOf("..") >= 0) {
+          hideGitApprove();
+          setGitStatusLine("Reset --soft 目標不在範圍內（禁止 --hard／-f／選項型 OID）", true);
+          toast("禁止 hard／mixed／force reset");
+          return;
+        }
+        const dto = await invoke("git_write_reset_soft", {
+          args: {
+            repo: repo,
+            oid: oid,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已 reset --soft " + oid + "（經 GitWritePort；未改 Index／工作區；未 push）",
+            false
+          );
+          toast("Reset --soft 完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "reset --soft 失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（HEAD／Index／工作區依 Git 真實結果保留）",
+            true
+          );
+          toast("Reset --soft 失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
       } else if (op === "conflict-save") {
         const path = pendingGitWrite.path;
         if (!path) {
@@ -4338,6 +4378,9 @@
         },
         unstageAll: function () {
           showGitApprove("unstage-all", {});
+        },
+        resetSoft: function (oid) {
+          showGitApprove("reset-soft", { oid: oid || "" });
         },
         stageFile: function (path) {
           showGitApprove("stage-file", { path: path || "" });

@@ -24,6 +24,7 @@ pub mod error;
 pub mod git_board_sync;
 pub mod git_remote_rename;
 pub mod git_rename;
+pub mod git_reset_soft;
 pub mod git_set_upstream;
 pub mod git_stage_all;
 pub mod git_stage_file;
@@ -59,6 +60,7 @@ pub use git_board_sync::{
 };
 pub use git_remote_rename::{perform_git_rename_remote, GitRemoteRenameResult};
 pub use git_rename::{perform_git_rename_branch, GitRenameResult};
+pub use git_reset_soft::{perform_git_reset_soft, GitResetSoftResult};
 pub use git_set_upstream::{perform_git_set_upstream, GitSetUpstreamResult};
 pub use git_stage_all::{perform_git_stage_all, GitStageAllResult};
 pub use git_stage_file::{perform_git_stage_file, GitStageFileResult};
@@ -89,7 +91,8 @@ pub use scene_doc::{
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
-    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE,
+    HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
     ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,

@@ -607,6 +607,8 @@ struct FakeGitWriteState {
     last_unstage_file: HashMap<String, String>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
+    /// repo → last approved reset-soft oid (HEAD move only).
+    last_reset_soft: HashMap<String, String>,
     /// repo → local branch → `(remote, branch)` tracking.
     upstreams: HashMap<String, HashMap<String, (String, String)>>,
     /// repo → current HEAD branch name (empty local uses this).
@@ -872,6 +874,21 @@ impl FakeGitWrite {
     pub fn last_stage_hunk(&self, repo: &str) -> Option<(String, String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_stage_hunk.get(&Self::key(repo)).cloned()
+    }
+
+    /// Synthetic commit oids for `repo` (oldest first).
+    pub fn commit_hashes(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.commits
+            .get(&Self::key(repo))
+            .map(|v| v.iter().map(|(_, h)| h.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Last approved reset-soft oid for `repo`, if any.
+    pub fn last_reset_soft(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_reset_soft.get(&Self::key(repo)).cloned()
     }
 
     /// Recorded upstream for `local` as `(remote, branch)`.
@@ -2374,6 +2391,44 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn reset_soft(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let target = oid.trim();
+        if target.is_empty() {
+            return Err(PortError::Other("empty reset oid".into()));
+        }
+        if crate::git_write::reset_soft_oid_out_of_scope(target) {
+            return Err(PortError::Other(
+                "flag/force reset oids are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let known = st
+            .commits
+            .get(&key)
+            .map(|v| v.iter().any(|(_, h)| h == target))
+            .unwrap_or(false);
+        if !known {
+            return Err(PortError::Git(format!("unknown revision '{target}'")));
+        }
+        st.local_head.insert(key.clone(), target.to_string());
+        st.last_reset_soft.insert(key, target.to_string());
         Ok(())
     }
 }
