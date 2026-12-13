@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T07:10:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26515,6 +26515,303 @@
       "history": [
         {
           "at": "2026-11-15T10:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-MV-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git mv 單一追蹤路徑，以免誤 -f 覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-MV-01-1",
+          "title": "Denied approval does not rename",
+          "status": "None",
+          "given": "tracked relative path",
+          "when": "move_file denied",
+          "then": "index/worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-MV-01-2",
+          "title": "Approved move renames one tracked path",
+          "status": "None",
+          "given": "tracked source, missing dest",
+          "when": "move_file granted",
+          "then": "git mv -- old new; no -f"
+        },
+        {
+          "id": "PD-GIT-MV-01-3",
+          "title": "Missing source, occupied dest, option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost, occupied, or -n",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T23:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-RM-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git rm 單一追蹤路徑，以免誤 --cached／-f",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-RM-01-1",
+          "title": "Denied approval does not remove",
+          "status": "None",
+          "given": "tracked relative path",
+          "when": "remove_file denied",
+          "then": "index/worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-RM-01-2",
+          "title": "Approved remove deletes one tracked path",
+          "status": "None",
+          "given": "tracked relative path",
+          "when": "remove_file granted",
+          "then": "git rm -- path; no --cached/-f"
+        },
+        {
+          "id": "PD-GIT-RM-01-3",
+          "title": "Missing, untracked, and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost, untracked, or -f",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T23:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-RESTORE-REV-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式從指定修訂還原單一檔案，以免誤 checkout 整支分支",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-RESTORE-REV-01-1",
+          "title": "Denied approval does not restore",
+          "status": "None",
+          "given": "tracked file differs from ancestor oid",
+          "when": "restore_from_rev denied",
+          "then": "HEAD/index/worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-RESTORE-REV-01-2",
+          "title": "Approved restore copies one path from a revision",
+          "status": "None",
+          "given": "tracked file differs from ancestor oid",
+          "when": "restore_from_rev granted",
+          "then": "worktree blob from oid; HEAD stays; no --staged"
+        },
+        {
+          "id": "PD-GIT-RESTORE-REV-01-3",
+          "title": "Missing oid/path and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost oid, missing path, or -f",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T23:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-MV-01",
+      "level": "Task",
+      "title": "GIT：審核式 git mv 單一追蹤路徑（不 -f／不 --cached）",
+      "parentId": "S-GIT-WRITE-MV-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-MV-01-1",
+        "PD-GIT-MV-01-2",
+        "PD-GIT-MV-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.move_file (new method). Allowed: sgenaxis-ports git.rs (add method + trait docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for FILE-MV only, reports/dispatch-pd/PD-GIT-MV-01.md. Signature: move_file(repo, old, new, approval). Command: git mv -- <old> <new> from repo root. Exactly one source and one dest, both relative, no leading -. Never -f / --force / -k / --dry-run. Never --cached. Never git rm. Never reset --hard / push / rebase / checkout. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-RM-01",
+      "level": "Task",
+      "title": "GIT：審核式 git rm 單一追蹤路徑（不 --cached／不 -f）",
+      "parentId": "S-GIT-WRITE-RM-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-RM-01-1",
+        "PD-GIT-RM-01-2",
+        "PD-GIT-RM-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.remove_file (new method). Same adapter/port/test paths plus optional host/tauri/ui FILE-RM only, reports/dispatch-pd/PD-GIT-RM-01.md. Signature: remove_file(repo, path, approval). Command: git rm -- <path> from repo root. Exactly one relative pathspec. Never -f / --force / -r / --cached / --ignore-unmatch. Never git mv. Never reset --hard / push / rebase. Untracked and missing paths fail honestly. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-RESTORE-REV-01",
+      "level": "Task",
+      "title": "GIT：審核式 restore --source=<rev> --worktree 單一路徑（不切分支／不 --staged）",
+      "parentId": "S-GIT-WRITE-RESTORE-REV-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T07:10:00+08:00",
+      "updatedAt": "2026-12-14T07:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-RESTORE-REV-01-1",
+        "PD-GIT-RESTORE-REV-01-2",
+        "PD-GIT-RESTORE-REV-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.restore_from_rev (new method). Same adapter/port/test paths plus optional host/tauri/ui FILE-RESTORE-REV only, reports/dispatch-pd/PD-GIT-RESTORE-REV-01.md. Signature: restore_from_rev(repo, rev, path, approval). Command: git restore --source=<rev> --worktree -- <path>. Exactly one relative path. Never --staged / --overlay / -f / --force / --source=-. Never git checkout <branch>. Never reset --hard / push / rebase / merge. Distinct from discard_file (HEAD worktree restore) and from unstage_file. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T07:10:00+08:00",
           "from": "Backlog",
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
