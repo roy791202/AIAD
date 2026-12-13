@@ -2,6 +2,13 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-13：+refspec 只擋 remote 槽、autostash 讓髒 pull 成功（PD-GIT-PULL-FF-01 高階審查退回）
+
+- **卡片／PR**：PD-GIT-PULL-FF-01，roy791202/AIAD#184；審查 bc-a47dbce0 RETURN WITH DEFECTS。
+- **發生什麼**：TDD 具名測試 6/6 綠。高階審查用真實 StdGitWrite：branch 槽可傳 `+main`，argv 變成 `git pull --ff-only -- origin +main`（fetch_refspec_out_of_scope 只套在 fetch，沒套在 pull 的 branch）。測試把 `+refs/heads/main` 放在 remote 槽。另：`merge.autostash=true` 時髒覆寫 pull 回 Ok、HEAD 移動、工作區出現衝突標記並建 autostash。
+- **根因**：禁止 +refspec 沒寫進每個參數槽；dirty-overwrite 沒對使用者／全域 git config 做 hermetic 斷言。
+- **防範**：每個 pathspec／branch／refspec 槽都跑同一套 out-of-scope 檢查；具名測試每個槽都要有 `+` 案例。寫入命令加 `--no-autostash` 或 `-c merge.autoStash=false`。適配器測試不要繼承使用者 gitconfig。
+
 ## 2026-12-13：功能先進巨大 PR #1，卡片與具名 BDD 測試後補，結案卡在舊 PR（PD-GIT-UNSET-UPSTREAM-01）
 
 - **卡片／PR**：PD-GIT-UNSET-UPSTREAM-01；具名測試在 roy791202/AIAD#79；行為已在 main（高階審查 PASS @ 962c0a6，審查者 bc-68fa63dc）。

@@ -26680,9 +26680,9 @@
           "id": "PD-GIT-PULL-FF-01-3",
           "title": "Diverged, dirty, and option-like names fail honestly",
           "status": "None",
-          "given": "diverged or dirty",
-          "when": "--rebase or --no-ff or ghost",
-          "then": "fail without rewrite"
+          "given": "diverged or dirty; merge.autostash may be true",
+          "when": "--rebase or --no-ff or ghost or +branch or dirty overwrite",
+          "then": "fail without rewrite; no autostash; +refspec in branch slot rejected"
         }
       ],
       "notes": [
@@ -26807,6 +26807,11 @@
           "at": "2026-12-14T03:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.pull_ff_only. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-PULL-FF-01.md. Command: git pull --ff-only -- <remote> [<branch>]. Never --rebase, --no-ff, --force, +refspec. Diverged and dirty overwrite fail honestly. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:22:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "High-tier RETURN (bc-a47dbce0): D1 reject +refspec in the branch slot (std/fake/host). D2 command is git pull --ff-only --no-autostash -- <remote> [<branch>]; dirty overwrite must fail even if merge.autostash=true. Spec amended in docs/bdd/PD-GIT-PULL-FF-01.feature. Do not set Done/blue."
         }
       ],
       "history": [
@@ -26816,6 +26821,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T03:22:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "High-tier RETURN WITH DEFECTS on #184: D1 +refspec in branch slot; D2 --no-autostash. Spec amended."
         }
       ]
     },
