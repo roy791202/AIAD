@@ -2,6 +2,20 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-13：Port 卡 BDD 沒寫層級，空 remote 被當成 host 衝突（PD-GIT-FETCH-01）
+
+- **卡片／PR**：PD-GIT-FETCH-01，#185；高階審查 bc-13f4d1b5。
+- **發生什麼**：BDD 寫「empty remotes fail」。Port／Fake／Std 拒絕空字串；host `git_write_fetch` 把 `""` 換成 origin（與 fetch_prune／pull_ff_only／tag_push 相同）。開發者正確地不改 `.feature` 與 command 測試，回報 SPEC_CONFLICT。高階裁定不是 Port vs host 衝突：情境標題是 GitWritePort.fetch。
+- **根因**：Port 卡的 Then 沒寫「哪一層」。
+- **防範**：Port 卡 BDD 寫 `When GitWritePort.fetch is called…`。Host 預設（空→origin）另開 host 情境，不要塞進 Port 情境。
+
+## 2026-12-13：src:dst 可寫本地分支／tag，fetch.prune=true 會默默 prune（PD-GIT-FETCH-01）
+
+- **卡片／PR**：PD-GIT-FETCH-01，#185；審查 RETURN D1／D2。
+- **發生什麼**：`fetch_refspec_out_of_scope` 只擋開頭 +/- 與 `+refs/`。`main:side`、`main:refs/heads/x`、`main:refs/tags/x` 會改本地 refs。`fetch.prune=true` 時 `git fetch -- origin` 刪掉 stale tracking。
+- **根因**：out-of-scope 沒檢查 `:` 右邊；沒有 `--no-prune` 對抗使用者 config。
+- **防範**：有 `:` 的 refspec，destination 必須在 `refs/remotes/<remote>/`。plain fetch 固定 `git fetch --no-prune --`。RED 要測 `main:side` 與 `fetch.prune=true`。
+
 ## 2026-12-13：+refspec 只擋 remote 槽、autostash 讓髒 pull 成功（PD-GIT-PULL-FF-01 高階審查退回）
 
 - **卡片／PR**：PD-GIT-PULL-FF-01，roy791202/AIAD#184；審查 bc-a47dbce0 RETURN WITH DEFECTS。

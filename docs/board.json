@@ -26554,15 +26554,15 @@
           "status": "None",
           "given": "origin exists",
           "when": "fetch granted",
-          "then": "tracking updates; HEAD unchanged"
+          "then": "tracking updates; HEAD unchanged; git fetch --no-prune; no local branch/tag dst"
         },
         {
           "id": "PD-GIT-FETCH-01-3",
           "title": "Unknown remotes and option-like names fail honestly",
           "status": "None",
           "given": "origin exists",
-          "when": "ghost or --force or +refspec",
-          "then": "fail without mutation"
+          "when": "ghost or --force or src:dst not under refs/remotes/",
+          "then": "GitWritePort.fetch fails without mutation; empty Port name fails; host may map empty to origin"
         }
       ],
       "notes": [
@@ -26729,6 +26729,11 @@
           "at": "2026-12-14T03:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.fetch. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-FETCH-01.md. Command: git fetch -- <remote> [refspec]. Never --force, +refspec, --update-head-ok, --prune, merge, pull, rebase, checkout. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:23:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "High-tier RETURN (bc-13f4d1b5): D1 dst of src:dst must be refs/remotes/<remote>/. D2 command is git fetch --no-prune -- <remote> [refspec]. Empty remote: Port fails; host empty-to-origin stays. Spec amended in docs/bdd/PD-GIT-FETCH-01.feature. Do not set Done/blue."
         }
       ],
       "history": [
@@ -26738,6 +26743,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T03:23:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "High-tier RETURN WITH DEFECTS on #185: D1 dst refspec; D2 --no-prune. Spec amended."
         }
       ]
     },

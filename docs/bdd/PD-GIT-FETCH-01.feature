@@ -15,11 +15,14 @@ Feature: Approval-gated GitWritePort.fetch
     When fetch is called with a valid remote and granted approval
     Then remote-tracking refs update
     And HEAD and the worktree do not move
+    And local branches and tags are not created or fast-forwarded by a src:dst refspec
+    And the command is git fetch --no-prune -- remote [refspec]
     And no merge, pull, rebase, checkout, prune, or force runs
 
   @PD-GIT-FETCH-01-3
   Scenario: Unknown remotes and option-like names fail honestly
     Given a repository with remote origin
-    When fetch is called with ghost, --force, +refspec, or --prune as the remote or refspec
+    When GitWritePort.fetch is called with ghost, --force, a plus refspec, --prune, or a src:dst whose destination is not under refs/remotes/origin/
     Then the call fails without mutating refs
-    And empty remotes fail the same way
+    And GitWritePort.fetch with an empty remote fails without mutating refs
+    And host git_write_fetch may resolve an empty remote to origin without this scenario asserting Port success
