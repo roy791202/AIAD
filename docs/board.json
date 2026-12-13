@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T18:25:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25721,14 +25721,15 @@
       "level": "Task",
       "title": "GIT：審核式 remove_remote（不 prune／不 fetch）",
       "parentId": "S-GIT-WRITE-REMOVE-REMOTE-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-13T18:25:00+00:00",
+      "startedAt": "2026-12-13T18:25:00+00:00",
+      "owner": "cloud-dev-agent-pd-git-remove-remote-01",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Red",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -25743,6 +25744,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.remove_remote. Same adapter/port/test paths as ADD-REMOTE plus reports/dispatch-pd/PD-GIT-REMOVE-REMOTE-01.md. Missing remotes fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:25:00+00:00",
+          "by": "cloud-dev-agent-pd-git-remove-remote-01",
+          "text": "Claimed after independent TDD_FAIL (bc-4dd00010-b254-5ac4-a50f-85ec5334afa6): keep 01-1 denied; Std 01-2 must assert no fetch/prune/push and origin remains; 01-3 must call --prune. Packet tests pd_git_remove_remote_01_*. Branch cursor/git-remove-remote-impl-e1f6 (feature/PD-GIT-REMOVE-REMOTE-01-remove-remote). Not Done."
         }
       ],
       "history": [
@@ -25752,6 +25758,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:25:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "cloud-dev-agent-pd-git-remove-remote-01",
+          "note": "Dev agent started TDD-lock remove_remote after TDD_FAIL gaps."
         }
       ]
     },
