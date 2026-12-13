@@ -1,136 +1,105 @@
 # PD-GIT-PULL-FF-01 — Independent TDD review
 
-**Verdict:** **TDD_PASS** (workspace crates on `main`; `src-tauri` gated test and native UI are **NOT RUN**, not PASS)
+**Verdict:** **TDD_PASS**
 
-**Date (UTC):** 2026-12-13T19:16:38Z  
-**Verifier:** `bc-63a44347-f5e4-5db8-90a6-71e9e6656928` (`independent-tdd-PD-GIT-PULL-FF-01`; independent TDD agent; did **not** implement this slice)  
-**Implementer (product on `main`):** `Cursor Agent` commit `9646da5` `feat(git): gated ff-only pull via GitWritePort (GIT-002)` — **distinct** from verifier  
-**High-tier review:** **NOT RUN** (required later for Port + git-command security; this agent does not perform it)
+Named `pd_git_pull_ff_01_*` tests were **NOT RUN** on `main` (absent). They were re-run on implementer SHA **`d662139`** and **PASS** (6/6, 0 ignored). `TDD_PASS` is kept only because those named tests passed.
 
-**Reviewed tree:** `cursor/git-pull-ff-tdd-980b` at `962c0a6fdced2317914510528f68bb69be1fe16d` (same as `main` while tests ran)  
-**BDD file:** `docs/bdd/PD-GIT-PULL-FF-01.feature` is **not on `main`**. Read from unmerged draft PR **#183** (`ae498bda`, branch `cursor/bc-98a27834-1993-4704-a7cd-78a8521225e0-dc24`) for scenario IDs `PD-GIT-PULL-FF-01-1` / `01-2` / `01-3`. That PR is preproduction (board + `.feature` only), not product code.
+**Date (UTC):** 2026-12-13T19:20:17Z (named-test re-run; prior main re-run 2026-12-13T19:16:38Z)  
+**Verifier:** `bc-63a44347-f5e4-5db8-90a6-71e9e6656928` (`independent-tdd-PD-GIT-PULL-FF-01`; did **not** implement this slice)  
+**Implementer:** `dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)` — test commit `2886976` (`Cursor Agent`), READY_FOR_TDD board commit `d662139` — **distinct** from verifier  
+**High-tier review:** **NOT RUN by this agent.** Coordinator dispatched Port review as `bc-a47dbce0` (on `main`). This report is TDD only.
 
-Implementer self-Green is **not** used as evidence. Named `pd_git_pull_ff_01_*` tests were **not** found on `main` or GitHub (`search_code` total 0). Per dispatch: treat them as **NOT RUN** if they exist only on an unmerged PR (none found).
+**Reviewed implementer tree:** `feature/PD-GIT-PULL-FF-01-pull-ff-only` / `cursor/git-pull-ff-only-3e1a` at **`d6621395dfdee7f40ee0fb91754457feebf9412c`** (detached checkout; product/tests not edited)  
+**Draft PR:** https://github.com/roy791202/AIAD/pull/184  
+**BDD:** scenarios `PD-GIT-PULL-FF-01-1` / `01-2` / `01-3`. `.feature` is on unmerged preprod PR **#183**, not on `d662139`.
+
+Implementer board `tdd=Green` / “6 passed” is **not** used as evidence. This file records an independent re-run.
 
 ## Commands (independent re-run)
 
 Toolchain: `rustc 1.83.0 (90b35a623 2024-11-26)`, `cargo 1.83.0 (5ffbef321 2024-10-29)`, `git 2.43.0`.  
 Cwd unless noted: `apps/sgenaxis-desktop`.
 
+### A. Named tests on `d662139` (required for this verdict)
+
 | Step | Command | Exit | Notes |
 |------|---------|------|-------|
-| 1 | `cargo test -p sgenaxis-adapters std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty -- --nocapture` | **0** | **1 passed**, 0 failed, 0 ignored |
-| 2 | `cargo test -p sgenaxis-adapters fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success -- --nocapture` | **0** | **1 passed** (supporting Fake adapter) |
-| 3 | `cargo test -p sgenaxis-adapters --lib gated_git_write_blocks_fetch_even_when_approved -- --nocapture` | **0** | **1 passed** — Gated adapter denies `pull_ff_only` even when granted |
-| 4 | `cargo test -p sgenaxis-host --lib ipc::tests -- --nocapture` | **0** | **3 passed** — allowlist / authorize include `git_write_pull_ff_only` |
-| 5 | `cd src-tauri && cargo test --lib git_write_pull_ff_only_gated_and_allowlisted -- --nocapture` | **101** (manifest parse) | Cargo **1.83.0** cannot parse `cssparser-macros-0.7.1` (`edition2024`). **NOT RUN**, not PASS |
-| 6 | Native Tauri UI (REMOTE-FETCH / pull ff-only) | — | **NOT RUN** — no headed Tauri app in this environment |
-| 7 | `pd_git_pull_ff_01_*` | — | **NOT RUN** — names not present on `main`; none found on unmerged PRs |
+| A1 | `git checkout --detach d662139` then `cargo test -p sgenaxis-adapters --lib pd_git_pull_ff_01_ -- --nocapture` | **0** | **6 passed**, 0 failed, 0 ignored |
 
-No `#[ignore]` / skip / only on the executed tests. This verifier did not change product code or assertions.
-
-### Step 1 output (StdGitWrite)
+Log: `reports/dispatch-pd/PD-GIT-PULL-FF-01-evidence/named-tests-d662139.txt`.
 
 ```
-running 1 test
-test tests_git02::std_write_temp::std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty ... ok
+running 6 tests
+test tests_git::pd_git_pull_ff_01_1_denied_approval_does_not_pull ... ok
+test tests_git::pd_git_pull_ff_01_2_granted_ff_only_fast_forwards_head ... ok
+test tests_git::pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_1_std_denied_does_not_move_head ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_2_std_granted_fast_forwards_without_merge_commit ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_3_std_diverged_dirty_rebase_noff_ghost_empty_fail_honestly ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 199 filtered out; finished in 0.20s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out; finished in 0.19s
 ```
 
-### Step 2 output (FakeGitWrite)
+No `#[ignore]` / skip / only on these six tests. Assertions require `PermissionDenied` on deny, HEAD/worktree unchanged, ff-only HEAD move without merge commit (`parent_oids` length 1), `--rebase`/`--no-ff`/`--force`/`+refspec`/ghost/empty fail, diverged and dirty refuse without rewrite.
 
-```
-running 1 test
-test tests_git::fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success ... ok
+### B. Prior re-run on `main` (`962c0a6`) — named tests were NOT RUN
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 199 filtered out; finished in 0.00s
-```
+| Step | Command | Exit | Notes |
+|------|---------|------|-------|
+| B1 | `cargo test -p sgenaxis-adapters std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty -- --nocapture` | **0** | **1 passed** |
+| B2 | `cargo test -p sgenaxis-adapters fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success -- --nocapture` | **0** | **1 passed** |
+| B3 | `cargo test -p sgenaxis-adapters --lib gated_git_write_blocks_fetch_even_when_approved -- --nocapture` | **0** | **1 passed** |
+| B4 | `cargo test -p sgenaxis-host --lib ipc::tests -- --nocapture` | **0** | **3 passed** |
+| B5 | `cd src-tauri && cargo test --lib git_write_pull_ff_only_gated_and_allowlisted -- --nocapture` | **101** | **NOT RUN** (Cargo 1.83 / `edition2024` on `cssparser-macros-0.7.1`) |
+| B6 | Native Tauri UI | — | **NOT RUN** |
+| B7 | `pd_git_pull_ff_01_*` on `main` | — | **NOT RUN** (names not on `main`) |
 
-### Step 3 output (GatedGitWrite)
+This verifier did not change product code or assertions.
 
-```
-running 1 test
-test tests_git::gated_git_write_blocks_fetch_even_when_approved ... ok
+## Scenario results
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 199 filtered out; finished in 0.00s
-```
-
-### Step 4 output (host ipc::tests)
-
-```
-running 3 tests
-test ipc::tests::allowlist_contains_host_commands_only ... ok
-test ipc::tests::authorize_accepts_allowlisted ... ok
-test ipc::tests::authorize_rejects_arbitrary_shell ... ok
-
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 129 filtered out; finished in 0.00s
-```
-
-Read-then-rerun (ipc assertions covering this command):
-
-- `is_allowed("git_write_pull_ff_only")` is true
-- `authorize("git_write_pull_ff_only")` → `AllowedIpcCommand::GitWritePullFfOnly`
-
-`host.toml` on `main` includes `allow-git-pull-ff` → `git_write_pull_ff_only` (ACL present; not executed as a Tauri runtime test).
-
-### Step 5 output (src-tauri) — NOT RUN
-
-```
-error: failed to parse manifest at `/usr/local/cargo/registry/src/index.crates.io-6f17d22bba15001f/cssparser-macros-0.7.1/Cargo.toml`
-
-Caused by:
-  feature `edition2024` is required
-
-  The package requires the Cargo feature called `edition2024`, but that feature is not stabilized in this version of Cargo (1.83.0 (5ffbef321 2024-10-29)).
-```
-
-`git_write_pull_ff_only_gated_and_allowlisted` in `src-tauri/src/commands.rs` was **not executed**. Log: `reports/dispatch-pd/PD-GIT-PULL-FF-01-evidence/src-tauri-edition2024.txt`.
-
-## Scenario results (BDD from PR #183; coverage on `main`)
-
-| Scenario | Result | Coverage used for this verdict |
-|----------|--------|--------------------------------|
-| **PD-GIT-PULL-FF-01-1** Denied approval does not pull | **TDD_PASS** | Std: `pull_ff_only(..., denied)` errors; `HEAD` and worktree (`a.txt` = `v1`) unchanged. Fake: denied; `last_pull_ff_only` none; HEAD unchanged. |
-| **PD-GIT-PULL-FF-01-2** Approved ff-only pull fast-forwards HEAD | **TDD_PASS** | Std: real clone/bare fixture; granted pull moves HEAD; worktree becomes `v2-remote`; `origin/main` matches HEAD (fast-forward, not a merge commit). Fake: HEAD changes; `last_pull_ff_only` is `("origin", None)`. `--rebase` / `--no-ff` refused before mutation. |
-| **PD-GIT-PULL-FF-01-3** Diverged, dirty overwrite, option-like names | **TDD_PASS** | Std: diverged histories error as `PortError::Git`; HEAD stays local; remote-only file not added. Dirty unstaged `a.txt` blocks pull; dirty content preserved. `--rebase` / `--no-ff` error. Fake: diverged / dirty / `--rebase` / `--no-ff` / missing remote. Gated adapter: granted still `PermissionDenied`. |
-
-Packet-named tests `pd_git_pull_ff_01_*`: **NOT RUN**.
+| Scenario | Result | Coverage on `d662139` |
+|----------|--------|------------------------|
+| **PD-GIT-PULL-FF-01-1** Denied approval does not pull | **PASS** | Fake `pd_git_pull_ff_01_1_denied_approval_does_not_pull`; Std `pd_git_pull_ff_01_1_std_denied_does_not_move_head` — `PermissionDenied`; HEAD and worktree unchanged; no `MERGE_HEAD`. |
+| **PD-GIT-PULL-FF-01-2** Approved ff-only pull fast-forwards HEAD | **PASS** | Fake `pd_git_pull_ff_01_2_granted_ff_only_fast_forwards_head`; Std `pd_git_pull_ff_01_2_std_granted_fast_forwards_without_merge_commit` — HEAD moves; `origin/main` matches HEAD; worktree `v2-remote`; parent count 1; no `MERGE_HEAD`/`REBASE_HEAD`; Fake `push_count` 0. |
+| **PD-GIT-PULL-FF-01-3** Diverged, dirty, option-like names, ghost, empty | **PASS** | Fake+Std `pd_git_pull_ff_01_3_*` — `--rebase`/`--no-ff`/`--force`/`+refspec` error without mutation; diverged `PortError::Git` keeps local HEAD; dirty overwrite preserves local file; ghost `No such remote`; empty remote `PortError::Other`. |
 
 ## Test inventory
 
-| Crate | Test | Result |
-|-------|------|--------|
-| `sgenaxis-adapters` | `std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty` | **PASS** |
-| `sgenaxis-adapters` | `fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success` | **PASS** |
-| `sgenaxis-adapters` | `gated_git_write_blocks_fetch_even_when_approved` (includes `pull_ff_only`) | **PASS** |
-| `sgenaxis-host` | `ipc::tests::allowlist_contains_host_commands_only` | **PASS** |
-| `sgenaxis-host` | `ipc::tests::authorize_accepts_allowlisted` | **PASS** |
-| `sgenaxis-host` | `ipc::tests::authorize_rejects_arbitrary_shell` | **PASS** |
-| `sgenaxis-desktop` (src-tauri) | `git_write_pull_ff_only_gated_and_allowlisted` | **NOT RUN** (edition2024 / Cargo 1.83) |
-| (none) | `pd_git_pull_ff_01_*` | **NOT RUN** (not on `main`; not found on unmerged PRs) |
-| Native UI | Tauri desktop pull --ff-only | **NOT RUN** (no Tauri runtime) |
-| High-tier | Port / security review | **NOT RUN** (separate agent) |
+| Crate | Test | SHA | Result |
+|-------|------|-----|--------|
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_1_denied_approval_does_not_pull` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_2_granted_ff_only_fast_forwards_head` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_1_std_denied_does_not_move_head` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_2_std_granted_fast_forwards_without_merge_commit` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_3_std_diverged_dirty_rebase_noff_ghost_empty_fail_honestly` | `d662139` | **PASS** |
+| `sgenaxis-adapters` | `pd_git_pull_ff_01_*` | `main` `962c0a6` | **NOT RUN** (absent) |
+| `sgenaxis-adapters` | `std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty` | `main` | **PASS** |
+| `sgenaxis-adapters` | `fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success` | `main` | **PASS** |
+| `sgenaxis-host` | `ipc::tests::*` (allowlist includes `git_write_pull_ff_only`) | `main` | **PASS** |
+| `sgenaxis-desktop` (src-tauri) | `git_write_pull_ff_only_gated_and_allowlisted` | `main` | **NOT RUN** (edition2024) |
+| Native UI | Tauri desktop pull --ff-only | — | **NOT RUN** |
+| High-tier | Port review `bc-a47dbce0` | — | **NOT RUN** (this agent) |
 
 ## Integrity checks (verifier)
 
 - Did **not** modify product source, tests, `.feature`, or `docs/board.json`.
 - Did **not** set Done / blue / `approvedBy`.
 - Did **not** merge.
-- Did **not** treat any developer “already tested” note as pass evidence.
+- Did **not** treat implementer READY_FOR_TDD / Green as pass evidence.
 - Developer ≠ verifier.
 
 ## Gaps and limits
 
-1. **`src-tauri` command test** `git_write_pull_ff_only_gated_and_allowlisted`: **NOT RUN** on rustc/cargo 1.83. Re-run on a toolchain with `edition2024` before claiming Tauri-layer PASS. Source on `main` asserts allowlist, denied/no mutation, `--rebase`/`--no-ff` out of scope, diverged, dirty, ghost remote, and empty remote defaulting to `origin` success.
+1. **`src-tauri`** `git_write_pull_ff_only_gated_and_allowlisted`: still **NOT RUN** on Cargo 1.83. HOST maps empty remote to `origin` (success) while named adapter tests require empty remote to fail. High-tier (`bc-a47dbce0`) owns Port/security follow-up.
 2. **Native UI**: **NOT RUN**.
-3. **BDD `.feature` not merged**: scenario text lives only on PR #183. Product `GitWritePort.pull_ff_only` is already on `main`.
-4. **Empty remote:** unmerged BDD 01-3 says empty remotes fail; Std/Fake adapters reject empty names; `perform_git_write_pull_ff_only` on `main` maps empty remote to `origin` and the unrun Tauri test expects success. High-tier should confirm. Not a failing re-run of the executed adapter tests.
-5. **No `pd_git_pull_ff_01_*` tests** on this tree.
-6. Std fixture asserts behavior (HEAD/worktree/errors), not the exact spawned argv `pull --ff-only -- <remote>`.
+3. **BDD `.feature` not on `d662139`**: scenario IDs match PR #183 / board `scenarioIds`.
+4. **RED evidence**: implementer notes RED NOT RUN because `pull_ff_only` already exists on `main`. Independent TDD did not fabricate RED.
+5. Implementer also touched `apps/sgenaxis-desktop/ui/git-ux-mock.js` (REMOTE-PULL copy). No UI test re-run.
 
 ## Board / PR
 
 - Do **not** set Done / Blue / `approvedBy`.
-- High-tier review is still required; this report is TDD only.
-- Product implementation is already on `main` (`9646da5`); this TDD run is a re-verification, not a merge of a feature PR.
+- Do **not** merge. Draft PR **#184** from `feature/PD-GIT-PULL-FF-01-pull-ff-only`.
+- High-tier is a separate agent (`bc-a47dbce0`).

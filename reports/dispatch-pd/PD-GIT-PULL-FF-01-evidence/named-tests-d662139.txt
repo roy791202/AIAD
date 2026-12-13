@@ -1,0 +1,17 @@
+SHA: d6621395dfdee7f40ee0fb91754457feebf9412c
+branch: origin/feature/PD-GIT-PULL-FF-01-pull-ff-only
+cwd: apps/sgenaxis-desktop
+command: cargo test -p sgenaxis-adapters --lib pd_git_pull_ff_01_ -- --nocapture
+exit: 0
+toolchain: rustc 1.83.0 / cargo 1.83.0
+at: 2026-12-13T19:20:17Z
+
+running 6 tests
+test tests_git::pd_git_pull_ff_01_1_denied_approval_does_not_pull ... ok
+test tests_git::pd_git_pull_ff_01_2_granted_ff_only_fast_forwards_head ... ok
+test tests_git::pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_1_std_denied_does_not_move_head ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_2_std_granted_fast_forwards_without_merge_commit ... ok
+test tests_git02::std_write_temp::pd_git_pull_ff_01_3_std_diverged_dirty_rebase_noff_ghost_empty_fail_honestly ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 200 filtered out; finished in 0.19s
