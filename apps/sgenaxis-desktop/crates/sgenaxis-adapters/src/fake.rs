@@ -962,7 +962,6 @@ impl FakeGitWrite {
             .unwrap_or_else(|| "local-head".into())
     }
 
-    /// Local remotes recorded for `repo` as `(name, url)` (add order).
     /// Whether an approved `init_repo` recorded `dir` as a non-bare worktree.
     pub fn was_inited(&self, dir: &str) -> bool {
         let st = self.inner.lock().expect("fake git write lock");
@@ -975,6 +974,7 @@ impl FakeGitWrite {
         st.inited.insert(Self::key(&dir.into()));
     }
 
+    /// Local remotes recorded for `repo` as `(name, url)` (add order).
     pub fn configured_remotes(&self, repo: &str) -> Vec<(String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.remotes
