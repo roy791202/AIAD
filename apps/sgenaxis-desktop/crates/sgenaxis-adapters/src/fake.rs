@@ -676,6 +676,14 @@ impl FakeGitWrite {
             .and_then(|v| v.last().map(|(m, _)| m.clone()))
     }
 
+    /// Synthetic HEAD oid of the last recorded commit for `repo`, if any.
+    pub fn last_commit_oid(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.commits
+            .get(&Self::key(repo))
+            .and_then(|v| v.last().map(|(_, h)| h.clone()))
+    }
+
     pub fn push_count(&self, repo: &str) -> u32 {
         let st = self.inner.lock().expect("fake git write lock");
         *st.push_count.get(&Self::key(repo)).unwrap_or(&0)
@@ -1049,6 +1057,37 @@ impl GitWritePort for FakeGitWrite {
             .entry(Self::key(repo))
             .or_default()
             .push((message.to_string(), hash));
+        Ok(())
+    }
+
+    fn amend(
+        &self,
+        repo: &str,
+        message: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        if let Some(reason) = crate::git_write::amend_message_refused(message) {
+            return Err(PortError::Other(reason.into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let empty = st.commits.get(&key).map(|v| v.is_empty()).unwrap_or(true);
+        if empty {
+            return Err(PortError::Git("unborn HEAD: nothing to amend".into()));
+        }
+        st.next_hash = st.next_hash.saturating_add(1);
+        let hash = format!("{:012x}", st.next_hash);
+        if let Some(last) = st.commits.get_mut(&key).and_then(|v| v.last_mut()) {
+            *last = (message.to_string(), hash);
+        }
         Ok(())
     }
 

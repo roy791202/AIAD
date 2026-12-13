@@ -1,7 +1,11 @@
 //! Approving Git write adapter via `git` CLI (PD-GIT-02).
 //!
-//! - Commit / push / switch / local settings / stash apply+pop+drop+push only
-//!   when [`GitWriteApproval`] is granted.
+//! - Commit / push / switch / local settings / stash apply+pop+drop+push /
+//!   amend only when [`GitWriteApproval`] is granted.
+//! - Amend: `git commit --amend --file=-` (message on stdin). Never `--no-edit`
+//!   as an empty-message default. Never `--force` / `--force-with-lease` /
+//!   push / rebase / `reset --hard`. Unborn HEAD and empty / option-like
+//!   messages fail honestly.
 //! - Never force-pushes.
 //! - On push failure, does not reset / discard local commits.
 //! - Settings: `git config --local` for identity; direct `.gitignore` write.
@@ -396,12 +400,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -471,6 +470,28 @@ impl GitWritePort for StdGitWrite {
         // Stage tracked + untracked in this worktree; no force options.
         self.run(repo, &["add", "-A"])?;
         self.run(repo, &["commit", "-m", message])?;
+        Ok(())
+    }
+
+    fn amend(
+        &self,
+        repo: &str,
+        message: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        if let Some(reason) = crate::git_write::amend_message_refused(message) {
+            return Err(PortError::Other(reason.into()));
+        }
+        if self
+            .run(repo, &["rev-parse", "--verify", "--quiet", "HEAD"])
+            .is_err()
+        {
+            return Err(PortError::Git("unborn HEAD: nothing to amend".into()));
+        }
+        // Message on stdin. Never `--no-edit` / `--force` / push / rebase /
+        // `reset --hard`. Combines the previous tree with the current index.
+        self.run_stdin(repo, &["commit", "--amend", "--file=-"], message)?;
         Ok(())
     }
 

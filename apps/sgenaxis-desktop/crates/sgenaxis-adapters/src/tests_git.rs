@@ -1852,3 +1852,84 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+// PD-GIT-AMEND-01-1: Denied approval does not amend HEAD.
+#[test]
+fn fake_amend_pd_git_amend_01_1_denied_leaves_head_unchanged() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "seed", GitWriteApproval::granted())
+        .expect("seed");
+    let oid = w.last_commit_oid("/r");
+    let err = w
+        .amend("/r", "amended", GitWriteApproval::denied())
+        .expect_err("must deny");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert_eq!(w.local_commit_count("/r"), 1);
+    assert_eq!(w.last_commit_message("/r").as_deref(), Some("seed"));
+    assert_eq!(w.last_commit_oid("/r"), oid);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+// PD-GIT-AMEND-01-2: Granted amend replaces HEAD oid + message (not a new parent).
+#[test]
+fn fake_amend_pd_git_amend_01_2_granted_replaces_head() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "parent", GitWriteApproval::granted())
+        .expect("parent");
+    w.commit("/r", "head", GitWriteApproval::granted())
+        .expect("head");
+    let old_oid = w.last_commit_oid("/r").expect("oid");
+    w.amend("/r", "amended message", GitWriteApproval::granted())
+        .expect("amend");
+    assert_eq!(
+        w.local_commit_count("/r"),
+        2,
+        "amend must replace HEAD, not append a commit"
+    );
+    assert_eq!(
+        w.last_commit_message("/r").as_deref(),
+        Some("amended message")
+    );
+    let new_oid = w.last_commit_oid("/r").expect("new oid");
+    assert_ne!(new_oid, old_oid, "amend must mint a new HEAD oid");
+    assert_eq!(w.push_count("/r"), 0, "amend must never push");
+}
+
+// PD-GIT-AMEND-01-3: Unborn HEAD, empty message, option-like message fail honestly.
+#[test]
+fn fake_amend_pd_git_amend_01_3_unborn_empty_option_like_fail() {
+    let w = FakeGitWrite::new();
+    let unborn = w
+        .amend("/r", "msg", GitWriteApproval::granted())
+        .expect_err("unborn HEAD must fail");
+    assert!(
+        !matches!(unborn, PortError::PermissionDenied(_)),
+        "unborn must fail honestly, not as a gate: {unborn}"
+    );
+    assert_eq!(w.local_commit_count("/r"), 0);
+
+    w.commit("/r", "seed", GitWriteApproval::granted())
+        .expect("seed");
+    let oid = w.last_commit_oid("/r");
+    for msg in ["", "   ", "-m", "--force", "-F"] {
+        w.amend("/r", msg, GitWriteApproval::granted())
+            .expect_err("invalid message must fail");
+        assert_eq!(
+            w.last_commit_oid("/r"),
+            oid,
+            "invalid amend must not mutate"
+        );
+        assert_eq!(w.last_commit_message("/r").as_deref(), Some("seed"));
+        assert_eq!(w.local_commit_count("/r"), 1);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+}
+
+#[test]
+fn gated_amend_pd_git_amend_01_permission_denied_even_when_granted() {
+    let w = GatedGitWrite::new();
+    let err = w
+        .amend("/any", "msg", GitWriteApproval::granted())
+        .expect_err("gated");
+    assert!(matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_GATED_MSG));
+}

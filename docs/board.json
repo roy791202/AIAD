@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T22:35:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30746,6 +30746,144 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-AMEND-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 commit --amend，以免誤 --force／push",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T22:20:00Z",
+      "updatedAt": "2026-12-13T22:20:00Z",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-AMEND-01-1",
+          "title": "Denied approval does not amend HEAD",
+          "tests": [
+            "fake_amend_pd_git_amend_01_1_denied_leaves_head_unchanged",
+            "std_amend_pd_git_amend_01_1_denied_leaves_head_unchanged",
+            "gated_amend_pd_git_amend_01_permission_denied_even_when_granted"
+          ],
+          "status": "Green",
+          "given": "repo with HEAD",
+          "when": "amend denied",
+          "then": "PermissionDenied; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-AMEND-01-2",
+          "title": "Approved amend replaces HEAD with previous tree plus staged changes",
+          "tests": [
+            "fake_amend_pd_git_amend_01_2_granted_replaces_head",
+            "std_amend_pd_git_amend_01_2_granted_replaces_head_keeps_parent"
+          ],
+          "status": "Green",
+          "given": "one commit plus staged file",
+          "when": "amend granted with message on stdin",
+          "then": "new HEAD oid and message; original parent kept; no push/force/rebase/reset --hard"
+        },
+        {
+          "id": "PD-GIT-AMEND-01-3",
+          "title": "Unborn HEAD, empty message, and option-like messages fail honestly",
+          "tests": [
+            "fake_amend_pd_git_amend_01_3_unborn_empty_option_like_fail",
+            "std_amend_pd_git_amend_01_3_unborn_empty_option_like_fail"
+          ],
+          "status": "Green",
+          "given": "unborn repo or invalid message",
+          "when": "amend granted",
+          "then": "fail; no commit created; no force push"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T22:20:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story was missing from board.json; added so PD-GIT-AMEND-01 scenarioIds validate. Story stays Todo／Gray. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T22:20:00Z",
+          "from": "new",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Stub Story for PD-GIT-AMEND-01 scenarioIds (parent was absent on origin/main)."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-AMEND-01",
+      "level": "Task",
+      "title": "GIT：審核式 commit --amend（不 --force／不 push）",
+      "parentId": "S-GIT-WRITE-AMEND-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T22:20:00Z",
+      "updatedAt": "2026-12-13T22:35:00Z",
+      "startedAt": "2026-12-13T22:20:00Z",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/196",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-AMEND-01-1",
+        "PD-GIT-AMEND-01-2",
+        "PD-GIT-AMEND-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T22:20:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "領卡。GitWritePort.amend. Allowed: sgenaxis-ports git.rs (method + docs), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs. Command: git commit --amend --file=- (stdin). Never --force/--force-with-lease/push/rebase/reset --hard/--no-edit. Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T22:30:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Self-test GREEN (not acceptance): cargo test --lib fake_amend_pd_git_amend std_amend_pd_git_amend gated_amend_pd_git_amend 8/8; tests_git 108/108. RED evidence: stubs returned Ok without amending (4 fail: granted + honest-fail). Branch feature/PD-GIT-AMEND-01-amend pushed. Draft PR blocked: GitHub App token 403 createPullRequest. Compare: https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-AMEND-01-amend . Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T22:35:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/196 (draft opened by coordinator). Card stays In Review／Green. Do not set Done/blue. Do not merge."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T22:20:00Z",
+          "from": "new",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "領卡開工；分支 feature/PD-GIT-AMEND-01-amend。"
+        },
+        {
+          "at": "2026-12-13T22:30:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD；draft PR 因 GitHub App 403 createPullRequest 未開成，分支已推送。"
+        },
+        {
+          "at": "2026-12-13T22:35:00Z",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "prUrl → https://github.com/roy791202/AIAD/pull/196"
         }
       ]
     }
