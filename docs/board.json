@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T18:16:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25642,7 +25642,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:16:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -25654,7 +25654,7 @@
         {
           "id": "PD-P1-M03-VIEWER-CLOSE-REVIEW-01-1",
           "title": "Read-only reacceptance of viewer-close-review",
-          "status": "None",
+          "status": "Green",
           "given": "sealed packet",
           "when": "independent review",
           "then": "report only; no product edits"
@@ -25797,14 +25797,15 @@
       "level": "Task",
       "title": "M03｜獨立複驗 viewer-close-review",
       "parentId": "S-M03-VIEWER-CLOSE-REVIEW-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:16:00+00:00",
+      "startedAt": "2026-12-13T18:16:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 3
@@ -25817,6 +25818,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Read-only reacceptance of docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-review/. Write only reports/dispatch-pd/. No product code. Not Owner adoption. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:16:00+00:00",
+          "by": "cursor-cloud-agent/bc-b3b26fd0-fbe4-5896-ad33-2a809c82d22b",
+          "text": "TDD_PASS independent reacceptance. Verifier cursor-cloud-agent/bc-b3b26fd0-fbe4-5896-ad33-2a809c82d22b ≠ /root/m03_viewer_close_packet ≠ /root/m03_viewer_close_review. Report reports/dispatch-pd/PD-P1-M03-VIEWER-CLOSE-REVIEW-01-TDD-REVIEW.md. Packet hashes 9/9 PASS (LF or CRLF-norm). Logic replay 0 failures (244 behavior / 200 parsed-pattern). owner_adoption false. Product crates/tests/.feature unchanged. Native/build/product tests NOT RUN. Not Done/blue. Not Owner adoption."
         }
       ],
       "history": [
@@ -25826,6 +25832,20 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:16:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "cursor-cloud-agent/bc-b3b26fd0-fbe4-5896-ad33-2a809c82d22b",
+          "note": "Independent TDD reacceptance started (read-only)."
+        },
+        {
+          "at": "2026-12-13T18:16:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-cloud-agent/bc-b3b26fd0-fbe4-5896-ad33-2a809c82d22b",
+          "note": "TDD_PASS; card remains In Review. Owner/high-tier may merge. Not Done/blue."
         }
       ]
     },
