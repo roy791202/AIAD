@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Reset-soft: `git reset --soft <oid>` to a reachable ancestor. Index
+//!   and worktree unchanged. Never `--hard` / `--mixed` / `-f` / `--force`.
+//!   Never push / rebase / checkout. Missing / option-like oids fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -264,6 +267,21 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_reset_soft_oid(oid: &str) -> Result<(), PortError> {
+        if oid.trim().is_empty() {
+            return Err(PortError::Other("empty reset oid".into()));
+        }
+        if oid.contains('\n') || oid.contains('\0') {
+            return Err(PortError::Other("reset oid must be a single line".into()));
+        }
+        if crate::git_write::reset_soft_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "flag/force reset oids are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_remote_name(name: &str) -> Result<(), PortError> {
         if name.trim().is_empty() {
             return Err(PortError::Other("empty remote name".into()));
@@ -396,12 +414,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1281,35 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn reset_soft(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = oid.trim();
+        Self::require_reset_soft_oid(target)?;
+        // Option-like oids are refused above, so this rev is not a flag.
+        // `rev-parse -- <oid>^{commit}` would treat the peel as a pathspec.
+        let peeled = format!("{target}^{{commit}}");
+        self.run(repo, &["rev-parse", "--verify", &peeled])?;
+        if self
+            .run(repo, &["merge-base", "--is-ancestor", target, "HEAD"])
+            .is_err()
+        {
+            return Err(PortError::Git(format!(
+                "'{target}' is not a reachable ancestor of HEAD"
+            )));
+        }
+        // HEAD only. Never `--hard` / `--mixed` / `-f` / `--force`.
+        // `git reset --soft -- <oid>` is a pathspec reset (git: "Cannot do
+        // soft reset with paths"). Option-like oids are refused first, so
+        // the positional commit is not a flag. Never push / rebase / checkout.
+        self.run(repo, &["reset", "--soft", target])?;
         Ok(())
     }
 }

@@ -37,12 +37,13 @@ use sgenaxis_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
+    perform_git_reset_soft, perform_git_stage_hunk, perform_git_unstage_all,
+    perform_git_unstage_file, perform_git_unset_upstream, save_design_file, save_scene_text,
+    CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
+    GitResetSoftResult, GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
@@ -61,8 +62,8 @@ use crate::dto::{
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
-    GitWriteStashPushArgs, GitWriteUnstageFileArgs,
+    GitWriteResetSoftArgs, GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs,
+    GitWriteStashArgs, GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
     ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
@@ -454,6 +455,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_reset_soft",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3558,6 +3560,47 @@ pub fn git_write_unstage_file(
     perform_git_write_unstage_file(root.git_write(), &repo, &args.path, args.approved)
 }
 
+fn git_reset_soft_result_dto(r: GitResetSoftResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_reset_soft(
+    write: &dyn GitWritePort,
+    repo: &str,
+    oid: &str,
+    approved: bool,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_reset_soft_result_dto(perform_git_reset_soft(
+        write, repo, oid, approved,
+    )))
+}
+
+/// Approval-gated `git reset --soft oid` (ADV-RESET soft only).
+/// Never `--hard` / `--mixed` / `-f` / `--force`. Never push / rebase / checkout.
+#[tauri::command]
+pub fn git_write_reset_soft(
+    state: State<'_, HostState>,
+    args: GitWriteResetSoftArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_reset_soft").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "reset-soft".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_reset_soft(root.git_write(), &repo, &args.oid, args.approved)
+}
+
 fn git_stage_hunk_result_dto(r: GitStageHunkResult) -> GitWriteResultDto {
     GitWriteResultDto {
         ok: r.ok,
@@ -6189,6 +6232,36 @@ mod git_ui_tests {
         assert_eq!(ok.op, "unstage-file");
         assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
         assert_eq!(w.local_commit_count("/r"), 0);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_reset_soft_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_reset_soft"));
+        assert!(!is_allowed("git_reset_soft"));
+        assert!(!is_allowed("git_reset"));
+        assert!(!is_allowed("git_reset_hard"));
+
+        let w = FakeGitWrite::new();
+        w.commit("/r", "A", GitWriteApproval::granted()).unwrap();
+        w.commit("/r", "B", GitWriteApproval::granted()).unwrap();
+        let oid_a = w.commit_hashes("/r")[0].clone();
+
+        let denied = perform_git_write_reset_soft(&w, "/r", &oid_a, false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_reset_soft("/r").is_none());
+
+        let invalid = perform_git_write_reset_soft(&w, "/r", "--hard", true).unwrap();
+        assert!(!invalid.ok);
+        assert!(w.last_reset_soft("/r").is_none());
+
+        let ok = perform_git_write_reset_soft(&w, "/r", &oid_a, true).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "reset-soft");
+        assert_eq!(w.last_reset_soft("/r").as_deref(), Some(oid_a.as_str()));
+        assert_eq!(w.local_commit_count("/r"), 2);
         assert_eq!(w.push_count("/r"), 0);
     }
 

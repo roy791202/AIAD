@@ -2203,6 +2203,98 @@ mod std_write_temp {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
+    fn write_tree_of(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "write-tree"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn symbolic_head(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "symbolic-ref", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn std_write_reset_soft_pd_git_reset_soft_01_denied_success_invalid() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid_a = head_of(repo);
+        let tree_a = write_tree_of(repo);
+
+        fs::write(work.join("a.txt"), "commit-b\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "B"]);
+        let oid_b = head_of(repo);
+        let tree_b = write_tree_of(repo);
+        assert_ne!(oid_a, oid_b);
+        assert_ne!(tree_a, tree_b);
+        let branch_before = symbolic_head(repo);
+        let origin_before = {
+            let out = Command::new("git")
+                .args(["-C", repo, "rev-parse", "origin/main"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+
+        let w = StdGitWrite::new();
+
+        // PD-GIT-RESET-SOFT-01-1 denied: HEAD, index, worktree unchanged.
+        w.reset_soft(repo, &oid_a, GitWriteApproval::denied())
+            .expect_err("denied reset_soft must not mutate");
+        assert_eq!(head_of(repo), oid_b);
+        assert_eq!(write_tree_of(repo), tree_b);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "commit-b\n"
+        );
+        assert_eq!(symbolic_head(repo), branch_before);
+
+        // PD-GIT-RESET-SOFT-01-3 honest fail, no mutation.
+        for oid in ["missing-oid-zzzz", "--hard", "-f", "--mixed", "-n", ""] {
+            w.reset_soft(repo, oid, GitWriteApproval::granted())
+                .expect_err("invalid oid must fail honestly");
+            assert_eq!(head_of(repo), oid_b, "{oid}");
+            assert_eq!(write_tree_of(repo), tree_b, "{oid}");
+            assert_eq!(
+                fs::read_to_string(work.join("a.txt")).unwrap(),
+                "commit-b\n",
+                "{oid}"
+            );
+        }
+
+        // PD-GIT-RESET-SOFT-01-2 granted: HEAD=A; index still B's tree; worktree still B.
+        w.reset_soft(repo, &oid_a, GitWriteApproval::granted())
+            .expect("approved git reset --soft <oid>");
+        assert_eq!(head_of(repo), oid_a);
+        assert_eq!(
+            write_tree_of(repo),
+            tree_b,
+            "index must still hold B's tree after --soft"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "commit-b\n",
+            "worktree must still hold B files after --soft"
+        );
+        assert_eq!(symbolic_head(repo), branch_before, "must not checkout");
+        let origin_after = {
+            let out = Command::new("git")
+                .args(["-C", repo, "rev-parse", "origin/main"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        assert_eq!(origin_after, origin_before, "reset_soft must never push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     #[test]
     fn std_write_stage_file_adds_only_selected_path_without_commit() {
         let (work, _bare) = make_worktree_with_bare_remote();

@@ -1611,6 +1611,78 @@ fn gated_git_write_blocks_unstage_file_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+#[test]
+fn fake_git_write_reset_soft_pd_git_reset_soft_01_1_denied_no_mutation() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "A", GitWriteApproval::granted()).unwrap();
+    w.commit("/r", "B", GitWriteApproval::granted()).unwrap();
+    let hashes = w.commit_hashes("/r");
+    assert_eq!(hashes.len(), 2);
+    let oid_a = &hashes[0];
+    let denied = w.reset_soft("/r", oid_a, GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_reset_soft("/r").is_none());
+    assert_eq!(w.local_commit_count("/r"), 2);
+    assert_eq!(w.push_count("/r"), 0);
+    assert_eq!(w.local_head("/r"), "local-head");
+}
+
+#[test]
+fn fake_git_write_reset_soft_pd_git_reset_soft_01_2_moves_head_only() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "A", GitWriteApproval::granted()).unwrap();
+    w.commit("/r", "B", GitWriteApproval::granted()).unwrap();
+    let hashes = w.commit_hashes("/r");
+    let oid_a = hashes[0].clone();
+    w.reset_soft("/r", &oid_a, GitWriteApproval::granted())
+        .expect("approved reset --soft to ancestor");
+    assert_eq!(w.last_reset_soft("/r").as_deref(), Some(oid_a.as_str()));
+    assert_eq!(w.local_head("/r"), oid_a);
+    assert_eq!(
+        w.local_commit_count("/r"),
+        2,
+        "objects stay; only HEAD moves"
+    );
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_stage_all("/r").is_none());
+    assert!(w.last_unstage_all("/r").is_none());
+}
+
+#[test]
+fn fake_git_write_reset_soft_pd_git_reset_soft_01_3_invalid_oids_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "A", GitWriteApproval::granted()).unwrap();
+    w.commit("/r", "B", GitWriteApproval::granted()).unwrap();
+    let hashes = w.commit_hashes("/r");
+    w.reset_soft("/r", &hashes[0], GitWriteApproval::granted())
+        .expect("seed a successful reset so last_reset_soft is set");
+    let before = w.last_reset_soft("/r").clone();
+    let head_before = w.local_head("/r");
+    for oid in [
+        "",
+        "missing-oid",
+        "--hard",
+        "-f",
+        "--mixed",
+        "--force",
+        "-n",
+    ] {
+        let err = w.reset_soft("/r", oid, GitWriteApproval::granted());
+        assert!(err.is_err(), "{oid}");
+        assert_eq!(w.last_reset_soft("/r"), before, "{oid}");
+        assert_eq!(w.local_head("/r"), head_before, "{oid}");
+        assert_eq!(w.local_commit_count("/r"), 2, "{oid}");
+        assert_eq!(w.push_count("/r"), 0, "{oid}");
+    }
+}
+
+#[test]
+fn gated_git_write_blocks_reset_soft_even_when_approved_pd_git_reset_soft_01_1() {
+    let w = GatedGitWrite::new();
+    let err = w.reset_soft("/any", "abc123", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 const TEXT_HUNK: &str =
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 

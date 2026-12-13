@@ -171,7 +171,7 @@ function openOp(id,ctx={}){
  if(id==='REMOTE-UPSTREAM')body=field('target','Upstream','origin/main');
  if(id==='STASH-CREATE')body=field('message','說明','WIP: slot editor')+'<label><input id="f_untracked" type="checkbox"> 包含 untracked（-u，不含 ignored）</label>';
  if(['STASH-APPLY','STASH-POP','STASH-DROP'].includes(id))body=select('target','核對 Stash OID',state.stashes.map(s=>s.id),ctx.value)+(id!=='STASH-DROP'?'<label><input id="f_index" type="checkbox"> 嘗試還原 Index（--index）</label>':'')+'<p>執行前以 OID 確認目前 selector。Pop 產生衝突時保留 Stash。</p>';
- if(['ADV-REVERT','ADV-CHERRY','ADV-RESET'].includes(id))body=field('target','目標提交 OID',ctx.value||'e7b1d90')+(id==='ADV-RESET'?select('mode','重設模式',['soft','mixed','hard'])+'<p class="fail">Hard 覆寫 tracked 工作檔；Mixed 重設 Index；Soft 只移動 HEAD。模擬器使用簡化結果。</p>':select('parent','Merge commit 的 mainline（一般提交選不適用）',['不適用','1','2'])+'<p>--no-commit 準備結果，需另行檢視與提交。</p>');
+ if(['ADV-REVERT','ADV-CHERRY','ADV-RESET'].includes(id))body=field('target','目標提交 OID',ctx.value||'e7b1d90')+(id==='ADV-RESET'?select('mode','重設模式',['soft'])+'<p>Soft 只移動 HEAD；不提供 mixed／hard。核准後經 git_write_reset_soft（git reset --soft oid）。</p>':select('parent','Merge commit 的 mainline（一般提交選不適用）',['不適用','1','2'])+'<p>--no-commit 準備結果，需另行檢視與提交。</p>');
  if(id==='TAG-CREATE')body=field('name','標籤名稱','v0.2.0')+field('target','目標提交','HEAD')+field('message','標籤訊息','EluSlot release');
  if(['TAG-DELETE','TAG-PUSH'].includes(id))body=field('name','指定標籤',ctx.value||state.tags[0]||'')+(id==='TAG-PUSH'?field('remote','遠端',state.remote):'<p>僅刪本機標籤，不影響遠端。</p>');
  if(id==='REMOTE-RENAME')body=field('name','新遠端名稱','upstream')+'<p>只重新命名本機遠端設定（git remote rename），URL 不變。</p>';
@@ -238,7 +238,7 @@ function execute(id){if(state&&state.live){toast('Live 模式為唯讀投影：�
  if(['STASH-APPLY','STASH-POP'].includes(id)){if(!state.files.some(f=>f.path==='src/stashed-work.ts'))state.files.push({path:'src/stashed-work.ts',status:'M',dirty:true,staged:!!$('#f_index')?.checked})}
  if(['STASH-POP','STASH-DROP'].includes(id))state.stashes=state.stashes.filter(s=>s.id!==value('target'));
  if(['BRANCH-MERGE','ADV-REVERT','ADV-CHERRY'].includes(id)){state.files.push({path:'src/prepared-result.ts',status:'M',staged:true,dirty:false});suffix='；已準備結果，請檢視後另行提交'}
- if(id==='ADV-RESET'){const mode=value('mode');if(mode==='hard')state.files=[];if(mode==='mixed')state.files=state.files.map(f=>({...f,staged:false,dirty:true}));suffix='；'+mode+' 簡化示意，不模擬任意提交樹'}
+ if(id==='ADV-RESET'){const mode=value('mode')||'soft';if(mode!=='soft')return error('只允許 git reset --soft；不提供 --mixed／--hard。');if(state&&state.live&&liveHooks&&liveHooks.resetSoft){Promise.resolve(liveHooks.resetSoft(value('target')||state.historySelected||'')).catch(function(){});close();return;}suffix='；soft 只移動 HEAD，不改 Index／工作區'}
  if(id==='ADV-REBASE')suffix='；正式版會依真實結果進入下一輪衝突或完成狀態';
  if(id==='TAG-CREATE')state.tags.push(value('name'));
  if(id==='TAG-DELETE')state.tags=state.tags.filter(t=>t!==value('name'));
@@ -277,6 +277,7 @@ function handle(el){const id=el.dataset.op;if($('#git-ux-inspect')?.checked){spe
  if(id==='REMOTE-UNSET-UPSTREAM'&&state&&state.live){if(liveHooks&&liveHooks.unsetUpstream){Promise.resolve(liveHooks.unsetUpstream('')).catch(function(){});return}}
  if(id==='ALL-STAGE'&&state&&state.live){if(liveHooks&&liveHooks.stageAll){Promise.resolve(liveHooks.stageAll()).catch(function(){});return}}
  if(id==='ALL-UNSTAGE'&&state&&state.live){if(liveHooks&&liveHooks.unstageAll){Promise.resolve(liveHooks.unstageAll()).catch(function(){});return}}
+ if(id==='ADV-RESET'&&state&&state.live){if(liveHooks&&liveHooks.resetSoft){Promise.resolve(liveHooks.resetSoft(el.dataset.value||state.historySelected||'')).catch(function(){});return}}
  if(id==='FILE-STAGE'&&state&&state.live){if(liveHooks&&liveHooks.stageFile){Promise.resolve(liveHooks.stageFile(el.dataset.path||state.selected)).catch(function(){});return}}
  if(id==='FILE-UNSTAGE'&&state&&state.live){if(liveHooks&&liveHooks.unstageFile){Promise.resolve(liveHooks.unstageFile(el.dataset.path||state.selected)).catch(function(){});return}}
  if(id==='HUNK-STAGE'&&state&&state.live){if(liveHooks&&liveHooks.stageHunk){Promise.resolve(liveHooks.stageHunk(el.dataset.path||state.selected,el.dataset.patch||'',el.dataset.hash||'')).catch(function(){});return}}

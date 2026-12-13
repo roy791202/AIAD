@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T22:45:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26519,6 +26519,125 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-RESET-SOFT-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git reset --soft，以免誤用 --hard／--mixed 或 push",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T22:15:00Z",
+      "updatedAt": "2026-12-13T22:45:00Z",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-RESET-SOFT-01-1",
+          "title": "Denied approval does not move HEAD",
+          "status": "Green",
+          "given": "repo with commits A then B",
+          "when": "reset_soft denied",
+          "then": "HEAD, index, worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-RESET-SOFT-01-2",
+          "title": "Approved reset --soft moves HEAD only",
+          "status": "Green",
+          "given": "repo with commits A then B",
+          "when": "reset_soft granted to A",
+          "then": "HEAD=A; index and worktree still B; no hard/mixed/push"
+        },
+        {
+          "id": "PD-GIT-RESET-SOFT-01-3",
+          "title": "Missing and option-like oids fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "missing oid, --hard as oid, -f, option-like names",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T22:15:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story for PD-GIT-RESET-SOFT-01 (missing on origin/main; required for parentId + scenarioIds). Developer does not set Story In Review/Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T22:15:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Registered so Task parentId and scenarioIds validate."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-RESET-SOFT-01",
+      "level": "Task",
+      "title": "GIT：審核式 reset --soft（不 --hard／不 --mixed／不 push）",
+      "parentId": "S-GIT-WRITE-RESET-SOFT-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T22:15:00Z",
+      "updatedAt": "2026-12-13T22:45:00Z",
+      "startedAt": "2026-12-13T22:15:00Z",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-RESET-SOFT-01-1",
+        "PD-GIT-RESET-SOFT-01-2",
+        "PD-GIT-RESET-SOFT-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T22:15:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed. TDD-lock GitWritePort.reset_soft. Allowed: sgenaxis-ports git.rs (method + trait docs), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, ui/app.js and git-ux-mock.js ADV-RESET soft only, reports/dispatch-pd/PD-GIT-RESET-SOFT-01.md. Command: git reset --soft -- <oid>. Never --hard/--mixed/-f/--force. Never push/rebase/checkout. Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T22:45:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. GitWritePort.reset_soft implemented on StdGitWrite/FakeGitWrite; GatedGitWrite still PermissionDenied when granted. Self-test Green: fake denied/success/invalid + gated + StdGitWrite temp repo (A then B, HEAD=A, index/worktree still B). git reset --soft <oid> (not -- oid: git treats -- as pathspec). ADV-RESET mock/UI soft-only. Independent TDD required. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T22:15:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Registered from dispatch packet (card was missing on origin/main)."
+        },
+        {
+          "at": "2026-12-13T22:20:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed; RED tests written (method missing)."
+        },
+        {
+          "at": "2026-12-13T22:45:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD; self-test Green. Draft PR to follow."
         }
       ]
     },

@@ -151,6 +151,11 @@ description = "Approval-gated git pull --ff-only -- remote [branch] via GitWrite
 commands.allow = ["git_write_pull_ff_only"]
 
 [[permission]]
+identifier = "allow-git-reset-soft"
+description = "Approval-gated git reset --soft oid via GitWritePort (ADV-RESET soft only; never --hard/--mixed/-f/--force; never push/rebase/checkout; missing and option-like oids fail honestly; index and worktree unchanged)"
+commands.allow = ["git_write_reset_soft"]
+
+[[permission]]
 identifier = "allow-git-conflict"
 description = "Approval-gated conflict save/continue/abort/skip via GitWritePort (git add -- path; git merge|rebase|cherry-pick --continue/--abort; git rebase|cherry-pick --skip; never add -A, -X, reset --hard; skip never falls back to continue/abort)"
 commands.allow = [
@@ -229,6 +234,7 @@ permissions = [
   "allow-git-stage-hunk",
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
+  "allow-git-reset-soft",
   "allow-git-conflict",
   "allow-deploy-status",
   "allow-deploy-check",

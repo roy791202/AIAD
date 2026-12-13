@@ -110,6 +110,8 @@ pub enum AllowedIpcCommand {
     GitWriteFetchPrune,
     /// Approval-gated `git pull --ff-only -- remote [branch]` via GitWritePort (never rebase/no-ff/force).
     GitWritePullFfOnly,
+    /// Approval-gated `git reset --soft oid` via GitWritePort (never hard/mixed/force/push).
+    GitWriteResetSoft,
     /// PD-ELU-GIT-ARCH-01 A1: preview the already-staged Index without mutation.
     GitIndexCommitPreview,
     /// PD-ELU-GIT-ARCH-01 A1: confirm one HOST preview generation and commit only its Index.
@@ -210,6 +212,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteFetch => "git_write_fetch",
             AllowedIpcCommand::GitWriteFetchPrune => "git_write_fetch_prune",
             AllowedIpcCommand::GitWritePullFfOnly => "git_write_pull_ff_only",
+            AllowedIpcCommand::GitWriteResetSoft => "git_write_reset_soft",
             AllowedIpcCommand::GitIndexCommitPreview => "git_index_commit_preview",
             AllowedIpcCommand::GitIndexCommitConfirm => "git_index_commit_confirm",
             AllowedIpcCommand::DeployStatus => "deploy_status",
@@ -288,6 +291,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteFetch,
             AllowedIpcCommand::GitWriteFetchPrune,
             AllowedIpcCommand::GitWritePullFfOnly,
+            AllowedIpcCommand::GitWriteResetSoft,
             AllowedIpcCommand::GitIndexCommitPreview,
             AllowedIpcCommand::GitIndexCommitConfirm,
             AllowedIpcCommand::DeployStatus,
@@ -427,6 +431,7 @@ mod tests {
         assert!(is_allowed("git_write_fetch"));
         assert!(is_allowed("git_write_fetch_prune"));
         assert!(is_allowed("git_write_pull_ff_only"));
+        assert!(is_allowed("git_write_reset_soft"));
         assert!(!is_allowed("git_stash"));
         assert!(!is_allowed("git_stash_drop"));
         assert!(!is_allowed("git_stash_clear"));
@@ -462,6 +467,9 @@ mod tests {
         assert!(!is_allowed("git_merge_continue"));
         assert!(!is_allowed("git_rebase_skip"));
         assert!(!is_allowed("git_reset_hard"));
+        assert!(!is_allowed("git_reset"));
+        assert!(!is_allowed("git_reset_mixed"));
+        assert!(!is_allowed("git_reset_soft"));
         assert!(is_allowed("git_index_commit_preview"));
         assert!(is_allowed("git_index_commit_confirm"));
         assert!(is_allowed("deploy_status"));
@@ -657,6 +665,10 @@ mod tests {
         assert_eq!(
             authorize("git_write_pull_ff_only").unwrap(),
             AllowedIpcCommand::GitWritePullFfOnly
+        );
+        assert_eq!(
+            authorize("git_write_reset_soft").unwrap(),
+            AllowedIpcCommand::GitWriteResetSoft
         );
         assert!(authorize("git_stash_drop").is_err());
         assert!(authorize("git_stash_push").is_err());
