@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T19:50:00+00:00",
+  "updatedAt": "2026-12-13T20:00:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26561,7 +26561,8 @@
           "then": "stale gone; HEAD unchanged",
           "tests": [
             "pd_git_fetch_prune_01_2_approved_prune_deletes_stale_remote_tracking",
-            "pd_git_fetch_prune_01_2_std_approved_prune_deletes_stale_remote_tracking"
+            "pd_git_fetch_prune_01_2_std_approved_prune_deletes_stale_remote_tracking",
+            "pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config"
           ]
         },
         {
@@ -26608,7 +26609,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T03:12:00+08:00",
-      "updatedAt": "2026-12-13T19:50:00+00:00",
+      "updatedAt": "2026-12-13T20:00:00+00:00",
       "startedAt": "2026-12-13T19:20:00+00:00",
       "owner": "cloud-dev-agent-pd-git-fetch-prune-01",
       "role": "dev-agent",
@@ -26643,6 +26644,16 @@
           "at": "2026-12-13T19:50:00+00:00",
           "by": "cloud-dev-agent-pd-git-fetch-prune-01",
           "text": "Filled prUrl https://github.com/roy791202/AIAD/pull/186 (draft). Re-ran pd_git_fetch_prune_01_* → 6 passed. Standing down unless TDD_FAIL. Not Done/blue."
+        },
+        {
+          "at": "2026-12-13T19:55:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "High-tier bc-ea8bcc63 CHANGES_REQUIRED D1: argv must be git fetch --prune --no-prune-tags -- <remote> so fetch.pruneTags cannot delete local tags. D2(b) keep Port empty reject; host \"\"→origin unchanged. Yellow In Progress. Not Done."
+        },
+        {
+          "at": "2026-12-13T20:00:00+00:00",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "text": "READY_FOR_TDD after D1. StdGitWrite argv is git fetch --prune --no-prune-tags -- <remote> (not shared with fetch). RED: pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config failed with fetch.pruneTags=true. GREEN: pd_git_fetch_prune_01_* 7 passed. D2(b) empty Port still rejects; host \"\"→origin unchanged. Independent TDD re-run. Not Done/blue."
         }
       ],
       "history": [
@@ -26666,6 +26677,20 @@
           "to": "In Review",
           "by": "cloud-dev-agent-pd-git-fetch-prune-01",
           "note": "READY_FOR_TDD: PD-GIT-FETCH-PRUNE-01-1/2/3 packet tests Green on FakeGitWrite + StdGitWrite."
+        },
+        {
+          "at": "2026-12-13T19:55:00+00:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "CHANGES_REQUIRED D1 prune-tags config; Yellow while adding --no-prune-tags TDD-lock."
+        },
+        {
+          "at": "2026-12-13T20:00:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cloud-dev-agent-pd-git-fetch-prune-01",
+          "note": "READY_FOR_TDD: D1 --no-prune-tags lock Green; D2(b) empty Port reject unchanged."
         }
       ]
     },
