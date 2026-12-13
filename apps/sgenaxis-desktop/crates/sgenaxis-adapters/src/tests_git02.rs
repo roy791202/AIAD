@@ -2669,6 +2669,115 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn make_repo_with_topic_commit() -> (PathBuf, String) {
+        let root = unique_temp("cherry");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "main\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "seed"]);
+        git(&root, &["checkout", "-b", "topic"]);
+        fs::write(root.join("b.txt"), "from-topic\n").unwrap();
+        git(&root, &["add", "b.txt"]);
+        git(&root, &["commit", "-m", "topic change"]);
+        let oid = rev_parse(root.to_str().unwrap(), "HEAD");
+        git(&root, &["checkout", "main"]);
+        // Diverge so cherry-pick cannot fast-forward HEAD onto `oid`.
+        fs::write(root.join("c.txt"), "on-main\n").unwrap();
+        git(&root, &["add", "c.txt"]);
+        git(&root, &["commit", "-m", "main ahead"]);
+        (root, oid)
+    }
+
+    fn cherry_pick_in_progress(repo: &Path) -> bool {
+        repo.join(".git").join("CHERRY_PICK_HEAD").is_file()
+    }
+
+    fn rebase_dir_present(repo: &Path) -> bool {
+        repo.join(".git").join("rebase-merge").is_dir()
+            || repo.join(".git").join("rebase-apply").is_dir()
+    }
+
+    #[test]
+    fn std_write_pd_git_cherry_pick_01_denied_missing_dirty_options_and_apply() {
+        let (work, oid) = make_repo_with_topic_commit();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let tree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::denied())
+            .expect_err("denied must not cherry-pick");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(!work.join("b.txt").exists());
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), tree_before);
+
+        w.cherry_pick(repo, "-n", GitWriteApproval::granted())
+            .expect_err("-n out of scope");
+        w.cherry_pick(repo, "--ff", GitWriteApproval::granted())
+            .expect_err("--ff out of scope");
+        w.cherry_pick(repo, "--continue", GitWriteApproval::granted())
+            .expect_err("--continue out of scope");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(!cherry_pick_in_progress(&work));
+
+        let missing = w
+            .cherry_pick(
+                repo,
+                "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("missing oid");
+        assert!(matches!(missing, PortError::Git(_) | PortError::Other(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(!cherry_pick_in_progress(&work));
+
+        let (dirty_work, _) = make_repo_with_topic_commit();
+        let dirty_repo = dirty_work.to_str().unwrap();
+        git(&dirty_work, &["checkout", "topic"]);
+        fs::write(dirty_work.join("a.txt"), "topic-edit\n").unwrap();
+        git(&dirty_work, &["add", "a.txt"]);
+        git(&dirty_work, &["commit", "-m", "topic edits a"]);
+        let dirty_oid = rev_parse(dirty_repo, "HEAD");
+        git(&dirty_work, &["checkout", "main"]);
+        fs::write(dirty_work.join("a.txt"), "dirty local\n").unwrap();
+        let dirty_head = rev_parse(dirty_repo, "HEAD");
+        let dirty_err = StdGitWrite::new()
+            .cherry_pick(dirty_repo, &dirty_oid, GitWriteApproval::granted())
+            .expect_err("dirty overwrite");
+        assert!(matches!(dirty_err, PortError::Git(_) | PortError::Other(_)));
+        assert_eq!(rev_parse(dirty_repo, "HEAD"), dirty_head);
+        assert_eq!(
+            fs::read_to_string(dirty_work.join("a.txt")).unwrap(),
+            "dirty local\n"
+        );
+        assert!(!cherry_pick_in_progress(&dirty_work));
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+        let head_after = rev_parse(repo, "HEAD");
+        assert_ne!(head_after, head_before);
+        assert_ne!(head_after, oid, "must not --ff onto the source oid");
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "from-topic\n"
+        );
+        assert_eq!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap(),
+            "main"
+        );
+        assert!(!rebase_dir_present(&work));
+        assert!(!cherry_pick_in_progress(&work));
+
+        let _ = fs::remove_dir_all(&work);
+        let _ = fs::remove_dir_all(&dirty_work);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

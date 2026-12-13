@@ -1198,6 +1198,72 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let cherry = w.cherry_pick("/any", "abc1234", GitWriteApproval::granted());
+    assert!(matches!(cherry, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_pd_git_cherry_pick_01_1_denied_leaves_head_unchanged() {
+    let w = FakeGitWrite::new();
+    w.seed_reachable_oid("/r", "abc1234");
+    let head_before = w.local_head("/r");
+    let commits_before = w.local_commit_count("/r");
+    let err = w
+        .cherry_pick("/r", "abc1234", GitWriteApproval::denied())
+        .expect_err("denied cherry-pick");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(w.last_cherry_pick("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.local_commit_count("/r"), commits_before);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_pd_git_cherry_pick_01_2_applies_new_commit_without_ff_push_rebase() {
+    let w = FakeGitWrite::new();
+    w.seed_reachable_oid("/r", "abc1234");
+    let head_before = w.local_head("/r");
+    let commits_before = w.local_commit_count("/r");
+    w.cherry_pick("/r", "abc1234", GitWriteApproval::granted())
+        .expect("approved cherry-pick");
+    assert_eq!(w.last_cherry_pick("/r").as_deref(), Some("abc1234"));
+    let head_after = w.local_head("/r");
+    assert_ne!(head_after, head_before);
+    assert_ne!(head_after, "abc1234", "must not --ff onto the source oid");
+    assert_eq!(w.local_commit_count("/r"), commits_before + 1);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.switched_branch("/r").is_none());
+}
+
+#[test]
+fn fake_git_write_pd_git_cherry_pick_01_3_missing_dirty_and_option_like_fail() {
+    let w = FakeGitWrite::new();
+    w.seed_reachable_oid("/r", "abc1234");
+    let head_before = w.local_head("/r");
+
+    let missing = w
+        .cherry_pick("/r", "deadbeef", GitWriteApproval::granted())
+        .expect_err("missing oid");
+    assert!(matches!(missing, PortError::Git(_)));
+
+    w.mark_cherry_pick_dirty_overwrite("/r");
+    let dirty = w
+        .cherry_pick("/r", "abc1234", GitWriteApproval::granted())
+        .expect_err("dirty overwrite");
+    assert!(matches!(dirty, PortError::Git(_)));
+
+    w.cherry_pick("/r", "-n", GitWriteApproval::granted())
+        .expect_err("-n out of scope");
+    w.cherry_pick("/r", "--ff", GitWriteApproval::granted())
+        .expect_err("--ff out of scope");
+    w.cherry_pick("/r", "--continue", GitWriteApproval::granted())
+        .expect_err("--continue out of scope");
+    w.cherry_pick("/r", "--abort", GitWriteApproval::granted())
+        .expect_err("--abort out of scope");
+
+    assert!(w.last_cherry_pick("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.push_count("/r"), 0);
 }
 
 #[test]

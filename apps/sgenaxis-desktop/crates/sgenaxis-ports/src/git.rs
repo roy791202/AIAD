@@ -655,4 +655,16 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Cherry-pick one reachable local commit onto HEAD. Requires approval.
+    /// `git cherry-pick -- <oid>`. Never `--ff` / `-n` / `--no-commit`.
+    /// Never `--continue` / `--abort` / `--skip` (those are `conflict_*`).
+    /// Never rebase. Never push. Never `-x`. Missing oids, dirty overwrites,
+    /// and option-like names fail honestly with no HEAD mutation.
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }
