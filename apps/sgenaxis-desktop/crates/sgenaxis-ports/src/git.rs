@@ -655,4 +655,16 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Fast-forward merge a local branch into HEAD. Requires approval.
+    /// `git merge --ff-only -- <local-branch>`.
+    /// Never `--no-ff` / `-X theirs|ours` / `--squash`. Never remote merge.
+    /// Never pull / rebase / push. Diverged histories, option-like names
+    /// (`--no-ff`, `-X`), and missing names fail honestly without mutating HEAD.
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }

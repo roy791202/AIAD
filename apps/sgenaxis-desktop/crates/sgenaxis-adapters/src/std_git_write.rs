@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Merge (ff-only): `git merge --ff-only -- <local-branch>`. Never
+//!   `--no-ff` / `-X theirs|ours` / `--squash`. Never remote merge.
+//!   Never pull / rebase / push. Diverged / missing / option-like names
+//!   fail honestly (HEAD unchanged).
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1268,6 +1272,34 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = branch.trim();
+        Self::require_branch_name(name)?;
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before merge --ff-only".into(),
+            ));
+        }
+        let local_ref = format!("refs/heads/{name}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &local_ref])
+            .is_err()
+        {
+            return Err(PortError::Git(format!("branch '{name}' not found")));
+        }
+        // Local ff-only only: `git merge --ff-only -- <local-branch>`.
+        // Never `--no-ff` / `-X` / `--squash`. Never pull / rebase / push.
+        // `--` stops option parse so a name cannot be read as a flag.
+        self.run(repo, &["merge", "--ff-only", "--", name])?;
         Ok(())
     }
 }

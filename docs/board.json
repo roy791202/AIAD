@@ -26449,14 +26449,15 @@
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",
       "parentId": "S-GIT-WRITE-MERGE-FF-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-14T02:15:00+08:00",
+      "startedAt": "2026-12-14T02:15:00+08:00",
+      "owner": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -26471,6 +26472,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.merge_ff_only. Same adapter/port/test paths plus optional host/tauri/ui BRANCH-MERGE, reports/dispatch-pd/PD-GIT-MERGE-FF-01.md. Command: git merge --ff-only -- <local-branch>. Never --no-ff, -X theirs/ours, --squash, remote merge, pull, rebase, push. Occupying Run/lease refuses. Diverged histories fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "text": "Claimed In Progress. Branch cursor/git-merge-ff-only-bc24. TDD self-test Green for merge_ff_only (not acceptance). Do not set Done/blue."
         }
       ],
       "history": [
@@ -26480,6 +26486,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T02:15:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "cursor-grok-4.6-dev-pd-git-merge-ff-01",
+          "note": "Development agent claimed card; implementing GitWritePort.merge_ff_only."
         }
       ]
     },

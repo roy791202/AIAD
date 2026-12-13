@@ -617,6 +617,12 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved ff-only merge local branch.
+    last_merge_ff_only: HashMap<String, String>,
+    /// repo → local branch → tip oid for ff-only merge.
+    merge_ff_tips: HashMap<String, HashMap<String, String>>,
+    /// repo → local branches that cannot fast-forward into HEAD.
+    merge_diverged: HashMap<String, Vec<String>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +911,50 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved ff-only merge local branch for `repo`, if any.
+    pub fn last_merge_ff_only(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_merge_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a local branch tip that an approved ff-only merge may move HEAD to.
+    pub fn seed_merge_ff_branch(&self, repo: &str, name: impl Into<String>, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        let name = name.into();
+        let oid = oid.into();
+        st.merge_ff_tips
+            .entry(key.clone())
+            .or_default()
+            .insert(name.clone(), oid);
+        let branches = st.branches.entry(key).or_default();
+        if !branches.iter().any(|b| b == &name) {
+            branches.push(name);
+        }
+    }
+
+    /// Mark `name` as diverged so ff-only merge must refuse.
+    pub fn mark_merge_diverged(&self, repo: &str, name: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.merge_diverged
+            .entry(Self::key(repo))
+            .or_default()
+            .push(name.into());
+    }
+
+    fn require_merge_ff_branch(branch: &str) -> Result<&str, PortError> {
+        let name = branch.trim();
+        if name.is_empty() {
+            return Err(PortError::Other("empty branch name".into()));
+        }
+        if crate::git_write::branch_name_out_of_scope(name) {
+            return Err(PortError::Other(
+                "no-ff/strategy/force merge writes are out of scope".into(),
+            ));
+        }
+        Ok(name)
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2424,48 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = Self::require_merge_ff_branch(branch)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before merge --ff-only".into(),
+            ));
+        }
+        let diverged = st
+            .merge_diverged
+            .get(&key)
+            .map(|v| v.iter().any(|b| b == name))
+            .unwrap_or(false);
+        if diverged {
+            return Err(PortError::Git(
+                "Not possible to fast-forward, aborting".into(),
+            ));
+        }
+        let tip = st
+            .merge_ff_tips
+            .get(&key)
+            .and_then(|m| m.get(name).cloned())
+            .ok_or_else(|| PortError::Git(format!("branch '{name}' not found")))?;
+        st.local_head.insert(key.clone(), tip);
+        st.last_merge_ff_only.insert(key, name.to_string());
         Ok(())
     }
 }
