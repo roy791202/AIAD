@@ -1198,6 +1198,8 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let rebase = w.rebase("/any", "main", GitWriteApproval::granted());
+    assert!(matches!(rebase, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
 #[test]
@@ -1267,6 +1269,75 @@ fn fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success() {
         Some(("origin".to_string(), None))
     );
     assert_ne!(w3.local_head("/r"), before);
+}
+
+fn seed_local_upstream(w: &FakeGitWrite, repo: &str, name: &str) {
+    w.create_branch(repo, name, GitWriteApproval::granted())
+        .expect("seed local upstream");
+}
+
+#[test]
+fn pd_git_rebase_01_1_fake_denied() {
+    let w = FakeGitWrite::new();
+    seed_local_upstream(&w, "/r", "main");
+    let err = w
+        .rebase("/r", "main", GitWriteApproval::denied())
+        .expect_err("denied rebase");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(w.last_rebase("/r").is_none());
+    assert!(w.last_rebase_argv("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_rebase_01_2_fake_granted_replay_no_interactive_onto_push() {
+    let w = FakeGitWrite::new();
+    seed_local_upstream(&w, "/r", "main");
+    w.rebase("/r", "main", GitWriteApproval::granted())
+        .expect("approved rebase");
+    assert_eq!(w.last_rebase("/r").as_deref(), Some("main"));
+    let argv = w.last_rebase_argv("/r").expect("argv");
+    assert_eq!(argv, vec!["rebase", "--", "main"]);
+    assert!(!argv.iter().any(|a| a == "-i" || a == "--interactive"));
+    assert!(!argv.iter().any(|a| a == "--onto"));
+    assert!(!argv.iter().any(|a| a == "push"));
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert_ne!(w.local_head("/r"), "local-head");
+}
+
+#[test]
+fn pd_git_rebase_01_3_fake_missing_option_like() {
+    let w = FakeGitWrite::new();
+    seed_local_upstream(&w, "/r", "main");
+    w.rebase("/r", "ghost", GitWriteApproval::granted())
+        .expect_err("missing upstream");
+    w.rebase("/r", "-i", GitWriteApproval::granted())
+        .expect_err("interactive flag");
+    w.rebase("/r", "--onto", GitWriteApproval::granted())
+        .expect_err("onto flag");
+    w.rebase("/r", "--interactive", GitWriteApproval::granted())
+        .expect_err("interactive long");
+    w.rebase("/r", "origin/main", GitWriteApproval::granted())
+        .expect_err("remote tracking");
+    assert!(w.last_rebase("/r").is_none());
+
+    w.mark_rebase_dirty_overwrite("/r");
+    let dirty = w
+        .rebase("/r", "main", GitWriteApproval::granted())
+        .expect_err("dirty");
+    assert!(matches!(dirty, PortError::Git(_)));
+    assert!(w.last_rebase("/r").is_none());
+
+    let w2 = FakeGitWrite::new();
+    seed_local_upstream(&w2, "/r", "main");
+    w2.mark_rebase_conflict("/r");
+    let conflict = w2
+        .rebase("/r", "main", GitWriteApproval::granted())
+        .expect_err("conflict");
+    assert!(matches!(conflict, PortError::Git(_)));
+    assert!(w2.last_rebase("/r").is_none());
 }
 
 #[test]

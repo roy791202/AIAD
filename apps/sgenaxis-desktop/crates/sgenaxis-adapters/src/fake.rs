@@ -617,6 +617,14 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved rebase upstream (local branch).
+    last_rebase: HashMap<String, String>,
+    /// repo → argv recorded for last approved rebase (never `-i` / `--onto`).
+    last_rebase_argv: HashMap<String, Vec<String>>,
+    /// repo → dirty worktree would be overwritten by rebase.
+    rebase_dirty_overwrite: HashMap<String, bool>,
+    /// repo → next granted rebase should surface a conflict (no auto skip/continue).
+    rebase_conflict: HashMap<String, bool>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +913,30 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved rebase upstream for `repo`, if any.
+    pub fn last_rebase(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_rebase.get(&Self::key(repo)).cloned()
+    }
+
+    /// Recorded argv of the last approved rebase (`git rebase -- <upstream>`).
+    pub fn last_rebase_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_rebase_argv.get(&Self::key(repo)).cloned()
+    }
+
+    /// Mark `repo` as having dirty overwrites that block rebase.
+    pub fn mark_rebase_dirty_overwrite(&self, repo: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.rebase_dirty_overwrite.insert(Self::key(repo), true);
+    }
+
+    /// Next granted rebase on `repo` fails as a conflict (no skip/continue/abort).
+    pub fn mark_rebase_conflict(&self, repo: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.rebase_conflict.insert(Self::key(repo), true);
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2406,75 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn rebase(
+        &self,
+        repo: &str,
+        upstream: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = upstream.trim();
+        if name.is_empty() {
+            return Err(PortError::Other("empty rebase upstream".into()));
+        }
+        if crate::git_write::rebase_upstream_out_of_scope(name) {
+            return Err(PortError::Other(
+                "interactive/onto/force/remote rebase writes are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let has_remote = st
+            .remotes
+            .get(&key)
+            .map(|r| r.iter().any(|(n, _)| n == name))
+            .unwrap_or(false);
+        if has_remote {
+            return Err(PortError::Other(
+                "interactive/onto/force/remote rebase writes are out of scope".into(),
+            ));
+        }
+        let has_local = st
+            .branches
+            .get(&key)
+            .map(|b| b.iter().any(|n| n == name))
+            .unwrap_or(false);
+        if !has_local {
+            return Err(PortError::Git(format!("No such local branch: '{name}'")));
+        }
+        if st
+            .rebase_dirty_overwrite
+            .get(&key)
+            .copied()
+            .unwrap_or(false)
+        {
+            return Err(PortError::Git(
+                "Your local changes would be overwritten by rebase".into(),
+            ));
+        }
+        if st.rebase_conflict.get(&key).copied().unwrap_or(false) {
+            st.conflict_kind.insert(key, "Rebase".into());
+            return Err(PortError::Git(
+                "CONFLICT (content): merge conflict; rebase stopped (no --skip/--continue/--abort)"
+                    .into(),
+            ));
+        }
+        st.next_hash = st.next_hash.saturating_add(1);
+        let oid = format!("{:012x}", st.next_hash);
+        st.local_head.insert(key.clone(), oid);
+        st.last_rebase.insert(key.clone(), name.to_string());
+        st.last_rebase_argv
+            .insert(key, vec!["rebase".into(), "--".into(), name.to_string()]);
         Ok(())
     }
 }
