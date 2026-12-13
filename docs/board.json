@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T18:20:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25682,14 +25682,15 @@
       "level": "Task",
       "title": "GIT：審核式 add_remote（不 fetch／不 -f）",
       "parentId": "S-GIT-WRITE-ADD-REMOTE-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:20:00+00:00",
+      "startedAt": "2026-12-13T18:20:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Red",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -25704,6 +25705,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.add_remote. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-ADD-REMOTE-01.md. Never force fetch. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T18:20:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed In Progress after independent TDD_FAIL (verifier bc-2f578811-131b-589a-804e-27cb4284eedb). Packet-named tests pd_git_add_remote_01_* on Fake+Std; no .feature edits; never force fetch. Do not set Done/blue."
         }
       ],
       "history": [
@@ -25713,6 +25719,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:20:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed for TDD-lock add_remote after independent TDD_FAIL; branch feature/PD-GIT-ADD-REMOTE-01-add-remote."
         }
       ]
     },
