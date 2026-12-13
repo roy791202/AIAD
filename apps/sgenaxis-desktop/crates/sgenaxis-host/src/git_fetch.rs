@@ -266,5 +266,9 @@ mod tests {
         assert_eq!(w.configured_remotes("/r").len(), 1);
         assert!(w.remote_tracking_refs("/r").is_empty());
         assert!(w.last_fetch("/r").is_none());
+        // SPEC_CONFLICT (PD-GIT-FETCH-01-3 empty): GitWritePort.fetch rejects
+        // empty names (adapter named tests). This host path maps "" → origin,
+        // matching git_write_fetch_gated_and_allowlisted. Empty is not asserted
+        // here; do not change that command test or the .feature.
     }
 }

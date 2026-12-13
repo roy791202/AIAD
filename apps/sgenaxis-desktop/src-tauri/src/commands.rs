@@ -6375,6 +6375,8 @@ mod git_ui_tests {
             .contains("no such remote"));
         assert!(w.last_fetch("/r").is_none());
         assert!(w.remote_tracking_refs("/r").is_empty());
+        // SPEC_CONFLICT: BDD empty-fail vs git_write_fetch_gated_and_allowlisted
+        // "" → origin success. Host default and that test's expected values unchanged.
     }
 
     #[test]
