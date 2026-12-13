@@ -26609,7 +26609,7 @@
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
-      "prUrl": "https://github.com/roy791202/AIAD/pull/PLACEHOLDER",
+      "prUrl": "https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-CLONE-01-clone",
       "estimate": {
         "hours": 4
       },
@@ -26628,6 +26628,11 @@
           "at": "2026-12-13T20:40:00+00:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD. Added GitWritePort.clone_repo; FakeGitWrite + StdGitWrite; optional git_write_clone host/UI REPO-CLONE. RED: clone_repo missing (E0599). GREEN: 6 pd_git_clone tests. Evidence reports/dispatch-pd/PD-GIT-CLONE-01.md (gitignored). Independent TDD later. Do not merge/Done."
+        },
+        {
+          "at": "2026-12-13T20:45:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Blocker: gh pr create --draft returned 403 Resource not accessible by integration. Branch pushed. prUrl is compare link until a draft PR can be opened."
         }
       ],
       "history": [
