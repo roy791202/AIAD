@@ -284,6 +284,11 @@ pub trait GitPort: Send + Sync {
 ///   honestly (`OPERATION_IN_PROGRESS`); do not use stage-all to mark
 ///   conflicts resolved. A clean worktree is a success no-op (`git add`
 ///   on an empty dirty tree succeeds).
+/// - Move-file requires approval (no skip default). Distinct from branch rename:
+///   `git mv -- <old> <new>` from the repo root. Exactly one source and one dest.
+///   Relative paths only. Never `-f` / `--force` / `-k` / `--cached`. Never
+///   `rm` / `reset --hard` / push / rebase / checkout. Missing source, occupied
+///   dest, empty paths, `..`, `.`, and option-like names fail honestly.
 /// - Conflict save/continue/abort require approval (no skip default).
 ///   Save stages one resolved path: `git add -- <path>` after the UI (or host)
 ///   wrote the worktree file. Never `git add -A` / `.`. Remaining conflict
@@ -571,6 +576,20 @@ pub trait GitWritePort: Send + Sync {
         &self,
         repo: &str,
         path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Rename one tracked path. Requires approval.
+    /// `git mv -- <old> <new>` from the repo root. Exactly one source and one dest.
+    /// Relative paths only. Never `-f` / `--force` / `-k` / `--cached`.
+    /// Never `rm` / `reset --hard` / push / rebase / checkout.
+    /// Missing source, occupied dest, empty paths, `..`, `.`, and option-like
+    /// names (leading `-`) fail honestly with no mutation.
+    fn move_file(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
