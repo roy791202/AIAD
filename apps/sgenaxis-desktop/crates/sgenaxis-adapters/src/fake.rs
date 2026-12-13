@@ -1,6 +1,6 @@
 //! In-memory fake adapters — no OS; for Core / contract unit tests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use sgenaxis_ports::{
@@ -605,6 +605,10 @@ struct FakeGitWriteState {
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
     last_unstage_file: HashMap<String, String>,
+    /// repo → last approved move-file `(old, new)`.
+    last_move_file: HashMap<String, (String, String)>,
+    /// repo → tracked paths for move-file (missing / occupied dest).
+    tracked_paths: HashMap<String, HashSet<String>>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
@@ -866,6 +870,30 @@ impl FakeGitWrite {
     pub fn last_unstage_file(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved move-file `(old, new)` for `repo`, if any.
+    pub fn last_move_file(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_move_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a tracked path for move-file tests (no mutation until approved mv).
+    pub fn seed_tracked_path(&self, repo: &str, path: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.tracked_paths
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(path.trim().to_string());
+    }
+
+    /// Whether `path` is currently tracked in the fake repo.
+    pub fn tracked_path_exists(&self, repo: &str, path: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.tracked_paths
+            .get(&Self::key(repo))
+            .map(|set| set.contains(path.trim()))
+            .unwrap_or(false)
     }
 
     /// Last approved stage-hunk `(path, patch, content_hash)` for `repo`, if any.
@@ -2004,6 +2032,55 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn move_file(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let src = old.trim();
+        let dest = new.trim();
+        if src.is_empty() || dest.is_empty() {
+            return Err(PortError::Other("empty move path".into()));
+        }
+        if crate::git_write::move_file_path_out_of_scope(src)
+            || crate::git_write::move_file_path_out_of_scope(dest)
+        {
+            return Err(PortError::Other(
+                "flag/traversal/cached/force move paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        {
+            let tracked = st.tracked_paths.entry(key.clone()).or_default();
+            if !tracked.contains(src) {
+                return Err(PortError::Git(format!(
+                    "source path '{src}' does not exist"
+                )));
+            }
+            if tracked.contains(dest) {
+                return Err(PortError::Git(format!(
+                    "destination path '{dest}' already exists"
+                )));
+            }
+            tracked.remove(src);
+            tracked.insert(dest.to_string());
+        }
+        st.last_move_file
+            .insert(key, (src.to_string(), dest.to_string()));
         Ok(())
     }
 
