@@ -26607,13 +26607,13 @@
       "light": "Red",
       "lightReason": "待決策：SPEC_CONFLICT 01-3 empty — Port rejects empty; host maps empty to origin (gated_and_allowlisted). Did not change .feature or that test.",
       "createdAt": "2026-12-14T03:20:00+08:00",
-      "updatedAt": "2026-12-14T03:40:00+08:00",
+      "updatedAt": "2026-12-14T03:45:00+08:00",
       "startedAt": "2026-12-14T03:20:00+08:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
-      "prUrl": "https://github.com/roy791202/AIAD/compare/main...cursor/git-fetch-write-f11f",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/185",
       "estimate": {
         "hours": 4
       },
@@ -26632,6 +26632,11 @@
           "at": "2026-12-14T03:40:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD. Named pd_git_fetch_01_* on origin SHA 37de667 (plus follow-up). SPEC_CONFLICT: 01-3 empty — GitWritePort.fetch rejects empty (adapter named tests). Host/command maps \"\"→origin; git_write_fetch_gated_and_allowlisted expected values not changed; .feature not changed. gh cannot create draft PR (integration). Compare: https://github.com/roy791202/AIAD/compare/main...cursor/git-fetch-write-f11f Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:45:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "prUrl set to draft PR https://github.com/roy791202/AIAD/pull/185 (head 4249c02). Status remains In Review. Independent TDD to re-run pd_git_fetch_01_*. SPEC_CONFLICT empty-remote unchanged. Do not merge/Done."
         }
       ],
       "history": [
@@ -26655,6 +26660,13 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "READY_FOR_TDD. SPEC_CONFLICT empty-remote host vs Port/BDD."
+        },
+        {
+          "at": "2026-12-14T03:45:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "prUrl → https://github.com/roy791202/AIAD/pull/185"
         }
       ]
     },
