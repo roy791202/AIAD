@@ -620,7 +620,8 @@ pub trait GitWritePort: Send + Sync {
     fn conflict_skip(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 
     /// Update remote-tracking refs only. Requires approval.
-    /// `git fetch -- <remote>` with an optional non-force refspec.
+    /// `git fetch --no-prune -- <remote>` with an optional non-force refspec.
+    /// Destination of `src:dst` must be under `refs/remotes/<remote>/`.
     /// Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
     /// `--update-head-ok`. Never prune. Unknown remotes fail honestly.
     fn fetch(

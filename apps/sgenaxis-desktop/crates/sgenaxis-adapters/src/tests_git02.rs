@@ -1473,6 +1473,81 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn assert_std_fetch_dest_refspec_does_not_mutate(spec: &str, forbidden_ref: &str) {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = rev_parse(repo, "refs/remotes/origin/main");
+        let branches_before = local_branch_list(repo);
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", Some(spec), GitWriteApproval::granted())
+            .expect_err("destination outside refs/remotes/<remote>/ is out of scope");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(rev_parse(repo, "refs/remotes/origin/main"), tracking_before);
+        assert_eq!(local_branch_list(repo), branches_before);
+        assert!(
+            !ref_exists(repo, forbidden_ref),
+            "must not create {forbidden_ref}"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_side_does_not_mutate() {
+        assert_std_fetch_dest_refspec_does_not_mutate("main:side", "refs/heads/side");
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_refs_heads_does_not_mutate() {
+        assert_std_fetch_dest_refspec_does_not_mutate(
+            "main:refs/heads/newbr",
+            "refs/heads/newbr",
+        );
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_main_colon_refs_tags_does_not_mutate() {
+        assert_std_fetch_dest_refspec_does_not_mutate("main:refs/tags/t1", "refs/tags/t1");
+    }
+
+    #[test]
+    fn pd_git_fetch_01_2_no_prune_keeps_stale_when_fetch_prune_true() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        git(&other, &["checkout", "-b", "stale"]);
+        fs::write(other.join("s.txt"), "stale\n").unwrap();
+        git(&other, &["add", "s.txt"]);
+        git(&other, &["commit", "-m", "stale branch"]);
+        git(&other, &["push", "origin", "stale"]);
+        git(&other, &["checkout", "main"]);
+
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", None, GitWriteApproval::granted())
+            .expect("fetch stale tracking");
+        assert!(ref_exists(repo, "refs/remotes/origin/stale"));
+        git(&work, &["config", "fetch.prune", "true"]);
+        git(&other, &["push", "origin", "--delete", "stale"]);
+
+        let head_before = rev_parse(repo, "HEAD");
+        w.fetch(repo, "origin", None, GitWriteApproval::granted())
+            .expect("approved fetch must not prune");
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/stale"),
+            "git fetch --no-prune must keep stale remote-tracking refs even when fetch.prune=true"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(ref_exists(repo, "refs/remotes/origin/main"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[test]
     fn std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty() {
         let (work, bare) = make_worktree_with_bare_remote();

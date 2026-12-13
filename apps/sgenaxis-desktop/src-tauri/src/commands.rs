@@ -27,7 +27,7 @@ use std::sync::Mutex;
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use serde::{Deserialize, Serialize};
-use sgenaxis_adapters::{summarize_worktree, GitWorkbenchSummary};
+use sgenaxis_adapters::{fetch_refspec_out_of_scope, summarize_worktree, GitWorkbenchSummary};
 use sgenaxis_core::{TaskRecord, Zone};
 use sgenaxis_exec::{
     is_cli_path_activatable, is_mcp_endpoint_activatable, AgentSettingsDocument, CliAgentSettings,
@@ -3612,30 +3612,6 @@ pub fn git_write_stage_hunk(
     )
 }
 
-fn fetch_refspec_out_of_scope(value: &str) -> bool {
-    let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t.starts_with('+')
-        || t.starts_with('-')
-        || t.contains('\0')
-        || t.contains('\n')
-        || t.contains(' ')
-        || lower.contains("+refs/")
-        || matches!(
-            lower.as_str(),
-            "--force"
-                | "-f"
-                | "--force-with-lease"
-                | "--update-head-ok"
-                | "--prune"
-                | "-p"
-                | "--prune-tags"
-                | "--all"
-                | "--mirror"
-                | "--recurse-submodules"
-        )
-}
-
 fn git_fetch_result_dto(r: GitFetchResult) -> GitWriteResultDto {
     GitWriteResultDto {
         ok: r.ok,
@@ -3708,7 +3684,7 @@ fn perform_git_write_fetch_prune(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_refspec_out_of_scope(name, None) {
         return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
     }
     if !approved {
@@ -3768,7 +3744,7 @@ fn perform_git_write_pull_ff_only(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_refspec_out_of_scope(name, None) {
         return Err("force/rebase/no-ff pull remotes are out of scope".into());
     }
     if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {

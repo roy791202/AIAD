@@ -26604,10 +26604,10 @@
       "title": "GIT：審核式 fetch（不 merge／不 --force／不 prune）",
       "parentId": "S-GIT-WRITE-FETCH-01",
       "status": "In Review",
-      "light": "Red",
-      "lightReason": "待決策：SPEC_CONFLICT 01-3 empty — Port rejects empty; host maps empty to origin (gated_and_allowlisted). Did not change .feature or that test.",
+      "light": "Green",
+      "lightReason": "",
       "createdAt": "2026-12-14T03:20:00+08:00",
-      "updatedAt": "2026-12-14T03:45:00+08:00",
+      "updatedAt": "2026-12-14T04:10:00+08:00",
       "startedAt": "2026-12-14T03:20:00+08:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
@@ -26637,6 +26637,16 @@
           "at": "2026-12-14T03:45:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "prUrl set to draft PR https://github.com/roy791202/AIAD/pull/185 (head 4249c02). Status remains In Review. Independent TDD to re-run pd_git_fetch_01_*. SPEC_CONFLICT empty-remote unchanged. Do not merge/Done."
+        },
+        {
+          "at": "2026-12-14T03:55:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier bc-13f4d1b5 RETURN WITH DEFECTS. D1 dest src:dst must be refs/remotes/<remote>/. D2 git fetch --no-prune. Empty: keep Port reject; host \"\"→origin unchanged. Do not edit .feature."
+        },
+        {
+          "at": "2026-12-14T04:10:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after D1/D2. Dest src:dst must be refs/remotes/<remote>/; git fetch --no-prune. Shared fetch_refspec_out_of_scope. Empty Port reject; host \"\"→origin unchanged. Named pd_git_fetch_01_3_main_colon_* Fake+Std GREEN. Do not merge/Done."
         }
       ],
       "history": [
@@ -26667,6 +26677,20 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "prUrl → https://github.com/roy791202/AIAD/pull/185"
+        },
+        {
+          "at": "2026-12-14T03:55:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "RETURN WITH DEFECTS D1 dest refspec / D2 --no-prune."
+        },
+        {
+          "at": "2026-12-14T04:10:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD D1 dest + D2 --no-prune GREEN."
         }
       ]
     },

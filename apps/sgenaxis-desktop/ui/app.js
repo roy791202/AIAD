@@ -2657,7 +2657,7 @@
             (payload.name || "") +
             "（git remote remove -- name）。缺漏的遠端會誠實失敗。不 prune、不 fetch。拒絕則無突變。"
           : op === "fetch"
-          ? "核准後經 git_write_fetch → GitWritePort；只更新遠端追蹤 refs（git fetch -- remote），不 merge／pull／rebase／checkout、不加 --force／+refspec／--prune。佔用中的 Run／lease 會拒絕且不呼叫 GitWritePort。未知遠端誠實失敗且不建立遠端。拒絕則無突變。"
+          ? "核准後經 git_write_fetch → GitWritePort；只更新遠端追蹤 refs（git fetch --no-prune -- remote）。src:dst 目的必須在 refs/remotes/<remote>/。不 merge／pull／rebase／checkout、不加 --force／+refspec／--prune。佔用中的 Run／lease 會拒絕且不呼叫 GitWritePort。未知遠端誠實失敗且不建立遠端。拒絕則無突變。"
           : op === "fetch-prune"
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"

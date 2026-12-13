@@ -1211,6 +1211,38 @@ fn pd_git_fetch_01_3_ghost_force_plus_refspec_prune_empty_fail_honestly() {
     assert_eq!(w.push_count("/r"), 0);
 }
 
+fn assert_fake_fetch_dest_refspec_does_not_mutate(spec: &str) {
+    let w = FakeGitWrite::new();
+    seed_origin_remote(&w);
+    let tracking_before = w.remote_tracking_refs("/r");
+    let branches_before = w.created_branches("/r");
+    let head_before = w.local_head("/r");
+    w.fetch("/r", "origin", Some(spec), GitWriteApproval::granted())
+        .expect_err("destination outside refs/remotes/<remote>/ is out of scope");
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_tag_create("/r").is_none());
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_side_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:side");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_refs_heads_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/heads/newbr");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_refs_tags_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/tags/t1");
+}
+
 #[test]
 fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head() {
     let w = FakeGitWrite::new();

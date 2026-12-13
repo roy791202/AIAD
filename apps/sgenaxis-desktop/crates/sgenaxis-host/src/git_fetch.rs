@@ -1,9 +1,10 @@
-//! Gated `git fetch -- <remote> [refspec]` (PD-GIT-FETCH-01).
+//! Gated `git fetch --no-prune -- <remote> [refspec]` (PD-GIT-FETCH-01).
 //!
 //! Remote-tracking refs only. Never merge / pull / rebase / checkout.
 //! Never `--force` / `+refspec` / `--update-head-ok` / `--prune`.
 //! Occupying Run/lease refuses before GitWritePort.
 
+use sgenaxis_adapters::fetch_refspec_out_of_scope;
 use sgenaxis_ports::{GitWriteApproval, GitWritePort};
 
 use crate::git_switch::ACTIVE_LEASE_BLOCKS_SWITCH;
@@ -64,33 +65,9 @@ fn remote_out_of_scope(value: &str) -> bool {
         )
 }
 
-fn fetch_refspec_out_of_scope(value: &str) -> bool {
-    let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t.starts_with('+')
-        || t.starts_with('-')
-        || t.contains('\0')
-        || t.contains('\n')
-        || t.contains(' ')
-        || lower.contains("+refs/")
-        || matches!(
-            lower.as_str(),
-            "--force"
-                | "-f"
-                | "--force-with-lease"
-                | "--update-head-ok"
-                | "--prune"
-                | "-p"
-                | "--prune-tags"
-                | "--all"
-                | "--mirror"
-                | "--recurse-submodules"
-        )
-}
-
 /// Soft-gated fetch: unapproved, occupying Run, or out-of-scope tokens never mutate.
 /// Empty remote defaults to `origin` (same as the desktop command).
-/// Approved + no occupying Run fetches via GitWritePort (`git fetch -- remote`).
+/// Approved + no occupying Run fetches via GitWritePort (`git fetch --no-prune -- remote`).
 pub fn perform_git_write_fetch(
     write: &dyn GitWritePort,
     repo: &str,
@@ -109,7 +86,7 @@ pub fn perform_git_write_fetch(
     }
     let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
     if let Some(s) = spec {
-        if fetch_refspec_out_of_scope(s) {
+        if fetch_refspec_out_of_scope(s, Some(name)) {
             return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
         }
     }
@@ -254,6 +231,13 @@ mod tests {
         let force_name =
             perform_git_write_fetch(&w, "/r", "--force", None, true, None).unwrap_err();
         assert!(force_name.contains("out of scope"));
+
+        perform_git_write_fetch(&w, "/r", "origin", Some("main:side"), true, None)
+            .unwrap_err();
+        perform_git_write_fetch(&w, "/r", "origin", Some("main:refs/heads/newbr"), true, None)
+            .unwrap_err();
+        perform_git_write_fetch(&w, "/r", "origin", Some("main:refs/tags/t1"), true, None)
+            .unwrap_err();
 
         assert!(w.last_fetch("/r").is_none());
 
