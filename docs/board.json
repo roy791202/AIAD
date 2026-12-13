@@ -26523,6 +26523,145 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-CLONE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 clone 到空目錄，以免誤 --bare／覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T04:12:00+08:00",
+      "updatedAt": "2026-12-14T04:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CLONE-01-1",
+          "title": "Denied approval does not clone",
+          "status": "Green",
+          "given": "empty dest",
+          "when": "clone_repo denied",
+          "then": "no .git"
+        },
+        {
+          "id": "PD-GIT-CLONE-01-2",
+          "title": "Approved clone copies into empty dest",
+          "status": "Green",
+          "given": "reachable url + empty dest",
+          "when": "clone_repo granted",
+          "then": "non-bare clone; git clone --progress -- url dest"
+        },
+        {
+          "id": "PD-GIT-CLONE-01-3",
+          "title": "Occupied dest, credentials, and option-like names fail honestly",
+          "status": "Green",
+          "given": "non-empty dest or userinfo url",
+          "when": "--bare or empty",
+          "then": "GitWritePort.clone_repo fails without overwrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T04:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T20:09Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T04:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CLONE-01",
+      "level": "Task",
+      "title": "GIT：審核式 clone（不 --bare／不覆寫／不內嵌憑證）",
+      "parentId": "S-GIT-WRITE-CLONE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T04:12:00+08:00",
+      "updatedAt": "2026-12-13T21:30:00+00:00",
+      "startedAt": "2026-12-13T20:15:00+00:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/190",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CLONE-01-1",
+        "PD-GIT-CLONE-01-2",
+        "PD-GIT-CLONE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T04:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Add GitWritePort.clone_repo. Allowed: sgenaxis-ports git.rs (add clone_repo only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REPO-CLONE only, reports/dispatch-pd/PD-GIT-CLONE-01.md. Command: git clone --progress -- <url> <dest>. Dest must be empty. Never --bare/--mirror/--recurse-submodules/--force. Never overwrite. Never userinfo in URL. Occupying dest fails honestly. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "CHANGES_REQUIRED on #190. Restored #187 Gherkin (not rewritten). Empty url+dest InvalidPath. Dropped optional host/UI from this Port PR. Isolated GIT_CONFIG_* / HOME on StdGitWrite::run_clone. Reverted unrelated S-BOARD-LIVE-JSON pretty-print."
+        },
+        {
+          "at": "2026-12-13T21:30:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after CHANGES_REQUIRED. Port tests 6/6 Green. src-tauri --lib NOT RUN (host/UI dropped from this PR). Do not merge/Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T04:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T20:15:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed card."
+        },
+        {
+          "at": "2026-12-13T20:40:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD first pass #190."
+        },
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "high-tier CHANGES_REQUIRED: restore #187 feature, InvalidPath, drop host/UI, hermetic clone gitconfig."
+        },
+        {
+          "at": "2026-12-13T21:30:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD: D1/D2 addressed; Port TDD Green."
+        }
+      ]
+    },
+    {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
       "level": "Task",
       "title": "AI Dev skills 重構：主索引＋按需 references，消除 13 項規則矛盾",

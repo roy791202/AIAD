@@ -2671,4 +2671,166 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn hermetic_git(cwd: &Path, args: &[&str], home: &Path) {
+        let null_cfg = home.join("empty.gitconfig");
+        if !null_cfg.exists() {
+            fs::write(&null_cfg, "").unwrap();
+        }
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", &null_cfg)
+            .env("HOME", home)
+            .env("XDG_CONFIG_HOME", home)
+            .output()
+            .expect("spawn git");
+        assert!(
+            out.status.success(),
+            "git {:?} failed: {}",
+            args,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    fn make_clone_source() -> (PathBuf, PathBuf) {
+        let root = unique_temp("clone-src");
+        fs::create_dir_all(&root).unwrap();
+        let home = root.join("home");
+        fs::create_dir_all(&home).unwrap();
+        let src = root.join("src");
+        fs::create_dir_all(&src).unwrap();
+        hermetic_git(&src, &["init", "-b", "main"], &home);
+        init_identity(&src);
+        fs::write(src.join("seed.txt"), "clone-seed\n").unwrap();
+        hermetic_git(&src, &["add", "seed.txt"], &home);
+        hermetic_git(&src, &["commit", "-m", "seed"], &home);
+        (root, src)
+    }
+
+    fn dest_is_non_bare_attached(dest: &Path) -> bool {
+        dest.join(".git").is_dir() && dest.join("seed.txt").is_file() && {
+            let out = Command::new("git")
+                .args([
+                    "-C",
+                    dest.to_str().unwrap(),
+                    "rev-parse",
+                    "--abbrev-ref",
+                    "HEAD",
+                ])
+                .output()
+                .unwrap();
+            let head = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            head != "HEAD" && !head.is_empty()
+        }
+    }
+
+    #[test]
+    fn pd_git_clone_01_1_denied_std() {
+        let (root, src) = make_clone_source();
+        let dest = root.join("dest");
+        let w = StdGitWrite::new();
+        let err = w
+            .clone_repo(
+                &src.to_str().unwrap().replace('\\', "/"),
+                dest.to_str().unwrap(),
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(!dest.join(".git").exists());
+        assert!(!dest.join("seed.txt").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_clone_01_2_approved_std() {
+        let (root, src) = make_clone_source();
+        let dest = root.join("dest");
+        let w = StdGitWrite::new();
+        let url = src.to_str().unwrap().replace('\\', "/");
+        w.clone_repo(&url, dest.to_str().unwrap(), GitWriteApproval::granted())
+            .expect("approved clone");
+        assert!(dest_is_non_bare_attached(&dest));
+        let bare = Command::new("git")
+            .args([
+                "-C",
+                dest.to_str().unwrap(),
+                "rev-parse",
+                "--is-bare-repository",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&bare.stdout).trim(), "false");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_clone_01_3_occupied_and_invalid_std() {
+        let (root, src) = make_clone_source();
+        let url = src.to_str().unwrap().replace('\\', "/");
+        let w = StdGitWrite::new();
+
+        let occupied = root.join("occupied");
+        fs::create_dir_all(&occupied).unwrap();
+        fs::write(occupied.join("keep.txt"), "keep\n").unwrap();
+        w.clone_repo(
+            &url,
+            occupied.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("occupied dest");
+        assert_eq!(
+            fs::read_to_string(occupied.join("keep.txt")).unwrap(),
+            "keep\n"
+        );
+        assert!(!occupied.join(".git").exists());
+
+        let already = root.join("already");
+        fs::create_dir_all(&already).unwrap();
+        hermetic_git(&already, &["init", "-b", "main"], &root.join("home"));
+        w.clone_repo(&url, already.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("already a repo");
+        assert!(already.join(".git").exists());
+        assert!(!already.join("seed.txt").exists());
+
+        let cred = root.join("cred");
+        w.clone_repo(
+            "https://alice:s3cret@example.invalid/r.git",
+            cred.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("userinfo");
+        assert!(!cred.exists());
+
+        w.clone_repo(
+            "--bare",
+            root.join("b").to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("--bare url");
+        w.clone_repo(&url, "-q", GitWriteApproval::granted())
+            .expect_err("-q dest");
+        let empty_url = w
+            .clone_repo(
+                "  ",
+                root.join("e").to_str().unwrap(),
+                GitWriteApproval::granted(),
+            )
+            .expect_err("empty url");
+        assert!(
+            matches!(empty_url, PortError::InvalidPath(_)),
+            "empty url must be InvalidPath: {empty_url}"
+        );
+        let empty = w
+            .clone_repo(&url, "", GitWriteApproval::granted())
+            .expect_err("empty dest");
+        assert!(
+            matches!(empty, PortError::InvalidPath(_)),
+            "Port must not map empty dest to cwd: {empty}"
+        );
+        assert!(!root.join("e").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
 }

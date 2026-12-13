@@ -643,6 +643,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// dest → last approved clone url.
+    last_clone: HashMap<String, String>,
+    /// dest → clone argv (`clone --progress -- url dest`).
+    last_clone_argv: HashMap<String, Vec<String>>,
     next_hash: u64,
 }
 
@@ -1024,6 +1028,18 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Last approved clone URL for `dest`, if any.
+    pub fn last_clone(&self, dest: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_clone.get(&Self::key(dest)).cloned()
+    }
+
+    /// Last approved clone argv for `dest`, if any.
+    pub fn last_clone_argv(&self, dest: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_clone_argv.get(&Self::key(dest)).cloned()
     }
 }
 
@@ -2375,6 +2391,87 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn clone_repo(
+        &self,
+        url: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let (url, dest) = crate::git_write::require_clone_inputs(url, dest)?;
+        write_fake_non_bare_clone(url, dest)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(dest);
+        st.last_clone.insert(key.clone(), url.to_string());
+        st.last_clone_argv.insert(
+            key,
+            vec![
+                "clone".into(),
+                "--progress".into(),
+                "--".into(),
+                url.to_string(),
+                dest.to_string(),
+            ],
+        );
+        Ok(())
+    }
+}
+
+fn write_fake_non_bare_clone(url: &str, dest: &str) -> Result<(), PortError> {
+    let dest_path = std::path::Path::new(dest);
+    std::fs::create_dir_all(dest_path.join(".git")).map_err(|e| PortError::Io(e.to_string()))?;
+    std::fs::write(
+        dest_path.join(".git").join("HEAD"),
+        "ref: refs/heads/main\n",
+    )
+    .map_err(|e| PortError::Io(e.to_string()))?;
+    std::fs::write(
+        dest_path.join(".git").join("config"),
+        "[core]\n\tbare = false\n",
+    )
+    .map_err(|e| PortError::Io(e.to_string()))?;
+    copy_local_source_files(url, dest_path)
+}
+
+fn copy_local_source_files(url: &str, dest: &std::path::Path) -> Result<(), PortError> {
+    let src = local_clone_source(url);
+    let Some(src) = src else {
+        return Ok(());
+    };
+    let rd = std::fs::read_dir(&src).map_err(|e| PortError::Io(e.to_string()))?;
+    for entry in rd {
+        let entry = entry.map_err(|e| PortError::Io(e.to_string()))?;
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        let to = dest.join(entry.file_name());
+        if entry.path().is_dir() {
+            continue;
+        }
+        std::fs::copy(entry.path(), to).map_err(|e| PortError::Io(e.to_string()))?;
+    }
+    Ok(())
+}
+
+fn local_clone_source(url: &str) -> Option<std::path::PathBuf> {
+    let t = url.trim();
+    let path = t
+        .strip_prefix("file://")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(t));
+    if path.exists() {
+        Some(path)
+    } else {
+        None
     }
 }
 

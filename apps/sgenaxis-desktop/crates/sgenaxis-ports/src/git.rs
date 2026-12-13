@@ -655,4 +655,15 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Clone a reachable source into an empty dest. Requires approval.
+    /// `git clone --progress -- <url> <dest>`. Never `--bare` / `--mirror` /
+    /// `--recurse-submodules` / `--force`. Never overwrite dest. Never URL
+    /// userinfo. Empty dest is `InvalidPath` (never cwd).
+    fn clone_repo(
+        &self,
+        url: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }

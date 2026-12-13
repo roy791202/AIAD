@@ -1852,3 +1852,148 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+fn clone_temp(label: &str) -> std::path::PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    std::env::temp_dir().join(format!("sgenaxis-pd-git-clone-{label}-{nanos}"))
+}
+
+fn seed_local_source(root: &std::path::Path) -> std::path::PathBuf {
+    std::fs::create_dir_all(root).unwrap();
+    let src = root.join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(src.join("seed.txt"), "clone-seed\n").unwrap();
+    src
+}
+
+#[test]
+fn pd_git_clone_01_1_denied_fake() {
+    let root = clone_temp("fake-deny");
+    let src = seed_local_source(&root);
+    let dest = root.join("dest");
+    let w = FakeGitWrite::new();
+    let err = w
+        .clone_repo(
+            src.to_str().unwrap(),
+            dest.to_str().unwrap(),
+            GitWriteApproval::denied(),
+        )
+        .expect_err("denied clone must fail");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(
+        !dest.join(".git").exists(),
+        "denied clone must not create .git"
+    );
+    assert!(
+        !dest.join("seed.txt").exists(),
+        "denied clone must not copy files"
+    );
+    assert!(w.last_clone(dest.to_str().unwrap()).is_none());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pd_git_clone_01_2_approved_fake() {
+    let root = clone_temp("fake-ok");
+    let src = seed_local_source(&root);
+    let dest = root.join("dest");
+    let w = FakeGitWrite::new();
+    let url = src.to_str().unwrap().replace('\\', "/");
+    let dest_s = dest.to_str().unwrap().replace('\\', "/");
+    w.clone_repo(&url, &dest_s, GitWriteApproval::granted())
+        .expect("approved clone");
+    assert!(dest.join(".git").is_dir(), "non-bare clone needs .git dir");
+    let head = std::fs::read_to_string(dest.join(".git").join("HEAD")).unwrap();
+    assert!(head.starts_with("ref:"), "HEAD must be attached: {head}");
+    assert!(dest.join("seed.txt").is_file());
+    let argv = w.last_clone_argv(&dest_s).expect("recorded argv");
+    assert_eq!(
+        argv,
+        vec![
+            "clone".into(),
+            "--progress".into(),
+            "--".into(),
+            url,
+            dest_s.clone()
+        ]
+    );
+    assert!(!argv.iter().any(|a| a == "--bare" || a == "--mirror"));
+    assert!(!argv.iter().any(|a| a == "--recurse-submodules"));
+    assert!(!argv.iter().any(|a| a == "--force" || a == "-f"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn pd_git_clone_01_3_occupied_and_invalid_fake() {
+    let root = clone_temp("fake-bad");
+    let src = seed_local_source(&root);
+    let url = src.to_str().unwrap().replace('\\', "/");
+    let w = FakeGitWrite::new();
+
+    let occupied = root.join("occupied");
+    std::fs::create_dir_all(&occupied).unwrap();
+    std::fs::write(occupied.join("keep.txt"), "keep\n").unwrap();
+    w.clone_repo(
+        &url,
+        occupied.to_str().unwrap(),
+        GitWriteApproval::granted(),
+    )
+    .expect_err("occupied dest must fail");
+    assert_eq!(
+        std::fs::read_to_string(occupied.join("keep.txt")).unwrap(),
+        "keep\n"
+    );
+    assert!(!occupied.join(".git").exists());
+
+    let already = root.join("already");
+    std::fs::create_dir_all(already.join(".git")).unwrap();
+    std::fs::write(already.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    w.clone_repo(&url, already.to_str().unwrap(), GitWriteApproval::granted())
+        .expect_err("dest already a git repo must fail");
+    assert_eq!(
+        std::fs::read_to_string(already.join(".git").join("HEAD")).unwrap(),
+        "ref: refs/heads/main\n"
+    );
+
+    let cred_dest = root.join("cred");
+    w.clone_repo(
+        "https://alice:s3cret@example.invalid/r.git",
+        cred_dest.to_str().unwrap(),
+        GitWriteApproval::granted(),
+    )
+    .expect_err("userinfo URL must fail");
+    assert!(!cred_dest.exists());
+
+    let flag_dest = root.join("flag");
+    w.clone_repo(
+        "--bare",
+        flag_dest.to_str().unwrap(),
+        GitWriteApproval::granted(),
+    )
+    .expect_err("--bare url must fail");
+    w.clone_repo(&url, "-q", GitWriteApproval::granted())
+        .expect_err("-q dest must fail");
+    let empty_url = w
+        .clone_repo(
+            "  ",
+            flag_dest.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("empty url must fail");
+    assert!(
+        matches!(empty_url, PortError::InvalidPath(_)),
+        "empty url must be InvalidPath: {empty_url}"
+    );
+    let empty_dest = w
+        .clone_repo(&url, "  ", GitWriteApproval::granted())
+        .expect_err("empty dest must fail at Port");
+    assert!(
+        matches!(empty_dest, PortError::InvalidPath(_)),
+        "empty dest must not map to cwd: {empty_dest}"
+    );
+    assert!(!flag_dest.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
