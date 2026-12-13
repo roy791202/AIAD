@@ -117,6 +117,10 @@ PR [#186](https://github.com/roy791202/AIAD/pull/186) (`cursor/git-fetch-prune-w
 
 Sibling note (PD-GIT-FETCH-01 review D2: plain `fetch` must add `--no-prune` because `fetch.prune=true` makes it prune): keep `fetch_prune` as the only path that prunes. If both commands end up sharing an argv helper, `fetch_prune` must not inherit `--no-prune`, and plain `fetch` must not inherit `--prune`. The two fixes are independent and the same kind of defect: an implicit config setting overrides a stated "never". The `.feature` for this card is still only on #183, so #183 must merge before #186, or #186 must carry the feature file.
 
+### Coordinator ruling on D2(b) (2026-12-13T19:24Z)
+
+Same ruling as PD-GIT-FETCH-01: `GitWritePort.fetch_prune` rejects an empty remote (locked by `01_3`). The host command `git_write_fetch_prune` mapping `""` to `origin` is shipped UX and is kept. The #183 BDD wording will be scoped to the Port only. **D2(b) closed — the host is not required to reject an empty remote.** D1 (`--no-prune-tags`) is the only blocking product fix.
+
 ## Result
 
 **CHANGES_REQUIRED** — D1 is still open on PR #186 (proven through the product adapter with the PR's own test), and D2(b) needs an Owner decision. D2(a) and D3 are resolved. Return the card to In Progress (yellow; reason: D1 `fetch.pruneTags` / `remote.<name>.pruneTags` deletes local tags; fix with `--no-prune-tags` plus a config-seeded RED test). After the fix, a new independent TDD rerun and high-tier re-review are required. Card stays not Done; nothing merged by this reviewer.
