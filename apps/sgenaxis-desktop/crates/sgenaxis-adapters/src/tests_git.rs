@@ -9,7 +9,7 @@ use sgenaxis_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG, GIT_WRITE_NOT_APPROVED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -975,6 +975,129 @@ fn gated_git_write_blocks_remote_even_when_approved() {
     assert!(matches!(add, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let rm = w.remove_remote("/any", "origin", GitWriteApproval::granted());
     assert!(matches!(rm, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_add_remote_01_1_fake_denied_is_permission_denied() {
+    let w = FakeGitWrite::new();
+    let err = w
+        .add_remote(
+            "/r",
+            "upstream",
+            "https://example.invalid/r.git",
+            GitWriteApproval::denied(),
+        )
+        .expect_err("denied add must fail");
+    assert!(
+        matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_NOT_APPROVED_MSG),
+        "denied must be PermissionDenied: {err:?}"
+    );
+    assert!(w.last_remote_add("/r").is_none());
+    assert!(w.configured_remotes("/r").is_empty());
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_add_remote_01_2_fake_granted_records_without_fetch_prune_push() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "upstream",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("granted add");
+    assert_eq!(
+        w.last_remote_add("/r"),
+        Some((
+            "upstream".to_string(),
+            "https://example.invalid/r.git".to_string()
+        ))
+    );
+    assert_eq!(
+        w.configured_remotes("/r"),
+        vec![(
+            "upstream".to_string(),
+            "https://example.invalid/r.git".to_string()
+        )]
+    );
+    assert!(w.last_fetch("/r").is_none(), "add_remote must not fetch");
+    assert!(
+        w.last_fetch_prune("/r").is_none(),
+        "add_remote must not prune"
+    );
+    assert_eq!(w.push_count("/r"), 0, "add_remote must not push");
+}
+
+#[test]
+fn pd_git_add_remote_01_3_fake_duplicate_origin_and_option_like_fail_without_mutation() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/origin.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed origin");
+    let before = w.configured_remotes("/r");
+
+    let dup = w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/other.git",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(dup, Err(PortError::Git(ref m)) if m.contains("already exists")),
+        "duplicate origin must fail honestly: {dup:?}"
+    );
+    assert_eq!(
+        w.configured_remotes("/r"),
+        before,
+        "duplicate origin must not mutate remotes"
+    );
+
+    let mirror = w.add_remote(
+        "/r",
+        "--mirror",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(mirror, Err(PortError::Other(_))),
+        "--mirror name must fail: {mirror:?}"
+    );
+    let force = w.add_remote(
+        "/r",
+        "-f",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(force, Err(PortError::Other(_))),
+        "-f name must fail: {force:?}"
+    );
+    let empty_name = w.add_remote(
+        "/r",
+        "  ",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(empty_name, Err(PortError::Other(_))),
+        "empty name must fail: {empty_name:?}"
+    );
+    let empty_url = w.add_remote("/r", "upstream", "  ", GitWriteApproval::granted());
+    assert!(
+        matches!(empty_url, Err(PortError::Other(_))),
+        "empty url must fail: {empty_url:?}"
+    );
+    assert_eq!(w.configured_remotes("/r"), before);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
 }
 
 #[test]

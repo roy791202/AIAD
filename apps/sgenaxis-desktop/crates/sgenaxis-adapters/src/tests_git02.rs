@@ -1194,6 +1194,145 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn git_stdout(repo: &str, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo])
+            .args(args)
+            .output()
+            .expect("git");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn bare_head(bare: &Path) -> String {
+        git_stdout(bare.to_str().expect("utf8"), &["rev-parse", "HEAD"])
+            .trim()
+            .to_string()
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_1_std_denied_is_permission_denied() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url_buf = bare.to_str().unwrap().replace('\\', "/");
+        let url = url_buf.as_str();
+        let remotes_before = remote_list(repo);
+        let tracking_before = git_stdout(repo, &["branch", "-r"]);
+        let origin_head_before = git_stdout(repo, &["rev-parse", "origin/main"]);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .add_remote(repo, "upstream", url, GitWriteApproval::denied())
+            .expect_err("denied add must fail");
+        assert!(
+            matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_NOT_APPROVED_MSG),
+            "denied must be PermissionDenied: {err:?}"
+        );
+        assert!(!remote_list(repo).contains("upstream"));
+        assert_eq!(remote_list(repo), remotes_before);
+        assert_eq!(git_stdout(repo, &["branch", "-r"]), tracking_before);
+        assert_eq!(
+            git_stdout(repo, &["rev-parse", "origin/main"]),
+            origin_head_before
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_2_std_granted_records_without_fetch_prune_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url_buf = bare.to_str().unwrap().replace('\\', "/");
+        let url = url_buf.as_str();
+        let tracking_before = git_stdout(repo, &["branch", "-r"]);
+        let origin_head_before = git_stdout(repo, &["rev-parse", "origin/main"]);
+        let head_before = git_stdout(repo, &["rev-parse", "HEAD"]);
+        let remote_head_before = bare_head(&bare);
+        let w = StdGitWrite::new();
+
+        w.add_remote(repo, "upstream", url, GitWriteApproval::granted())
+            .expect("approved add");
+        let listed = remote_list(repo);
+        assert!(listed.contains("upstream"), "remote missing: {listed}");
+        assert!(listed.contains(url), "url missing: {listed}");
+        assert!(
+            !work.join(".git").join("FETCH_HEAD").exists(),
+            "add must not fetch"
+        );
+        assert!(
+            !work
+                .join(".git")
+                .join("refs")
+                .join("remotes")
+                .join("upstream")
+                .exists(),
+            "add must not create remote-tracking refs"
+        );
+        assert_eq!(
+            git_stdout(repo, &["branch", "-r"]),
+            tracking_before,
+            "add must not prune or fetch tracking refs"
+        );
+        assert_eq!(
+            git_stdout(repo, &["rev-parse", "origin/main"]),
+            origin_head_before
+        );
+        assert_eq!(git_stdout(repo, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(bare_head(&bare), remote_head_before, "add must not push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_3_std_duplicate_origin_and_option_like_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url_buf = bare.to_str().unwrap().replace('\\', "/");
+        let url = url_buf.as_str();
+        let remotes_before = remote_list(repo);
+        let tracking_before = git_stdout(repo, &["branch", "-r"]);
+        assert!(
+            remotes_before.contains("origin"),
+            "fixture must already have origin: {remotes_before}"
+        );
+        let w = StdGitWrite::new();
+
+        let dup = w
+            .add_remote(
+                repo,
+                "origin",
+                "https://example.invalid/other.git",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("duplicate origin must fail without mutating");
+        assert!(
+            matches!(dup, PortError::Git(_)),
+            "duplicate origin must fail honestly as Git: {dup:?}"
+        );
+        let dup_msg = dup.to_string().to_ascii_lowercase();
+        assert!(
+            dup_msg.contains("already exists") || dup_msg.contains("origin"),
+            "duplicate origin must fail honestly: {dup}"
+        );
+        assert_eq!(remote_list(repo), remotes_before);
+        assert!(!remote_list(repo).contains("example.invalid"));
+
+        w.add_remote(repo, "--mirror", url, GitWriteApproval::granted())
+            .expect_err("--mirror name is out of scope");
+        w.add_remote(repo, "-f", url, GitWriteApproval::granted())
+            .expect_err("-f name is out of scope");
+        w.add_remote(repo, "  ", url, GitWriteApproval::granted())
+            .expect_err("empty name must fail");
+        w.add_remote(repo, "upstream", "  ", GitWriteApproval::granted())
+            .expect_err("empty url must fail");
+        assert_eq!(remote_list(repo), remotes_before);
+        assert_eq!(git_stdout(repo, &["branch", "-r"]), tracking_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     #[test]
     fn std_write_set_remote_url_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
