@@ -2542,8 +2542,6 @@
           ? "審核 Branch Delete"
           : op === "branch-rename"
           ? "審核 Branch Rename"
-          : op === "clone"
-          ? "審核 Clone"
           : op === "remote-add"
           ? "審核 Remote Add"
           : op === "remote-set-url"
@@ -2628,8 +2626,6 @@
           ? "核准後經 git_write_branch_rename → GitWritePort；將本機分支 " +
             (payload.old || "") +
             " 重新命名（git branch -m -- old new）。不加 -M／--force。目標名稱已存在、遠端-only、無效名稱會誠實失敗。目前分支在活動租約下禁止更名。拒絕則無突變。"
-          : op === "clone"
-          ? "核准後經 git_write_clone → GitWritePort；執行 git clone --progress -- url dest。不加 --bare／--mirror／--recurse-submodules／--force。不覆寫目的資料夾。URL 不可含內嵌憑證。空白 dest 由 Port 拒絕（不改為 cwd）。拒絕則無突變。"
           : op === "remote-add"
           ? "核准後經 git_write_remote_add → GitWritePort；只新增本機遠端設定（git remote add -- name url），不 fetch、不加 -f、不 set-url、不 push。重名與無效名稱／URL 誠實失敗。拒絕則無突變。"
           : op === "remote-set-url"
@@ -2724,13 +2720,8 @@
         op !== "unset-upstream";
     if (remoteNameWrap)
       remoteNameWrap.hidden =
-        op !== "remote-add" &&
-        op !== "remote-set-url" &&
-        op !== "remote-rename" &&
-        op !== "clone";
-    if (remoteUrlWrap)
-      remoteUrlWrap.hidden =
-        op !== "remote-add" && op !== "remote-set-url" && op !== "clone";
+        op !== "remote-add" && op !== "remote-set-url" && op !== "remote-rename";
+    if (remoteUrlWrap) remoteUrlWrap.hidden = op !== "remote-add" && op !== "remote-set-url";
     if (box) box.hidden = false;
     if (op === "commit" || op === "stash-create") {
       const msg = document.getElementById("git-approve-message");
@@ -2781,37 +2772,24 @@
             : "";
         if (op !== "set-upstream") branch.focus();
       }
-    } else if (
-      op === "remote-add" ||
-      op === "remote-set-url" ||
-      op === "remote-rename" ||
-      op === "clone"
-    ) {
+    } else if (op === "remote-add" || op === "remote-set-url" || op === "remote-rename") {
       const nameEl = document.getElementById("git-approve-remote-name");
       const urlEl = document.getElementById("git-approve-remote-url");
       const nameSpan = remoteNameWrap ? remoteNameWrap.querySelector("span") : null;
       if (nameSpan) {
         nameSpan.textContent =
-          op === "clone"
-            ? "目的資料夾"
-            : op === "remote-rename"
-            ? "新遠端名稱"
-            : "遠端名稱";
+          op === "remote-rename" ? "新遠端名稱" : "遠端名稱";
       }
       if (nameEl) {
         nameEl.value =
-          op === "clone"
-            ? payload.dest != null
-              ? String(payload.dest)
-              : ""
-            : op === "remote-rename"
+          op === "remote-rename"
             ? payload.newName != null
               ? String(payload.newName)
               : ""
             : payload.name != null
             ? String(payload.name)
             : "";
-        if (op === "remote-add" || op === "remote-rename" || op === "clone") nameEl.focus();
+        if (op === "remote-add" || op === "remote-rename") nameEl.focus();
       }
       if (urlEl) {
         urlEl.value = payload.url != null ? String(payload.url) : "";
@@ -3230,31 +3208,6 @@
           );
           toast("Branch delete 失敗（未假裝成功）");
           await cmdGitRefresh();
-        }
-      } else if (op === "clone") {
-        const destEl = document.getElementById("git-approve-remote-name");
-        const urlEl = document.getElementById("git-approve-remote-url");
-        const dest = destEl && destEl.value ? destEl.value.trim() : "";
-        const url = urlEl && urlEl.value ? urlEl.value.trim() : "";
-        const dto = await invoke("git_write_clone", {
-          args: { url: url, dest: dest, approved: true },
-        });
-        hideGitApprove();
-        if (dto && dto.ok) {
-          setGitStatusLine(
-            "已 clone 至 " + dest + "（經 GitWritePort；git clone --progress --；非 --bare）",
-            false
-          );
-          toast("Clone 完成");
-          await cmdGitRefresh();
-        } else {
-          setGitStatusLine(
-            "clone 失敗：" +
-              ((dto && dto.message) || "unknown") +
-              "（目的資料夾未覆寫）",
-            true
-          );
-          toast("Clone 失敗（未假裝成功）");
         }
       } else if (op === "remote-add") {
         const nameEl = document.getElementById("git-approve-remote-name");
@@ -4346,12 +4299,6 @@
         branchCreate: function () { showGitApprove("branch-create", {}); },
         branchDelete: function (name) { showGitApprove("branch-delete", { name: name }); },
         branchRename: function (name) { showGitApprove("branch-rename", { old: name }); },
-        cloneRepo: function (url, dest) {
-          showGitApprove("clone", {
-            url: url || "",
-            dest: dest || "",
-          });
-        },
         remoteAdd: function () {
           const urlEl = document.getElementById("git-ux-remote-url");
           showGitApprove("remote-add", {

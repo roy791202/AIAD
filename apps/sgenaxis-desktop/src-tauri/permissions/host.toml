@@ -101,11 +101,6 @@ description = "Approval-gated local git branch create/delete/rename via GitWrite
 commands.allow = ["git_write_branch_create", "git_write_branch_delete", "git_write_branch_rename"]
 
 [[permission]]
-identifier = "allow-git-clone"
-description = "Approval-gated git clone --progress -- url dest via GitWritePort (never --bare/--mirror/--recurse-submodules/--force; never overwrite dest; never URL userinfo; empty dest is Port InvalidPath, never cwd)"
-commands.allow = ["git_write_clone"]
-
-[[permission]]
 identifier = "allow-git-remote"
 description = "Approval-gated local git remote add/remove/rename/set-url/fetch via GitWritePort (git remote add -- name url; git remote remove -- name; git remote rename -- old new; git remote set-url -- name url; git fetch -- remote [refspec]; never -f/+refspec/--update-head-ok/--add/--delete/--push/--mirror/push/prune/merge/pull)"
 commands.allow = ["git_write_remote_add", "git_write_remote_remove", "git_write_remote_rename", "git_write_remote_set_url", "git_write_fetch"]
@@ -225,7 +220,6 @@ permissions = [
   "allow-git-tag-push",
   "allow-git-branch-create",
   "allow-git-remote",
-  "allow-git-clone",
   "allow-git-set-upstream",
   "allow-git-unset-upstream",
   "allow-git-stage-all",

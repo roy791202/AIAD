@@ -188,6 +188,35 @@ pub(crate) fn clone_dest_out_of_scope(value: &str) -> bool {
         || t.contains('\n')
 }
 
+/// Trim + refuse empty url/dest (InvalidPath), flags, userinfo, occupied dest.
+pub(crate) fn require_clone_inputs<'a>(
+    url: &'a str,
+    dest: &'a str,
+) -> Result<(&'a str, &'a str), PortError> {
+    let url = url.trim();
+    let dest = dest.trim();
+    if dest.is_empty() {
+        return Err(PortError::InvalidPath("empty clone dest".into()));
+    }
+    if url.is_empty() {
+        return Err(PortError::InvalidPath("empty clone url".into()));
+    }
+    if clone_url_out_of_scope(url) {
+        return Err(PortError::Other(
+            "bare/mirror/userinfo/force clone writes are out of scope".into(),
+        ));
+    }
+    if clone_dest_out_of_scope(dest) {
+        return Err(PortError::Other(
+            "bare/quiet/cwd clone dests are out of scope".into(),
+        ));
+    }
+    if let Some(reason) = clone_dest_refused(dest) {
+        return Err(PortError::AlreadyExists(reason.into()));
+    }
+    Ok((url, dest))
+}
+
 /// Dest that already exists as a git repo or a non-empty path (no overwrite).
 pub(crate) fn clone_dest_refused(dest: &str) -> Option<&'static str> {
     let path = std::path::Path::new(dest);

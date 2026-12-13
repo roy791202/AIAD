@@ -790,17 +790,6 @@ pub struct GitWriteFetchPruneArgs {
     pub approved: bool,
 }
 
-/// Args for approval-gated `git clone --progress -- url dest`. Never `--bare` / overwrite / URL userinfo.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
-pub struct GitWriteCloneArgs {
-    /// Source URL or local path. Never userinfo. Never `--bare` / `--mirror`.
-    pub url: String,
-    /// Destination directory. Empty is a Port error (never cwd). Never overwrite.
-    pub dest: String,
-    /// Must be `true` after UI confirm; `false` → no mutation.
-    pub approved: bool,
-}
-
 /// Args for approval-gated `git pull --ff-only -- remote [branch]`. Never rebase/no-ff/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWritePullFfOnlyArgs {

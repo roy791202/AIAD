@@ -2812,12 +2812,17 @@ mod std_write_temp {
         .expect_err("--bare url");
         w.clone_repo(&url, "-q", GitWriteApproval::granted())
             .expect_err("-q dest");
-        w.clone_repo(
-            "  ",
-            root.join("e").to_str().unwrap(),
-            GitWriteApproval::granted(),
-        )
-        .expect_err("empty url");
+        let empty_url = w
+            .clone_repo(
+                "  ",
+                root.join("e").to_str().unwrap(),
+                GitWriteApproval::granted(),
+            )
+            .expect_err("empty url");
+        assert!(
+            matches!(empty_url, PortError::InvalidPath(_)),
+            "empty url must be InvalidPath: {empty_url}"
+        );
         let empty = w
             .clone_repo(&url, "", GitWriteApproval::granted())
             .expect_err("empty dest");

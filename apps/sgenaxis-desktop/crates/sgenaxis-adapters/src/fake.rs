@@ -2404,27 +2404,7 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let url = url.trim();
-        let dest = dest.trim();
-        if dest.is_empty() {
-            return Err(PortError::InvalidPath("empty clone dest".into()));
-        }
-        if url.is_empty() {
-            return Err(PortError::Other("empty clone url".into()));
-        }
-        if crate::git_write::clone_url_out_of_scope(url) {
-            return Err(PortError::Other(
-                "bare/mirror/userinfo/force clone writes are out of scope".into(),
-            ));
-        }
-        if crate::git_write::clone_dest_out_of_scope(dest) {
-            return Err(PortError::Other(
-                "bare/quiet/cwd clone dests are out of scope".into(),
-            ));
-        }
-        if let Some(reason) = crate::git_write::clone_dest_refused(dest) {
-            return Err(PortError::AlreadyExists(reason.into()));
-        }
+        let (url, dest) = crate::git_write::require_clone_inputs(url, dest)?;
         write_fake_non_bare_clone(url, dest)?;
         let mut st = self
             .inner

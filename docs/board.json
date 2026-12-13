@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T20:40:00+00:00",
+  "updatedAt": "2026-11-21T11:54:44+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26525,13 +26525,13 @@
     {
       "id": "S-GIT-WRITE-CLONE-01",
       "level": "Story",
-      "title": "作為開發者，我想要審核式 clone，以免覆寫目錄或內嵌憑證",
+      "title": "作為開發者，我想要審核式 clone 到空目錄，以免誤 --bare／覆寫",
       "parentId": "PRODUCT-DEV-20261023",
       "status": "Todo",
       "light": "Gray",
       "lightReason": "",
-      "createdAt": "2026-12-13T20:20:00+00:00",
-      "updatedAt": "2026-12-13T20:20:00+00:00",
+      "createdAt": "2026-12-14T04:12:00+08:00",
+      "updatedAt": "2026-12-14T04:12:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -26544,53 +26544,41 @@
           "id": "PD-GIT-CLONE-01-1",
           "title": "Denied approval does not clone",
           "status": "Green",
-          "given": "reachable source and empty dest",
-          "when": "GitWritePort.clone_repo denied",
-          "then": "no .git and no cloned files",
-          "tests": [
-            "pd_git_clone_01_1_denied_fake",
-            "pd_git_clone_01_1_denied_std"
-          ]
+          "given": "empty dest",
+          "when": "clone_repo denied",
+          "then": "no .git"
         },
         {
           "id": "PD-GIT-CLONE-01-2",
-          "title": "Approved clone into empty dest is non-bare attached",
+          "title": "Approved clone copies into empty dest",
           "status": "Green",
-          "given": "reachable local source and empty dest",
-          "when": "GitWritePort.clone_repo granted",
-          "then": "non-bare clone HEAD attached; git clone --progress -- url dest",
-          "tests": [
-            "pd_git_clone_01_2_approved_fake",
-            "pd_git_clone_01_2_approved_std"
-          ]
+          "given": "reachable url + empty dest",
+          "when": "clone_repo granted",
+          "then": "non-bare clone; git clone --progress -- url dest"
         },
         {
           "id": "PD-GIT-CLONE-01-3",
-          "title": "Occupied dest, existing repo, userinfo, --bare/-q/empty fail without overwrite",
+          "title": "Occupied dest, credentials, and option-like names fail honestly",
           "status": "Green",
-          "given": "occupied dest or userinfo or empty dest",
-          "when": "GitWritePort.clone_repo",
-          "then": "fail without create/overwrite; empty dest is not cwd",
-          "tests": [
-            "pd_git_clone_01_3_occupied_and_invalid_fake",
-            "pd_git_clone_01_3_occupied_and_invalid_std"
-          ]
+          "given": "non-empty dest or userinfo url",
+          "when": "--bare or empty",
+          "then": "GitWritePort.clone_repo fails without overwrite"
         }
       ],
       "notes": [
         {
-          "at": "2026-12-13T20:20:00+00:00",
-          "by": "dev-agent (Cursor Grok 4.6)",
-          "text": "Story registered so PD-GIT-CLONE-01 scenarioIds validate. Parent was named in dispatch; card was missing from board.json."
+          "at": "2026-12-14T04:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T20:09Z: queued for independent subagents. Do not treat as Done."
         }
       ],
       "history": [
         {
-          "at": "2026-12-13T20:20:00+00:00",
+          "at": "2026-12-14T04:12:00+08:00",
           "from": "Backlog",
           "to": "Todo",
-          "by": "dev-agent (Cursor Grok 4.6)",
-          "note": "Registered parent story for clone task (board validation requires parentId)."
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
         }
       ]
     },
@@ -26602,8 +26590,8 @@
       "status": "In Review",
       "light": "Green",
       "lightReason": "",
-      "createdAt": "2026-12-13T20:20:00+00:00",
-      "updatedAt": "2026-12-13T20:50:00+00:00",
+      "createdAt": "2026-12-14T04:12:00+08:00",
+      "updatedAt": "2026-12-13T21:30:00+00:00",
       "startedAt": "2026-12-13T20:15:00+00:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
@@ -26620,29 +26608,24 @@
       ],
       "notes": [
         {
-          "at": "2026-12-13T20:20:00+00:00",
+          "at": "2026-12-14T04:12:00+08:00",
           "by": "cron-pipeline-high-tier",
-          "text": "Queued by cron-pipeline-high-tier 2026-12-13T20:09Z. TDD-lock GitWritePort.clone_repo. Do not set Done/blue."
+          "text": "Add GitWritePort.clone_repo. Allowed: sgenaxis-ports git.rs (add clone_repo only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REPO-CLONE only, reports/dispatch-pd/PD-GIT-CLONE-01.md. Command: git clone --progress -- <url> <dest>. Dest must be empty. Never --bare/--mirror/--recurse-submodules/--force. Never overwrite. Never userinfo in URL. Occupying dest fails honestly. Independent TDD/review later. Do not set Done/blue."
         },
         {
-          "at": "2026-12-13T20:40:00+00:00",
+          "at": "2026-12-13T21:20:00+00:00",
           "by": "dev-agent (Cursor Grok 4.6)",
-          "text": "READY_FOR_TDD. Added GitWritePort.clone_repo; FakeGitWrite + StdGitWrite; optional git_write_clone host/UI REPO-CLONE. RED: clone_repo missing (E0599). GREEN: 6 pd_git_clone tests. Evidence reports/dispatch-pd/PD-GIT-CLONE-01.md (gitignored). Independent TDD later. Do not merge/Done."
+          "text": "CHANGES_REQUIRED on #190. Restored #187 Gherkin (not rewritten). Empty url+dest InvalidPath. Dropped optional host/UI from this Port PR. Isolated GIT_CONFIG_* / HOME on StdGitWrite::run_clone. Reverted unrelated S-BOARD-LIVE-JSON pretty-print."
         },
         {
-          "at": "2026-12-13T20:45:00+00:00",
+          "at": "2026-12-13T21:30:00+00:00",
           "by": "dev-agent (Cursor Grok 4.6)",
-          "text": "Blocker: gh pr create --draft returned 403 Resource not accessible by integration. Branch pushed. prUrl is compare link until a draft PR can be opened."
-        },
-        {
-          "at": "2026-12-13T20:50:00+00:00",
-          "by": "dev-agent (Cursor Grok 4.6)",
-          "text": "prUrl set to draft https://github.com/roy791202/AIAD/pull/190. Independent TDD running. Do not merge/Done."
+          "text": "READY_FOR_TDD after CHANGES_REQUIRED. Port tests 6/6 Green. src-tauri --lib NOT RUN (host/UI dropped from this PR). Do not merge/Done."
         }
       ],
       "history": [
         {
-          "at": "2026-12-13T20:20:00+00:00",
+          "at": "2026-12-14T04:12:00+08:00",
           "from": "Backlog",
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
@@ -26653,14 +26636,28 @@
           "from": "Todo",
           "to": "In Progress",
           "by": "dev-agent (Cursor Grok 4.6)",
-          "note": "Claimed card; RED clone_repo missing on GitWritePort."
+          "note": "Claimed card."
         },
         {
           "at": "2026-12-13T20:40:00+00:00",
           "from": "In Progress",
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
-          "note": "TDD Green; READY_FOR_TDD; draft PR."
+          "note": "READY_FOR_TDD first pass #190."
+        },
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "high-tier CHANGES_REQUIRED: restore #187 feature, InvalidPath, drop host/UI, hermetic clone gitconfig."
+        },
+        {
+          "at": "2026-12-13T21:30:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD: D1/D2 addressed; Port TDD Green."
         }
       ]
     },
@@ -27658,108 +27655,18 @@
         "storyPoints": 3
       },
       "bdd": [
-        {
-          "id": "S-BOARD-LIVE-JSON-01-1",
-          "title": "A valid board shows every item with its id, title and light",
-          "tests": [
-            "board_live::s_board_live_json_01_1_valid_board_loads_every_item",
-            "commands::s_board_live_json_01_1_ok_message_counts_cards_and_data_time"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-2",
-          "title": "A card's light maps to a lamp zone, unknown values fall back to gray",
-          "tests": [
-            "board_live::s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-3",
-          "title": "Cards without a usable id are skipped and cards without a title show (untitled)",
-          "tests": [
-            "board_live::s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-4",
-          "title": "A board with no items shows the empty state",
-          "tests": [
-            "board_live::s_board_live_json_01_4_empty_items_loads_with_no_cards",
-            "commands::s_board_live_json_01_4_empty_board_status_and_message"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-5",
-          "title": "A missing board file is reported as not found",
-          "tests": [
-            "board_live::s_board_live_json_01_5_missing_file_reports_not_found",
-            "commands::s_board_live_json_01_5_missing_file_error_message_and_no_cards"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-6",
-          "title": "Malformed JSON is reported with its line and column",
-          "tests": [
-            "board_live::s_board_live_json_01_6_malformed_json_reports_line_and_column"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-7",
-          "title": "Valid JSON that is not the board.json format is reported as a format mismatch",
-          "tests": [
-            "board_live::s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch",
-            "commands::s_board_live_json_01_7_format_mismatch_message_has_no_prefix"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-8",
-          "title": "The version field is accepted as a number or a string",
-          "tests": [
-            "board_live::s_board_live_json_01_8_version_number_string_or_null"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-9",
-          "title": "Loading never writes to the board file",
-          "tests": [
-            "board_live::s_board_live_json_01_9_load_never_writes_board_file",
-            "commands::s_board_live_json_01_9_result_reports_no_write_back"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-10",
-          "title": "Card text is kept as data and never interpreted",
-          "tests": [
-            "board_live::s_board_live_json_01_10_title_kept_as_data",
-            "UI U-5"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-11",
-          "title": "The real repository board loads within one second",
-          "tests": [
-            "m2_e2e_loop::s_board_live_json_01_11_real_repo_board_loads_within_one_second"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-01-12",
-          "title": "Git board sync works with a board.json file",
-          "tests": [
-            "git_board_sync::s_board_live_json_01_12_git_board_sync_reads_board_json"
-          ],
-          "status": "Green"
-        }
+        { "id": "S-BOARD-LIVE-JSON-01-1", "title": "A valid board shows every item with its id, title and light", "tests": ["board_live::s_board_live_json_01_1_valid_board_loads_every_item", "commands::s_board_live_json_01_1_ok_message_counts_cards_and_data_time"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-2", "title": "A card's light maps to a lamp zone, unknown values fall back to gray", "tests": ["board_live::s_board_live_json_01_2_light_maps_to_zone_unknown_is_gray"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-3", "title": "Cards without a usable id are skipped and cards without a title show (untitled)", "tests": ["board_live::s_board_live_json_01_3_unusable_ids_skipped_missing_title_untitled"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-4", "title": "A board with no items shows the empty state", "tests": ["board_live::s_board_live_json_01_4_empty_items_loads_with_no_cards", "commands::s_board_live_json_01_4_empty_board_status_and_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-5", "title": "A missing board file is reported as not found", "tests": ["board_live::s_board_live_json_01_5_missing_file_reports_not_found", "commands::s_board_live_json_01_5_missing_file_error_message_and_no_cards"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-6", "title": "Malformed JSON is reported with its line and column", "tests": ["board_live::s_board_live_json_01_6_malformed_json_reports_line_and_column"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-7", "title": "Valid JSON that is not the board.json format is reported as a format mismatch", "tests": ["board_live::s_board_live_json_01_7_valid_json_wrong_format_is_format_mismatch", "commands::s_board_live_json_01_7_format_mismatch_message_has_no_prefix"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-8", "title": "The version field is accepted as a number or a string", "tests": ["board_live::s_board_live_json_01_8_version_number_string_or_null"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-9", "title": "Loading never writes to the board file", "tests": ["board_live::s_board_live_json_01_9_load_never_writes_board_file", "commands::s_board_live_json_01_9_result_reports_no_write_back"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-10", "title": "Card text is kept as data and never interpreted", "tests": ["board_live::s_board_live_json_01_10_title_kept_as_data", "UI U-5"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-11", "title": "The real repository board loads within one second", "tests": ["m2_e2e_loop::s_board_live_json_01_11_real_repo_board_loads_within_one_second"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-01-12", "title": "Git board sync works with a board.json file", "tests": ["git_board_sync::s_board_live_json_01_12_git_board_sync_reads_board_json"], "status": "Green" }
       ],
       "notes": [
         {
@@ -27819,155 +27726,23 @@
         "storyPoints": 2
       },
       "bdd": [
-        {
-          "id": "S-BOARD-LIVE-JSON-02-1",
-          "title": "With no saved path the app reads docs/board.json",
-          "tests": [
-            "settings::s_board_live_json_02_1_empty_saved_path_uses_board_json",
-            "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-2",
-          "title": "An old default saved path is switched to docs/board.json",
-          "tests": [
-            "settings::s_board_live_json_02_2_old_default_switches_to_board_json",
-            "commands::s_board_live_json_02_2_old_default_saved_path_switches"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-3",
-          "title": "An old default path sent with the load request is switched too",
-          "tests": [
-            "commands::s_board_live_json_02_3_old_default_request_path_switches"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-4",
-          "title": "A custom saved path is kept as it is",
-          "tests": [
-            "settings::s_board_live_json_02_4_custom_path_is_kept",
-            "commands::s_board_live_json_02_4_custom_saved_path_kept"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-5",
-          "title": "After a successful load the new path is saved",
-          "tests": [
-            "commands::s_board_live_json_02_5_success_persists_new_path"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-6",
-          "title": "A failed load does not change the saved path",
-          "tests": [
-            "commands::s_board_live_json_02_6_failed_load_keeps_saved_path"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-7",
-          "title": "A network address is still rejected as a board path",
-          "tests": [
-            "settings::s_board_live_json_02_7_network_board_path_rejected"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-8",
-          "title": "The app's built-in defaults no longer name PROJECT-BOARD.html",
-          "tests": [
-            "settings::s_board_live_json_02_8_host_default_hint_is_board_json",
-            "commands::s_board_live_json_02_8_ipc_default_is_board_json",
-            "test_s_board_live_json_02_8_ui_defaults_are_board_json"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-9",
-          "title": "The verification tools prepare a board.json fixture",
-          "tests": [
-            "test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture",
-            "test_s_board_live_json_02_9_mock_bridge_reports_board_json"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-10",
-          "title": "Loading the board at startup or project bind shows the host's result message",
-          "tests": [
-            "board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast",
-            "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast",
-            "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-11",
-          "title": "A failed load at startup shows the host's error message",
-          "tests": [
-            "board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-12",
-          "title": "Loading the board at startup saves the switched path",
-          "tests": [
-            "board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-13",
-          "title": "The board is still returned when the switched path cannot be saved",
-          "tests": [
-            "commands::s_board_live_json_02_13_persist_failure_still_returns_board",
-            "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-14",
-          "title": "After a restart, switching to another project loads that project's board",
-          "tests": [
-            "settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json",
-            "settings::s_board_live_json_02_14_other_paths_still_kept",
-            "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-15",
-          "title": "The settings file is not rewritten when the saved path does not change",
-          "tests": [
-            "commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-16",
-          "title": "The saved board path is relative to the project root",
-          "tests": [
-            "commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root",
-            "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"
-          ],
-          "status": "Green"
-        },
-        {
-          "id": "S-BOARD-LIVE-JSON-02-17",
-          "title": "A board path that may leave the project root is saved in full",
-          "tests": [
-            "commands::s_board_live_json_02_17_parent_segment_keeps_full_path",
-            "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"
-          ],
-          "status": "Green"
-        }
+        { "id": "S-BOARD-LIVE-JSON-02-1", "title": "With no saved path the app reads docs/board.json", "tests": ["settings::s_board_live_json_02_1_empty_saved_path_uses_board_json", "commands::s_board_live_json_02_1_no_saved_path_reads_board_json"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-2", "title": "An old default saved path is switched to docs/board.json", "tests": ["settings::s_board_live_json_02_2_old_default_switches_to_board_json", "commands::s_board_live_json_02_2_old_default_saved_path_switches"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-3", "title": "An old default path sent with the load request is switched too", "tests": ["commands::s_board_live_json_02_3_old_default_request_path_switches"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-4", "title": "A custom saved path is kept as it is", "tests": ["settings::s_board_live_json_02_4_custom_path_is_kept", "commands::s_board_live_json_02_4_custom_saved_path_kept"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-5", "title": "After a successful load the new path is saved", "tests": ["commands::s_board_live_json_02_5_success_persists_new_path"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-6", "title": "A failed load does not change the saved path", "tests": ["commands::s_board_live_json_02_6_failed_load_keeps_saved_path"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-7", "title": "A network address is still rejected as a board path", "tests": ["settings::s_board_live_json_02_7_network_board_path_rejected"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-8", "title": "The app's built-in defaults no longer name PROJECT-BOARD.html", "tests": ["settings::s_board_live_json_02_8_host_default_hint_is_board_json", "commands::s_board_live_json_02_8_ipc_default_is_board_json", "test_s_board_live_json_02_8_ui_defaults_are_board_json"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-9", "title": "The verification tools prepare a board.json fixture", "tests": ["test_s_board_live_json_02_9_seed_tool_uses_board_json_fixture", "test_s_board_live_json_02_9_mock_bridge_reports_board_json"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-10", "title": "Loading the board at startup or project bind shows the host's result message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_10_startup_ok_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_startup_empty_shows_host_message_and_toast", "board-live-boot.test.cjs::s_board_live_json_02_10_manual_load_shows_host_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-11", "title": "A failed load at startup shows the host's error message", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_11_startup_error_shows_host_message"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-12", "title": "Loading the board at startup saves the switched path", "tests": ["board-live-boot.test.cjs::s_board_live_json_02_12_startup_load_asks_host_to_persist_path"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-13", "title": "The board is still returned when the switched path cannot be saved", "tests": ["commands::s_board_live_json_02_13_persist_failure_still_returns_board", "commands::s_board_live_json_02_13_persist_failure_empty_board_still_returns"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-14", "title": "After a restart, switching to another project loads that project's board", "tests": ["settings::s_board_live_json_02_14_saved_default_of_any_project_uses_board_json", "settings::s_board_live_json_02_14_other_paths_still_kept", "commands::s_board_live_json_02_14_switching_project_reads_new_project_board"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-15", "title": "The settings file is not rewritten when the saved path does not change", "tests": ["commands::s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-16", "title": "The saved board path is relative to the project root", "tests": ["commands::s_board_live_json_02_16_persisted_path_is_relative_to_project_root", "commands::s_board_live_json_02_16_board_path_for_settings_boundaries"], "status": "Green" },
+        { "id": "S-BOARD-LIVE-JSON-02-17", "title": "A board path that may leave the project root is saved in full", "tests": ["commands::s_board_live_json_02_17_parent_segment_keeps_full_path", "commands::s_board_live_json_02_17_parent_segment_path_is_saved_in_full"], "status": "Green" }
       ],
       "notes": [
         {
@@ -28047,20 +27822,7 @@
       "tdd": "Green",
       "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/132",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-01-1",
-        "S-BOARD-LIVE-JSON-01-2",
-        "S-BOARD-LIVE-JSON-01-3",
-        "S-BOARD-LIVE-JSON-01-4",
-        "S-BOARD-LIVE-JSON-01-5",
-        "S-BOARD-LIVE-JSON-01-6",
-        "S-BOARD-LIVE-JSON-01-7",
-        "S-BOARD-LIVE-JSON-01-8",
-        "S-BOARD-LIVE-JSON-01-9",
-        "S-BOARD-LIVE-JSON-01-10",
-        "S-BOARD-LIVE-JSON-01-11",
-        "S-BOARD-LIVE-JSON-01-12"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-2", "S-BOARD-LIVE-JSON-01-3", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-6", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-8", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-01-10", "S-BOARD-LIVE-JSON-01-11", "S-BOARD-LIVE-JSON-01-12"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
@@ -28140,13 +27902,7 @@
       "tdd": "Green",
       "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/131",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-02-1",
-        "S-BOARD-LIVE-JSON-02-2",
-        "S-BOARD-LIVE-JSON-02-4",
-        "S-BOARD-LIVE-JSON-02-7",
-        "S-BOARD-LIVE-JSON-02-8"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-7", "S-BOARD-LIVE-JSON-02-8"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
@@ -28217,21 +27973,7 @@
       "hours": 3,
       "tdd": "Green",
       "ci": "Green",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-01-1",
-        "S-BOARD-LIVE-JSON-01-4",
-        "S-BOARD-LIVE-JSON-01-5",
-        "S-BOARD-LIVE-JSON-01-7",
-        "S-BOARD-LIVE-JSON-01-9",
-        "S-BOARD-LIVE-JSON-02-1",
-        "S-BOARD-LIVE-JSON-02-2",
-        "S-BOARD-LIVE-JSON-02-3",
-        "S-BOARD-LIVE-JSON-02-4",
-        "S-BOARD-LIVE-JSON-02-5",
-        "S-BOARD-LIVE-JSON-02-6",
-        "S-BOARD-LIVE-JSON-02-8",
-        "S-BOARD-LIVE-JSON-02-13"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-01-1", "S-BOARD-LIVE-JSON-01-4", "S-BOARD-LIVE-JSON-01-5", "S-BOARD-LIVE-JSON-01-7", "S-BOARD-LIVE-JSON-01-9", "S-BOARD-LIVE-JSON-02-1", "S-BOARD-LIVE-JSON-02-2", "S-BOARD-LIVE-JSON-02-3", "S-BOARD-LIVE-JSON-02-4", "S-BOARD-LIVE-JSON-02-5", "S-BOARD-LIVE-JSON-02-6", "S-BOARD-LIVE-JSON-02-8", "S-BOARD-LIVE-JSON-02-13"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
@@ -28344,9 +28086,7 @@
       "tdd": "Green",
       "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/135",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-02-8"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-8"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
@@ -28443,9 +28183,7 @@
       "tdd": "Green",
       "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/134",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-02-9"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-9"],
       "notes": [
         {
           "at": "2026-11-29T13:40:00+08:00",
@@ -28622,11 +28360,7 @@
       "tdd": "Green",
       "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/144",
-      "scenarioIds": [
-        "S-BOARD-LIVE-JSON-02-10",
-        "S-BOARD-LIVE-JSON-02-11",
-        "S-BOARD-LIVE-JSON-02-12"
-      ],
+      "scenarioIds": ["S-BOARD-LIVE-JSON-02-10", "S-BOARD-LIVE-JSON-02-11", "S-BOARD-LIVE-JSON-02-12"],
       "notes": [
         {
           "at": "2026-12-01T01:35:00+08:00",
@@ -29204,16 +28938,7 @@
         "storyPoints": 1
       },
       "bdd": [
-        {
-          "id": "S-BOARD-LIVE-JSON-03-1",
-          "title": "A saved full path is switched only when it is the app's own default, however it is written",
-          "tests": [
-            "settings::s_board_live_json_03_1_custom_path_under_root_kept_however_written",
-            "settings::s_board_live_json_03_1_saved_default_still_switches",
-            "commands::s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc"
-          ],
-          "status": "Green"
-        }
+        { "id": "S-BOARD-LIVE-JSON-03-1", "title": "A saved full path is switched only when it is the app's own default, however it is written", "tests": ["settings::s_board_live_json_03_1_custom_path_under_root_kept_however_written", "settings::s_board_live_json_03_1_saved_default_still_switches", "commands::s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc"], "status": "Green" }
       ],
       "notes": [
         {

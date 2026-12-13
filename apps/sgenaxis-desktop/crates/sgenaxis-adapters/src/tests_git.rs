@@ -1976,12 +1976,17 @@ fn pd_git_clone_01_3_occupied_and_invalid_fake() {
     .expect_err("--bare url must fail");
     w.clone_repo(&url, "-q", GitWriteApproval::granted())
         .expect_err("-q dest must fail");
-    w.clone_repo(
-        "  ",
-        flag_dest.to_str().unwrap(),
-        GitWriteApproval::granted(),
-    )
-    .expect_err("empty url must fail");
+    let empty_url = w
+        .clone_repo(
+            "  ",
+            flag_dest.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("empty url must fail");
+    assert!(
+        matches!(empty_url, PortError::InvalidPath(_)),
+        "empty url must be InvalidPath: {empty_url}"
+    );
     let empty_dest = w
         .clone_repo(&url, "  ", GitWriteApproval::granted())
         .expect_err("empty dest must fail at Port");

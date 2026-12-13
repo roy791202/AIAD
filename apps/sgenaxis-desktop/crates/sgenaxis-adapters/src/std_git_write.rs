@@ -1273,36 +1273,26 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let url = url.trim();
-        let dest = dest.trim();
-        if dest.is_empty() {
-            return Err(PortError::InvalidPath("empty clone dest".into()));
-        }
-        if url.is_empty() {
-            return Err(PortError::Other("empty clone url".into()));
-        }
-        if crate::git_write::clone_url_out_of_scope(url) {
-            return Err(PortError::Other(
-                "bare/mirror/userinfo/force clone writes are out of scope".into(),
-            ));
-        }
-        if crate::git_write::clone_dest_out_of_scope(dest) {
-            return Err(PortError::Other(
-                "bare/quiet/cwd clone dests are out of scope".into(),
-            ));
-        }
-        if let Some(reason) = crate::git_write::clone_dest_refused(dest) {
-            return Err(PortError::AlreadyExists(reason.into()));
-        }
+        let (url, dest) = crate::git_write::require_clone_inputs(url, dest)?;
         self.run_clone(url, dest)
     }
 }
 
 impl StdGitWrite {
     fn run_clone(&self, url: &str, dest: &str) -> Result<(), PortError> {
+        let home = std::env::temp_dir().join("sgenaxis-hermetic-git-home");
+        fs::create_dir_all(&home).map_err(|e| PortError::Io(e.to_string()))?;
+        let global = home.join("gitconfig");
+        if !global.exists() {
+            fs::write(&global, "").map_err(|e| PortError::Io(e.to_string()))?;
+        }
         let args = ["clone", "--progress", "--", url, dest];
         let output = Command::new(&self.program)
             .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", &global)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", &home)
             .output()
             .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
         if !output.status.success() {
