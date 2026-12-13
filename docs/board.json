@@ -26531,7 +26531,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-12-13T21:15:00+00:00",
-      "updatedAt": "2026-12-13T21:15:00+00:00",
+      "updatedAt": "2026-12-13T21:55:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -26543,7 +26543,7 @@
         {
           "id": "PD-GIT-REBASE-01-1",
           "title": "Denied approval does not rebase",
-          "status": "None",
+          "status": "Green",
           "given": "local upstream exists",
           "when": "rebase denied",
           "then": "HEAD unchanged"
@@ -26551,7 +26551,7 @@
         {
           "id": "PD-GIT-REBASE-01-2",
           "title": "Approved rebase replays onto local upstream",
-          "status": "None",
+          "status": "Green",
           "given": "local upstream branch",
           "when": "rebase granted",
           "then": "replay; no -i/--onto/push"
@@ -26559,7 +26559,7 @@
         {
           "id": "PD-GIT-REBASE-01-3",
           "title": "Missing, dirty overwrite, option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "ghost or -i or --onto",
           "then": "fail without rewrite"
