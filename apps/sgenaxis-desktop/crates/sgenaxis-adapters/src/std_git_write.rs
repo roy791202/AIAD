@@ -73,7 +73,8 @@
 //!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
 //!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
 //!   no-op when reverse `--check` succeeds.
-//! - Fetch: `git fetch -- <remote>` with an optional non-force refspec.
+//! - Fetch: `git fetch --no-prune -- <remote>` with an optional non-force
+//!   refspec. Destination of `src:dst` must be under `refs/remotes/<remote>/`.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
@@ -294,11 +295,11 @@ impl StdGitWrite {
         Ok(())
     }
 
-    fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
+    fn require_fetch_refspec(remote: &str, refspec: &str) -> Result<(), PortError> {
         if refspec.trim().is_empty() {
             return Ok(());
         }
-        if crate::git_write::fetch_refspec_out_of_scope(refspec) {
+        if crate::git_write::fetch_refspec_out_of_scope(refspec, Some(remote)) {
             return Err(PortError::Other(
                 "force/prune/update-head-ok fetch refspecs are out of scope".into(),
             ));
@@ -1204,17 +1205,17 @@ impl GitWritePort for StdGitWrite {
         Self::require_remote_name(name)?;
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
         if let Some(s) = spec {
-            Self::require_fetch_refspec(s)?;
+            Self::require_fetch_refspec(name, s)?;
         }
         let listed = self.run(repo, &["remote"])?;
         if !listed.lines().any(|line| line.trim() == name) {
             return Err(PortError::Git(format!("No such remote: '{name}'")));
         }
-        // Remote-tracking refs only: `git fetch -- <remote> [refspec]`.
+        // Remote-tracking refs only: `git fetch --no-prune -- <remote> [refspec]`.
         // `--` stops option parse. Never `--force` / `+refspec` / prune /
         // `--update-head-ok`. Never merge / pull / rebase / checkout.
         let spec_owned = spec.map(str::to_string);
-        let mut args = vec!["fetch", "--", name];
+        let mut args = vec!["fetch", "--no-prune", "--", name];
         if let Some(s) = spec_owned.as_deref() {
             args.push(s);
         }

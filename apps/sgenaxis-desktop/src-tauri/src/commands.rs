@@ -27,7 +27,7 @@ use std::sync::Mutex;
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use serde::{Deserialize, Serialize};
-use sgenaxis_adapters::{summarize_worktree, GitWorkbenchSummary};
+use sgenaxis_adapters::{fetch_refspec_out_of_scope, summarize_worktree, GitWorkbenchSummary};
 use sgenaxis_core::{TaskRecord, Zone};
 use sgenaxis_exec::{
     is_cli_path_activatable, is_mcp_endpoint_activatable, AgentSettingsDocument, CliAgentSettings,
@@ -36,16 +36,15 @@ use sgenaxis_exec::{
 use sgenaxis_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
-    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
-    DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
-    GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
-    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
-    GitUnsetUpstreamResult,
-    GuardDecisionView, GuardPacketDto,
-    HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
+    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_stage_hunk,
+    perform_git_switch, perform_git_unstage_all, perform_git_unstage_file,
+    perform_git_unset_upstream, perform_git_write_fetch as host_perform_git_write_fetch,
+    save_design_file, save_scene_text, CompositionRoot, DeployArtifactView, DeployCheckView,
+    DeployStatusView, DesignDoc, DesignNode, GitFetchResult, GitRemoteRenameResult, GitRenameResult,
+    GitSetUpstreamResult, GitStageAllResult, GitStageFileResult, GitStageHunkResult,
+    GitSwitchResult, GitTagPushResult, GitUnsetUpstreamResult, GitUnstageAllResult,
+    GitUnstageFileResult, GuardDecisionView, GuardPacketDto, HostSettings, LifecyclePhase,
+    DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
 use sgenaxis_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -3613,28 +3612,13 @@ pub fn git_write_stage_hunk(
     )
 }
 
-fn fetch_refspec_out_of_scope(value: &str) -> bool {
-    let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t.starts_with('+')
-        || t.starts_with('-')
-        || t.contains('\0')
-        || t.contains('\n')
-        || t.contains(' ')
-        || lower.contains("+refs/")
-        || matches!(
-            lower.as_str(),
-            "--force"
-                | "-f"
-                | "--force-with-lease"
-                | "--update-head-ok"
-                | "--prune"
-                | "-p"
-                | "--prune-tags"
-                | "--all"
-                | "--mirror"
-                | "--recurse-submodules"
-        )
+fn git_fetch_result_dto(r: GitFetchResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
 }
 
 fn perform_git_write_fetch(
@@ -3643,50 +3627,31 @@ fn perform_git_write_fetch(
     remote: &str,
     refspec: Option<&str>,
     approved: bool,
+    occupying_run: Option<&str>,
 ) -> Result<GitWriteResultDto, String> {
-    let name = if remote.trim().is_empty() {
-        "origin"
-    } else {
-        remote.trim()
-    };
-    reject_remote_scope(name, None)?;
-    let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
-    if let Some(s) = spec {
-        if fetch_refspec_out_of_scope(s) {
-            return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
-        }
-    }
-    if !approved {
-        return Ok(GitWriteResultDto {
-            ok: false,
-            op: "fetch".into(),
-            message: "approval denied; no mutation".into(),
-            local_preserved: true,
-        });
-    }
-    match write.fetch(repo, name, spec, GitWriteApproval::granted()) {
-        Ok(()) => Ok(GitWriteResultDto {
-            ok: true,
-            op: "fetch".into(),
-            message: "fetch ok".into(),
-            local_preserved: true,
-        }),
-        Err(e) => Ok(GitWriteResultDto {
-            ok: false,
-            op: "fetch".into(),
-            message: e.to_string(),
-            local_preserved: true,
-        }),
-    }
+    Ok(git_fetch_result_dto(host_perform_git_write_fetch(
+        write,
+        repo,
+        remote,
+        refspec,
+        approved,
+        occupying_run,
+    )?))
 }
 
 /// Approval-gated `git fetch -- remote` (optional non-force refspec). Never merge / pull / prune.
+/// Occupying workspace Run/lease refuses before GitWritePort.
 #[tauri::command]
 pub fn git_write_fetch(
+    app: State<'_, AppState>,
     state: State<'_, HostState>,
     args: GitWriteFetchArgs,
 ) -> Result<GitWriteResultDto, String> {
     authorize("git_write_fetch").map_err(|e| e.to_string())?;
+    let occupying = {
+        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        dispatch.occupying_run_for_git_switch()
+    };
     let root = state.inner.lock().map_err(|_| poison_host())?;
     let repo = resolve_repo(args.repo, root.host_settings())?;
     if !root.git_writes_enabled() {
@@ -3703,6 +3668,7 @@ pub fn git_write_fetch(
         &args.remote,
         args.refspec.as_deref(),
         args.approved,
+        occupying.as_deref(),
     )
 }
 
@@ -3718,7 +3684,7 @@ fn perform_git_write_fetch_prune(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_refspec_out_of_scope(name, None) {
         return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
     }
     if !approved {
@@ -3778,7 +3744,7 @@ fn perform_git_write_pull_ff_only(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_refspec_out_of_scope(name, None) {
         return Err("force/rebase/no-ff pull remotes are out of scope".into());
     }
     if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {
@@ -6250,7 +6216,7 @@ mod git_ui_tests {
         .unwrap();
         let head_before = w.local_head("/r");
 
-        let denied = perform_git_write_fetch(&w, "/r", "origin", None, false).unwrap();
+        let denied = perform_git_write_fetch(&w, "/r", "origin", None, false, None).unwrap();
         assert!(!denied.ok);
         assert!(denied.local_preserved);
         assert!(w.last_fetch("/r").is_none());
@@ -6264,19 +6230,22 @@ mod git_ui_tests {
             "origin",
             Some("+refs/heads/main:refs/remotes/origin/main"),
             true,
+            None,
         )
         .unwrap_err();
         assert!(force.contains("out of scope"));
-        let flag = perform_git_write_fetch(&w, "/r", "origin", Some("--force"), true).unwrap_err();
+        let flag =
+            perform_git_write_fetch(&w, "/r", "origin", Some("--force"), true, None).unwrap_err();
         assert!(flag.contains("out of scope"));
         let prune_spec =
-            perform_git_write_fetch(&w, "/r", "origin", Some("--prune"), true).unwrap_err();
+            perform_git_write_fetch(&w, "/r", "origin", Some("--prune"), true, None).unwrap_err();
         assert!(prune_spec.contains("out of scope"));
-        let prune_name = perform_git_write_fetch(&w, "/r", "--prune", None, true).unwrap_err();
+        let prune_name =
+            perform_git_write_fetch(&w, "/r", "--prune", None, true, None).unwrap_err();
         assert!(prune_name.contains("out of scope"));
         assert!(w.last_fetch("/r").is_none());
 
-        let missing = perform_git_write_fetch(&w, "/r", "ghost", None, true).unwrap();
+        let missing = perform_git_write_fetch(&w, "/r", "ghost", None, true, None).unwrap();
         assert!(!missing.ok);
         assert!(missing
             .message
@@ -6285,7 +6254,7 @@ mod git_ui_tests {
         assert_eq!(w.configured_remotes("/r").len(), 1);
         assert!(w.remote_tracking_refs("/r").is_empty());
 
-        let ok = perform_git_write_fetch(&w, "/r", "", None, true).unwrap();
+        let ok = perform_git_write_fetch(&w, "/r", "", None, true, None).unwrap();
         assert!(ok.ok);
         assert_eq!(ok.op, "fetch");
         assert_eq!(w.last_fetch("/r"), Some(("origin".to_string(), None)));
@@ -6295,6 +6264,95 @@ mod git_ui_tests {
         assert_eq!(w.local_head("/r"), head_before);
         assert!(w.switched_branch("/r").is_none());
         assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn pd_git_fetch_01_1_denied_does_not_fetch() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_fetch"));
+        let w = FakeGitWrite::new();
+        w.add_remote(
+            "/r",
+            "origin",
+            "https://example.invalid/r.git",
+            GitWriteApproval::granted(),
+        )
+        .unwrap();
+        let denied = perform_git_write_fetch(&w, "/r", "origin", None, false, None).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.message.contains("approval denied"));
+        assert!(w.last_fetch("/r").is_none());
+        assert!(w.remote_tracking_refs("/r").is_empty());
+    }
+
+    #[test]
+    fn pd_git_fetch_01_2_granted_updates_remote_tracking_only() {
+        let w = FakeGitWrite::new();
+        w.add_remote(
+            "/r",
+            "origin",
+            "https://example.invalid/r.git",
+            GitWriteApproval::granted(),
+        )
+        .unwrap();
+        let head_before = w.local_head("/r");
+        let occupying = perform_git_write_fetch(
+            &w,
+            "/r",
+            "origin",
+            None,
+            true,
+            Some("run-42"),
+        )
+        .unwrap();
+        assert!(!occupying.ok);
+        assert!(occupying.message.contains("活動租約禁止切換"));
+        assert!(occupying.message.contains("run-42"));
+        assert!(w.last_fetch("/r").is_none());
+
+        let ok = perform_git_write_fetch(&w, "/r", "origin", None, true, None).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "fetch");
+        assert_eq!(w.last_fetch("/r"), Some(("origin".to_string(), None)));
+        assert_eq!(w.local_head("/r"), head_before);
+        assert!(w.switched_branch("/r").is_none());
+        assert!(w.last_pull_ff_only("/r").is_none());
+        assert!(w.last_fetch_prune("/r").is_none());
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_ghost_force_plus_refspec_prune_empty_fail_honestly() {
+        let w = FakeGitWrite::new();
+        w.add_remote(
+            "/r",
+            "origin",
+            "https://example.invalid/r.git",
+            GitWriteApproval::granted(),
+        )
+        .unwrap();
+        perform_git_write_fetch(
+            &w,
+            "/r",
+            "origin",
+            Some("+refs/heads/main:refs/remotes/origin/main"),
+            true,
+            None,
+        )
+        .unwrap_err();
+        perform_git_write_fetch(&w, "/r", "origin", Some("--force"), true, None).unwrap_err();
+        perform_git_write_fetch(&w, "/r", "origin", Some("--prune"), true, None).unwrap_err();
+        perform_git_write_fetch(&w, "/r", "--prune", None, true, None).unwrap_err();
+        let missing = perform_git_write_fetch(&w, "/r", "ghost", None, true, None).unwrap();
+        assert!(!missing.ok);
+        assert!(missing
+            .message
+            .to_ascii_lowercase()
+            .contains("no such remote"));
+        assert!(w.last_fetch("/r").is_none());
+        assert!(w.remote_tracking_refs("/r").is_empty());
+        // SPEC_CONFLICT: BDD empty-fail vs git_write_fetch_gated_and_allowlisted
+        // "" → origin success. Host default and that test's expected values unchanged.
     }
 
     #[test]

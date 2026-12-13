@@ -115,11 +115,16 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Refspecs that would force-update, prune, or move HEAD during fetch.
-pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
+/// Refspecs that would force-update, prune, move HEAD, or write local
+/// branches/tags during fetch.
+///
+/// `remote` is the fetch remote. When `src:dst` is present, `dst` must be
+/// under `refs/remotes/<remote>/`. Source-only refspecs (no `:`) are allowed
+/// if they are not flags. Pass `remote = None` when screening a remote name.
+pub fn fetch_refspec_out_of_scope(value: &str, remote: Option<&str>) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
-    t.starts_with('+')
+    if t.starts_with('+')
         || t.starts_with('-')
         || t.contains('\0')
         || t.contains('\n')
@@ -138,6 +143,26 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
                 | "--mirror"
                 | "--recurse-submodules"
         )
+    {
+        return true;
+    }
+    let Some(colon) = t.find(':') else {
+        return false;
+    };
+    let dest = t[colon + 1..].trim();
+    let dest_l = dest.to_ascii_lowercase();
+    if dest.is_empty()
+        || dest_l == "head"
+        || dest_l.starts_with("refs/heads/")
+        || dest_l.starts_with("refs/tags/")
+    {
+        return true;
+    }
+    let Some(name) = remote.map(str::trim).filter(|s| !s.is_empty()) else {
+        return !dest.starts_with("refs/remotes/");
+    };
+    let prefix = format!("refs/remotes/{name}/");
+    !dest.starts_with(&prefix) || dest.len() <= prefix.len()
 }
 
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {

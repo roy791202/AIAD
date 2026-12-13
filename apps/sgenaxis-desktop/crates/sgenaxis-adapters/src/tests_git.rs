@@ -1126,6 +1126,133 @@ fn fake_git_write_fetch_updates_remote_tracking_without_moving_head() {
     assert_eq!(w.push_count("/r"), 0);
 }
 
+fn seed_origin_remote(w: &FakeGitWrite) {
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+}
+
+#[test]
+fn pd_git_fetch_01_1_denied_does_not_fetch() {
+    let w = FakeGitWrite::new();
+    seed_origin_remote(&w);
+    let head_before = w.local_head("/r");
+    let denied = w.fetch("/r", "origin", None, GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.remote_tracking_refs("/r").is_empty());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_01_2_granted_updates_remote_tracking_only() {
+    let w = FakeGitWrite::new();
+    seed_origin_remote(&w);
+    let head_before = w.local_head("/r");
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("fetch");
+    assert_eq!(w.last_fetch("/r"), Some(("origin".to_string(), None)));
+    let refs = w.remote_tracking_refs("/r");
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].0, "refs/remotes/origin/main");
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_01_3_ghost_force_plus_refspec_prune_empty_fail_honestly() {
+    let w = FakeGitWrite::new();
+    seed_origin_remote(&w);
+    let tracking_before = w.remote_tracking_refs("/r");
+    let remotes_before = w.configured_remotes("/r");
+
+    let missing = w.fetch("/r", "ghost", None, GitWriteApproval::granted());
+    assert!(
+        matches!(missing, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("no such remote"))
+    );
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+
+    let force = w.fetch(
+        "/r",
+        "origin",
+        Some("+refs/heads/main:refs/remotes/origin/main"),
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(force, Err(PortError::Other(_))));
+
+    w.fetch("/r", "origin", Some("--force"), GitWriteApproval::granted())
+        .expect_err("--force refspec is out of scope");
+    w.fetch("/r", "origin", Some("--prune"), GitWriteApproval::granted())
+        .expect_err("ordinary fetch must reject --prune refspec");
+    w.fetch("/r", "--prune", None, GitWriteApproval::granted())
+        .expect_err("ordinary fetch must reject --prune remote");
+    w.fetch("/r", "--force", None, GitWriteApproval::granted())
+        .expect_err("ordinary fetch must reject --force remote");
+    w.fetch("/r", "  ", None, GitWriteApproval::granted())
+        .expect_err("empty remote must fail honestly");
+    w.fetch("/r", "", None, GitWriteApproval::granted())
+        .expect_err("empty remote must fail honestly");
+
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+fn assert_fake_fetch_dest_refspec_does_not_mutate(spec: &str) {
+    let w = FakeGitWrite::new();
+    seed_origin_remote(&w);
+    let tracking_before = w.remote_tracking_refs("/r");
+    let branches_before = w.created_branches("/r");
+    let head_before = w.local_head("/r");
+    w.fetch("/r", "origin", Some(spec), GitWriteApproval::granted())
+        .expect_err("destination outside refs/remotes/<remote>/ is out of scope");
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_tag_create("/r").is_none());
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_side_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:side");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_refs_heads_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/heads/newbr");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_refs_tags_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/tags/t1");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_uppercase_refs_remotes_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:REFS/REMOTES/ORIGIN/x");
+}
+
+#[test]
+fn pd_git_fetch_01_3_main_colon_wrong_case_remote_does_not_mutate() {
+    assert_fake_fetch_dest_refspec_does_not_mutate("main:refs/remotes/ORIGIN/x");
+}
+
 #[test]
 fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head() {
     let w = FakeGitWrite::new();
