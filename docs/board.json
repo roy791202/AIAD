@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T03:12:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26515,6 +26515,303 @@
       "history": [
         {
           "at": "2026-11-15T10:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 fetch 遠端追蹤 refs，以免誤 merge／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-01-1",
+          "title": "Denied approval does not fetch",
+          "status": "None",
+          "given": "origin exists",
+          "when": "fetch denied",
+          "then": "refs unchanged"
+        },
+        {
+          "id": "PD-GIT-FETCH-01-2",
+          "title": "Approved fetch updates remote-tracking only",
+          "status": "None",
+          "given": "origin exists",
+          "when": "fetch granted",
+          "then": "tracking updates; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-FETCH-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "None",
+          "given": "origin exists",
+          "when": "ghost or --force or +refspec",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T19:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 prune 過期遠端追蹤 refs，以免誤 --prune-tags／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-1",
+          "title": "Denied approval does not prune",
+          "status": "None",
+          "given": "stale tracking ref",
+          "when": "fetch_prune denied",
+          "then": "stale ref remains"
+        },
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-2",
+          "title": "Approved prune deletes stale remote-tracking refs",
+          "status": "None",
+          "given": "stale origin branch",
+          "when": "fetch_prune granted",
+          "then": "stale gone; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-FETCH-PRUNE-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "None",
+          "given": "origin exists",
+          "when": "ghost or --force or --prune-tags",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T19:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-PULL-FF-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式快轉 pull，以免誤 --rebase／--no-ff",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-PULL-FF-01-1",
+          "title": "Denied approval does not pull",
+          "status": "None",
+          "given": "ff-able origin",
+          "when": "pull_ff_only denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-PULL-FF-01-2",
+          "title": "Approved ff-only pull fast-forwards HEAD",
+          "status": "None",
+          "given": "ancestor origin",
+          "when": "pull_ff_only granted",
+          "then": "HEAD ff; no merge commit"
+        },
+        {
+          "id": "PD-GIT-PULL-FF-01-3",
+          "title": "Diverged, dirty, and option-like names fail honestly",
+          "status": "None",
+          "given": "diverged or dirty",
+          "when": "--rebase or --no-ff or ghost",
+          "then": "fail without rewrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T19:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-01",
+      "level": "Task",
+      "title": "GIT：審核式 fetch（不 merge／不 --force／不 prune）",
+      "parentId": "S-GIT-WRITE-FETCH-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-01-1",
+        "PD-GIT-FETCH-01-2",
+        "PD-GIT-FETCH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.fetch. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-FETCH-01.md. Command: git fetch -- <remote> [refspec]. Never --force, +refspec, --update-head-ok, --prune, merge, pull, rebase, checkout. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 fetch --prune（不 --prune-tags／不 force）",
+      "parentId": "S-GIT-WRITE-FETCH-PRUNE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-PRUNE-01-1",
+        "PD-GIT-FETCH-PRUNE-01-2",
+        "PD-GIT-FETCH-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.fetch_prune. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-FETCH-PRUNE-01.md. Command: git fetch --prune -- <remote>. Never --prune-tags, --force, +refspec, --update-head-ok, pull, merge, rebase. HEAD/worktree unchanged. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-PULL-FF-01",
+      "level": "Task",
+      "title": "GIT：審核式 pull --ff-only（不 --rebase／不 --no-ff）",
+      "parentId": "S-GIT-WRITE-PULL-FF-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:12:00+08:00",
+      "updatedAt": "2026-12-14T03:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-PULL-FF-01-1",
+        "PD-GIT-PULL-FF-01-2",
+        "PD-GIT-PULL-FF-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.pull_ff_only. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-PULL-FF-01.md. Command: git pull --ff-only -- <remote> [<branch>]. Never --rebase, --no-ff, --force, +refspec. Diverged and dirty overwrite fail honestly. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:12:00+08:00",
           "from": "Backlog",
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
