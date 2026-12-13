@@ -26445,6 +26445,113 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-REVERT-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 revert --no-commit，以免誤 rebase／改 HEAD",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:20:00+00:00",
+      "updatedAt": "2026-12-13T21:20:00+00:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REVERT-01-1",
+          "title": "Denied approval does not revert",
+          "status": "None",
+          "given": "reachable local commit",
+          "when": "revert denied",
+          "then": "PermissionDenied; no mutation"
+        },
+        {
+          "id": "PD-GIT-REVERT-01-2",
+          "title": "Approved revert --no-commit inverse; HEAD unchanged",
+          "status": "None",
+          "given": "reachable non-merge commit",
+          "when": "revert granted",
+          "then": "inverse in worktree+index; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-REVERT-01-3",
+          "title": "Missing oid, option-like names, merge without mainline fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost or -n or --abort or merge oid",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "by": "dev-agent-PD-GIT-REVERT-01",
+          "text": "Story created so Task PD-GIT-REVERT-01 has a valid parentId (board validator)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent-PD-GIT-REVERT-01",
+          "note": "Created with Task PD-GIT-REVERT-01."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REVERT-01",
+      "level": "Task",
+      "title": "GIT：審核式 revert --no-commit（不 rebase／不 push／不 -m）",
+      "parentId": "S-GIT-WRITE-REVERT-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:20:00+00:00",
+      "updatedAt": "2026-12-13T21:20:00+00:00",
+      "startedAt": "2026-12-13T21:20:00+00:00",
+      "owner": "dev-agent-PD-GIT-REVERT-01",
+      "role": "dev-agent",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REVERT-01-1",
+        "PD-GIT-REVERT-01-2",
+        "PD-GIT-REVERT-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "by": "dev-agent-PD-GIT-REVERT-01",
+          "text": "Claimed. TDD-lock GitWritePort.revert. Independent TDD later. Do not set Done/blue/approvedBy."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent-PD-GIT-REVERT-01",
+          "note": "Card created for implementation."
+        },
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent-PD-GIT-REVERT-01",
+          "note": "Claimed; branch feature/PD-GIT-REVERT-01-revert."
+        }
+      ]
+    },
+    {
       "id": "PD-GIT-MERGE-FF-01",
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",

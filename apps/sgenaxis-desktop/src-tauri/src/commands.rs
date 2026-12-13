@@ -35,12 +35,13 @@ use sgenaxis_exec::{
 };
 use sgenaxis_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
-    load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
-    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
+    load_scene_text,     perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
+    perform_git_revert, perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file,
+    perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
-    GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
+    GitRemoteRenameResult, GitRenameResult, GitRevertResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
     GitUnstageFileResult,
     GitUnsetUpstreamResult,
@@ -60,6 +61,7 @@ use crate::dto::{
     GitWriteBranchRenameArgs, GitWriteCommitArgs, GitWriteConflictOpArgs, GitWriteConflictSaveArgs,
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
+    GitWriteRevertArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
     GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
     GitWriteStashPushArgs, GitWriteUnstageFileArgs,
@@ -454,6 +456,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_revert",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3837,84 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn git_revert_result_dto(r: GitRevertResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn revert_oid_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains(' ')
+        || matches!(
+            lower.as_str(),
+            "-n" | "--no-commit"
+                | "--abort"
+                | "--continue"
+                | "--skip"
+                | "-m"
+                | "--mainline"
+                | "--ff"
+        )
+}
+
+fn perform_git_write_revert(
+    write: &dyn GitWritePort,
+    repo: &str,
+    oid: &str,
+    approved: bool,
+    occupying_run: Option<&str>,
+) -> Result<GitWriteResultDto, String> {
+    if revert_oid_out_of_scope(oid) {
+        return Err("option-like revert oids are out of scope".into());
+    }
+    Ok(git_revert_result_dto(perform_git_revert(
+        write,
+        repo,
+        oid,
+        approved,
+        occupying_run,
+    )))
+}
+
+/// Approval-gated `git revert --no-commit -- oid`. Occupying Run refuses first.
+#[tauri::command]
+pub fn git_write_revert(
+    app: State<'_, AppState>,
+    state: State<'_, HostState>,
+    args: GitWriteRevertArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_revert").map_err(|e| e.to_string())?;
+    let occupying = {
+        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        dispatch.occupying_run_for_git_switch()
+    };
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "revert".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_revert(
+        root.git_write(),
+        &repo,
+        &args.oid,
+        args.approved,
+        occupying.as_deref(),
+    )
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6447,6 +6528,40 @@ mod git_ui_tests {
             .message
             .to_ascii_lowercase()
             .contains("no such remote"));
+    }
+
+    #[test]
+    fn git_write_revert_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_revert"));
+        assert!(!is_allowed("git_revert"));
+
+        let w = FakeGitWrite::new();
+        w.seed_revert_commit("/r", "abc1234");
+        let head = w.local_head("/r");
+        let denied = perform_git_write_revert(&w, "/r", "abc1234", false, None).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_revert("/r").is_none());
+        assert_eq!(w.local_head("/r"), head);
+
+        let flag = perform_git_write_revert(&w, "/r", "--abort", true, None).unwrap_err();
+        assert!(flag.contains("out of scope"));
+        let dash_n = perform_git_write_revert(&w, "/r", "-n", true, None).unwrap_err();
+        assert!(dash_n.contains("out of scope"));
+
+        let lease = perform_git_write_revert(&w, "/r", "abc1234", true, Some("run-9")).unwrap();
+        assert!(!lease.ok);
+        assert!(w.last_revert("/r").is_none());
+        assert_eq!(w.local_head("/r"), head);
+
+        let ok = perform_git_write_revert(&w, "/r", "abc1234", true, None).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "revert");
+        assert_eq!(w.last_revert("/r").as_deref(), Some("abc1234"));
+        assert!(w.revert_inverse_staged("/r"));
+        assert_eq!(w.local_head("/r"), head);
+        assert_eq!(w.local_commit_count("/r"), 0);
     }
 
     #[test]

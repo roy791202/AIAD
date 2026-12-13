@@ -790,6 +790,17 @@ pub struct GitWriteFetchPruneArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git revert --no-commit -- oid`. Never `-m` / continue / rebase / push.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteRevertArgs {
+    pub repo: Option<String>,
+    /// Reachable non-merge commit. Never flags (`-n`, `--abort`, `-m`).
+    #[serde(default)]
+    pub oid: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git pull --ff-only -- remote [branch]`. Never rebase/no-ff/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWritePullFfOnlyArgs {

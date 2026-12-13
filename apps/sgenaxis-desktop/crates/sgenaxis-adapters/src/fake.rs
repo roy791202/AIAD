@@ -643,6 +643,14 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → last approved revert oid (`git revert --no-commit`).
+    last_revert: HashMap<String, String>,
+    /// repo → reachable non-merge commit oids for revert.
+    revert_reachable: HashMap<String, Vec<String>>,
+    /// repo → merge commit oids (revert without `-m` fails).
+    revert_merges: HashMap<String, Vec<String>>,
+    /// repo → inverse applied in index/worktree (HEAD unchanged).
+    revert_inverse: HashMap<String, bool>,
     next_hash: u64,
 }
 
@@ -958,6 +966,40 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_else(|| "local-head".into())
+    }
+
+    /// Last approved revert oid for `repo`, if any.
+    pub fn last_revert(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_revert.get(&Self::key(repo)).cloned()
+    }
+
+    /// Whether an approved `--no-commit` inverse is staged for `repo`.
+    pub fn revert_inverse_staged(&self, repo: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.revert_inverse
+            .get(&Self::key(repo))
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Seed a reachable non-merge commit oid for revert tests.
+    pub fn seed_revert_commit(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        st.revert_reachable.entry(key).or_default().push(oid.into());
+    }
+
+    /// Seed a merge commit oid; revert without `-m` must fail honestly.
+    pub fn seed_revert_merge(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.revert_merges
+            .entry(Self::key(repo))
+            .or_default()
+            .push(oid.into());
     }
 
     /// Local remotes recorded for `repo` as `(name, url)` (add order).
@@ -2374,6 +2416,52 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn revert(&self, repo: &str, oid: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let t = oid.trim();
+        if t.is_empty() {
+            return Err(PortError::Other("empty revert oid".into()));
+        }
+        if crate::git_write::revert_oid_out_of_scope(t) {
+            return Err(PortError::Other(
+                "option-like revert oids are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        if st
+            .revert_merges
+            .get(&key)
+            .map(|v| v.iter().any(|o| o == t))
+            .unwrap_or(false)
+        {
+            return Err(PortError::Git(format!(
+                "commit {t} is a merge but no -m option was given"
+            )));
+        }
+        let reachable = st
+            .revert_reachable
+            .get(&key)
+            .map(|v| v.iter().any(|o| o == t))
+            .unwrap_or(false);
+        if !reachable {
+            return Err(PortError::Git(format!("unknown revert oid '{t}'")));
+        }
+        st.last_revert.insert(key.clone(), t.to_string());
+        st.revert_inverse.insert(key, true);
         Ok(())
     }
 }

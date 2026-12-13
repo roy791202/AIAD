@@ -276,6 +276,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Revert requires approval (no skip default). Inverse of one reachable
+///   non-merge local commit: `git revert --no-commit -- <oid>`. Lands in
+///   worktree+index. Never moves HEAD. Never rebase / push / cherry-pick.
+///   Never `--continue` / `--skip` / `--abort`. Never `-m`. Merge commits,
+///   missing oids, and option-like names fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -655,4 +660,20 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Revert one reachable non-merge commit into the index and worktree.
+    /// Requires approval. `git revert --no-commit -- <oid>`.
+    /// Never rebase / push / cherry-pick. Never `--continue` / `--skip` /
+    /// `--abort` (those are `conflict_*`). Never `-m` (merge mainline is a
+    /// later card). HEAD must not move; the caller commits later via
+    /// [`Self::commit`]. Missing oids, option-like names, and merge commits
+    /// fail honestly with no mutation.
+    fn revert(
+        &self,
+        _repo: &str,
+        _oid: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::Other("revert not implemented".into()))
+    }
 }
