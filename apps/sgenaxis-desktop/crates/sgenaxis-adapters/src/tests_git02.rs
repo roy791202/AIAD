@@ -2671,4 +2671,154 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    #[test]
+    fn pd_git_discard_file_01_1_std_denied_no_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("a.txt"), "dirty-a\n").unwrap();
+        fs::write(work.join("b.txt"), "dirty-b\n").unwrap();
+        w.stage_file(repo, "b.txt", GitWriteApproval::granted())
+            .expect("stage other path");
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+
+        w.discard_file(repo, "a.txt", GitWriteApproval::denied())
+            .expect_err("denied discard-file must not mutate");
+        let denied_st = porcelain(repo);
+        assert!(
+            denied_st.contains(" M a.txt")
+                || denied_st.contains("M a.txt")
+                || denied_st.contains(" a.txt"),
+            "denied must leave dirty a.txt: {denied_st}"
+        );
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "dirty-a\n");
+        assert_eq!(head_of(repo), head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_discard_file_01_2_std_restore_one_path_without_hard_or_clean() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("a.txt"), "dirty-a\n").unwrap();
+        fs::write(work.join("b.txt"), "dirty-b\n").unwrap();
+        w.stage_file(repo, "b.txt", GitWriteApproval::granted())
+            .expect("stage other path to prove single-path discard");
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+        let index_b_before = Command::new("git")
+            .args(["-C", repo, "show", ":b.txt"])
+            .output()
+            .unwrap();
+        let index_b_before = String::from_utf8_lossy(&index_b_before.stdout).to_string();
+
+        w.discard_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("approved git restore --worktree -- a.txt");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "v1\n");
+        let after = porcelain(repo);
+        assert!(
+            !after.contains("a.txt"),
+            "selected tracked dirty path must be restored: {after}"
+        );
+        assert!(
+            after.contains("A  b.txt") || after.contains("M  b.txt"),
+            "other staged file must stay staged: {after}"
+        );
+        assert!(
+            after.contains("?? new.txt"),
+            "untracked other file must stay (never git clean / rm): {after}"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("new.txt")).unwrap(),
+            "untracked\n"
+        );
+        assert_eq!(fs::read_to_string(work.join("b.txt")).unwrap(), "dirty-b\n");
+        let index_b_after = Command::new("git")
+            .args(["-C", repo, "show", ":b.txt"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&index_b_after.stdout),
+            index_b_before,
+            "index of other paths must be unchanged"
+        );
+        assert_eq!(
+            head_of(repo),
+            head_before,
+            "discard-file must never move HEAD"
+        );
+
+        let conflict = make_merge_conflict();
+        let crepo = conflict.to_str().unwrap();
+        let fail = w
+            .discard_file(crepo, "a.txt", GitWriteApproval::granted())
+            .expect_err("conflict must fail honestly");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&conflict));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&conflict);
+    }
+
+    #[test]
+    fn pd_git_discard_file_01_3_std_empty_option_like_missing() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("a.txt"), "dirty-a\n").unwrap();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+
+        for path in [
+            "", "-", "-A", "--force", "../x", "a/../b", ".", "-f", "-u", "..",
+        ] {
+            w.discard_file(repo, path, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+        let after_invalid = porcelain(repo);
+        assert!(
+            after_invalid.contains(" M a.txt")
+                || after_invalid.contains("M a.txt")
+                || after_invalid.contains(" a.txt"),
+            "invalid path must not restore a.txt: {after_invalid}"
+        );
+        assert!(
+            after_invalid.contains("?? new.txt"),
+            "invalid path must not mutate untracked: {after_invalid}"
+        );
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "dirty-a\n");
+
+        let missing = w
+            .discard_file(repo, "missing.txt", GitWriteApproval::granted())
+            .expect_err("missing path must fail honestly");
+        assert!(
+            missing
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("pathspec")
+                || missing.to_string().contains("missing.txt")
+                || missing
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .contains("did not match"),
+            "expected missing pathspec error, got {missing}"
+        );
+
+        w.discard_file(repo, "new.txt", GitWriteApproval::granted())
+            .expect_err("untracked must fail honestly; never git clean / rm");
+        assert!(porcelain(repo).contains("?? new.txt"));
+        assert_eq!(
+            fs::read_to_string(work.join("new.txt")).unwrap(),
+            "untracked\n"
+        );
+        assert_eq!(head_of(repo), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

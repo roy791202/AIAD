@@ -94,6 +94,8 @@ pub enum AllowedIpcCommand {
     GitWriteStageFile,
     /// Approval-gated `git reset -- path` via GitWritePort (FILE-UNSTAGE; never . / hard).
     GitWriteUnstageFile,
+    /// Approval-gated `git restore --worktree -- path` via GitWritePort (FILE-DISCARD).
+    GitWriteDiscardFile,
     /// Approval-gated `git apply --cached` hunk via GitWritePort (HUNK-STAGE; text only).
     GitWriteStageHunk,
     /// Approval-gated `git add -- path` for one resolved conflict (never -A / .).
@@ -202,6 +204,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteUnstageAll => "git_write_unstage_all",
             AllowedIpcCommand::GitWriteStageFile => "git_write_stage_file",
             AllowedIpcCommand::GitWriteUnstageFile => "git_write_unstage_file",
+            AllowedIpcCommand::GitWriteDiscardFile => "git_write_discard_file",
             AllowedIpcCommand::GitWriteStageHunk => "git_write_stage_hunk",
             AllowedIpcCommand::GitWriteConflictSave => "git_write_conflict_save",
             AllowedIpcCommand::GitWriteConflictContinue => "git_write_conflict_continue",
@@ -280,6 +283,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteUnstageAll,
             AllowedIpcCommand::GitWriteStageFile,
             AllowedIpcCommand::GitWriteUnstageFile,
+            AllowedIpcCommand::GitWriteDiscardFile,
             AllowedIpcCommand::GitWriteStageHunk,
             AllowedIpcCommand::GitWriteConflictSave,
             AllowedIpcCommand::GitWriteConflictContinue,
@@ -419,6 +423,7 @@ mod tests {
         assert!(is_allowed("git_write_unstage_all"));
         assert!(is_allowed("git_write_stage_file"));
         assert!(is_allowed("git_write_unstage_file"));
+        assert!(is_allowed("git_write_discard_file"));
         assert!(is_allowed("git_write_stage_hunk"));
         assert!(is_allowed("git_write_conflict_save"));
         assert!(is_allowed("git_write_conflict_continue"));
@@ -453,6 +458,8 @@ mod tests {
         assert!(!is_allowed("git_unstage_all"));
         assert!(!is_allowed("git_stage_file"));
         assert!(!is_allowed("git_unstage_file"));
+        assert!(!is_allowed("git_discard_file"));
+        assert!(!is_allowed("git_restore"));
         assert!(!is_allowed("git_stage_hunk"));
         assert!(!is_allowed("git_add"));
         assert!(!is_allowed("git_fetch"));
@@ -625,6 +632,10 @@ mod tests {
         assert_eq!(
             authorize("git_write_unstage_file").unwrap(),
             AllowedIpcCommand::GitWriteUnstageFile
+        );
+        assert_eq!(
+            authorize("git_write_discard_file").unwrap(),
+            AllowedIpcCommand::GitWriteDiscardFile
         );
         assert_eq!(
             authorize("git_write_stage_hunk").unwrap(),
