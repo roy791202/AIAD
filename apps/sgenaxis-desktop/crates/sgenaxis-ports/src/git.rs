@@ -595,6 +595,28 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Unstage one selected cached text hunk without touching worktree. Requires approval.
+    /// `git apply --cached --reverse --check -` then `git apply --cached --reverse -`
+    /// with the patch on stdin. Never commit / push / `git add -A` / `git add -- .` /
+    /// `reset --hard` / `--force`. Never merge / rebase / pull / fetch.
+    /// Distinct from [`Self::unstage_file`] (whole-path mixed reset) and
+    /// [`Self::conflict_abort`] (`--abort`). Empty, option-like (`-…`), `..`,
+    /// and `.` paths fail honestly with no mutation. Empty, truncated, binary,
+    /// and rename patches fail honestly. Content-hash mismatch or reverse
+    /// `--check` failure is patch drift: refuse with no mutation (do not guess
+    /// hunk positions). In-progress merge/rebase/cherry-pick/revert with
+    /// unmerged paths fails honestly (`OPERATION_IN_PROGRESS`). A worktree-only
+    /// remainder (forward `--cached --check` would succeed) is patch drift /
+    /// wrong-side: refuse with no mutation. Do not treat that as Ok no-op.
+    fn unstage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage one resolved conflict path (`git add -- <path>`). Requires approval.
     /// Never `git add -A` / `.`. Remaining conflict markers fail honestly.
     /// Missing in-progress merge/rebase/cherry-pick/revert fails honestly.

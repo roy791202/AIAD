@@ -38,11 +38,12 @@ use sgenaxis_host::{
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
+    perform_git_unstage_hunk,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
+    GitUnstageFileResult, GitUnstageHunkResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
@@ -61,7 +62,8 @@ use crate::dto::{
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
+    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteUnstageHunkArgs,
+    GitWriteStashArgs,
     GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
@@ -451,6 +453,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_stage_file",
         "git_write_unstage_file",
         "git_write_stage_hunk",
+        "git_write_unstage_hunk",
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
@@ -3613,6 +3616,62 @@ pub fn git_write_stage_hunk(
     )
 }
 
+fn git_unstage_hunk_result_dto(r: GitUnstageHunkResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_unstage_hunk(
+    write: &dyn GitWritePort,
+    repo: &str,
+    path: &str,
+    patch: &str,
+    content_hash: &str,
+    approved: bool,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_unstage_hunk_result_dto(perform_git_unstage_hunk(
+        write,
+        repo,
+        path,
+        patch,
+        content_hash,
+        approved,
+    )))
+}
+
+/// Approval-gated `git apply --cached --reverse` (HUNK-UNSTAGE).
+/// Never commit/push/-A/`.`/force/reset --hard. Distinct from unstage-file
+/// and conflict-abort. Binary / rename / truncated / drift refuse.
+#[tauri::command]
+pub fn git_write_unstage_hunk(
+    state: State<'_, HostState>,
+    args: GitWriteUnstageHunkArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_unstage_hunk").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "unstage-hunk".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_unstage_hunk(
+        root.git_write(),
+        &repo,
+        &args.path,
+        &args.patch,
+        &args.content_hash,
+        args.approved,
+    )
+}
+
 fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6227,6 +6286,47 @@ mod git_ui_tests {
         assert_eq!(ok.op, "stage-hunk");
         assert_eq!(
             w.last_stage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+            Some("a.txt")
+        );
+        assert_eq!(w.local_commit_count("/r"), 0);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_unstage_hunk_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_unstage_hunk"));
+        assert!(!is_allowed("git_unstage_hunk"));
+        assert!(!is_allowed("git_apply"));
+
+        const TEXT_HUNK: &str =
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+        let w = FakeGitWrite::new();
+        let denied =
+            perform_git_write_unstage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_unstage_hunk("/r").is_none());
+
+        w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+        let conflict =
+            perform_git_write_unstage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", true).unwrap();
+        assert!(!conflict.ok);
+        assert!(conflict.message.contains("OPERATION_IN_PROGRESS"));
+        assert!(w.last_unstage_hunk("/r").is_none());
+
+        let w = FakeGitWrite::new();
+        let invalid =
+            perform_git_write_unstage_hunk(&w, "/r", "../x", TEXT_HUNK, "abc", true).unwrap();
+        assert!(!invalid.ok);
+        assert!(w.last_unstage_hunk("/r").is_none());
+
+        let ok = perform_git_write_unstage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", true).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "unstage-hunk");
+        assert_eq!(
+            w.last_unstage_hunk("/r").as_ref().map(|t| t.0.as_str()),
             Some("a.txt")
         );
         assert_eq!(w.local_commit_count("/r"), 0);

@@ -2562,6 +2562,8 @@
           ? "審核取消暫存檔案"
           : op === "stage-hunk"
           ? "審核暫存區塊"
+          : op === "unstage-hunk"
+          ? "審核取消暫存區塊"
           : op === "remote-remove"
           ? "審核 Remote Remove"
           : op === "fetch"
@@ -2652,6 +2654,8 @@
             "（單一 pathspec，mixed reset：該路徑索引回到 HEAD，不改工作區內容）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
           : op === "stage-hunk"
           ? "核准後經 git_write_stage_hunk → GitWritePort；stdin 執行 git apply --cached --check 再 git apply --cached。只處理核對的文字 Hunk 與內容 hash。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已套用的相同 Hunk 為成功 no-op。拒絕則無突變。"
+          : op === "unstage-hunk"
+          ? "核准後經 git_write_unstage_hunk → GitWritePort；stdin 執行 git apply --cached --reverse --check 再 git apply --cached --reverse。只處理核對的暫存（cached）文字 Hunk 與內容 hash。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。缺 patch／hash、binary／rename／截斷、工作區殘餘（非 --cached）與 patch drift 誠實拒絕（不猜測位置、不從 git_workbench_diff 填空）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。拒絕則無突變。"
           : op === "remote-remove"
           ? "核准後經 git_write_remote_remove → GitWritePort；只移除本機遠端設定 " +
             (payload.name || "") +
@@ -3458,6 +3462,48 @@
             true
           );
           toast("暫存區塊失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "unstage-hunk") {
+        const path = pendingGitWrite.path || "";
+        const patch = (pendingGitWrite.patch || "").trim();
+        const contentHash = (pendingGitWrite.contentHash || "").trim();
+        if (!patch || !contentHash) {
+          hideGitApprove();
+          setGitStatusLine(
+            "取消暫存區塊失敗：缺少核對的暫存 Hunk patch／hash（未從 git_workbench_diff 猜測）",
+            true
+          );
+          toast("取消暫存區塊失敗（未假裝成功）");
+          return;
+        }
+        const dto = await invoke("git_write_unstage_hunk", {
+          args: {
+            repo: repo,
+            path: path,
+            patch: patch,
+            contentHash: contentHash,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已取消暫存區塊 " +
+              path +
+              "（經 GitWritePort；git apply --cached --reverse；未提交／未推送／未 hard reset）",
+            false
+          );
+          toast("取消暫存區塊完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "取消暫存區塊失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（工作區依 Git 真實結果保留；未猜測 Hunk 位置）",
+            true
+          );
+          toast("取消暫存區塊失敗（未假裝成功）");
           await cmdGitRefresh();
         }
       } else if (op === "unstage-file") {
@@ -4362,6 +4408,23 @@
             path: path || "",
             patch: hunkPatch,
             contentHash: contentHash || "",
+          });
+        },
+        unstageHunk: async function (path, patch, contentHash) {
+          const hunkPatch = (patch || "").trim();
+          const hunkHash = (contentHash || "").trim();
+          if (!hunkPatch || !hunkHash) {
+            setGitStatusLine(
+              "取消暫存區塊失敗：缺少核對的暫存 Hunk patch／hash（未從 git_workbench_diff 猜測；工作區差異不是 --cached）",
+              true
+            );
+            toast("取消暫存區塊失敗（未假裝成功）");
+            return;
+          }
+          showGitApprove("unstage-hunk", {
+            path: path || "",
+            patch: hunkPatch,
+            contentHash: hunkHash,
           });
         },
         unsetUpstream: function (local) {

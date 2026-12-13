@@ -2671,4 +2671,282 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn seed_partial_staged_hunk() -> (PathBuf, String, String, String, String) {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap().to_string();
+        let committed = (1..=40)
+            .map(|n| format!("line-{n}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        fs::write(work.join("a.txt"), &committed).unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "lines"]);
+        let dirty = committed
+            .replace("line-2\n", "LINE-2\n")
+            .replace("line-35\n", "LINE-35\n");
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let full = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let patch = first_hunk_patch(&full);
+        let hash = sgenaxis_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        let w = StdGitWrite::new();
+        w.stage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect("seed cached hunk");
+        (work, repo, patch, hash, dirty)
+    }
+
+    #[test]
+    fn pd_git_hunk_unstage_01_1_std_denied_leaves_index_and_worktree() {
+        let (work, repo, patch, hash, dirty) = seed_partial_staged_hunk();
+        let w = StdGitWrite::new();
+        let index_before = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let wt_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        w.unstage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::denied())
+            .expect_err("denied unstage-hunk must not mutate");
+        let index_after = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(index_after, index_before);
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), wt_before);
+        assert_eq!(wt_before, dirty);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hunk_unstage_01_2_std_reverses_one_cached_text_hunk() {
+        let (work, repo, patch, hash, dirty) = seed_partial_staged_hunk();
+        let w = StdGitWrite::new();
+        let head_seed = head_of(&repo);
+        let wt_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        w.unstage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect("approved git apply --cached --reverse");
+        let cached = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert!(
+            !cached.contains("LINE-2"),
+            "first hunk must leave the index: {cached}"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            wt_before,
+            "worktree must be unchanged"
+        );
+        assert_eq!(wt_before, dirty);
+        assert_eq!(head_of(&repo), head_seed, "unstage-hunk must never commit");
+
+        let again = w
+            .unstage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect_err("already-unstaged / wrong-side must not Ok no-op");
+        assert!(
+            again.to_string().to_ascii_lowercase().contains("drift")
+                || again.to_string().to_ascii_lowercase().contains("wrong"),
+            "expected drift/wrong-side, got {again}"
+        );
+        assert_eq!(head_of(&repo), head_seed);
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), wt_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hunk_unstage_01_3_std_worktree_remainder_is_drift() {
+        let (work, repo, _staged_patch, hash, dirty) = seed_partial_staged_hunk();
+        let w = StdGitWrite::new();
+        let index_before = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let wt_diff = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert!(
+            !wt_diff.trim().is_empty(),
+            "worktree remainder must exist after partial stage"
+        );
+        let wrong = w
+            .unstage_hunk(&repo, "a.txt", &wt_diff, &hash, GitWriteApproval::granted())
+            .expect_err("worktree-only remainder must not unstage via forward check no-op");
+        assert!(
+            wrong.to_string().to_ascii_lowercase().contains("drift")
+                || wrong.to_string().to_ascii_lowercase().contains("wrong"),
+            "expected drift/wrong-side, got {wrong}"
+        );
+        let index_after = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(index_after, index_before, "wrong-side must not mutate index");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), dirty);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hunk_unstage_01_3_std_refuses_bad_patch_paths_and_drift() {
+        let (work, repo, patch, hash, dirty) = seed_partial_staged_hunk();
+        let w = StdGitWrite::new();
+        let index_seed = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let wt_seed = fs::read_to_string(work.join("a.txt")).unwrap();
+        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+            w.unstage_hunk(&repo, path, &patch, &hash, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+        w.unstage_hunk(&repo, "a.txt", "", &hash, GitWriteApproval::granted())
+            .expect_err("empty patch");
+        w.unstage_hunk(
+            &repo,
+            "a.txt",
+            "GIT binary patch\nliteral 1\nMc$`\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("binary patch");
+        w.unstage_hunk(
+            &repo,
+            "a.txt",
+            "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("rename patch");
+        w.unstage_hunk(
+            &repo,
+            "a.txt",
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,8 +1,8 @@\n-one\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("truncated hunk");
+        let drifted_hash = "0".repeat(64);
+        let drift_hash = w
+            .unstage_hunk(
+                &repo,
+                "a.txt",
+                &patch,
+                &drifted_hash,
+                GitWriteApproval::granted(),
+            )
+            .expect_err("hash mismatch is drift");
+        assert!(
+            drift_hash
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("drift")
+                || drift_hash.to_string().contains("hash"),
+            "expected hash drift, got {drift_hash}"
+        );
+
+        let index_drift = dirty.replace("LINE-2\n", "YYY\n");
+        fs::write(work.join("a.txt"), &index_drift).unwrap();
+        git(&work, &["add", "a.txt"]);
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let hash_now = sgenaxis_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        let index_before_drift = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let drift_apply = w
+            .unstage_hunk(
+                &repo,
+                "a.txt",
+                &patch,
+                &hash_now,
+                GitWriteApproval::granted(),
+            )
+            .expect_err("apply reverse-check fail is drift");
+        assert!(
+            drift_apply
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("drift"),
+            "expected patch drift refused, got {drift_apply}"
+        );
+        let index_after_drift = {
+            let out = Command::new("git")
+                .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(
+            index_after_drift, index_before_drift,
+            "drift must not mutate index"
+        );
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), dirty);
+        git(&work, &["reset", "--", "a.txt"]);
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let hash = sgenaxis_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        w.stage_hunk(&repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect("re-seed cached hunk");
+        assert_eq!(
+            {
+                let out = Command::new("git")
+                    .args(["-C", &repo, "diff", "--cached", "--", "a.txt"])
+                    .output()
+                    .unwrap();
+                String::from_utf8_lossy(&out.stdout).to_string()
+            },
+            index_seed
+        );
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), wt_seed);
+
+        let conflict = make_merge_conflict();
+        let crepo = conflict.to_str().unwrap();
+        let fail = w
+            .unstage_hunk(
+                crepo,
+                "a.txt",
+                TEXT_HUNK_FALLBACK,
+                "deadbeef",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("conflict must fail honestly");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&conflict));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&conflict);
+    }
 }

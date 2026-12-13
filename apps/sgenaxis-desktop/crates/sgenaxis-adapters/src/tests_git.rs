@@ -1704,6 +1704,169 @@ fn gated_git_write_blocks_stage_hunk_even_when_approved() {
 }
 
 #[test]
+fn pd_git_hunk_unstage_01_1_denied_does_not_unstage() {
+    let w = FakeGitWrite::new();
+    let denied = w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_unstage_hunk("/r").is_none());
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_hunk_unstage_01_2_fake_records_when_approved() {
+    let w = FakeGitWrite::new();
+    w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("approved unstage-hunk records");
+    let recorded = w.last_unstage_hunk("/r").expect("recorded");
+    assert_eq!(recorded.0, "a.txt");
+    assert_eq!(recorded.1, TEXT_HUNK);
+    assert_eq!(recorded.2, "abc");
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("already-unstaged matching hunk is success no-op");
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_hunk_unstage_01_3_invalid_paths_patches_unmerged_refuse() {
+    let w = FakeGitWrite::new();
+    w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("seed one approved unstage");
+    for path in ["", "-", "-A", "--force", "../secret", "a/../b", ".", "-u"] {
+        let err = w.unstage_hunk("/r", path, TEXT_HUNK, "abc", GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(
+            w.last_unstage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+            Some("a.txt")
+        );
+    }
+    let empty_patch = w.unstage_hunk("/r", "a.txt", "", "abc", GitWriteApproval::granted());
+    assert!(empty_patch.is_err(), "empty patch");
+    let binary = w.unstage_hunk(
+        "/r",
+        "a.txt",
+        "GIT binary patch\nliteral 1\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(binary.is_err(), "binary must refuse");
+    let rename = w.unstage_hunk(
+        "/r",
+        "a.txt",
+        "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(rename.is_err(), "rename must refuse");
+    let truncated = w.unstage_hunk(
+        "/r",
+        "a.txt",
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-old\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(truncated.is_err(), "truncated hunk must refuse");
+    let empty_hash = w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "", GitWriteApproval::granted());
+    assert!(empty_hash.is_err(), "empty hash");
+    assert_eq!(
+        w.last_unstage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+        Some("a.txt")
+    );
+
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.unstage_hunk(
+        "/r",
+        "src/a.rs",
+        TEXT_HUNK,
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(
+        w.last_unstage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+        Some("a.txt")
+    );
+}
+
+#[test]
+fn gated_git_write_blocks_unstage_hunk_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.unstage_hunk(
+        "/any",
+        "a.txt",
+        TEXT_HUNK,
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_hunk_unstage_01_acl_host_toml_allows_unstage_hunk() {
+    let toml = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src-tauri/permissions/host.toml"),
+    )
+    .expect("host.toml");
+    assert!(
+        toml.contains("identifier = \"allow-git-unstage-hunk\""),
+        "Tauri capability must name allow-git-unstage-hunk"
+    );
+    assert!(
+        toml.contains("commands.allow = [\"git_write_unstage_hunk\"]"),
+        "allow-git-unstage-hunk must grant git_write_unstage_hunk"
+    );
+    let after = toml
+        .split("identifier = \"host-default\"")
+        .nth(1)
+        .unwrap_or("");
+    assert!(
+        after.contains("\"allow-git-unstage-hunk\""),
+        "host-default must grant allow-git-unstage-hunk (live invoke is default-deny)"
+    );
+}
+
+#[test]
+fn pd_git_hunk_unstage_01_ui_unstage_hunk_does_not_use_workbench_diff() {
+    let ui_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui");
+    let app = std::fs::read_to_string(ui_root.join("app.js")).expect("app.js");
+    let start = app
+        .find("unstageHunk:")
+        .expect("app.js unstageHunk hook");
+    let chunk = &app[start..start + 900];
+    assert!(
+        !chunk.contains("invoke(\"git_workbench_diff\""),
+        "unstageHunk must not invoke git_workbench_diff to fill an empty patch: {chunk}"
+    );
+    assert!(
+        chunk.contains("contentHash") || chunk.contains("content_hash") || chunk.contains("hash"),
+        "unstageHunk must require a content hash"
+    );
+    let mock = std::fs::read_to_string(ui_root.join("git-ux-mock.js")).expect("git-ux-mock.js");
+    assert!(
+        mock.contains("HUNK-UNSTAGE") && mock.contains("data-patch") && mock.contains("data-hash"),
+        "HUNK-UNSTAGE must set data-patch and data-hash from the selected cached hunk"
+    );
+}
+
+#[test]
+fn pd_git_hunk_unstage_01_3_fake_hash_mismatch_is_drift() {
+    let w = FakeGitWrite::new();
+    w.stage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("seed staged hash");
+    let drift = w.unstage_hunk("/r", "a.txt", TEXT_HUNK, "zzz", GitWriteApproval::granted());
+    assert!(
+        matches!(drift, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("drift") || m.contains("hash")),
+        "expected hash drift, got {drift:?}"
+    );
+    assert!(w.last_unstage_hunk("/r").is_none());
+}
+
+#[test]
 fn fake_git_write_conflict_save_continue_abort_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.conflict_save("/r", "src/a.rs", GitWriteApproval::denied());

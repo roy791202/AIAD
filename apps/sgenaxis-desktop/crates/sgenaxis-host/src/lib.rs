@@ -28,6 +28,7 @@ pub mod git_set_upstream;
 pub mod git_stage_all;
 pub mod git_stage_file;
 pub mod git_stage_hunk;
+pub mod git_unstage_hunk;
 pub mod git_switch;
 pub mod git_tag_push;
 pub mod git_unset_upstream;
@@ -63,6 +64,7 @@ pub use git_set_upstream::{perform_git_set_upstream, GitSetUpstreamResult};
 pub use git_stage_all::{perform_git_stage_all, GitStageAllResult};
 pub use git_stage_file::{perform_git_stage_file, GitStageFileResult};
 pub use git_stage_hunk::{perform_git_stage_hunk, GitStageHunkResult};
+pub use git_unstage_hunk::{perform_git_unstage_hunk, GitUnstageHunkResult};
 pub use git_switch::{
     occupying_run_id, perform_git_switch, GitSwitchResult, ACTIVE_LEASE_BLOCKS_SWITCH,
 };

@@ -740,6 +740,21 @@ pub struct GitWriteStageHunkArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git apply --cached --reverse` (HUNK-UNSTAGE). Text hunks only.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteUnstageHunkArgs {
+    pub repo: Option<String>,
+    /// Single selected staged path. Never `.` / `-A` / flags / `..`.
+    pub path: String,
+    /// Unified diff hunk for stdin (`git apply --cached --reverse -`).
+    pub patch: String,
+    /// Worktree content hash (sha256 or git blob oid). Empty / mismatch → drift.
+    #[serde(alias = "contentHash")]
+    pub content_hash: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated local `git remote rename -- old new`. Never fetch/set-url/push.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteRemoteRenameArgs {

@@ -607,6 +607,8 @@ struct FakeGitWriteState {
     last_unstage_file: HashMap<String, String>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
+    /// repo → last approved unstage-hunk `(path, patch, content_hash)`.
+    last_unstage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
     upstreams: HashMap<String, HashMap<String, (String, String)>>,
     /// repo → current HEAD branch name (empty local uses this).
@@ -872,6 +874,12 @@ impl FakeGitWrite {
     pub fn last_stage_hunk(&self, repo: &str) -> Option<(String, String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_stage_hunk.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved unstage-hunk `(path, patch, content_hash)` for `repo`, if any.
+    pub fn last_unstage_hunk(&self, repo: &str) -> Option<(String, String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_unstage_hunk.get(&Self::key(repo)).cloned()
     }
 
     /// Recorded upstream for `local` as `(remote, branch)`.
@@ -2057,6 +2065,60 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_stage_hunk.insert(
+            key,
+            (rel.to_string(), patch.to_string(), content_hash.to_string()),
+        );
+        Ok(())
+    }
+
+    fn unstage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = crate::git_write::hunk_write_inputs(
+            path,
+            patch,
+            content_hash,
+            "empty unstage path",
+        )?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before unstage-hunk".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-hunk to clear conflict state"
+                    .into(),
+            ));
+        }
+        if let Some(staged) = st.last_stage_hunk.get(&key) {
+            if staged.2 != content_hash {
+                return Err(PortError::Git(
+                    "patch drift: content hash mismatch; no mutation".into(),
+                ));
+            }
+        }
+        st.last_unstage_hunk.insert(
             key,
             (rel.to_string(), patch.to_string(), content_hash.to_string()),
         );

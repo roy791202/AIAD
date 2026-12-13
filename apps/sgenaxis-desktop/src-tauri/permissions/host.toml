@@ -141,6 +141,11 @@ description = "Approval-gated git apply --cached stdin hunk via GitWritePort (HU
 commands.allow = ["git_write_stage_hunk"]
 
 [[permission]]
+identifier = "allow-git-unstage-hunk"
+description = "Approval-gated git apply --cached --reverse stdin hunk via GitWritePort (HUNK-UNSTAGE; text hunks only; never commit/push/add -A/add -- ./reset --hard/--force; distinct from unstage-file and conflict-abort; binary/rename/truncated/drift/wrong-side refuse; in-progress merge/rebase/cherry-pick/revert fails honestly)"
+commands.allow = ["git_write_unstage_hunk"]
+
+[[permission]]
 identifier = "allow-git-fetch-prune"
 description = "Approval-gated git fetch --prune -- remote via GitWritePort (deletes stale remote-tracking refs only; never --prune-tags/--force/+refspec/--update-head-ok/--add/--delete/--push/--mirror/pull/merge/rebase)"
 commands.allow = ["git_write_fetch_prune"]
@@ -227,6 +232,7 @@ permissions = [
   "allow-git-stage-file",
   "allow-git-unstage-file",
   "allow-git-stage-hunk",
+  "allow-git-unstage-hunk",
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
   "allow-git-conflict",
