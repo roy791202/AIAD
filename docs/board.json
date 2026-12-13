@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T03:20:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26519,6 +26519,113 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 fetch 只更新遠端追蹤 refs，以免誤 merge／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:20:00+08:00",
+      "updatedAt": "2026-12-14T03:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-01-1",
+          "title": "Denied approval does not fetch",
+          "status": "None",
+          "given": "named remote exists",
+          "when": "fetch denied",
+          "then": "HEAD and tracking unchanged"
+        },
+        {
+          "id": "PD-GIT-FETCH-01-2",
+          "title": "Approved fetch updates remote-tracking only",
+          "status": "None",
+          "given": "remote ahead of tracking",
+          "when": "fetch granted",
+          "then": "tracking updates; HEAD/worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-FETCH-01-3",
+          "title": "Ghost remote, force, plus-refspec, prune, empty fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost or --force or +refspec or --prune or empty",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Created with PD-GIT-FETCH-01 dispatch. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Story created for TDD-lock GitWritePort.fetch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-01",
+      "level": "Task",
+      "title": "GIT：審核式 fetch（不 merge／不 --force／不 prune）",
+      "parentId": "S-GIT-WRITE-FETCH-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T03:20:00+08:00",
+      "updatedAt": "2026-12-14T03:20:00+08:00",
+      "startedAt": "2026-12-14T03:20:00+08:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-01-1",
+        "PD-GIT-FETCH-01-2",
+        "PD-GIT-FETCH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "TDD-lock GitWritePort.fetch. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH only, reports/dispatch-pd/PD-GIT-FETCH-01.md. Command: git fetch -- <remote> [optional non-force refspec]. Never --force, +refspec, --update-head-ok, --prune, merge, pull, rebase, checkout. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue. Status token must be In Review."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Card created from dispatch PD-GIT-FETCH-01."
+        },
+        {
+          "at": "2026-12-14T03:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed In Progress. GitWritePort.fetch already exists; TDD-lock named tests + occupying lease gate."
         }
       ]
     },

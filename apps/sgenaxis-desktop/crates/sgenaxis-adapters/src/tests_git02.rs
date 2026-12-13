@@ -1344,6 +1344,136 @@ mod std_write_temp {
     }
 
     #[test]
+    fn pd_git_fetch_01_1_denied_does_not_fetch() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = rev_parse(repo, "refs/remotes/origin/main");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+
+        let w = StdGitWrite::new();
+        let err = w
+            .fetch(repo, "origin", None, GitWriteApproval::denied())
+            .expect_err("denied fetch must not mutate");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(rev_parse(repo, "refs/remotes/origin/main"), tracking_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_fetch_01_2_granted_updates_remote_tracking_only() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = rev_parse(repo, "refs/remotes/origin/main");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let merge_head = work.join(".git").join("MERGE_HEAD");
+        let rebase_dir = work.join(".git").join("rebase-merge");
+
+        let w = StdGitWrite::new();
+        w.fetch(repo, "origin", None, GitWriteApproval::granted())
+            .expect("approved fetch");
+        let tracking_after = rev_parse(repo, "refs/remotes/origin/main");
+        assert_ne!(
+            tracking_after, tracking_before,
+            "fetch must update remote-tracking refs"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "fetch must not merge into the worktree"
+        );
+        assert!(
+            !merge_head.exists(),
+            "fetch must not start a merge"
+        );
+        assert!(
+            !rebase_dir.exists(),
+            "fetch must not start a rebase"
+        );
+        assert_eq!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap(),
+            "main"
+        );
+        assert!(
+            !work.join(".git").join("CHERRY_PICK_HEAD").exists(),
+            "fetch must not cherry-pick"
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pd_git_fetch_01_3_ghost_force_plus_refspec_prune_empty_fail_honestly() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = rev_parse(repo, "refs/remotes/origin/main");
+        let remotes_before = remote_list(repo);
+
+        let w = StdGitWrite::new();
+        let missing = w
+            .fetch(repo, "ghost", None, GitWriteApproval::granted())
+            .expect_err("unknown remote must fail honestly");
+        assert!(matches!(missing, PortError::Git(_)));
+        let msg = missing.to_string().to_ascii_lowercase();
+        assert!(
+            msg.contains("no such remote") || msg.contains("ghost"),
+            "missing remote must fail honestly: {missing}"
+        );
+        assert!(!remote_list(repo).contains("ghost"));
+
+        w.fetch(
+            repo,
+            "origin",
+            Some("+refs/heads/main:refs/remotes/origin/main"),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("force refspec is out of scope");
+        w.fetch(repo, "origin", Some("--force"), GitWriteApproval::granted())
+            .expect_err("--force refspec is out of scope");
+        w.fetch(repo, "origin", Some("--prune"), GitWriteApproval::granted())
+            .expect_err("ordinary fetch must reject --prune refspec");
+        w.fetch(repo, "--prune", None, GitWriteApproval::granted())
+            .expect_err("ordinary fetch must reject --prune remote");
+        w.fetch(repo, "--force", None, GitWriteApproval::granted())
+            .expect_err("ordinary fetch must reject --force remote");
+        w.fetch(repo, "", None, GitWriteApproval::granted())
+            .expect_err("empty remote must fail honestly");
+        w.fetch(repo, "   ", None, GitWriteApproval::granted())
+            .expect_err("empty remote must fail honestly");
+
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(rev_parse(repo, "refs/remotes/origin/main"), tracking_before);
+        assert_eq!(remote_list(repo), remotes_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
     fn std_write_pull_ff_only_updates_head_or_refuses_diverged_and_dirty() {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();

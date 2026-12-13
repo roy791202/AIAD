@@ -22,6 +22,7 @@ pub mod composition;
 pub mod deploy;
 pub mod error;
 pub mod git_board_sync;
+pub mod git_fetch;
 pub mod git_remote_rename;
 pub mod git_rename;
 pub mod git_set_upstream;
@@ -57,6 +58,7 @@ pub use error::HostError;
 pub use git_board_sync::{
     load_git_and_board_isolated, GitBoardSyncViews, SyncFailKind, SyncReadOrder,
 };
+pub use git_fetch::{perform_git_write_fetch, GitFetchResult};
 pub use git_remote_rename::{perform_git_rename_remote, GitRemoteRenameResult};
 pub use git_rename::{perform_git_rename_branch, GitRenameResult};
 pub use git_set_upstream::{perform_git_set_upstream, GitSetUpstreamResult};
@@ -89,7 +91,8 @@ pub use scene_doc::{
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
-    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE,
+    HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
     ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,
