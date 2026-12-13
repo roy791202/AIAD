@@ -115,6 +115,29 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Start-points that would become flags, force, or a `+refspec` for track-create.
+pub(crate) fn tracking_start_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    fetch_refspec_out_of_scope(t)
+        || t.contains('\\')
+        || t.contains(':')
+        || !t.contains('/')
+        || lower.contains("..")
+        || matches!(
+            lower.as_str(),
+            "--track"
+                | "-t"
+                | "-f"
+                | "--force"
+                | "head"
+                | "checkout"
+                | "switch"
+                | "fetch"
+                | "pull"
+        )
+}
+
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -500,6 +523,16 @@ impl GitWritePort for GatedGitWrite {
         &self,
         _repo: &str,
         _local: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn create_tracking_branch(
+        &self,
+        _repo: &str,
+        _local: &str,
+        _remote_ref: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

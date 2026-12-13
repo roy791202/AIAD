@@ -1983,6 +1983,123 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    #[test]
+    fn pd_git_track_branch_01_1_denied_does_not_create_std() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_ref(repo);
+        let oid_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+
+        w.create_tracking_branch(
+            repo,
+            "feature",
+            "origin/main",
+            GitWriteApproval::denied(),
+        )
+        .expect_err("denied track must not mutate");
+        assert!(
+            !local_branch_list(repo).contains("feature"),
+            "denied must not create a local branch"
+        );
+        assert_eq!(head_ref(repo), head_before);
+        assert_eq!(rev_parse(repo, "HEAD"), oid_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_track_branch_01_2_approved_tracks_without_switch_std() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_ref(repo);
+        let origin_oid = rev_parse(repo, "origin/main");
+        let w = StdGitWrite::new();
+
+        w.create_tracking_branch(
+            repo,
+            "feature",
+            "origin/main",
+            GitWriteApproval::granted(),
+        )
+        .expect("approved track must create missing local");
+        assert!(
+            local_branch_list(repo).contains("feature"),
+            "must create local feature (set_upstream cannot)"
+        );
+        assert_eq!(rev_parse(repo, "feature"), origin_oid);
+        assert_eq!(upstream_of(repo, "feature"), "origin/main");
+        assert_eq!(head_ref(repo), head_before);
+        assert_eq!(head_ref(repo), "main");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_track_branch_01_3_invalid_inputs_fail_honestly_std() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["branch", "--", "already"]);
+        let head_before = head_ref(repo);
+        let w = StdGitWrite::new();
+
+        w.create_tracking_branch(repo, "  ", "origin/main", GitWriteApproval::granted())
+            .expect_err("empty local must fail at Port");
+        w.create_tracking_branch(repo, "feature", "  ", GitWriteApproval::granted())
+            .expect_err("empty remote_ref must fail at Port");
+        w.create_tracking_branch(repo, "--track", "origin/main", GitWriteApproval::granted())
+            .expect_err("--track as local is out of scope");
+        w.create_tracking_branch(repo, "-f", "origin/main", GitWriteApproval::granted())
+            .expect_err("-f as local is out of scope");
+        w.create_tracking_branch(repo, "feature", "-f", GitWriteApproval::granted())
+            .expect_err("-f as remote_ref is out of scope");
+        w.create_tracking_branch(
+            repo,
+            "feature",
+            "+refs/heads/main",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("+refspec is out of scope");
+        assert!(
+            !local_branch_list(repo).contains("feature"),
+            "invalid names must not create a branch"
+        );
+
+        let ghost = w
+            .create_tracking_branch(
+                repo,
+                "feature",
+                "origin/ghost",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("ghost remote-ref must fail");
+        assert!(
+            ghost.to_string().to_ascii_lowercase().contains("not found")
+                || ghost.to_string().contains("ghost")
+        );
+        assert!(!local_branch_list(repo).contains("feature"));
+
+        let exists = w
+            .create_tracking_branch(
+                repo,
+                "already",
+                "origin/main",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("existing local must fail");
+        assert!(
+            exists
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("already exists")
+                || exists.to_string().to_ascii_lowercase().contains("exists")
+                || exists.to_string().contains("already")
+        );
+        assert_eq!(head_ref(repo), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn porcelain(repo: &str) -> String {
         let out = Command::new("git")
             .args(["-C", repo, "status", "--porcelain"])

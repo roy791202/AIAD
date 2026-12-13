@@ -597,6 +597,10 @@ struct FakeGitWriteState {
     last_set_upstream: HashMap<String, (String, String, String)>,
     /// repo → last approved unset-upstream local branch.
     last_unset_upstream: HashMap<String, String>,
+    /// repo → last approved tracking-branch create `(local, remote_ref)`.
+    last_create_tracking: HashMap<String, (String, String)>,
+    /// repo → local branch → oid (tracking create copies the remote-ref oid).
+    branch_oids: HashMap<String, HashMap<String, String>>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -842,6 +846,20 @@ impl FakeGitWrite {
     pub fn last_unset_upstream(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved tracking-branch create for `repo` as `(local, remote_ref)`.
+    pub fn last_create_tracking(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_create_tracking.get(&Self::key(repo)).cloned()
+    }
+
+    /// Recorded oid for local `branch` in `repo`, if any.
+    pub fn branch_oid(&self, repo: &str, branch: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.branch_oids
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(branch).cloned())
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -1852,6 +1870,82 @@ impl GitWritePort for FakeGitWrite {
             map.remove(&local_name);
         }
         st.last_unset_upstream.insert(key, local_name);
+        Ok(())
+    }
+
+    fn create_tracking_branch(
+        &self,
+        repo: &str,
+        local: &str,
+        remote_ref: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let local_name = local.trim();
+        let start = remote_ref.trim();
+        if local_name.is_empty() {
+            return Err(PortError::Other("empty branch name".into()));
+        }
+        if start.is_empty() {
+            return Err(PortError::Other("empty remote_ref".into()));
+        }
+        if crate::git_write::branch_name_out_of_scope(local_name)
+            || crate::git_write::tracking_start_out_of_scope(start)
+        {
+            return Err(PortError::Other(
+                "force/track/switch branch writes are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let has_local = st
+            .branches
+            .get(&key)
+            .map(|names| names.iter().any(|n| n == local_name))
+            .unwrap_or(false);
+        if has_local {
+            return Err(PortError::Git(format!(
+                "branch '{local_name}' already exists"
+            )));
+        }
+        let tracking = format!("refs/remotes/{start}");
+        let oid = st
+            .remote_tracking
+            .get(&key)
+            .and_then(|refs| refs.iter().find(|(n, _)| n == &tracking))
+            .map(|(_, oid)| oid.clone());
+        let Some(oid) = oid else {
+            return Err(PortError::Git(format!(
+                "remote-tracking branch '{start}' not found"
+            )));
+        };
+        let (remote_name, remote_branch) = match start.split_once('/') {
+            Some((remote, branch)) if !remote.is_empty() && !branch.is_empty() => (remote, branch),
+            _ => {
+                return Err(PortError::Other("remote_ref must be remote/branch".into()));
+            }
+        };
+        st.branches
+            .entry(key.clone())
+            .or_default()
+            .push(local_name.to_string());
+        st.upstreams.entry(key.clone()).or_default().insert(
+            local_name.to_string(),
+            (remote_name.to_string(), remote_branch.to_string()),
+        );
+        st.branch_oids
+            .entry(key.clone())
+            .or_default()
+            .insert(local_name.to_string(), oid);
+        st.last_create_tracking
+            .insert(key, (local_name.to_string(), start.to_string()));
         Ok(())
     }
 
