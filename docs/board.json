@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T18:50:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25838,7 +25838,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-13T18:50:00Z",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -25850,7 +25850,7 @@
         {
           "id": "PD-GIT-SET-REMOTE-URL-01-1",
           "title": "Denied approval does not change a remote URL",
-          "status": "None",
+          "status": "Green",
           "given": "origin has old URL",
           "when": "set_remote_url denied",
           "then": "URL unchanged"
@@ -25858,7 +25858,7 @@
         {
           "id": "PD-GIT-SET-REMOTE-URL-01-2",
           "title": "Approved set-url updates URL without fetching",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "set_remote_url granted",
           "then": "new URL; no fetch"
@@ -25866,7 +25866,7 @@
         {
           "id": "PD-GIT-SET-REMOTE-URL-01-3",
           "title": "Unknown remotes and option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "ghost or --push/--mirror",
           "then": "fail without mutation"
@@ -26074,15 +26074,17 @@
       "level": "Task",
       "title": "GIT：審核式 set_remote_url（不 fetch／不 --push）",
       "parentId": "S-GIT-WRITE-SET-REMOTE-URL-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
-      "owner": "cron-pipeline-high-tier",
+      "updatedAt": "2026-12-13T18:50:00Z",
+      "startedAt": "2026-12-13T18:30:00Z",
+      "owner": "dev-agent-cursor-grok-4.6-PD-GIT-SET-REMOTE-URL-01",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/76",
       "estimate": {
         "hours": 4
       },
@@ -26096,6 +26098,16 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.set_remote_url. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SET-REMOTE-URL-01.md. Never --add/--delete/--push/--mirror/fetch. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        },
+        {
+          "at": "2026-12-13T18:30:00Z",
+          "by": "dev-agent-cursor-grok-4.6-PD-GIT-SET-REMOTE-URL-01",
+          "text": "Claimed after independent TDD_FAIL (bc-a3223b73). Restoring packet-named pd_git_set_remote_url_01 tests (Fake+Std), Fake --push, Std PermissionDenied, no prune/fetch/push. Not Done."
+        },
+        {
+          "at": "2026-12-13T18:50:00Z",
+          "by": "dev-agent-cursor-grok-4.6-PD-GIT-SET-REMOTE-URL-01",
+          "text": "READY_FOR_TDD. Packet filter pd_git_set_remote_url_01 is 6/6 Green (Fake+Std). Task tdd Green requires Story BDD rows Green (guard). Story status stays Todo; Task In Review. Independent TDD must re-run. Not Done."
         }
       ],
       "history": [
@@ -26105,6 +26117,20 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-13T18:30:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent-cursor-grok-4.6-PD-GIT-SET-REMOTE-URL-01",
+          "note": "Claimed to close TDD_FAIL packet gaps; not Done."
+        },
+        {
+          "at": "2026-12-13T18:50:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent-cursor-grok-4.6-PD-GIT-SET-REMOTE-URL-01",
+          "note": "READY_FOR_TDD after restoring packet tests; not Done."
         }
       ]
     },
