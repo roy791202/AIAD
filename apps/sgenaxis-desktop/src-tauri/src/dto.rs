@@ -725,6 +725,16 @@ pub struct GitWriteUnstageFileArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git restore --worktree -- path` (FILE-DISCARD).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteDiscardFileArgs {
+    pub repo: Option<String>,
+    /// Single selected tracked dirty path. Never `.` / flags / `..` / `-A`.
+    pub path: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git apply --cached` (HUNK-STAGE). Text hunks only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteStageHunkArgs {
