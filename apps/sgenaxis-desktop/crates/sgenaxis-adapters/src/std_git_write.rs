@@ -73,6 +73,16 @@
 //!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
 //!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
 //!   no-op when reverse `--check` succeeds.
+//! - Unstage-hunk: `git apply --cached --reverse --check -` then
+//!   `git apply --cached --reverse -` with a text hunk on stdin. Never
+//!   commit / push / `git add -A` / `git add -- .` / `reset --hard` /
+//!   `--force`. Distinct from unstage-file and conflict-abort. Empty /
+//!   `-flag` / `..` / `.` paths fail honestly. Empty / truncated / binary /
+//!   rename patches fail honestly. Content-hash mismatch or reverse
+//!   `--check` failure is patch drift (no mutation; do not guess
+//!   positions). In-progress merge/rebase/cherry-pick/revert fails with
+//!   `OPERATION_IN_PROGRESS`. Already-unstaged matching hunk → success
+//!   no-op when forward `--check` succeeds.
 //! - Fetch: `git fetch -- <remote>` with an optional non-force refspec.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
@@ -1144,6 +1154,86 @@ impl GitWritePort for StdGitWrite {
             }
         }
         self.run_stdin(repo, &["apply", "--cached", "-"], patch)?;
+        Ok(())
+    }
+
+    fn unstage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty unstage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all unstage paths are out of scope".into(),
+            ));
+        }
+        if content_hash.trim().is_empty() {
+            return Err(PortError::Other("empty content hash".into()));
+        }
+        if let Some(reason) = crate::git_write::stage_hunk_patch_refused(patch) {
+            return Err(PortError::Git(reason.into()));
+        }
+        if patch_targets_other_path(patch, rel) {
+            return Err(PortError::Git(
+                "patch path does not match selected file".into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before unstage-hunk".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-hunk to clear conflict state"
+                    .into(),
+            ));
+        }
+        let worktree = Path::new(repo).join(rel);
+        let bytes = fs::read(&worktree)
+            .map_err(|e| PortError::Git(format!("cannot read worktree path '{rel}': {e}")))?;
+        if bytes.contains(&0) {
+            return Err(PortError::Git("binary hunks are disabled".into()));
+        }
+        let sha = sgenaxis_spec::packet::source_sha256(&bytes);
+        let oid = self
+            .run(repo, &["hash-object", "--", rel])
+            .ok()
+            .unwrap_or_default();
+        let hash_ok = content_hash.eq_ignore_ascii_case(&sha) || content_hash.trim() == oid.trim();
+        if !hash_ok {
+            return Err(PortError::Git(
+                "patch drift: content hash mismatch; no mutation".into(),
+            ));
+        }
+        match self.run_stdin(
+            repo,
+            &["apply", "--cached", "--reverse", "--check", "-"],
+            patch,
+        ) {
+            Ok(_) => {}
+            Err(_) => {
+                // Already-unstaged matching hunk: forward check succeeds → no-op.
+                if self
+                    .run_stdin(repo, &["apply", "--cached", "--check", "-"], patch)
+                    .is_ok()
+                {
+                    return Ok(());
+                }
+                return Err(PortError::Git("patch drift refused; no mutation".into()));
+            }
+        }
+        // Reverse the cached hunk only. Worktree unchanged. Never `--hard`.
+        self.run_stdin(repo, &["apply", "--cached", "--reverse", "-"], patch)?;
         Ok(())
     }
 

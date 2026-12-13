@@ -542,6 +542,17 @@ impl GitWritePort for GatedGitWrite {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 
+    fn unstage_hunk(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _patch: &str,
+        _content_hash: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
     fn conflict_save(
         &self,
         _repo: &str,
