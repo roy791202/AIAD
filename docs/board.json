@@ -26614,7 +26614,7 @@
           "status": "None",
           "given": "stale origin branch",
           "when": "fetch_prune granted",
-          "then": "stale gone; HEAD unchanged"
+          "then": "stale gone; HEAD unchanged; git fetch --prune --no-prune-tags; tags survive fetch.pruneTags"
         },
         {
           "id": "PD-GIT-FETCH-PRUNE-01-3",
@@ -26622,7 +26622,7 @@
           "status": "None",
           "given": "origin exists",
           "when": "ghost or --force or --prune-tags",
-          "then": "fail without mutation"
+          "then": "GitWritePort.fetch_prune fails without mutation; empty Port name fails; host may map empty to origin"
         }
       ],
       "notes": [
@@ -26780,6 +26780,11 @@
           "at": "2026-12-14T03:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.fetch_prune. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for REMOTE-FETCH family only, reports/dispatch-pd/PD-GIT-FETCH-PRUNE-01.md. Command: git fetch --prune -- <remote>. Never --prune-tags, --force, +refspec, --update-head-ok, pull, merge, rebase. HEAD/worktree unchanged. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T03:24:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "High-tier CHANGES_REQUIRED (bc-ea8bcc63): D1 command is git fetch --prune --no-prune-tags -- <remote>; RED with fetch.pruneTags=true. Empty remote: Port fails; host empty-to-origin stays. Spec amended in docs/bdd/PD-GIT-FETCH-PRUNE-01.feature. Do not set Done/blue."
         }
       ],
       "history": [
@@ -26789,6 +26794,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T03:24:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "High-tier CHANGES_REQUIRED on #186: D1 --no-prune-tags. Spec amended."
         }
       ]
     },

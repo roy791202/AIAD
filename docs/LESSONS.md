@@ -2,6 +2,13 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-13：fetch.pruneTags=true 讓 fetch --prune 刪本地 tag（PD-GIT-FETCH-PRUNE-01）
+
+- **卡片／PR**：PD-GIT-FETCH-PRUNE-01，#186；高階審查 bc-ea8bcc63 CHANGES_REQUIRED。
+- **發生什麼**：產品 argv 是 `git fetch --prune -- origin`。全域或 repo `fetch.pruneTags=true` 時 git 會刪沒有 reflog 的本地 tag。#186 的 std 01-2 在 GIT_CONFIG_GLOBAL 帶 pruneTags 時會紅。
+- **根因**：只禁止呼叫端傳 `--prune-tags`，沒有用 `--no-prune-tags` 壓過使用者 config。測試繼承 runner gitconfig。
+- **防範**：prune 路徑固定 `git fetch --prune --no-prune-tags --`。RED 在 temp repo 設 `fetch.pruneTags true`。不要跟 sibling fetch 的 `--no-prune` 共用會漏旗標的 helper。
+
 ## 2026-12-13：Port 卡 BDD 沒寫層級，空 remote 被當成 host 衝突（PD-GIT-FETCH-01）
 
 - **卡片／PR**：PD-GIT-FETCH-01，#185；高階審查 bc-13f4d1b5。

@@ -15,11 +15,14 @@ Feature: Approval-gated GitWritePort.fetch_prune
     When fetch_prune is called with a valid remote and granted approval
     Then the stale remote-tracking ref is gone
     And HEAD and the worktree stay unchanged
+    And local tags are not deleted even if fetch.pruneTags is true
+    And the command is git fetch --prune --no-prune-tags -- remote
     And no --prune-tags, force, pull, merge, or rebase runs
 
   @PD-GIT-FETCH-PRUNE-01-3
   Scenario: Unknown remotes and option-like names fail honestly
     Given a repository with remote origin
-    When fetch_prune is called with ghost, --force, +refspec, or --prune-tags
+    When GitWritePort.fetch_prune is called with ghost, --force, +refspec, or --prune-tags
     Then the call fails without mutating refs
-    And empty remotes fail the same way
+    And GitWritePort.fetch_prune with an empty remote fails without mutating refs
+    And host git_write_fetch_prune may resolve an empty remote to origin without this scenario asserting Port success
