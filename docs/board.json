@@ -26488,16 +26488,17 @@
       "level": "Task",
       "title": "GIT：審核式 git init（不 clone／不 --bare）",
       "parentId": "S-GIT-WRITE-REPO-INIT-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-13T18:20:00+00:00",
+      "updatedAt": "2026-12-13T18:40:00+00:00",
       "startedAt": "2026-12-13T18:20:00+00:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/compare/main...cursor/git-init-repo-4139",
       "estimate": {
         "hours": 4
       },
@@ -26505,6 +26506,32 @@
         "PD-GIT-REPO-INIT-01-1",
         "PD-GIT-REPO-INIT-01-2",
         "PD-GIT-REPO-INIT-01-3"
+      ],
+      "bdd": [
+        {
+          "id": "PD-GIT-REPO-INIT-01-1",
+          "title": "Denied approval does not init",
+          "status": "Green",
+          "given": "empty folder",
+          "when": "init_repo denied",
+          "then": "no .git"
+        },
+        {
+          "id": "PD-GIT-REPO-INIT-01-2",
+          "title": "Approved init creates a non-bare repo",
+          "status": "Green",
+          "given": "empty folder",
+          "when": "init_repo granted",
+          "then": ".git exists; no remote; no clone"
+        },
+        {
+          "id": "PD-GIT-REPO-INIT-01-3",
+          "title": "Existing repo, non-empty git, option-like paths fail honestly",
+          "status": "Green",
+          "given": "already a repo or --bare/--template",
+          "when": "init_repo",
+          "then": "fail without extra remotes"
+        }
       ],
       "notes": [
         {
@@ -26516,6 +26543,11 @@
           "at": "2026-12-13T18:20:00+00:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "Claimed In Progress. Branch cursor/git-init-repo-4139 (cloud designated; skill slug feature/PD-GIT-REPO-INIT-01-init). No host/tauri/ui: BDD is GitWritePort only. RED next."
+        },
+        {
+          "at": "2026-12-13T18:40:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Developer self-test Green (7 init_repo tests). gh cannot createPullRequest (integration). Open draft PR from cursor/git-init-repo-4139; title MUST contain PD-GIT-REPO-INIT-01. Evidence reports/dispatch-pd/PD-GIT-REPO-INIT-01.md. Do not Done/blue/merge."
         }
       ],
       "history": [
@@ -26532,6 +26564,13 @@
           "to": "In Progress",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "Claimed for GitWritePort.init_repo TDD (PD-GIT-REPO-INIT-01)."
+        },
+        {
+          "at": "2026-12-13T18:40:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD after RED→GREEN; draft PR blocked for integration token."
         }
       ]
     },
