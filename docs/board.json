@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T22:20:00Z",
+  "updatedAt": "2026-12-13T22:30:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30827,11 +30827,11 @@
       "level": "Task",
       "title": "GIT：審核式 commit --amend（不 --force／不 push）",
       "parentId": "S-GIT-WRITE-AMEND-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-13T22:20:00Z",
-      "updatedAt": "2026-12-13T22:20:00Z",
+      "updatedAt": "2026-12-13T22:30:00Z",
       "startedAt": "2026-12-13T22:20:00Z",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -30850,6 +30850,11 @@
           "at": "2026-12-13T22:20:00Z",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "領卡。GitWritePort.amend. Allowed: sgenaxis-ports git.rs (method + docs), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs. Command: git commit --amend --file=- (stdin). Never --force/--force-with-lease/push/rebase/reset --hard/--no-edit. Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T22:30:00Z",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Self-test GREEN (not acceptance): cargo test --lib fake_amend_pd_git_amend std_amend_pd_git_amend gated_amend_pd_git_amend 8/8; tests_git 108/108. RED evidence: stubs returned Ok without amending (4 fail: granted + honest-fail). Branch feature/PD-GIT-AMEND-01-amend pushed. Draft PR blocked: GitHub App token 403 createPullRequest. Compare: https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-AMEND-01-amend . Do not set Done/blue."
         }
       ],
       "history": [
@@ -30859,6 +30864,13 @@
           "to": "In Progress",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "領卡開工；分支 feature/PD-GIT-AMEND-01-amend。"
+        },
+        {
+          "at": "2026-12-13T22:30:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD；draft PR 因 GitHub App 403 createPullRequest 未開成，分支已推送。"
         }
       ]
     }
