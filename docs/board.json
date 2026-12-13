@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T18:55:00+00:00",
+  "updatedAt": "2026-12-13T18:58:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -25538,7 +25538,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-13T18:58:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -25550,7 +25550,7 @@
         {
           "id": "PD-GIT-REMOVE-REMOTE-01-1",
           "title": "Denied approval does not remove a remote",
-          "status": "None",
+          "status": "Green",
           "given": "upstream exists",
           "when": "remove_remote denied",
           "then": "upstream remains"
@@ -25558,7 +25558,7 @@
         {
           "id": "PD-GIT-REMOVE-REMOTE-01-2",
           "title": "Approved remove deletes only that remote",
-          "status": "None",
+          "status": "Green",
           "given": "origin and upstream",
           "when": "remove_remote upstream granted",
           "then": "upstream gone; origin remains; no fetch"
@@ -25566,7 +25566,7 @@
         {
           "id": "PD-GIT-REMOVE-REMOTE-01-3",
           "title": "Missing and option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "ghost or --prune",
           "then": "fail without mutation"
@@ -25577,6 +25577,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T00:08Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-13T18:58:00+00:00",
+          "by": "cloud-dev-agent-pd-git-remove-remote-01",
+          "text": "Guard: Task PD-GIT-REMOVE-REMOTE-01 tdd Green requires covered Story bdd rows Green. Set 01-1/2/3 status Green only. Story stays Todo/Gray. Not Done/blue. Independent TDD_PASS is a different agent."
         }
       ],
       "history": [
