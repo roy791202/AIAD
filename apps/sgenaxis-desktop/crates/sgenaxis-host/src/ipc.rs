@@ -110,6 +110,8 @@ pub enum AllowedIpcCommand {
     GitWriteFetchPrune,
     /// Approval-gated `git pull --ff-only -- remote [branch]` via GitWritePort (never rebase/no-ff/force).
     GitWritePullFfOnly,
+    /// Approval-gated `git revert --no-commit -- oid` via GitWritePort (never -m / continue / rebase / push).
+    GitWriteRevert,
     /// PD-ELU-GIT-ARCH-01 A1: preview the already-staged Index without mutation.
     GitIndexCommitPreview,
     /// PD-ELU-GIT-ARCH-01 A1: confirm one HOST preview generation and commit only its Index.
@@ -210,6 +212,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteFetch => "git_write_fetch",
             AllowedIpcCommand::GitWriteFetchPrune => "git_write_fetch_prune",
             AllowedIpcCommand::GitWritePullFfOnly => "git_write_pull_ff_only",
+            AllowedIpcCommand::GitWriteRevert => "git_write_revert",
             AllowedIpcCommand::GitIndexCommitPreview => "git_index_commit_preview",
             AllowedIpcCommand::GitIndexCommitConfirm => "git_index_commit_confirm",
             AllowedIpcCommand::DeployStatus => "deploy_status",
@@ -288,6 +291,7 @@ impl AllowedIpcCommand {
             AllowedIpcCommand::GitWriteFetch,
             AllowedIpcCommand::GitWriteFetchPrune,
             AllowedIpcCommand::GitWritePullFfOnly,
+            AllowedIpcCommand::GitWriteRevert,
             AllowedIpcCommand::GitIndexCommitPreview,
             AllowedIpcCommand::GitIndexCommitConfirm,
             AllowedIpcCommand::DeployStatus,
@@ -427,6 +431,8 @@ mod tests {
         assert!(is_allowed("git_write_fetch"));
         assert!(is_allowed("git_write_fetch_prune"));
         assert!(is_allowed("git_write_pull_ff_only"));
+        assert!(is_allowed("git_write_revert"));
+        assert!(!is_allowed("git_revert"));
         assert!(!is_allowed("git_stash"));
         assert!(!is_allowed("git_stash_drop"));
         assert!(!is_allowed("git_stash_clear"));
@@ -657,6 +663,10 @@ mod tests {
         assert_eq!(
             authorize("git_write_pull_ff_only").unwrap(),
             AllowedIpcCommand::GitWritePullFfOnly
+        );
+        assert_eq!(
+            authorize("git_write_revert").unwrap(),
+            AllowedIpcCommand::GitWriteRevert
         );
         assert!(authorize("git_stash_drop").is_err());
         assert!(authorize("git_stash_push").is_err());

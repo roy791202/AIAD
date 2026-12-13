@@ -1852,3 +1852,69 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn gated_git_write_blocks_revert_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.revert("/any", "abc1234", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_revert_01_1_denied_fake_does_not_mutate() {
+    let w = FakeGitWrite::new();
+    w.seed_revert_commit("/r", "abc1234");
+    let head = w.local_head("/r");
+    let err = w
+        .revert("/r", "abc1234", GitWriteApproval::denied())
+        .expect_err("denied");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(w.last_revert("/r").is_none());
+    assert!(!w.revert_inverse_staged("/r"));
+    assert_eq!(w.local_head("/r"), head);
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_revert_01_2_granted_fake_no_commit_inverse_head_unchanged() {
+    let w = FakeGitWrite::new();
+    w.seed_revert_commit("/r", "abc1234");
+    let head = w.local_head("/r");
+    w.revert("/r", "abc1234", GitWriteApproval::granted())
+        .expect("granted revert --no-commit");
+    assert_eq!(w.last_revert("/r").as_deref(), Some("abc1234"));
+    assert!(w.revert_inverse_staged("/r"));
+    assert_eq!(w.local_head("/r"), head, "HEAD must not move");
+    assert_eq!(w.local_commit_count("/r"), 0, "caller commits later");
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.switched_branch("/r").is_none());
+}
+
+#[test]
+fn pd_git_revert_01_3_missing_option_like_and_merge_fake() {
+    let w = FakeGitWrite::new();
+    w.seed_revert_commit("/r", "abc1234");
+    w.seed_revert_merge("/r", "def5678");
+    let head = w.local_head("/r");
+    for oid in [
+        "ghostoid",
+        "-n",
+        "--abort",
+        "--continue",
+        "--skip",
+        "-m",
+        "",
+    ] {
+        w.revert("/r", oid, GitWriteApproval::granted())
+            .expect_err("must fail honestly");
+        assert!(w.last_revert("/r").is_none(), "{oid}");
+        assert!(!w.revert_inverse_staged("/r"), "{oid}");
+        assert_eq!(w.local_head("/r"), head, "{oid}");
+    }
+    w.revert("/r", "def5678", GitWriteApproval::granted())
+        .expect_err("merge without -m");
+    assert!(w.last_revert("/r").is_none());
+    assert_eq!(w.local_head("/r"), head);
+    assert_eq!(w.local_commit_count("/r"), 0);
+}

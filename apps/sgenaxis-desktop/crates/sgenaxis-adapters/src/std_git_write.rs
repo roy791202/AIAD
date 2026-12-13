@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Revert: `git revert --no-commit -- <oid>` for a reachable non-merge
+//!   commit. Inverse lands in worktree+index. Never moves HEAD. Never `-m`,
+//!   `--continue` / `--skip` / `--abort`, rebase, push, or cherry-pick.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -306,6 +309,24 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_revert_oid(oid: &str) -> Result<&str, PortError> {
+        let t = oid.trim();
+        if t.is_empty() {
+            return Err(PortError::Other("empty revert oid".into()));
+        }
+        if crate::git_write::revert_oid_out_of_scope(t) {
+            return Err(PortError::Other(
+                "option-like revert oids are out of scope".into(),
+            ));
+        }
+        Ok(t)
+    }
+
+    fn is_merge_commit(&self, repo: &str, oid: &str) -> Result<bool, PortError> {
+        let line = self.run(repo, &["rev-list", "--parents", "-n", "1", oid])?;
+        Ok(line.split_whitespace().count() > 2)
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -396,12 +417,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1284,36 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn revert(&self, repo: &str, oid: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let oid = Self::require_revert_oid(oid)?;
+        let peeled = self
+            .run(
+                repo,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    &format!("{oid}^{{commit}}"),
+                ],
+            )
+            .map_err(|_| PortError::Git(format!("unknown revert oid '{oid}'")))?;
+        let peeled = peeled.trim();
+        if peeled.is_empty() {
+            return Err(PortError::Git(format!("unknown revert oid '{oid}'")));
+        }
+        if self.is_merge_commit(repo, peeled)? {
+            return Err(PortError::Git(format!(
+                "commit {oid} is a merge but no -m option was given"
+            )));
+        }
+        // Inverse only: `git revert --no-commit -- <oid>`. Never `-m`.
+        // Never `--continue` / `--skip` / `--abort`. Never rebase / push /
+        // cherry-pick. HEAD stays put; caller commits later.
+        self.run(repo, &["revert", "--no-commit", "--", oid])?;
         Ok(())
     }
 }
