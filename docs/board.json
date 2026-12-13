@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-13T20:20:00Z",
+  "updatedAt": "2026-12-13T20:35:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30770,7 +30770,7 @@
         {
           "id": "PD-GIT-TRACK-BRANCH-01-1",
           "title": "Denied approval does not create a tracking branch",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "create_tracking_branch denied",
           "then": "no local branch; HEAD unchanged"
@@ -30778,7 +30778,7 @@
         {
           "id": "PD-GIT-TRACK-BRANCH-01-2",
           "title": "Approved track creates local at origin/main OID without switch",
-          "status": "None",
+          "status": "Green",
           "given": "origin/main exists",
           "when": "create_tracking_branch granted",
           "then": "tracks origin/main; no fetch/switch"
@@ -30786,7 +30786,7 @@
         {
           "id": "PD-GIT-TRACK-BRANCH-01-3",
           "title": "Ghost remote-ref, existing local, empty, flags fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "ghost/existing/empty/--track/-f/+refspec",
           "then": "fail without creating a branch"
@@ -30814,16 +30814,17 @@
       "level": "Task",
       "title": "GIT：審核式 git branch --track（不 fetch／不 switch）",
       "parentId": "S-GIT-WRITE-TRACK-BRANCH-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-13T20:09:00Z",
-      "updatedAt": "2026-12-13T20:20:00Z",
+      "updatedAt": "2026-12-13T20:35:00Z",
       "startedAt": "2026-12-13T20:20:00Z",
       "owner": "dev-agent",
       "role": "dev-agent",
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/compare/main...cursor/git-track-branch-lock-af8a",
       "estimate": {
         "hours": 4
       },
@@ -30842,6 +30843,11 @@
           "at": "2026-12-13T20:20:00Z",
           "by": "dev-agent",
           "text": "Claimed. RED: create_tracking_branch missing on GitWritePort (compile E0599). Implementing Fake+Std."
+        },
+        {
+          "at": "2026-12-13T20:35:00Z",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Self GREEN: pd_git_track_branch_01_{1,2,3}_* Fake+Std. gh pr create blocked (integration 403). Branch cursor/git-track-branch-lock-af8a pushed. Independent TDD verifier required. Do not merge/Done from this agent."
         }
       ],
       "history": [
@@ -30858,6 +30864,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Claimed; RED tests added."
+        },
+        {
+          "at": "2026-12-13T20:35:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD; TDD Green (developer self-run)."
         }
       ]
 
