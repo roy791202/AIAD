@@ -1550,6 +1550,15 @@ mod std_write_temp {
             .expect_err("--force remote is out of scope");
         w.pull_ff_only(repo, "+refs/heads/main", None, GitWriteApproval::granted())
             .expect_err("+refspec remote is out of scope");
+        w.pull_ff_only(repo, "origin", Some("+main"), GitWriteApproval::granted())
+            .expect_err("+refspec in branch slot is out of scope");
+        w.pull_ff_only(
+            repo,
+            "origin",
+            Some("+refs/heads/main"),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("+refs/heads/main in branch slot is out of scope");
         assert_eq!(rev_parse(repo, "HEAD"), head_seed);
 
         w.pull_ff_only(repo, "origin", None, GitWriteApproval::granted())
@@ -1613,6 +1622,58 @@ mod std_write_temp {
 
         let _ = fs::remove_dir_all(root);
         let _ = fs::remove_dir_all(root2);
+    }
+
+    #[test]
+    fn pd_git_pull_ff_01_3_std_plus_branch_and_autostash_dirty_fail_honestly() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let w = StdGitWrite::new();
+        let head_before = rev_parse(repo, "HEAD");
+        let plus = w.pull_ff_only(repo, "origin", Some("+main"), GitWriteApproval::granted());
+        assert!(
+            matches!(plus, Err(PortError::Other(_))),
+            "branch-slot +main must be refused before git argv: {plus:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+
+        git(&work, &["config", "merge.autostash", "true"]);
+        fs::write(work.join("a.txt"), "dirty local\n").unwrap();
+        let dirty_head = rev_parse(repo, "HEAD");
+        let dirty = w.pull_ff_only(repo, "origin", None, GitWriteApproval::granted());
+        assert!(
+            matches!(dirty, Err(PortError::Git(_))),
+            "dirty overwrite with merge.autostash=true must fail honestly: {dirty:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), dirty_head);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "dirty local\n"
+        );
+        let contents = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert!(
+            !contents.contains("<<<<<<<"),
+            "must not leave conflict markers: {contents}"
+        );
+        assert!(
+            stash_list(repo).is_empty(),
+            "must not create an autostash: {}",
+            stash_list(repo)
+        );
+
+        let _ = fs::remove_dir_all(root);
     }
 
     fn ref_exists(repo: &str, rev: &str) -> bool {

@@ -3783,6 +3783,9 @@ fn perform_git_write_pull_ff_only(
     }
     if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {
         reject_branch_scope(b)?;
+        if fetch_refspec_out_of_scope(b) {
+            return Err("force/rebase/no-ff pull branches are out of scope".into());
+        }
     }
     if !approved {
         return Ok(GitWriteResultDto {
@@ -3808,7 +3811,7 @@ fn perform_git_write_pull_ff_only(
     }
 }
 
-/// Approval-gated `git pull --ff-only -- remote [branch]`. Never rebase / no-ff / force.
+/// Approval-gated `git pull --ff-only --no-autostash -- remote [branch]`. Never rebase / no-ff / force / +refspec.
 #[tauri::command]
 pub fn git_write_pull_ff_only(
     state: State<'_, HostState>,
@@ -6393,6 +6396,12 @@ mod git_ui_tests {
         let noff =
             perform_git_write_pull_ff_only(&w, "/r", "origin", Some("--no-ff"), true).unwrap_err();
         assert!(noff.contains("out of scope"));
+        let plus_branch =
+            perform_git_write_pull_ff_only(&w, "/r", "origin", Some("+main"), true).unwrap_err();
+        assert!(
+            plus_branch.contains("out of scope"),
+            "host must reject + in branch slot: {plus_branch}"
+        );
         assert!(w.last_pull_ff_only("/r").is_none());
 
         w.mark_pull_local_ahead("/r");

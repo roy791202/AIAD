@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-14T03:45:00+08:00",
+  "updatedAt": "2026-12-14T03:58:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26591,7 +26591,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T03:20:00+08:00",
-      "updatedAt": "2026-12-14T03:45:00+08:00",
+      "updatedAt": "2026-12-14T03:58:00+08:00",
       "startedAt": "2026-12-14T03:25:00+08:00",
       "owner": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
       "role": "dev-agent",
@@ -26621,6 +26621,16 @@
           "at": "2026-12-14T03:45:00+08:00",
           "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
           "text": "prUrl set to https://github.com/roy791202/AIAD/pull/184 (draft, head d662139). Status remains In Review. Do not merge. Do not set Done."
+        },
+        {
+          "at": "2026-12-14T03:52:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "Returned to In Progress (Yellow) after high-tier bc-a47dbce0 RETURN WITH DEFECTS. D1: apply fetch_refspec_out_of_scope to branch in std/fake/host; named +branch tests. D2: git pull --ff-only --no-autostash; dirty+merge.autostash=true must fail. Do not merge. Do not set Done."
+        },
+        {
+          "at": "2026-12-14T03:58:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "text": "READY_FOR_TDD after D1/D2. Branch-slot + refused in std/fake/host. Command is git pull --ff-only --no-autostash -- remote [branch]. cargo test -p sgenaxis-adapters --lib pd_git_pull_ff_01_ : 8 passed. Host crate compile NOT RUN (edition2024 deranged). Do not merge. Do not set Done."
         }
       ],
       "history": [
@@ -26644,6 +26654,20 @@
           "to": "In Review",
           "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
           "note": "READY_FOR_TDD. Named tests Green. Independent TDD required."
+        },
+        {
+          "at": "2026-12-14T03:52:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "High-tier RETURN WITH DEFECTS (D1 +branch, D2 autostash). Yellow."
+        },
+        {
+          "at": "2026-12-14T03:58:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-PULL-FF-01)",
+          "note": "READY_FOR_TDD. D1/D2 Green on named adapter tests."
         }
       ]
     },

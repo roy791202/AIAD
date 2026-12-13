@@ -2661,7 +2661,7 @@
           : op === "fetch-prune"
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
-          ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only --no-autostash -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫（含 merge.autostash）會誠實失敗並保留本機。拒絕則無突變。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +

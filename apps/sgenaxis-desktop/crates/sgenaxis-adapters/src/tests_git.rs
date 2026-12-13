@@ -1338,6 +1338,15 @@ fn pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly() {
         .expect_err("--force remote is out of scope");
     w.pull_ff_only("/r", "+refs/heads/main", None, GitWriteApproval::granted())
         .expect_err("+refspec remote is out of scope");
+    w.pull_ff_only("/r", "origin", Some("+main"), GitWriteApproval::granted())
+        .expect_err("+refspec in branch slot is out of scope");
+    w.pull_ff_only(
+        "/r",
+        "origin",
+        Some("+refs/heads/main"),
+        GitWriteApproval::granted(),
+    )
+    .expect_err("+refs/heads/main in branch slot is out of scope");
     assert!(w.last_pull_ff_only("/r").is_none());
     assert_eq!(w.local_head("/r"), head_before);
 
@@ -1380,6 +1389,28 @@ fn pd_git_pull_ff_01_3_diverged_dirty_rebase_noff_ghost_empty_fail_honestly() {
         matches!(empty, Err(PortError::Other(_))),
         "empty remote must fail honestly: {empty:?}"
     );
+    assert_eq!(w.local_head("/r"), head_before);
+}
+
+#[test]
+fn pd_git_pull_ff_01_3_plus_refspec_in_branch_slot_is_refused() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .unwrap();
+    w.fetch("/r", "origin", None, GitWriteApproval::granted())
+        .expect("seed tracking");
+    let head_before = w.local_head("/r");
+    let err = w.pull_ff_only("/r", "origin", Some("+main"), GitWriteApproval::granted());
+    assert!(
+        matches!(err, Err(PortError::Other(_))),
+        "branch-slot + must be out of scope before mutation: {err:?}"
+    );
+    assert!(w.last_pull_ff_only("/r").is_none());
     assert_eq!(w.local_head("/r"), head_before);
 }
 

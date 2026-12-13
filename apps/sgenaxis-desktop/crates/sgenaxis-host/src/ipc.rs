@@ -108,7 +108,7 @@ pub enum AllowedIpcCommand {
     GitWriteFetch,
     /// Approval-gated `git fetch --prune -- remote` via GitWritePort (never prune-tags/force/pull).
     GitWriteFetchPrune,
-    /// Approval-gated `git pull --ff-only -- remote [branch]` via GitWritePort (never rebase/no-ff/force).
+    /// Approval-gated `git pull --ff-only --no-autostash -- remote [branch]` via GitWritePort (never rebase/no-ff/force/+refspec).
     GitWritePullFfOnly,
     /// PD-ELU-GIT-ARCH-01 A1: preview the already-staged Index without mutation.
     GitIndexCommitPreview,

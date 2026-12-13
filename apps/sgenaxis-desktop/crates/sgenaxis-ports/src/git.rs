@@ -272,10 +272,11 @@ pub trait GitPort: Send + Sync {
 ///   `--add` / `--delete` / `--push` / `--mirror`. Never pull / merge / rebase.
 ///   HEAD, local branches, and the worktree stay unchanged.
 /// - Pull (ff-only) requires approval (no skip default). Distinct from fetch:
-///   `git pull --ff-only -- <remote> [<branch>]`. Never `--rebase` / `--no-ff` /
-///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
-///   branches and dirty overwrites fail honestly; local commits and files stay
-///   intact. Unknown remotes fail honestly.
+///   `git pull --ff-only --no-autostash -- <remote> [<branch>]`. Never `--rebase`
+///   / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`. Never merge
+///   commits. Diverged branches and dirty overwrites fail honestly (including
+///   when `merge.autostash=true`); local commits and files stay intact.
+///   Unknown remotes fail honestly. Leading `+` on remote or branch is refused.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -644,10 +645,11 @@ pub trait GitWritePort: Send + Sync {
     ) -> Result<(), PortError>;
 
     /// Fast-forward pull only. Requires approval.
-    /// `git pull --ff-only -- <remote> [<branch>]`. Never `--rebase` / `--no-ff`
-    /// / `--force` / `+refspec` / `--update-head-ok`. Never merge commits.
-    /// Diverged histories and dirty overwrites fail honestly. Unknown remotes
-    /// fail honestly.
+    /// `git pull --ff-only --no-autostash -- <remote> [<branch>]`. Never
+    /// `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+    /// Never merge commits. Diverged histories and dirty overwrites fail
+    /// honestly (including `merge.autostash=true`). Unknown remotes and
+    /// leading `+` on remote or branch fail honestly.
     fn pull_ff_only(
         &self,
         repo: &str,

@@ -147,7 +147,7 @@ commands.allow = ["git_write_fetch_prune"]
 
 [[permission]]
 identifier = "allow-git-pull-ff"
-description = "Approval-gated git pull --ff-only -- remote [branch] via GitWritePort (never --rebase/--no-ff/--force/+refspec/--update-head-ok; diverged/dirty fail honestly)"
+description = "Approval-gated git pull --ff-only --no-autostash -- remote [branch] via GitWritePort (never --rebase/--no-ff/--force/+refspec/--update-head-ok; diverged/dirty including autostash fail honestly)"
 commands.allow = ["git_write_pull_ff_only"]
 
 [[permission]]

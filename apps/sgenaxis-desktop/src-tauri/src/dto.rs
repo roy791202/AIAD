@@ -790,14 +790,14 @@ pub struct GitWriteFetchPruneArgs {
     pub approved: bool,
 }
 
-/// Args for approval-gated `git pull --ff-only -- remote [branch]`. Never rebase/no-ff/force.
+/// Args for approval-gated `git pull --ff-only --no-autostash -- remote [branch]`. Never rebase/no-ff/force/+refspec.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWritePullFfOnlyArgs {
     pub repo: Option<String>,
     /// Remote name. Empty → `origin`. Never flags (`--rebase`, `--no-ff`, `--force`).
     #[serde(default)]
     pub remote: String,
-    /// Optional branch name on `remote`. Never flags.
+    /// Optional branch name on `remote`. Never flags or `+refspec`.
     #[serde(default)]
     pub branch: Option<String>,
     /// Must be `true` after UI confirm; `false` → no mutation.
