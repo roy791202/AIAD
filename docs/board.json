@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-13T20:45:00Z",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30748,6 +30748,132 @@
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
         }
       ]
+    },
+    {
+      "id": "S-GIT-WRITE-TRACK-BRANCH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式建立追蹤分支，以免誤 fetch／switch",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T20:09:00Z",
+      "updatedAt": "2026-12-13T20:09:00Z",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-TRACK-BRANCH-01-1",
+          "title": "Denied approval does not create a tracking branch",
+          "status": "Green",
+          "given": "local repo",
+          "when": "create_tracking_branch denied",
+          "then": "no local branch; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-TRACK-BRANCH-01-2",
+          "title": "Approved track creates local at origin/main OID without switch",
+          "status": "Green",
+          "given": "origin/main exists",
+          "when": "create_tracking_branch granted",
+          "then": "tracks origin/main; no fetch/switch"
+        },
+        {
+          "id": "PD-GIT-TRACK-BRANCH-01-3",
+          "title": "Ghost remote-ref, existing local, empty, flags fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "ghost/existing/empty/--track/-f/+refspec",
+          "then": "fail without creating a branch"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T20:09:00Z",
+          "by": "cron-pipeline-high-tier",
+          "text": "Queued by cron-pipeline-high-tier 2026-12-13T20:09Z. Parent of PD-GIT-TRACK-BRANCH-01."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T20:09:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-TRACK-BRANCH-01",
+      "level": "Task",
+      "title": "GIT：審核式 git branch --track（不 fetch／不 switch）",
+      "parentId": "S-GIT-WRITE-TRACK-BRANCH-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T20:09:00Z",
+      "updatedAt": "2026-12-13T20:45:00Z",
+      "startedAt": "2026-12-13T20:20:00Z",
+      "owner": "dev-agent",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/189",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-TRACK-BRANCH-01-1",
+        "PD-GIT-TRACK-BRANCH-01-2",
+        "PD-GIT-TRACK-BRANCH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T20:09:00Z",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.create_tracking_branch. Allowed: ports git.rs ADD fn only, adapters std_git_write/fake/git_write/tests_git/tests_git02, optional host/tauri/ui BRANCH-TRACK, this card, reports/dispatch-pd/PD-GIT-TRACK-BRANCH-01.md. Command: git branch --track -- <local> <remote-ref>. Never fetch/pull/checkout/switch/-f. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T20:20:00Z",
+          "by": "dev-agent",
+          "text": "Claimed. RED: create_tracking_branch missing on GitWritePort (compile E0599). Implementing Fake+Std."
+        },
+        {
+          "at": "2026-12-13T20:35:00Z",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Self GREEN: pd_git_track_branch_01_{1,2,3}_* Fake+Std. Draft PR https://github.com/roy791202/AIAD/pull/189. Host/UI git_write_branch_track NOT RUN (not a Port TDD blocker). Independent TDD verifier required. Do not merge/Done from this agent."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T20:09:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued by cron-pipeline-high-tier 2026-12-13T20:09Z."
+        },
+        {
+          "at": "2026-12-13T20:20:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; RED tests added."
+        },
+        {
+          "at": "2026-12-13T20:35:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD; TDD Green (developer self-run)."
+        }
+      ]
+
     }
   ],
   "migration": {

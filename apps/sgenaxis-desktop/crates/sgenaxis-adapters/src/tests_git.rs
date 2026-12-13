@@ -1496,6 +1496,131 @@ fn gated_git_write_blocks_unset_upstream_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+fn seed_track_origin_main(w: &FakeGitWrite) {
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.create_branch("/r", "main", GitWriteApproval::granted())
+        .expect("seed local main");
+    w.set_current_branch("/r", "main");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "oid-main");
+}
+
+#[test]
+fn pd_git_track_branch_01_1_denied_does_not_create_fake() {
+    let w = FakeGitWrite::new();
+    seed_track_origin_main(&w);
+    let head_before = w.local_head("/r");
+
+    let denied = w.create_tracking_branch(
+        "/r",
+        "feature",
+        "origin/main",
+        GitWriteApproval::denied(),
+    );
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(!w.created_branches("/r").iter().any(|b| b == "feature"));
+    assert!(w.upstream_of("/r", "feature").is_none());
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_track_branch_01_2_approved_tracks_without_switch_fake() {
+    let w = FakeGitWrite::new();
+    seed_track_origin_main(&w);
+    let head_before = w.local_head("/r");
+
+    w.create_tracking_branch("/r", "feature", "origin/main", GitWriteApproval::granted())
+        .expect("approved track must create missing local");
+    assert!(
+        w.created_branches("/r").iter().any(|b| b == "feature"),
+        "create_tracking_branch must create a missing local (unlike set_upstream)"
+    );
+    assert_eq!(
+        w.upstream_of("/r", "feature"),
+        Some(("origin".into(), "main".into()))
+    );
+    assert_eq!(w.branch_oid("/r", "feature").as_deref(), Some("oid-main"));
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_set_upstream("/r").is_none());
+}
+
+#[test]
+fn pd_git_track_branch_01_3_invalid_inputs_fail_honestly_fake() {
+    let w = FakeGitWrite::new();
+    seed_track_origin_main(&w);
+
+    let empty_local =
+        w.create_tracking_branch("/r", "  ", "origin/main", GitWriteApproval::granted());
+    assert!(matches!(empty_local, Err(PortError::Other(_))));
+
+    let empty_ref = w.create_tracking_branch("/r", "feature", "  ", GitWriteApproval::granted());
+    assert!(matches!(empty_ref, Err(PortError::Other(_))));
+
+    let track_flag =
+        w.create_tracking_branch("/r", "--track", "origin/main", GitWriteApproval::granted());
+    assert!(matches!(track_flag, Err(PortError::Other(_))));
+    let force_local =
+        w.create_tracking_branch("/r", "-f", "origin/main", GitWriteApproval::granted());
+    assert!(matches!(force_local, Err(PortError::Other(_))));
+    let force_ref = w.create_tracking_branch("/r", "feature", "-f", GitWriteApproval::granted());
+    assert!(matches!(force_ref, Err(PortError::Other(_))));
+    let plus = w.create_tracking_branch(
+        "/r",
+        "feature",
+        "+refs/heads/main",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(plus, Err(PortError::Other(_))));
+    assert!(!w.created_branches("/r").iter().any(|b| b == "feature"));
+
+    let ghost = w.create_tracking_branch(
+        "/r",
+        "feature",
+        "origin/ghost",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(ghost, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("not found")
+            || m.contains("ghost"))
+    );
+    assert!(!w.created_branches("/r").iter().any(|b| b == "feature"));
+
+    w.create_branch("/r", "feature", GitWriteApproval::granted())
+        .expect("seed existing local");
+    let exists = w.create_tracking_branch(
+        "/r",
+        "feature",
+        "origin/main",
+        GitWriteApproval::granted(),
+    );
+    assert!(
+        matches!(exists, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("already exists")
+            || m.to_ascii_lowercase().contains("exists"))
+    );
+    assert!(w.upstream_of("/r", "feature").is_none());
+}
+
+#[test]
+fn gated_git_write_blocks_create_tracking_branch_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.create_tracking_branch(
+        "/any",
+        "feature",
+        "origin/main",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();

@@ -41,6 +41,9 @@
 //!   Empty local → current branch. Never `--set-upstream-to` / `-u`. Never
 //!   `-M` / `-C` / `--force`. Never fetch / pull / push. Never create
 //!   remotes, tracking refs, or local branches.
+//! - Track-create: `git branch --track -- <local> <remote-ref>`. Empty
+//!   names fail. Never fetch / pull / checkout / switch / `-f` / `+refspec`.
+//!   Distinct from set-upstream (which requires the local branch already).
 //! - Stage-all: `git add -- .` from the repo root. Never commit / push /
 //!   `reset --hard` / `--force`. Never `git add -A` (conflict-save forbids
 //!   `-A` / `.`; this path is the explicit ALL-STAGE exception for `.` only).
@@ -260,6 +263,45 @@ impl StdGitWrite {
             return Err(PortError::Other(
                 "force/delete/upstream/switch branch writes are out of scope".into(),
             ));
+        }
+        Ok(())
+    }
+
+    fn require_tracking_start(name: &str) -> Result<(), PortError> {
+        if name.trim().is_empty() {
+            return Err(PortError::Other("empty remote_ref".into()));
+        }
+        if name.contains('\n') || name.contains('\0') {
+            return Err(PortError::Other("remote_ref must be a single line".into()));
+        }
+        if crate::git_write::tracking_start_out_of_scope(name) {
+            return Err(PortError::Other(
+                "force/track/switch/fetch start-points are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn refuse_existing_local(&self, repo: &str, local: &str) -> Result<(), PortError> {
+        let local_ref = format!("refs/heads/{local}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &local_ref])
+            .is_ok()
+        {
+            return Err(PortError::Git(format!("branch '{local}' already exists")));
+        }
+        Ok(())
+    }
+
+    fn require_remote_tracking_start(&self, repo: &str, start: &str) -> Result<(), PortError> {
+        let tracking = format!("refs/remotes/{start}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &tracking])
+            .is_err()
+        {
+            return Err(PortError::Git(format!(
+                "remote-tracking branch '{start}' not found"
+            )));
         }
         Ok(())
     }
@@ -950,6 +992,32 @@ impl GitWritePort for StdGitWrite {
         // Tracking clear only. Never `--set-upstream-to` / `-u`. Never `-M` /
         // `-C` / `--force`. Never fetch / pull / push. `--` stops option parse.
         self.run(repo, &["branch", "--unset-upstream", "--", &local_name])?;
+        Ok(())
+    }
+
+    fn create_tracking_branch(
+        &self,
+        repo: &str,
+        local: &str,
+        remote_ref: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let local_name = local.trim();
+        let start = remote_ref.trim();
+        if local_name.is_empty() {
+            return Err(PortError::Other("empty branch name".into()));
+        }
+        if start.is_empty() {
+            return Err(PortError::Other("empty remote_ref".into()));
+        }
+        Self::require_branch_name(local_name)?;
+        Self::require_tracking_start(start)?;
+        self.refuse_existing_local(repo, local_name)?;
+        self.require_remote_tracking_start(repo, start)?;
+        // Create + track only. Never fetch / pull / checkout / switch / `-f`.
+        // `--` stops option parse so names cannot be read as flags.
+        self.run(repo, &["branch", "--track", "--", local_name, start])?;
         Ok(())
     }
 

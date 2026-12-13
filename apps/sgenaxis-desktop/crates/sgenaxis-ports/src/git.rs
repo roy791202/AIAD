@@ -524,6 +524,23 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Create a missing local branch that tracks an existing remote-tracking ref.
+    /// Requires approval.
+    /// `git branch --track -- <local> <remote-ref>` (example: `origin/main`).
+    /// Distinct from [`Self::set_upstream`]: this creates the local branch when
+    /// it does not exist. Empty `local` or `remote_ref` fail at this Port
+    /// (host empty-local defaults are not applied here). Never `fetch` /
+    /// `pull` / `checkout` / `switch` / `-f` / `-C` / `+refspec`. Never
+    /// rewrite an existing local branch. Ghost remote-refs and option-like
+    /// names fail honestly with no new branch and no HEAD/worktree switch.
+    fn create_tracking_branch(
+        &self,
+        repo: &str,
+        local: &str,
+        remote_ref: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
     /// Never commit / push / `reset --hard` / `--force`. Never add paths
