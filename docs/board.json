@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T05:10:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26515,6 +26515,303 @@
       "history": [
         {
           "at": "2026-11-15T10:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-DISCARD-FILE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式還原單一工作區檔案，以免誤 reset --hard／git clean",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-1",
+          "title": "Denied approval does not restore the worktree",
+          "status": "None",
+          "given": "tracked file dirty",
+          "when": "discard_file denied",
+          "then": "worktree stays dirty"
+        },
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-2",
+          "title": "Approved discard restores one worktree path",
+          "status": "None",
+          "given": "tracked file dirty",
+          "when": "discard_file granted",
+          "then": "that path matches HEAD; no --hard"
+        },
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-3",
+          "title": "Empty, option-like, and missing paths fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "empty . .. -f missing",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T21:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-REVERT-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 revert --no-commit，以免誤 rebase／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REVERT-01-1",
+          "title": "Denied approval does not revert",
+          "status": "None",
+          "given": "reachable oid",
+          "when": "revert denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-REVERT-01-2",
+          "title": "Approved revert prepares inverse without committing",
+          "status": "None",
+          "given": "reachable oid",
+          "when": "revert granted",
+          "then": "worktree/index inverse; HEAD not moved"
+        },
+        {
+          "id": "PD-GIT-REVERT-01-3",
+          "title": "Missing oid and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost or --abort oid",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T21:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-REBASE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式非互動 rebase 到本機上游，以免誤 -i／force push",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REBASE-01-1",
+          "title": "Denied approval does not rebase",
+          "status": "None",
+          "given": "commits not in upstream",
+          "when": "rebase denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-REBASE-01-2",
+          "title": "Approved non-interactive rebase onto local upstream",
+          "status": "None",
+          "given": "local upstream",
+          "when": "rebase granted",
+          "then": "replayed; no -i/--onto/push"
+        },
+        {
+          "id": "PD-GIT-REBASE-01-3",
+          "title": "Missing upstream and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost or -i",
+          "then": "fail without rewrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T21:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-DISCARD-FILE-01",
+      "level": "Task",
+      "title": "GIT：審核式 restore --worktree 單一路徑（不 --hard／不 git clean）",
+      "parentId": "S-GIT-WRITE-DISCARD-FILE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-DISCARD-FILE-01-1",
+        "PD-GIT-DISCARD-FILE-01-2",
+        "PD-GIT-DISCARD-FILE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.discard_file (new method). Allowed: sgenaxis-ports git.rs (add method + trait docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for FILE-DISCARD only, reports/dispatch-pd/PD-GIT-DISCARD-FILE-01.md. Command: git restore --worktree -- <path>. Exactly one pathspec. Never reset --hard, git clean, rm, -f as force. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REVERT-01",
+      "level": "Task",
+      "title": "GIT：審核式 revert --no-commit（不 rebase／不 push／不 --abort 當預設）",
+      "parentId": "S-GIT-WRITE-REVERT-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REVERT-01-1",
+        "PD-GIT-REVERT-01-2",
+        "PD-GIT-REVERT-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.revert (new method). Same adapter/port/test paths plus optional host/tauri/ui ADV-REVERT, reports/dispatch-pd/PD-GIT-REVERT-01.md. Command: git revert --no-commit -- <oid>. Never --continue/--skip/--abort (those are conflict_*), never rebase, never push, never -m without an explicit later card. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REBASE-01",
+      "level": "Task",
+      "title": "GIT：審核式非互動 rebase（不 -i／不 --onto／不 force push）",
+      "parentId": "S-GIT-WRITE-REBASE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T05:10:00+08:00",
+      "updatedAt": "2026-12-14T05:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REBASE-01-1",
+        "PD-GIT-REBASE-01-2",
+        "PD-GIT-REBASE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.rebase (new method). Same adapter/port/test paths plus optional host/tauri/ui ADV-REBASE, reports/dispatch-pd/PD-GIT-REBASE-01.md. Command: git rebase -- <upstream> where upstream is a local branch name. Never -i/--interactive/--onto/--autosquash/--force/--force-with-lease. Never push. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T05:10:00+08:00",
           "from": "Backlog",
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
