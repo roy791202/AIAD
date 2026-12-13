@@ -161,6 +161,33 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Oids that would become flags or widen mixed reset into hard/soft/force.
+pub(crate) fn reset_oid_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\r')
+        || t.contains('\t')
+        || t.contains(' ')
+        || t.contains('\\')
+        || t.contains(':')
+        || t.contains("..")
+        || matches!(
+            lower.as_str(),
+            "--hard"
+                | "--soft"
+                | "--mixed"
+                | "-f"
+                | "--force"
+                | "--force-with-lease"
+                | "rebase"
+                | "push"
+        )
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -587,6 +614,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn reset_mixed(
+        &self,
+        _repo: &str,
+        _oid: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

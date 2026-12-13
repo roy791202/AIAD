@@ -2671,4 +2671,88 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn index_blob(repo: &str, path: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "show", &format!(":{path}")])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn make_commit_a_then_b() -> (PathBuf, String, String) {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid_a = head_of(repo);
+        fs::write(work.join("a.txt"), "commit-b\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "B"]);
+        let oid_b = head_of(repo);
+        assert_ne!(oid_a, oid_b);
+        (work, oid_a, oid_b)
+    }
+
+    #[test]
+    fn pd_git_reset_mixed_01_1_std_denied_does_not_mutate() {
+        let (work, oid_a, oid_b) = make_commit_a_then_b();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "dirty-keep\n").unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .reset_mixed(repo, &oid_a, GitWriteApproval::denied())
+            .expect_err("denied mixed reset");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), oid_b);
+        assert_eq!(index_blob(repo, "a.txt"), "commit-b\n");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "dirty-keep\n");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_reset_mixed_01_2_std_granted_moves_head_and_index_not_worktree() {
+        let (work, oid_a, oid_b) = make_commit_a_then_b();
+        let repo = work.to_str().unwrap();
+        let contents_b = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert_eq!(contents_b, "commit-b\n");
+        let w = StdGitWrite::new();
+        w.reset_mixed(repo, &oid_a, GitWriteApproval::granted())
+            .expect("approved mixed reset");
+        assert_eq!(head_of(repo), oid_a, "HEAD must move to ancestor A");
+        assert_ne!(head_of(repo), oid_b);
+        assert_eq!(
+            index_blob(repo, "a.txt"),
+            "v1\n",
+            "index must match commit A"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "commit-b\n",
+            "worktree must keep B contents (not --hard)"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_reset_mixed_01_3_std_missing_and_option_like_fail_honestly() {
+        let (work, _oid_a, oid_b) = make_commit_a_then_b();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        for oid in [
+            "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            "--hard",
+            "-f",
+            "--soft",
+            "--force",
+        ] {
+            w.reset_mixed(repo, oid, GitWriteApproval::granted())
+                .expect_err("invalid oid must fail honestly");
+            assert_eq!(head_of(repo), oid_b, "HEAD must stay at B for {oid}");
+            assert_eq!(index_blob(repo, "a.txt"), "commit-b\n");
+            assert_eq!(
+                fs::read_to_string(work.join("a.txt")).unwrap(),
+                "commit-b\n"
+            );
+        }
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

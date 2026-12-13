@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Mixed reset requires approval (no skip default). Distinct from unstage-all
+///   (`git reset -- .`) and from soft/hard reset (other cards):
+///   `git reset --mixed -- <oid>` moves HEAD and the index to a reachable
+///   ancestor oid. Tracked worktree files are not overwritten as `--hard`
+///   would. Never `--hard` / `--soft` / `-f` / `--force`. Never push / rebase.
+///   Missing oid, `--hard` as oid, `-f`, and option-like names fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +659,17 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Mixed-reset HEAD and the index to a reachable ancestor. Requires approval.
+    /// `git reset --mixed -- <oid>`. Never `--hard` / `--soft` / `-f` / `--force`.
+    /// Never push / rebase. Tracked worktree files are not overwritten as
+    /// `--hard` would. Missing oid and option-like names fail honestly.
+    fn reset_mixed(
+        &self,
+        repo: &str,
+        oid: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

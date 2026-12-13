@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Mixed reset: `git reset --mixed -- <oid>` to a reachable ancestor.
+//!   Moves HEAD and the index. Tracked worktree files are not overwritten
+//!   as `--hard` would. Never `--hard` / `--soft` / `-f` / `--force`.
+//!   Never push / rebase. Missing oid and option-like names fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -301,6 +305,21 @@ impl StdGitWrite {
         if crate::git_write::fetch_refspec_out_of_scope(refspec) {
             return Err(PortError::Other(
                 "force/prune/update-head-ok fetch refspecs are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn require_reset_oid(oid: &str) -> Result<(), PortError> {
+        if oid.trim().is_empty() {
+            return Err(PortError::Other("empty reset oid".into()));
+        }
+        if oid.contains('\n') || oid.contains('\0') {
+            return Err(PortError::Other("reset oid must be a single line".into()));
+        }
+        if crate::git_write::reset_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "hard/soft/force reset oids are out of scope".into(),
             ));
         }
         Ok(())
@@ -1268,6 +1287,24 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn reset_mixed(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let oid = oid.trim();
+        Self::require_reset_oid(oid)?;
+        self.run(repo, &["rev-parse", "--verify", oid])?;
+        self.run(repo, &["merge-base", "--is-ancestor", oid, "HEAD"])?;
+        // Mixed only. Never `--hard` / `--soft` / `-f`.
+        // `<oid>` must come *before* `--`: `git reset --mixed -- <oid>` would
+        // treat the oid as a pathspec and leave HEAD unmoved.
+        self.run(repo, &["reset", "--mixed", oid, "--"])?;
         Ok(())
     }
 }
