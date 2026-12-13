@@ -1,6 +1,6 @@
 # PD-GIT-FETCH-PRUNE-01 — Independent high-tier review
 
-**Verdict:** **CHANGES_REQUIRED**
+**Verdict:** **PASS** on PR #186 @ `e119de4` (after the D1 fix; first pass on `main`/`926fe2a` was CHANGES_REQUIRED — see the sections below)
 
 **Date (UTC):** 2026-12-13T19:45:00Z  
 **Reviewer:** `bc-ea8bcc63-da06-5e98-a2c7-2e46850c387b` (high-tier; did **not** implement; did **not** run the TDD verification)  
@@ -121,6 +121,31 @@ Sibling note (PD-GIT-FETCH-01 review D2: plain `fetch` must add `--no-prune` bec
 
 Same ruling as PD-GIT-FETCH-01: `GitWritePort.fetch_prune` rejects an empty remote (locked by `01_3`). The host command `git_write_fetch_prune` mapping `""` to `origin` is shipped UX and is kept. The #183 BDD wording will be scoped to the Port only. **D2(b) closed — the host is not required to reject an empty remote.** D1 (`--no-prune-tags`) is the only blocking product fix.
 
+## D1 re-review on PR #186 @ `e119de4` (2026-12-13T19:35Z) — **PASS**
+
+New commits: `ee95d45 fix(git): pass --no-prune-tags on fetch_prune (D1)` and `e119de4` (board only: In Review / Green, `approvedBy` unset, not Done). The independent TDD agent `bc-035d31f2-…` reported TDD_PASS on `e119de4` (7 `pd_git_fetch_prune_01_*` passed). This re-review reran everything itself:
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `StdGitWrite::fetch_prune` argv | `self.run(repo, &["fetch", "--prune", "--no-prune-tags", "--", name])` (`std_git_write.rs:1239`). Approval, name validation, and the `git remote` membership check still run first ✓ |
+| 2 | Regression test proves the fix (fails without it) | New `pd_git_fetch_prune_01_2_std_local_only_tags_survive_prune_tags_config` sets `fetch.pruneTags=true` and `remote.origin.pruneTags=true` in the temp repo. With **only the argv reverted** to `--prune --`, it fails at `tests_git02.rs:1668` ("fetch-prune must keep local-only tags when fetch.pruneTags is true"). At PR head it passes ✓ |
+| 3 | Independent of host git config | `cargo test -p sgenaxis-adapters fetch_prune`: **9 passed** in the default environment and **9 passed** with `GIT_CONFIG_GLOBAL` containing `fetch.pruneTags = true`. Earlier, without the fix, the existing `01_2` test failed in that environment ✓ |
+| 4 | No leakage between plain fetch and fetch_prune | Plain `fetch` on #186 is still `vec!["fetch", "--", name]` (no `--prune`). `fetch_prune` has no `--no-prune`. The new test also checks that `fetch(.., Some("--prune"))` is still rejected. Sibling `--no-prune` lives on #185 ✓ |
+
+Other checks:
+
+- src-tauri `cargo +stable test --lib --locked git_write_fetch`: `git_write_fetch_gated_and_allowlisted` and `git_write_fetch_prune_gated_and_allowlisted` pass (2 passed). The host's `""` → `origin` behavior stays, per the ruling.
+- The doc and UI text updates (Port, host IPC, Tauri, DTO, `app.js`, `git-ux-mock.js`) only add `--no-prune-tags` to the fetch-prune description. Character-level diff of the mock: two insertions, both in fetch-prune text.
+- The `run_with_editor` reformatting in `std_git_write.rs` is rustfmt-only (no behavior change), inside an allowed file.
+- No hook, CI, or guard files changed. CI on `e119de4`: `guard` pass, `tests` pass; `lint + test subset` and `rust-windows` still pending at review time — the Owner should confirm they pass before merging.
+- Merge note: `git merge-tree pr185 pr186` merges `std_git_write.rs` cleanly but conflicts on `ui/git-ux-mock.js` (the OPS table is one line) and `docs/board.json`. Whichever PR merges second needs a rebase. The #183 `.feature` (reworded to cover only the Port) should land before #186.
+
+Advisory recommendations 1 (configured refspec into `refs/heads/`), 3, 4, and 5 above remain non-blocking.
+
 ## Result
+
+**PASS (high-tier review)** for PR #186 @ `e119de4`. D1 is fixed and locked by a regression test that fails without the fix. D2(a) and D3 are resolved; D2(b) is closed by the coordinator ruling. The Owner/high-tier may move the draft to ready and merge once the pending CI checks pass. Only after the merge may the card be set Done/blue. This reviewer did not merge and did not set Done/blue/`approvedBy`.
+
+## Earlier result (superseded)
 
 **CHANGES_REQUIRED** — D1 is still open on PR #186 (proven through the product adapter with the PR's own test), and D2(b) needs an Owner decision. D2(a) and D3 are resolved. Return the card to In Progress (yellow; reason: D1 `fetch.pruneTags` / `remote.<name>.pruneTags` deletes local tags; fix with `--no-prune-tags` plus a config-seeded RED test). After the fix, a new independent TDD rerun and high-tier re-review are required. Card stays not Done; nothing merged by this reviewer.
