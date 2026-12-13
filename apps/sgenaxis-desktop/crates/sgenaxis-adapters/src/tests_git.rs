@@ -1806,6 +1806,54 @@ fn gated_git_write_blocks_conflict_even_when_approved() {
 }
 
 #[test]
+fn pd_git_reset_mixed_01_1_fake_denied_does_not_mutate() {
+    let w = FakeGitWrite::new();
+    w.seed_reset_mixed_lineage("/r", "aaa", "bbb", "contents-b");
+    let denied = w.reset_mixed("/r", "aaa", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_reset_mixed("/r").is_none());
+    assert_eq!(w.reset_mixed_head("/r").as_deref(), Some("bbb"));
+    assert_eq!(w.reset_mixed_index("/r").as_deref(), Some("bbb"));
+    assert_eq!(w.reset_mixed_worktree("/r").as_deref(), Some("contents-b"));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_reset_mixed_01_2_fake_granted_moves_head_and_index_not_worktree() {
+    let w = FakeGitWrite::new();
+    w.seed_reset_mixed_lineage("/r", "aaa", "bbb", "contents-b");
+    w.reset_mixed("/r", "aaa", GitWriteApproval::granted())
+        .expect("approved mixed reset");
+    assert_eq!(w.last_reset_mixed("/r").as_deref(), Some("aaa"));
+    assert_eq!(w.reset_mixed_head("/r").as_deref(), Some("aaa"));
+    assert_eq!(w.reset_mixed_index("/r").as_deref(), Some("aaa"));
+    assert_eq!(w.reset_mixed_worktree("/r").as_deref(), Some("contents-b"));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_reset_mixed_01_3_fake_missing_and_option_like_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.seed_reset_mixed_lineage("/r", "aaa", "bbb", "contents-b");
+    for oid in ["ghost", "--hard", "-f", "--soft", "--force"] {
+        let err = w.reset_mixed("/r", oid, GitWriteApproval::granted());
+        assert!(err.is_err(), "oid {oid} must fail honestly");
+        assert!(w.last_reset_mixed("/r").is_none());
+        assert_eq!(w.reset_mixed_head("/r").as_deref(), Some("bbb"));
+        assert_eq!(w.reset_mixed_index("/r").as_deref(), Some("bbb"));
+        assert_eq!(w.reset_mixed_worktree("/r").as_deref(), Some("contents-b"));
+        assert_eq!(w.push_count("/r"), 0);
+    }
+}
+
+#[test]
+fn pd_git_reset_mixed_01_1_gated_blocks_even_when_granted() {
+    let w = GatedGitWrite::new();
+    let err = w.reset_mixed("/any", "aaa", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn boxed_ports_exposes_gated_write() {
     let ports = BoxedPorts::fake();
     let err = ports

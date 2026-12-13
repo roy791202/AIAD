@@ -617,6 +617,16 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved mixed-reset oid.
+    last_reset_mixed: HashMap<String, String>,
+    /// repo → reachable ancestor oids allowed for mixed reset.
+    reset_mixed_ancestors: HashMap<String, Vec<String>>,
+    /// repo → synthetic HEAD oid for mixed reset.
+    reset_mixed_head: HashMap<String, String>,
+    /// repo → synthetic index oid for mixed reset.
+    reset_mixed_index: HashMap<String, String>,
+    /// repo → tracked worktree snapshot for mixed reset (must survive mixed).
+    reset_mixed_worktree: HashMap<String, String>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -899,6 +909,46 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
+    /// Seed HEAD/index at `head` with `ancestor` reachable; worktree stays `worktree`.
+    pub fn seed_reset_mixed_lineage(
+        &self,
+        repo: &str,
+        ancestor: &str,
+        head: &str,
+        worktree: &str,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        st.reset_mixed_ancestors
+            .insert(key.clone(), vec![ancestor.to_string(), head.to_string()]);
+        st.reset_mixed_head.insert(key.clone(), head.to_string());
+        st.reset_mixed_index.insert(key.clone(), head.to_string());
+        st.reset_mixed_worktree
+            .insert(key, worktree.to_string());
+    }
+
+    /// Last approved mixed-reset oid for `repo`, if any.
+    pub fn last_reset_mixed(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_reset_mixed.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn reset_mixed_head(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.reset_mixed_head.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn reset_mixed_index(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.reset_mixed_index.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn reset_mixed_worktree(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.reset_mixed_worktree.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2374,6 +2424,41 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn reset_mixed(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let oid = oid.trim();
+        if crate::git_write::reset_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "hard/soft/force reset oids are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let known = st
+            .reset_mixed_ancestors
+            .get(&key)
+            .is_some_and(|oids| oids.iter().any(|o| o == oid));
+        if !known {
+            return Err(PortError::Git(format!("oid '{oid}' not found")));
+        }
+        st.reset_mixed_head.insert(key.clone(), oid.to_string());
+        st.reset_mixed_index.insert(key.clone(), oid.to_string());
+        st.last_reset_mixed.insert(key, oid.to_string());
         Ok(())
     }
 }

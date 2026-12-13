@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T07:40:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -26519,6 +26519,143 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-RESET-MIXED-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git reset --mixed，以免誤 --hard／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T06:10:00+08:00",
+      "updatedAt": "2026-12-14T06:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-RESET-MIXED-01-1",
+          "title": "Denied approval does not mixed-reset",
+          "status": "Green",
+          "given": "descendant of ancestor oid",
+          "when": "reset_mixed denied",
+          "then": "unchanged",
+          "tests": [
+            "pd_git_reset_mixed_01_1_fake_denied_does_not_mutate",
+            "pd_git_reset_mixed_01_1_gated_blocks_even_when_granted",
+            "pd_git_reset_mixed_01_1_std_denied_does_not_mutate"
+          ]
+        },
+        {
+          "id": "PD-GIT-RESET-MIXED-01-2",
+          "title": "Approved mixed reset moves HEAD and index",
+          "status": "Green",
+          "given": "descendant of ancestor oid",
+          "when": "reset_mixed granted",
+          "then": "HEAD+index; worktree not --hard",
+          "tests": [
+            "pd_git_reset_mixed_01_2_fake_granted_moves_head_and_index_not_worktree",
+            "pd_git_reset_mixed_01_2_std_granted_moves_head_and_index_not_worktree"
+          ]
+        },
+        {
+          "id": "PD-GIT-RESET-MIXED-01-3",
+          "title": "Missing oid and --hard fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "ghost or --hard",
+          "then": "fail without mutation",
+          "tests": [
+            "pd_git_reset_mixed_01_3_fake_missing_and_option_like_fail_honestly",
+            "pd_git_reset_mixed_01_3_std_missing_and_option_like_fail_honestly"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T06:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-13T22:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T06:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-RESET-MIXED-01",
+      "level": "Task",
+      "title": "GIT：審核式 reset --mixed（不 --hard／不 --soft／不 push）",
+      "parentId": "S-GIT-WRITE-RESET-MIXED-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T06:10:00+08:00",
+      "updatedAt": "2026-12-14T07:40:00+08:00",
+      "startedAt": "2026-12-14T06:20:00+08:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-RESET-MIXED-01-1",
+        "PD-GIT-RESET-MIXED-01-2",
+        "PD-GIT-RESET-MIXED-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T06:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.reset_mixed (new method). Same adapter/port/test paths plus optional host/tauri/ui ADV-RESET mixed only, reports/dispatch-pd/PD-GIT-RESET-MIXED-01.md. Command: git reset --mixed -- <oid>. Never --hard / --soft / -f / --force. Never push / rebase. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T06:20:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed for implementation. Branch feature/PD-GIT-RESET-MIXED-01-reset-mixed. Parent Story appended so parentId validates; Story stays Todo. Not Done/blue."
+        },
+        {
+          "at": "2026-12-14T07:40:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. Self-test Green: cargo test -p sgenaxis-adapters --lib pd_git_reset_mixed_01 (7 passed). StdGitWrite uses git reset --mixed <oid> -- (git treats tokens after -- as pathspecs; never --hard/--soft/-f/push). Evidence reports/dispatch-pd/PD-GIT-RESET-MIXED-01.md (local). Independent TDD later. Not Done/blue/approvedBy. Optional host/tauri/ui ADV-RESET mixed NOT RUN."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T06:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T06:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed. RED tests next for reset_mixed."
+        },
+        {
+          "at": "2026-12-14T07:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD. Self-test Green; draft PR next. Not Done/blue."
         }
       ]
     },
