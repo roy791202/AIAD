@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T10:12:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30746,6 +30746,303 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-REMOVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式移除連結 worktree，以免誤 --force 刪主工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-1",
+          "title": "Denied approval does not remove a worktree",
+          "status": "None",
+          "given": "linked worktree at dest",
+          "when": "remove_worktree denied",
+          "then": "dest and gitdir remain"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-2",
+          "title": "Approved remove unregisters a clean linked worktree",
+          "status": "None",
+          "given": "clean linked worktree",
+          "when": "remove_worktree granted",
+          "then": "gone from worktree list; main unchanged; no --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-3",
+          "title": "Main, dirty, missing, option-like dest fail honestly",
+          "status": "None",
+          "given": "main worktree or dirty dest",
+          "when": "remove_worktree",
+          "then": "fail without --force"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T02:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 prune 過期 worktree 紀錄，以免誤刪仍在用的工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-PRUNE-01-1",
+          "title": "Denied approval does not prune stale records",
+          "status": "None",
+          "given": "stale worktree gitdir",
+          "when": "prune_worktrees denied",
+          "then": "stale record remains"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-PRUNE-01-2",
+          "title": "Approved prune drops stale records only",
+          "status": "None",
+          "given": "stale record plus intact linked worktree",
+          "when": "prune_worktrees granted",
+          "then": "stale gone; intact remains; no --expire=now / remove / --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-PRUNE-01-3",
+          "title": "Occupied worktrees and option-like repo paths fail honestly",
+          "status": "None",
+          "given": "live worktree or option-like repo",
+          "when": "prune_worktrees",
+          "then": "fail without removing live worktrees"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T02:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-MOVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式搬移連結 worktree，以免誤 --force 蓋掉目的地",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-1",
+          "title": "Denied approval does not move a worktree",
+          "status": "None",
+          "given": "linked worktree at old dest",
+          "when": "move_worktree denied",
+          "then": "old dest remains"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-2",
+          "title": "Approved move relocates a linked worktree",
+          "status": "None",
+          "given": "linked worktree; empty new dest",
+          "when": "move_worktree granted",
+          "then": "list shows new dest; old gone; no --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-3",
+          "title": "Main, occupied dest, option-like paths fail honestly",
+          "status": "None",
+          "given": "main worktree or existing dest",
+          "when": "move_worktree",
+          "then": "fail without --force; old dest stays"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T02:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-REMOVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree remove（不 --force／不刪主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-REMOVE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-REMOVE-01-1",
+        "PD-GIT-WORKTREE-REMOVE-01-2",
+        "PD-GIT-WORKTREE-REMOVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.remove_worktree. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for worktree remove only, reports/dispatch-pd/PD-GIT-WORKTREE-REMOVE-01.md. Command: git worktree remove -- <dest>. Never --force / -f / reset --hard / checkout / prune as this method. Occupying Run/lease refuses. Main worktree, dirty dest, missing dest, option-like dest, dest containing .git as a path component fail honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree prune（不 --expire=now／不 remove）",
+      "parentId": "S-GIT-WRITE-WORKTREE-PRUNE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-PRUNE-01-1",
+        "PD-GIT-WORKTREE-PRUNE-01-2",
+        "PD-GIT-WORKTREE-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.prune_worktrees. Same adapter/port/test paths plus optional host/tauri/ui, reports/dispatch-pd/PD-GIT-WORKTREE-PRUNE-01.md. Command: git worktree prune (no extra flags). Never --expire / --dry-run / -v / --verbose / worktree remove / --force / reset --hard. Occupying Run/lease refuses. Live dests stay. Option-like repo fails honestly. Distinct from remove_worktree. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-MOVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree move（不 --force／不搬主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-MOVE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-MOVE-01-1",
+        "PD-GIT-WORKTREE-MOVE-01-2",
+        "PD-GIT-WORKTREE-MOVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.move_worktree. Same adapter/port/test paths plus optional host/tauri/ui, reports/dispatch-pd/PD-GIT-WORKTREE-MOVE-01.md. Command: git worktree move -- <old> <new>. Never --force / -f / --detach / -b / checkout / reset --hard / remove / prune as this method. Occupying Run/lease refuses. Main worktree, existing dest, dest containing .git component, option-like paths fail honestly. Distinct from add_worktree. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
