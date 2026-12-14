@@ -1198,6 +1198,116 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let ls = w.ls_remote("/any", "origin", GitWriteApproval::granted());
+    assert!(matches!(ls, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_ls_remote_pd_git_ls_remote_01_denied_does_not_contact_remote() {
+    // @PD-GIT-LS-REMOTE-01-1
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "aaa");
+    w.seed_advertised_remote_refs(
+        "/r",
+        "origin",
+        vec!["refs/heads/main".into(), "refs/tags/v1".into()],
+    );
+    let head_before = w.local_head("/r");
+    let tracking_before = w.remote_tracking_refs("/r");
+    let remotes_before = w.configured_remotes("/r");
+
+    let denied = w.ls_remote("/r", "origin", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_ls_remote("/r").is_none());
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_ls_remote_pd_git_ls_remote_01_lists_refs_without_fetch() {
+    // @PD-GIT-LS-REMOTE-01-2
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "aaa");
+    w.seed_advertised_remote_refs(
+        "/r",
+        "origin",
+        vec![
+            "HEAD".into(),
+            "refs/heads/main".into(),
+            "refs/tags/v1".into(),
+        ],
+    );
+    let head_before = w.local_head("/r");
+    let tracking_before = w.remote_tracking_refs("/r");
+
+    let names = w
+        .ls_remote("/r", "origin", GitWriteApproval::granted())
+        .expect("approved ls-remote");
+    assert!(names.iter().any(|n| n == "refs/heads/main"));
+    assert!(names.iter().any(|n| n == "refs/tags/v1"));
+    assert_eq!(w.last_ls_remote("/r"), Some("origin".to_string()));
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_ls_remote_pd_git_ls_remote_01_unknown_and_option_like_fail() {
+    // @PD-GIT-LS-REMOTE-01-3
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    let remotes_before = w.configured_remotes("/r");
+    let tracking_before = w.remote_tracking_refs("/r");
+    let head_before = w.local_head("/r");
+
+    let missing = w.ls_remote("/r", "ghost", GitWriteApproval::granted());
+    assert!(
+        matches!(missing, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("no such remote"))
+    );
+    assert!(!matches!(missing, Err(PortError::PermissionDenied(_))));
+
+    let empty = w.ls_remote("/r", "", GitWriteApproval::granted());
+    assert!(matches!(empty, Err(PortError::Other(_))));
+    let flag = w.ls_remote("/r", "-f", GitWriteApproval::granted());
+    assert!(matches!(flag, Err(PortError::Other(_))));
+    let mirror = w.ls_remote("/r", "--mirror", GitWriteApproval::granted());
+    assert!(matches!(mirror, Err(PortError::Other(_))));
+
+    assert!(w.last_ls_remote("/r").is_none());
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+    assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.configured_remotes("/r").iter().all(|(n, _)| n != "ghost"));
 }
 
 #[test]
