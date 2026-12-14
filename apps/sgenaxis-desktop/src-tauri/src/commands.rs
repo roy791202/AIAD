@@ -35,15 +35,15 @@ use sgenaxis_exec::{
 };
 use sgenaxis_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
-    load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
-    perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
+    load_scene_text,     perform_git_lock_worktree, perform_git_push_tag, perform_git_rename_branch,
+    perform_git_rename_remote, perform_git_set_upstream, perform_git_stage_all,
+    perform_git_stage_file, perform_git_switch, perform_git_stage_hunk, perform_git_unstage_all,
+    perform_git_unstage_file, perform_git_unset_upstream, save_design_file, save_scene_text,
+    CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
-    GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
-    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
-    GitUnsetUpstreamResult,
+    GitLockWorktreeResult, GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult,
+    GitStageAllResult, GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult,
+    GitUnstageAllResult, GitUnstageFileResult, GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
@@ -60,6 +60,7 @@ use crate::dto::{
     GitWriteBranchRenameArgs, GitWriteCommitArgs, GitWriteConflictOpArgs, GitWriteConflictSaveArgs,
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
+    GitWriteWorktreeLockArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
     GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
     GitWriteStashPushArgs, GitWriteUnstageFileArgs,
@@ -454,6 +455,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_worktree_lock",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3836,52 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn git_lock_worktree_result_dto(r: GitLockWorktreeResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_worktree_lock(
+    write: &dyn GitWritePort,
+    repo: &str,
+    dest: &str,
+    approved: bool,
+    occupying_run: Option<&str>,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_lock_worktree_result_dto(perform_git_lock_worktree(
+        write,
+        repo,
+        dest,
+        approved,
+        occupying_run,
+    )))
+}
+
+/// Approval-gated `git worktree lock -- dest`. Never --force / unlock / remove / prune.
+/// Occupying Run still allows lock of a linked dest.
+#[tauri::command]
+pub fn git_write_worktree_lock(
+    state: State<'_, HostState>,
+    args: GitWriteWorktreeLockArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_worktree_lock").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "worktree-lock".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_worktree_lock(root.git_write(), &repo, &args.dest, args.approved, None)
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6362,6 +6410,31 @@ mod git_ui_tests {
         assert!(w.switched_branch("/r").is_none());
         assert_eq!(w.push_count("/r"), 0);
         assert!(w.last_fetch("/r").is_none());
+    }
+
+    #[test]
+    fn git_write_worktree_lock_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_worktree_lock"));
+        assert!(!is_allowed("git_worktree_lock"));
+        assert!(!is_allowed("git_worktree_unlock"));
+
+        let w = FakeGitWrite::new();
+        w.register_worktree("/r", "/wt-linked", false, false);
+        let denied =
+            perform_git_write_worktree_lock(&w, "/r", "/wt-linked", false, Some("run-1")).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(!w.worktree_locked("/r", "/wt-linked"));
+
+        let ok =
+            perform_git_write_worktree_lock(&w, "/r", "/wt-linked", true, Some("run-1")).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "worktree-lock");
+        assert!(w.worktree_locked("/r", "/wt-linked"));
+        let argv = w.last_lock_argv("/r").unwrap();
+        assert_eq!(argv, vec!["worktree", "lock", "--", "/wt-linked"]);
+        assert!(!argv.iter().any(|a| a == "--force" || a == "-f"));
     }
 
     #[test]

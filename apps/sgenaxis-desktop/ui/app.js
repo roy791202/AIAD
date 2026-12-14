@@ -2494,6 +2494,7 @@
       remote: payload.remote,
       old: payload.old,
       url: payload.url,
+      dest: payload.dest,
       path: payload.path,
       contents: payload.contents,
       patch: payload.patch,
@@ -2570,6 +2571,8 @@
           ? "審核 Fetch prune"
           : op === "pull-ff-only"
           ? "審核 Pull (ff-only)"
+          : op === "worktree-lock"
+          ? "審核 Worktree Lock"
           : op === "conflict-save"
           ? "審核 Conflict Save"
           : op === "conflict-continue"
@@ -2662,6 +2665,8 @@
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
           ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          : op === "worktree-lock"
+          ? "核准後經 git_write_worktree_lock → GitWritePort；執行 git worktree lock -- dest，只鎖連結工作區。不加 --force／-f，不 unlock／remove／prune／reset --hard／checkout。不鎖主工作區。活動租約仍允許鎖連結 dest。拒絕則無突變。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +
@@ -3683,6 +3688,31 @@
             true
           );
           toast("Pull 失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "worktree-lock") {
+        const dest = pendingGitWrite.dest || pendingGitWrite.path || "";
+        const dto = await invoke("git_write_worktree_lock", {
+          args: {
+            repo: repo,
+            dest: dest,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已鎖定連結 worktree " + dest + "（git worktree lock -- dest；未 --force）",
+            false
+          );
+          toast("Worktree lock 完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "worktree lock 失敗：" + ((dto && dto.message) || "unknown"),
+            true
+          );
+          toast("Worktree lock 失敗（未假裝成功）");
           await cmdGitRefresh();
         }
       } else if (op === "conflict-save") {
