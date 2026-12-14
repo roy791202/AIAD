@@ -6512,6 +6512,15 @@ mod git_ui_tests {
         use sgenaxis_host::is_allowed;
         assert!(is_allowed("git_write_ls_remote"));
         assert!(!is_allowed("git_ls_remote"));
+        let host_toml = include_str!("../permissions/host.toml");
+        assert!(
+            host_toml.contains("commands.allow = [\"git_write_ls_remote\"]"),
+            "git_write_ls_remote must be an explicit host.toml permission"
+        );
+        assert!(
+            host_toml.contains("\"allow-git-ls-remote\""),
+            "allow-git-ls-remote must be attached to host-default"
+        );
 
         let w = FakeGitWrite::new();
         w.add_remote(
