@@ -276,6 +276,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Worktree move requires approval (no skip default). Distinct from add /
+///   remove / prune: `git worktree move -- <old> <new>`. Never `--force` /
+///   `-f` / `--detach` / checkout / `reset --hard`. The main worktree is not
+///   moved. Occupied dest, dest containing a `.git` component, and option-like
+///   paths fail honestly; the old dest stays registered.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +658,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Relocate a linked worktree. Requires approval.
+    /// `git worktree move -- <old> <new>`. Distinct from add / remove / prune.
+    /// Never `--force` / `-f` / `--detach` / checkout / `reset --hard`.
+    /// The main worktree must not be moved. Occupied / existing dest, dest
+    /// paths containing a `.git` component, and option-like paths fail
+    /// honestly; the old dest stays registered.
+    fn move_worktree(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

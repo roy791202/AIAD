@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T10:16:18+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30746,6 +30746,93 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-MOVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式搬移 linked worktree，以免誤用 --force 或搬到主工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:16:18+08:00",
+      "updatedAt": "2026-12-14T10:16:18+08:00",
+      "owner": "dev-agent",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-1",
+          "title": "Denied GitWriteApproval → permission denied; dest still at old path",
+          "status": "Green",
+          "tests": [
+            "fake_git_write_pd_git_worktree_move_01_1_denied_leaves_old_dest",
+            "std_write_pd_git_worktree_move_01_1_denied_leaves_old_dest"
+          ]
+        },
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-2",
+          "title": "Granted + empty new dest → list shows new dest; old dest gone; never --force",
+          "status": "Green",
+          "tests": [
+            "fake_git_write_pd_git_worktree_move_01_2_granted_empty_dest_updates_list",
+            "std_write_pd_git_worktree_move_01_2_granted_empty_dest_updates_list"
+          ]
+        },
+        {
+          "id": "PD-GIT-WORKTREE-MOVE-01-3",
+          "title": "Main worktree, occupied dest, .git component, option-like paths fail honestly",
+          "status": "Green",
+          "tests": [
+            "fake_git_write_pd_git_worktree_move_01_3_main_occupied_git_option_and_lease_fail",
+            "std_write_pd_git_worktree_move_01_3_main_occupied_git_option_fail_without_force"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-MOVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree move（不 --force／不搬主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-MOVE-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:16:18+08:00",
+      "updatedAt": "2026-12-14T10:16:18+08:00",
+      "startedAt": "2026-12-14T10:16:18+08:00",
+      "owner": "dev-agent",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-MOVE-01-1",
+        "PD-GIT-WORKTREE-MOVE-01-2",
+        "PD-GIT-WORKTREE-MOVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:16:18+08:00",
+          "by": "dev-agent",
+          "text": "Claimed card. GitWritePort.move_worktree → git worktree move -- old new. RED then GREEN on FakeGitWrite+StdGitWrite. Evidence reports/dispatch-pd/PD-GIT-WORKTREE-MOVE-01.md. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:16:18+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; implementing approval-gated worktree move."
         }
       ]
     }

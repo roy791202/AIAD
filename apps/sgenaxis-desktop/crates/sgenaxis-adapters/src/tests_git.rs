@@ -1852,3 +1852,86 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn fake_git_write_pd_git_worktree_move_01_1_denied_leaves_old_dest() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/r", true);
+    w.register_worktree("/r", "/old-wt", false);
+    let err = w.move_worktree("/r", "/old-wt", "/new-wt", GitWriteApproval::denied());
+    assert!(matches!(err, Err(PortError::PermissionDenied(_))));
+    let paths = w.worktree_paths("/r");
+    assert!(
+        paths.iter().any(|p| p == "/old-wt"),
+        "old dest must stay: {paths:?}"
+    );
+    assert!(!paths.iter().any(|p| p == "/new-wt"));
+    assert!(w.last_move_worktree("/r").is_none());
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_move_01_2_granted_empty_dest_updates_list() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/r", true);
+    w.register_worktree("/r", "/old-wt", false);
+    w.move_worktree("/r", "/old-wt", "/new-wt", GitWriteApproval::granted())
+        .expect("approved move of linked worktree");
+    let paths = w.worktree_paths("/r");
+    assert!(
+        paths.iter().any(|p| p == "/new-wt"),
+        "new dest missing: {paths:?}"
+    );
+    assert!(
+        !paths.iter().any(|p| p == "/old-wt"),
+        "old dest must be gone: {paths:?}"
+    );
+    assert!(paths.iter().any(|p| p == "/r"), "main must stay: {paths:?}");
+    assert_eq!(
+        w.last_move_worktree("/r"),
+        Some(("/old-wt".into(), "/new-wt".into()))
+    );
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_move_01_3_main_occupied_git_option_and_lease_fail() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/r", true);
+    w.register_worktree("/r", "/old-wt", false);
+    w.occupy_worktree_dest("/r", "/taken");
+    w.occupy_worktree_lease("/r", "/leased-wt");
+    w.register_worktree("/r", "/leased-wt", false);
+
+    w.move_worktree("/r", "/r", "/elsewhere", GitWriteApproval::granted())
+        .expect_err("main worktree must not move");
+    w.move_worktree("/r", "/old-wt", "/taken", GitWriteApproval::granted())
+        .expect_err("occupied dest must fail without --force");
+    w.move_worktree("/r", "/old-wt", "/tmp/.git/wt", GitWriteApproval::granted())
+        .expect_err("dest containing .git component must fail");
+    w.move_worktree("/r", "-f", "/new-wt", GitWriteApproval::granted())
+        .expect_err("option-like old path must fail");
+    w.move_worktree("/r", "/old-wt", "--force", GitWriteApproval::granted())
+        .expect_err("option-like new path must fail");
+    w.move_worktree(
+        "/r",
+        "/leased-wt",
+        "/lease-new",
+        GitWriteApproval::granted(),
+    )
+    .expect_err("occupying Run/lease must refuse");
+
+    let paths = w.worktree_paths("/r");
+    assert!(paths.iter().any(|p| p == "/r"));
+    assert!(paths.iter().any(|p| p == "/old-wt"));
+    assert!(paths.iter().any(|p| p == "/leased-wt"));
+    assert!(!paths.iter().any(|p| p == "/elsewhere"));
+    assert!(!paths.iter().any(|p| p == "/taken"));
+    assert!(!paths.iter().any(|p| p == "/lease-new"));
+    assert!(w.last_move_worktree("/r").is_none());
+}
+
+#[test]
+fn gated_git_write_blocks_move_worktree_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.move_worktree("/any", "/old", "/new", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}

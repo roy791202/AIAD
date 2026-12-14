@@ -161,6 +161,32 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Worktree dest/src that would become flags, force, or a `.git` component.
+pub(crate) fn worktree_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    if t.is_empty() || t.starts_with('-') || t.contains('\0') || t.contains('\n') {
+        return true;
+    }
+    let lower = t.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "--force"
+            | "-f"
+            | "--detach"
+            | "checkout"
+            | "--hard"
+            | "reset"
+            | "--"
+            | "prune"
+            | "remove"
+            | "add"
+    ) {
+        return true;
+    }
+    t.split(['/', '\\'])
+        .any(|part| part.eq_ignore_ascii_case(".git"))
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -587,6 +613,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn move_worktree(
+        &self,
+        _repo: &str,
+        _old: &str,
+        _new: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
