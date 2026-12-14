@@ -641,6 +641,14 @@ struct FakeGitWriteState {
     conflict_continue: HashMap<String, String>,
     /// repo → last approved abort kind.
     conflict_abort: HashMap<String, String>,
+    /// repo → registered worktrees `(path, is_main)`.
+    worktrees: HashMap<String, Vec<(String, bool)>>,
+    /// repo → dest paths that already exist (occupied).
+    occupied_worktree_dests: HashMap<String, Vec<String>>,
+    /// repo → worktree paths held by an occupying Run/lease.
+    occupying_worktree_leases: HashMap<String, Vec<String>>,
+    /// repo → last approved worktree move `(old, new)`.
+    last_move_worktree: HashMap<String, (String, String)>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
     next_hash: u64,
@@ -905,6 +913,46 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Register a worktree path (`is_main` is the primary checkout).
+    pub fn register_worktree(&self, repo: &str, path: impl Into<String>, is_main: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .entry(Self::key(repo))
+            .or_default()
+            .push((Self::key(&path.into()), is_main));
+    }
+
+    /// Dest already exists on disk (occupied); move must fail without `--force`.
+    pub fn occupy_worktree_dest(&self, repo: &str, path: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.occupied_worktree_dests
+            .entry(Self::key(repo))
+            .or_default()
+            .push(Self::key(&path.into()));
+    }
+
+    /// Worktree path held by an occupying Run/lease.
+    pub fn occupy_worktree_lease(&self, repo: &str, path: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.occupying_worktree_leases
+            .entry(Self::key(repo))
+            .or_default()
+            .push(Self::key(&path.into()));
+    }
+
+    pub fn worktree_paths(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .get(&Self::key(repo))
+            .map(|v| v.iter().map(|(p, _)| p.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn last_move_worktree(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_move_worktree.get(&Self::key(repo)).cloned()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2422,90 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn move_worktree(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let old_path = Self::key(old.trim());
+        let new_path = Self::key(new.trim());
+        if crate::git_write::worktree_path_out_of_scope(&old_path)
+            || crate::git_write::worktree_path_out_of_scope(&new_path)
+        {
+            return Err(PortError::Other(
+                "force/detach/option-like or .git worktree paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        {
+            let trees = st.worktrees.entry(key.clone()).or_default();
+            if !trees.iter().any(|(_, is_main)| *is_main) {
+                trees.push((key.clone(), true));
+            }
+        }
+        let is_main = st
+            .worktrees
+            .get(&key)
+            .map(|trees| trees.iter().any(|(p, is_main)| p == &old_path && *is_main))
+            .unwrap_or(false);
+        if is_main {
+            return Err(PortError::Other("cannot move the main worktree".into()));
+        }
+        let leased = st
+            .occupying_worktree_leases
+            .get(&key)
+            .map(|v| v.iter().any(|p| p == &old_path))
+            .unwrap_or(false);
+        if leased {
+            return Err(PortError::Other(format!(
+                "occupying Run/lease refuses worktree move of '{old_path}'"
+            )));
+        }
+        let dest_busy = st
+            .occupied_worktree_dests
+            .get(&key)
+            .map(|v| v.iter().any(|p| p == &new_path))
+            .unwrap_or(false)
+            || st
+                .worktrees
+                .get(&key)
+                .map(|trees| trees.iter().any(|(p, _)| p == &new_path))
+                .unwrap_or(false);
+        if dest_busy {
+            return Err(PortError::Git(format!(
+                "destination '{new_path}' is occupied; refusing --force"
+            )));
+        }
+        let found = st
+            .worktrees
+            .get(&key)
+            .map(|trees| trees.iter().any(|(p, _)| p == &old_path))
+            .unwrap_or(false);
+        if !found {
+            return Err(PortError::Git(format!("worktree '{old_path}' not found")));
+        }
+        if let Some(trees) = st.worktrees.get_mut(&key) {
+            for (p, _) in trees.iter_mut() {
+                if p == &old_path {
+                    *p = new_path.clone();
+                }
+            }
+        }
+        st.last_move_worktree.insert(key, (old_path, new_path));
         Ok(())
     }
 }

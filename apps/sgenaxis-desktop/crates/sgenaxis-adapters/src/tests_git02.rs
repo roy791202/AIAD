@@ -2671,4 +2671,156 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn porcelain_worktrees(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "worktree", "list", "--porcelain"])
+            .output()
+            .expect("git worktree list");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn add_linked_worktree(work: &Path, name: &str) -> PathBuf {
+        let linked = work.parent().unwrap().join(name);
+        git(work, &["branch", "--", name]);
+        git(
+            work,
+            &[
+                "worktree",
+                "add",
+                "--",
+                linked.to_str().expect("utf8"),
+                name,
+            ],
+        );
+        linked
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_move_01_1_denied_leaves_old_dest() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let old = add_linked_worktree(&work, "wt-old");
+        let new = work.parent().unwrap().join("wt-new");
+        let w = StdGitWrite::new();
+        let err = w
+            .move_worktree(
+                repo,
+                old.to_str().unwrap(),
+                new.to_str().unwrap(),
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        let list = porcelain_worktrees(repo);
+        assert!(
+            list.contains(old.to_str().unwrap())
+                || list.contains(&old.to_string_lossy().replace('\\', "/")),
+            "old dest must stay registered: {list}"
+        );
+        assert!(!list.contains("wt-new"));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_move_01_2_granted_empty_dest_updates_list() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let old = add_linked_worktree(&work, "wt-old");
+        let new = work.parent().unwrap().join("wt-new");
+        let w = StdGitWrite::new();
+        w.move_worktree(
+            repo,
+            old.to_str().unwrap(),
+            new.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect("approved move");
+        let list = porcelain_worktrees(repo);
+        let new_s = new.to_string_lossy().replace('\\', "/");
+        let old_s = old.to_string_lossy().replace('\\', "/");
+        let list_n = list.replace('\\', "/");
+        assert!(
+            list_n.contains(&new_s) || list.contains(new.to_str().unwrap()),
+            "worktree list must show new dest: {list}"
+        );
+        assert!(!list_n.contains(&old_s), "old dest must be gone: {list}");
+        assert!(
+            list_n.contains(&work.to_string_lossy().replace('\\', "/"))
+                || list.contains(work.to_str().unwrap()),
+            "main worktree must stay: {list}"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_move_01_3_main_occupied_git_option_fail_without_force() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let old = add_linked_worktree(&work, "wt-old");
+        let occupied = work.parent().unwrap().join("wt-taken");
+        fs::create_dir_all(&occupied).unwrap();
+        let git_comp = work
+            .parent()
+            .unwrap()
+            .join("dot-git-dest")
+            .join(".git")
+            .join("wt");
+        let w = StdGitWrite::new();
+
+        w.move_worktree(
+            repo,
+            work.to_str().unwrap(),
+            work.parent().unwrap().join("moved-main").to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("main worktree must not move");
+        assert!(
+            porcelain_worktrees(repo)
+                .replace('\\', "/")
+                .contains(&work.to_string_lossy().replace('\\', "/"))
+                || porcelain_worktrees(repo).contains(work.to_str().unwrap()),
+            "main must stay registered"
+        );
+
+        w.move_worktree(
+            repo,
+            old.to_str().unwrap(),
+            occupied.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("occupied dest must fail without --force");
+
+        w.move_worktree(
+            repo,
+            old.to_str().unwrap(),
+            git_comp.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("dest containing .git component must fail");
+
+        w.move_worktree(
+            repo,
+            "-f",
+            occupied.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("option-like old path");
+        w.move_worktree(
+            repo,
+            old.to_str().unwrap(),
+            "--force",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("option-like new path");
+
+        let list = porcelain_worktrees(repo).replace('\\', "/");
+        let old_s = old.to_string_lossy().replace('\\', "/");
+        assert!(
+            list.contains(&old_s) || porcelain_worktrees(repo).contains(old.to_str().unwrap()),
+            "old dest stays registered after honest failures: {list}"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

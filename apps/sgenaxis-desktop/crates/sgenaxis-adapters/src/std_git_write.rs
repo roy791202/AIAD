@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Worktree move: `git worktree move -- <old> <new>`. Never `--force` /
+//!   `-f` / `--detach` / checkout / `reset --hard`. Never move the main
+//!   worktree. Occupied dest and `.git` path components fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -396,12 +399,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1269,6 +1267,62 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn move_worktree(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let old_path = old.trim();
+        let new_path = new.trim();
+        if crate::git_write::worktree_path_out_of_scope(old_path)
+            || crate::git_write::worktree_path_out_of_scope(new_path)
+        {
+            return Err(PortError::Other(
+                "force/detach/option-like or .git worktree paths are out of scope".into(),
+            ));
+        }
+        if dest_exists(new_path) {
+            return Err(PortError::Git(format!(
+                "destination '{new_path}' is occupied; refusing --force"
+            )));
+        }
+        let listed = self.run(repo, &["worktree", "list", "--porcelain"])?;
+        let main = porcelain_main_worktree(&listed);
+        if paths_refer_to_same(old_path, main.as_deref().unwrap_or(repo)) {
+            return Err(PortError::Other("cannot move the main worktree".into()));
+        }
+        // Linked move only: `git worktree move -- <old> <new>`.
+        // Never `--force` / `-f` / `--detach` / checkout / `reset --hard`.
+        self.run(repo, &["worktree", "move", "--", old_path, new_path])?;
+        Ok(())
+    }
+}
+
+fn dest_exists(path: &str) -> bool {
+    Path::new(path).exists()
+}
+
+fn porcelain_main_worktree(listed: &str) -> Option<String> {
+    listed.lines().find_map(|line| {
+        line.strip_prefix("worktree ")
+            .map(|rest| rest.trim().to_string())
+    })
+}
+
+fn paths_refer_to_same(a: &str, b: &str) -> bool {
+    let na = a.replace('\\', "/").trim_end_matches('/').to_string();
+    let nb = b.replace('\\', "/").trim_end_matches('/').to_string();
+    if na.eq_ignore_ascii_case(&nb) {
+        return true;
+    }
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(pa), Ok(pb)) => pa == pb,
+        _ => false,
     }
 }
 
