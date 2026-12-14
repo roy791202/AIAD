@@ -79,6 +79,11 @@
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
+//! - Worktree lock: `git worktree lock -- <dest>`. Never `--force` / `-f`.
+//!   Never unlock / remove / prune / `reset --hard` / checkout as this method.
+//!   Main worktree, missing dest, already locked dest, dest with `.git` as a
+//!   path component, and option-like dest fail honestly. Occupying Run does
+//!   not block lock of a linked dest.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
@@ -306,6 +311,66 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_worktree_dest(dest: &str) -> Result<(), PortError> {
+        if dest.trim().is_empty() {
+            return Err(PortError::Other("empty worktree dest".into()));
+        }
+        if dest.contains('\n') || dest.contains('\0') {
+            return Err(PortError::Other(
+                "worktree dest must be a single line".into(),
+            ));
+        }
+        if crate::git_write::worktree_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "force/unlock/remove/prune worktree dest is out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn parse_worktrees(porcelain: &str) -> Vec<(String, bool, bool)> {
+        let mut out = Vec::new();
+        let mut path = String::new();
+        let mut locked = false;
+        let mut first = true;
+        let flush = |path: &mut String,
+                     locked: &mut bool,
+                     first: &mut bool,
+                     out: &mut Vec<(String, bool, bool)>| {
+            if !path.is_empty() {
+                out.push((path.clone(), *first, *locked));
+                *first = false;
+                *locked = false;
+                path.clear();
+            }
+        };
+        for line in porcelain.lines() {
+            if let Some(rest) = line.strip_prefix("worktree ") {
+                flush(&mut path, &mut locked, &mut first, &mut out);
+                path = rest.replace('\\', "/");
+            } else if line == "locked" || line.starts_with("locked ") {
+                locked = true;
+            }
+        }
+        flush(&mut path, &mut locked, &mut first, &mut out);
+        out
+    }
+
+    fn dest_matches(listed: &str, dest: &str) -> bool {
+        let a = listed.replace('\\', "/").trim_end_matches('/').to_string();
+        let b = dest.replace('\\', "/").trim_end_matches('/').to_string();
+        if a == b {
+            return true;
+        }
+        match (
+            Path::new(listed).canonicalize(),
+            Path::new(dest).canonicalize(),
+        ) {
+            (Ok(x), Ok(y)) => x == y,
+            _ => false,
+        }
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -396,12 +461,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1328,38 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn lock_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        Self::require_worktree_dest(dest)?;
+        let porcelain = self.run(repo, &["worktree", "list", "--porcelain"])?;
+        let trees = Self::parse_worktrees(&porcelain);
+        let found = trees
+            .iter()
+            .find(|(path, _, _)| Self::dest_matches(path, dest));
+        let Some((path, is_main, locked)) = found else {
+            return Err(PortError::Git(format!("worktree dest not found: '{dest}'")));
+        };
+        if *is_main {
+            return Err(PortError::Git("the main worktree cannot be locked".into()));
+        }
+        if *locked {
+            return Err(PortError::Git(format!(
+                "the worktree at '{path}' is already locked"
+            )));
+        }
+        // Linked lock only: `git worktree lock -- <dest>`. `--` stops option parse.
+        // Never `--force` / `-f`. Never unlock / remove / prune / reset --hard /
+        // checkout as this method.
+        self.run(repo, &["worktree", "lock", "--", dest])?;
         Ok(())
     }
 }
