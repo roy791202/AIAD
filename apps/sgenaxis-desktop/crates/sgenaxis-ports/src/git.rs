@@ -655,4 +655,11 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Drop stale linked-worktree admin records. Requires approval.
+    /// `git worktree prune` with no extra flags (optional `--` only; never
+    /// `--expire` / `--dry-run` / `-v` / `--verbose`). Distinct from
+    /// `worktree remove`. Never `--force`. Occupied live dests stay.
+    /// Option-like repo paths fail honestly.
+    fn prune_worktrees(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

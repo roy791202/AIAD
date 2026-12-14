@@ -33,6 +33,7 @@ pub mod git_tag_push;
 pub mod git_unset_upstream;
 pub mod git_unstage_all;
 pub mod git_unstage_file;
+pub mod git_worktree_prune;
 pub mod guard_cmd;
 pub mod identity_preview;
 pub mod ipc;
@@ -70,6 +71,7 @@ pub use git_tag_push::{perform_git_push_tag, GitTagPushResult};
 pub use git_unset_upstream::{perform_git_unset_upstream, GitUnsetUpstreamResult};
 pub use git_unstage_all::{perform_git_unstage_all, GitUnstageAllResult};
 pub use git_unstage_file::{perform_git_unstage_file, GitUnstageFileResult};
+pub use git_worktree_prune::{perform_git_prune_worktrees, GitWorktreePruneResult};
 pub use guard_cmd::{
     authorize_exec_start, authorize_write_paths, check_changes_view, check_implementation_view,
     check_start_view, EnvelopeDto, GuardDecisionView, GuardExecPass, GuardPacketDto, RedKindDto,
@@ -89,7 +91,8 @@ pub use scene_doc::{
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
-    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE,
+    HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
     ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,

@@ -643,6 +643,12 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → linked worktrees `(dest, stale gitdir)`.
+    linked_worktrees: HashMap<String, Vec<(String, bool)>>,
+    /// repo → occupying Run/lease id (prune refuses while set).
+    occupying_run: HashMap<String, String>,
+    /// repo → last approved prune argv.
+    last_prune_worktrees: HashMap<String, Vec<String>>,
     next_hash: u64,
 }
 
@@ -899,6 +905,42 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a linked worktree dest; `stale` means the dest dir is gone.
+    pub fn seed_linked_worktree(&self, repo: &str, dest: impl Into<String>, stale: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.linked_worktrees
+            .entry(Self::key(repo))
+            .or_default()
+            .push((dest.into(), stale));
+    }
+
+    /// Linked worktree dests `(path, stale)` for `repo`.
+    pub fn linked_worktree_dests(&self, repo: &str) -> Vec<(String, bool)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.linked_worktrees
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Last approved `git worktree prune` argv for `repo`, if any.
+    pub fn last_prune_worktrees_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_prune_worktrees.get(&Self::key(repo)).cloned()
+    }
+
+    /// Occupying Run/lease blocks prune until cleared with an empty id.
+    pub fn occupy_run(&self, repo: &str, run_id: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let id = run_id.into();
+        let key = Self::key(repo);
+        if id.trim().is_empty() {
+            st.occupying_run.remove(&key);
+        } else {
+            st.occupying_run.insert(key, id);
+        }
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2374,6 +2416,35 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn prune_worktrees(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        if crate::git_write::repo_path_out_of_scope(repo) {
+            return Err(PortError::InvalidPath(
+                "option-like git repo path is out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if let Some(run_id) = st.occupying_run.get(&key).cloned() {
+            return Err(PortError::Git(format!(
+                "occupying run/lease refuses prune: {run_id}"
+            )));
+        }
+        if let Some(wts) = st.linked_worktrees.get_mut(&key) {
+            wts.retain(|(_, stale)| !*stale);
+        }
+        st.last_prune_worktrees
+            .insert(key, vec!["worktree".into(), "prune".into()]);
         Ok(())
     }
 }

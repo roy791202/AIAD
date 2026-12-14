@@ -1852,3 +1852,102 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn fake_git_write_pd_git_worktree_prune_01_1_denied_leaves_stale_gitdir() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/tmp/stale-wt", true);
+    w.seed_linked_worktree("/r", "/tmp/keep-wt", false);
+
+    let denied = w.prune_worktrees("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_prune_worktrees_argv("/r").is_none());
+    let dests = w.linked_worktree_dests("/r");
+    assert!(
+        dests
+            .iter()
+            .any(|(p, stale)| p == "/tmp/stale-wt" && *stale),
+        "stale gitdir record must still exist: {dests:?}"
+    );
+    assert!(dests
+        .iter()
+        .any(|(p, stale)| p == "/tmp/keep-wt" && !*stale));
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_prune_01_2_granted_drops_only_stale_without_expire_flags() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/tmp/stale-wt", true);
+    w.seed_linked_worktree("/r", "/tmp/keep-wt", false);
+
+    w.prune_worktrees("/r", GitWriteApproval::granted())
+        .expect("approved prune");
+    let argv = w.last_prune_worktrees_argv("/r").expect("argv recorded");
+    assert_eq!(argv.first().map(String::as_str), Some("worktree"));
+    assert_eq!(argv.get(1).map(String::as_str), Some("prune"));
+    let extra = &argv[2..];
+    assert!(
+        extra.is_empty() || extra == ["--"],
+        "never --expire / --dry-run / -v / --verbose / worktree remove / --force: {argv:?}"
+    );
+    assert!(!argv.iter().any(|a| a.contains("expire")
+        || a == "--dry-run"
+        || a == "-v"
+        || a == "--verbose"
+        || a == "remove"
+        || a == "--force"
+        || a == "-f"));
+    let dests = w.linked_worktree_dests("/r");
+    assert!(
+        !dests.iter().any(|(p, _)| p == "/tmp/stale-wt"),
+        "stale record must be dropped: {dests:?}"
+    );
+    assert!(
+        dests
+            .iter()
+            .any(|(p, stale)| p == "/tmp/keep-wt" && !*stale),
+        "intact linked worktree must remain: {dests:?}"
+    );
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_prune_01_3_occupied_and_option_like_repo_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/tmp/keep-wt", false);
+    w.seed_linked_worktree("/r", "/tmp/stale-wt", true);
+    w.occupy_run("/r", "run-lease-9");
+
+    let occupied = w.prune_worktrees("/r", GitWriteApproval::granted());
+    assert!(occupied.is_err(), "occupying Run/lease must refuse");
+    let msg = occupied.unwrap_err().to_string().to_ascii_lowercase();
+    assert!(
+        msg.contains("occupying") || msg.contains("lease"),
+        "must name occupying run/lease: {msg}"
+    );
+    assert!(w.last_prune_worktrees_argv("/r").is_none());
+    let dests = w.linked_worktree_dests("/r");
+    assert!(dests
+        .iter()
+        .any(|(p, stale)| p == "/tmp/keep-wt" && !*stale));
+    assert!(dests
+        .iter()
+        .any(|(p, stale)| p == "/tmp/stale-wt" && *stale));
+
+    w.occupy_run("/r", "");
+    for flag in ["--expire=now", "--dry-run", "-v", "--verbose"] {
+        w.prune_worktrees(flag, GitWriteApproval::granted())
+            .expect_err("option-like repo path must fail honestly");
+    }
+    assert!(w.last_prune_worktrees_argv("/r").is_none());
+    let dests = w.linked_worktree_dests("/r");
+    assert!(dests
+        .iter()
+        .any(|(p, stale)| p == "/tmp/keep-wt" && !*stale));
+}
+
+#[test]
+fn gated_git_write_blocks_prune_worktrees_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.prune_worktrees("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}

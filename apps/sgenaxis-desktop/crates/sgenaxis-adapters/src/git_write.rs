@@ -12,6 +12,26 @@ pub const GIT_WRITE_GATED_MSG: &str =
 /// Returned when approval was not granted for this mutation.
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
 
+/// Repo paths that would be parsed as `worktree prune` flags.
+pub(crate) fn repo_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || matches!(
+            t,
+            "--expire=now"
+                | "--dry-run"
+                | "-v"
+                | "--verbose"
+                | "--force"
+                | "-f"
+                | "remove"
+                | "--expire"
+        )
+}
+
 /// Names that would become flags or mutate remotes / switch HEAD.
 pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -589,6 +609,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn prune_worktrees(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }
