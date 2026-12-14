@@ -297,6 +297,15 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Format-patch requires approval (no skip default). Writes exactly one patch
+///   for one commit: `git format-patch -1 -o <dest> <oid>` (commit after `-o`,
+///   not after `--`, which would be interpreted as a pathspec). `dest` is a
+///   relative directory inside the repo, must be empty, must not contain a
+///   `.git` path component, and must not use `..`. Never `--stdout` mixed with
+///   `-o`. Never `--force` / `--cover-letter` / `--in-reply-to`. Never `n>1`,
+///   `am`, `apply`, or `push`. Missing oids, non-empty `dest`, and option-like
+///   `dest`/`oid` fail honestly with no overwrite. HEAD and the worktree stay
+///   unchanged.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -653,6 +662,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Write one commit as a mailbox patch file. Requires approval.
+    /// `git format-patch -1 -o <dest> <oid>`. Never `--stdout` / `--force` /
+    /// `--cover-letter` / `--in-reply-to`. Never `am` / `apply` / `push`.
+    /// `dest` must be an empty relative directory under the repo (no `.git`
+    /// component, no `..`). Missing oids and invalid inputs fail honestly
+    /// without overwriting existing files. HEAD and the worktree stay unchanged.
+    fn format_patch(
+        &self,
+        repo: &str,
+        oid: &str,
+        dest: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

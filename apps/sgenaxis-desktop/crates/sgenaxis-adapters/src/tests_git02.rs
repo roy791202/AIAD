@@ -2671,4 +2671,174 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn real_git_executable() -> PathBuf {
+        let out = Command::new("which")
+            .arg("git")
+            .output()
+            .expect("which git");
+        if out.status.success() {
+            PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        } else {
+            PathBuf::from("git")
+        }
+    }
+
+    fn git_argv_logger(log: &Path) -> PathBuf {
+        let script = log.parent().expect("log parent").join("git-with-log.sh");
+        let real = real_git_executable();
+        let body = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> {}\nexec {} \"$@\"\n",
+            log.display(),
+            real.display()
+        );
+        fs::write(&script, body).expect("write git wrapper");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("chmod");
+        }
+        script
+    }
+
+    fn head_oid(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .expect("rev-parse");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn list_patch_files(work: &Path, dest: &str) -> Vec<String> {
+        let dir = work.join(dest);
+        if !dir.is_dir() {
+            return Vec::new();
+        }
+        let mut names: Vec<String> = fs::read_dir(&dir)
+            .expect("read dest")
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".patch"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn make_repo_with_two_commits() -> PathBuf {
+        let root = unique_temp("format-patch");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "v1\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "first"]);
+        fs::write(root.join("a.txt"), "v2\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "second"]);
+        root
+    }
+
+    #[test]
+    fn pd_git_format_patch_01_1_std_denied_leaves_dest_empty() {
+        let work = make_repo_with_two_commits();
+        let repo = work.to_str().unwrap();
+        let oid = head_oid(repo);
+        fs::create_dir_all(work.join("patches")).unwrap();
+        let before = head_oid(repo);
+
+        let w = StdGitWrite::new();
+        let err = w
+            .format_patch(repo, &oid, "patches", GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(list_patch_files(&work, "patches").is_empty());
+        assert_eq!(head_oid(repo), before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap_or(&work));
+    }
+
+    #[test]
+    fn pd_git_format_patch_01_2_std_writes_one_patch_without_mutating_head() {
+        let work = make_repo_with_two_commits();
+        let repo = work.to_str().unwrap();
+        let oid = head_oid(repo);
+        let head_before = head_oid(repo);
+        fs::create_dir_all(work.join("patches")).unwrap();
+
+        let log = work.join("git-argv.log");
+        let wrapper = git_argv_logger(&log);
+        let w = StdGitWrite::with_program(wrapper.to_str().unwrap());
+        w.format_patch(repo, &oid, "patches", GitWriteApproval::granted())
+            .expect("approved format-patch");
+
+        let files = list_patch_files(&work, "patches");
+        assert_eq!(files.len(), 1, "expected one patch: {files:?}");
+        let content = fs::read_to_string(work.join("patches").join(&files[0])).expect("read patch");
+        assert!(
+            content.contains(&oid[..7.min(oid.len())])
+                || content.contains("second")
+                || content.contains("From "),
+            "patch should describe the exported commit"
+        );
+        assert_eq!(head_oid(repo), head_before);
+
+        let argv = fs::read_to_string(&log).expect("argv log");
+        assert!(argv.contains("format-patch"), "argv: {argv}");
+        assert!(argv.contains("-1"), "argv: {argv}");
+        assert!(argv.contains("-o"), "argv: {argv}");
+        assert!(argv.contains("patches"), "argv: {argv}");
+        assert!(argv.contains(&oid), "argv: {argv}");
+        assert!(!argv.contains("--stdout"), "argv: {argv}");
+        assert!(!argv.contains("--force"), "argv: {argv}");
+        assert!(!argv.contains("--cover-letter"), "argv: {argv}");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap_or(&work));
+    }
+
+    #[test]
+    fn pd_git_format_patch_01_3_std_invalid_inputs_fail_without_overwrite() {
+        let work = make_repo_with_two_commits();
+        let repo = work.to_str().unwrap();
+        let oid = head_oid(repo);
+        fs::create_dir_all(work.join("busy")).unwrap();
+        fs::write(work.join("busy/existing.patch"), "keep\n").unwrap();
+        fs::create_dir_all(work.join("clean")).unwrap();
+
+        let w = StdGitWrite::new();
+
+        let missing = w
+            .format_patch(repo, "deadbeefcafe", "clean", GitWriteApproval::granted())
+            .expect_err("missing oid");
+        assert!(matches!(
+            missing,
+            PortError::Git(_) | PortError::Other(_)
+        ));
+        assert!(list_patch_files(&work, "clean").is_empty());
+
+        let non_empty = w
+            .format_patch(repo, &oid, "busy", GitWriteApproval::granted())
+            .expect_err("non-empty dest");
+        assert!(matches!(non_empty, PortError::Other(_)));
+        let busy = fs::read_to_string(work.join("busy/existing.patch")).unwrap();
+        assert_eq!(busy, "keep\n");
+        assert_eq!(list_patch_files(&work, "busy").len(), 1);
+
+        let dot_git = w
+            .format_patch(repo, &oid, "patches/.git/x", GitWriteApproval::granted())
+            .expect_err(".git dest");
+        assert!(matches!(dot_git, PortError::Other(_)));
+
+        let flag_dest = w
+            .format_patch(repo, &oid, "--stdout", GitWriteApproval::granted())
+            .expect_err("flag dest");
+        assert!(matches!(flag_dest, PortError::Other(_)));
+
+        let flag_oid = w
+            .format_patch(repo, "--cover-letter", "clean", GitWriteApproval::granted())
+            .expect_err("flag oid");
+        assert!(matches!(flag_oid, PortError::Other(_)));
+        assert!(list_patch_files(&work, "clean").is_empty());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap_or(&work));
+    }
 }
