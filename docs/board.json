@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T11:11:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30746,6 +30746,303 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-LOCK-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式鎖定連結 worktree，以免誤 prune／remove 刪掉佔用工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-LOCK-01-1",
+          "title": "Denied approval does not lock a worktree",
+          "status": "None",
+          "given": "linked worktree at dest",
+          "when": "lock_worktree denied",
+          "then": "dest remains unlocked"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-LOCK-01-2",
+          "title": "Approved lock marks a linked worktree locked",
+          "status": "None",
+          "given": "unlocked linked worktree",
+          "when": "lock_worktree granted",
+          "then": "list shows locked; files unchanged; no --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-LOCK-01-3",
+          "title": "Main, missing, already locked, option-like dest fail honestly",
+          "status": "None",
+          "given": "main worktree or already locked dest",
+          "when": "lock_worktree",
+          "then": "fail without --force"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T03:11Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-UNLOCK-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式解鎖連結 worktree，以免誤 --force 解鎖主工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-UNLOCK-01-1",
+          "title": "Denied approval does not unlock a worktree",
+          "status": "None",
+          "given": "locked linked worktree",
+          "when": "unlock_worktree denied",
+          "then": "dest remains locked"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-UNLOCK-01-2",
+          "title": "Approved unlock clears the lock",
+          "status": "None",
+          "given": "locked linked worktree",
+          "when": "unlock_worktree granted",
+          "then": "list shows unlocked; files unchanged; no --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-UNLOCK-01-3",
+          "title": "Main, missing, already unlocked, option-like dest fail honestly",
+          "status": "None",
+          "given": "main worktree or unlocked dest",
+          "when": "unlock_worktree",
+          "then": "fail without --force"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T03:11Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-LS-REMOTE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 ls-remote 測試讀取連線，以免誤當成 fetch／pull",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-LS-REMOTE-01-1",
+          "title": "Denied approval does not contact the remote",
+          "status": "None",
+          "given": "local remote origin",
+          "when": "ls_remote denied",
+          "then": "HEAD and tracking refs unchanged"
+        },
+        {
+          "id": "PD-GIT-LS-REMOTE-01-2",
+          "title": "Approved ls-remote lists refs without fetching",
+          "status": "None",
+          "given": "reachable remote origin",
+          "when": "ls_remote granted",
+          "then": "ref names returned; no fetch/pull/push"
+        },
+        {
+          "id": "PD-GIT-LS-REMOTE-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ls_remote missing or -f",
+          "then": "fail; no remote created"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T03:11Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-LOCK-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree lock（不 --force／不鎖主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-LOCK-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-LOCK-01-1",
+        "PD-GIT-WORKTREE-LOCK-01-2",
+        "PD-GIT-WORKTREE-LOCK-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.lock_worktree. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for worktree lock only, reports/dispatch-pd/PD-GIT-WORKTREE-LOCK-01.md. Command: git worktree lock -- <dest>. Never --force / -f / unlock / remove / prune / reset --hard / checkout as this method. Occupying Run/lease still allows lock of a linked dest. Main worktree, missing dest, already locked dest, dest containing .git as a path component, option-like dest fail honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-UNLOCK-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree unlock（不 --force／不解鎖主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-UNLOCK-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-UNLOCK-01-1",
+        "PD-GIT-WORKTREE-UNLOCK-01-2",
+        "PD-GIT-WORKTREE-UNLOCK-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.unlock_worktree. Same adapter/port/test paths plus optional host/tauri/ui, reports/dispatch-pd/PD-GIT-WORKTREE-UNLOCK-01.md. Command: git worktree unlock -- <dest>. Never --force / -f / lock / remove / prune / reset --hard / checkout as this method. Occupying Run/lease still allows unlock of a linked dest. Main worktree, missing dest, already unlocked dest, dest containing .git as a path component, option-like dest fail honestly. Distinct from lock_worktree. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-LS-REMOTE-01",
+      "level": "Task",
+      "title": "GIT：審核式 ls-remote（不 fetch／不更新 tracking refs）",
+      "parentId": "S-GIT-WRITE-LS-REMOTE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T11:11:00+08:00",
+      "updatedAt": "2026-12-14T11:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-LS-REMOTE-01-1",
+        "PD-GIT-LS-REMOTE-01-2",
+        "PD-GIT-LS-REMOTE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.ls_remote. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for remote test only, reports/dispatch-pd/PD-GIT-LS-REMOTE-01.md. Command: git ls-remote -- <remote>. Return remote ref names. Never fetch / fetch --prune / pull / push / merge / rebase / checkout / --force / +refspec / --tags / --heads as extra flags unless required to list refs without mutating. HEAD, worktree, and remote-tracking refs stay unchanged. Unknown remotes, empty names, option-like names fail honestly and must not be created. Distinct from fetch. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T11:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
