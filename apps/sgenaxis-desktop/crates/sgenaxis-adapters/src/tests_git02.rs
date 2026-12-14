@@ -2671,4 +2671,157 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn argv_log_git() -> (StdGitWrite, PathBuf) {
+        let dir = unique_temp("git-argv");
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("argv.log");
+        let script = dir.join("git-wrap.sh");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\nexec git \"$@\"\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut p = fs::metadata(&script).unwrap().permissions();
+            p.set_mode(0o755);
+            fs::set_permissions(&script, p).unwrap();
+        }
+        (StdGitWrite::with_program(script.to_str().unwrap()), log)
+    }
+
+    fn worktree_list(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "worktree", "list", "--porcelain"])
+            .output()
+            .expect("worktree list");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn argv_has_force(log: &Path) -> bool {
+        let raw = fs::read_to_string(log).unwrap_or_default();
+        raw.split_whitespace().any(|t| t == "--force" || t == "-f")
+            || raw.contains("reset --hard")
+            || raw.split_whitespace().any(|t| t == "checkout")
+    }
+
+    fn make_repo_with_linked() -> (PathBuf, PathBuf, PathBuf) {
+        let root = unique_temp("wt-rm");
+        fs::create_dir_all(&root).unwrap();
+        let main = root.join("main");
+        let linked = root.join("linked");
+        fs::create_dir_all(&main).unwrap();
+        git(&main, &["init", "-b", "main"]);
+        init_identity(&main);
+        fs::write(main.join("a.txt"), "v1\n").unwrap();
+        git(&main, &["add", "a.txt"]);
+        git(&main, &["commit", "-m", "seed"]);
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                linked.to_str().unwrap(),
+                "-b",
+                "wt-linked",
+            ],
+        );
+        (main, linked, root)
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_remove_01_1_denied_leaves_dest_and_gitdir() {
+        let (main, linked, root) = make_repo_with_linked();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let gitdir = main.join(".git").join("worktrees");
+        assert!(linked.exists());
+        assert!(gitdir.exists());
+        let (w, log) = argv_log_git();
+        let err = w
+            .remove_worktree(repo, dest, GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(linked.exists(), "dest directory must remain");
+        assert!(gitdir.exists(), "gitdir must remain");
+        let listed = worktree_list(repo);
+        assert!(listed.contains(dest), "dest stays registered: {listed}");
+        assert!(!argv_has_force(&log));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_remove_01_2_granted_clean_linked_unlists_dest() {
+        let (main, linked, root) = make_repo_with_linked();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let head_before = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        let head_before = String::from_utf8_lossy(&head_before.stdout)
+            .trim()
+            .to_string();
+        let (w, log) = argv_log_git();
+        w.remove_worktree(repo, dest, GitWriteApproval::granted())
+            .expect("clean linked dest");
+        let listed = worktree_list(repo);
+        assert!(
+            !listed.contains(dest),
+            "dest must leave worktree list: {listed}"
+        );
+        assert!(listed.contains(repo) || listed.contains(main.to_str().unwrap()));
+        let head_after = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        let head_after = String::from_utf8_lossy(&head_after.stdout)
+            .trim()
+            .to_string();
+        assert_eq!(head_before, head_after, "main checkout unchanged");
+        let raw = fs::read_to_string(&log).unwrap_or_default();
+        assert!(raw.contains("worktree remove --"), "{raw}");
+        assert!(!argv_has_force(&log), "{raw}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_remove_01_3_honest_failures_without_force() {
+        let (main, linked, root) = make_repo_with_linked();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let extra = root.join("extra");
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                extra.to_str().unwrap(),
+                "-b",
+                "wt-extra",
+            ],
+        );
+        fs::write(linked.join("dirty.txt"), "x\n").unwrap();
+        let (w, log) = argv_log_git();
+        for bad in ["", "-force", "--", repo, "/no/such/wt", "foo/.git/bar", dest]
+        {
+            let err = w
+                .remove_worktree(repo, bad, GitWriteApproval::granted())
+                .expect_err(bad);
+            assert!(!matches!(err, PortError::PermissionDenied(_)), "{bad}");
+        }
+        let listed = worktree_list(repo);
+        assert!(listed.contains(dest), "dirty dest stays: {listed}");
+        assert!(
+            listed.contains(extra.to_str().unwrap()),
+            "remaining worktree stays: {listed}"
+        );
+        assert!(!argv_has_force(&log), "{}", fs::read_to_string(&log).unwrap_or_default());
+        let _ = fs::remove_dir_all(&root);
+    }
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T10:20:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30748,6 +30748,138 @@
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
         }
       ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-REMOVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式移除連結 worktree，以免誤 --force 刪主工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-1",
+          "title": "Denied approval does not remove a worktree",
+          "status": "Green",
+          "given": "linked worktree at dest",
+          "when": "remove_worktree denied",
+          "then": "dest and gitdir remain"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-2",
+          "title": "Approved remove unregisters a clean linked worktree",
+          "status": "Green",
+          "given": "clean linked worktree",
+          "when": "remove_worktree granted",
+          "then": "gone from worktree list; main unchanged; no --force"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-REMOVE-01-3",
+          "title": "Main, dirty, missing, option-like dest fail honestly",
+          "status": "Green",
+          "given": "main worktree or dirty dest",
+          "when": "remove_worktree",
+          "then": "fail without --force"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T02:12Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-14T10:20:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-WORKTREE-REMOVE-01)",
+          "text": "Imported onto PR #210 so guard can match Task PD-GIT-WORKTREE-REMOVE-01. BDD 01-1/2/3 marked Green after self-test. Story not Done. Feature file stays on PR #207."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-14T10:20:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-WORKTREE-REMOVE-01)",
+          "note": "Appended to this branch board from origin/cursor/next-batch-subagent-scheduling-2409 / PR #207. Scenarios Green; Story not moved to Done."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-REMOVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree remove（不 --force／不刪主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-REMOVE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T10:12:00+08:00",
+      "updatedAt": "2026-12-14T10:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-REMOVE-01-1",
+        "PD-GIT-WORKTREE-REMOVE-01-2",
+        "PD-GIT-WORKTREE-REMOVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.remove_worktree. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for worktree remove only, reports/dispatch-pd/PD-GIT-WORKTREE-REMOVE-01.md. Command: git worktree remove -- <dest>. Never --force / -f / reset --hard / checkout / prune as this method. Occupying Run/lease refuses. Main worktree, dirty dest, missing dest, option-like dest, dest containing .git as a path component fail honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        },
+        {
+          "at": "2026-12-14T10:20:00+08:00",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-WORKTREE-REMOVE-01)",
+          "text": "READY_FOR_TDD + guard board-only fix: card imported from PR #207. SHA product work already on branch. Do not set Done. Independent TDD need not re-run for this board-only push."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T10:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T10:13:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-WORKTREE-REMOVE-01)",
+          "note": "Implementation on cursor/worktree-remove-port-6019."
+        },
+        {
+          "at": "2026-12-14T10:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor-grok-4.6, PD-GIT-WORKTREE-REMOVE-01)",
+          "note": "READY_FOR_TDD; prUrl https://github.com/roy791202/AIAD/pull/210; tdd Green (self-test)."
+        }
+      ],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/210",
+      "startedAt": "2026-12-14T10:13:00+08:00"
     }
   ],
   "migration": {

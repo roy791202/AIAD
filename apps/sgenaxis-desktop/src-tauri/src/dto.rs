@@ -705,6 +705,16 @@ pub struct GitWriteUnstageAllArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git worktree remove -- dest`. Never `--force` / prune / main.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteWorktreeRemoveArgs {
+    pub repo: Option<String>,
+    /// Linked worktree dest. Never `--force` / `-force` / `--` / empty / `.git`.
+    pub dest: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git add -- path` (FILE-STAGE). Never commit/push/-A/`.`/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteStageFileArgs {

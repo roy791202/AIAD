@@ -1842,6 +1842,61 @@ fn std_git_is_git_port_type() {
     let _g: &dyn GitPort = &host.git;
 }
 
+#[test]
+fn fake_git_write_pd_git_worktree_remove_01_1_denied_leaves_dest_and_gitdir() {
+    let w = FakeGitWrite::new();
+    w.seed_worktree("/r", "/tmp/linked", false);
+    let err = w.remove_worktree("/r", "/tmp/linked", GitWriteApproval::denied());
+    assert!(matches!(err, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_remove_worktree("/r").is_none());
+    assert_eq!(w.registered_worktrees("/r"), vec!["/tmp/linked".to_string()]);
+    assert!(w.worktree_gitdir_present("/r", "/tmp/linked"));
+    let argv = w.last_remove_worktree_argv("/r");
+    assert!(!argv.iter().any(|a| a == "--force" || a == "-f"));
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_remove_01_2_granted_clean_linked_unlists_dest() {
+    let w = FakeGitWrite::new();
+    w.seed_worktree("/r", "/tmp/main", true);
+    w.seed_worktree("/r", "/tmp/linked", false);
+    w.remove_worktree("/r", "/tmp/linked", GitWriteApproval::granted())
+        .expect("clean linked dest should remove");
+    assert_eq!(w.last_remove_worktree("/r").as_deref(), Some("/tmp/linked"));
+    let listed = w.registered_worktrees("/r");
+    assert!(!listed.iter().any(|d| d == "/tmp/linked"));
+    assert!(listed.iter().any(|d| d == "/tmp/main"));
+    let argv = w.last_remove_worktree_argv("/r");
+    assert_eq!(argv, vec!["worktree", "remove", "--", "/tmp/linked"]);
+    assert!(!argv.iter().any(|a| a == "--force" || a == "-f"));
+    assert!(!argv.iter().any(|a| a == "reset" || a == "--hard" || a == "checkout"));
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_remove_01_3_honest_failures_keep_others() {
+    let w = FakeGitWrite::new();
+    w.seed_worktree("/r", "/tmp/main", true);
+    w.seed_worktree("/r", "/tmp/linked", false);
+    w.seed_worktree("/r", "/tmp/dirty", false);
+    w.mark_worktree_dirty("/r", "/tmp/dirty");
+    for dest in ["", "-force", "--", "/tmp/main", "/tmp/missing", "foo/.git/bar", "/tmp/dirty"] {
+        let err = w.remove_worktree("/r", dest, GitWriteApproval::granted());
+        assert!(err.is_err(), "{dest}");
+    }
+    assert!(w.last_remove_worktree("/r").is_none());
+    let listed = w.registered_worktrees("/r");
+    assert_eq!(listed.len(), 3);
+    let argv = w.last_remove_worktree_argv("/r");
+    assert!(!argv.iter().any(|a| a == "--force" || a == "-f"));
+}
+
+#[test]
+fn gated_git_write_blocks_remove_worktree_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.remove_worktree("/any", "/tmp/linked", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[cfg(feature = "std-adapters")]
 #[test]
 fn std_git_porcelain_parser_via_module_tests() {

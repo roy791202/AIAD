@@ -617,6 +617,12 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → registered worktrees (dest, dirty, is_main, gitdir_present).
+    worktrees: HashMap<String, Vec<(String, bool, bool, bool)>>,
+    /// repo → last approved worktree remove dest.
+    last_remove_worktree: HashMap<String, String>,
+    /// repo → last argv for worktree remove (never `--force` / `-f`).
+    last_remove_worktree_argv: HashMap<String, Vec<String>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +911,58 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn seed_worktree(&self, repo: &str, dest: impl Into<String>, is_main: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .entry(Self::key(repo))
+            .or_default()
+            .push((dest.into(), false, is_main, true));
+    }
+
+    pub fn mark_worktree_dirty(&self, repo: &str, dest: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        if let Some(list) = st.worktrees.get_mut(&Self::key(repo)) {
+            for (d, dirty, _, _) in list.iter_mut() {
+                if d == dest {
+                    *dirty = true;
+                }
+            }
+        }
+    }
+
+    pub fn registered_worktrees(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .get(&Self::key(repo))
+            .map(|list| list.iter().map(|(d, _, _, _)| d.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn worktree_gitdir_present(&self, repo: &str, dest: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .get(&Self::key(repo))
+            .and_then(|list| {
+                list.iter()
+                    .find(|(d, _, _, _)| d == dest)
+                    .map(|(_, _, _, g)| *g)
+            })
+            .unwrap_or(false)
+    }
+
+    pub fn last_remove_worktree(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_remove_worktree.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn last_remove_worktree_argv(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_remove_worktree_argv
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2432,60 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn remove_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dest = dest.trim();
+        if crate::git_write::worktree_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "flag/.git/empty worktree dest is out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let list = st.worktrees.entry(key.clone()).or_default();
+        let idx = list.iter().position(|(d, _, _, _)| d == dest);
+        let Some(idx) = idx else {
+            return Err(PortError::Git(format!(
+                "'{dest}' is not a working tree"
+            )));
+        };
+        let (_, dirty, is_main, _) = list[idx];
+        if is_main {
+            return Err(PortError::Git(
+                "cannot remove the main working tree".into(),
+            ));
+        }
+        if dirty {
+            return Err(PortError::Git(
+                "contains modified or untracked files, use --force to delete it".into(),
+            ));
+        }
+        list.remove(idx);
+        st.last_remove_worktree.insert(key.clone(), dest.to_string());
+        st.last_remove_worktree_argv.insert(
+            key,
+            vec![
+                "worktree".into(),
+                "remove".into(),
+                "--".into(),
+                dest.to_string(),
+            ],
+        );
         Ok(())
     }
 }

@@ -270,6 +270,26 @@ fn hunk_side_count(token: &str) -> Option<usize> {
 }
 
 /// Paths that would become flags or widen `git add` beyond one conflicted file.
+/// Dest paths that would become flags, prune/move, or delete via `.git`.
+pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "--"
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split(['/', '\\']).any(|part| {
+            let p = part.to_ascii_lowercase();
+            p == ".git" || p == ".." || p == "."
+        })
+        || matches!(
+            lower.as_str(),
+            "-f" | "--force" | "-force" | "prune" | "move" | "add" | "lock" | "unlock"
+        )
+}
+
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -587,6 +607,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn remove_worktree(
+        &self,
+        _repo: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
