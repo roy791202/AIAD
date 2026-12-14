@@ -269,6 +269,35 @@ fn hunk_side_count(token: &str) -> Option<usize> {
     }
 }
 
+/// Mailbox paths that would become `git am` flags or leave option parsing.
+pub(crate) fn mailbox_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || std::path::Path::new(t).is_absolute()
+        || t.split('/').any(|part| part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "-i"
+                | "-3"
+                | "--3way"
+                | "--skip"
+                | "--abort"
+                | "--keep-cr"
+                | "--committer-date-is-author-date"
+                | "--"
+        )
+        || lower.contains("--3way")
+        || lower.contains("--skip")
+        || lower.contains("--abort")
+}
+
 /// Paths that would become flags or widen `git add` beyond one conflicted file.
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -587,6 +616,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn apply_mailbox(
+        &self,
+        _repo: &str,
+        _mbox: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

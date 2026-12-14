@@ -2671,4 +2671,154 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn am_in_progress(repo: &Path) -> bool {
+        repo.join(".git").join("rebase-apply").exists()
+    }
+
+    fn write_git_argv_logger(dir: &Path) -> PathBuf {
+        let log = dir.join("git-argv.log");
+        let real_git = Command::new("which")
+            .arg("git")
+            .output()
+            .ok()
+            .and_then(|o| {
+                let p = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if p.is_empty() { None } else { Some(p) }
+            })
+            .unwrap_or_else(|| "/usr/bin/git".into());
+        let script = dir.join("git-logged.sh");
+        let body = format!(
+            "#!/bin/sh\nLOG={}\nREAL_GIT={}\necho \"$@\" >>\"$LOG\"\nexec \"$REAL_GIT\" \"$@\"\n",
+            log.display(),
+            real_git
+        );
+        fs::write(&script, body).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        script
+    }
+
+    fn repo_with_exported_mbox() -> (PathBuf, String) {
+        let root = unique_temp("am-mbox");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("f.txt"), "base\n").unwrap();
+        git(&root, &["add", "f.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        fs::write(root.join("f.txt"), "patched\n").unwrap();
+        git(&root, &["add", "f.txt"]);
+        git(&root, &["commit", "-m", "mbox patch"]);
+        fs::create_dir_all(root.join("patches")).unwrap();
+        git(
+            &root,
+            &[
+                "format-patch",
+                "-1",
+                "HEAD",
+                "-o",
+                root.join("patches").to_str().unwrap(),
+            ],
+        );
+        git(&root, &["reset", "--hard", "HEAD~1"]);
+        let mbox = fs::read_dir(root.join("patches"))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|x| x == "patch"))
+            .expect("format-patch output");
+        let rel = format!("patches/{}", mbox.file_name().unwrap().to_string_lossy());
+        (root, rel)
+    }
+
+    #[test]
+    fn pd_git_am_01_1_std_denied_apply_mailbox_unchanged() {
+        let (root, mbox) = repo_with_exported_mbox();
+        let repo = root.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        let err = w
+            .apply_mailbox(repo, &mbox, GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), head_before);
+        assert!(!am_in_progress(&root));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_am_01_2_std_granted_apply_mailbox_argv_and_commit() {
+        let (root, mbox) = repo_with_exported_mbox();
+        let repo = root.to_str().unwrap();
+        let head_before = head_of(repo);
+        let logger_dir = root.join("logger");
+        fs::create_dir_all(&logger_dir).unwrap();
+        let script = write_git_argv_logger(&logger_dir);
+        let log = logger_dir.join("git-argv.log");
+        let w = StdGitWrite::with_program(script.to_str().unwrap());
+        w.apply_mailbox(repo, &mbox, GitWriteApproval::granted())
+            .expect("approved git am");
+        assert_ne!(head_of(repo), head_before);
+        let log_body = fs::read_to_string(&log).unwrap_or_default();
+        assert!(
+            log_body.contains("am") && log_body.contains("--") && log_body.contains(&mbox),
+            "expected git am -- <mbox> invocation, got: {log_body}"
+        );
+        assert!(
+            !log_body.contains("--3way")
+                && !log_body.contains("--skip")
+                && !log_body.contains("--abort"),
+            "forbidden am flags: {log_body}"
+        );
+        let subject = Command::new("git")
+            .args(["-C", repo, "log", "-1", "--pretty=%s"])
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&subject.stdout).contains("mbox patch"),
+            "HEAD commit should carry mailbox subject"
+        );
+        assert!(!am_in_progress(&root));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_am_01_3_std_apply_mailbox_invalid_inputs_no_am_state() {
+        let (root, mbox) = repo_with_exported_mbox();
+        let repo = root.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+
+        for bad in ["", "-i", "--3way", "patches/missing.patch"] {
+            let err = w
+                .apply_mailbox(repo, bad, GitWriteApproval::granted())
+                .expect_err(bad);
+            assert!(
+                !matches!(err, PortError::PermissionDenied(_)),
+                "{bad}"
+            );
+            assert_eq!(head_of(repo), head_before);
+            assert!(!am_in_progress(&root), "{bad}");
+        }
+
+        fs::write(root.join("patches/empty.patch"), "").unwrap();
+        let empty = w
+            .apply_mailbox(repo, "patches/empty.patch", GitWriteApproval::granted())
+            .expect_err("empty mailbox");
+        assert!(!matches!(empty, PortError::PermissionDenied(_)));
+        assert!(!am_in_progress(&root));
+
+        fs::write(root.join("f.txt"), "dirty\n").unwrap();
+        let dirty = w
+            .apply_mailbox(repo, &mbox, GitWriteApproval::granted())
+            .expect_err("dirty overwrite");
+        assert!(!matches!(dirty, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), head_before);
+        assert!(!am_in_progress(&root));
+        let _ = fs::remove_dir_all(&root);
+    }
 }
