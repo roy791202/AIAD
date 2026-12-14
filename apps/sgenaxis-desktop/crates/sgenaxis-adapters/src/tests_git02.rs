@@ -2671,4 +2671,201 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn make_diverged_topic_repo() -> PathBuf {
+        let root = unique_temp("merge-noff");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        git(&root, &["checkout", "-b", "topic"]);
+        fs::write(root.join("topic.txt"), "from-topic\n").unwrap();
+        git(&root, &["add", "topic.txt"]);
+        git(&root, &["commit", "-m", "topic extra"]);
+        git(&root, &["checkout", "main"]);
+        fs::write(root.join("main.txt"), "from-main\n").unwrap();
+        git(&root, &["add", "main.txt"]);
+        git(&root, &["commit", "-m", "main extra"]);
+        root
+    }
+
+    fn make_cherry_pick_in_progress() -> PathBuf {
+        let root = unique_temp("merge-noff-cherry");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        git(&root, &["checkout", "-b", "topic"]);
+        fs::write(root.join("a.txt"), "theirs\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "theirs"]);
+        git(&root, &["checkout", "main"]);
+        fs::write(root.join("a.txt"), "ours\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "ours"]);
+        let cherry = Command::new("git")
+            .args(["cherry-pick", "topic"])
+            .current_dir(&root)
+            .output()
+            .expect("cherry-pick");
+        assert!(
+            !cherry.status.success(),
+            "expected cherry-pick conflict: {}",
+            String::from_utf8_lossy(&cherry.stderr)
+        );
+        root
+    }
+
+    fn make_revert_in_progress() -> PathBuf {
+        let root = unique_temp("merge-noff-revert");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        git(&root, &["revert", "--no-commit", "HEAD"]);
+        root
+    }
+
+    fn log1(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "log", "-1", "--format=%H"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn std_write_pd_git_merge_noff_01_1_denied_leaves_head_and_merge_head() {
+        let work = make_diverged_topic_repo();
+        let repo = work.to_str().unwrap();
+        let head_before = log1(repo);
+        let tree_before = porcelain(repo);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .merge_no_ff(repo, "topic", GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(
+            !merge_head_exists(&work),
+            "denied must not write MERGE_HEAD"
+        );
+        assert_eq!(log1(repo), head_before);
+        assert_eq!(porcelain(repo), tree_before);
+        assert!(!work.join("topic.txt").exists());
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn std_write_pd_git_merge_noff_01_2_granted_stages_merge_without_commit() {
+        let work = make_diverged_topic_repo();
+        let repo = work.to_str().unwrap();
+        let head_before = log1(repo);
+        let w = StdGitWrite::new();
+
+        w.merge_no_ff(repo, "topic", GitWriteApproval::granted())
+            .expect("approved merge_no_ff");
+        assert!(
+            merge_head_exists(&work),
+            "granted must leave MERGE_HEAD (in-progress merge)"
+        );
+        assert_eq!(log1(repo), head_before, "must not create a merge commit");
+        assert!(work.join("topic.txt").exists());
+        let parents = Command::new("git")
+            .args(["-C", repo, "rev-list", "--parents", "-n", "1", "HEAD"])
+            .output()
+            .unwrap();
+        let parent_line = String::from_utf8_lossy(&parents.stdout);
+        assert!(
+            parent_line.split_whitespace().count() < 3,
+            "HEAD must still be a non-merge commit: {parent_line}"
+        );
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn std_write_pd_git_merge_noff_01_3_invalid_and_occupying_fail_honestly() {
+        let work = make_diverged_topic_repo();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+
+        w.merge_no_ff(repo, "missing-branch", GitWriteApproval::granted())
+            .expect_err("missing source");
+        w.merge_no_ff(repo, "HEAD", GitWriteApproval::granted())
+            .expect_err("HEAD into itself");
+        w.merge_no_ff(repo, "main", GitWriteApproval::granted())
+            .expect_err("current branch into itself");
+        w.merge_no_ff(repo, "", GitWriteApproval::granted())
+            .expect_err("empty name");
+        w.merge_no_ff(repo, "-X", GitWriteApproval::granted())
+            .expect_err("-X");
+        w.merge_no_ff(repo, "--squash", GitWriteApproval::granted())
+            .expect_err("--squash");
+        w.merge_no_ff(repo, "--ff-only", GitWriteApproval::granted())
+            .expect_err("--ff-only");
+        assert!(!merge_head_exists(&work));
+
+        let merge_occ = make_merge_conflict();
+        let merge_repo = merge_occ.to_str().unwrap();
+        let fail = w
+            .merge_no_ff(merge_repo, "other", GitWriteApproval::granted())
+            .expect_err("occupying merge");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&merge_occ));
+
+        let rebase_occ = make_rebase_conflict();
+        let rebase_repo = rebase_occ.to_str().unwrap();
+        let fail = w
+            .merge_no_ff(rebase_repo, "main", GitWriteApproval::granted())
+            .expect_err("occupying rebase");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(!merge_head_exists(&rebase_occ));
+
+        let cherry_occ = make_cherry_pick_in_progress();
+        let cherry_repo = cherry_occ.to_str().unwrap();
+        let fail = w
+            .merge_no_ff(cherry_repo, "topic", GitWriteApproval::granted())
+            .expect_err("occupying cherry-pick");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(!merge_head_exists(&cherry_occ));
+        assert!(
+            cherry_occ.join(".git").join("CHERRY_PICK_HEAD").exists(),
+            "cherry-pick occupancy must remain"
+        );
+
+        let revert_occ = make_revert_in_progress();
+        let revert_repo = revert_occ.to_str().unwrap();
+        git(&revert_occ, &["branch", "topic"]);
+        let fail = w
+            .merge_no_ff(revert_repo, "topic", GitWriteApproval::granted())
+            .expect_err("occupying revert");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(!merge_head_exists(&revert_occ));
+
+        let _ = fs::remove_dir_all(&work);
+        let _ = fs::remove_dir_all(&merge_occ);
+        let _ = fs::remove_dir_all(&rebase_occ);
+        let _ = fs::remove_dir_all(&cherry_occ);
+        let _ = fs::remove_dir_all(&revert_occ);
+    }
 }

@@ -1198,6 +1198,10 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let merge_noff = w.merge_no_ff("/any", "topic", GitWriteApproval::granted());
+    assert!(
+        matches!(merge_noff, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG)
+    );
 }
 
 #[test]
@@ -1267,6 +1271,82 @@ fn fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success() {
         Some(("origin".to_string(), None))
     );
     assert_ne!(w3.local_head("/r"), before);
+}
+
+#[test]
+fn fake_git_write_pd_git_merge_noff_01_1_denied_does_not_start_merge() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .unwrap();
+    let head_before = w.local_head("/r");
+    let commits_before = w.local_commit_count("/r");
+
+    let err = w
+        .merge_no_ff("/r", "topic", GitWriteApproval::denied())
+        .expect_err("denied merge_no_ff");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(!w.merge_head("/r"), "denied must not write MERGE_HEAD");
+    assert!(w.last_merge_no_ff("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.local_commit_count("/r"), commits_before);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_pd_git_merge_noff_01_2_granted_stages_merge_without_commit() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .unwrap();
+    let head_before = w.local_head("/r");
+    let commits_before = w.local_commit_count("/r");
+
+    w.merge_no_ff("/r", "topic", GitWriteApproval::granted())
+        .expect("approved merge_no_ff");
+    assert!(w.merge_head("/r"), "granted must leave MERGE_HEAD");
+    assert_eq!(w.last_merge_no_ff("/r").as_deref(), Some("topic"));
+    assert_eq!(w.local_head("/r"), head_before, "no merge commit");
+    assert_eq!(w.local_commit_count("/r"), commits_before);
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_pd_git_merge_noff_01_3_invalid_and_occupying_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .unwrap();
+
+    w.merge_no_ff("/r", "missing-branch", GitWriteApproval::granted())
+        .expect_err("missing source");
+    w.merge_no_ff("/r", "HEAD", GitWriteApproval::granted())
+        .expect_err("HEAD into itself");
+    w.merge_no_ff("/r", "main", GitWriteApproval::granted())
+        .expect_err("current branch into itself");
+    w.merge_no_ff("/r", "", GitWriteApproval::granted())
+        .expect_err("empty name");
+    w.merge_no_ff("/r", "-X", GitWriteApproval::granted())
+        .expect_err("option-like -X");
+    w.merge_no_ff("/r", "--squash", GitWriteApproval::granted())
+        .expect_err("--squash");
+    w.merge_no_ff("/r", "--ff-only", GitWriteApproval::granted())
+        .expect_err("--ff-only");
+    assert!(!w.merge_head("/r"));
+    assert!(w.last_merge_no_ff("/r").is_none());
+
+    for kind in ["Merge", "Rebase", "CherryPick", "Revert"] {
+        let occ = FakeGitWrite::new();
+        occ.create_branch("/r", "topic", GitWriteApproval::granted())
+            .unwrap();
+        occ.set_conflict_in_progress("/r", kind, &["a.txt"]);
+        let fail = occ
+            .merge_no_ff("/r", "topic", GitWriteApproval::granted())
+            .expect_err("occupying op");
+        assert!(
+            matches!(fail, PortError::Git(ref m) if m.contains("OPERATION_IN_PROGRESS")),
+            "expected OPERATION_IN_PROGRESS for {kind}, got {fail}"
+        );
+        assert!(occ.last_merge_no_ff("/r").is_none());
+    }
 }
 
 #[test]
