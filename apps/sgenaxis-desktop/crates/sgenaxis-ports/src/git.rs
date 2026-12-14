@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Reset-hard requires approval (no skip default). Distinct from unstage
+///   (`git reset -- .` / pathspec mixed) and from reset `--soft` / `--mixed`:
+///   `git reset --hard -- <oid>`. Never `--force` / `-f` / `--force-with-lease`
+///   / `+refspec`. Never push / merge / rebase / checkout. Empty, option-like,
+///   and missing oids fail honestly with no HEAD mutation. Untracked files
+///   remain. Occupying merge/rebase/cherry-pick/revert fails honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +659,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Hard-reset HEAD, index, and tracked worktree files to `oid`. Requires approval.
+    /// `git reset --hard -- <oid>`. Never `--soft` / `--mixed`. Never `--force` /
+    /// `-f` / `--force-with-lease` / `+refspec`. Never push / merge / rebase /
+    /// checkout. Empty, option-like, and missing oids fail before spawn (or
+    /// honestly with no HEAD mutation). Untracked files remain. Occupying
+    /// merge/rebase/cherry-pick/revert fails honestly (`OPERATION_IN_PROGRESS`).
+    fn reset_hard(
+        &self,
+        repo: &str,
+        oid: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

@@ -2669,6 +2669,188 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn make_two_commit_dirty_repo() -> (PathBuf, String, String) {
+        let root = unique_temp("reset-hard");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "v1\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "first"]);
+        let first = head_of(root.to_str().unwrap());
+        fs::write(root.join("a.txt"), "v2\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "second"]);
+        let second = head_of(root.to_str().unwrap());
+        fs::write(root.join("a.txt"), "dirty\n").unwrap();
+        fs::write(root.join("scratch.txt"), "untracked\n").unwrap();
+        (root, first, second)
+    }
+
+    fn index_blob(repo: &str, path: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "show", &format!(":{path}")])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn make_cherry_pick_conflict() -> PathBuf {
+        let root = unique_temp("cherry-conflict");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "base\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        git(&root, &["checkout", "-b", "other"]);
+        fs::write(root.join("a.txt"), "theirs\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "theirs"]);
+        git(&root, &["checkout", "main"]);
+        fs::write(root.join("a.txt"), "ours\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "ours"]);
+        let pick = Command::new("git")
+            .args(["cherry-pick", "other"])
+            .current_dir(&root)
+            .output()
+            .expect("cherry-pick");
+        assert!(
+            !pick.status.success(),
+            "expected cherry-pick conflict: {}",
+            String::from_utf8_lossy(&pick.stderr)
+        );
+        root
+    }
+
+    fn make_revert_conflict() -> PathBuf {
+        let root = unique_temp("revert-conflict");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("a.txt"), "aaa\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "aaa"]);
+        fs::write(root.join("a.txt"), "bbb\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "bbb"]);
+        fs::write(root.join("a.txt"), "ccc\n").unwrap();
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["commit", "-m", "ccc"]);
+        let revert = Command::new("git")
+            .args(["revert", "--no-edit", "HEAD~1"])
+            .current_dir(&root)
+            .output()
+            .expect("revert");
+        assert!(
+            !revert.status.success() || root.join(".git").join("REVERT_HEAD").exists(),
+            "expected revert conflict: {}",
+            String::from_utf8_lossy(&revert.stderr)
+        );
+        root
+    }
+
+    #[test]
+    fn reset_hard_denied_pd_git_reset_hard_01_1() {
+        let (work, first, second) = make_two_commit_dirty_repo();
+        let repo = work.to_str().unwrap();
+        assert_eq!(head_of(repo), second);
+        let w = StdGitWrite::new();
+        let err = w
+            .reset_hard(repo, &first, GitWriteApproval::denied())
+            .expect_err("denied reset_hard");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), second);
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "dirty\n");
+        assert_eq!(
+            fs::read_to_string(work.join("scratch.txt")).unwrap(),
+            "untracked\n"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn reset_hard_granted_pd_git_reset_hard_01_2() {
+        let (work, first, second) = make_two_commit_dirty_repo();
+        let repo = work.to_str().unwrap();
+        assert_eq!(head_of(repo), second);
+        let w = StdGitWrite::new();
+        w.reset_hard(repo, &first, GitWriteApproval::granted())
+            .expect("approved git reset --hard -- oid");
+        assert_eq!(head_of(repo), first);
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "v1\n");
+        assert_eq!(index_blob(repo, "a.txt"), "v1\n");
+        assert_eq!(
+            fs::read_to_string(work.join("scratch.txt")).unwrap(),
+            "untracked\n",
+            "untracked must remain"
+        );
+        let st = porcelain(repo);
+        assert!(
+            st.contains("?? scratch.txt"),
+            "untracked must stay untracked: {st}"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn reset_hard_invalid_inputs_pd_git_reset_hard_01_3() {
+        let (work, first, second) = make_two_commit_dirty_repo();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        for bad in ["", "  ", "--force", "-f", "--soft", "--mixed"] {
+            w.reset_hard(repo, bad, GitWriteApproval::granted())
+                .expect_err(bad);
+            assert_eq!(head_of(repo), second, "HEAD mutated for {bad}");
+            assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "dirty\n");
+            assert!(work.join("scratch.txt").exists());
+        }
+        w.reset_hard(
+            repo,
+            "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("missing oid");
+        assert_eq!(head_of(repo), second);
+        assert!(work.join("scratch.txt").exists());
+
+        let occupy = [
+            make_merge_conflict(),
+            make_rebase_conflict(),
+            make_cherry_pick_conflict(),
+            make_revert_conflict(),
+        ];
+        for path in &occupy {
+            let crepo = path.to_str().unwrap();
+            let head = head_of(crepo);
+            let err = w
+                .reset_hard(crepo, &first, GitWriteApproval::granted())
+                .expect_err("occupying op");
+            assert!(
+                err.to_string().contains("OPERATION_IN_PROGRESS"),
+                "occupying must fail honestly: {err}"
+            );
+            assert_eq!(head_of(crepo), head);
+        }
+
+        let unborn = unique_temp("unborn");
+        fs::create_dir_all(&unborn).unwrap();
+        git(&unborn, &["init", "-b", "main"]);
+        init_identity(&unborn);
+        fs::write(unborn.join("scratch.txt"), "keep\n").unwrap();
+        let urepo = unborn.to_str().unwrap();
+        w.reset_hard(urepo, &first, GitWriteApproval::granted())
+            .expect_err("unborn HEAD");
+        assert!(unborn.join("scratch.txt").exists());
+
+        let _ = fs::remove_dir_all(&work);
+        let _ = fs::remove_dir_all(&unborn);
+        for path in occupy {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
