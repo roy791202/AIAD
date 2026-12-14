@@ -297,6 +297,11 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Worktree remove requires approval (no skip default). Distinct from prune
+///   and from add: `git worktree remove -- <dest>` from the repo root.
+///   Never `--force` / `-f` / `reset --hard` / checkout. Does not delete the
+///   main worktree. Dirty, missing, `.git`-component, and option-like dests
+///   fail honestly. Remaining registered worktrees stay listed.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -653,6 +658,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Remove a linked worktree. Requires approval (no skip default).
+    /// `git worktree remove -- <dest>` from the repo root. Distinct from
+    /// prune and from add. Never `--force` / `-f` / `reset --hard` /
+    /// checkout. Main worktree dest, dirty dest, missing dest, dest with a
+    /// `.git` path component, and option-like dest (`-force`, `--`, empty)
+    /// fail honestly with no mutation of remaining registered worktrees.
+    fn remove_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

@@ -33,6 +33,7 @@ pub mod git_tag_push;
 pub mod git_unset_upstream;
 pub mod git_unstage_all;
 pub mod git_unstage_file;
+pub mod git_worktree_remove;
 pub mod guard_cmd;
 pub mod identity_preview;
 pub mod ipc;
@@ -70,6 +71,7 @@ pub use git_tag_push::{perform_git_push_tag, GitTagPushResult};
 pub use git_unset_upstream::{perform_git_unset_upstream, GitUnsetUpstreamResult};
 pub use git_unstage_all::{perform_git_unstage_all, GitUnstageAllResult};
 pub use git_unstage_file::{perform_git_unstage_file, GitUnstageFileResult};
+pub use git_worktree_remove::{perform_git_remove_worktree, GitWorktreeRemoveResult};
 pub use guard_cmd::{
     authorize_exec_start, authorize_write_paths, check_changes_view, check_implementation_view,
     check_start_view, EnvelopeDto, GuardDecisionView, GuardExecPass, GuardPacketDto, RedKindDto,

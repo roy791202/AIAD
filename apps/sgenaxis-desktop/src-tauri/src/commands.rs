@@ -38,12 +38,12 @@ use sgenaxis_host::{
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
+    perform_git_remove_worktree, perform_git_unset_upstream, save_design_file, save_scene_text,
+    CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
-    GitUnsetUpstreamResult,
+    GitUnstageFileResult, GitUnsetUpstreamResult, GitWorktreeRemoveResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
@@ -65,6 +65,7 @@ use crate::dto::{
     GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
+    GitWriteWorktreeRemoveArgs,
     ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
     PollResult, ProviderDto, SetZoneArgs, SpecApproveArgs, SpecGetRevisionArgs, SpecProjectionDto,
     SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
@@ -454,6 +455,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_worktree_remove",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3836,59 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn git_worktree_remove_result_dto(r: GitWorktreeRemoveResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_worktree_remove(
+    write: &dyn GitWritePort,
+    repo: &str,
+    dest: &str,
+    approved: bool,
+    occupying: Option<&str>,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_worktree_remove_result_dto(perform_git_remove_worktree(
+        write, repo, dest, approved, occupying,
+    )))
+}
+
+/// Approval-gated `git worktree remove -- dest`. Never `--force` / `-f` / hard / checkout.
+/// Occupying Run/lease refuses before GitWritePort.
+#[tauri::command]
+pub fn git_write_worktree_remove(
+    app: State<'_, AppState>,
+    state: State<'_, HostState>,
+    args: GitWriteWorktreeRemoveArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_worktree_remove").map_err(|e| e.to_string())?;
+    let occupying = {
+        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        dispatch.occupying_run_for_git_switch()
+    };
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "worktree-remove".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_worktree_remove(
+        root.git_write(),
+        &repo,
+        &args.dest,
+        args.approved,
+        occupying.as_deref(),
+    )
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6158,6 +6213,38 @@ mod git_ui_tests {
         assert_eq!(w.last_stage_file("/r").as_deref(), Some("a.txt"));
         assert_eq!(w.local_commit_count("/r"), 0);
         assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_worktree_remove_pd_git_worktree_remove_01_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_worktree_remove"));
+        assert!(!is_allowed("git_worktree_remove"));
+        assert!(!is_allowed("git_worktree_remove_force"));
+
+        let w = FakeGitWrite::new();
+        w.seed_worktree("/r", "/tmp/linked", false);
+        let denied =
+            perform_git_write_worktree_remove(&w, "/r", "/tmp/linked", false, None).unwrap();
+        assert!(!denied.ok);
+        assert!(w.last_remove_worktree("/r").is_none());
+        assert!(w.worktree_gitdir_present("/r", "/tmp/linked"));
+
+        let lease =
+            perform_git_write_worktree_remove(&w, "/r", "/tmp/linked", true, Some("run-42"))
+                .unwrap();
+        assert!(!lease.ok);
+        assert!(lease.message.contains("run-42"));
+        assert!(w.last_remove_worktree("/r").is_none());
+
+        let ok = perform_git_write_worktree_remove(&w, "/r", "/tmp/linked", true, None).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "worktree-remove");
+        assert_eq!(w.last_remove_worktree("/r").as_deref(), Some("/tmp/linked"));
+        assert!(!w
+            .last_remove_worktree_argv("/r")
+            .iter()
+            .any(|a| a == "--force" || a == "-f"));
     }
 
     #[test]

@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Worktree remove: `git worktree remove -- <dest>` from the repo root.
+//!   Never `--force` / `-f` / `reset --hard` / checkout. Distinct from prune
+//!   and add. Main / dirty / missing / option-like dests fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -446,6 +449,27 @@ fn is_stash_selector(value: &str) -> bool {
 }
 
 /// Tokens that would widen identity writes beyond `--local user.name` / `user.email`.
+fn porcelain_worktrees(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn same_worktree_path(listed: &str, dest: &str) -> bool {
+    if listed == dest {
+        return true;
+    }
+    let a = Path::new(listed).canonicalize().ok();
+    let b = Path::new(dest).canonicalize().ok();
+    match (a, b) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
 fn identity_out_of_scope(value: &str) -> bool {
     value.split_whitespace().any(|token| {
         let t = token.to_ascii_lowercase();
@@ -1268,6 +1292,37 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn remove_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        if crate::git_write::worktree_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "flag/.git/empty worktree dest is out of scope".into(),
+            ));
+        }
+        let listed = porcelain_worktrees(&self.run(repo, &["worktree", "list", "--porcelain"])?);
+        if listed.is_empty() {
+            return Err(PortError::Git("no working trees".into()));
+        }
+        let matched = listed.iter().find(|p| same_worktree_path(p, dest));
+        let Some(matched) = matched else {
+            return Err(PortError::Git(format!("'{dest}' is not a working tree")));
+        };
+        if same_worktree_path(&listed[0], matched) {
+            return Err(PortError::Git(
+                "cannot remove the main working tree".into(),
+            ));
+        }
+        // Linked dest only: `git worktree remove -- <dest>`. Never `--force`.
+        self.run(repo, &["worktree", "remove", "--", dest])?;
         Ok(())
     }
 }
