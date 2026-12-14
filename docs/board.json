@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-14T05:20:00+00:00",
+  "updatedAt": "2026-12-14T05:25:00+00:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -31041,7 +31041,7 @@
         {
           "id": "PD-GIT-FORMAT-PATCH-01-1",
           "title": "Denied approval leaves dest empty",
-          "status": "Green",
+          "status": "None",
           "given": "repo+commit",
           "when": "format_patch denied",
           "then": "PermissionDenied; dest empty"
@@ -31049,7 +31049,7 @@
         {
           "id": "PD-GIT-FORMAT-PATCH-01-2",
           "title": "Approved writes one patch",
-          "status": "Green",
+          "status": "None",
           "given": "repo+commit",
           "when": "format_patch granted",
           "then": "one *.patch; HEAD unchanged"
@@ -31057,7 +31057,7 @@
         {
           "id": "PD-GIT-FORMAT-PATCH-01-3",
           "title": "Invalid inputs fail honestly",
-          "status": "Green",
+          "status": "None",
           "given": "bad oid/dest",
           "when": "format_patch",
           "then": "no overwrite"
@@ -31088,7 +31088,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-14T05:20:00+00:00",
-      "updatedAt": "2026-12-14T05:20:00+00:00",
+      "updatedAt": "2026-12-14T05:25:00+00:00",
       "startedAt": "2026-12-14T05:20:00+00:00",
       "owner": "dev-agent",
       "role": "dev-agent",
@@ -31107,6 +31107,11 @@
           "at": "2026-12-14T05:20:00+00:00",
           "by": "dev-agent (Cursor)",
           "text": "READY_FOR_TDD. GitWritePort.format_patch on StdGitWrite + FakeGitWrite. Tests pd_git_format_patch_01_{1,2,3} green. Evidence reports/dispatch-pd/PD-GIT-FORMAT-PATCH-01.md. Note: git format-patch places revision after -o <dest> (trailing -- would be pathspec)."
+        },
+        {
+          "at": "2026-12-14T05:25:00+00:00",
+          "by": "dev-agent (Cursor)",
+          "text": "PR create 403 (integration). Branch pushed feature/PD-GIT-FORMAT-PATCH-01-format-patch @ 7b0d4e4. Open draft PR manually if needed."
         }
       ],
       "history": [
