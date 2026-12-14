@@ -643,6 +643,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → last approved worktree add `(dest, branch)`.
+    last_worktree_add: HashMap<String, (String, String)>,
+    /// repo → linked worktrees `(dest, branch)` (occupied dest fails).
+    worktrees: HashMap<String, Vec<(String, String)>>,
     next_hash: u64,
 }
 
@@ -889,6 +893,12 @@ impl FakeGitWrite {
         st.current_branch.insert(Self::key(repo), name.into());
     }
 
+    /// Current HEAD branch name Fake recorded for `repo`, if any.
+    pub fn current_branch_name(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.current_branch.get(&Self::key(repo)).cloned()
+    }
+
     /// Last approved fetch for `repo` as `(remote, optional refspec)`.
     pub fn last_fetch(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
@@ -905,6 +915,21 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved linked worktree add `(dest, branch)` for `repo`, if any.
+    pub fn last_worktree_add(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_worktree_add.get(&Self::key(repo)).cloned()
+    }
+
+    /// Linked worktrees recorded for `repo` as `(dest, branch)`.
+    pub fn worktrees(&self, repo: &str) -> Vec<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2376,6 +2401,68 @@ impl GitWritePort for FakeGitWrite {
             .insert(key, (name.to_string(), branch_record));
         Ok(())
     }
+
+    fn add_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dest = dest.trim();
+        let branch = branch.trim();
+        worktree_add_args(dest, branch)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        record_worktree_add(&mut st, &Self::key(repo), dest, branch)
+    }
+}
+
+fn worktree_add_args(dest: &str, branch: &str) -> Result<(), PortError> {
+    if dest.is_empty() || crate::git_write::worktree_dest_out_of_scope(dest) {
+        return Err(PortError::Other(
+            "force/detach/lock/escape worktree dest is out of scope".into(),
+        ));
+    }
+    if branch.is_empty() || crate::git_write::branch_name_out_of_scope(branch) {
+        return Err(PortError::Other(
+            "force/delete/upstream/switch branch writes are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn record_worktree_add(
+    st: &mut FakeGitWriteState,
+    key: &str,
+    dest: &str,
+    branch: &str,
+) -> Result<(), PortError> {
+    let has_branch = st
+        .branches
+        .get(key)
+        .map(|v| v.iter().any(|b| b == branch))
+        .unwrap_or(false);
+    if !has_branch {
+        return Err(PortError::Git(format!("branch '{branch}' not found")));
+    }
+    let existing = st.worktrees.entry(key.to_string()).or_default();
+    if existing.iter().any(|(d, _)| d == dest) {
+        return Err(PortError::Git(format!(
+            "worktree dest '{dest}' already exists"
+        )));
+    }
+    existing.push((dest.to_string(), branch.to_string()));
+    st.last_worktree_add
+        .insert(key.to_string(), (dest.to_string(), branch.to_string()));
+    Ok(())
 }
 
 // ── Deploy (PD-DEPLOY-PORT-01) ──────────────────────────────────────────────

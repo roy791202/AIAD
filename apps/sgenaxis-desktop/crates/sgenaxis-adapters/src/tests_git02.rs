@@ -2671,4 +2671,158 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn worktree_list(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "worktree", "list", "--porcelain"])
+            .output()
+            .expect("git worktree list");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn worktree_count(repo: &str) -> usize {
+        worktree_list(repo)
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count()
+    }
+
+    fn linked_worktree_dest(parent: &Path) -> PathBuf {
+        // Git refuses dest inside the primary worktree. Dest passed to the
+        // port is the relative name `wt-topic` under the fixture parent
+        // (never an absolute path, never a `..` escape). The adapter places
+        // that sibling so git still receives a dest outside the main worktree.
+        parent.join("wt-topic")
+    }
+
+    fn make_repo_with_unchecked_out_branch() -> (PathBuf, PathBuf, PathBuf) {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        git(&work, &["branch", "topic"]);
+        let parent = work.parent().expect("fixture parent").to_path_buf();
+        let dest = linked_worktree_dest(&parent);
+        (work, parent, dest)
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_add_01_1_denied_leaves_list_unchanged() {
+        let (work, _parent, dest) = make_repo_with_unchecked_out_branch();
+        let repo = work.to_str().unwrap();
+        let before = worktree_list(repo);
+        let count_before = worktree_count(repo);
+        let head_before = head_ref(repo);
+
+        let w = StdGitWrite::new();
+        let err = w
+            .add_worktree(repo, "wt-topic", "topic", GitWriteApproval::denied())
+            .expect_err("denied add_worktree");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(worktree_list(repo), before);
+        assert_eq!(worktree_count(repo), count_before);
+        assert_eq!(head_ref(repo), head_before);
+        assert!(!dest.exists(), "denied must not create dest");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_add_01_2_granted_creates_linked_worktree() {
+        let (work, _parent, dest) = make_repo_with_unchecked_out_branch();
+        let repo = work.to_str().unwrap();
+        let dest_s = dest.to_str().unwrap();
+        let head_before = head_ref(repo);
+        assert_eq!(head_before, "main");
+        let count_before = worktree_count(repo);
+
+        let w = StdGitWrite::new();
+        w.add_worktree(repo, "wt-topic", "topic", GitWriteApproval::granted())
+            .expect("approved add_worktree");
+
+        assert!(dest.exists(), "dest must exist after granted add");
+        assert!(
+            dest.join(".git").is_file(),
+            "linked worktree uses a .git file"
+        );
+        let dest_head = Command::new("git")
+            .args(["-C", dest_s, "rev-parse", "--abbrev-ref", "HEAD"])
+            .output()
+            .expect("dest HEAD");
+        let dest_branch = String::from_utf8_lossy(&dest_head.stdout)
+            .trim()
+            .to_string();
+        assert_eq!(dest_branch, "topic");
+        assert_eq!(head_ref(repo), head_before, "primary HEAD must stay put");
+        assert_eq!(worktree_count(repo), count_before + 1);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_add_01_3_invalid_dest_or_branch_fails_honestly() {
+        let (work, parent, dest) = make_repo_with_unchecked_out_branch();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_worktree(repo, "wt-topic", "topic", GitWriteApproval::granted())
+            .expect("occupy dest");
+        let after_ok = worktree_count(repo);
+        let head_before = head_ref(repo);
+
+        let occupied = w.add_worktree(repo, "wt-topic", "topic", GitWriteApproval::granted());
+        assert!(occupied.is_err(), "occupied dest must fail honestly");
+
+        let missing = w.add_worktree(repo, "wt-ghost", "ghost", GitWriteApproval::granted());
+        assert!(missing.is_err(), "missing branch must fail honestly");
+
+        for bad in [
+            "", " ", ".", "..", "-f", "--force", "--detach", "-b", "-B", "--lock",
+        ] {
+            let err = w.add_worktree(repo, bad, "topic", GitWriteApproval::granted());
+            assert!(err.is_err(), "dest {bad:?} must fail honestly");
+        }
+        let flag_branch = w.add_worktree(repo, "wt-flag", "-b", GitWriteApproval::granted());
+        assert!(flag_branch.is_err(), "option-like branch must fail");
+
+        assert_eq!(worktree_count(repo), after_ok);
+        assert_eq!(head_ref(repo), head_before);
+        assert!(!parent.join("wt-ghost").exists());
+        assert!(!parent.join("wt-flag").exists());
+        assert!(
+            dest.exists(),
+            "occupied dest remains the only extra worktree"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_add_01_3_absolute_or_git_dir_dest_fails_without_mutation() {
+        let (work, parent, dest) = make_repo_with_unchecked_out_branch();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_worktree(repo, "wt-topic", "topic", GitWriteApproval::granted())
+            .expect("seed granted relative dest");
+        let after_ok = worktree_count(repo);
+        let head_before = head_ref(repo);
+        let list_before = worktree_list(repo);
+
+        let abs = parent.join("escape-wt");
+        let abs_s = abs.to_str().unwrap();
+        assert!(
+            Path::new(abs_s).is_absolute(),
+            "fixture dest must be an absolute path git would otherwise accept"
+        );
+        let abs_err = w.add_worktree(repo, abs_s, "topic", GitWriteApproval::granted());
+        assert!(abs_err.is_err(), "absolute dest must fail honestly");
+        assert!(!abs.exists(), "absolute dest must not be created");
+
+        let git_dir_err = w.add_worktree(repo, ".git/wt", "topic", GitWriteApproval::granted());
+        assert!(git_dir_err.is_err(), ".git dest component must fail");
+        assert!(!work.join(".git").join("wt").exists());
+
+        assert_eq!(worktree_count(repo), after_ok);
+        assert_eq!(worktree_list(repo), list_before);
+        assert_eq!(head_ref(repo), head_before);
+        assert!(dest.exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

@@ -3,6 +3,8 @@
 //! - [`GatedGitWrite`]: default-deny adapter (compose stays safe).
 //! - [`redact_credentials`]: strip secrets from error text before surfacing.
 
+use std::path::Path;
+
 use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
 
 /// Human-readable reason returned by the default write gate.
@@ -286,6 +288,36 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
             lower.as_str(),
             "-a" | "-u" | "--all" | "--force" | "-f" | "--"
         )
+}
+
+/// Dest paths that would become `git worktree add` flags, an absolute path
+/// outside the fixture, or a `.git` directory component.
+pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || dest_is_absolute(t)
+        || t.split(['/', '\\']).any(|part| {
+            let p = part.to_ascii_lowercase();
+            p == ".." || p == "." || p == ".git"
+        })
+        || matches!(
+            lower.as_str(),
+            "-f" | "--force" | "--detach" | "-b" | "-B" | "--lock" | "--"
+        )
+}
+
+fn dest_is_absolute(dest: &str) -> bool {
+    Path::new(dest).is_absolute()
+        || dest.starts_with('/')
+        || dest.starts_with('\\')
+        || (dest.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && dest.chars().nth(1) == Some(':'))
 }
 
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
@@ -587,6 +619,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn add_worktree(
+        &self,
+        _repo: &str,
+        _dest: &str,
+        _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
