@@ -59,6 +59,7 @@ use crate::dto::{
     GitTagDto, GitWorkbenchDto, GitWriteBranchCreateArgs, GitWriteBranchDeleteArgs,
     GitWriteBranchRenameArgs, GitWriteCommitArgs, GitWriteConflictOpArgs, GitWriteConflictSaveArgs,
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
+    GitWriteLsRemoteArgs, GitWriteLsRemoteResultDto,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
     GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
@@ -454,6 +455,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_ls_remote",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3836,62 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn perform_git_write_ls_remote(
+    write: &dyn GitWritePort,
+    repo: &str,
+    remote: &str,
+    approved: bool,
+) -> Result<GitWriteLsRemoteResultDto, String> {
+    let name = remote.trim();
+    reject_remote_scope(name, None)?;
+    if !approved {
+        return Ok(GitWriteLsRemoteResultDto {
+            ok: false,
+            op: "ls-remote".into(),
+            message: "approval denied; no mutation".into(),
+            local_preserved: true,
+            refs: vec![],
+        });
+    }
+    match write.ls_remote(repo, name, GitWriteApproval::granted()) {
+        Ok(refs) => Ok(GitWriteLsRemoteResultDto {
+            ok: true,
+            op: "ls-remote".into(),
+            message: "ls-remote ok".into(),
+            local_preserved: true,
+            refs,
+        }),
+        Err(e) => Ok(GitWriteLsRemoteResultDto {
+            ok: false,
+            op: "ls-remote".into(),
+            message: e.to_string(),
+            local_preserved: true,
+            refs: vec![],
+        }),
+    }
+}
+
+/// Approval-gated `git ls-remote -- remote`. Never fetch / prune / pull.
+#[tauri::command]
+pub fn git_write_ls_remote(
+    state: State<'_, HostState>,
+    args: GitWriteLsRemoteArgs,
+) -> Result<GitWriteLsRemoteResultDto, String> {
+    authorize("git_write_ls_remote").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteLsRemoteResultDto {
+            ok: false,
+            op: "ls-remote".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+            refs: vec![],
+        });
+    }
+    perform_git_write_ls_remote(root.git_write(), &repo, &args.remote, args.approved)
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6447,6 +6505,73 @@ mod git_ui_tests {
             .message
             .to_ascii_lowercase()
             .contains("no such remote"));
+    }
+
+    #[test]
+    fn git_write_ls_remote_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_ls_remote"));
+        assert!(!is_allowed("git_ls_remote"));
+        let host_toml = include_str!("../permissions/host.toml");
+        assert!(
+            host_toml.contains("commands.allow = [\"git_write_ls_remote\"]"),
+            "git_write_ls_remote must be an explicit host.toml permission"
+        );
+        assert!(
+            host_toml.contains("\"allow-git-ls-remote\""),
+            "allow-git-ls-remote must be attached to host-default"
+        );
+
+        let w = FakeGitWrite::new();
+        w.add_remote(
+            "/r",
+            "origin",
+            "https://example.invalid/r.git",
+            GitWriteApproval::granted(),
+        )
+        .unwrap();
+        w.seed_remote_tracking("/r", "refs/remotes/origin/main", "aaa");
+        w.seed_advertised_remote_refs(
+            "/r",
+            "origin",
+            vec!["refs/heads/main".into(), "refs/tags/v1".into()],
+        );
+        let head_before = w.local_head("/r");
+        let tracking_before = w.remote_tracking_refs("/r");
+
+        let denied = perform_git_write_ls_remote(&w, "/r", "origin", false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(denied.refs.is_empty());
+        assert!(w.last_ls_remote("/r").is_none());
+        assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+
+        let force = perform_git_write_ls_remote(&w, "/r", "-f", true).unwrap_err();
+        assert!(force.contains("out of scope"));
+        let mirror = perform_git_write_ls_remote(&w, "/r", "--mirror", true).unwrap_err();
+        assert!(mirror.contains("out of scope"));
+        assert!(w.last_ls_remote("/r").is_none());
+
+        let missing = perform_git_write_ls_remote(&w, "/r", "ghost", true).unwrap();
+        assert!(!missing.ok);
+        assert!(missing
+            .message
+            .to_ascii_lowercase()
+            .contains("no such remote"));
+        assert!(!w.configured_remotes("/r").iter().any(|(n, _)| n == "ghost"));
+
+        let empty = perform_git_write_ls_remote(&w, "/r", "", true).unwrap();
+        assert!(!empty.ok);
+
+        let ok = perform_git_write_ls_remote(&w, "/r", "origin", true).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "ls-remote");
+        assert!(ok.refs.iter().any(|n| n == "refs/heads/main"));
+        assert_eq!(w.last_ls_remote("/r"), Some("origin".to_string()));
+        assert!(w.last_fetch("/r").is_none());
+        assert_eq!(w.local_head("/r"), head_before);
+        assert_eq!(w.remote_tracking_refs("/r"), tracking_before);
+        assert_eq!(w.push_count("/r"), 0);
     }
 
     #[test]

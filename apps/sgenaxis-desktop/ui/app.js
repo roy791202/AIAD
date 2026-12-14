@@ -2570,6 +2570,8 @@
           ? "審核 Fetch prune"
           : op === "pull-ff-only"
           ? "審核 Pull (ff-only)"
+          : op === "ls-remote"
+          ? "審核 ls-remote"
           : op === "conflict-save"
           ? "審核 Conflict Save"
           : op === "conflict-continue"
@@ -2662,6 +2664,8 @@
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
           ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          : op === "ls-remote"
+          ? "核准後經 git_write_ls_remote → GitWritePort；執行 git ls-remote -- remote，只列出遠端 refs，不 fetch／prune／pull／push，不更新 tracking refs。空白、未知遠端與 -f／--mirror 誠實失敗。拒絕則不連線。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +
@@ -2703,6 +2707,7 @@
         op !== "fetch" &&
         op !== "fetch-prune" &&
         op !== "pull-ff-only" &&
+        op !== "ls-remote" &&
         op !== "tag-push" &&
         op !== "set-upstream";
     if (refWrap)
@@ -2800,6 +2805,7 @@
       op === "fetch" ||
       op === "fetch-prune" ||
       op === "pull-ff-only" ||
+      op === "ls-remote" ||
       op === "tag-push" ||
       op === "set-upstream"
     ) {
@@ -3673,17 +3679,50 @@
               "（經 GitWritePort；無 merge commit）",
             false
           );
-          toast("Pull 完成");
+          toast("Pull (ff-only) 完成");
           await cmdGitRefresh();
         } else {
           setGitStatusLine(
-            "pull 失敗：" +
+            "pull (ff-only) 失敗：" +
               ((dto && dto.message) || "unknown") +
-              "（本機內容與提交依 Git 真實結果保留）",
+              "（HEAD 與工作區依 Git 真實結果保留）",
             true
           );
           toast("Pull 失敗（未假裝成功）");
           await cmdGitRefresh();
+        }
+      } else if (op === "ls-remote") {
+        const remoteEl = document.getElementById("git-approve-remote");
+        const remote = remoteEl && remoteEl.value ? remoteEl.value.trim() : "";
+        if (remote.charAt(0) === "-" || remote === "--mirror" || remote === "-f") {
+          setGitStatusLine("option-like 遠端名稱不在範圍內", true);
+          toast("禁止 option-like ls-remote");
+          return;
+        }
+        const dto = await invoke("git_write_ls_remote", {
+          args: {
+            repo: repo,
+            remote: remote,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          const names = Array.isArray(dto.refs) ? dto.refs.join(" ") : "";
+          setGitStatusLine(
+            "已 ls-remote " +
+              remote +
+              "（經 GitWritePort；未 fetch／未更新 tracking） " +
+              names,
+            false
+          );
+          toast("ls-remote 完成");
+        } else {
+          setGitStatusLine(
+            "ls-remote 失敗：" + ((dto && dto.message) || "unknown"),
+            true
+          );
+          toast("ls-remote 失敗（未假裝成功）");
         }
       } else if (op === "conflict-save") {
         const path = pendingGitWrite.path;
@@ -4389,6 +4428,12 @@
         remoteFetchPrune: function (remote) {
           const picker = document.getElementById("git-ux-remote-picker");
           showGitApprove("fetch-prune", {
+            remote: remote || (picker && picker.value) || "origin",
+          });
+        },
+        remoteLsRemote: function (remote) {
+          const picker = document.getElementById("git-ux-remote-picker");
+          showGitApprove("ls-remote", {
             remote: remote || (picker && picker.value) || "origin",
           });
         },
