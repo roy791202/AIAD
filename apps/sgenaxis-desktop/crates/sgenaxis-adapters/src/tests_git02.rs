@@ -114,6 +114,47 @@ fn fake_approved_push_clears_fail_flag() {
     assert_eq!(w.push_count("/r"), 1);
 }
 
+#[test]
+fn pd_git_worktree_repair_01_1_fake_denied_no_mutation() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/wt", false);
+    let err = w
+        .repair_worktree("/r", "/wt", GitWriteApproval::denied())
+        .expect_err("must deny");
+    assert!(matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_NOT_APPROVED_MSG));
+    assert!(!w.worktree_registered("/r", "/wt"));
+    assert!(w.last_worktree_repair("/r").is_none());
+}
+
+#[test]
+fn pd_git_worktree_repair_01_2_fake_approved_reconnects_linked() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/wt", false);
+    w.repair_worktree("/r", "/wt", GitWriteApproval::granted())
+        .expect("approved repair");
+    assert!(w.worktree_registered("/r", "/wt"));
+    assert_eq!(w.last_worktree_repair("/r").as_deref(), Some("/wt"));
+}
+
+#[test]
+fn pd_git_worktree_repair_01_3_fake_honest_failures() {
+    let w = FakeGitWrite::new();
+    w.seed_linked_worktree("/r", "/wt", false);
+    for dest in ["/missing", "-f", "--force", "/wt/.git/x", "/r", "  "] {
+        w.repair_worktree("/r", dest, GitWriteApproval::granted())
+            .expect_err(dest);
+    }
+    assert!(!w.worktree_registered("/r", "/wt"));
+    assert!(w.last_worktree_repair("/r").is_none());
+}
+
+#[test]
+fn pd_git_worktree_repair_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let r = w.repair_worktree("/r", "/wt", GitWriteApproval::granted());
+    assert!(matches!(r, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[cfg(feature = "std-adapters")]
 mod std_write_temp {
     use super::*;
@@ -2667,6 +2708,129 @@ mod std_write_temp {
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
         let _ = fs::remove_dir_all(&conflict);
+    }
+
+    fn worktree_list(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "worktree", "list", "--porcelain"])
+            .output()
+            .expect("spawn git");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn registered(repo: &str, dest: &Path) -> bool {
+        let want = fs::canonicalize(dest).unwrap();
+        worktree_list(repo).lines().any(|l| {
+            l.strip_prefix("worktree ")
+                .and_then(|p| fs::canonicalize(p).ok())
+                .map(|p| p == want)
+                .unwrap_or(false)
+        })
+    }
+
+    /// Linked worktree moved by hand: main's admin pointer is stale.
+    fn make_stale_linked(work: &Path) -> PathBuf {
+        let root = work.parent().unwrap();
+        let wt = root.join("wt-old");
+        git(
+            work,
+            &["worktree", "add", "-b", "linked", wt.to_str().unwrap()],
+        );
+        let moved = root.join("wt-new");
+        fs::rename(&wt, &moved).unwrap();
+        moved
+    }
+
+    #[test]
+    fn pd_git_worktree_repair_01_1_std_denied_no_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let moved = make_stale_linked(&work);
+        let before = worktree_list(repo);
+        let w = StdGitWrite::new();
+        let err = w
+            .repair_worktree(repo, moved.to_str().unwrap(), GitWriteApproval::denied())
+            .expect_err("must deny");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(worktree_list(repo), before);
+        assert!(!registered(repo, &moved));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_repair_01_2_std_approved_reconnects_without_other_changes() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let moved = make_stale_linked(&work);
+        assert!(!registered(repo, &moved), "setup must be stale");
+        let head_main = rev_parse(repo, "HEAD");
+        let head_linked = rev_parse(moved.to_str().unwrap_or(repo), "HEAD");
+        let branches = local_branch_list(repo);
+        let file = fs::read_to_string(moved.join("a.txt")).unwrap();
+
+        let w = StdGitWrite::new();
+        w.repair_worktree(repo, moved.to_str().unwrap(), GitWriteApproval::granted())
+            .expect("approved repair");
+        assert!(registered(repo, &moved));
+        assert_eq!(rev_parse(repo, "HEAD"), head_main);
+        assert_eq!(rev_parse(moved.to_str().unwrap(), "HEAD"), head_linked);
+        assert_eq!(local_branch_list(repo), branches);
+        assert_eq!(fs::read_to_string(moved.join("a.txt")).unwrap(), file);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_repair_01_3_std_honest_failures() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let moved = make_stale_linked(&work);
+        let w = StdGitWrite::new();
+        let g = GitWriteApproval::granted;
+        let missing = work.parent().unwrap().join("nope");
+        w.repair_worktree(repo, missing.to_str().unwrap(), g())
+            .expect_err("missing dest");
+        let dotgit = moved.join(".git").join("x");
+        w.repair_worktree(repo, dotgit.to_str().unwrap(), g())
+            .expect_err(".git component");
+        w.repair_worktree(repo, "-f", g()).expect_err("option-like");
+        w.repair_worktree(repo, "--force", g())
+            .expect_err("option-like");
+        w.repair_worktree(repo, repo, g())
+            .expect_err("main worktree is out of scope");
+        assert!(!registered(repo, &moved));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_repair_01_3_std_relative_main_and_foreign_dest_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let moved = make_stale_linked(&work);
+        let w = StdGitWrite::new();
+        let g = GitWriteApproval::granted;
+        let before = worktree_list(repo);
+        w.repair_worktree(repo, ".", g())
+            .expect_err("relative main worktree");
+        w.repair_worktree(repo, "./", g())
+            .expect_err("relative main worktree");
+
+        let (other, _b2) = make_worktree_with_bare_remote();
+        let other_repo = other.to_str().unwrap();
+        let foreign = make_stale_linked(&other);
+        let other_before = worktree_list(other_repo);
+        w.repair_worktree(repo, foreign.to_str().unwrap(), g())
+            .expect_err("foreign dest");
+        assert_eq!(worktree_list(other_repo), other_before);
+        assert!(!registered(other_repo, &foreign));
+        assert_eq!(worktree_list(repo), before);
+        assert!(!registered(repo, &moved));
+
+        let rel = Path::new("..").join(moved.file_name().unwrap());
+        w.repair_worktree(repo, rel.to_str().unwrap(), g())
+            .expect("relative linked dest is resolved against repo");
+        assert!(registered(repo, &moved));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(other.parent().unwrap());
     }
 
     const TEXT_HUNK_FALLBACK: &str =

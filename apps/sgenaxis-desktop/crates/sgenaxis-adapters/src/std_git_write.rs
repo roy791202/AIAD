@@ -1222,6 +1222,76 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn repair_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        if dest.is_empty() || dest.starts_with('-') || dest.contains('\0') || dest.contains('\n') {
+            return Err(PortError::InvalidPath("invalid worktree path".into()));
+        }
+        let dest_path = std::path::Path::new(dest);
+        if dest_path.components().any(|c| c.as_os_str() == ".git") {
+            return Err(PortError::InvalidPath(
+                "worktree path must not contain .git".into(),
+            ));
+        }
+        // git runs with `-C repo`, so a relative dest is relative to the repo.
+        let joined = if dest_path.is_absolute() {
+            dest_path.to_path_buf()
+        } else {
+            std::path::Path::new(repo).join(dest_path)
+        };
+        let canon = std::fs::canonicalize(&joined)
+            .map_err(|_| PortError::InvalidPath(format!("worktree path not found: {dest}")))?;
+        if canon.components().any(|c| c.as_os_str() == ".git") {
+            return Err(PortError::InvalidPath(
+                "worktree path must not contain .git".into(),
+            ));
+        }
+        let listed = self.run(repo, &["worktree", "list", "--porcelain"])?;
+        let main = listed
+            .lines()
+            .find_map(|l| l.strip_prefix("worktree "))
+            .and_then(|p| std::fs::canonicalize(p).ok());
+        if main.as_deref() == Some(canon.as_path()) {
+            return Err(PortError::Other(
+                "main worktree repair is out of scope".into(),
+            ));
+        }
+        let common = self.run(repo, &["rev-parse", "--git-common-dir"])?;
+        let common = std::path::Path::new(common.trim());
+        let common = if common.is_absolute() {
+            common.to_path_buf()
+        } else {
+            std::path::Path::new(repo).join(common)
+        };
+        let common = std::fs::canonicalize(common)
+            .map_err(|_| PortError::InvalidPath("repository git dir not found".into()))?;
+        let pointer = std::fs::read_to_string(canon.join(".git")).map_err(|_| {
+            PortError::InvalidPath("path is not a linked worktree of this repository".into())
+        })?;
+        let owned = pointer
+            .trim()
+            .strip_prefix("gitdir:")
+            .map(|g| std::path::PathBuf::from(g.trim()))
+            .and_then(|g| std::fs::canonicalize(g.parent()?.parent()?).ok())
+            .map(|g| g == common)
+            .unwrap_or(false);
+        if !owned {
+            return Err(PortError::InvalidPath(
+                "path is not a linked worktree of this repository".into(),
+            ));
+        }
+        // Only `repair`: never add/remove/move/lock/prune, never `--force`.
+        let canon_s = canon.to_string_lossy().to_string();
+        self.run(repo, &["worktree", "repair", "--", &canon_s])?;
+        Ok(())
+    }
+
     fn fetch_prune(
         &self,
         repo: &str,
