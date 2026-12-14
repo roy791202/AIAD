@@ -30814,16 +30814,17 @@
       "level": "Task",
       "title": "GIT：審核式 reset --hard（不 force push／不 --soft）",
       "parentId": "S-GIT-WRITE-RESET-HARD-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T09:11:00+08:00",
-      "updatedAt": "2026-12-14T09:13:00+08:00",
+      "updatedAt": "2026-12-14T09:25:00+08:00",
       "startedAt": "2026-12-14T09:13:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/compare/main...cursor/git-reset-hard-a1c7",
       "estimate": {
         "hours": 4
       },
@@ -30842,6 +30843,11 @@
           "at": "2026-12-14T09:13:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "領卡：In Progress。分支 cursor/git-reset-hard-a1c7。RED then GREEN for GitWritePort.reset_hard."
+        },
+        {
+          "at": "2026-12-14T09:25:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. TDD self-test Green (reset_hard_ 7/7; tests_git 107; tests_git02 46). gh pr create 403; branch pushed. Compare URL in prUrl. Independent verifier must re-run. Do not set Done."
         }
       ],
       "history": [
@@ -30858,6 +30864,13 @@
           "to": "In Progress",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "開始實作 PD-GIT-RESET-HARD-01"
+        },
+        {
+          "at": "2026-12-14T09:25:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD"
         }
       ]
     }
