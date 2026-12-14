@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Merge (no-ff, no-commit) requires approval (no skip default). Distinct
+///   from pull-ff-only: `git merge --no-commit --no-ff -- <source>`. Never
+///   `--ff-only` / `-X theirs/ours` / `--squash`. Never pull / rebase / push /
+///   `git commit`. Missing source, merging HEAD into itself, empty and
+///   option-like names fail honestly (no `MERGE_HEAD`). Occupying
+///   merge/rebase/cherry-pick/revert fails as `OPERATION_IN_PROGRESS`.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +659,21 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Stage a no-ff merge without creating a merge commit. Requires approval.
+    /// `git merge --no-commit --no-ff -- <source>` where `source` is a local
+    /// branch name or a non-option-like commit-ish. Never `--ff-only` / `-X`
+    /// theirs/ours / `--squash`. Never pull / rebase / push / `git commit`.
+    /// Distinct from [`Self::pull_ff_only`]. Missing source, merging HEAD into
+    /// itself, empty names, and option-like names fail honestly (no
+    /// `MERGE_HEAD`). Occupying merge/rebase/cherry-pick/revert fails as
+    /// `OPERATION_IN_PROGRESS`.
+    fn merge_no_ff(
+        &self,
+        repo: &str,
+        source: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

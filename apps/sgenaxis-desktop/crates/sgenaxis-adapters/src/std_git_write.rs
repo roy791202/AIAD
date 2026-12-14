@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Merge (no-ff, no-commit): `git merge --no-commit --no-ff -- <source>`.
+//!   Never `--ff-only` / `-X` / `--squash`. Never pull / rebase / push /
+//!   `git commit`. Occupying merge/rebase/cherry-pick/revert →
+//!   `OPERATION_IN_PROGRESS`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -264,6 +268,18 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_merge_source(name: &str) -> Result<(), PortError> {
+        if name.trim().is_empty() {
+            return Err(PortError::Other("empty merge source".into()));
+        }
+        if crate::git_write::merge_source_out_of_scope(name) {
+            return Err(PortError::Other(
+                "ff-only/strategy/squash merge flags are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_remote_name(name: &str) -> Result<(), PortError> {
         if name.trim().is_empty() {
             return Err(PortError::Other("empty remote name".into()));
@@ -396,12 +412,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1279,38 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn merge_no_ff(
+        &self,
+        repo: &str,
+        source: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let src = source.trim();
+        Self::require_merge_source(src)?;
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before merge_no_ff".into(),
+            ));
+        }
+        if src.eq_ignore_ascii_case("HEAD") {
+            return Err(PortError::Git("refusing to merge HEAD into itself".into()));
+        }
+        let head = self.run(repo, &["rev-parse", "HEAD"])?;
+        let src_oid = match self.run(repo, &["rev-parse", "--verify", src]) {
+            Ok(oid) => oid,
+            Err(_) => return Err(PortError::Git(format!("source '{src}' not found"))),
+        };
+        if head.trim() == src_oid.trim() {
+            return Err(PortError::Git("refusing to merge HEAD into itself".into()));
+        }
+        // Stage merge only: `git merge --no-commit --no-ff -- <source>`.
+        // `--` stops option parse. Never `-X` / `--squash` / `--ff-only`.
+        // Never pull / rebase / push / `git commit`.
+        self.run(repo, &["merge", "--no-commit", "--no-ff", "--", src])?;
         Ok(())
     }
 }

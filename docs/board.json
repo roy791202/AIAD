@@ -26346,6 +26346,66 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-MERGE-NOFF-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 --no-ff --no-commit 合併，以免誤快轉或 -X",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-1",
+          "title": "Denied approval does not start a no-ff merge",
+          "status": "Green",
+          "given": "non-ancestor local source",
+          "when": "merge_no_ff denied",
+          "then": "no MERGE_HEAD"
+        },
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-2",
+          "title": "Approved no-ff merge prepares without committing",
+          "status": "Green",
+          "given": "source commit not in HEAD",
+          "when": "merge_no_ff granted",
+          "then": "merge staged; no merge commit; no --ff-only"
+        },
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-3",
+          "title": "Missing source and option-like names fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "missing or HEAD or -X or --squash",
+          "then": "fail; occupying op OPERATION_IN_PROGRESS"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T01:11Z: UX BRANCH-MERGE. Distinct from merge_ff_only. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
       "id": "S-GIT-WRITE-REPO-INIT-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式初始化空資料夾為 Git 儲存庫，以免誤 clone",
@@ -26480,6 +26540,63 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-MERGE-NOFF-01",
+      "level": "Task",
+      "title": "GIT：審核式 merge --no-commit --no-ff（不 -X／不 --ff-only）",
+      "parentId": "S-GIT-WRITE-MERGE-NOFF-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:30:00+08:00",
+      "startedAt": "2026-12-14T09:20:00+08:00",
+      "owner": "dev-agent-cursor-grok-4.6",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-MERGE-NOFF-01-1",
+        "PD-GIT-MERGE-NOFF-01-2",
+        "PD-GIT-MERGE-NOFF-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.merge_no_ff. Same adapter/port/test paths plus optional host/tauri/ui BRANCH-MERGE, reports/dispatch-pd/PD-GIT-MERGE-NOFF-01.md. Command: git merge --no-commit --no-ff -- <local-source>. Never --ff-only, -X theirs/ours, --squash, pull, rebase, push, commit. Distinct from merge_ff_only. Occupying Run/lease refuses. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T09:20:00+08:00",
+          "by": "dev-agent-cursor-grok-4.6",
+          "text": "Claimed for implementation. Branch cursor/git-merge-noff-588c (cloud). RED then GREEN on adapter tests."
+        },
+        {
+          "at": "2026-12-14T09:30:00+08:00",
+          "by": "dev-agent-cursor-grok-4.6",
+          "text": "GREEN: cargo test -p sgenaxis-adapters --lib pd_git_merge_noff 6/6. RED evidence reports/dispatch-pd/PD-GIT-MERGE-NOFF-01.md. Not self-verified."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-14T09:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent-cursor-grok-4.6",
+          "note": "Claimed; startedAt set; light Green."
         }
       ]
     },

@@ -617,6 +617,8 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved no-ff no-commit merge source.
+    last_merge_no_ff: HashMap<String, String>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +907,17 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn last_merge_no_ff(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_merge_no_ff.get(&Self::key(repo)).cloned()
+    }
+
+    /// Fake `MERGE_HEAD`: an in-progress Merge recorded by `merge_no_ff` or conflict seed.
+    pub fn merge_head(&self, repo: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.conflict_kind.get(&Self::key(repo)).map(String::as_str) == Some("Merge")
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2387,55 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn merge_no_ff(
+        &self,
+        repo: &str,
+        source: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let src = source.trim();
+        if crate::git_write::merge_source_out_of_scope(src) {
+            return Err(PortError::Other(
+                "ff-only/strategy/squash merge flags are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before merge_no_ff".into(),
+            ));
+        }
+        let current = st
+            .switched
+            .get(&key)
+            .cloned()
+            .or_else(|| st.current_branch.get(&key).cloned())
+            .unwrap_or_else(|| "main".to_string());
+        if src.eq_ignore_ascii_case("HEAD") || src == current {
+            return Err(PortError::Git("refusing to merge HEAD into itself".into()));
+        }
+        let has_local = st
+            .branches
+            .get(&key)
+            .map(|names| names.iter().any(|n| n == src))
+            .unwrap_or(false);
+        if !has_local {
+            return Err(PortError::Git(format!("source '{src}' not found")));
+        }
+        st.conflict_kind.insert(key.clone(), "Merge".into());
+        st.last_merge_no_ff.insert(key, src.to_string());
         Ok(())
     }
 }
