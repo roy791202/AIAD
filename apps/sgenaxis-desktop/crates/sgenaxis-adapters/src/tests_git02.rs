@@ -2669,6 +2669,173 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    #[cfg(unix)]
+    fn argv_recording_git_wrapper(
+        dir: &std::path::Path,
+    ) -> (std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let log = dir.join("argv.log");
+        let script = dir.join("git-argv-wrap.sh");
+        let real = std::process::Command::new("git")
+            .arg("--exec-path")
+            .output()
+            .ok()
+            .map(|_| "git".to_string())
+            .unwrap_or_else(|| "git".into());
+        let body = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\nexec {real} \"$@\"\n",
+            log.display()
+        );
+        std::fs::write(&script, &body).unwrap();
+        let mut perms = std::fs::metadata(&script).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&script, perms).unwrap();
+        (script, log)
+    }
+
+    #[cfg(unix)]
+    fn forbid_cached_apply_argv(log: &std::path::Path) {
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        for forbidden in ["--cached", "--index", "--3way", "--reject", "--unsafe-paths"] {
+            assert!(
+                !text.contains(forbidden),
+                "forbidden argv fragment {forbidden}: {text}"
+            );
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        let mut saw_apply_check = false;
+        let mut saw_apply_stdin = false;
+        let mut i = 0;
+        while i < lines.len() {
+            if lines[i] == "apply"
+                && lines.get(i + 1) == Some(&"--check")
+                && lines.get(i + 2) == Some(&"-")
+            {
+                saw_apply_check = true;
+            }
+            if lines[i] == "apply"
+                && lines.get(i + 1) == Some(&"-")
+                && lines.get(i + 2) != Some(&"--check")
+            {
+                saw_apply_stdin = true;
+            }
+            i += 1;
+        }
+        assert!(saw_apply_check, "expected apply --check - in argv log: {text}");
+        assert!(saw_apply_stdin, "expected apply - in argv log: {text}");
+    }
+
+    const APPLY_TEXT_HUNK: &str =
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    /// PD-GIT-APPLY-01-1 — denied: worktree bytes unchanged, PermissionDenied.
+    #[test]
+    fn pd_git_apply_01_1_std_denied_apply_worktree_no_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "old\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "seed"]);
+        fs::write(work.join("a.txt"), "dirty\n").unwrap();
+        let before = fs::read(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        let denied = w.apply_worktree(repo, APPLY_TEXT_HUNK, GitWriteApproval::denied());
+        assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+        assert_eq!(fs::read(work.join("a.txt")).unwrap(), before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// PD-GIT-APPLY-01-2 — granted: worktree matches patch; index and HEAD unchanged.
+    #[test]
+    #[cfg(unix)]
+    fn pd_git_apply_01_2_std_granted_apply_worktree_only() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "old\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "seed"]);
+        let head_before = head_of(repo);
+        let patch = APPLY_TEXT_HUNK.to_string();
+        let index_before = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let wrap_dir = work.parent().unwrap().join("argv-wrap");
+        fs::create_dir_all(&wrap_dir).unwrap();
+        let (wrapper, log) = argv_recording_git_wrapper(&wrap_dir);
+        let w = StdGitWrite::with_program(wrapper.to_str().unwrap());
+        w.apply_worktree(repo, &patch, GitWriteApproval::granted())
+            .expect("approved apply-worktree");
+        forbid_cached_apply_argv(&log);
+        let wt = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert_eq!(wt, "new\n", "worktree must reflect patch");
+        let index_after = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(index_after, index_before, "index must stay unchanged");
+        assert_eq!(head_of(repo), head_before, "HEAD must stay unchanged");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// PD-GIT-APPLY-01-3 — empty / option-like / drift patches fail with no mutation.
+    #[test]
+    fn pd_git_apply_01_3_std_apply_worktree_fails_honestly() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "stable\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "seed"]);
+        let before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        for patch in [
+            "",
+            "-p1",
+            APPLY_TEXT_HUNK,
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n-stable\n",
+        ] {
+            let err = w.apply_worktree(repo, patch, GitWriteApproval::granted());
+            assert!(err.is_err(), "patch {:?} must refuse", patch);
+            assert_eq!(
+                fs::read_to_string(work.join("a.txt")).unwrap(),
+                before,
+                "no mutation after {:?}",
+                patch
+            );
+        }
+        fs::write(work.join("a.txt"), "stable\n").unwrap();
+        let patch = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        fs::write(work.join("a.txt"), "changed-on-disk\n").unwrap();
+        let drift = w
+            .apply_worktree(repo, &patch, GitWriteApproval::granted())
+            .expect_err("drift must fail");
+        assert!(
+            drift
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("drift")
+                || drift.to_string().contains("patch"),
+            "expected drift refusal, got {drift}"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "changed-on-disk\n"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

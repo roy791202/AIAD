@@ -1703,6 +1703,60 @@ fn gated_git_write_blocks_stage_hunk_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+/// PD-GIT-APPLY-01-1 — denied approval: no worktree mutation, PermissionDenied.
+#[test]
+fn pd_git_apply_01_1_denied_apply_worktree_no_mutation() {
+    let w = FakeGitWrite::new();
+    let denied = w.apply_worktree("/r", TEXT_HUNK, GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_apply_worktree("/r").is_none());
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+/// PD-GIT-APPLY-01-2 — granted approval records patch; no commit/push.
+#[test]
+fn pd_git_apply_01_2_granted_apply_worktree_records_patch() {
+    let w = FakeGitWrite::new();
+    w.apply_worktree("/r", TEXT_HUNK, GitWriteApproval::granted())
+        .expect("approved apply-worktree records");
+    assert_eq!(w.last_apply_worktree("/r").as_deref(), Some(TEXT_HUNK));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+    w.apply_worktree("/r", TEXT_HUNK, GitWriteApproval::granted())
+        .expect("already-applied matching patch is success no-op");
+}
+
+/// PD-GIT-APPLY-01-3 — invalid patches refuse without recording.
+#[test]
+fn pd_git_apply_01_3_apply_worktree_fails_honestly_without_mutation() {
+    let w = FakeGitWrite::new();
+    w.apply_worktree("/r", TEXT_HUNK, GitWriteApproval::granted())
+        .expect("seed recording");
+    for patch in [
+        "",
+        "-p1",
+        "GIT binary patch\nliteral 1\n",
+        "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-old\n",
+    ] {
+        let err = w.apply_worktree("/r", patch, GitWriteApproval::granted());
+        assert!(err.is_err(), "patch {:?} must refuse", patch);
+        assert_eq!(w.last_apply_worktree("/r").as_deref(), Some(TEXT_HUNK));
+    }
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.apply_worktree("/r", TEXT_HUNK, GitWriteApproval::granted());
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(w.last_apply_worktree("/r").as_deref(), Some(TEXT_HUNK));
+}
+
+#[test]
+fn gated_git_write_blocks_apply_worktree_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.apply_worktree("/any", TEXT_HUNK, GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[test]
 fn fake_git_write_conflict_save_continue_abort_records_when_approved() {
     let w = FakeGitWrite::new();

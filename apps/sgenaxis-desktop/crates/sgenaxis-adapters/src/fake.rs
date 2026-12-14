@@ -607,6 +607,8 @@ struct FakeGitWriteState {
     last_unstage_file: HashMap<String, String>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
+    /// repo → last approved apply-worktree patch.
+    last_apply_worktree: HashMap<String, String>,
     /// repo → local branch → `(remote, branch)` tracking.
     upstreams: HashMap<String, HashMap<String, (String, String)>>,
     /// repo → current HEAD branch name (empty local uses this).
@@ -872,6 +874,11 @@ impl FakeGitWrite {
     pub fn last_stage_hunk(&self, repo: &str) -> Option<(String, String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_stage_hunk.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn last_apply_worktree(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_apply_worktree.get(&Self::key(repo)).cloned()
     }
 
     /// Recorded upstream for `local` as `(remote, branch)`.
@@ -2060,6 +2067,46 @@ impl GitWritePort for FakeGitWrite {
             key,
             (rel.to_string(), patch.to_string(), content_hash.to_string()),
         );
+        Ok(())
+    }
+
+    fn apply_worktree(
+        &self,
+        repo: &str,
+        patch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        if let Some(reason) = crate::git_write::apply_worktree_patch_refused(patch) {
+            return Err(PortError::Git(reason.into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before apply-worktree".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use apply-worktree during conflict"
+                    .into(),
+            ));
+        }
+        st.last_apply_worktree
+            .insert(key, patch.to_string());
         Ok(())
     }
 
