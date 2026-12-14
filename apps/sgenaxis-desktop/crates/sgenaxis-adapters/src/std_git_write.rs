@@ -81,6 +81,8 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Worktree prune: `git worktree prune`. Never `--expire` / `--dry-run` /
+//!   `-v` / `--verbose` / `remove` / `--force`. Distinct from remove_worktree.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -92,31 +94,52 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
 
-use crate::git_write::{git_error_redacted, GIT_WRITE_NOT_APPROVED_MSG};
+use crate::git_write::{git_error_redacted, repo_path_out_of_scope, GIT_WRITE_NOT_APPROVED_MSG};
 
 /// Root `.gitignore` is a text file; keep a hard cap so the UI cannot dump unbounded bytes.
 const MAX_GITIGNORE_BYTES: usize = 1_048_576;
 
 /// Real Git write adapter — shells `git -C <repo> …` after approval.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct StdGitWrite {
     /// Program name or absolute path; default `"git"`.
     pub program: String,
+    last_args: Arc<Mutex<Vec<String>>>,
+}
+
+impl Default for StdGitWrite {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl StdGitWrite {
     pub fn new() -> Self {
         Self {
             program: "git".into(),
+            last_args: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
     pub fn with_program(program: impl Into<String>) -> Self {
         Self {
             program: program.into(),
+            last_args: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    /// Last `git` argv after `-C <repo>` (tests assert prune flags).
+    pub fn last_run_args(&self) -> Vec<String> {
+        self.last_args.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    fn record_args(&self, args: &[&str]) {
+        if let Ok(mut g) = self.last_args.lock() {
+            *g = args.iter().map(|s| (*s).to_string()).collect();
         }
     }
 
@@ -134,6 +157,7 @@ impl StdGitWrite {
         if repo.trim().is_empty() {
             return Err(PortError::InvalidPath("empty git repo path".into()));
         }
+        self.record_args(args);
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
@@ -396,12 +420,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1287,19 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn prune_worktrees(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        if repo_path_out_of_scope(repo) {
+            return Err(PortError::InvalidPath(
+                "option-like git repo path is out of scope".into(),
+            ));
+        }
+        // `git worktree prune` only. Never `--expire` / `--dry-run` / `-v` /
+        // `--verbose` / `remove` / `--force`.
+        self.run(repo, &["worktree", "prune"])?;
         Ok(())
     }
 }

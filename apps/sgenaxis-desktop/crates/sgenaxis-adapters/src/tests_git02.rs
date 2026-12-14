@@ -2671,4 +2671,110 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn make_main_with_stale_and_intact_worktrees() -> (PathBuf, PathBuf, PathBuf, PathBuf) {
+        let root = unique_temp("wt-prune");
+        fs::create_dir_all(&root).unwrap();
+        let main = root.join("main");
+        let stale = root.join("stale");
+        let keep = root.join("keep");
+        fs::create_dir_all(&main).unwrap();
+        git(&main, &["init", "-b", "main"]);
+        init_identity(&main);
+        fs::write(main.join("a.txt"), "v1\n").unwrap();
+        git(&main, &["add", "a.txt"]);
+        git(&main, &["commit", "-m", "seed"]);
+        git(
+            &main,
+            &["worktree", "add", "-b", "wt-stale", stale.to_str().unwrap()],
+        );
+        git(
+            &main,
+            &["worktree", "add", "-b", "wt-keep", keep.to_str().unwrap()],
+        );
+        fs::remove_dir_all(&stale).unwrap();
+        (main, stale, keep, root)
+    }
+
+    fn worktree_admin_dir(main: &Path, name: &str) -> PathBuf {
+        main.join(".git").join("worktrees").join(name)
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_prune_01_1_denied_leaves_stale_gitdir() {
+        let (main, _stale, keep, root) = make_main_with_stale_and_intact_worktrees();
+        let repo = main.to_str().unwrap();
+        let admin = worktree_admin_dir(&main, "stale");
+        assert!(admin.is_dir(), "fixture must leave a stale gitdir record");
+        assert!(keep.is_dir());
+
+        let w = StdGitWrite::new();
+        let err = w
+            .prune_worktrees(repo, GitWriteApproval::denied())
+            .expect_err("denied prune");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(admin.is_dir(), "denied must leave stale gitdir record");
+        assert!(keep.is_dir(), "denied must not remove intact dest");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_prune_01_2_granted_drops_only_stale_without_extra_flags() {
+        let (main, _stale, keep, root) = make_main_with_stale_and_intact_worktrees();
+        let repo = main.to_str().unwrap();
+        let admin_stale = worktree_admin_dir(&main, "stale");
+        let admin_keep = worktree_admin_dir(&main, "keep");
+        assert!(admin_stale.is_dir());
+        assert!(admin_keep.is_dir());
+
+        let w = StdGitWrite::new();
+        w.prune_worktrees(repo, GitWriteApproval::granted())
+            .expect("approved prune");
+
+        let argv = w.last_run_args();
+        assert_eq!(argv.first().map(String::as_str), Some("worktree"));
+        assert_eq!(argv.get(1).map(String::as_str), Some("prune"));
+        let extra = &argv.get(2..).unwrap_or(&[]);
+        assert!(
+            extra.is_empty() || *extra == ["--".to_string()],
+            "argv must be git worktree prune with no extra flags (or only --): {argv:?}"
+        );
+        let joined = argv.join(" ");
+        assert!(!joined.contains("expire"), "{joined}");
+        assert!(!joined.contains("dry-run"), "{joined}");
+        assert!(!argv.iter().any(|a| a == "-v" || a == "--verbose"));
+        assert!(!argv.iter().any(|a| a == "remove" || a == "--force"));
+
+        assert!(
+            !admin_stale.is_dir(),
+            "granted prune must drop stale gitdir"
+        );
+        assert!(admin_keep.is_dir(), "intact linked worktree admin remains");
+        assert!(keep.is_dir(), "intact dest must remain");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn std_write_pd_git_worktree_prune_01_3_live_dest_and_option_like_repo_fail_honestly() {
+        let (main, _stale, keep, root) = make_main_with_stale_and_intact_worktrees();
+        let repo = main.to_str().unwrap();
+        let admin_keep = worktree_admin_dir(&main, "keep");
+        let w = StdGitWrite::new();
+
+        for flag in ["--expire=now", "--dry-run", "-v", "--verbose"] {
+            w.prune_worktrees(flag, GitWriteApproval::granted())
+                .expect_err("option-like repo path must fail honestly");
+        }
+        assert!(keep.is_dir(), "live dest must not be removed");
+        assert!(admin_keep.is_dir());
+
+        w.prune_worktrees(repo, GitWriteApproval::granted())
+            .expect("prune live records is a no-op for intact dests");
+        assert!(keep.is_dir(), "prune must not remove live dest");
+        assert!(admin_keep.is_dir());
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }
