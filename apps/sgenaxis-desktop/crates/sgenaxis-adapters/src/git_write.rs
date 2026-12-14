@@ -288,6 +288,24 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Why a `clean_worktree` path must be refused before any git call.
+pub(crate) fn clean_path_refused(value: &str) -> Option<&'static str> {
+    let t = value.trim();
+    if t.is_empty() {
+        return Some("empty clean path");
+    }
+    if stage_file_path_out_of_scope(t) {
+        return Some("flag/traversal/all clean paths are out of scope");
+    }
+    if t.starts_with('/') || t.contains(':') {
+        return Some("clean path must be relative to the repo");
+    }
+    if t.split('/').any(|part| part.eq_ignore_ascii_case(".git")) {
+        return Some("clean path must not include .git");
+    }
+    None
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -523,6 +541,15 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn unstage_file(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn clean_worktree(
         &self,
         _repo: &str,
         _path: &str,

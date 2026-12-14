@@ -605,6 +605,8 @@ struct FakeGitWriteState {
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
     last_unstage_file: HashMap<String, String>,
+    /// repo → last approved clean-worktree path.
+    last_clean_worktree: HashMap<String, String>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
@@ -860,6 +862,12 @@ impl FakeGitWrite {
     pub fn last_stage_file(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_stage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved clean-worktree path for `repo`, if any.
+    pub fn last_clean_worktree(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_clean_worktree.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved unstage-file path for `repo`, if any.
@@ -2004,6 +2012,29 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn clean_worktree(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        if let Some(why) = crate::git_write::clean_path_refused(path) {
+            return Err(PortError::Other(why.into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_clean_worktree
+            .insert(Self::key(repo), path.trim().to_string());
         Ok(())
     }
 

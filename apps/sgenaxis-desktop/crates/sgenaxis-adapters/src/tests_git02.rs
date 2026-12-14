@@ -2669,6 +2669,115 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn ls_files_cached(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "ls-files", "--cached"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    #[test]
+    fn pd_git_clean_01_1_std_denied_clean_leaves_untracked_file() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("junk.txt"), "x\n").unwrap();
+        let before = porcelain(repo);
+        let err = StdGitWrite::new()
+            .clean_worktree(repo, "junk.txt", GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert!(work.join("junk.txt").exists());
+        assert_eq!(porcelain(repo), before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_clean_01_2_std_granted_removes_only_selected_untracked_path() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        fs::write(work.join(".gitignore"), "*.log\n").unwrap();
+        let w = StdGitWrite::new();
+        git(&work, &["add", ".gitignore"]);
+        git(&work, &["commit", "-m", "ignore"]);
+        let head_before = {
+            let _ = head_before;
+            head_of(repo)
+        };
+        fs::write(work.join("junk.txt"), "x\n").unwrap();
+        fs::write(work.join("other.txt"), "y\n").unwrap();
+        fs::write(work.join("keep.log"), "ignored\n").unwrap();
+        fs::create_dir_all(work.join("dir/sub")).unwrap();
+        fs::write(work.join("dir/sub/f.txt"), "z\n").unwrap();
+        fs::write(work.join("dir/sub/i.log"), "ign\n").unwrap();
+        fs::write(work.join("a.txt"), "dirty-tracked\n").unwrap();
+        let cached_before = ls_files_cached(repo);
+
+        w.clean_worktree(repo, "junk.txt", GitWriteApproval::granted())
+            .expect("clean single untracked file");
+        assert!(!work.join("junk.txt").exists());
+        assert!(work.join("other.txt").exists(), "other untracked kept");
+
+        w.clean_worktree(repo, "dir", GitWriteApproval::granted())
+            .expect("clean untracked dir content");
+        assert!(!work.join("dir/sub/f.txt").exists());
+        assert!(work.join("dir/sub/i.log").exists(), "ignored kept");
+        assert!(work.join("keep.log").exists(), "ignored kept");
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "dirty-tracked\n"
+        );
+        assert_eq!(ls_files_cached(repo), cached_before);
+        assert_eq!(head_of(repo), head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_clean_01_3_std_unsafe_or_non_untracked_paths_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join(".gitignore"), "*.log\n").unwrap();
+        git(&work, &["add", ".gitignore"]);
+        git(&work, &["commit", "-m", "ignore"]);
+        fs::write(work.join("junk.txt"), "x\n").unwrap();
+        fs::write(work.join("only.log"), "ignored\n").unwrap();
+        let outside = work.parent().unwrap().join("outside.txt");
+        fs::write(&outside, "o\n").unwrap();
+        let abs = outside.to_str().unwrap().to_string();
+        let before = porcelain(repo);
+        let w = StdGitWrite::new();
+
+        for path in [
+            "",
+            "   ",
+            "-x",
+            "-ff",
+            "--exclude=x",
+            "..",
+            "../outside.txt",
+            "a/../junk.txt",
+            ".git",
+            ".git/config",
+            "sub/.git",
+            abs.as_str(),
+            ".",
+            "*",
+            "a.txt",
+            "only.log",
+            "missing.txt",
+        ] {
+            let res = w.clean_worktree(repo, path, GitWriteApproval::granted());
+            assert!(res.is_err(), "{path:?} must fail honestly");
+        }
+        assert!(work.join("junk.txt").exists());
+        assert!(work.join("only.log").exists());
+        assert!(outside.exists());
+        assert!(work.join(".git").exists());
+        assert_eq!(porcelain(repo), before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
