@@ -9,7 +9,7 @@ use sgenaxis_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{GatedGitWrite, GC_ARGV, GIT_WRITE_GATED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1851,4 +1851,68 @@ fn std_git_porcelain_parser_via_module_tests() {
     assert_eq!(git.program, "git");
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
+}
+
+#[test]
+fn pd_git_gc_01_1_fake_gc_denied_is_permission_denied_without_mutation() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "keep-local", GitWriteApproval::granted())
+        .expect("seed branch");
+    let head_before = w.local_head("/r");
+    let branches_before = w.created_branches("/r");
+
+    let err = w
+        .gc("/r", GitWriteApproval::denied())
+        .expect_err("denied gc must not run");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert_eq!(w.gc_count("/r"), 0);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+}
+
+#[test]
+fn pd_git_gc_01_2_fake_gc_approved_keeps_head_branches_and_history() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "keep-local", GitWriteApproval::granted())
+        .expect("seed branch");
+    let head_before = w.local_head("/r");
+    let branches_before = w.created_branches("/r");
+
+    w.gc("/r", GitWriteApproval::granted())
+        .expect("approved gc");
+    assert_eq!(w.gc_count("/r"), 1);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch_prune("/r").is_none());
+}
+
+#[test]
+fn pd_git_gc_01_3_gc_argv_is_plain_git_gc_without_aggressive_force_quiet_or_prune_now() {
+    assert_eq!(GC_ARGV, ["gc"]);
+    for forbidden in [
+        "--prune=now",
+        "--prune=all",
+        "--aggressive",
+        "--force",
+        "-f",
+        "-q",
+        "--quiet",
+        "reset",
+        "push",
+        "filter-branch",
+    ] {
+        assert!(
+            !GC_ARGV.contains(&forbidden),
+            "gc argv must not contain {forbidden}"
+        );
+    }
+}
+
+#[test]
+fn pd_git_gc_01_gated_git_write_blocks_gc_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.gc("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }

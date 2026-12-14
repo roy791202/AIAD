@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1240,6 +1235,12 @@ impl GitWritePort for StdGitWrite {
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
         // Never pull / merge / rebase / checkout.
         self.run(repo, &["fetch", "--prune", "--", name])?;
+        Ok(())
+    }
+
+    fn gc(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        self.run(repo, &crate::git_write::GC_ARGV)?;
         Ok(())
     }
 
