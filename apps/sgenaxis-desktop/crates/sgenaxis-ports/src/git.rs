@@ -655,4 +655,19 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Remove one selected untracked path (`git clean -d -f -- <path>`).
+    /// Requires approval. Exactly one relative pathspec. Never `-x` / `-X` /
+    /// `-ff` / `--exclude` / `reset --hard` / checkout / `rm -rf`. Distinct
+    /// from discarding tracked changes and from `git rm`. Tracked files, the
+    /// index, HEAD and ignored files stay unchanged. Empty, option-like
+    /// (`-…`), `..`, `.git`-component, absolute / outside-repo and
+    /// ignored-only (or otherwise not-untracked) paths fail honestly with no
+    /// mutation.
+    fn clean_worktree(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }

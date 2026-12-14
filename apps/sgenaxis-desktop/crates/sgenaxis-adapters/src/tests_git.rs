@@ -1852,3 +1852,35 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn pd_git_clean_01_fake_clean_worktree_denies_then_records_single_path() {
+    let w = FakeGitWrite::new();
+    let denied = w.clean_worktree("/r", "junk.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_clean_worktree("/r").is_none());
+
+    w.clean_worktree("/r", "junk.txt", GitWriteApproval::granted())
+        .expect("approved clean records path");
+    assert_eq!(w.last_clean_worktree("/r").as_deref(), Some("junk.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    for path in [
+        "",
+        "-x",
+        "-ff",
+        "../x",
+        "a/../b",
+        ".git",
+        ".git/config",
+        "a/.GIT/b",
+        "/abs",
+        "C:/x",
+        ".",
+    ] {
+        let err = w.clean_worktree("/r", path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(w.last_clean_worktree("/r").as_deref(), Some("junk.txt"));
+    }
+}

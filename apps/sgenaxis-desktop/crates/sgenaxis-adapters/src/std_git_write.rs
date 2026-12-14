@@ -86,6 +86,11 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Clean-worktree: `git clean -d -f -- <path>` (exactly one relative
+//!   pathspec, literal). Never `-x` / `-X` / `-ff` / `--exclude` /
+//!   `reset --hard` / checkout / `rm -rf`. Tracked files, index, HEAD and
+//!   ignored files unchanged. Empty / `-flag` / `..` / `.git` / absolute /
+//!   ignored-only / tracked-only / missing paths fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -396,12 +401,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1065,6 +1065,43 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
         self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn clean_worktree(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        if let Some(why) = crate::git_write::clean_path_refused(path) {
+            return Err(PortError::Other(why.into()));
+        }
+        let rel = path.trim();
+        // Only untracked, non-ignored paths qualify; ignored-only / tracked /
+        // missing paths fail before any mutation.
+        let untracked = self.run(
+            repo,
+            &[
+                "--literal-pathspecs",
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "--",
+                rel,
+            ],
+        )?;
+        if untracked.trim().is_empty() {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' has no untracked, non-ignored files"
+            )));
+        }
+        // Never -x / -X / -ff / --exclude / reset --hard / checkout / rm -rf.
+        self.run(
+            repo,
+            &["--literal-pathspecs", "clean", "-d", "-f", "--", rel],
+        )?;
         Ok(())
     }
 
