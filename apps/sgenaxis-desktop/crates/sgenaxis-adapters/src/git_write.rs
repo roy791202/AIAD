@@ -294,6 +294,47 @@ pub(crate) fn conflict_markers_present(text: &str) -> bool {
     })
 }
 
+/// Relative output directories that must not be passed to `git format-patch -o`.
+pub(crate) fn format_patch_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || std::path::Path::new(t).is_absolute()
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split('/').any(|part| part == ".." || part.eq_ignore_ascii_case(".git"))
+        || lower == ".git"
+        || lower.starts_with(".git/")
+        || lower.contains("/.git/")
+        || lower.ends_with("/.git")
+        || matches!(
+            lower.as_str(),
+            "--stdout"
+                | "--cover-letter"
+                | "--force"
+                | "-f"
+                | "--in-reply-to"
+                | "--attach"
+                | "--binary"
+                | "--signature"
+                | "--no-signature"
+        )
+}
+
+/// Commit selectors that must not be passed after `format-patch --`.
+pub(crate) fn format_patch_oid_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains(' ')
+        || t.contains('\\')
+        || t.contains("..")
+}
+
 /// Always-deny write adapter. Host boot wires this by default so write entry
 /// points exist but cannot mutate a repo until an approving adapter is chosen.
 #[derive(Debug, Default, Clone, Copy)]
@@ -587,6 +628,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn format_patch(
+        &self,
+        _repo: &str,
+        _oid: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

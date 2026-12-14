@@ -1832,6 +1832,107 @@ fn host_ports_fake_includes_git_write_gate() {
         .is_err());
 }
 
+#[test]
+fn pd_git_format_patch_01_1_fake_denied_leaves_dest_empty() {
+    let w = FakeGitWrite::new();
+    w.seed_format_patch_oid("/r", "abc123def456");
+
+    let err = w
+        .format_patch("/r", "abc123def456", "patches", GitWriteApproval::denied())
+        .expect_err("denied must not write patches");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(w.format_patch_files("/r", "patches").is_empty());
+    assert!(w.last_format_patch("/r").is_none());
+}
+
+#[test]
+fn pd_git_format_patch_01_2_fake_writes_one_patch_for_oid() {
+    let w = FakeGitWrite::new();
+    w.seed_format_patch_oid("/r", "abc123def456");
+
+    w.format_patch(
+        "/r",
+        "abc123def456",
+        "patches",
+        GitWriteApproval::granted(),
+    )
+    .expect("approved format-patch");
+    let files = w.format_patch_files("/r", "patches");
+    assert_eq!(files.len(), 1, "expected one patch file: {files:?}");
+    assert!(
+        files[0].ends_with(".patch"),
+        "expected .patch suffix: {}",
+        files[0]
+    );
+    assert!(
+        files[0].contains("abc123def456"),
+        "patch should name the oid: {}",
+        files[0]
+    );
+    assert_eq!(
+        w.last_format_patch("/r"),
+        Some(("abc123def456".into(), "patches".into()))
+    );
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_format_patch_01_3_fake_invalid_inputs_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.seed_format_patch_oid("/r", "abc123def456");
+    w.seed_format_patch_dest_file("/r", "busy", "existing.patch");
+
+    let missing = w
+        .format_patch("/r", "deadbeef", "out", GitWriteApproval::granted())
+        .expect_err("missing oid");
+    assert!(matches!(missing, PortError::Git(_)));
+    assert!(w.format_patch_files("/r", "out").is_empty());
+
+    let non_empty = w
+        .format_patch("/r", "abc123def456", "busy", GitWriteApproval::granted())
+        .expect_err("non-empty dest");
+    assert!(matches!(non_empty, PortError::Other(_)));
+    assert_eq!(w.format_patch_files("/r", "busy").len(), 1);
+
+    let dot_git = w
+        .format_patch(
+            "/r",
+            "abc123def456",
+            "patches/.git/leak",
+            GitWriteApproval::granted(),
+        )
+        .expect_err(".git dest component");
+    assert!(matches!(dot_git, PortError::Other(_)));
+
+    let flag_oid = w
+        .format_patch("/r", "--stdout", "out2", GitWriteApproval::granted())
+        .expect_err("flag-like oid");
+    assert!(matches!(flag_oid, PortError::Other(_)));
+
+    let flag_dest = w
+        .format_patch(
+            "/r",
+            "abc123def456",
+            "--cover-letter",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("flag-like dest");
+    assert!(matches!(flag_dest, PortError::Other(_)));
+    assert!(w.format_patch_files("/r", "out2").is_empty());
+}
+
+#[test]
+fn gated_git_write_blocks_format_patch_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.format_patch(
+        "/any",
+        "abc123",
+        "patches",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[cfg(feature = "std-adapters")]
 #[test]
 fn std_git_is_git_port_type() {

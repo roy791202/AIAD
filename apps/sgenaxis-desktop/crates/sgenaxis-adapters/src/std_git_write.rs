@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Format-patch: `git format-patch -1 -o <dest> -- <oid>`. `dest` is a
+//!   relative empty directory under the repo (no `.git` / `..`). Never
+//!   `--stdout` / `--force` / `--cover-letter` / `--in-reply-to`. Never push.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1268,6 +1271,66 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn format_patch(
+        &self,
+        repo: &str,
+        oid: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let out_dir = dest.trim();
+        let commit = oid.trim();
+        Self::require_format_patch_dest(repo, out_dir)?;
+        Self::require_format_patch_oid(commit)?;
+        // Verify the commit exists before writing patches (no invented oids).
+        self.run(
+            repo,
+            &[
+                "rev-parse",
+                "--verify",
+                &format!("{commit}^{{commit}}"),
+            ],
+        )?;
+        // Single patch to an empty relative directory only: never `--stdout` /
+        // `--force` / `--cover-letter` / `--in-reply-to`. The commit selector
+        // follows `-o <dest>` (trailing `--` would make git treat it as a path).
+        self.run(repo, &["format-patch", "-1", "-o", out_dir, commit])?;
+        Ok(())
+    }
+}
+
+impl StdGitWrite {
+    fn require_format_patch_oid(oid: &str) -> Result<(), PortError> {
+        if crate::git_write::format_patch_oid_out_of_scope(oid) {
+            return Err(PortError::Other("format-patch oid is out of scope".into()));
+        }
+        Ok(())
+    }
+
+    fn require_format_patch_dest(repo: &str, dest: &str) -> Result<(), PortError> {
+        if repo.trim().is_empty() {
+            return Err(PortError::InvalidPath("empty git repo path".into()));
+        }
+        if crate::git_write::format_patch_dest_out_of_scope(dest) {
+            return Err(PortError::Other("format-patch dest is out of scope".into()));
+        }
+        let out = Path::new(repo).join(dest);
+        if out.exists() {
+            if !out.is_dir() {
+                return Err(PortError::Other(
+                    "format-patch dest must be a directory".into(),
+                ));
+            }
+            let mut entries =
+                fs::read_dir(&out).map_err(|e| PortError::Io(e.to_string()))?;
+            if entries.next().is_some() {
+                return Err(PortError::Other("format-patch dest must be empty".into()));
+            }
+        }
         Ok(())
     }
 }

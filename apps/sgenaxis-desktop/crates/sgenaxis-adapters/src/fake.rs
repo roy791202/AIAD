@@ -643,6 +643,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → relative dest → patch filenames written by format_patch.
+    format_patch_out: HashMap<String, HashMap<String, Vec<String>>>,
+    /// repo → last approved format_patch `(oid, dest)`.
+    last_format_patch: HashMap<String, (String, String)>,
     next_hash: u64,
 }
 
@@ -952,6 +956,44 @@ impl FakeGitWrite {
     }
 
     /// Synthetic local HEAD oid for `repo` (fetch must leave this unchanged).
+    /// Patch filenames recorded under `dest` after an approved format_patch.
+    pub fn format_patch_files(&self, repo: &str, dest: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.format_patch_out
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(dest).cloned())
+            .unwrap_or_default()
+    }
+
+    /// Last approved format_patch `(oid, dest)` for `repo`, if any.
+    pub fn last_format_patch(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_format_patch.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a commit oid that format_patch may export (no filesystem).
+    pub fn seed_format_patch_oid(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        let oid = oid.into();
+        st.commits
+            .entry(key.clone())
+            .or_default()
+            .push(("seed".into(), oid.clone()));
+        st.local_head.insert(key, oid);
+    }
+
+    /// Pre-seed a non-empty format-patch output directory (fail-honestly tests).
+    pub fn seed_format_patch_dest_file(&self, repo: &str, dest: &str, name: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.format_patch_out
+            .entry(Self::key(repo))
+            .or_default()
+            .entry(dest.to_string())
+            .or_default()
+            .push(name.to_string());
+    }
+
     pub fn local_head(&self, repo: &str) -> String {
         let st = self.inner.lock().expect("fake git write lock");
         st.local_head
@@ -2374,6 +2416,62 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn format_patch(
+        &self,
+        repo: &str,
+        oid: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let out_dir = dest.trim();
+        let commit = oid.trim();
+        if crate::git_write::format_patch_dest_out_of_scope(out_dir) {
+            return Err(PortError::Other("format-patch dest is out of scope".into()));
+        }
+        if crate::git_write::format_patch_oid_out_of_scope(commit) {
+            return Err(PortError::Other("format-patch oid is out of scope".into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let dest_key = out_dir.to_string();
+        let existing = st
+            .format_patch_out
+            .get(&key)
+            .and_then(|m| m.get(&dest_key))
+            .cloned()
+            .unwrap_or_default();
+        if !existing.is_empty() {
+            return Err(PortError::Other("format-patch dest must be empty".into()));
+        }
+        let known = st
+            .commits
+            .get(&key)
+            .map(|v| v.iter().any(|(_, h)| h == commit))
+            .unwrap_or(false)
+            || st.local_head.get(&key).map(|h| h.as_str()) == Some(commit);
+        if !known {
+            return Err(PortError::Git(format!("bad object '{commit}'")));
+        }
+        let patch_name = format!("0001-format-{commit}.patch");
+        st.format_patch_out
+            .entry(key.clone())
+            .or_default()
+            .entry(dest_key)
+            .or_default()
+            .push(patch_name);
+        st.last_format_patch
+            .insert(key, (commit.to_string(), out_dir.to_string()));
         Ok(())
     }
 }
