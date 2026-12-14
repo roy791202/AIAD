@@ -1222,6 +1222,40 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn repair_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        if dest.is_empty() || dest.starts_with('-') || dest.contains('\0') || dest.contains('\n') {
+            return Err(PortError::InvalidPath("invalid worktree path".into()));
+        }
+        let dest_path = std::path::Path::new(dest);
+        if dest_path.components().any(|c| c.as_os_str() == ".git") {
+            return Err(PortError::InvalidPath(
+                "worktree path must not contain .git".into(),
+            ));
+        }
+        let canon = std::fs::canonicalize(dest_path)
+            .map_err(|_| PortError::InvalidPath(format!("worktree path not found: {dest}")))?;
+        let listed = self.run(repo, &["worktree", "list", "--porcelain"])?;
+        let main = listed
+            .lines()
+            .find_map(|l| l.strip_prefix("worktree "))
+            .and_then(|p| std::fs::canonicalize(p).ok());
+        if main.as_deref() == Some(canon.as_path()) {
+            return Err(PortError::Other(
+                "main worktree repair is out of scope".into(),
+            ));
+        }
+        // Only `repair`: never add/remove/move/lock/prune, never `--force`.
+        self.run(repo, &["worktree", "repair", "--", dest])?;
+        Ok(())
+    }
+
     fn fetch_prune(
         &self,
         repo: &str,

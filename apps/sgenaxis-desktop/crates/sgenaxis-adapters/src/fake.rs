@@ -567,6 +567,10 @@ struct FakeGitWriteState {
     tag_create: HashMap<String, (String, String)>,
     /// repo → last approved local tag delete name.
     tag_delete: HashMap<String, String>,
+    /// repo → linked worktree dest → registered (admin pointer valid).
+    linked_worktrees: HashMap<String, HashMap<String, bool>>,
+    /// repo → last approved worktree repair dest.
+    worktree_repair: HashMap<String, String>,
     /// repo → last approved tag push `(remote, name)`.
     tag_push: HashMap<String, (String, String)>,
     /// repo → created tag names (duplicate create fails honestly; delete removes).
@@ -739,6 +743,31 @@ impl FakeGitWrite {
     pub fn created_tags(&self, repo: &str) -> Vec<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.tags.get(&Self::key(repo)).cloned().unwrap_or_default()
+    }
+
+    /// Seed a linked worktree `dest` of `repo`; `registered=false` = stale pointer.
+    pub fn seed_linked_worktree(&self, repo: &str, dest: &str, registered: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.linked_worktrees
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(dest.to_string(), registered);
+    }
+
+    /// Whether linked worktree `dest` is registered for `repo`.
+    pub fn worktree_registered(&self, repo: &str, dest: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.linked_worktrees
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(dest))
+            .copied()
+            .unwrap_or(false)
+    }
+
+    /// Last approved worktree repair dest for `repo`, if any.
+    pub fn last_worktree_repair(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktree_repair.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved local tag delete name for `repo`, if any.
@@ -2290,6 +2319,46 @@ impl GitWritePort for FakeGitWrite {
             refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
         }
         st.last_fetch_prune.insert(key, name.to_string());
+        Ok(())
+    }
+
+    fn repair_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dest = dest.trim();
+        if dest.is_empty() || dest.starts_with('-') || dest.contains('\0') || dest.contains('\n') {
+            return Err(PortError::InvalidPath("invalid worktree path".into()));
+        }
+        if dest.split(['/', '\\']).any(|c| c == ".git") {
+            return Err(PortError::InvalidPath(
+                "worktree path must not contain .git".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if dest == repo.trim() {
+            return Err(PortError::Other(
+                "main worktree repair is out of scope".into(),
+            ));
+        }
+        let entry = st
+            .linked_worktrees
+            .get_mut(&key)
+            .and_then(|m| m.get_mut(dest))
+            .ok_or_else(|| PortError::InvalidPath(format!("worktree path not found: {dest}")))?;
+        *entry = true;
+        st.worktree_repair.insert(key, dest.to_string());
         Ok(())
     }
 

@@ -655,4 +655,18 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Reconnect a linked worktree whose administrative gitdir pointer is
+    /// stale. Requires approval. `git worktree repair -- <dest>`.
+    /// Never add / remove / move / lock / unlock / prune / reset --hard /
+    /// checkout / `--force` / `-f`. HEAD, worktree files, and branch names stay
+    /// unchanged. A running Run/lease occupying a linked `dest` does not block.
+    /// Missing `dest`, a `.git` path component, an option-like `dest`, and the
+    /// main worktree fail honestly.
+    fn repair_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }
