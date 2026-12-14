@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-14T09:11:00+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30746,6 +30746,303 @@
           "to": "In Review",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：tdd Red→Green，light Green（理由更新為驗證結果）"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-RESET-HARD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 hard reset 到指定提交，以免誤 --force push",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-RESET-HARD-01-1",
+          "title": "Denied approval does not hard-reset",
+          "status": "None",
+          "given": "reachable oid and dirty worktree",
+          "when": "reset_hard denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-RESET-HARD-01-2",
+          "title": "Approved hard reset moves HEAD and tracked files",
+          "status": "None",
+          "given": "reachable ancestor oid",
+          "when": "reset_hard granted",
+          "then": "HEAD/index/tracked worktree match oid; no force push"
+        },
+        {
+          "id": "PD-GIT-RESET-HARD-01-3",
+          "title": "Missing oid and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "ghost or --force or -f or --soft",
+          "then": "fail without mutation; untracked stay"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T01:11Z: queued for independent subagents. Distinct from reset --soft/--mixed. Never push --force-with-lease. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-MERGE-NOFF-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 --no-ff --no-commit 合併，以免誤快轉或 -X",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-1",
+          "title": "Denied approval does not start a no-ff merge",
+          "status": "None",
+          "given": "non-ancestor local source",
+          "when": "merge_no_ff denied",
+          "then": "no MERGE_HEAD"
+        },
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-2",
+          "title": "Approved no-ff merge prepares without committing",
+          "status": "None",
+          "given": "source commit not in HEAD",
+          "when": "merge_no_ff granted",
+          "then": "merge staged; no merge commit; no --ff-only"
+        },
+        {
+          "id": "PD-GIT-MERGE-NOFF-01-3",
+          "title": "Missing source and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "missing or HEAD or -X or --squash",
+          "then": "fail; occupying op OPERATION_IN_PROGRESS"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T01:11Z: UX BRANCH-MERGE. Distinct from merge_ff_only. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WORKTREE-ADD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式新增 linked worktree，以免誤 -f 或切走主工作區",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-1",
+          "title": "Denied approval does not add a worktree",
+          "status": "None",
+          "given": "local branch and missing dest",
+          "when": "add_worktree denied",
+          "then": "worktree list unchanged"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-2",
+          "title": "Approved add creates a linked worktree",
+          "status": "None",
+          "given": "branch not in another worktree",
+          "when": "add_worktree granted",
+          "then": "dest worktree exists; primary HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-3",
+          "title": "Occupied dest and option-like paths fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "existing dest or -f or --detach",
+          "then": "fail without adding"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-14T01:11Z: git worktree add. Never -f/--force/--detach/-b. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-RESET-HARD-01",
+      "level": "Task",
+      "title": "GIT：審核式 reset --hard（不 force push／不 --soft）",
+      "parentId": "S-GIT-WRITE-RESET-HARD-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-RESET-HARD-01-1",
+        "PD-GIT-RESET-HARD-01-2",
+        "PD-GIT-RESET-HARD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.reset_hard. Allowed: sgenaxis-ports git.rs (add method + trait docs; no other new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, reports/dispatch-pd/PD-GIT-RESET-HARD-01.md. Command: git reset --hard -- <oid>. Never --soft/--mixed, never --force/--force-with-lease/+refspec, never push/merge/rebase/checkout. Untracked files stay. Occupying merge/rebase/cherry-pick/revert fails honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-MERGE-NOFF-01",
+      "level": "Task",
+      "title": "GIT：審核式 merge --no-commit --no-ff（不 -X／不 --ff-only）",
+      "parentId": "S-GIT-WRITE-MERGE-NOFF-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-MERGE-NOFF-01-1",
+        "PD-GIT-MERGE-NOFF-01-2",
+        "PD-GIT-MERGE-NOFF-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.merge_no_ff. Same adapter/port/test paths plus optional host/tauri/ui BRANCH-MERGE, reports/dispatch-pd/PD-GIT-MERGE-NOFF-01.md. Command: git merge --no-commit --no-ff -- <local-source>. Never --ff-only, -X theirs/ours, --squash, pull, rebase, push, commit. Distinct from merge_ff_only. Occupying Run/lease refuses. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WORKTREE-ADD-01",
+      "level": "Task",
+      "title": "GIT：審核式 worktree add（不 -f／不切走主工作區）",
+      "parentId": "S-GIT-WRITE-WORKTREE-ADD-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-14T09:11:00+08:00",
+      "updatedAt": "2026-12-14T09:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WORKTREE-ADD-01-1",
+        "PD-GIT-WORKTREE-ADD-01-2",
+        "PD-GIT-WORKTREE-ADD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.add_worktree. Same adapter/port/test paths plus optional host/tauri, reports/dispatch-pd/PD-GIT-WORKTREE-ADD-01.md. Command: git worktree add -- <dest> <branch>. Dest is a relative path inside a coordinator-chosen temp parent, never absolute outside the fixture. Never -f/--force/--detach/-b/-B/--lock. Never checkout/switch the primary worktree. Occupied dest, missing branch, option-like names fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-14T09:11:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
