@@ -26548,11 +26548,12 @@
       "level": "Task",
       "title": "GIT：審核式 merge --no-commit --no-ff（不 -X／不 --ff-only）",
       "parentId": "S-GIT-WRITE-MERGE-NOFF-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T09:11:00+08:00",
-      "updatedAt": "2026-12-14T09:30:00+08:00",
+      "updatedAt": "2026-12-14T09:40:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/compare/main...cursor/git-merge-noff-588c",
       "startedAt": "2026-12-14T09:20:00+08:00",
       "owner": "dev-agent-cursor-grok-4.6",
       "role": "dev-agent",
@@ -26581,6 +26582,11 @@
           "at": "2026-12-14T09:30:00+08:00",
           "by": "dev-agent-cursor-grok-4.6",
           "text": "GREEN: cargo test -p sgenaxis-adapters --lib pd_git_merge_noff 6/6. RED evidence reports/dispatch-pd/PD-GIT-MERGE-NOFF-01.md. Not self-verified."
+        },
+        {
+          "at": "2026-12-14T09:40:00+08:00",
+          "by": "dev-agent-cursor-grok-4.6",
+          "text": "READY_FOR_TDD. Branch pushed. gh pr create GraphQL 403 (Resource not accessible). Compare: https://github.com/roy791202/AIAD/compare/main...cursor/git-merge-noff-588c"
         }
       ],
       "history": [
@@ -26597,6 +26603,13 @@
           "to": "In Progress",
           "by": "dev-agent-cursor-grok-4.6",
           "note": "Claimed; startedAt set; light Green."
+        },
+        {
+          "at": "2026-12-14T09:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent-cursor-grok-4.6",
+          "note": "READY_FOR_TDD. gh pr create 403; branch pushed."
         }
       ]
     },
