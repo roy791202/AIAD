@@ -30800,12 +30800,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T10:13:00+08:00",
-      "updatedAt": "2026-12-14T10:40:00+08:00",
+      "updatedAt": "2026-12-14T10:48:00+08:00",
       "startedAt": "2026-12-14T10:13:00+08:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/209",
       "hours": 4,
       "scenarioIds": [
         "PD-GIT-WORKTREE-PRUNE-01-1",
@@ -30822,6 +30823,11 @@
           "at": "2026-12-14T10:40:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD. prune_worktrees → git worktree prune (no --expire/--dry-run/-v/remove/--force). Fake+Std 6/6; host occupying 2/2. Evidence reports/dispatch-pd/PD-GIT-WORKTREE-PRUNE-01.md. Independent TDD verifier required. Do not set Done."
+        },
+        {
+          "at": "2026-12-14T10:48:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Filled prUrl https://github.com/roy791202/AIAD/pull/209 (draft). Status remains In Review. Do not set Done."
         }
       ],
       "history": [
@@ -30838,6 +30844,13 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "READY_FOR_TDD; self-test Green; draft PR."
+        },
+        {
+          "at": "2026-12-14T10:48:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "prUrl set to #209; waiting independent TDD."
         }
       ]
     }
