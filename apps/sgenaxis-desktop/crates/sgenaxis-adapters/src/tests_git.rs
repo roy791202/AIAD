@@ -1906,6 +1906,34 @@ fn fake_git_write_pd_git_worktree_add_01_3_invalid_dest_or_branch_fails_honestly
 }
 
 #[test]
+fn fake_git_write_pd_git_worktree_add_01_3_absolute_or_git_dir_dest_fails_without_mutation() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .expect("seed branch");
+    w.set_current_branch("/r", "main");
+    w.add_worktree("/r", "wt-topic", "topic", GitWriteApproval::granted())
+        .expect("relative dest under the test parent");
+    let before = w.worktrees("/r");
+    for bad in [
+        "/tmp/escape-wt",
+        "/etc/passwd-wt",
+        r"C:\Windows\wt-topic",
+        ".git/wt",
+        "foo/.git/bar",
+        ".GIT/nested",
+    ] {
+        let err = w.add_worktree("/r", bad, "topic", GitWriteApproval::granted());
+        assert!(err.is_err(), "dest {bad:?} must fail honestly");
+    }
+    assert_eq!(
+        w.worktrees("/r"),
+        before,
+        "invalid dest must not add a worktree"
+    );
+    assert_eq!(w.current_branch_name("/r").as_deref(), Some("main"));
+}
+
+#[test]
 fn gated_git_write_blocks_add_worktree_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.add_worktree(

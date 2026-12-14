@@ -81,10 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
-//! - Worktree add: `git worktree add -- <dest> <branch>`. Never `-f` /
-//!   `--force` / `--detach` / `-b` / `-B` / `--lock`. Never checkout/switch
-//!   the primary worktree. Never push. Occupied dest / missing branch /
-//!   empty / `.` / `..` / option-like names fail honestly.
+//! - Worktree add: `git worktree add -- <dest> <branch>`. Dest is relative
+//!   under the repository parent (never absolute, never a `.git` component).
+//!   Never `-f` / `--force` / `--detach` / `-b` / `-B` / `--lock`. Never
+//!   checkout/switch the primary worktree. Never push. Occupied dest /
+//!   missing branch / empty / `.` / `..` / option-like names fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -325,6 +326,18 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn sibling_worktree_dest(repo: &str, dest: &str) -> Result<String, PortError> {
+        let parent = Path::new(repo)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| PortError::InvalidPath("git repo has no parent".into()))?;
+        parent
+            .join(dest)
+            .to_str()
+            .map(str::to_string)
+            .ok_or_else(|| PortError::InvalidPath("worktree dest is not valid unicode".into()))
     }
 
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
@@ -1299,11 +1312,13 @@ impl GitWritePort for StdGitWrite {
         let branch = branch.trim();
         Self::require_worktree_dest(dest)?;
         Self::require_branch_name(branch)?;
+        let dest_fs = Self::sibling_worktree_dest(repo, dest)?;
         // Linked worktree only: `git worktree add -- <dest> <branch>`.
-        // Never `-f` / `--force` / `--detach` / `-b` / `-B` / `--lock`.
-        // Never checkout/switch the primary worktree. Never push.
+        // Caller dest is relative under the repo parent. Never `-f` /
+        // `--force` / `--detach` / `-b` / `-B` / `--lock`. Never
+        // checkout/switch the primary worktree. Never push.
         // `--` stops option parse so dest/branch cannot be read as flags.
-        self.run(repo, &["worktree", "add", "--", dest, branch])?;
+        self.run(repo, &["worktree", "add", "--", &dest_fs, branch])?;
         Ok(())
     }
 }

@@ -3,6 +3,8 @@
 //! - [`GatedGitWrite`]: default-deny adapter (compose stays safe).
 //! - [`redact_credentials`]: strip secrets from error text before surfacing.
 
+use std::path::Path;
+
 use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
 
 /// Human-readable reason returned by the default write gate.
@@ -288,8 +290,8 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Dest paths that would become `git worktree add` flags or escape the parent.
-/// Absolute dest (including Windows `C:\…`) is allowed; `..` components are not.
+/// Dest paths that would become `git worktree add` flags, an absolute path
+/// outside the fixture, or a `.git` directory component.
 pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -299,11 +301,23 @@ pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
         || t.starts_with('-')
         || t.contains('\0')
         || t.contains('\n')
-        || t.split(['/', '\\']).any(|part| part == ".." || part == ".")
+        || dest_is_absolute(t)
+        || t.split(['/', '\\']).any(|part| {
+            let p = part.to_ascii_lowercase();
+            p == ".." || p == "." || p == ".git"
+        })
         || matches!(
             lower.as_str(),
             "-f" | "--force" | "--detach" | "-b" | "-B" | "--lock" | "--"
         )
+}
+
+fn dest_is_absolute(dest: &str) -> bool {
+    Path::new(dest).is_absolute()
+        || dest.starts_with('/')
+        || dest.starts_with('\\')
+        || (dest.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && dest.chars().nth(1) == Some(':'))
 }
 
 pub(crate) fn conflict_markers_present(text: &str) -> bool {

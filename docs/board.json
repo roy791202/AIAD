@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-14T01:35:00+00:00",
+  "updatedAt": "2026-12-14T01:50:00+00:00",
   "items": [
     {
       "id": "S-GIT-WRITE-WORKTREE-ADD-01",
@@ -12,7 +12,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-12-14T09:11:00+08:00",
-      "updatedAt": "2026-12-14T01:35:00+00:00",
+      "updatedAt": "2026-12-14T01:50:00+00:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -24,7 +24,7 @@
         {
           "id": "PD-GIT-WORKTREE-ADD-01-1",
           "title": "Denied approval does not add a worktree",
-          "status": "Green",
+          "status": "None",
           "given": "local branch and missing dest",
           "when": "add_worktree denied",
           "then": "worktree list unchanged"
@@ -32,7 +32,7 @@
         {
           "id": "PD-GIT-WORKTREE-ADD-01-2",
           "title": "Approved add creates a linked worktree",
-          "status": "Green",
+          "status": "None",
           "given": "branch not in another worktree",
           "when": "add_worktree granted",
           "then": "dest worktree exists; primary HEAD unchanged"
@@ -40,7 +40,7 @@
         {
           "id": "PD-GIT-WORKTREE-ADD-01-3",
           "title": "Occupied dest and option-like paths fail honestly",
-          "status": "Green",
+          "status": "None",
           "given": "local repo",
           "when": "existing dest or -f or --detach",
           "then": "fail without adding"
@@ -56,6 +56,11 @@
           "at": "2026-12-14T01:35:00+00:00",
           "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
           "text": "Adapter TDD self-test Green for PD-GIT-WORKTREE-ADD-01-1/2/3. Independent verifier still required; Story not Done."
+        },
+        {
+          "at": "2026-12-14T01:50:00+00:00",
+          "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
+          "text": "High-tier review: Story BDD statuses reverted to None. Story remains Todo; not accepted."
         }
       ],
       "history": [
@@ -72,6 +77,13 @@
           "to": "Todo",
           "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
           "note": "Marked covered scenarios Green after local adapter TDD; Story stays Todo."
+        },
+        {
+          "at": "2026-12-14T01:50:00+00:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
+          "note": "Reverted Story BDD statuses to None (developer Green is not Story acceptance)."
         }
       ]
     },
@@ -84,12 +96,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T09:11:00+08:00",
-      "updatedAt": "2026-12-14T01:35:00+00:00",
+      "updatedAt": "2026-12-14T01:50:00+00:00",
       "startedAt": "2026-12-14T01:20:00+00:00",
       "owner": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/206",
       "estimate": {
         "hours": 4
       },
@@ -97,6 +110,23 @@
         "PD-GIT-WORKTREE-ADD-01-1",
         "PD-GIT-WORKTREE-ADD-01-2",
         "PD-GIT-WORKTREE-ADD-01-3"
+      ],
+      "bdd": [
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-1",
+          "title": "Denied approval does not add a worktree",
+          "status": "Green"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-2",
+          "title": "Approved add creates a linked worktree",
+          "status": "Green"
+        },
+        {
+          "id": "PD-GIT-WORKTREE-ADD-01-3",
+          "title": "Occupied dest and option-like paths fail honestly",
+          "status": "Green"
+        }
       ],
       "notes": [
         {
@@ -108,6 +138,11 @@
           "at": "2026-12-14T01:35:00+00:00",
           "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
           "text": "READY_FOR_TDD. GitWritePort.add_worktree: denied PermissionDenied (list unchanged); granted git worktree add -- dest branch (linked .git file, dest HEAD=branch, primary HEAD unchanged, never -f/--force/--detach/-b/-B/--lock/checkout/push). Invalid dest/branch fail honestly. RED cargo test -p sgenaxis-adapters --lib pd_git_worktree_add 0/6 failed (not implemented). GREEN 6/6 + gated deny. Evidence reports/dispatch-pd (gitignored). Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T01:50:00+00:00",
+          "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
+          "text": "PR #206 high-tier CHANGES_REQUIRED: reject absolute dest and .git dest components; relative dest under repo parent; Story BDD None (not Story acceptance). Task stays In Review. READY_FOR_TDD after GREEN."
         }
       ],
       "history": [
@@ -131,6 +166,13 @@
           "to": "In Review",
           "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
           "note": "TDD self-test Green; READY_FOR_TDD. Independent verifier required."
+        },
+        {
+          "at": "2026-12-14T01:50:00+00:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Grok, PD-GIT-WORKTREE-ADD-01)",
+          "note": "Review fix: relative dest only; reject .git components. Story BDD None. Task remains In Review."
         }
       ]
     },
