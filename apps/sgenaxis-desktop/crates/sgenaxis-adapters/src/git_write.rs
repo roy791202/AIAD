@@ -161,6 +161,15 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Worktree patches that must be refused before `git apply` (empty / binary / rename / truncated / option-like).
+pub(crate) fn apply_worktree_patch_refused(patch: &str) -> Option<&'static str> {
+    let t = patch.trim();
+    if t.starts_with('-') {
+        return Some("option-like patch");
+    }
+    stage_hunk_patch_refused(patch)
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -537,6 +546,15 @@ impl GitWritePort for GatedGitWrite {
         _path: &str,
         _patch: &str,
         _content_hash: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn apply_worktree(
+        &self,
+        _repo: &str,
+        _patch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

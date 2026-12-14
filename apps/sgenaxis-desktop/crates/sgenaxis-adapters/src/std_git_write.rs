@@ -73,6 +73,15 @@
 //!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
 //!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
 //!   no-op when reverse `--check` succeeds.
+//! - Apply-worktree: `git apply --check -` then `git apply -` with the patch
+//!   on stdin (worktree only). Never `--cached` / `--index` / `--3way` /
+//!   `--reject` / `--unsafe-paths` / `--directory`. Never commit / push /
+//!   `reset --hard` / checkout / `am`. Distinct from stage-hunk. Empty /
+//!   option-like (`-…`) / truncated / binary / rename patches fail honestly.
+//!   Apply `--check` failure is patch drift (no mutation). In-progress
+//!   merge/rebase/cherry-pick/revert fails with `OPERATION_IN_PROGRESS`.
+//!   Already-applied matching patch → success no-op when reverse `--check`
+//!   succeeds.
 //! - Fetch: `git fetch -- <remote>` with an optional non-force refspec.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
@@ -1144,6 +1153,44 @@ impl GitWritePort for StdGitWrite {
             }
         }
         self.run_stdin(repo, &["apply", "--cached", "-"], patch)?;
+        Ok(())
+    }
+
+    fn apply_worktree(
+        &self,
+        repo: &str,
+        patch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        if let Some(reason) = crate::git_write::apply_worktree_patch_refused(patch) {
+            return Err(PortError::Git(reason.into()));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before apply-worktree".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use apply-worktree during conflict"
+                    .into(),
+            ));
+        }
+        match self.run_stdin(repo, &["apply", "--check", "-"], patch) {
+            Ok(_) => {}
+            Err(_) => {
+                if self
+                    .run_stdin(repo, &["apply", "--reverse", "--check", "-"], patch)
+                    .is_ok()
+                {
+                    return Ok(());
+                }
+                return Err(PortError::Git("patch drift refused; no mutation".into()));
+            }
+        }
+        self.run_stdin(repo, &["apply", "-"], patch)?;
         Ok(())
     }
 

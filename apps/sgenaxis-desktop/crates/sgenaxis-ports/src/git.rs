@@ -595,6 +595,24 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Apply a unified patch to the worktree only. Requires approval.
+    /// `git apply --check -` then `git apply -` with the patch on stdin.
+    /// Never `--cached` / `--index` / `--3way` / `--reject` / `--unsafe-paths` /
+    /// `--directory`. Never commit / push / `reset --hard` / checkout / `am`.
+    /// Distinct from [`Self::stage_hunk`] (cached apply).
+    /// Empty, truncated, binary, rename, and option-like (`-…`) patches fail
+    /// honestly with no mutation. `git apply --check` failure is patch drift
+    /// (no mutation; do not guess hunk positions).
+    /// In-progress merge/rebase/cherry-pick/revert with unmerged paths fails
+    /// honestly (`OPERATION_IN_PROGRESS`). An already-applied matching patch
+    /// succeeds as a no-op when Git can reverse-check the worktree patch.
+    fn apply_worktree(
+        &self,
+        repo: &str,
+        patch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage one resolved conflict path (`git add -- <path>`). Requires approval.
     /// Never `git add -A` / `.`. Remaining conflict markers fail honestly.
     /// Missing in-progress merge/rebase/cherry-pick/revert fails honestly.
