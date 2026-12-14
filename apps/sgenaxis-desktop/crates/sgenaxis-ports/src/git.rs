@@ -297,6 +297,12 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Apply-mailbox: `git am -- <mbox>` (exactly one relative mailbox path).
+///   Requires approval. Never `--3way` / `--skip` / `--abort` / `--keep-cr` /
+///   `--committer-date-is-author-date` / `-i` / `-3` / rebase / push /
+///   `reset --hard`. Distinct from worktree apply and `cherry_pick`.
+///   Missing, empty, option-like, and dirty-overwrite mailboxes fail honestly
+///   without leaving an in-progress `git am` (no `.git/rebase-apply`).
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -653,6 +659,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Apply one mailbox patch series entry. Requires approval.
+    /// `git am -- <mbox>` with exactly one relative mailbox path under the repo.
+    /// Never `--3way` / `--skip` / `--abort` / `--keep-cr` /
+    /// `--committer-date-is-author-date` / `-i` / `-3` / rebase / push /
+    /// `reset --hard`. Distinct from worktree apply and cherry-pick.
+    /// Missing, empty, option-like, and dirty-overwrite
+    /// mailboxes fail honestly without an in-progress am.
+    fn apply_mailbox(
+        &self,
+        repo: &str,
+        mbox: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

@@ -1852,3 +1852,70 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+// PD-GIT-AM-01-1: denied apply-mailbox does not mutate HEAD/commits.
+#[test]
+fn pd_git_am_01_1_fake_denied_apply_mailbox_unchanged() {
+    let w = FakeGitWrite::new();
+    w.seed_mailbox("/r", "patches/one.mbox", "mbox patch");
+    let before = w.local_commit_count("/r");
+    let err = w
+        .apply_mailbox("/r", "patches/one.mbox", GitWriteApproval::denied())
+        .expect_err("denied");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert_eq!(w.local_commit_count("/r"), before);
+    assert!(w.last_apply_mailbox("/r").is_none());
+    assert!(!w.am_in_progress("/r"));
+}
+
+// PD-GIT-AM-01-2: approved apply-mailbox records mailbox and adds a commit.
+#[test]
+fn pd_git_am_01_2_fake_granted_apply_mailbox_adds_commit() {
+    let w = FakeGitWrite::new();
+    w.seed_mailbox("/r", "patches/one.mbox", "mbox patch");
+    w.apply_mailbox(
+        "/r",
+        "patches/one.mbox",
+        GitWriteApproval::granted(),
+    )
+    .expect("approved am");
+    assert_eq!(w.last_apply_mailbox("/r").as_deref(), Some("patches/one.mbox"));
+    assert_eq!(w.local_commit_count("/r"), 1);
+    assert_eq!(w.last_commit_message("/r").as_deref(), Some("mbox patch"));
+    assert!(!w.am_in_progress("/r"));
+}
+
+// PD-GIT-AM-01-3: invalid mailbox inputs fail honestly without am state.
+#[test]
+fn pd_git_am_01_3_fake_apply_mailbox_invalid_inputs_no_am_state() {
+    let w = FakeGitWrite::new();
+    w.seed_mailbox("/r", "patches/one.mbox", "ok");
+    let before = w.local_commit_count("/r");
+
+    for bad in ["", "-i", "--3way", "../escape.mbox", "missing.mbox"] {
+        let err = w
+            .apply_mailbox("/r", bad, GitWriteApproval::granted())
+            .expect_err(bad);
+        assert!(
+            !matches!(err, PortError::PermissionDenied(_)),
+            "invalid input should not be approval: {bad}"
+        );
+        assert_eq!(w.local_commit_count("/r"), before);
+        assert!(!w.am_in_progress("/r"));
+    }
+
+    w.seed_mailbox("/r", "patches/empty.mbox", "");
+    let empty = w
+        .apply_mailbox("/r", "patches/empty.mbox", GitWriteApproval::granted())
+        .expect_err("empty mailbox");
+    assert!(matches!(empty, PortError::Git(_)));
+    assert!(!w.am_in_progress("/r"));
+
+    w.mark_mailbox_dirty_overwrite("/r", "patches/one.mbox");
+    let dirty = w
+        .apply_mailbox("/r", "patches/one.mbox", GitWriteApproval::granted())
+        .expect_err("dirty overwrite");
+    assert!(matches!(dirty, PortError::Git(_)));
+    assert_eq!(w.local_commit_count("/r"), before);
+    assert!(!w.am_in_progress("/r"));
+}
