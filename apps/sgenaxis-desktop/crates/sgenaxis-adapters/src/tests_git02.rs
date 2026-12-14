@@ -2801,6 +2801,38 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    #[test]
+    fn pd_git_worktree_repair_01_3_std_relative_main_and_foreign_dest_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let moved = make_stale_linked(&work);
+        let w = StdGitWrite::new();
+        let g = GitWriteApproval::granted;
+        let before = worktree_list(repo);
+        w.repair_worktree(repo, ".", g())
+            .expect_err("relative main worktree");
+        w.repair_worktree(repo, "./", g())
+            .expect_err("relative main worktree");
+
+        let (other, _b2) = make_worktree_with_bare_remote();
+        let other_repo = other.to_str().unwrap();
+        let foreign = make_stale_linked(&other);
+        let other_before = worktree_list(other_repo);
+        w.repair_worktree(repo, foreign.to_str().unwrap(), g())
+            .expect_err("foreign dest");
+        assert_eq!(worktree_list(other_repo), other_before);
+        assert!(!registered(other_repo, &foreign));
+        assert_eq!(worktree_list(repo), before);
+        assert!(!registered(repo, &moved));
+
+        let rel = Path::new("..").join(moved.file_name().unwrap());
+        w.repair_worktree(repo, rel.to_str().unwrap(), g())
+            .expect("relative linked dest is resolved against repo");
+        assert!(registered(repo, &moved));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(other.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
