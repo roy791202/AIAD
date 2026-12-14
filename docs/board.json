@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-14T10:16:18+08:00",
+  "updatedAt": "2026-12-14T10:17:08+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30801,16 +30801,16 @@
       "level": "Task",
       "title": "GIT：審核式 worktree move（不 --force／不搬主工作區）",
       "parentId": "S-GIT-WRITE-WORKTREE-MOVE-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-14T10:16:18+08:00",
-      "updatedAt": "2026-12-14T10:16:18+08:00",
+      "updatedAt": "2026-12-14T10:17:08+08:00",
       "startedAt": "2026-12-14T10:16:18+08:00",
       "owner": "dev-agent",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -30824,6 +30824,11 @@
           "at": "2026-12-14T10:16:18+08:00",
           "by": "dev-agent",
           "text": "Claimed card. GitWritePort.move_worktree → git worktree move -- old new. RED then GREEN on FakeGitWrite+StdGitWrite. Evidence reports/dispatch-pd/PD-GIT-WORKTREE-MOVE-01.md. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-14T10:17:08+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Agent: bc-f1247a28-f4a1-57a9-82c0-8e39508e6884. SHA: 7bed031a620b125bbd3296f0f87fbaca4134918a. Branch: cursor/worktree-move-port-39c8. Draft PR create denied (integration); compare https://github.com/roy791202/AIAD/compare/main...cursor/worktree-move-port-39c8 . Independent TDD verifier must re-run tests. Not Done."
         }
       ],
       "history": [
@@ -30833,6 +30838,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Claimed; implementing approval-gated worktree move."
+        },
+        {
+          "at": "2026-12-14T10:17:08+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD SHA 7bed031a620b125bbd3296f0f87fbaca4134918a"
         }
       ]
     }
