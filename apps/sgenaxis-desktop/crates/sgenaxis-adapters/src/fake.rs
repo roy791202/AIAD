@@ -615,6 +615,8 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → number of approved `git gc` runs.
+    gc_count: HashMap<String, u32>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -893,6 +895,12 @@ impl FakeGitWrite {
     pub fn last_fetch(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch.get(&Self::key(repo)).cloned()
+    }
+
+    /// Number of approved `gc` runs for `repo`.
+    pub fn gc_count(&self, repo: &str) -> u32 {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.gc_count.get(&Self::key(repo)).copied().unwrap_or(0)
     }
 
     /// Last approved fetch-prune remote for `repo`, if any.
@@ -2290,6 +2298,24 @@ impl GitWritePort for FakeGitWrite {
             refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
         }
         st.last_fetch_prune.insert(key, name.to_string());
+        Ok(())
+    }
+
+    fn gc(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        *st.gc_count.entry(key).or_insert(0) += 1;
         Ok(())
     }
 
