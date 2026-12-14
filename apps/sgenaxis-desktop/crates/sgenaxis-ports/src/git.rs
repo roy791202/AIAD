@@ -655,4 +655,18 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Unlock a linked worktree. Requires approval.
+    /// `git worktree unlock -- <dest>` (argv, never a shell). Never `--force` /
+    /// `-f` / `lock` / `remove` / `prune` / `reset --hard` / `checkout` as this
+    /// method. Distinct from `lock_worktree`. Occupying Run/lease does not
+    /// block unlocking a linked dest. Main worktree, missing dest, already
+    /// unlocked dest, dest with a `.git` path component, and option-like dest
+    /// fail honestly.
+    fn unlock_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }

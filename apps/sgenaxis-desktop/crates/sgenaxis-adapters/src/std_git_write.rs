@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Worktree unlock: `git worktree unlock -- <dest>`. Never `--force` / `-f` /
+//!   `lock` / `remove` / `prune` / `reset --hard` / `checkout`. Main worktree,
+//!   missing dest, already unlocked dest, and option-like dest fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -206,6 +209,34 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn require_unlock_dest(dest: &str) -> Result<(), PortError> {
+        if crate::git_write::worktree_unlock_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "force/lock/remove/prune/checkout worktree dest is out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn assert_linked_locked_worktree(&self, repo: &str, dest: &str) -> Result<(), PortError> {
+        let porcelain = self.run(repo, &["worktree", "list", "--porcelain"])?;
+        let entries = parse_worktree_porcelain(&porcelain);
+        if entries.is_empty() {
+            return Err(PortError::Git("no working trees listed".into()));
+        }
+        let matched = entries.iter().find(|e| worktree_paths_match(&e.path, dest));
+        match matched {
+            None => Err(PortError::Git(format!("'{dest}' is not a working tree"))),
+            Some(entry) if entry.is_main => Err(PortError::Git(
+                "cannot unlock the main working tree".into(),
+            )),
+            Some(entry) if !entry.locked => {
+                Err(PortError::Git("working tree is not locked".into()))
+            }
+            Some(_) => Ok(()),
+        }
     }
 
     fn write_root_gitignore(repo: &str, contents: &str) -> Result<(), PortError> {
@@ -1269,6 +1300,82 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn unlock_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        Self::require_unlock_dest(dest)?;
+        self.assert_linked_locked_worktree(repo, dest)?;
+        // Linked unlock only. `--` stops option parse. Never `--force` / `-f`.
+        self.run(repo, &["worktree", "unlock", "--", dest])?;
+        Ok(())
+    }
+}
+
+struct WorktreeListEntry {
+    path: String,
+    locked: bool,
+    is_main: bool,
+}
+
+fn parse_worktree_porcelain(porcelain: &str) -> Vec<WorktreeListEntry> {
+    let mut out = Vec::new();
+    let mut path = String::new();
+    let mut locked = false;
+    let mut started = false;
+    for line in porcelain.lines() {
+        if line.is_empty() {
+            if started {
+                let is_main = out.is_empty();
+                out.push(WorktreeListEntry {
+                    path: std::mem::take(&mut path),
+                    locked,
+                    is_main,
+                });
+                locked = false;
+                started = false;
+            }
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("worktree ") {
+            path = rest.to_string();
+            started = true;
+            locked = false;
+            continue;
+        }
+        if line == "locked" || line.starts_with("locked ") {
+            locked = true;
+        }
+    }
+    if started {
+        let is_main = out.is_empty();
+        out.push(WorktreeListEntry {
+            path,
+            locked,
+            is_main,
+        });
+    }
+    out
+}
+
+fn worktree_paths_match(listed: &str, dest: &str) -> bool {
+    if listed == dest {
+        return true;
+    }
+    let listed_n = listed.replace('\\', "/").trim_end_matches('/').to_string();
+    let dest_n = dest.replace('\\', "/").trim_end_matches('/').to_string();
+    if listed_n == dest_n {
+        return true;
+    }
+    match (Path::new(listed).canonicalize(), Path::new(dest).canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
 }
 

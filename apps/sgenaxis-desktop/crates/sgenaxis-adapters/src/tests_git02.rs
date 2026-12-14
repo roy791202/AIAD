@@ -101,6 +101,50 @@ fn fake_push_failure_preserves_local_commits_and_redacts() {
 }
 
 #[test]
+fn pd_git_worktree_unlock_01_1_fake_denied_keeps_lock() {
+    let w = FakeGitWrite::new();
+    w.seed_locked_linked_worktree("/repo", "/repo-wt");
+    let err = w
+        .unlock_worktree("/repo", "/repo-wt", GitWriteApproval::denied())
+        .expect_err("denied");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(w.worktree_locked("/repo", "/repo-wt"));
+}
+
+#[test]
+fn pd_git_worktree_unlock_01_2_fake_granted_unlocks_even_with_occupying_run() {
+    let w = FakeGitWrite::new();
+    w.seed_locked_linked_worktree("/repo", "/repo-wt");
+    w.set_occupying_run("/repo", true);
+    w.unlock_worktree("/repo", "/repo-wt", GitWriteApproval::granted())
+        .expect("occupying run must still allow unlock");
+    assert!(!w.worktree_locked("/repo", "/repo-wt"));
+    assert_eq!(w.last_worktree_unlock("/repo").as_deref(), Some("/repo-wt"));
+    assert!(w.last_worktree_lock("/repo").is_none());
+}
+
+#[test]
+fn pd_git_worktree_unlock_01_3_fake_option_like_and_dot_git_fail() {
+    let w = FakeGitWrite::new();
+    w.seed_locked_linked_worktree("/repo", "/repo-wt");
+    for dest in ["--force", "-f", "lock", "/repo/.git/x", "remove", "prune"] {
+        w.unlock_worktree("/repo", dest, GitWriteApproval::granted())
+            .expect_err(dest);
+        assert!(
+            w.worktree_locked("/repo", "/repo-wt"),
+            "{dest} must not unlock others"
+        );
+    }
+}
+
+#[test]
+fn gated_git_write_blocks_unlock_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.unlock_worktree("/r", "/r-wt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_approved_push_clears_fail_flag() {
     let w = FakeGitWrite::new();
     w.commit("/r", "ok", GitWriteApproval::granted()).unwrap();
@@ -2667,6 +2711,218 @@ mod std_write_temp {
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
         let _ = fs::remove_dir_all(&conflict);
+    }
+
+    fn add_linked_worktree(work: &Path, dest: &Path, branch: &str) {
+        git(work, &["branch", branch]);
+        git(
+            work,
+            &[
+                "worktree",
+                "add",
+                dest.to_str().unwrap(),
+                branch,
+            ],
+        );
+        git(work, &["worktree", "lock", dest.to_str().unwrap()]);
+    }
+
+    fn worktree_list(repo: &Path) -> String {
+        let out = Command::new("git")
+            .args(["worktree", "list"])
+            .current_dir(repo)
+            .output()
+            .expect("worktree list");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn worktree_porcelain(repo: &Path) -> String {
+        let out = Command::new("git")
+            .args(["worktree", "list", "--porcelain"])
+            .current_dir(repo)
+            .output()
+            .expect("worktree porcelain");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn recording_git(log: &Path) -> PathBuf {
+        let wrapper = log.parent().unwrap().join("git-record.py");
+        let script = format!(
+            "#!/usr/bin/env python3\nimport subprocess, sys\nlog = r{log:?}\nwith open(log, 'a', encoding='utf-8') as f:\n    f.write(chr(30).join(sys.argv[1:]) + chr(10))\nraise SystemExit(subprocess.call(['git'] + sys.argv[1:]))\n"
+        );
+        fs::write(&wrapper, script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&wrapper).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&wrapper, perms).unwrap();
+        }
+        wrapper
+    }
+
+    fn argv_log_has_unlock_only(log: &Path, dest: &str) -> (bool, String) {
+        let text = fs::read_to_string(log).unwrap_or_default();
+        let mut saw_unlock = false;
+        for line in text.lines() {
+            let parts: Vec<&str> = line.split('\u{1e}').collect();
+            let joined = parts.join(" ");
+            if parts.windows(2).any(|w| w == ["worktree", "unlock"]) {
+                saw_unlock = true;
+                assert!(
+                    parts.iter().any(|p| *p == "--"),
+                    "must use -- before dest: {joined}"
+                );
+                assert!(
+                    parts.iter().any(|p| *p == dest),
+                    "dest missing from argv: {joined}"
+                );
+            }
+            for banned in [
+                "--force",
+                "-f",
+                "lock",
+                "remove",
+                "prune",
+                "reset",
+                "--hard",
+                "checkout",
+            ] {
+                if parts.windows(2).any(|w| w == ["worktree", "unlock"]) {
+                    assert!(
+                        !parts.iter().any(|p| *p == banned),
+                        "banned token {banned} in unlock argv: {joined}"
+                    );
+                }
+            }
+        }
+        (saw_unlock, text)
+    }
+
+    #[test]
+    fn pd_git_worktree_unlock_01_1_std_denied_keeps_locked() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let dest = work.parent().unwrap().join("linked");
+        add_linked_worktree(&work, &dest, "wt-unlock-1");
+        fs::write(dest.join("keep.txt"), "unchanged\n").unwrap();
+        let list_before = worktree_list(&work);
+        assert!(
+            list_before.contains("locked") || worktree_porcelain(&work).contains("locked"),
+            "setup must lock dest: {list_before}"
+        );
+
+        let w = StdGitWrite::new();
+        let err = w
+            .unlock_worktree(
+                work.to_str().unwrap(),
+                dest.to_str().unwrap(),
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        let porcelain = worktree_porcelain(&work);
+        assert!(
+            porcelain.contains("locked"),
+            "dest remains locked: {porcelain}"
+        );
+        assert_eq!(fs::read_to_string(dest.join("keep.txt")).unwrap(), "unchanged\n");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_unlock_01_2_std_approved_unlocks_without_force() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let dest = work.parent().unwrap().join("linked");
+        add_linked_worktree(&work, &dest, "wt-unlock-2");
+        fs::write(dest.join("keep.txt"), "payload\n").unwrap();
+        let log = work.parent().unwrap().join("git-argv.log");
+        let wrapper = recording_git(&log);
+        let w = StdGitWrite::with_program(wrapper.to_str().unwrap());
+        w.unlock_worktree(
+            work.to_str().unwrap(),
+            dest.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect("approved unlock");
+        let list = worktree_list(&work);
+        let porcelain = worktree_porcelain(&work);
+        let dest_s = dest.to_str().unwrap();
+        assert!(
+            list.contains(dest_s) || porcelain.contains(dest_s),
+            "dest stays registered: {list}"
+        );
+        let dest_block = porcelain
+            .split("\n\n")
+            .find(|b| b.contains(dest_s))
+            .unwrap_or("");
+        assert!(
+            !dest_block.contains("locked"),
+            "dest must be unlocked: {porcelain}"
+        );
+        assert_eq!(fs::read_to_string(dest.join("keep.txt")).unwrap(), "payload\n");
+        let (saw, raw) = argv_log_has_unlock_only(&log, dest_s);
+        assert!(saw, "must spawn git worktree unlock -- dest: {raw}");
+        assert!(
+            !raw.contains("sh") || raw.contains("worktree"),
+            "adapter must spawn git argv (shell=false): {raw}"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_unlock_01_3_std_main_missing_unlocked_option_like() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let dest = work.parent().unwrap().join("linked");
+        let keep = work.parent().unwrap().join("keep-locked");
+        add_linked_worktree(&work, &dest, "wt-unlock-3");
+        git(&work, &["worktree", "unlock", dest.to_str().unwrap()]);
+        add_linked_worktree(&work, &keep, "wt-keep");
+        let porcelain_before = worktree_porcelain(&work);
+        assert!(porcelain_before.contains("locked"));
+        let w = StdGitWrite::new();
+        let repo = work.to_str().unwrap().to_string();
+        let missing = work.parent().unwrap().join("missing-wt");
+        let git_component = dest.join(".git").join("objects");
+        let cases = vec![
+            work.to_str().unwrap().to_string(),
+            missing.to_string_lossy().into_owned(),
+            dest.to_str().unwrap().to_string(),
+            "--force".into(),
+            "-f".into(),
+            "lock".into(),
+            "remove".into(),
+            "prune".into(),
+            "--hard".into(),
+            "checkout".into(),
+            git_component.to_string_lossy().into_owned(),
+        ];
+        for dest_try in &cases {
+            let err = w
+                .unlock_worktree(&repo, dest_try, GitWriteApproval::granted())
+                .expect_err(dest_try);
+            assert!(
+                !matches!(err, PortError::PermissionDenied(_)),
+                "honest fail is not deny: {dest_try} {err}"
+            );
+            assert!(
+                !err.to_string().contains("--force") || err.to_string().contains("out of scope"),
+                "must not use --force: {err}"
+            );
+        }
+        let porcelain = worktree_porcelain(&work);
+        assert!(
+            porcelain.contains(keep.to_str().unwrap()),
+            "keep dest stays registered: {porcelain}"
+        );
+        let keep_block = porcelain
+            .split("\n\n")
+            .find(|b| b.contains(keep.to_str().unwrap()))
+            .unwrap_or("");
+        assert!(
+            keep_block.contains("locked"),
+            "remaining locked worktree stays locked: {porcelain}"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
     const TEXT_HUNK_FALLBACK: &str =

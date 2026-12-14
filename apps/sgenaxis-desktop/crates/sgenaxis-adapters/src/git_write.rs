@@ -288,6 +288,30 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Destinations that would become flags or other `git worktree` verbs.
+pub(crate) fn worktree_unlock_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    let parts = t.split(['/', '\\']);
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || parts.clone().any(|part| part.eq_ignore_ascii_case(".git"))
+        || matches!(
+            lower.as_str(),
+            "lock"
+                | "remove"
+                | "prune"
+                | "checkout"
+                | "reset"
+                | "--force"
+                | "-f"
+                | "--hard"
+                | "--"
+        )
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -587,6 +611,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn unlock_worktree(
+        &self,
+        _repo: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

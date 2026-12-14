@@ -1793,6 +1793,84 @@ fn fake_git_write_conflict_save_continue_abort_records_when_approved() {
 }
 
 #[test]
+fn pd_git_worktree_unlock_01_1_denied_approval_does_not_unlock() {
+    let w = FakeGitWrite::new();
+    w.seed_locked_linked_worktree("/r", "/r-linked");
+    let err = w
+        .unlock_worktree("/r", "/r-linked", GitWriteApproval::denied())
+        .expect_err("denied must not unlock");
+    assert!(matches!(err, PortError::PermissionDenied(_)));
+    assert!(
+        w.worktree_locked("/r", "/r-linked"),
+        "dest must remain locked"
+    );
+    assert!(w.last_worktree_unlock("/r").is_none());
+    assert!(
+        w.last_worktree_lock("/r").is_none(),
+        "unlock_worktree is distinct from lock_worktree"
+    );
+}
+
+#[test]
+fn pd_git_worktree_unlock_01_2_approved_unlock_clears_lock() {
+    let w = FakeGitWrite::new();
+    w.seed_locked_linked_worktree("/r", "/r-linked");
+    w.set_occupying_run("/r", true);
+    w.unlock_worktree("/r", "/r-linked", GitWriteApproval::granted())
+        .expect("approved unlock of linked dest");
+    assert!(
+        !w.worktree_locked("/r", "/r-linked"),
+        "git worktree list must show dest unlocked"
+    );
+    assert_eq!(w.last_worktree_unlock("/r").as_deref(), Some("/r-linked"));
+    assert!(
+        w.last_worktree_lock("/r").is_none(),
+        "must not call lock_worktree"
+    );
+}
+
+#[test]
+fn pd_git_worktree_unlock_01_3_main_missing_unlocked_option_like_fail_honestly() {
+    let w = FakeGitWrite::new();
+    w.seed_unlocked_linked_worktree("/r", "/r-linked");
+    w.seed_locked_linked_worktree("/r", "/r-keep");
+    let before = w.registered_worktree_dests("/r");
+
+    for dest in [
+        "/r",
+        "/missing-wt",
+        "/r-linked",
+        "--force",
+        "-f",
+        "lock",
+        "remove",
+        "prune",
+        "--hard",
+        "checkout",
+        "/r/.git/shadow",
+        "-",
+    ] {
+        let err = w
+            .unlock_worktree("/r", dest, GitWriteApproval::granted())
+            .expect_err("must fail honestly");
+        assert!(
+            !matches!(err, PortError::PermissionDenied(_)),
+            "honest failure is not a deny gate: {dest} {err}"
+        );
+        assert!(
+            w.worktree_locked("/r", "/r-keep"),
+            "remaining locked dest must stay locked after {dest}"
+        );
+    }
+    assert_eq!(
+        w.registered_worktree_dests("/r"),
+        before,
+        "remaining worktrees stay registered"
+    );
+    assert!(w.last_worktree_lock("/r").is_none());
+}
+
+#[test]
 fn gated_git_write_blocks_conflict_even_when_approved() {
     let w = GatedGitWrite::new();
     let save = w.conflict_save("/any", "src/a.rs", GitWriteApproval::granted());
