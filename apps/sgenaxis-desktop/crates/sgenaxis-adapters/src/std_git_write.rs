@@ -81,6 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Reset-hard: `git reset --hard -- <oid>`. Never `--soft` / `--mixed`.
+//!   Never `--force` / `-f` / `--force-with-lease` / `+refspec`. Never push /
+//!   merge / rebase / checkout. Empty / option-like / missing oids fail
+//!   honestly. Untracked files remain. Occupying merge/rebase/cherry-pick/
+//!   revert fails with `OPERATION_IN_PROGRESS`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1240,6 +1245,34 @@ impl GitWritePort for StdGitWrite {
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
         // Never pull / merge / rebase / checkout.
         self.run(repo, &["fetch", "--prune", "--", name])?;
+        Ok(())
+    }
+
+    fn reset_hard(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let oid = crate::git_write::require_reset_hard_oid(oid)?;
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before reset --hard".into(),
+            ));
+        }
+        if !self.rev_exists(repo, "HEAD") {
+            return Err(PortError::Git("unborn HEAD".into()));
+        }
+        if !self.rev_exists(repo, oid) {
+            return Err(PortError::Git(format!("oid '{oid}' not found")));
+        }
+        // Hard reset only: `git reset --hard <oid>`. Git treats argv after `--`
+        // as pathspecs (`Cannot do hard reset with paths`), so the oid is the
+        // commit argument, not a pathspec. Option-like oids are rejected above
+        // before spawn. Never `--soft` / `--mixed`. Never `--force` / `-f` /
+        // `--force-with-lease`. Never push / merge / rebase / checkout.
+        self.run(repo, &["reset", "--hard", oid])?;
         Ok(())
     }
 

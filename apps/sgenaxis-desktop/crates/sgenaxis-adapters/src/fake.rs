@@ -617,6 +617,12 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved reset-hard oid.
+    last_reset_hard: HashMap<String, String>,
+    /// repo → oids that Fake will accept for reset-hard.
+    reset_oids: HashMap<String, Vec<String>>,
+    /// repo → unborn HEAD (no commits); reset-hard must fail honestly.
+    unborn_head: HashMap<String, bool>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -893,6 +899,27 @@ impl FakeGitWrite {
     pub fn last_fetch(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved hard-reset oid for `repo`, if any.
+    pub fn last_reset_hard(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_reset_hard.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a reachable oid Fake will accept for reset-hard.
+    pub fn seed_reset_oid(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.reset_oids
+            .entry(Self::key(repo))
+            .or_default()
+            .push(oid.into());
+    }
+
+    /// Mark Fake HEAD as unborn so reset-hard fails honestly.
+    pub fn set_unborn_head(&self, repo: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.unborn_head.insert(Self::key(repo), true);
     }
 
     /// Last approved fetch-prune remote for `repo`, if any.
@@ -2290,6 +2317,40 @@ impl GitWritePort for FakeGitWrite {
             refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
         }
         st.last_fetch_prune.insert(key, name.to_string());
+        Ok(())
+    }
+
+    fn reset_hard(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let oid = crate::git_write::require_reset_hard_oid(oid)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before reset --hard".into(),
+            ));
+        }
+        if st.unborn_head.get(&key).copied().unwrap_or(false) {
+            return Err(PortError::Git("unborn HEAD".into()));
+        }
+        let known = st.reset_oids.get(&key).cloned().unwrap_or_default();
+        if !known.iter().any(|o| o == oid) {
+            return Err(PortError::Git(format!("oid '{oid}' not found")));
+        }
+        st.local_head.insert(key.clone(), oid.to_string());
+        st.last_reset_hard.insert(key, oid.to_string());
         Ok(())
     }
 

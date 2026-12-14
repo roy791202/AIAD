@@ -161,6 +161,47 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Reject empty and option-like oids before spawning `git reset --hard`.
+pub(crate) fn require_reset_hard_oid(oid: &str) -> Result<&str, PortError> {
+    let oid = oid.trim();
+    if oid.is_empty() {
+        return Err(PortError::Other("empty reset oid".into()));
+    }
+    if reset_hard_oid_out_of_scope(oid) {
+        return Err(PortError::Other(
+            "force/soft/mixed/flag reset oids are out of scope".into(),
+        ));
+    }
+    Ok(oid)
+}
+
+/// Oids that would become flags or widen `git reset --hard` into force/soft/mixed.
+pub(crate) fn reset_hard_oid_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.starts_with('+')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\r')
+        || t.contains('\t')
+        || t.contains(' ')
+        || matches!(
+            lower.as_str(),
+            "--force"
+                | "-f"
+                | "--force-with-lease"
+                | "--soft"
+                | "--mixed"
+                | "--hard"
+                | "push"
+                | "merge"
+                | "rebase"
+                | "checkout"
+        )
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -587,6 +628,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn reset_hard(
+        &self,
+        _repo: &str,
+        _oid: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

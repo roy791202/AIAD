@@ -1548,6 +1548,77 @@ fn gated_git_write_blocks_unstage_all_even_when_approved() {
 }
 
 #[test]
+fn reset_hard_denied_pd_git_reset_hard_01_1() {
+    let w = FakeGitWrite::new();
+    w.seed_reset_oid("/r", "abc123abc123abc123abc123abc123abc123abc1");
+    let denied = w.reset_hard(
+        "/r",
+        "abc123abc123abc123abc123abc123abc123abc1",
+        GitWriteApproval::denied(),
+    );
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_reset_hard("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn reset_hard_granted_pd_git_reset_hard_01_2() {
+    let w = FakeGitWrite::new();
+    let oid = "abc123abc123abc123abc123abc123abc123abc1";
+    w.seed_reset_oid("/r", oid);
+    w.reset_hard("/r", oid, GitWriteApproval::granted())
+        .expect("approved reset --hard");
+    assert_eq!(w.last_reset_hard("/r").as_deref(), Some(oid));
+    assert_eq!(w.push_count("/r"), 0);
+    assert_eq!(w.local_commit_count("/r"), 0);
+}
+
+#[test]
+fn reset_hard_invalid_inputs_pd_git_reset_hard_01_3() {
+    let w = FakeGitWrite::new();
+    let oid = "abc123abc123abc123abc123abc123abc123abc1";
+    w.seed_reset_oid("/r", oid);
+    w.reset_hard("/r", oid, GitWriteApproval::granted()).unwrap();
+
+    for bad in ["", "  ", "--force", "-f", "--soft", "--mixed", "--hard"] {
+        let err = w.reset_hard("/r", bad, GitWriteApproval::granted());
+        assert!(err.is_err(), "{bad}");
+        assert_eq!(w.last_reset_hard("/r").as_deref(), Some(oid));
+    }
+    let missing = w.reset_hard(
+        "/r",
+        "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+        GitWriteApproval::granted(),
+    );
+    assert!(missing.is_err());
+    assert_eq!(w.last_reset_hard("/r").as_deref(), Some(oid));
+
+    w.set_unborn_head("/r2");
+    let unborn = w.reset_hard("/r2", oid, GitWriteApproval::granted());
+    assert!(unborn.is_err());
+    assert!(w.last_reset_hard("/r2").is_none());
+
+    for kind in ["Merge", "Rebase", "CherryPick", "Revert"] {
+        let repo = format!("/occupy-{kind}");
+        w.set_conflict_in_progress(&repo, kind, &["a.txt"]);
+        let err = w.reset_hard(&repo, oid, GitWriteApproval::granted());
+        assert!(
+            matches!(err, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")),
+            "{kind}: {err:?}"
+        );
+        assert!(w.last_reset_hard(&repo).is_none());
+    }
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn gated_git_write_blocks_reset_hard_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.reset_hard("/any", "abc123", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_file_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_file("/r", "a.txt", GitWriteApproval::denied());
