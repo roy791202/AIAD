@@ -1832,6 +1832,91 @@ fn host_ports_fake_includes_git_write_gate() {
         .is_err());
 }
 
+#[test]
+fn fake_git_write_pd_git_worktree_add_01_1_denied_leaves_list_unchanged() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .expect("seed branch");
+    w.set_current_branch("/r", "main");
+    let dest = "parent/wt-topic";
+    let denied = w.add_worktree("/r", dest, "topic", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_worktree_add("/r").is_none());
+    assert!(w.worktrees("/r").is_empty());
+    assert!(
+        w.switched_branch("/r").is_none(),
+        "denied add_worktree must not switch the primary worktree"
+    );
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_add_01_2_granted_creates_linked_worktree() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .expect("seed branch not checked out elsewhere");
+    w.set_current_branch("/r", "main");
+    // Dest is a relative name under a test parent (git dest, not a `..` escape).
+    let dest = "parent/wt-topic";
+    w.add_worktree("/r", dest, "topic", GitWriteApproval::granted())
+        .expect("approved add_worktree");
+    assert_eq!(
+        w.last_worktree_add("/r"),
+        Some((dest.to_string(), "topic".to_string()))
+    );
+    assert_eq!(
+        w.worktrees("/r"),
+        vec![(dest.to_string(), "topic".to_string())]
+    );
+    assert_eq!(w.current_branch_name("/r").as_deref(), Some("main"));
+    assert!(
+        w.switched_branch("/r").is_none(),
+        "add_worktree must not checkout/switch the primary worktree"
+    );
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn fake_git_write_pd_git_worktree_add_01_3_invalid_dest_or_branch_fails_honestly() {
+    let w = FakeGitWrite::new();
+    w.create_branch("/r", "topic", GitWriteApproval::granted())
+        .expect("seed branch");
+    w.set_current_branch("/r", "main");
+    let dest = "parent/wt-topic";
+    w.add_worktree("/r", dest, "topic", GitWriteApproval::granted())
+        .expect("first add occupies dest");
+    let occupied = w.add_worktree("/r", dest, "topic", GitWriteApproval::granted());
+    assert!(occupied.is_err(), "occupied dest must fail honestly");
+    let missing = w.add_worktree(
+        "/r",
+        "parent/wt-other",
+        "ghost",
+        GitWriteApproval::granted(),
+    );
+    assert!(missing.is_err(), "missing branch must fail honestly");
+    for bad in [
+        "", " ", ".", "..", "-f", "--force", "--detach", "-b", "-B", "--lock",
+    ] {
+        let err = w.add_worktree("/r", bad, "topic", GitWriteApproval::granted());
+        assert!(err.is_err(), "dest {bad:?} must fail honestly");
+    }
+    let flag_branch = w.add_worktree("/r", "parent/wt-flag", "-b", GitWriteApproval::granted());
+    assert!(flag_branch.is_err(), "option-like branch must fail");
+    assert_eq!(w.worktrees("/r").len(), 1);
+    assert_eq!(w.current_branch_name("/r").as_deref(), Some("main"));
+}
+
+#[test]
+fn gated_git_write_blocks_add_worktree_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.add_worktree(
+        "/any",
+        "parent/wt-topic",
+        "topic",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[cfg(feature = "std-adapters")]
 #[test]
 fn std_git_is_git_port_type() {

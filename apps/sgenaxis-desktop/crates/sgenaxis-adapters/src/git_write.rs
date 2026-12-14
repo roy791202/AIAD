@@ -288,6 +288,24 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Dest paths that would become `git worktree add` flags or escape the parent.
+/// Absolute dest (including Windows `C:\…`) is allowed; `..` components are not.
+pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.split(['/', '\\']).any(|part| part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "-f" | "--force" | "--detach" | "-b" | "-B" | "--lock" | "--"
+        )
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -587,6 +605,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn add_worktree(
+        &self,
+        _repo: &str,
+        _dest: &str,
+        _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Worktree add requires approval (no skip default). Linked worktree only:
+///   `git worktree add -- <dest> <branch>`. Never `-f` / `--force` / `--detach`
+///   / `-b` / `-B` / `--lock`. Never checkout/switch the primary worktree.
+///   Never push. Occupied dest, missing branch, empty path, `.`, `..`, and
+///   option-like names fail honestly (no extra worktree). Primary HEAD stays
+///   on the original branch.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +659,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Create a linked worktree for an existing local branch. Requires approval.
+    /// `git worktree add -- <dest> <branch>`. Never `-f` / `--force` /
+    /// `--detach` / `-b` / `-B` / `--lock`. Never checkout/switch the primary
+    /// worktree. Never push. Occupied dest, missing branch, empty path, `.`,
+    /// `..`, and option-like names fail honestly.
+    fn add_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        branch: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

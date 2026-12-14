@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Worktree add: `git worktree add -- <dest> <branch>`. Never `-f` /
+//!   `--force` / `--detach` / `-b` / `-B` / `--lock`. Never checkout/switch
+//!   the primary worktree. Never push. Occupied dest / missing branch /
+//!   empty / `.` / `..` / option-like names fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -306,6 +310,23 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_worktree_dest(dest: &str) -> Result<(), PortError> {
+        if dest.trim().is_empty() {
+            return Err(PortError::Other("empty worktree dest".into()));
+        }
+        if dest.contains('\n') || dest.contains('\0') {
+            return Err(PortError::Other(
+                "worktree dest must be a single line".into(),
+            ));
+        }
+        if crate::git_write::worktree_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "force/detach/lock/escape worktree dest is out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -396,12 +417,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1284,26 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn add_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        let branch = branch.trim();
+        Self::require_worktree_dest(dest)?;
+        Self::require_branch_name(branch)?;
+        // Linked worktree only: `git worktree add -- <dest> <branch>`.
+        // Never `-f` / `--force` / `--detach` / `-b` / `-B` / `--lock`.
+        // Never checkout/switch the primary worktree. Never push.
+        // `--` stops option parse so dest/branch cannot be read as flags.
+        self.run(repo, &["worktree", "add", "--", dest, branch])?;
         Ok(())
     }
 }
