@@ -1,0 +1,64 @@
+{
+  "generatedAt": "2026-10-31T11:20:10.759Z",
+  "exe": "C:\\AIAD-Work\\cargo-target-claude\\debug\\sgenaxis-desktop.exe",
+  "tmp": "C:\\Users\\g6812\\AppData\\Local\\Temp\\sgenaxis-native-HH18Cp",
+  "cdpPort": 9333,
+  "method": "WebView2 remote-debugging (CDP), real Tauri IPC + FS, isolated LOCALAPPDATA",
+  "results": [
+    {
+      "id": "ENV-01 native WebView panel present via real Tauri window",
+      "pass": "PASS",
+      "detail": "panel=true"
+    },
+    {
+      "id": "SET10 unbound project: save disabled + hint",
+      "pass": "PASS",
+      "detail": "disabled=true status=先開啟專案；模型與預算不會寫入本機 mock 設定。"
+    },
+    {
+      "id": "SET09a project A unconfigured on first open",
+      "pass": "FAIL",
+      "detail": "host_project_preferences_load not allowed. Command not found"
+    },
+    {
+      "id": "SET01a preset draft loaded (balanced 4/2)",
+      "pass": "FAIL",
+      "detail": "tasks=1 concurrent=1"
+    },
+    {
+      "id": "SET03a save writes .sgenaxis/preferences.json in project A",
+      "pass": "FAIL",
+      "detail": "status=未保存：host_project_preferences_save not allowed. Command not found file=false"
+    },
+    {
+      "id": "SET08a project B does not show A's values",
+      "pass": "FAIL",
+      "detail": "modelIds=''"
+    },
+    {
+      "id": "SET08b project B saved independently",
+      "pass": "FAIL",
+      "detail": "A unchanged=true"
+    },
+    {
+      "id": "SET09b reopen A restores A values (not B / not default)",
+      "pass": "FAIL",
+      "detail": "modelIds='' input="
+    },
+    {
+      "id": "SET02 invalid (negative) rejected, file preserved",
+      "pass": "PASS",
+      "detail": "status=未保存：Error: 請輸入安全範圍內的正整數；空白預算表示尚未配置。"
+    },
+    {
+      "id": "RUNNER-ERROR",
+      "pass": "FAIL",
+      "detail": "TypeError: Cannot read properties of undefined (reading 'preferences')\n    at D:\\AIAD\\.claude\\worktrees\\project-status-ecb4e1\\scripts\\native_cdp_prefs_verify.cjs:103:39"
+    }
+  ],
+  "counts": {
+    "pass": 3,
+    "fail": 7,
+    "inconclusive": 0
+  }
+}
