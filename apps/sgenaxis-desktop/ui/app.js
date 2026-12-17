@@ -2570,6 +2570,8 @@
           ? "審核 Fetch prune"
           : op === "pull-ff-only"
           ? "審核 Pull (ff-only)"
+          : op === "rebase"
+          ? "審核 Rebase"
           : op === "conflict-save"
           ? "審核 Conflict Save"
           : op === "conflict-continue"
@@ -2662,6 +2664,10 @@
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
           ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          : op === "rebase"
+          ? "核准後經 git_write_rebase → GitWritePort；執行 git rebase -- " +
+            (payload.branch || "") +
+            "（本機分支，非互動）。不加 -i／--interactive／--onto／--autosquash／--force／--force-with-lease，不 fetch、不 push。缺上游、髒覆寫與衝突誠實失敗。活動租約拒絕且不呼叫 GitWritePort。拒絕則無突變。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +
@@ -2717,7 +2723,8 @@
         op !== "branch-create" &&
         op !== "branch-rename" &&
         op !== "set-upstream" &&
-        op !== "unset-upstream";
+        op !== "unset-upstream" &&
+        op !== "rebase";
     if (remoteNameWrap)
       remoteNameWrap.hidden =
         op !== "remote-add" && op !== "remote-set-url" && op !== "remote-rename";
@@ -2747,7 +2754,8 @@
       op === "branch-create" ||
       op === "branch-rename" ||
       op === "set-upstream" ||
-      op === "unset-upstream"
+      op === "unset-upstream" ||
+      op === "rebase"
     ) {
       const branch = document.getElementById("git-approve-branch");
       if (branch) {
@@ -2756,6 +2764,8 @@
           span.textContent =
             op === "branch-rename"
               ? "新本機分支名稱"
+              : op === "rebase"
+              ? "重放至本機分支"
               : op === "set-upstream" || op === "unset-upstream"
               ? "本機分支（空白＝目前分支）"
               : "本機分支名稱";
@@ -3685,6 +3695,56 @@
           toast("Pull 失敗（未假裝成功）");
           await cmdGitRefresh();
         }
+      } else if (op === "rebase") {
+        const branchEl = document.getElementById("git-approve-branch");
+        const upstream =
+          branchEl && branchEl.value && branchEl.value.trim()
+            ? branchEl.value.trim()
+            : pendingGitWrite.branch || "";
+        if (!upstream) {
+          hideGitApprove();
+          setGitStatusLine("未指定本機上游分支，未 rebase", true);
+          return;
+        }
+        if (
+          upstream.charAt(0) === "-" ||
+          upstream.indexOf("/") >= 0 ||
+          upstream === "--onto" ||
+          upstream === "-i" ||
+          upstream.indexOf("--interactive") === 0 ||
+          upstream.indexOf("--autosquash") === 0 ||
+          upstream === "--force" ||
+          upstream === "--force-with-lease"
+        ) {
+          setGitStatusLine("互動／--onto／遠端 rebase 不在範圍內", true);
+          toast("禁止互動／--onto／遠端 rebase");
+          return;
+        }
+        const dto = await invoke("git_write_rebase", {
+          args: {
+            repo: repo,
+            upstream: upstream,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已 rebase 到 " + upstream + "（經 GitWritePort；git rebase --；非互動）",
+            false
+          );
+          toast("Rebase 完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "rebase 失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（未自動 --skip／--continue／--abort；本機依 Git 真實結果保留）",
+            true
+          );
+          toast("Rebase 失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
       } else if (op === "conflict-save") {
         const path = pendingGitWrite.path;
         if (!path) {
@@ -4391,6 +4451,9 @@
           showGitApprove("fetch-prune", {
             remote: remote || (picker && picker.value) || "origin",
           });
+        },
+        rebase: function (upstream) {
+          showGitApprove("rebase", { branch: upstream || "" });
         },
         remotePull: function (remote, branch) {
           const picker = document.getElementById("git-ux-remote-picker");

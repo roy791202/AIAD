@@ -26523,6 +26523,131 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-REBASE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式非互動 rebase 到本機上游，以免誤 -i／--onto／force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:15:00+00:00",
+      "updatedAt": "2026-12-13T21:55:00+00:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REBASE-01-1",
+          "title": "Denied approval does not rebase",
+          "status": "Green",
+          "given": "local upstream exists",
+          "when": "rebase denied",
+          "then": "HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-REBASE-01-2",
+          "title": "Approved rebase replays onto local upstream",
+          "status": "Green",
+          "given": "local upstream branch",
+          "when": "rebase granted",
+          "then": "replay; no -i/--onto/push"
+        },
+        {
+          "id": "PD-GIT-REBASE-01-3",
+          "title": "Missing, dirty overwrite, option-like names fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "ghost or -i or --onto",
+          "then": "fail without rewrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:15:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story for PD-GIT-REBASE-01 (card was missing from board snapshot). Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:15:00+00:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Created so PD-GIT-REBASE-01 has a valid parentId."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REBASE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git rebase -- 本機上游（不 -i／不 --onto／不 push）",
+      "parentId": "S-GIT-WRITE-REBASE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:15:00+00:00",
+      "updatedAt": "2026-12-13T21:50:00+00:00",
+      "startedAt": "2026-12-13T21:15:00+00:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/194",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REBASE-01-1",
+        "PD-GIT-REBASE-01-2",
+        "PD-GIT-REBASE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:15:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed. TDD-lock GitWritePort.rebase. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T21:40:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters pd_git_rebase 6 passed; -p sgenaxis-host pd_git_rebase 2 passed. Evidence: reports/dispatch-pd/PD-GIT-REBASE-01.md (gitignored)."
+        },
+        {
+          "at": "2026-12-13T21:50:00+00:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/194 (draft). Independent TDD/review elsewhere. Do not merge or set Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:15:00+00:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Card created from dispatch (was missing on board)."
+        },
+        {
+          "at": "2026-12-13T21:15:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed; implementing GitWritePort::rebase."
+        },
+        {
+          "at": "2026-12-13T21:40:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD. Adapter tests Green. Draft PR. Independent TDD must verify. Do not set Done."
+        }
+      ]
+    },
+    {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
       "level": "Task",
       "title": "AI Dev skills 重構：主索引＋按需 references，消除 13 項規則矛盾",

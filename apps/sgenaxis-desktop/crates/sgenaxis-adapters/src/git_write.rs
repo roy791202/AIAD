@@ -116,6 +116,30 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
 }
 
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
+/// Local-branch rebase upstreams that would become flags, remotes, or rewrite modes.
+pub(crate) fn rebase_upstream_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    branch_name_out_of_scope(t)
+        || t.contains('/')
+        || matches!(
+            lower.as_str(),
+            "-i" | "--interactive"
+                | "--onto"
+                | "--autosquash"
+                | "--force"
+                | "--force-with-lease"
+                | "--skip"
+                | "--continue"
+                | "--abort"
+                | "push"
+                | "fetch"
+        )
+        || lower.starts_with("refs/remotes/")
+        || lower.starts_with("refs/heads/")
+        || lower.contains("origin/")
+}
+
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -587,6 +611,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn rebase(
+        &self,
+        _repo: &str,
+        _upstream: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
