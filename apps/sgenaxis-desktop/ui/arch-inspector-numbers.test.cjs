@@ -145,3 +145,55 @@ test("S-UIPARAM-FIX-B3-NUM-9 逾時秒數清成空白時回到 600，1 與正整
   assert.equal(applyTimeout("1"), 1);
   assert.equal(applyTimeout("900"), 900);
 });
+
+// S-UIPARAM-FIX-B3-NUM2-1..5 — 整數等值寫法與安全整數上界（PD-UIPARAM-FIX-B3-NUM2-01）。
+// 規格：docs/bdd/S-UIPARAM-FIX-B3-NUM2.feature
+
+function widthAfter(input, current = 120) {
+  const node = { id: "n1", kind: "Service", name: "Svc", width: current, height: 40 };
+  makeEnv(node, { archNodeWidth: input }).__apply();
+  return node.width;
+}
+
+function tokensAfter(input) {
+  const node = { id: "w1", kind: "WorkItem", name: "WI", inputTokens: 7, outputTokens: 7 };
+  makeEnv(node, { archWiInTok: input, archWiOutTok: input }).__apply();
+  return [node.inputTokens, node.outputTokens];
+}
+
+test("S-UIPARAM-FIX-B3-NUM2-1 width accepts integer-equivalent", () => {
+  assert.equal(widthAfter("1.0"), 1);
+  assert.equal(widthAfter("1e3"), 1000);
+  assert.equal(widthAfter("2e1"), 20);
+  assert.equal(widthAfter("120"), 120);
+  assert.equal(widthAfter("1.5"), "");
+  assert.equal(widthAfter("0.0"), "");
+  assert.deepEqual(applyWidth("1e3"), [1000, 1000]);
+});
+
+test("S-UIPARAM-FIX-B3-NUM2-2 tokens accepts integer-equivalent", () => {
+  assert.deepEqual(tokensAfter("1e3"), [1000, 1000]);
+  assert.deepEqual(tokensAfter("5.0"), [5, 5]);
+  assert.deepEqual(tokensAfter("0"), [0, 0]);
+  assert.deepEqual(tokensAfter("1.5"), [7, 7]);
+});
+
+test("S-UIPARAM-FIX-B3-NUM2-3 reject beyond MAX_SAFE_INTEGER", () => {
+  assert.equal(widthAfter("9007199254740991"), Number.MAX_SAFE_INTEGER);
+  assert.equal(widthAfter("9007199254740992"), 120);
+  assert.equal(widthAfter("99999999999999999999"), 120);
+  assert.deepEqual(tokensAfter("9007199254740992"), [7, 7]);
+  assert.equal(applyTimeout("9007199254740992"), 300);
+});
+
+test("S-UIPARAM-FIX-B3-NUM2-4 timeout integer-equivalent", () => {
+  assert.equal(applyTimeout("1e2"), 100);
+});
+
+test("S-UIPARAM-FIX-B3-NUM2-5 plain-integer regression", () => {
+  assert.equal(widthAfter("64"), 64);
+  // 空白維持 B3-NUM 的行為：原本是自動尺寸的節點，套用後不變。
+  assert.equal(widthAfter("", ""), "");
+  assert.equal(widthAfter("-5"), "");
+  assert.equal(widthAfter("abc"), "");
+});
