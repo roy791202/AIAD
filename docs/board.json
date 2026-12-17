@@ -4,6 +4,38 @@
   "updatedAt": "2026-12-17T13:49:24+08:00",
   "items": [
     {
+      "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
+      "level": "Task",
+      "title": "原生 CDP 偏好驗證：SET08–SET14 preference load/save/isolation 證據",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "原生 WebView2(CDP) 實測偏好 load/save/跨專案隔離/stale-digest/read-only 全綠（16 PASS）；證據 reports/native-cdp-*。SET11/12/14 的 WizardRequired 屬 PD-ELU-PROJECT 建案精靈遷移，不在本卡範圍。",
+      "createdAt": "2026-12-17T18:40:00+08:00",
+      "updatedAt": "2026-12-17T18:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-17T18:40:00+08:00",
+          "by": "owner-authorized (Claude Opus 4.8)",
+          "text": "草擬卡交 owner 審核；依 §7.1 實作者不自綠，landing 由 owner 落。證據：scripts/native_cdp_prefs_verify.cjs + reports/native-cdp-20261110-main/SUMMARY.md。PR #227。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T18:40:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "owner-authorized (Claude Opus 4.8)",
+          "note": "User-authorized per §7.1：新增允收卡 status=In Review, tdd=Green（原生偏好驗證範圍）。證據 reports/native-cdp-*。WizardRequired FAIL 明確排除，歸 PD-ELU-PROJECT 精靈遷移。"
+        }
+      ]
+    },
+    {
       "id": "PD-RUST-MCP-FLAKE-01",
       "level": "Task",
       "title": "穩定 mcp_stdio 逾時測試：timed_out_tool_closes_or_retains_child 在 Windows CI 間歇失敗",
