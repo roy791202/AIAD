@@ -15,7 +15,7 @@
 | [B2-design-tokens.json](B2-design-tokens.json) | 設計 tokens（只列和實作不一致或對應不明的項目） | APPROVED |
 | [B3-arch-inspector.json](B3-arch-inspector.json) | 架構 DAG Inspector 節點屬性 | APPROVED |
 | [B4-designer-props.json](B4-designer-props.json) | UI Designer 元件共通屬性 | APPROVED |
-| B5-designer-kind-props.json | UI Designer 各元件專屬屬性（先定型別再定範圍） | 尚未建立 |
+| [B5-designer-kind-props.json](B5-designer-kind-props.json) | UI Designer 各元件種類專屬屬性 node.properties（R-UI-24；第一版：全局政策＋數值子集） | DRAFT |
 
 一批一個 PR。
 

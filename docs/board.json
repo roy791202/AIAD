@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-17T13:49:24+08:00",
+  "updatedAt": "2026-12-18T10:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -30976,13 +30976,59 @@
       "light": "Gray",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
       "tdd": "None",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
       },
-      "bdd": [],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B3-ESML-1",
+          "title": "legal integers read unchanged",
+          "given": "esml 節點含合法整數 width/height/tokens/timeout",
+          "when": "匯入 esml",
+          "then": "節點值原樣讀入",
+          "test": "arch-esml-import-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-ESML-2",
+          "title": "width/height positive-integer rule",
+          "given": "esml 節點 width/height 屬性為各種值",
+          "when": "匯入 esml",
+          "then": "正整數收，0/負/小數→auto，1e3→1000",
+          "test": "arch-esml-import-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-ESML-3",
+          "title": "tokens non-negative-integer rule",
+          "given": "esml 節點 tokens 屬性為各種值",
+          "when": "匯入 esml",
+          "then": "非負整數收，負/小數/空→丟棄(null)，1e3→1000",
+          "test": "arch-esml-import-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-ESML-4",
+          "title": "timeout positive-integer with default",
+          "given": "esml 節點 timeoutSeconds 屬性為各種值",
+          "when": "匯入 esml",
+          "then": "正整數收，空/0/負/小數→600，1e3→1000",
+          "test": "arch-esml-import-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-ESML-5",
+          "title": "mixed esml lands clean",
+          "given": "一份含合法與非法值的 esml",
+          "when": "匯入 esml",
+          "then": "無任何值是小數/負數/NaN",
+          "test": "arch-esml-import-numbers.test.cjs",
+          "status": "None"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -30997,6 +31043,13 @@
           "to": "Backlog",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
         }
       ]
     },
@@ -31009,13 +31062,59 @@
       "light": "Gray",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
       "tdd": "None",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
       },
-      "bdd": [],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM2-1",
+          "title": "width accepts integer-equivalent",
+          "given": "選取節點，Inspector width 欄",
+          "when": "套用",
+          "then": "\"1.0\"→1、\"1e3\"→1000、\"1.5\"→auto",
+          "test": "arch-inspector-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM2-2",
+          "title": "tokens accepts integer-equivalent",
+          "given": "選取節點，Inspector tokens 欄",
+          "when": "套用",
+          "then": "\"1e3\"→1000、\"5.0\"→5、\"1.5\"→保留",
+          "test": "arch-inspector-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM2-3",
+          "title": "reject beyond MAX_SAFE_INTEGER",
+          "given": "選取節點，width 欄輸入超大值",
+          "when": "套用",
+          "then": "超過 Number.MAX_SAFE_INTEGER 拒絕，保留原值",
+          "test": "arch-inspector-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM2-4",
+          "title": "timeout integer-equivalent",
+          "given": "選取節點，timeout 欄輸入 1e2",
+          "when": "套用",
+          "then": "timeoutSeconds→100",
+          "test": "arch-inspector-numbers.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B3-NUM2-5",
+          "title": "plain-integer regression",
+          "given": "選取節點，width 欄既有整數/空白/負/字母",
+          "when": "套用",
+          "then": "行為與 B3-NUM 現況一致",
+          "test": "arch-inspector-numbers.test.cjs",
+          "status": "None"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -31030,6 +31129,13 @@
           "to": "Backlog",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
         }
       ]
     },
@@ -31042,13 +31148,41 @@
       "light": "Gray",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
       "tdd": "None",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
       },
-      "bdd": [],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B4-04B-1",
+          "title": "zoom raised mid-drag uses live zoom",
+          "given": "元件拖曳中，zoom=1 移動後 zoom 變 2",
+          "when": "再移動指標",
+          "then": "第二段位移以即時 zoom=2 換算",
+          "test": "designer-drag-zoom.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04B-2",
+          "title": "delta divided by current zoom",
+          "given": "拖曳中即時 zoom 為 0.5/1/2",
+          "when": "指標右移 40 螢幕像素",
+          "then": "板上位移為 80/40/20",
+          "test": "designer-drag-zoom.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B4-04B-3",
+          "title": "constant zoom regression",
+          "given": "zoom 全程維持 2",
+          "when": "指標右移 40 螢幕像素",
+          "then": "位移 120；夾回 Form 與吸附行為同既有 B4-04 測試",
+          "test": "designer-drag-zoom.test.cjs",
+          "status": "None"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -31063,39 +31197,13 @@
           "to": "Backlog",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
-        }
-      ]
-    },
-    {
-      "id": "S-UIPARAM-FIX-B3-07B",
-      "level": "Story",
-      "title": "身為編輯架構圖的使用者，我想要把新成員指派到 Module 時排到最後（max+1）",
-      "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
-      "owner": "AIAD",
-      "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
-      "tdd": "None",
-      "ci": "None",
-      "estimate": {
-        "storyPoints": 1
-      },
-      "bdd": [],
-      "notes": [
+        },
         {
-          "at": "2026-12-17T13:49:24+08:00",
-          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
-          "text": "B3-07（#166）延伸：assignNodeToModule 新成員順序設為現有 max+1，而非插在既有位置。"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-17T13:49:24+08:00",
-          "from": "new",
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "Backlog",
           "to": "Backlog",
-          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
-          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
         }
       ]
     },
@@ -31108,13 +31216,41 @@
       "light": "Gray",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
       "tdd": "None",
       "ci": "None",
       "estimate": {
         "storyPoints": 1
       },
-      "bdd": [],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-FIX-B2-02B-1",
+          "title": "blue chip uses token",
+          "given": "styles.css",
+          "when": "讀 .zone-chip[data-zone=blue] b 規則",
+          "then": "color 是 var(--status-running)，無寫死 hex",
+          "test": "zone-chip-token.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B2-02B-2",
+          "title": "--status-running value",
+          "given": ":root token 區",
+          "when": "讀 --status-running",
+          "then": "定義為 #56a8ff",
+          "test": "zone-chip-token.test.cjs",
+          "status": "None"
+        },
+        {
+          "id": "S-UIPARAM-FIX-B2-02B-3",
+          "title": "other zone colors regression",
+          "given": "styles.css",
+          "when": "讀 gray/yellow/red/green 的 zone-chip 規則",
+          "then": "各自維持原 var()",
+          "test": "zone-chip-token.test.cjs",
+          "status": "None"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -31129,20 +31265,27 @@
           "to": "Backlog",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
         }
       ]
     },
     {
       "id": "PD-UIPARAM-CONFIRM-B5-01",
       "level": "Task",
-      "title": "B5 參數確認表：盤點下一組 UI/UX 參數並產出確認表＋一致性檢查（主題待 Owner 指定）",
+      "title": "B5 參數確認表：UI Designer 各元件種類專屬屬性 node.properties（R-UI-24）＋一致性檢查",
       "parentId": "PRODUCT-WIRE-20261024",
       "status": "Backlog",
       "light": "Gray",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
       "tdd": "None",
       "ci": "None",
       "estimate": {
@@ -31153,6 +31296,11 @@
           "at": "2026-12-17T13:49:24+08:00",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "text": "延續 B1–B4 形式的下一份 UI/UX 參數確認表。待決：B5 盤點哪一塊 UI。"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "範圍已定：Designer 各元件種類專屬屬性 node.properties（R-UI-24）。DRAFT 已產 docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json（全局政策 UIP-B5-01＋數值子集 UIP-B5-02~07，decision 全 null），通過 check_confirmations.py，待 Owner 逐項核准。node.properties 存 .sgendesign/.ess 會丟（持久化缺口）建議另開 FIX 卡。"
         }
       ],
       "history": [
@@ -31162,6 +31310,189 @@
           "to": "Backlog",
           "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "預製期定範圍並產出 B5 DRAFT 確認表。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B3-NUM2-01",
+      "level": "Task",
+      "title": "放寬 Inspector 數值驗證器：接受整數等值寫法（1.0/1e3）並加 MAX_SAFE_INTEGER 上界",
+      "parentId": "S-UIPARAM-FIX-B3-NUM2",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T10:30:00+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B3-NUM2-1",
+        "S-UIPARAM-FIX-B3-NUM2-2",
+        "S-UIPARAM-FIX-B3-NUM2-3",
+        "S-UIPARAM-FIX-B3-NUM2-4",
+        "S-UIPARAM-FIX-B3-NUM2-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "放寬 Inspector 數值驗證器：接受整數等值寫法（1.0/1e3）並加 MAX_SAFE_INTEGER 上界"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "允許改：app.js 驗證器(:8491-8502、:9827-9832、:9873-9879)、arch-inspector-numbers.test.cjs。相依：無。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B3-ESML-01",
+      "level": "Task",
+      "title": "esml 匯入套用共用數值驗證器（archDocFromXml）",
+      "parentId": "S-UIPARAM-FIX-B3-ESML",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T10:30:00+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B3-ESML-1",
+        "S-UIPARAM-FIX-B3-ESML-2",
+        "S-UIPARAM-FIX-B3-ESML-3",
+        "S-UIPARAM-FIX-B3-ESML-4",
+        "S-UIPARAM-FIX-B3-ESML-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "esml 匯入套用共用數值驗證器（archDocFromXml）"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "允許改：app.js archDocFromXml(:5765-5900)、新增 arch-esml-import-numbers.test.cjs（需 DOMParser 替身）。相依：PD-UIPARAM-FIX-B3-NUM2-01（共用升級後驗證器，NUM2 先合併）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B4-04B-01",
+      "level": "Task",
+      "title": "拖曳位移改用即時 designZoom（onDesignPointerMove）",
+      "parentId": "S-UIPARAM-FIX-B4-04B",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T10:30:00+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B4-04B-1",
+        "S-UIPARAM-FIX-B4-04B-2",
+        "S-UIPARAM-FIX-B4-04B-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "拖曳位移改用即時 designZoom（onDesignPointerMove）"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "允許改：app.js onDesignPointerMove(:14038-14052)、beginDesignDrag(:14075-14088)、designer-drag-zoom.test.cjs。相依：無。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-FIX-B2-02B-01",
+      "level": "Task",
+      "title": "zone-chip 藍改用 var(--status-running)",
+      "parentId": "S-UIPARAM-FIX-B2-02B",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T10:30:00+08:00",
+      "updatedAt": "2026-12-18T10:30:00+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-UIPARAM-FIX-B2-02B-1",
+        "S-UIPARAM-FIX-B2-02B-2",
+        "S-UIPARAM-FIX-B2-02B-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "zone-chip 藍改用 var(--status-running)"
+        },
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "text": "允許改：styles.css(:2667)、新增 zone-chip-token.test.cjs。相依：無。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T10:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
         }
       ]
     }
