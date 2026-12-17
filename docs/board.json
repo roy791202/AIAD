@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-17T12:29:57+08:00",
+  "updatedAt": "2026-12-17T13:49:24+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -30932,6 +30932,204 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Opus 5.5 代改，非這張卡的開發者，Owner 於 session 中明確指示「開結案 PR」把 In Review 的卡結案）",
           "note": "Done 三條件：產出（#168：running 狀態色 #56a8ff（UIP-B2-02））；獨立驗證代理 TDD_PASS（見本卡 notes 的 verifier 紀錄）；PR 已合併（#168 → main c7d2fd5e，guard／tests／lint + test subset／rust-windows 全 pass）。"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B3-ESML",
+      "level": "Story",
+      "title": "身為編輯架構圖的使用者，我想要從 esml 載入的數值也套用與 Inspector 相同的驗證，打錯的值不會進場景",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "B3-NUM（#165）延伸：載入 esml 時對寬高／tokens／逾時套用與 Inspector 相同的數值驗證，需 DOMParser。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B3-NUM2",
+      "level": "Story",
+      "title": "身為編輯架構圖的使用者，我想要數值欄位接受 1.0、1e3 等等價寫法，並擋掉超過安全整數上界的值",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "B3-NUM（#165）延伸：接受 '1.0'／'1e3' 等價寫法，並加 Number.MAX_SAFE_INTEGER 上界。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B4-04B",
+      "level": "Story",
+      "title": "身為設計 UI 的使用者，我想要拖曳途中改變縮放時，元件仍然跟著游標走",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "B4-04（#163）延伸：拖曳途中 zoom 改變時 offset 用當下 zoom 重算，而非 beginDrag 當時的 zoom。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B3-07B",
+      "level": "Story",
+      "title": "身為編輯架構圖的使用者，我想要把新成員指派到 Module 時排到最後（max+1）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "B3-07（#166）延伸：assignNodeToModule 新成員順序設為現有 max+1，而非插在既有位置。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        }
+      ]
+    },
+    {
+      "id": "S-UIPARAM-FIX-B2-02B",
+      "level": "Story",
+      "title": "身為使用 SGenAxis 的人，我想要看板 zone-chip 的藍色也用設計 token，不要寫死色碼",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "B2-02（#168）延伸：zone-chip 藍色改用設計 token。待決：沿用哪個 token 或新增分區色 token。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。待預製期補 BDD／TDD／子 Task。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIPARAM-CONFIRM-B5-01",
+      "level": "Task",
+      "title": "B5 參數確認表：盤點下一組 UI/UX 參數並產出確認表＋一致性檢查（主題待 Owner 指定）",
+      "parentId": "PRODUCT-WIRE-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-17T13:49:24+08:00",
+      "updatedAt": "2026-12-17T13:49:24+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "notes": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "text": "延續 B1–B4 形式的下一份 UI/UX 參數確認表。待決：B5 盤點哪一塊 UI。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-17T13:49:24+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示；新增 UIPARAM follow-up 工單到 Backlog，檔案由 Claude Opus 4.8 代改）",
+          "note": "建卡（UIPARAM follow-up，提案 UIPARAM-FOLLOWUP-TICKETS-PROPOSAL.md）。"
         }
       ]
     }
