@@ -14045,8 +14045,7 @@
       return n.id === designDrag.nodeId;
     });
     if (!node || !node.props) return;
-    const dx = (ev.clientX - designDrag.startX) / (designDrag.scale || 1);
-    const dy = (ev.clientY - designDrag.startY) / (designDrag.scale || 1);
+    const { dx, dy } = designDragOffset(ev);
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) designDragMoved = true;
     node.props.x = designDrag.originX + dx;
     node.props.y = designDrag.originY + dy;
@@ -14062,6 +14061,27 @@
     if (xEl && document.activeElement !== xEl) xEl.value = String(node.props.x);
     if (yEl && document.activeElement !== yEl) yEl.value = String(node.props.y);
     touchDesignDirty();
+  }
+
+  /**
+   * 拖曳起點到目前指標的位移（畫布 px），用當下的 designZoom 換算。
+   * 縮放中途改變時，先把舊倍率走過的位移定案，新倍率只換算之後的移動。
+   */
+  function designDragOffset(ev) {
+    const zoom = Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1;
+    if (zoom !== designDrag.scale) {
+      designDrag.originDx += (designDrag.lastX - designDrag.startX) / designDrag.scale;
+      designDrag.originDy += (designDrag.lastY - designDrag.startY) / designDrag.scale;
+      designDrag.startX = designDrag.lastX;
+      designDrag.startY = designDrag.lastY;
+      designDrag.scale = zoom;
+    }
+    designDrag.lastX = ev.clientX;
+    designDrag.lastY = ev.clientY;
+    return {
+      dx: designDrag.originDx + (ev.clientX - designDrag.startX) / zoom,
+      dy: designDrag.originDy + (ev.clientY - designDrag.startY) / zoom,
+    };
   }
 
   function onDesignPointerUp(ev) {
@@ -14082,6 +14102,10 @@
       nodeId: node.id,
       startX: ev.clientX,
       startY: ev.clientY,
+      lastX: ev.clientX,
+      lastY: ev.clientY,
+      originDx: 0,
+      originDy: 0,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
       scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,
