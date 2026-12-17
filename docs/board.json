@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-11-21T11:54:44+08:00",
+  "updatedAt": "2026-12-17T12:02:38+08:00",
   "items": [
     {
       "id": "PD-RUST-MCP-FLAKE-01",
@@ -29607,10 +29607,10 @@
       "level": "Story",
       "title": "身為設計 UI 的使用者，我想要拖曳元件時靠近對齊線就吸過去、沒有對齊線就對齊 Grid，以便快速排整齊",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T15:29:18+08:00",
-      "updatedAt": "2026-12-04T15:38:29+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-04T15:29:18+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -29694,6 +29694,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：BDD 情境 1～6 與 Story tdd 設 Green；狀態不變，等 PR 合併。"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
@@ -29780,10 +29787,10 @@
       "level": "Story",
       "title": "身為設計 UI 的使用者，我想要 Form 尺寸不管從哪裡改都在 64～7680×4320 內，參考線也不會跑到 Form 外",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T16:07:00+08:00",
-      "updatedAt": "2026-12-04T16:32:24+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-04T16:07:00+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -29904,6 +29911,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent, re-run 2)",
           "note": "BDD 10 個情境 Red → Green、Story tdd Red → Green（PD-UIPARAM-FIX-B4-03-01 re-run 2 TDD_PASS）"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
@@ -30025,10 +30039,10 @@
       "level": "Story",
       "title": "身為設計 UI 的使用者，我想要在縮放後的畫布上拖曳元件時，元件跟著游標走",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T16:48:04+08:00",
-      "updatedAt": "2026-12-04T16:54:54+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-04T16:48:04+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -30088,6 +30102,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent)",
           "note": "BDD 1..3 Red→Green、tdd Red→Green（verifier TDD_PASS）"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
@@ -30166,10 +30187,10 @@
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要節點寬高、tokens、逾時秒數只接受合理的數字，打錯不會存進去",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T17:22:23+08:00",
-      "updatedAt": "2026-12-04T17:30:46+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-04T17:22:23+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -30277,6 +30298,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent)",
           "note": "Task TDD_PASS：bdd 1..9 Red→Green，tdd Red→Green"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
@@ -30508,10 +30536,10 @@
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要 Module 裡的節點順序永遠是 1..n 不重複，以便排序清楚",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-04T18:15:12+08:00",
-      "updatedAt": "2026-12-04T18:29:04+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-04T18:15:12+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -30619,6 +30647,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent)",
           "note": "BDD 1..9 與 tdd Red→Green（PD-UIPARAM-FIX-B3-07-01 TDD_PASS）。"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
@@ -30703,10 +30738,10 @@
       "level": "Story",
       "title": "身為使用 SGenAxis 的人，我想要執行中的狀態用設計規格的 running 藍色 #56a8ff 顯示",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-05T00:29:39+08:00",
-      "updatedAt": "2026-12-05T00:35:49+08:00",
+      "updatedAt": "2026-12-17T12:02:38+08:00",
       "startedAt": "2026-12-05T00:29:39+08:00",
       "owner": "AIAD",
       "tdd": "Green",
@@ -30766,6 +30801,13 @@
           "to": "In Progress",
           "by": "verifier (Claude, independent subagent)",
           "note": "TDD_PASS：bdd 1～3 Red→Green，tdd Red→Green"
+        },
+        {
+          "at": "2026-12-17T12:02:38+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "Owner（指示；Story 驗收 PR，檔案由 Claude Opus 4.8 代改）",
+          "note": "子卡全 Done、bdd 全 Green，Story 由 In Progress 移到 In Review 送審。"
         }
       ]
     },
