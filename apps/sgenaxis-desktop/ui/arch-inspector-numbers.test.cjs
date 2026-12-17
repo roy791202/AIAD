@@ -38,6 +38,7 @@ const SRC = [
   fnSlice("ensureWorkItemFields"),
   fnSlice("normalizeDeploymentType"),
   fnSlice("ensureDeploymentFields"),
+  fnSlice("normalizeArchInt"),
   fnSlice("readArchCommonInspector"),
   slice("  function applyArchInspectorInputs(", "  function setArchInspectorTab("),
 ].join("\n");
