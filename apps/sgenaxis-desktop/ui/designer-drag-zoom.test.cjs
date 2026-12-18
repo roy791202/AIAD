@@ -84,3 +84,43 @@ test("S-UIPARAM-FIX-B4-04-3 畫布 1 倍時，游標移動多少，元件就移�
   assert.equal(p.x, 530);
   assert.equal(p.y, 463);
 });
+
+// S-UIPARAM-FIX-B4-04B-1..3 — 拖曳途中改變縮放（PD-UIPARAM-FIX-B4-04B-01）。
+// 規格：docs/bdd/S-UIPARAM-FIX-B4-04B.feature。每次移動的像素差用「當下」的 designZoom 換算。
+function startDrag(zoom, x) {
+  const { ctx, b } = makeEnv(zoom);
+  b.props.x = x;
+  ctx.__begin(b, { clientX: 1000, clientY: 500, pointerId: 1 }, null);
+  const moveTo = (screenDx) => ctx.__move({ clientX: 1000 + screenDx, clientY: 500 });
+  return { ctx, b, moveTo };
+}
+
+test("S-UIPARAM-FIX-B4-04B-1 zoom raised mid-drag uses live zoom", () => {
+  const { ctx, b, moveTo } = startDrag(1, 100);
+  moveTo(40);
+  assert.equal(b.props.x, 140);
+  ctx.designZoom = 2;
+  moveTo(80);
+  assert.equal(b.props.x, 160);
+  moveTo(120);
+  assert.equal(b.props.x, 180);
+});
+
+test("S-UIPARAM-FIX-B4-04B-2 delta divided by current zoom", () => {
+  for (const [zoom, boardX] of [[0.5, 80], [1, 40], [2, 20]]) {
+    const { ctx, b, moveTo } = startDrag(1, 0);
+    ctx.designZoom = zoom;
+    moveTo(40);
+    assert.equal(b.props.x, boardX, "zoom " + zoom);
+  }
+});
+
+test("S-UIPARAM-FIX-B4-04B-3 constant zoom regression", () => {
+  const { b, moveTo } = startDrag(2, 100);
+  moveTo(40);
+  assert.equal(b.props.x, 120);
+  moveTo(594); // 397，距中線 400 在 8 px 內
+  assert.equal(b.props.x, 400);
+  moveTo(2000); // 超出 Form，夾回 800 - 60
+  assert.equal(b.props.x, 740);
+});
