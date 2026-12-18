@@ -26450,14 +26450,15 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式 cherry-pick 既有提交，以免誤 rebase／force",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
+      "updatedAt": "2026-12-19T11:00:00+08:00",
+      "startedAt": "2026-12-19T10:30:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -26466,7 +26467,7 @@
         {
           "id": "PD-GIT-CHERRY-PICK-01-1",
           "title": "Denied approval does not cherry-pick",
-          "status": "None",
+          "status": "Green",
           "given": "local commit exists",
           "when": "cherry_pick denied",
           "then": "HEAD unchanged"
@@ -26474,7 +26475,7 @@
         {
           "id": "PD-GIT-CHERRY-PICK-01-2",
           "title": "Approved cherry-pick applies one commit",
-          "status": "None",
+          "status": "Green",
           "given": "reachable commit oid",
           "when": "cherry_pick granted",
           "then": "new commit; no push/rebase"
@@ -26482,7 +26483,7 @@
         {
           "id": "PD-GIT-CHERRY-PICK-01-3",
           "title": "Missing oid, dirty overwrite, option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "ghost or -n or --ff",
           "then": "fail without mutation"
@@ -26502,6 +26503,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-19T11:00:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Advanced with Task PD-GIT-CHERRY-PICK-01 (PR #268); awaiting independent acceptance."
         }
       ]
     },
@@ -26630,15 +26638,17 @@
       "level": "Task",
       "title": "GIT：審核式 cherry_pick（不 rebase／不 --ff／不 push）",
       "parentId": "S-GIT-WRITE-CHERRY-PICK-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
+      "updatedAt": "2026-12-19T11:00:00+08:00",
+      "startedAt": "2026-12-19T10:30:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/268",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -26652,6 +26662,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.cherry_pick. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for ADV-CHERRY only, reports/dispatch-pd/PD-GIT-CHERRY-PICK-01.md. Command: git cherry-pick -- <oid>. Never --ff, -n, --continue/--skip/--abort (those are conflict_*), never rebase, never push, never -x force. Occupying Run/lease refuses. Independent TDD/review later. Do not set Done/blue. Status token must be In Review not In Review / In QA."
+        },
+        {
+          "at": "2026-12-19T11:00:00+08:00",
+          "by": "dev-agent",
+          "text": "Real RED: cherry_pick absent on main; added port method + stubs, 3/5 pd_git_cherry_pick_01 tests FAILED (denied->PermissionDenied, approved applies commit, fake records), then GREEN 5 passed (3 std scenarios + fake + gated). Scenario 3 passes vacuously vs the always-erroring stub; real impl keeps it green with HEAD/worktree unchanged. Lib suite 224 passed. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-CHERRY-PICK-01.* (local)."
         }
       ],
       "history": [
@@ -26661,6 +26676,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-19T11:00:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; PR #268 opened; READY_FOR_TDD for independent acceptance."
         }
       ]
     },

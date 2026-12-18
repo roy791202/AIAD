@@ -1497,6 +1497,33 @@ fn gated_git_write_blocks_unset_upstream_even_when_approved() {
 }
 
 #[test]
+fn pd_git_cherry_pick_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.cherry_pick("/r", "abc123", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.cherry_picked("/r").is_empty());
+
+    for bad in ["", "   ", "-n", "--ff", "-x", "--continue", "a\nb"] {
+        let err = w.cherry_pick("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.cherry_picked("/r").is_empty());
+
+    w.cherry_pick("/r", "abc123", GitWriteApproval::granted())
+        .expect("approved cherry-pick");
+    assert_eq!(w.cherry_picked("/r"), vec!["abc123".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_cherry_pick_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.cherry_pick("/any", "abc123", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

@@ -3202,6 +3202,187 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    /// main: seed → c.txt (diverged); `feature`: seed → b.txt. Returns the
+    /// `feature` tip oid. HEAD stays on `main`, so a fast-forward is impossible.
+    fn make_diverged_feature_commit(work: &Path) -> String {
+        git(work, &["checkout", "-b", "feature"]);
+        fs::write(work.join("b.txt"), "from-feature\n").unwrap();
+        git(work, &["add", "b.txt"]);
+        git(work, &["commit", "-m", "feature change"]);
+        let oid = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["checkout", "main"]);
+        fs::write(work.join("c.txt"), "from-main\n").unwrap();
+        git(work, &["add", "c.txt"]);
+        git(work, &["commit", "-m", "main change"]);
+        oid
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_1_denied_approval_keeps_head_and_worktree() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+
+        let err = w
+            .cherry_pick(repo, &oid, GitWriteApproval::denied())
+            .expect_err("denied cherry-pick must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert!(
+            !work.join("b.txt").exists(),
+            "changeset must not be applied"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_2_approved_applies_new_commit_without_ff_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_ne!(head_after, head_before, "HEAD moved");
+        assert_ne!(head_after, oid, "new commit, not a fast-forward to source");
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD^"]),
+            head_before,
+            "parent is the previous HEAD"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--count", "HEAD^..HEAD"]),
+            "1",
+            "exactly one new commit"
+        );
+        assert_eq!(
+            git_stdout(&work, &["show", "-s", "--format=%s", "HEAD"]),
+            "feature change"
+        );
+        assert_eq!(
+            git_stdout(
+                &work,
+                &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+            ),
+            "b.txt",
+            "only the source changeset is carried"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "from-feature\n"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("c.txt")).unwrap(),
+            "from-main\n"
+        );
+        assert_eq!(
+            git_stdout(&work, &["symbolic-ref", "HEAD"]),
+            "refs/heads/main"
+        );
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        assert_eq!(
+            git_stdout(&work, &["show", "-s", "--format=%B", "HEAD"]),
+            "feature change",
+            "no -x provenance line"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_2b_linear_history_still_makes_new_commit_not_ff() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        // base (HEAD, main) -> A on `feature`; HEAD is exactly A's parent, so
+        // `--ff` would fast-forward HEAD to A while a plain pick makes a new commit.
+        git(&work, &["checkout", "-b", "feature"]);
+        fs::write(work.join("b.txt"), "from-feature\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        git(&work, &["commit", "-m", "feature change"]);
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        git(&work, &["checkout", "main"]);
+        let base = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_eq!(git_stdout(&work, &["rev-parse", &format!("{oid}^")]), base);
+        let w = StdGitWrite::new();
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_ne!(head_after, oid, "must be a new commit, not a fast-forward to source");
+        assert_ne!(head_after, base);
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), base);
+        assert_eq!(fs::read_to_string(work.join("b.txt")).unwrap(), "from-feature\n");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_3_missing_oid_option_like_and_dirty_overwrite_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let missing_oid = "0123456789abcdef0123456789abcdef01234567";
+        for bad in [
+            "",
+            "   ",
+            missing_oid,
+            "-n",
+            "--ff",
+            "-x",
+            "--continue",
+            "--abort",
+            "nope",
+        ] {
+            w.cherry_pick(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        }
+
+        // Dirty overwrite: untracked b.txt would be clobbered by the pick.
+        fs::write(work.join("b.txt"), "local-precious\n").unwrap();
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect_err("dirty overwrite must fail");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "local-precious\n"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
