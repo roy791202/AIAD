@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:40:00+08:00",
+  "updatedAt": "2026-12-18T16:35:00Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32233,6 +32233,145 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「合併並結案」）",
           "note": "Done 三條件：產出（#254：兩份 landscape skill 的文字修正 F1–F3、G1–G2，加一個測試；未改產品程式）；獨立 TDD_PASS（獨立子代理在 cd23df95：skills 測試 26 passed、sync --check exit 0、RED 重現）；PR 已合併（#254 → main 2660cd88，guard、tests、lint + test subset、rust-windows 全過）。未修的非阻擋項見同時間的備註。未做：完整 PR gate、高階審查。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-BUNDLE-VERIFY-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git bundle verify，以免誤 unbundle／fetch",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T16:20:00Z",
+      "updatedAt": "2026-12-18T16:20:00Z",
+      "owner": "cursor-grok-4.6",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-BUNDLE-VERIFY-01-1",
+          "title": "Denied approval does not verify a bundle",
+          "status": "Green",
+          "given": "local repo and bundle file",
+          "when": "bundle_verify denied",
+          "then": "PermissionDenied; HEAD, worktree, bundle unchanged"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-VERIFY-01-2",
+          "title": "Approved verify reports a valid HEAD-only bundle",
+          "status": "Green",
+          "given": "HEAD-only bundle file",
+          "when": "bundle_verify granted",
+          "then": "Ok; no unbundle/fetch/clone; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-VERIFY-01-3",
+          "title": "Missing, truncated, dash, --all fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "invalid bundle paths",
+          "then": "honest PortError; no HEAD mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T16:20:00Z",
+          "by": "dev-agent",
+          "text": "Parent Story created so Task PD-GIT-BUNDLE-VERIFY-01 can exist (missing from main board)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T16:20:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Added for PD-GIT-BUNDLE-VERIFY-01 parentId validity."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-BUNDLE-VERIFY-01",
+      "level": "Task",
+      "title": "GIT：審核式 git bundle verify（不 unbundle／不 fetch）",
+      "parentId": "S-GIT-WRITE-BUNDLE-VERIFY-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-18T16:20:00Z",
+      "updatedAt": "2026-12-18T16:35:00Z",
+      "startedAt": "2026-12-18T16:20:00Z",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/266",
+      "owner": "cursor-grok-4.6",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-BUNDLE-VERIFY-01-1",
+        "PD-GIT-BUNDLE-VERIFY-01-2",
+        "PD-GIT-BUNDLE-VERIFY-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T16:20:00Z",
+          "by": "dev-agent",
+          "text": "Claimed. Command: git bundle verify -- <file>. Never unbundle/clone/fetch/pull/--all. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T16:25:00Z",
+          "by": "dev-agent",
+          "text": "Self-test GREEN. Evidence: reports/dispatch-pd/PD-GIT-BUNDLE-VERIFY-01.md (gitignored). READY_FOR_TDD. Branch pushed; draft PR blocked by GitHub integration 403."
+        },
+        {
+          "at": "2026-12-18T16:35:00Z",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/266 (draft). Independent TDD; not Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T16:20:00Z",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Card missing on main; added for this dispatch."
+        },
+        {
+          "at": "2026-12-18T16:20:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed by development agent; RED tests first."
+        },
+        {
+          "at": "2026-12-18T16:25:00Z",
+          "from": "In Progress",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Self-test GREEN for pd_git_bundle_verify_01_1/2/3; tdd Green. Independent TDD still required."
+        },
+        {
+          "at": "2026-12-18T16:30:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD. Branch cursor/git-bundle-verify-c261 pushed. gh PR create 403 (integration); open draft PR then set prUrl."
+        },
+        {
+          "at": "2026-12-18T16:35:00Z",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "prUrl https://github.com/roy791202/AIAD/pull/266"
         }
       ]
     }

@@ -116,6 +116,12 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
 }
 
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
+/// Bundle paths that would become stdin / flags (`-`, `--all`) instead of a file.
+pub(crate) fn bundle_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.starts_with('-') || t.contains('\0') || t.contains('\n') || t.contains('\r')
+}
+
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -587,6 +593,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn bundle_verify(
+        &self,
+        _repo: &str,
+        _bundle_path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

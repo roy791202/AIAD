@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Bundle verify: `git bundle verify -- <file>`. Never unbundle / clone /
+//!   fetch / pull / `--all`. HEAD and the worktree stay unchanged. Empty /
+//!   `-` / `--all` / missing / truncated files fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -289,6 +292,18 @@ impl StdGitWrite {
         if crate::git_write::remote_url_out_of_scope(url) {
             return Err(PortError::Other(
                 "fetch/force/set-url/push remote writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn require_bundle_path(path: &str) -> Result<(), PortError> {
+        if path.trim().is_empty() {
+            return Err(PortError::Other("empty bundle path".into()));
+        }
+        if crate::git_write::bundle_path_out_of_scope(path) {
+            return Err(PortError::Other(
+                "stdin/flag bundle paths are out of scope".into(),
             ));
         }
         Ok(())
@@ -1268,6 +1283,24 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn bundle_verify(
+        &self,
+        repo: &str,
+        bundle_path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let path = bundle_path.trim();
+        Self::require_bundle_path(path)?;
+        if !Path::new(path).is_file() {
+            return Err(PortError::Git(format!("bundle file not found: {path}")));
+        }
+        // Read-only: `git bundle verify -- <file>`. `--` stops option parse.
+        // Never unbundle / clone / fetch / pull / `--all`.
+        self.run(repo, &["bundle", "verify", "--", path])?;
         Ok(())
     }
 }

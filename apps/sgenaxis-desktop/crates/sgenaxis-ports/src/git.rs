@@ -276,6 +276,10 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Bundle verify requires approval (no skip default). Read-only check:
+///   `git bundle verify -- <file>`. Never unbundle / clone / fetch / pull /
+///   `--all`. HEAD and the worktree stay unchanged. Empty, option-like (`-`,
+///   `--all`), missing, and truncated bundle paths fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +657,17 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Verify a bundle file without applying it. Requires approval.
+    /// `git bundle verify -- <bundle_path>`. Never unbundle / clone / fetch /
+    /// pull / `--all`. HEAD and the worktree stay unchanged. Empty, option-like
+    /// (`-`, `--all`), missing, and truncated files fail honestly.
+    fn bundle_verify(
+        &self,
+        repo: &str,
+        bundle_path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
