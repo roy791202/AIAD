@@ -26,7 +26,7 @@
 | 7 | 每個 task 一個全新 context，大小要塞得進一個 context | Ralph、GSD、cc-sdd | 原則 3 一卡一輪、`RESLICE_REQUIRED`；原則 7 只讀自己的卡 |
 | 8 | 狀態放檔案與 git，不放對話 | `prd.json`、`tickets.toml`、Beads | 看板卡片與 notes／history |
 | 9 | 每個 task 一個 worktree 與分支；更強的用容器與網路白名單 | Vibe Kanban、Gas Town、gh-aw | |
-| 10 | 相依圖、「可做」佇列、原子認領 | Beads、Symphony、CCPM | |
+| 10 | 相依圖、「可做」佇列、原子認領 | Beads、Symphony、CCPM | 依相依順序派工，可並行的同時派 |
 | 11 | 看板欄位就是人的待辦佇列（等你、審查中、可合併） | Agent Orchestrator、Nimbalyst | 看板與燈號 |
 | 12 | 合併佇列，CI 與審查回饋送回擁有分支的工人 | Gas Town、Agent Orchestrator、Symphony | `TDD_FAIL` 退回實作 |
 | 13 | 卡住偵測：心跳、停滯逾時、催促、退避、並行上限 | Gas Town、Symphony | |

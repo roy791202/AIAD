@@ -110,6 +110,13 @@ def test_should_route_to_genmedia_landscape_from_index():
     assert f"](../{GENMEDIA_ID}/SKILL.md)" in index
 
 
+def test_should_not_link_to_moved_opencode_repo_in_factory_landscape():
+    sources = sorted((sync.SRC / LANDSCAPE_ID).rglob("*.md"))
+    assert sources
+    stale = [p.name for p in sources if "](https://github.com/sst/opencode)" in p.read_text(encoding="utf-8")]
+    assert stale == []
+
+
 def test_should_rewrite_own_references_for_non_index_skill():
     out = sync.to_repo_links("[m](references/m01.md)", sync.ROOT / "AGENTS.md", TESTS_ID)
     assert out == f"[m](.agents/skills/{TESTS_ID}/references/m01.md)"

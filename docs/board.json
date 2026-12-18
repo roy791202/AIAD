@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T21:59:11+08:00",
+  "updatedAt": "2026-12-18T22:13:53+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32087,14 +32087,16 @@
       "level": "Task",
       "title": "修正 ai-dev-factory-landscape 與 ai-dev-genmedia-landscape 兩份 skill 結案時留下的非阻擋小問題",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T21:59:11+08:00",
-      "updatedAt": "2026-12-18T21:59:11+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "startedAt": "2026-12-18T22:13:53+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/254",
+      "updatedAt": "2026-12-18T22:13:53+08:00",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 1
       },
@@ -32123,6 +32125,11 @@
           "at": "2026-12-18T21:59:11+08:00",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
           "text": "驗收代理另須人工核對：F1、F2、G1、G2 逐項對照修改後的檔案與來源；F2 所填內容確實出現在主索引；標未查證的項目沒有被 SKILL.md 或共通做法、失敗模式段落當成事實引用；兩份 SKILL.md 表格點名的例子仍都有參考檔支持；沒有因修正而產生新的不符；檔案中沒有任何 token 或金鑰。"
+        },
+        {
+          "at": "2026-12-18T22:13:53+08:00",
+          "by": "dev-agent (Claude Fable 5.2, 實作 session)",
+          "text": "Owner 於 2026-12-18 指示代為合併預製卡 PR #252。實作分支 feature/PD-AIDEV-SKILLS-LANDSCAPE-FIX-01-fixes。RED（只加測試、未改 skill 檔）：python -m pytest tests/test_skills_sync.py -k opencode → 1 failed，exit 1（assert ['orchestration.md'] == []）。揭露：RED 第一次跑是 NameError（測試裡把常數寫成不存在的 FACTORY_ID），改成既有的 LANDSCAPE_ID 後才得到上述正確的失敗。GREEN：python tools/skills/sync_skills.py --check → OK 20 個目標一致，exit 0；tests/test_skills_sync.py → 26 passed、0 skipped。常駐載入檔未變。做法說明：G2 的五項敘述選擇補標未查證，沒有重新查證；並改寫原本依賴它們的句子（genmedia SKILL.md 音訊列的例子由 Google Flow 換成 ByteDance Seedance、失敗模式第 1 點不再說被審核擋下照收；hosted-services.md 第 2 節第 5、8 點）。F2 填的是「依相依順序派工，可並行的同時派」，出處為主索引第五節派工步驟第 2 點。揭露：測試與修正在 #252 合併前就已在本機分支寫好，push 與開 PR 在合併之後。未做：完整 PR gate 未在本機跑。READY_FOR_TDD。"
         }
       ],
       "history": [
@@ -32132,6 +32139,13 @@
           "to": "Backlog",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
           "note": "建卡（預製期；先建卡後實作。TDD 清單已定義，RED 待實作者加測試後實跑）。待 Owner 核准後才派工。"
+        },
+        {
+          "at": "2026-12-18T22:13:53+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Fable 5.2, 實作 session)",
+          "note": "TDD Green：新測試由 RED 轉 GREEN，skills 測試 26/26、sync --check OK。READY_FOR_TDD，待獨立驗收（本 session 不得驗收）。"
         }
       ]
     }
