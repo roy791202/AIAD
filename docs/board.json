@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T00:15:00+08:00",
+  "updatedAt": "2026-12-19T00:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32298,7 +32298,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-18T23:12:00+08:00",
-      "updatedAt": "2026-12-19T00:15:00+08:00",
+      "updatedAt": "2026-12-19T00:45:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -32343,6 +32343,16 @@
           "at": "2026-12-19T00:15:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD after CHANGES_REQUIRED. StdGitWrite: dest lexists via symlink_metadata (dangling dest → AlreadyExists, dest not followed); parent canonicalize, reject escape; git not invoked until dest is absent and strictly inside the repo. Std 01-3 dangling-symlink dest and parent-symlink dest added. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Independent TDD required (new verifier ≠ this agent ≠ high-tier reviewer). Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:40:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier re-review CHANGES_REQUIRED: rust-windows Std 01-3 panics in make_dangling_symlink (mklink /J on file-like .bundle dest). Switching dest-escape fixtures to file symlink / quoted mklink (never /J on file dest); dir parent uses symlink_dir / mklink /D. Asserts unchanged. Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:45:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after rust-windows dest-escape fixture fix. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed (Linux). Independent TDD required (new verifier ≠ this agent ≠ high-tier reviewer). Not Done/blue."
         }
       ],
       "history": [
@@ -32380,6 +32390,20 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "Self-test Green after dest confinement. READY_FOR_TDD. Independent verifier must re-run. Not Done."
+        },
+        {
+          "at": "2026-12-19T00:40:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "CHANGES_REQUIRED rust-windows 01-3 mklink /J file dest panic."
+        },
+        {
+          "at": "2026-12-19T00:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Windows dest-escape fixtures use file/dir symlink. READY_FOR_TDD. Not Done."
         }
       ]
     }
