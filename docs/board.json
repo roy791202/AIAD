@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T10:33:00+08:00",
+  "updatedAt": "2026-12-18T11:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -30972,12 +30972,12 @@
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要從 esml 載入的數值也套用與 Inspector 相同的驗證，打錯的值不會進場景",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T11:00:00+08:00",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -30990,7 +30990,7 @@
           "when": "匯入 esml",
           "then": "節點值原樣讀入",
           "test": "arch-esml-import-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-ESML-2",
@@ -30999,7 +30999,7 @@
           "when": "匯入 esml",
           "then": "正整數收，0/負/小數→auto，1e3→1000",
           "test": "arch-esml-import-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-ESML-3",
@@ -31008,7 +31008,7 @@
           "when": "匯入 esml",
           "then": "非負整數收，負/小數/空→丟棄(null)，1e3→1000",
           "test": "arch-esml-import-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-ESML-4",
@@ -31017,7 +31017,7 @@
           "when": "匯入 esml",
           "then": "正整數收，空/0/負/小數→600，1e3→1000",
           "test": "arch-esml-import-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-ESML-5",
@@ -31026,7 +31026,7 @@
           "when": "匯入 esml",
           "then": "無任何值是小數/負數/NaN",
           "test": "arch-esml-import-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -31050,6 +31050,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
+        },
+        {
+          "at": "2026-12-18T11:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "子 Task PD-UIPARAM-FIX-B3-ESML-01 TDD Green（ESML-1..5）。待獨立驗收。"
         }
       ]
     },
@@ -31409,14 +31416,15 @@
       "level": "Task",
       "title": "esml 匯入套用共用數值驗證器（archDocFromXml）",
       "parentId": "S-UIPARAM-FIX-B3-ESML",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T11:00:00+08:00",
+      "tdd": "Green",
       "ci": "None",
+      "startedAt": "2026-12-18T10:45:00+08:00",
       "estimate": {
         "hours": 3
       },
@@ -31446,6 +31454,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        },
+        {
+          "at": "2026-12-18T11:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "TDD Green：ESML-1..5 與既有 ui 測試通過（node --test 84/84）。archDocFromXml 改呼叫共用 normalizeArchInt。待獨立驗收。"
         }
       ]
     },

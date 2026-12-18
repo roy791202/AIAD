@@ -5762,6 +5762,18 @@
     return v == null || v === "" ? fallback : v;
   }
 
+  // esml import reuses the Inspector's shared validator (normalizeArchInt).
+  function esmlSizeOrAuto(raw) {
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? "" : n;
+  }
+
+  function esmlTimeoutSeconds(raw) {
+    const defaultTimeoutSeconds = 600;
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? defaultTimeoutSeconds : n;
+  }
+
   function archDocFromXml(xmlText) {
     const raw = String(xmlText || "").trim();
     if (!raw) return null;
@@ -5837,14 +5849,8 @@
         updatedAt: archXmlAttr(nel, "updatedAt", ""),
         contentHash: archXmlAttr(nel, "contentHash", ""),
         rootNodeId: archXmlAttr(nel, "rootNodeId", ""),
-        width: (function () {
-          const w = archXmlAttr(nel, "width", "");
-          return w === "" ? "" : Number(w) || "";
-        })(),
-        height: (function () {
-          const h = archXmlAttr(nel, "height", "");
-          return h === "" ? "" : Number(h) || "";
-        })(),
+        width: esmlSizeOrAuto(archXmlAttr(nel, "width", "")),
+        height: esmlSizeOrAuto(archXmlAttr(nel, "height", "")),
         dependencies: [],
         bddSpecs: [],
         tddSpecs: [],
@@ -5869,10 +5875,7 @@
         healthCheck: archXmlAttr(nel, "healthCheck", "") || null,
         rollbackPolicy: archXmlAttr(nel, "rollbackPolicy", "") || null,
         approvalPolicy: archXmlAttr(nel, "approvalPolicy", "") || null,
-        timeoutSeconds: (function () {
-          const t = archXmlAttr(nel, "timeoutSeconds", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        timeoutSeconds: esmlTimeoutSeconds(archXmlAttr(nel, "timeoutSeconds", "")),
         retryPolicy: archXmlAttr(nel, "retryPolicy", "") || null,
         resourceLimits: archXmlAttr(nel, "resourceLimits", "") || null,
         costBudget: archXmlAttr(nel, "costBudget", "") || null,
@@ -5891,14 +5894,8 @@
         parentRefs: archXmlAttr(nel, "parentRefs", "") || null,
         dependencyRefs: archXmlAttr(nel, "dependencyRefs", "") || null,
         blockerNote: archXmlAttr(nel, "blockerNote", "") || null,
-        inputTokens: (function () {
-          const t = archXmlAttr(nel, "inputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
-        outputTokens: (function () {
-          const t = archXmlAttr(nel, "outputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        inputTokens: normalizeArchInt(archXmlAttr(nel, "inputTokens", ""), 0),
+        outputTokens: normalizeArchInt(archXmlAttr(nel, "outputTokens", ""), 0),
         apiCost: archXmlAttr(nel, "apiCost", "") || null,
         implementationRef: archXmlAttr(nel, "implementationRef", "") || "",
         specVersion: archXmlAttr(nel, "specVersion", "") || "",
