@@ -524,6 +524,19 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Apply one commit onto HEAD as a new commit. Requires approval.
+    /// `git cherry-pick -- <oid>`. Never `--ff` / `-n` / `--no-commit` / `-x` /
+    /// `--continue` / `--skip` / `--abort`. Never rebase / merge / push /
+    /// fetch / pull / reset. Missing / empty / option-like oids, unreachable
+    /// objects, and picks that would overwrite dirty worktree files fail
+    /// honestly without moving HEAD.
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
     /// Never commit / push / `reset --hard` / `--force`. Never add paths

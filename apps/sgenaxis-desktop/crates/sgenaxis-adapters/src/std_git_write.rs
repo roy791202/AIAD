@@ -953,6 +953,22 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let commit = oid.trim();
+        crate::git_write::require_cherry_pick_oid(commit)?;
+        // Plain pick only: never `--ff` / `-n` / `-x` / `--continue` / `--skip` /
+        // `--abort`. Never rebase / push / fetch. `--` stops option parse.
+        // Git itself refuses dirty overwrites and leaves HEAD untouched.
+        self.run(repo, &["cherry-pick", "--", commit])?;
+        Ok(())
+    }
+
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
         if self.require_conflict_kind(repo).is_ok() {

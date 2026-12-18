@@ -597,6 +597,8 @@ struct FakeGitWriteState {
     last_set_upstream: HashMap<String, (String, String, String)>,
     /// repo → last approved unset-upstream local branch.
     last_unset_upstream: HashMap<String, String>,
+    /// repo → approved cherry-picked oids, in order.
+    cherry_picks: HashMap<String, Vec<String>>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -842,6 +844,15 @@ impl FakeGitWrite {
     pub fn last_unset_upstream(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
+    }
+
+    /// Approved cherry-picked oids for `repo`, in order.
+    pub fn cherry_picked(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.cherry_picks
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -1852,6 +1863,30 @@ impl GitWritePort for FakeGitWrite {
             map.remove(&local_name);
         }
         st.last_unset_upstream.insert(key, local_name);
+        Ok(())
+    }
+
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let commit = oid.trim();
+        crate::git_write::require_cherry_pick_oid(commit)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.cherry_picks
+            .entry(Self::key(repo))
+            .or_default()
+            .push(commit.to_string());
         Ok(())
     }
 

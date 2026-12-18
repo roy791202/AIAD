@@ -13,6 +13,22 @@ pub const GIT_WRITE_GATED_MSG: &str =
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
 
 /// Names that would become flags or mutate remotes / switch HEAD.
+/// Reject empty, multi-line, and option-like commit ids before `cherry-pick`.
+pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
+    if oid.is_empty() {
+        return Err(PortError::Other("empty commit oid".into()));
+    }
+    if oid.contains('\n') || oid.contains('\0') {
+        return Err(PortError::Other("commit oid must be a single line".into()));
+    }
+    if oid.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like commit oid is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -500,6 +516,15 @@ impl GitWritePort for GatedGitWrite {
         &self,
         _repo: &str,
         _local: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn cherry_pick(
+        &self,
+        _repo: &str,
+        _oid: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
