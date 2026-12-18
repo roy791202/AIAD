@@ -1194,6 +1194,90 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn remote_names(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "remote"])
+            .output()
+            .expect("git remote");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn slash_url(bare: &Path) -> String {
+        bare.to_str().unwrap().replace('\\', "/")
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_1_denied_approval_adds_no_remote() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_names(repo);
+
+        let err = w
+            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .expect_err("denied add must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_names(repo), before);
+        assert!(!remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_2_approved_add_lists_url_without_fetch_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url = slash_url(&bare);
+        let w = StdGitWrite::new();
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+
+        w.add_remote(repo, "upstream", &url, GitWriteApproval::granted())
+            .expect("approved add");
+
+        let listed = remote_list(repo);
+        assert!(listed.contains("upstream"), "{listed}");
+        assert!(listed.contains(&url), "{listed}");
+        let git_dir = work.join(".git");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_3_duplicate_option_like_and_empty_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url = slash_url(&bare);
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        let cases = [
+            ("origin", url.as_str()),
+            ("-f", url.as_str()),
+            ("--mirror", url.as_str()),
+            ("", url.as_str()),
+            ("upstream", ""),
+        ];
+        for (name, remote_url) in cases {
+            w.add_remote(repo, name, remote_url, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for name={name:?} url={remote_url:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {name:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     #[test]
     fn std_write_set_remote_url_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
