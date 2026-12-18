@@ -25522,7 +25522,7 @@
         {
           "id": "PD-GIT-ADD-REMOTE-01-1",
           "title": "Denied approval does not add a remote",
-          "status": "None",
+          "status": "Green",
           "given": "repo without upstream",
           "when": "add_remote denied",
           "then": "no remote mutation"
@@ -25530,7 +25530,7 @@
         {
           "id": "PD-GIT-ADD-REMOTE-01-2",
           "title": "Approved add records URL without fetching",
-          "status": "None",
+          "status": "Green",
           "given": "repo without upstream",
           "when": "add_remote granted",
           "then": "remote listed; no fetch"
@@ -25538,7 +25538,7 @@
         {
           "id": "PD-GIT-ADD-REMOTE-01-3",
           "title": "Duplicate and option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "duplicate or -f/--mirror",
           "then": "fail without mutation"
@@ -25714,15 +25714,17 @@
       "level": "Task",
       "title": "GIT：審核式 add_remote（不 fetch／不 -f）",
       "parentId": "S-GIT-WRITE-ADD-REMOTE-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-18T12:30:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/240",
+      "startedAt": "2026-12-18T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -25736,6 +25738,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.add_remote. Allowed: sgenaxis-ports git.rs (no new methods unless SPEC_CONFLICT), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-ADD-REMOTE-01.md. Never force fetch. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T12:00:00+08:00",
+          "by": "dev-agent-sonnet",
+          "text": "add_remote adapter (std+fake) and legacy tests already existed; added scenario-ID tests pd_git_add_remote_01_1/2/3 in tests_git02.rs. No genuine RED possible because behaviour was already implemented."
         }
       ],
       "history": [
@@ -25745,6 +25752,20 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T12:00:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent-sonnet",
+          "note": "Dev agent started add_remote TDD."
+        },
+        {
+          "at": "2026-12-18T12:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent-sonnet",
+          "note": "PR opened; READY_FOR_TDD, independent acceptance pending."
         }
       ]
     },
