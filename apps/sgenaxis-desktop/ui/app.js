@@ -8465,6 +8465,16 @@
     });
   }
 
+  // Integer-equivalent writings ("1.0", "1e3") count as integers. Returns null
+  // for blank, non-integers, values below min or above MAX_SAFE_INTEGER.
+  function normalizeArchInt(raw, min) {
+    const t = String(raw).trim();
+    if (t === "") return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min) return null;
+    return n <= Number.MAX_SAFE_INTEGER ? n : null;
+  }
+
   function readArchCommonInspector(node) {
     if (!node) return;
     ensureArchCommonAttrs(node);
@@ -8489,17 +8499,17 @@
     const tdd = val("archNodeTddSpecs");
     if (tdd != null) node.tddSpecs = parseArchLineList(tdd);
     // UIP-B3-06: width/height accept positive integers (min 1) only;
-    // blank, 0, negatives and decimals become auto ("").
-    const sizeOrAuto = function (raw) {
-      const t = String(raw).trim();
-      if (!/^[0-9]+$/.test(t)) return "";
-      const n = Number(t);
-      return n >= 1 ? n : "";
+    // blank, 0, negatives and decimals become auto (""); values beyond
+    // MAX_SAFE_INTEGER are rejected and the current value is kept.
+    const sizeOrAuto = function (raw, current) {
+      if (Number(raw) > Number.MAX_SAFE_INTEGER) return current;
+      const n = normalizeArchInt(raw, 1);
+      return n === null ? "" : n;
     };
     const width = val("archNodeWidth");
-    if (width != null) node.width = sizeOrAuto(width);
+    if (width != null) node.width = sizeOrAuto(width, node.width);
     const height = val("archNodeHeight");
-    if (height != null) node.height = sizeOrAuto(height);
+    if (height != null) node.height = sizeOrAuto(height, node.height);
     document
       .querySelectorAll(
         "#archInList [data-arch-port-line], #archOutList [data-arch-port-line]"
@@ -9826,10 +9836,10 @@
       node.blockerNote = getVal("archWiBlocker");
       // UIP-B3-11: tokens accept non-negative integers (min 0); blank,
       // negatives and decimals are rejected and the current value is kept.
-      const it = getVal("archWiInTok");
-      if (/^[0-9]+$/.test(it)) node.inputTokens = Number(it);
-      const ot = getVal("archWiOutTok");
-      if (/^[0-9]+$/.test(ot)) node.outputTokens = Number(ot);
+      const it = normalizeArchInt(getVal("archWiInTok"), 0);
+      if (it !== null) node.inputTokens = it;
+      const ot = normalizeArchInt(getVal("archWiOutTok"), 0);
+      if (ot !== null) node.outputTokens = ot;
       node.apiCost = getVal("archWiCost");
       ensureWorkItemFields(node);
       const changes = [];
@@ -9873,10 +9883,9 @@
       // UIP-B3-12: timeoutSeconds accepts positive integers (min 1); blank
       // resets to 600; 0, negatives and decimals are rejected (value kept).
       const to = getVal("archDepTimeout");
+      const seconds = normalizeArchInt(to, 1);
       if (to === "") node.timeoutSeconds = 600;
-      else if (/^[0-9]+$/.test(to) && Number(to) >= 1) {
-        node.timeoutSeconds = Number(to);
-      }
+      else if (seconds !== null) node.timeoutSeconds = seconds;
       node.retryPolicy = getVal("archDepRetry");
       node.resourceLimits = getVal("archDepResources");
       node.costBudget = getVal("archDepCost");
@@ -14045,8 +14054,7 @@
       return n.id === designDrag.nodeId;
     });
     if (!node || !node.props) return;
-    const dx = (ev.clientX - designDrag.startX) / (designDrag.scale || 1);
-    const dy = (ev.clientY - designDrag.startY) / (designDrag.scale || 1);
+    const { dx, dy } = designDragOffset(ev);
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) designDragMoved = true;
     node.props.x = designDrag.originX + dx;
     node.props.y = designDrag.originY + dy;
@@ -14062,6 +14070,27 @@
     if (xEl && document.activeElement !== xEl) xEl.value = String(node.props.x);
     if (yEl && document.activeElement !== yEl) yEl.value = String(node.props.y);
     touchDesignDirty();
+  }
+
+  /**
+   * 拖曳起點到目前指標的位移（畫布 px），用當下的 designZoom 換算。
+   * 縮放中途改變時，先把舊倍率走過的位移定案，新倍率只換算之後的移動。
+   */
+  function designDragOffset(ev) {
+    const zoom = Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1;
+    if (zoom !== designDrag.scale) {
+      designDrag.originDx += (designDrag.lastX - designDrag.startX) / designDrag.scale;
+      designDrag.originDy += (designDrag.lastY - designDrag.startY) / designDrag.scale;
+      designDrag.startX = designDrag.lastX;
+      designDrag.startY = designDrag.lastY;
+      designDrag.scale = zoom;
+    }
+    designDrag.lastX = ev.clientX;
+    designDrag.lastY = ev.clientY;
+    return {
+      dx: designDrag.originDx + (ev.clientX - designDrag.startX) / zoom,
+      dy: designDrag.originDy + (ev.clientY - designDrag.startY) / zoom,
+    };
   }
 
   function onDesignPointerUp(ev) {
@@ -14082,6 +14111,10 @@
       nodeId: node.id,
       startX: ev.clientX,
       startY: ev.clientY,
+      lastX: ev.clientX,
+      lastY: ev.clientY,
+      originDx: 0,
+      originDy: 0,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
       scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,

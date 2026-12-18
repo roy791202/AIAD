@@ -31058,12 +31058,12 @@
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要數值欄位接受 1.0、1e3 等等價寫法，並擋掉超過安全整數上界的值",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T10:31:00+08:00",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -31076,7 +31076,7 @@
           "when": "套用",
           "then": "\"1.0\"→1、\"1e3\"→1000、\"1.5\"→auto",
           "test": "arch-inspector-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM2-2",
@@ -31085,7 +31085,7 @@
           "when": "套用",
           "then": "\"1e3\"→1000、\"5.0\"→5、\"1.5\"→保留",
           "test": "arch-inspector-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM2-3",
@@ -31094,7 +31094,7 @@
           "when": "套用",
           "then": "超過 Number.MAX_SAFE_INTEGER 拒絕，保留原值",
           "test": "arch-inspector-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM2-4",
@@ -31103,7 +31103,7 @@
           "when": "套用",
           "then": "timeoutSeconds→100",
           "test": "arch-inspector-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B3-NUM2-5",
@@ -31112,7 +31112,7 @@
           "when": "套用",
           "then": "行為與 B3-NUM 現況一致",
           "test": "arch-inspector-numbers.test.cjs",
-          "status": "None"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -31136,6 +31136,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:31:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "TDD Green：NUM2-1..5 與既有 B3-NUM 測試通過（ui node --test 73/73）。待獨立驗收。NUM2-5 空白列以原本自動尺寸的節點驗證（清空有值欄位仍照 B3-NUM 變 auto）。"
         }
       ]
     },
@@ -31144,13 +31151,15 @@
       "level": "Story",
       "title": "身為設計 UI 的使用者，我想要拖曳途中改變縮放時，元件仍然跟著游標走",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "startedAt": "2026-12-18T10:31:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/230",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "storyPoints": 2
       },
@@ -31162,7 +31171,7 @@
           "when": "再移動指標",
           "then": "第二段位移以即時 zoom=2 換算",
           "test": "designer-drag-zoom.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-04B-2",
@@ -31171,7 +31180,7 @@
           "when": "指標右移 40 螢幕像素",
           "then": "板上位移為 80/40/20",
           "test": "designer-drag-zoom.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B4-04B-3",
@@ -31180,7 +31189,7 @@
           "when": "指標右移 40 螢幕像素",
           "then": "位移 120；夾回 Form 與吸附行為同既有 B4-04 測試",
           "test": "designer-drag-zoom.test.cjs",
-          "status": "None"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -31204,6 +31213,20 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:31:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
+          "note": "開發代理領卡，先寫 04B-1..3 測試（RED）。"
+        },
+        {
+          "at": "2026-12-18T10:32:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
+          "note": "TDD Green：ui node --test 71/71。待獨立驗收。"
         }
       ]
     },
@@ -31332,14 +31355,16 @@
       "level": "Task",
       "title": "放寬 Inspector 數值驗證器：接受整數等值寫法（1.0/1e3）並加 MAX_SAFE_INTEGER 上界",
       "parentId": "S-UIPARAM-FIX-B3-NUM2",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/229",
+      "startedAt": "2026-12-18T10:31:00+08:00",
       "estimate": {
         "hours": 2
       },
@@ -31369,6 +31394,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        },
+        {
+          "at": "2026-12-18T10:31:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "TDD Green：NUM2-1..5 與既有 B3-NUM 測試通過（ui node --test 73/73）。待獨立驗收。NUM2-5 空白列以原本自動尺寸的節點驗證（清空有值欄位仍照 B3-NUM 變 auto）。"
         }
       ]
     },
@@ -31422,14 +31454,16 @@
       "level": "Task",
       "title": "拖曳位移改用即時 designZoom（onDesignPointerMove）",
       "parentId": "S-UIPARAM-FIX-B4-04B",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "startedAt": "2026-12-18T10:31:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/230",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 2
       },
@@ -31457,6 +31491,20 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        },
+        {
+          "at": "2026-12-18T10:31:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
+          "note": "開發代理領卡，先寫 04B-1..3 測試（RED）。"
+        },
+        {
+          "at": "2026-12-18T10:32:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
+          "note": "TDD Green：ui node --test 71/71。待獨立驗收。"
         }
       ]
     },
