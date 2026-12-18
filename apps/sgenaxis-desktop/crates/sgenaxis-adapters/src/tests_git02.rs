@@ -3392,6 +3392,116 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    /// main: seed; `ff`: seed → f.txt (HEAD is its direct ancestor).
+    fn make_ff_branch(work: &Path) -> String {
+        git(work, &["checkout", "-b", "ff"]);
+        fs::write(work.join("f.txt"), "ff\n").unwrap();
+        git(work, &["add", "f.txt"]);
+        git(work, &["commit", "-m", "ff change"]);
+        let tip = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["checkout", "main"]);
+        tip
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_1_denied_approval_keeps_head() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_ff_branch(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .merge_ff_only(repo, "ff", GitWriteApproval::denied())
+            .expect_err("denied merge must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(!work.join("f.txt").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_2_approved_fast_forwards_without_merge_commit_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let tip = make_ff_branch(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.merge_ff_only(repo, "ff", GitWriteApproval::granted())
+            .expect("approved ff-only merge");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_eq!(head_after, tip, "HEAD equals branch tip");
+        assert_eq!(git_stdout(&work, &["rev-parse", "ff"]), tip);
+        let ancestor = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&work)
+            .args(["merge-base", "--is-ancestor", &head_before, &head_after])
+            .status()
+            .unwrap();
+        assert!(ancestor.success(), "old HEAD is an ancestor of new HEAD");
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--parents", "-n", "1", "HEAD"])
+                .split_whitespace()
+                .count(),
+            2,
+            "HEAD has exactly one parent: no merge commit"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), head_before);
+        assert_eq!(
+            git_stdout(&work, &["symbolic-ref", "HEAD"]),
+            "refs/heads/main"
+        );
+        assert_eq!(fs::read_to_string(work.join("f.txt")).unwrap(), "ff\n");
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before, "no push");
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_3_diverged_option_like_and_missing_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        for bad in [
+            "feature",
+            "",
+            "   ",
+            "--no-ff",
+            "-X",
+            "-Xtheirs",
+            "--squash",
+            "--ff",
+            "nope",
+            "feature\nmain",
+        ] {
+            w.merge_ff_only(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+            assert!(!work.join("b.txt").exists(), "no merge for {bad:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

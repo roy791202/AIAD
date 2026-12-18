@@ -537,6 +537,18 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Fast-forward HEAD to a local branch. Requires approval.
+    /// `git merge --ff-only -- <branch>`. Never `--no-ff` / `--squash` /
+    /// `-X theirs|ours` / remote merge / pull / rebase / push / fetch. Empty,
+    /// multi-line, option-like, or missing branch names and diverged histories
+    /// fail honestly without moving HEAD.
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
     /// Never commit / push / `reset --hard` / `--force`. Never add paths

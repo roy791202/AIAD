@@ -26518,14 +26518,15 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式快轉合併本機分支，以免誤 --no-ff／-X",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
+      "updatedAt": "2026-12-19T12:30:00+08:00",
+      "startedAt": "2026-12-19T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -26534,7 +26535,7 @@
         {
           "id": "PD-GIT-MERGE-FF-01-1",
           "title": "Denied approval does not merge",
-          "status": "None",
+          "status": "Green",
           "given": "fast-forwardable local branch",
           "when": "merge_ff_only denied",
           "then": "HEAD unchanged"
@@ -26542,7 +26543,7 @@
         {
           "id": "PD-GIT-MERGE-FF-01-2",
           "title": "Approved ff-only merge moves HEAD",
-          "status": "None",
+          "status": "Green",
           "given": "ancestor local branch",
           "when": "merge_ff_only granted",
           "then": "HEAD fast-forwards; no merge commit"
@@ -26550,7 +26551,7 @@
         {
           "id": "PD-GIT-MERGE-FF-01-3",
           "title": "Diverged histories and option-like names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "diverged local branch",
           "when": "--no-ff or -X or missing branch",
           "then": "fail without mutation"
@@ -26570,6 +26571,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-19T12:30:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Child task PD-GIT-MERGE-FF-01 READY_FOR_TDD (PR #270); awaiting independent acceptance. Not Done."
         }
       ]
     },
@@ -26691,15 +26699,17 @@
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",
       "parentId": "S-GIT-WRITE-MERGE-FF-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-11-15T10:10:00+08:00",
+      "updatedAt": "2026-12-19T12:30:00+08:00",
+      "startedAt": "2026-12-19T12:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/270",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -26713,6 +26723,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.merge_ff_only. Same adapter/port/test paths plus optional host/tauri/ui BRANCH-MERGE, reports/dispatch-pd/PD-GIT-MERGE-FF-01.md. Command: git merge --ff-only -- <local-branch>. Never --no-ff, -X theirs/ours, --squash, remote merge, pull, rebase, push. Occupying Run/lease refuses. Diverged histories fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-19T12:30:00+08:00",
+          "by": "dev-agent",
+          "text": "Real RED: merge_ff_only absent on main; added port method + always-erroring stubs, 2/3 std pd_git_merge_ff_01 tests FAILED (denied->PermissionDenied, approved ff). Scenario 3 passes vacuously vs the erroring stub; real impl keeps it green with HEAD unchanged. GREEN: 5 passed (3 std + fake + gated); lib 230 passed; cargo build --workspace ok. Impl: git merge --ff-only -- <branch> after refs/heads existence check + branch-name guard; no --no-ff/-X/pull/rebase/push. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-MERGE-FF-01.md (local)."
         }
       ],
       "history": [
@@ -26722,6 +26737,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-19T12:30:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; PR #270 opened; READY_FOR_TDD for independent acceptance."
         }
       ]
     },

@@ -1524,6 +1524,33 @@ fn pd_git_cherry_pick_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_merge_ff_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.merge_ff_only("/r", "topic", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.ff_merged("/r").is_empty());
+
+    for bad in ["", "   ", "--no-ff", "-X", "-Xtheirs", "--squash", "a\nb"] {
+        let err = w.merge_ff_only("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.ff_merged("/r").is_empty());
+
+    w.merge_ff_only("/r", "topic", GitWriteApproval::granted())
+        .expect("approved ff-only merge");
+    assert_eq!(w.ff_merged("/r"), vec!["topic".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_merge_ff_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.merge_ff_only("/any", "topic", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

@@ -28,6 +28,19 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like branch names before `merge`.
+pub(crate) fn require_merge_branch(branch: &str) -> Result<(), PortError> {
+    if branch.is_empty() {
+        return Err(PortError::Other("empty branch name".into()));
+    }
+    if branch_name_out_of_scope(branch) {
+        return Err(PortError::Other(
+            "branch name is out of scope for ff-only merge".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Names that would become flags or mutate remotes / switch HEAD.
 pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -525,6 +538,15 @@ impl GitWritePort for GatedGitWrite {
         &self,
         _repo: &str,
         _oid: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn merge_ff_only(
+        &self,
+        _repo: &str,
+        _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

@@ -599,6 +599,8 @@ struct FakeGitWriteState {
     last_unset_upstream: HashMap<String, String>,
     /// repo → approved cherry-picked oids, in order.
     cherry_picks: HashMap<String, Vec<String>>,
+    /// repo → approved ff-only merged branches, in order.
+    ff_merges: HashMap<String, Vec<String>>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -850,6 +852,15 @@ impl FakeGitWrite {
     pub fn cherry_picked(&self, repo: &str) -> Vec<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.cherry_picks
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Approved ff-only merged branches for `repo`, in order.
+    pub fn ff_merged(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.ff_merges
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
@@ -1887,6 +1898,30 @@ impl GitWritePort for FakeGitWrite {
             .entry(Self::key(repo))
             .or_default()
             .push(commit.to_string());
+        Ok(())
+    }
+
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = branch.trim();
+        crate::git_write::require_merge_branch(name)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.ff_merges
+            .entry(Self::key(repo))
+            .or_default()
+            .push(name.to_string());
         Ok(())
     }
 
