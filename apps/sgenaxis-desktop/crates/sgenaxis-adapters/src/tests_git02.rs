@@ -3161,39 +3161,53 @@ mod std_write_temp {
     }
 
     fn make_dir_symlink(target: &Path, link: &Path) {
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink(target, link).expect("dir symlink");
-        }
-        #[cfg(windows)]
-        {
-            // Junctions do not need SeCreateSymbolicLinkPrivilege (file
-            // symlinks do). Quote the whole mklink line so cmd /C sees both paths.
-            let line = format!("mklink /J \"{}\" \"{}\"", link.display(), target.display());
-            let out = Command::new("cmd")
-                .args(["/C", &line])
-                .output()
-                .expect("mklink /J");
-            assert!(
-                out.status.success(),
-                "mklink /J {link:?} -> {target:?}: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-        }
+        make_reparse(target, link, true);
     }
 
     fn make_dangling_symlink(link: &Path, missing_target: &Path) {
+        // File dest: never mklink /J (junctions are directories).
+        make_reparse(missing_target, link, false);
+    }
+
+    fn make_reparse(target: &Path, link: &Path, directory: bool) {
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(missing_target, link).expect("dangling symlink");
+            let _ = directory;
+            std::os::unix::fs::symlink(target, link).expect("symlink");
         }
         #[cfg(windows)]
         {
-            // Dangle a junction by removing its target. File symlinks need privilege.
-            fs::create_dir_all(missing_target).expect("dangling target dir");
-            make_dir_symlink(missing_target, link);
-            fs::remove_dir_all(missing_target).expect("dangle the junction");
+            make_windows_reparse(target, link, directory);
         }
+    }
+
+    #[cfg(windows)]
+    fn make_windows_reparse(target: &Path, link: &Path, directory: bool) {
+        let std_err = if directory {
+            std::os::windows::fs::symlink_dir(target, link).err()
+        } else {
+            std::os::windows::fs::symlink_file(target, link).err()
+        };
+        if std_err.is_none() {
+            return;
+        }
+        // Quoted mklink. File dest uses mklink (no flag); dirs use /D, never /J.
+        let flag = if directory { "/D " } else { "" };
+        let cmdline = format!(
+            "mklink {flag}\"{}\" \"{}\"",
+            link.display(),
+            target.display()
+        );
+        let out = Command::new("cmd")
+            .args(["/C", &cmdline])
+            .output()
+            .expect("mklink");
+        assert!(
+            out.status.success(),
+            "reparse {link:?} -> {target:?} std={std_err:?} mklink {}:{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     fn make_unborn_worktree() -> PathBuf {
