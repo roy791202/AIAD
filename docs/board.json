@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:00:00+08:00",
+  "updatedAt": "2026-12-18T23:20:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26207,16 +26207,17 @@
       "level": "Task",
       "title": "GIT：審核式 set_remote_url（不 fetch／不 --push）",
       "parentId": "S-GIT-WRITE-SET-REMOTE-URL-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T23:00:00+08:00",
+      "updatedAt": "2026-12-18T23:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "startedAt": "2026-12-18T23:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/256",
       "estimate": {
         "hours": 4
       },
@@ -26251,6 +26252,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Started TDD for set_remote_url."
+        },
+        {
+          "at": "2026-12-18T23:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "3 scenario tests GREEN (cargo test -p sgenaxis-adapters pd_git_set_remote_url_01); awaiting independent TDD verification."
         }
       ]
     },
