@@ -3071,6 +3071,8 @@ mod std_write_temp {
             ("HEAD", ".git/out.tar"),
             ("HEAD", "out.git.tar"),
             ("HEAD", "../escape.tar"),
+            ("HEAD", "C:/Windows/Temp/sgx-out.tar"),
+            ("HEAD", "C:out.tar"),
         ];
         for (treeish, dest) in cases {
             w.archive(repo, treeish, dest, GitWriteApproval::granted())
@@ -3097,6 +3099,11 @@ mod std_write_temp {
                 );
             }
         }
+        #[cfg(unix)]
+        {
+            refuse_dangling_dest_symlink(&w, &work, repo);
+            refuse_parent_symlink_escape(&w, &work, repo);
+        }
         assert_eq!(head_of(repo), head_before);
         assert_eq!(cached_diff(repo), cached_before);
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
@@ -3109,5 +3116,40 @@ mod std_write_temp {
         assert!(!work.parent().unwrap().join("escape.tar").exists());
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    fn refuse_dangling_dest_symlink(w: &StdGitWrite, work: &Path, repo: &str) {
+        let dest = work.join("dangle.tar");
+        make_symlink(Path::new("sgx-missing-archive-target"), &dest);
+        w.archive(repo, "HEAD", "dangle.tar", GitWriteApproval::granted())
+            .expect_err("dangling dest symlink must fail as existing");
+        let meta = fs::symlink_metadata(&dest).expect("dangling dest must remain");
+        assert!(
+            meta.file_type().is_symlink(),
+            "must not replace dangling dest"
+        );
+        assert!(
+            fs::metadata(&dest).is_err(),
+            "must not write through dangling dest"
+        );
+    }
+
+    #[cfg(unix)]
+    fn refuse_parent_symlink_escape(w: &StdGitWrite, work: &Path, repo: &str) {
+        let outside = work.parent().unwrap().join("outside-archive");
+        fs::create_dir_all(&outside).unwrap();
+        make_symlink(&outside, &work.join("leak"));
+        w.archive(repo, "HEAD", "leak/out.tar", GitWriteApproval::granted())
+            .expect_err("parent symlink out of repo must fail");
+        assert!(
+            !outside.join("out.tar").exists(),
+            "must not write through parent symlink"
+        );
+    }
+
+    #[cfg(unix)]
+    fn make_symlink(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).expect("symlink");
     }
 }

@@ -93,7 +93,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
@@ -433,17 +433,72 @@ impl StdGitWrite {
 
     fn write_tar_archive(&self, repo: &str, treeish: &str, dest: &str) -> Result<(), PortError> {
         let dest_path = Path::new(repo).join(dest);
-        if dest_path.exists() {
-            return Err(PortError::AlreadyExists(dest.into()));
-        }
+        require_fresh_dest_inside_repo(repo, dest, &dest_path)?;
         let output = format!("--output={dest}");
         // Tar only. Never `--format=zip` / `--remote` / `--exec`. `--` stops flags.
         let result = self.run(repo, &["archive", "--format=tar", &output, "--", treeish]);
-        if result.is_err() && dest_path.exists() {
+        if result.is_err() && dest_path.symlink_metadata().is_ok() {
             let _ = fs::remove_file(&dest_path);
         }
         result.map(|_| ())
     }
+}
+
+/// Any directory entry counts as existing, including a dangling dest symlink.
+fn dest_lexists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+fn require_fresh_dest_inside_repo(
+    repo: &str,
+    dest: &str,
+    dest_path: &Path,
+) -> Result<(), PortError> {
+    if dest_lexists(dest_path) {
+        return Err(PortError::AlreadyExists(dest.into()));
+    }
+    let repo_canon = fs::canonicalize(repo)
+        .map_err(|e| PortError::InvalidPath(format!("cannot resolve git repo: {e}")))?;
+    let resolved = resolve_archive_dest(&repo_canon, dest)?;
+    if resolved == repo_canon || !resolved.starts_with(&repo_canon) {
+        return Err(PortError::InvalidPath(
+            "archive dest must stay inside the repo".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Follow parent symlinks; never follow the dest leaf. Missing parents stay lexical.
+fn resolve_archive_dest(repo_canon: &Path, dest: &str) -> Result<PathBuf, PortError> {
+    let mut cur = repo_canon.to_path_buf();
+    let mut parts = dest.split('/').filter(|part| !part.is_empty()).peekable();
+    while let Some(part) = parts.next() {
+        cur.push(part);
+        if parts.peek().is_none() {
+            break;
+        }
+        cur = resolve_archive_parent(&cur, repo_canon)?;
+    }
+    Ok(cur)
+}
+
+fn resolve_archive_parent(path: &Path, repo_canon: &Path) -> Result<PathBuf, PortError> {
+    if !dest_lexists(path) {
+        if !path.starts_with(repo_canon) {
+            return Err(PortError::InvalidPath(
+                "archive dest must stay inside the repo".into(),
+            ));
+        }
+        return Ok(path.to_path_buf());
+    }
+    let canon = fs::canonicalize(path)
+        .map_err(|_| PortError::InvalidPath("archive dest parent cannot be resolved".into()))?;
+    if !canon.starts_with(repo_canon) {
+        return Err(PortError::InvalidPath(
+            "archive dest must stay inside the repo".into(),
+        ));
+    }
+    Ok(canon)
 }
 
 /// `stash@{N}` only — never flags (`-q`, `--index`) or other stash verbs.

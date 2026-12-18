@@ -1906,6 +1906,8 @@ fn pd_git_archive_01_3_option_like_existing_dest_and_git_path_fail() {
         ("HEAD", "out.git.tar"),
         ("HEAD", "keep.tar"),
         ("HEAD", "../out.tar"),
+        ("HEAD", "C:/Windows/Temp/sgx-out.tar"),
+        ("HEAD", "C:out.tar"),
     ];
     for (treeish, dest) in cases {
         w.archive("/r", treeish, dest, GitWriteApproval::granted())

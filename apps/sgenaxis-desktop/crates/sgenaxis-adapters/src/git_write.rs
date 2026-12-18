@@ -276,6 +276,7 @@ pub(crate) fn archive_dest_out_of_scope(value: &str) -> bool {
     t.is_empty()
         || t.starts_with('-')
         || t.starts_with('/')
+        || windows_drive_dest(t)
         || t.contains('\\')
         || t.contains('\0')
         || t.contains('\n')
@@ -283,6 +284,12 @@ pub(crate) fn archive_dest_out_of_scope(value: &str) -> bool {
         || lower.contains(".git")
         || t.split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+/// `C:/...` / `C:foo` (drive-absolute or drive-relative). String reject is enough on Linux.
+fn windows_drive_dest(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
 /// Tree-ish values that would become `git archive` flags (`-o`, `--remote`, `--exec`).
