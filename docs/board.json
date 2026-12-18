@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T21:29:37+08:00",
+  "updatedAt": "2026-12-18T21:59:11+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32079,6 +32079,59 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「兩張卡片也代我結案」）",
           "note": "Done 三條件：產出（#249：新增 ai-dev-genmedia-landscape skill，主檔加 local-tools、hosted-services、model-download 三份參考檔，主索引加一列路由，sync_skills.py 註冊，兩個新測試；未改產品程式，未下載或安裝任何模型或工具）；獨立 TDD_PASS（獨立子代理，與開發 session 同模型、不同 session：ef35ee37 判 TDD_PASS 並列 5 項小不符，修正後在 184656e2 複驗 TDD_PASS，skills 測試 25 passed、sync --check exit 0）；PR 已合併（#249 → main 433a5e99，guard、tests、lint + test subset、rust-windows 全過）。已知未修的非阻擋項：hosted-services.md 仍有兩處把 Runway Explore 寫成現行做法。驗收者無法查證而留在檔案裡的敘述：Midjourney 舊版本是否仍可選、Runway 退點與審核計費、Stability 只收成功與 410、LM Studio 硬體推薦、Flow 原生音訊。未做：完整 PR gate、高階審查。"
+        }
+      ]
+    },
+    {
+      "id": "PD-AIDEV-SKILLS-LANDSCAPE-FIX-01",
+      "level": "Task",
+      "title": "修正 ai-dev-factory-landscape 與 ai-dev-genmedia-landscape 兩份 skill 結案時留下的非阻擋小問題",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T21:59:11+08:00",
+      "updatedAt": "2026-12-18T21:59:11+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 1
+      },
+      "notes": [
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "建卡依據：Owner 於 2026-12-18 指示「開一張卡把留著沒修的小問題修掉」。來源是 PD-AIDEV-SKILLS-FACTORY-LANDSCAPE-01 與 PD-AIDEV-SKILLS-GENMEDIA-LANDSCAPE-01 兩張卡結案歷程裡列的已知未修項（兩張卡都已 Done，不能再改）。預定實作者是本 session（Claude Fable 5.2），因此驗收必須由另一個獨立代理執行，本 session 不得驗收或設 Done。"
+        },
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "範圍（只改文字，不加新條目）。軟體工廠 skill：(F1) references/agent-frameworks.md 的 Devika 列，後半段「後續要求再分派給 Runner、Feature、Patcher、Reporter」補標未查證，或由實作者開來源確認後改寫；(F2) SKILL.md 機制表第 10 列「本專案」欄目前留白，填入主索引已有的「依相依順序派工」（主索引第五節派工步驟），只寫主索引有的，原子認領與可做佇列主索引沒有就不寫；(F3) references/orchestration.md 的 opencode 連結由 sst/opencode 改為 anomalyco/opencode（同檔第 8 行已記載搬遷）。生成工具 skill：(G1) references/hosted-services.md 第 2 節第 3 點與 Runway 那列的介面欄仍把 Explore 模式寫成現行做法，補上隨 Unlimited 方案退場的註記，與同列限制欄及 SKILL.md 一致；(G2) 驗收者無法查證的五項敘述補標未查證或由實作者開來源確認：Midjourney V8.1／V8.2 與 V7 仍可選、Runway 的退點與審核計費規則、Stability 只對成功結果扣點與退役端點回 410、LM Studio 量化下拉選單的硬體推薦、Google Flow 的原生音訊；SKILL.md 或參考檔的共通做法、失敗模式若把這五項當成事實引用，一併改成不依賴它們的說法。不含：新增工具或服務條目、改動調研日、任何產品程式、下載或安裝任何模型或工具。"
+        },
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "允許改檔：.agents/skills/ai-dev-factory-landscape/ 與 .agents/skills/ai-dev-genmedia-landscape/ 底下的既有檔案、tests/test_skills_sync.py（只新增測試）、以及 sync_skills.py 產生的 .clinerules/ 與 .windsurf/rules/ 內這兩個 skill 的副本。保護：其他 skill 的來源（含主索引）、tools/skills/sync_skills.py、.ai-hooks/、.githooks/、.github/、docs/board.json 其他卡。常駐載入檔（AGENTS.md、GEMINI.md、CLAUDE.md、copilot-instructions.md）預期不變；若變了要說明原因。無 BDD 情境（文件卡，與前兩張 skills 卡同慣例），故不列 scenarioIds。"
+        },
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "TDD 測試清單（tests/test_skills_sync.py，由實作者新增一個）：(1) test_should_not_link_to_moved_opencode_repo_in_factory_landscape：ai-dev-factory-landscape 來源目錄下所有 .md 都不含 Markdown 連結 ](https://github.com/sst/opencode)；(2) 既有測試全數仍過（目前 25 個）；(3) python tools/skills/sync_skills.py --check 回傳 0。RED 尚未實跑（tdd 記 None）：實作者須先加測試、在未改 skill 檔前跑出 1 failed 並留輸出，再修正。目前可確認的前提：main 的 references/orchestration.md 第 69 行有該連結。限制：這個測試只涵蓋 F3；F1、F2、G1、G2 是文字內容，自動測試驗不到。"
+        },
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "驗收代理另須人工核對：F1、F2、G1、G2 逐項對照修改後的檔案與來源；F2 所填內容確實出現在主索引；標未查證的項目沒有被 SKILL.md 或共通做法、失敗模式段落當成事實引用；兩份 SKILL.md 表格點名的例子仍都有參考檔支持；沒有因修正而產生新的不符；檔案中沒有任何 token 或金鑰。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T21:59:11+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "note": "建卡（預製期；先建卡後實作。TDD 清單已定義，RED 待實作者加測試後實跑）。待 Owner 核准後才派工。"
         }
       ]
     }
