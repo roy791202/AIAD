@@ -62,3 +62,110 @@ def test_should_flag_repo_root_link_in_nested_file():
 def test_should_parse_folded_description():
     meta, body = sync.split_frontmatter("---\nname: n\ndescription: >-\n  第一行\n  第二行\n---\n# B\n")
     assert meta["description"] == "第一行 第二行" and body == "# B\n"
+
+
+TESTS_ID = "ai-dev-product-tests"
+
+
+def test_should_register_product_tests_skill():
+    assert TESTS_ID in sync.SKILL_IDS
+
+
+def test_should_copy_product_tests_references_to_claude_skills():
+    targets = sync.build_targets()
+    refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / TESTS_ID / "references")
+    assert "m01-project-definition.md" in refs and "ui-parameters.md" in refs
+    # M01–M08 (8) + ui-parameters + 4 UI/UX functional-area references (ux-*) = 13
+    assert all(f"ux-{area}.md" in refs for area in ("git", "work-dispatch", "designer", "architecture"))
+    assert len(refs) == 13
+
+
+LANDSCAPE_ID = "ai-dev-factory-landscape"
+
+
+def test_should_register_factory_landscape_skill_with_three_references():
+    assert LANDSCAPE_ID in sync.SKILL_IDS
+    targets = sync.build_targets()
+    refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / LANDSCAPE_ID / "references")
+    assert refs == ["agent-frameworks.md", "orchestration.md", "spec-methods.md"]
+
+
+def test_should_route_to_factory_landscape_from_index():
+    index = (sync.SRC / sync.INDEX_ID / "SKILL.md").read_text(encoding="utf-8")
+    assert f"](../{LANDSCAPE_ID}/SKILL.md)" in index
+
+
+GENMEDIA_ID = "ai-dev-genmedia-landscape"
+
+
+def test_should_register_genmedia_landscape_skill_with_three_references():
+    assert GENMEDIA_ID in sync.SKILL_IDS
+    targets = sync.build_targets()
+    refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / GENMEDIA_ID / "references")
+    assert refs == ["hosted-services.md", "local-tools.md", "model-download.md"]
+
+
+def test_should_route_to_genmedia_landscape_from_index():
+    index = (sync.SRC / sync.INDEX_ID / "SKILL.md").read_text(encoding="utf-8")
+    assert f"](../{GENMEDIA_ID}/SKILL.md)" in index
+
+
+def test_should_not_link_to_moved_opencode_repo_in_factory_landscape():
+    sources = sorted((sync.SRC / LANDSCAPE_ID).rglob("*.md"))
+    assert sources
+    stale = [p.name for p in sources if "](https://github.com/sst/opencode)" in p.read_text(encoding="utf-8")]
+    assert stale == []
+
+
+def test_should_rewrite_own_references_for_non_index_skill():
+    out = sync.to_repo_links("[m](references/m01.md)", sync.ROOT / "AGENTS.md", TESTS_ID)
+    assert out == f"[m](.agents/skills/{TESTS_ID}/references/m01.md)"
+
+
+def test_should_cover_every_delivery_feature_in_product_tests():
+    assert sync.product_test_errors(*sync.load_product_test_inputs()) == []
+
+
+def _ref(skip: str = "") -> str:
+    """A reference with F01 inside the scope section, optionally missing one section."""
+    sections = [s for s in sync.TEST_REF_SECTIONS if not (skip and skip in s)]
+    return sections[0] + "\nF01\n" + "\n".join(sections[1:]) + "\n"
+
+
+def test_should_flag_feature_missing_from_product_tests():
+    errors = sync.product_test_errors(["PD-P1-F01-DELIVERY-01", "PD-P1-F99-DELIVERY-01"], {"m.md": _ref()})
+    assert errors == ["F99：沒有出現在任何產品測試參考檔的「1. 範圍與來源」"]
+
+
+def test_should_flag_reference_missing_required_section():
+    errors = sync.product_test_errors(["PD-P1-F01-DELIVERY-01"], {"m.md": _ref(skip="6.")})
+    assert errors == ["m.md：缺少段落 ## 6. 驗證段"]
+
+
+def test_should_ignore_feature_mentioned_outside_scope_section():
+    sections = list(sync.TEST_REF_SECTIONS)
+    ref = sections[0] + "\n" + "\n".join(sections[1:]) + "\nF01\n"
+    assert sync.product_test_errors(["PD-P1-F01-DELIVERY-01"], {"m.md": ref}) != []
+
+
+_MAP = "| 模組 | 功能 | 參考檔 |\n|---|---|---|\n| M01 | F01 | [m.md](references/m.md) |\n"
+
+
+def test_should_pass_mapping_check_for_real_index():
+    ids, refs = sync.load_product_test_inputs()
+    assert sync.mapping_errors(ids, sync.load_product_test_index(), refs) == []
+
+
+def test_should_flag_mapped_reference_file_missing():
+    errors = sync.mapping_errors(["PD-P1-F01-DELIVERY-01"], _MAP, {})
+    assert errors == ["m.md：對照表指向的參考檔不存在"]
+
+
+def test_should_flag_feature_absent_from_mapping_table():
+    errors = sync.mapping_errors(["PD-P1-F01-DELIVERY-01", "PD-P1-F02-DELIVERY-01"], _MAP, {"m.md": ""})
+    assert errors == ["F02：對照表沒有對應的參考檔"]
+
+
+def test_should_flag_reference_file_not_in_mapping_table():
+    errors = sync.mapping_errors(["PD-P1-F01-DELIVERY-01"], _MAP, {"m.md": "", "extra.md": ""})
+    assert errors == ["extra.md：沒有列在對照表"]

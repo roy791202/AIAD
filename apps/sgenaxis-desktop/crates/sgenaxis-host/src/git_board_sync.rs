@@ -228,21 +228,17 @@ mod tests {
 
     use super::*;
 
-    const BOARD_PATH: &str = "/fixture/docs/PROJECT-BOARD.html";
+    const BOARD_PATH: &str = "/fixture/docs/board.json";
     const REPO: &str = "/fixture/repo";
 
-    const MINI_BOARD: &str = r#"<!DOCTYPE html><html><body>
-<script type="application/json" id="board-snapshot">
-{
-  "asOf": "2026-10-24T13:00:00+08:00",
+    const MINI_BOARD: &str = r#"{
   "version": "sync-fixture",
-  "tasks": [
-    {"id": "PD-A", "title": "Alpha", "zone": "yellow"},
-    {"id": "PD-B", "title": "Beta", "zone": "blue"}
+  "updatedAt": "2026-10-24T13:00:00+08:00",
+  "items": [
+    {"id": "PD-A", "level": "Task", "title": "Alpha", "light": "Yellow"},
+    {"id": "PD-B", "level": "Task", "title": "Beta", "light": "Blue"}
   ]
-}
-</script>
-</body></html>"#;
+}"#;
 
     fn seed_fixture() -> (FakeGit, FakeFileSystem) {
         let git = FakeGit::new();
@@ -385,7 +381,7 @@ mod tests {
         let fs = FakeFileSystem::new();
         fs.seed(
             BOARD_PATH,
-            br#"<!DOCTYPE html><script type="application/json" id="board-snapshot">{bad</script>"#,
+            br#"{"version": 1, "items": [{bad}]}"#,
         );
         let err = load_git_and_board_isolated(
             &git,
@@ -397,5 +393,38 @@ mod tests {
         )
         .expect_err("bad json");
         assert_eq!(err.class(), "board");
+    }
+
+    /// S-BOARD-LIVE-JSON-01-12 — sync reads a docs/board.json fixture via the same loader.
+    #[test]
+    fn s_board_live_json_01_12_git_board_sync_reads_board_json() {
+        const JSON_PATH: &str = "/fixture/docs/board.json";
+        let (git, fs) = seed_fixture();
+        fs.seed(
+            JSON_PATH,
+            br#"{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [
+  {"id": "PD-A", "title": "Alpha", "light": "Yellow"},
+  {"id": "PD-B", "title": "Beta", "light": "Blue"}
+]}"#,
+        );
+        let writes_before = fs.write_count();
+        let views = load_git_and_board_isolated(
+            &git,
+            &fs,
+            REPO,
+            JSON_PATH,
+            2,
+            SyncReadOrder::GitThenBoard,
+        )
+        .expect("isolated sync with board.json");
+        let got: Vec<(&str, &str)> = views
+            .board
+            .tasks
+            .iter()
+            .map(|t| (t.id.as_str(), t.zone.as_str()))
+            .collect();
+        assert_eq!(got, vec![("PD-A", "yellow"), ("PD-B", "blue")]);
+        assert_eq!(views.board.as_of.as_deref(), Some("2026-11-29T10:00:00+08:00"));
+        assert_eq!(fs.write_count(), writes_before);
     }
 }

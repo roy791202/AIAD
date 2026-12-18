@@ -396,7 +396,7 @@ fn resolve_bound_project_root(
 /// Join relative board path under project root; absolute paths pass through.
 fn resolve_board_path_under_root(project_root: &str, path: &str) -> String {
     let p = path.trim();
-    let default = "docs/PROJECT-BOARD.html";
+    let default = eluslot_host::DEFAULT_BOARD_PATH_HINT;
     let rel = if p.is_empty() { default } else { p };
     let candidate = Path::new(rel);
     if candidate.is_absolute() {
@@ -499,7 +499,8 @@ pub fn get_board(state: State<'_, AppState>) -> Result<BoardView, String> {
     Ok(host.get_board())
 }
 
-/// PD-BOARD-LIVE-01／PD-WIRE-ROOT-01: read local PROJECT-BOARD file → Core projection.
+/// PD-BOARD-LIVE-01／PD-WIRE-ROOT-01／PD-BOARD-LIVE-JSON-IPC-01: read local
+/// `docs/board.json` → Core projection.
 /// Uses bound `project_root` + `board_path` (never `/demo/root`). Never write-back.
 /// Never contacts `:8788`／`:28789`.
 #[tauri::command]
@@ -510,13 +511,56 @@ pub fn load_local_board(
 ) -> Result<LoadLocalBoardResult, String> {
     let args = args.unwrap_or_default();
     let mut root = host.inner.lock().map_err(|_| poison_host())?;
+    load_local_board_core(&app.host, &mut root, args)
+}
 
+/// 03 §4「存回設定的值」: comparison key for board paths — `\` becomes `/`,
+/// case-insensitive (Windows paths). String-only; no filesystem access.
+fn board_path_key(p: &str) -> String {
+    p.trim().replace('\\', "/").to_lowercase()
+}
+
+/// 03 §4「存回設定的值」(02-16): the value saved in host settings for a board
+/// read from `full_path`. Under `<project_root>/` → relative path with `/`;
+/// otherwise the full path unchanged. String-only, like [`board_path_key`].
+/// 02-17: a rest whose first segment is empty or that has a `..` segment may
+/// leave the root, so the full path is kept (no `..` normalising).
+fn board_path_for_settings(project_root: &str, full_path: &str) -> String {
+    let full = full_path.trim().replace('\\', "/");
+    let root = project_root.trim().replace('\\', "/");
+    let prefix = format!("{}/", root.trim_end_matches('/'));
+    if prefix.len() > 1 {
+        if let (Some(head), Some(rest)) = (full.get(..prefix.len()), full.get(prefix.len()..)) {
+            if !rest.is_empty()
+                && head.to_lowercase() == prefix.to_lowercase()
+                && stays_under_root(rest)
+            {
+                return rest.to_string();
+            }
+        }
+    }
+    full_path.trim().to_string()
+}
+
+/// 02-17: `rest` (after `<project_root>/`, `/`-separated) stays under the root
+/// only when its first segment is not empty and no segment is exactly `..`.
+fn stays_under_root(rest: &str) -> bool {
+    !rest.starts_with('/') && !rest.split('/').any(|seg| seg == "..")
+}
+
+/// S-BOARD-LIVE-JSON (06-tdd.md §4): testable body of [`load_local_board`].
+/// Lock order unchanged: host root is held by the caller, dispatch locked briefly.
+pub(crate) fn load_local_board_core(
+    dispatch_host: &std::sync::Mutex<DispatchHost>,
+    root: &mut CompositionRoot,
+    args: LoadLocalBoardArgs,
+) -> Result<LoadLocalBoardResult, String> {
     let project_root =
         match resolve_bound_project_root(args.project_root.as_deref(), root.host_settings()) {
             Ok(r) => r,
             Err(msg) => {
                 let empty = {
-                    let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+                    let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
                     dispatch.replace_projection_tasks(Vec::new())
                 };
                 return Ok(LoadLocalBoardResult {
@@ -537,16 +581,29 @@ pub fn load_local_board(
         .map(|s| s.to_string())
         .unwrap_or_else(|| root.host_settings().board_path.trim().to_string());
 
+    // S-BOARD-LIVE-JSON-02/03 (03 §4): old PROJECT-BOARD.html and app-saved full
+    // `<folder>/docs/board.json` defaults (rule 3) → docs/board.json; others unchanged.
+    let path_raw = eluslot_host::effective_board_path(&path_raw, &project_root);
     let path = resolve_board_path_under_root(&project_root, &path_raw);
 
     match load_board_file(root.fs(), &path) {
         Ok(snap) => {
             let as_of = snap.as_of.clone();
-            if args.persist_path {
+            // Persist only on success, and persist the switched path (02-5／02-6).
+            // A failed settings write must not drop the board that was read (02-13,
+            // 03 §5 情境 4): keep the reason and append it to the message below.
+            // 02-16: save the path relative to the project root; 02-15: an unchanged
+            // value is not written, so a locked settings file gives no warning.
+            let to_save = board_path_for_settings(&project_root, &path);
+            let unchanged =
+                board_path_key(&to_save) == board_path_key(&root.host_settings().board_path);
+            let persist_error = if args.persist_path && !unchanged {
                 let mut next = root.host_settings().clone();
-                next.board_path = path.clone();
-                root.set_host_settings(next).map_err(|e| e.to_string())?;
-            }
+                next.board_path = to_save;
+                root.set_host_settings(next).err().map(|e| e.to_string())
+            } else {
+                None
+            };
             let records: Vec<TaskRecord> = snap
                 .tasks
                 .into_iter()
@@ -556,30 +613,35 @@ pub fn load_local_board(
                     zone: Zone::parse(&t.zone).unwrap_or(Zone::Gray),
                 })
                 .collect();
-            let empty = records.is_empty();
+            let count = records.len();
+            let empty = count == 0;
             let board = {
-                let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+                let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
                 dispatch.replace_projection_tasks(records)
             };
+            // 02-ui-ux §3 S2／S3.
+            let mut message = if empty {
+                format!("看板沒有卡片：{path}")
+            } else {
+                match as_of {
+                    Some(a) => format!("已載入 {count} 張卡（資料時間 {a}）"),
+                    None => format!("已載入 {count} 張卡"),
+                }
+            };
+            if let Some(reason) = persist_error {
+                message.push_str(&format!("；看板路徑沒有存回設定：{reason}"));
+            }
             Ok(LoadLocalBoardResult {
                 status: if empty { "empty".into() } else { "ok".into() },
                 path,
-                message: if empty {
-                    Some("board file loaded but has no tasks".into())
-                } else {
-                    Some(
-                        as_of
-                            .map(|a| format!("loaded asOf={a}"))
-                            .unwrap_or_else(|| "loaded".into()),
-                    )
-                },
+                message: Some(message),
                 write_back: false,
                 board,
             })
         }
         Err(e) => {
             let empty = {
-                let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+                let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
                 dispatch.replace_projection_tasks(Vec::new())
             };
             Ok(LoadLocalBoardResult {
@@ -6833,5 +6895,596 @@ mod file_save_tests {
         assert!(!r.board_write_back);
         assert_eq!(r.persisted_kind, "host-settings");
         assert_ne!(r.persisted_kind, "PROJECT-BOARD.html");
+    }
+}
+
+/// PD-BOARD-LIVE-JSON-FIX-03 (06-tdd.md §4.3, PREPROD-05): the value saved for a
+/// board path — boundaries of 03 §4「存回設定的值」(#152 review N-4) and the `..`
+/// rule (02-17, #152 review N-1). Kept apart from `board_live_json_ipc_tests` so it
+/// does not touch the lines FIX-02's patch appends to.
+#[cfg(test)]
+mod board_path_for_settings_tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use eluslot_host::CompositionRoot;
+
+    /// 02-16 boundaries (N-4). Protective: Green on main `19c39405`.
+    #[test]
+    fn s_board_live_json_02_16_board_path_for_settings_boundaries() {
+        // (project_root, full path read, value to save)
+        let cases = [
+            // root written with a trailing separator
+            ("/work/repo/", "/work/repo/docs/board.json", "docs/board.json"),
+            (r"D:\work\repo\", r"D:\work\repo\docs\board.json", "docs/board.json"),
+            // sibling folder sharing the root as a string prefix
+            ("/work/repo", "/work/repo2/docs/board.json", "/work/repo2/docs/board.json"),
+            (r"D:\work\repo", r"D:\work\repo2\docs\board.json", r"D:\work\repo2\docs\board.json"),
+            // UNC root
+            (r"\\server\share\repo", r"\\server\share\repo\docs\board.json", "docs/board.json"),
+            (r"\\server\share\repo", r"\\server\share\repo2\board.json", r"\\server\share\repo2\board.json"),
+            // the path is the root itself: nothing under it
+            ("/work/repo", "/work/repo", "/work/repo"),
+            ("/work/repo", "/work/repo/", "/work/repo/"),
+            // "/" or an empty root is not a project folder: keep the full path
+            ("/", "/docs/board.json", "/docs/board.json"),
+            ("", "/docs/board.json", "/docs/board.json"),
+            // Windows rule (03 §4, N-2 known limitation): case and separators ignored
+            ("D:/Work/Repo", r"d:\work\repo\docs\board.json", "docs/board.json"),
+            // root and path each mixing `\` and `/`
+            ("D:/work/repo/", r"D:\work\repo/docs\board.json", "docs/board.json"),
+            // `\\?\` on both sides, or on one side only (string rule: one side only is not under)
+            (r"\\?\D:\work\repo", r"\\?\D:\work\repo\docs\board.json", "docs/board.json"),
+            (r"\\?\D:\work\repo", r"D:\work\repo\docs\board.json", r"D:\work\repo\docs\board.json"),
+            (r"D:\work\repo", r"\\?\D:\work\repo\docs\board.json", r"\\?\D:\work\repo\docs\board.json"),
+            // drive root as the project root
+            (r"D:\", r"D:\docs\board.json", "docs/board.json"),
+            // non-ASCII; lowercasing `İ` changes its byte length: no panic
+            ("/work/İ", "/work/İ/docs/board.json", "docs/board.json"),
+            ("/work/İ", "/work/i̇/docs/board.json", "/work/i̇/docs/board.json"),
+            ("/work/ab", "/work/aaİ/board.json", "/work/aaİ/board.json"),
+        ];
+        for (root, full, expected) in cases {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                expected,
+                "{root:?} + {full:?} 要存的值"
+            );
+        }
+    }
+
+    /// 02-17 (#152 review N-1, PREPROD-05 review B-2): after the root, an empty
+    /// first segment (a separator right after the root) or a `..` segment may leave
+    /// the root, so the full path is saved; it must not follow the next bound project.
+    #[test]
+    fn s_board_live_json_02_17_parent_segment_keeps_full_path() {
+        let full_kept = [
+            ("/work/repo", "/work/repo/../other/board.json"),
+            (r"D:\work\repo", r"D:\work\repo\..\other\board.json"),
+            (r"D:\work\repo", r"D:\work\repo\../other/board.json"),
+            ("/work/repo", "/work/repo/docs/../../other/board.json"),
+            ("/work/repo", "/work/repo/docs/../board.json"),
+            ("/work/repo", "/work/repo/docs/.."),
+            (r"\\server\share\repo", r"\\server\share\repo\..\other\board.json"),
+            // a separator right after the root: the first segment is empty
+            (r"D:\work\repo", r"D:\work\repo\\docs\board.json"),
+            ("/work/repo", "/work/repo//docs/board.json"),
+            (r"D:\work\repo\\", r"D:\work\repo\\docs\board.json"),
+        ];
+        for (root, full) in full_kept {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                full,
+                "{root:?} + {full:?}：第一段是空的或含 `..` 片段，要存完整路徑"
+            );
+        }
+        // Names that only contain dots are not `..` segments: still relative.
+        let relative = [
+            ("/work/repo", "/work/repo/..data/board.json", "..data/board.json"),
+            ("/work/repo", "/work/repo/docs/a..b.json", "docs/a..b.json"),
+            ("/work/repo", "/work/repo/docs/.../board.json", "docs/.../board.json"),
+            ("/work/repo", "/work/repo/./docs/board.json", "./docs/board.json"),
+            // an empty segment in the middle points at the same file: still relative
+            ("/work/repo", "/work/repo/docs//board.json", "docs//board.json"),
+        ];
+        for (root, full, expected) in relative {
+            assert_eq!(
+                board_path_for_settings(root, full),
+                expected,
+                "{root:?} + {full:?}：不是 `..` 片段、第一段也不是空的，照舊存相對路徑"
+            );
+        }
+    }
+
+    fn board_one() -> String {
+        r#"{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [{"id": "T-1", "title": "Task 1", "light": "Green"}]}"#
+            .to_string()
+    }
+
+    /// 02-17 through the IPC body: the request or saved path has `..`, or a
+    /// separator right after the root.
+    #[test]
+    fn s_board_live_json_02_17_parent_segment_path_is_saved_in_full() {
+        let proj = if cfg!(windows) { r"D:\work\repo" } else { "/work/repo" };
+        let rel_req = resolve_board_path_under_root(proj, "../other/board.json");
+        let full_slash = format!("{proj}/../other/board.json");
+        let full_back = format!(r"{proj}\..\other\board.json");
+        let dot_name = format!("{proj}/..data/board.json");
+        let double_sep = if cfg!(windows) {
+            format!(r"{proj}\\docs\board.json")
+        } else {
+            format!("{proj}//docs/board.json")
+        };
+        // (saved, request path, board file that exists, value in settings afterwards)
+        let cases: Vec<(&str, Option<&str>, &str, &str)> = vec![
+            ("", Some("../other/board.json"), &rel_req, &rel_req),
+            // the value #152 saved before FIX-03
+            ("../other/board.json", None, &rel_req, &rel_req),
+            ("", Some(&full_slash), &full_slash, &full_slash),
+            ("", Some(&full_back), &full_back, &full_back),
+            // a separator right after the root (empty first segment)
+            ("", Some(&double_sep), &double_sep, &double_sep),
+            // protective: a name with dots is not a `..` segment
+            ("", Some(&dot_name), &dot_name, "..data/board.json"),
+        ];
+        for (saved, request, file, expected) in cases {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut s = root.host_settings().clone();
+            s.project_root = proj.into();
+            s.board_path = saved.into();
+            root.set_host_settings(s).unwrap();
+            root.fs().write_atomic(file, board_one().as_bytes()).unwrap();
+            let d = Mutex::new(DispatchHost::new());
+            let r = load_local_board_core(
+                &d,
+                &mut root,
+                LoadLocalBoardArgs {
+                    path: request.map(str::to_string),
+                    project_root: None,
+                    persist_path: true,
+                },
+            )
+            .expect("command body never returns Err for load outcomes");
+            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
+            assert_eq!(r.board.tasks.len(), 1);
+            assert_eq!(
+                root.host_settings().board_path.replace('\\', "/"),
+                expected.replace('\\', "/"),
+                "{saved:?}／{request:?}：含 `..` 片段的路徑要存完整路徑，不跟著下一個專案走"
+            );
+        }
+    }
+}
+
+/// S-BOARD-LIVE-JSON-01／-02 — `load_local_board` behaviour through the IPC body
+/// (TDD packet 06-tdd.md §4). Fake ports only; no OS, no network.
+#[cfg(test)]
+mod board_live_json_ipc_tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use eluslot_host::CompositionRoot;
+
+    const ROOT: &str = "/work/repo";
+
+    fn board_with(n: usize) -> String {
+        let items: Vec<String> = (1..=n)
+            .map(|i| format!(r#"{{"id": "T-{i}", "title": "Task {i}", "light": "Green"}}"#))
+            .collect();
+        format!(
+            r#"{{"version": 1, "updatedAt": "2026-11-29T10:00:00+08:00", "items": [{}]}}"#,
+            items.join(",")
+        )
+    }
+
+    fn norm(p: &str) -> String {
+        p.replace('\\', "/")
+    }
+
+    /// Bound fake root with `saved` board_path and the given files seeded (root-relative).
+    fn setup(saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut s = root.host_settings().clone();
+        s.project_root = ROOT.into();
+        s.board_path = saved.into();
+        root.set_host_settings(s).unwrap();
+        for (rel, content) in files {
+            let full = if rel.starts_with('/') || rel.contains(':') {
+                rel.to_string()
+            } else {
+                format!("{ROOT}/{rel}")
+            };
+            root.fs().write_atomic(&full, content.as_bytes()).unwrap();
+        }
+        (Mutex::new(DispatchHost::new()), root)
+    }
+
+    fn load(
+        d: &Mutex<DispatchHost>,
+        root: &mut CompositionRoot,
+        path: Option<&str>,
+        persist: bool,
+    ) -> LoadLocalBoardResult {
+        load_local_board_core(
+            d,
+            root,
+            LoadLocalBoardArgs {
+                path: path.map(str::to_string),
+                project_root: None,
+                persist_path: persist,
+            },
+        )
+        .expect("command body never returns Err for load outcomes")
+    }
+
+    #[test]
+    fn s_board_live_json_01_1_ok_message_counts_cards_and_data_time() {
+        let (d, mut root) = setup("", &[("docs/board.json", board_with(3))]);
+        let r = load(&d, &mut root, None, false);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+        assert_eq!(r.board.tasks.len(), 3);
+        assert_eq!(
+            r.message.as_deref(),
+            Some("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）")
+        );
+    }
+
+    #[test]
+    fn s_board_live_json_01_4_empty_board_status_and_message() {
+        let (d, mut root) = setup("", &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())]);
+        let r = load(&d, &mut root, None, false);
+        assert_eq!(r.status, "empty", "{:?}", r.message);
+        assert_eq!(r.message, Some(format!("看板沒有卡片：{}", r.path)));
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+    }
+
+    #[test]
+    fn s_board_live_json_01_5_missing_file_error_message_and_no_cards() {
+        let (d, mut root) = setup("", &[]);
+        let r = load(&d, &mut root, None, false);
+        assert_eq!(r.status, "error");
+        assert_eq!(r.message, Some(format!("找不到看板檔案：{}", r.path)));
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert!(r.board.tasks.is_empty());
+    }
+
+    #[test]
+    fn s_board_live_json_01_7_format_mismatch_message_has_no_prefix() {
+        let old = r#"{"asOf": "2026-11-01", "tasks": [{"id": "T-1"}]}"#.to_string();
+        let (d, mut root) = setup("", &[("docs/board.json", old)]);
+        let r = load(&d, &mut root, None, false);
+        assert_eq!(r.status, "error", "{:?}", r.message);
+        assert_eq!(
+            r.message,
+            Some(format!(
+                "看板檔案格式不符（需要 docs/board.json 格式，缺少 items）：{}",
+                r.path
+            ))
+        );
+        assert!(r.board.tasks.is_empty());
+    }
+
+    #[test]
+    fn s_board_live_json_01_9_result_reports_no_write_back() {
+        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
+        let before = root.fs().read("/work/repo/docs/board.json").unwrap();
+        let r = load(&d, &mut root, None, false);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+        assert!(!r.write_back);
+        assert_eq!(root.fs().read("/work/repo/docs/board.json").unwrap(), before);
+    }
+
+    #[test]
+    fn s_board_live_json_02_1_no_saved_path_reads_board_json() {
+        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
+        let r = load(&d, &mut root, None, false);
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+    }
+
+    #[test]
+    fn s_board_live_json_02_2_old_default_saved_path_switches() {
+        for saved in [
+            "docs/PROJECT-BOARD.html",
+            "  docs/PROJECT-BOARD.html  ",
+            r"docs\PROJECT-BOARD.html",
+            "DOCS/project-board.HTML",
+            "/work/repo/docs/PROJECT-BOARD.html",
+            r"\work\repo\docs\PROJECT-BOARD.html",
+        ] {
+            let (d, mut root) = setup(saved, &[("docs/board.json", board_with(1))]);
+            let r = load(&d, &mut root, None, false);
+            assert!(
+                norm(&r.path).ends_with("/work/repo/docs/board.json"),
+                "{saved:?} → {}",
+                r.path
+            );
+            assert_eq!(r.status, "ok", "{saved:?}: {:?}", r.message);
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_3_old_default_request_path_switches() {
+        let (d, mut root) = setup("", &[("docs/board.json", board_with(1))]);
+        let r = load(&d, &mut root, Some("docs/PROJECT-BOARD.html"), false);
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+    }
+
+    #[test]
+    fn s_board_live_json_02_4_custom_saved_path_kept() {
+        let other_abs = if cfg!(windows) {
+            r"D:\other_root\docs\PROJECT-BOARD.html"
+        } else {
+            "/other_root/docs/PROJECT-BOARD.html"
+        };
+        for (saved, read_suffix) in [
+            ("boards/team.json", "/work/repo/boards/team.json".to_string()),
+            ("docs/PROJECT-BOARD.json", "/work/repo/docs/PROJECT-BOARD.json".to_string()),
+            (
+                "other/docs/PROJECT-BOARD.html",
+                "/work/repo/other/docs/PROJECT-BOARD.html".to_string(),
+            ),
+            (other_abs, norm(other_abs)),
+        ] {
+            let (d, mut root) = setup(saved, &[]);
+            let r = load(&d, &mut root, None, false);
+            assert!(norm(&r.path).ends_with(&read_suffix), "{saved:?} → {}", r.path);
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_5_success_persists_new_path() {
+        let (d, mut root) = setup(
+            "/work/repo/docs/PROJECT-BOARD.html",
+            &[("docs/board.json", board_with(1))],
+        );
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+        // 2026-12-03 (PREPROD-04): 02-5 only asks where the saved value points to.
+        // How it is written (relative to the project root) is 02-16.
+        let saved = norm(&resolve_board_path_under_root(ROOT, &root.host_settings().board_path));
+        assert!(saved.ends_with("/work/repo/docs/board.json"), "{saved}");
+    }
+
+    #[test]
+    fn s_board_live_json_02_6_failed_load_keeps_saved_path() {
+        let (d, mut root) = setup("boards/missing.json", &[]);
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "error");
+        assert_eq!(root.host_settings().board_path, "boards/missing.json");
+    }
+
+    #[test]
+    fn s_board_live_json_02_8_ipc_default_is_board_json() {
+        let p = norm(&resolve_board_path_under_root(ROOT, ""));
+        assert!(p.ends_with("/work/repo/docs/board.json"), "{p}");
+    }
+
+    /// 02-13: settings store whose writes fail (locked／read-only `host-settings.json`).
+    /// Reads go to the original fake FS, so the board file is still readable.
+    struct WriteFailingFs(Box<dyn eluslot_ports::FileSystemPort>);
+
+    impl eluslot_ports::FileSystemPort for WriteFailingFs {
+        fn exists(&self, p: &str) -> Result<bool, eluslot_ports::PortError> {
+            self.0.exists(p)
+        }
+        fn read_to_string(&self, p: &str) -> Result<String, eluslot_ports::PortError> {
+            self.0.read_to_string(p)
+        }
+        fn read(&self, p: &str) -> Result<Vec<u8>, eluslot_ports::PortError> {
+            self.0.read(p)
+        }
+        fn write_atomic(&self, _p: &str, _c: &[u8]) -> Result<(), eluslot_ports::PortError> {
+            Err(eluslot_ports::PortError::Io("disk locked".into()))
+        }
+        fn create_dir_all(&self, p: &str) -> Result<(), eluslot_ports::PortError> {
+            self.0.create_dir_all(p)
+        }
+        fn is_file(&self, p: &str) -> Result<bool, eluslot_ports::PortError> {
+            self.0.is_file(p)
+        }
+        fn remove_file(&self, p: &str) -> Result<(), eluslot_ports::PortError> {
+            self.0.remove_file(p)
+        }
+    }
+
+    /// Bound root like [`setup`], then every settings write fails from here on.
+    fn setup_write_failing(saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+        let (d, mut root) = setup(saved, files);
+        let inner = std::mem::replace(
+            &mut root.ports.fs,
+            Box::new(eluslot_adapters::FakeFileSystem::new()),
+        );
+        root.ports.fs = Box::new(WriteFailingFs(inner));
+        (d, root)
+    }
+
+    const PERSIST_WARN: &str = "；看板路徑沒有存回設定：";
+
+    #[test]
+    fn s_board_live_json_02_13_persist_failure_still_returns_board() {
+        let (d, mut root) =
+            setup_write_failing("docs/PROJECT-BOARD.html", &[("docs/board.json", board_with(3))]);
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "ok", "{:?}", r.message);
+        assert_eq!(r.board.tasks.len(), 3, "看板要照常回傳");
+        assert!(norm(&r.path).ends_with("/work/repo/docs/board.json"), "{}", r.path);
+        let msg = r.message.unwrap_or_default();
+        let head = format!("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）{PERSIST_WARN}");
+        assert!(msg.starts_with(&head), "message 要是 S2 原文接上存檔警告，實際是：{msg}");
+        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+    }
+
+    #[test]
+    fn s_board_live_json_02_13_persist_failure_empty_board_still_returns() {
+        let (d, mut root) = setup_write_failing(
+            "docs/PROJECT-BOARD.html",
+            &[("docs/board.json", r#"{"version": 1, "items": []}"#.into())],
+        );
+        let r = load(&d, &mut root, None, true);
+        assert_eq!(r.status, "empty", "{:?}", r.message);
+        let msg = r.message.clone().unwrap_or_default();
+        let head = format!("看板沒有卡片：{}{PERSIST_WARN}", r.path);
+        assert!(msg.starts_with(&head), "message 要是 S3 原文接上存檔警告，實際是：{msg}");
+        assert!(msg.contains("disk locked"), "警告要帶寫入失敗的原因，實際是：{msg}");
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-01 (06-tdd.md §4.1, PREPROD-04) ──────────────────
+
+    /// Fake root bound at `proj` (a truly absolute path on every OS) with `saved`
+    /// as the board path; `files` are full paths.
+    fn setup_at(proj: &str, saved: &str, files: &[(&str, String)]) -> (Mutex<DispatchHost>, CompositionRoot) {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut s = root.host_settings().clone();
+        s.project_root = proj.into();
+        s.board_path = saved.into();
+        root.set_host_settings(s).unwrap();
+        for (full, content) in files {
+            root.fs().write_atomic(full, content.as_bytes()).unwrap();
+        }
+        (Mutex::new(DispatchHost::new()), root)
+    }
+
+    /// 02-16 (review B-1 of BOOT-01): the saved value is relative to the project
+    /// root when the board is under it, and the full path otherwise (a custom
+    /// path in another folder).
+    #[test]
+    fn s_board_live_json_02_16_persisted_path_is_relative_to_project_root() {
+        let (proj, other_abs) = if cfg!(windows) {
+            (r"D:\work\repo", r"D:\other_root\boards\team.json")
+        } else {
+            ("/work/repo", "/other_root/boards/team.json")
+        };
+        let board = resolve_board_path_under_root(proj, "docs/board.json");
+        let team = resolve_board_path_under_root(proj, "boards/team.json");
+        let old_backslash = format!(r"{proj}\docs\PROJECT-BOARD.html");
+        let old_slash = format!("{proj}/docs/PROJECT-BOARD.html");
+        // (saved, request path, board file that exists, value in settings afterwards)
+        let cases: Vec<(&str, Option<&str>, &str, &str)> = vec![
+            ("", None, &board, "docs/board.json"),
+            (&old_backslash, None, &board, "docs/board.json"),
+            ("", Some(&old_slash), &board, "docs/board.json"),
+            // the value #144 left in settings: the full path under this root
+            (&board, None, &board, "docs/board.json"),
+            (&team, None, &team, "boards/team.json"),
+            // a custom path outside the root stays a full path
+            ("", Some(other_abs), other_abs, other_abs),
+        ];
+        for (saved, request, file, expected) in cases {
+            let (d, mut root) = setup_at(proj, saved, &[(file, board_with(1))]);
+            let r = load(&d, &mut root, request, true);
+            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
+            assert_eq!(
+                norm(&root.host_settings().board_path),
+                norm(expected),
+                "{saved:?}／{request:?} 存回的路徑"
+            );
+        }
+    }
+
+    /// 02-15 (review N-2): when the value to save equals the saved one, the
+    /// settings file is not written at all, so a locked file gives no warning.
+    #[test]
+    fn s_board_live_json_02_15_unchanged_path_does_not_rewrite_settings() {
+        for saved in ["docs/board.json", r"docs\board.json"] {
+            let (d, mut root) = setup_write_failing(saved, &[("docs/board.json", board_with(3))]);
+            let r = load(&d, &mut root, None, true);
+            assert_eq!(r.status, "ok", "{saved:?}: {:?}", r.message);
+            assert_eq!(r.board.tasks.len(), 3);
+            assert_eq!(
+                r.message.as_deref(),
+                Some("已載入 3 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
+                "{saved:?}：路徑沒變就不寫設定檔，不會有存檔警告"
+            );
+            assert_eq!(root.host_settings().board_path, saved);
+        }
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-02 (06-tdd.md §4.2, PREPROD-04) ──────────────────
+
+    /// 02-14 (review B-1 of BOOT-01): bind A, restart, OPEN switches to B. The
+    /// path #144 saved for A, or the one the UI path box still carries, must not
+    /// load A's board inside B.
+    #[test]
+    fn s_board_live_json_02_14_switching_project_reads_new_project_board() {
+        let (a, b) = if cfg!(windows) {
+            (r"D:\work\repo_a", r"D:\work\repo_b")
+        } else {
+            ("/work/repo_a", "/work/repo_b")
+        };
+        let a_board = resolve_board_path_under_root(a, "docs/board.json");
+        let b_board = resolve_board_path_under_root(b, "docs/board.json");
+        let a_backslash = format!(r"{a}\docs\board.json");
+        // (saved board path, request path) right after the bound root became B
+        let cases: Vec<(&str, Option<&str>)> = vec![
+            ("docs/board.json", None),
+            ("docs/board.json", Some("docs/board.json")),
+            (&a_board, None),
+            (&a_backslash, None),
+            ("", Some(&a_board)),
+            (&a_board, Some(&a_board)),
+        ];
+        for (saved, request) in cases {
+            let (d, mut root) =
+                setup_at(b, saved, &[(&a_board, board_with(5)), (&b_board, board_with(2))]);
+            let r = load(&d, &mut root, request, true);
+            assert_eq!(r.status, "ok", "{saved:?}／{request:?}: {:?}", r.message);
+            assert_eq!(r.board.tasks.len(), 2, "{saved:?}／{request:?}：要載入 B 的看板，不是 A 的");
+            assert_eq!(norm(&r.path), norm(&b_board), "{saved:?}／{request:?}");
+            assert_eq!(
+                r.message.as_deref(),
+                Some("已載入 2 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
+                "{saved:?}／{request:?}"
+            );
+            assert_eq!(
+                norm(&root.host_settings().board_path),
+                "docs/board.json",
+                "{saved:?}／{request:?}：存回的是相對路徑，不再是 A 的完整路徑"
+            );
+        }
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-04 (06-tdd.md §4.4, PREPROD-06; #156 review N-1) ──
+
+    /// 03-1: a custom full path under the project root, written differently from
+    /// the root, is read as it is — not switched to the root's docs/board.json.
+    #[test]
+    fn s_board_live_json_03_1_custom_path_under_root_is_read_through_ipc() {
+        // (project_root, saved custom path, value in settings afterwards)
+        let cases: Vec<(&str, &str, &str)> = if cfg!(windows) {
+            vec![
+                // non-ASCII case: the same folder on NTFS
+                (r"D:\work\Ä", r"D:\work\ä\sub\docs\board.json", "sub/docs/board.json"),
+                // a `.` segment: 02-16 compares strings, so the full path is saved
+                (r"D:\work\repo", r"D:\work\.\repo\sub\docs\board.json", r"D:\work\.\repo\sub\docs\board.json"),
+            ]
+        } else {
+            vec![
+                ("/work/Ä", "/work/ä/sub/docs/board.json", "sub/docs/board.json"),
+                ("/work/repo", "/work/./repo/sub/docs/board.json", "/work/./repo/sub/docs/board.json"),
+            ]
+        };
+        for (proj, saved, expected) in cases {
+            let own = resolve_board_path_under_root(proj, "docs/board.json");
+            let (d, mut root) = setup_at(proj, saved, &[(&own, board_with(1)), (saved, board_with(2))]);
+            let r = load(&d, &mut root, None, true);
+            assert_eq!(r.status, "ok", "{proj:?}／{saved:?}: {:?}", r.message);
+            assert_eq!(
+                r.board.tasks.len(),
+                2,
+                "{proj:?}／{saved:?}：要讀自訂的看板，不是根目錄的 docs/board.json"
+            );
+            assert_eq!(norm(&r.path), norm(saved), "{proj:?}／{saved:?}");
+            assert_eq!(
+                r.message.as_deref(),
+                Some("已載入 2 張卡（資料時間 2026-11-29T10:00:00+08:00）"),
+                "{proj:?}／{saved:?}"
+            );
+            assert_eq!(
+                norm(&root.host_settings().board_path),
+                norm(expected),
+                "{proj:?}／{saved:?} 存回的路徑"
+            );
+        }
     }
 }

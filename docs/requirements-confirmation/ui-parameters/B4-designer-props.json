@@ -1,0 +1,290 @@
+{
+  "batch": "B4",
+  "title": "UI Designer 元件共通屬性",
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
+  "sources": [
+    "apps/sgenaxis-desktop/ui/app.js",
+    "apps/sgenaxis-desktop/ui/index.html",
+    "apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs",
+    "apps/sgenaxis-desktop/src-tauri/src/commands.rs",
+    ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#23-ui-designer-元件屬性無正式規格全部待確認"
+  ],
+  "note": "這一組沒有正式規格，current 全部是程式現況。approve＝把現況當規格（之後寫邊界測試）；modify＝在 target 寫要改成的範圍或處理方式（之後先寫 RED 測試再改程式）。UI 種類專屬屬性 node.properties（R-UI-24）放 B5；R-UI-28（Undo、設計檔權威）卡在看板決策 G01／G02，不列。存檔路徑有三條：(A) design/main.sgendesign（uidesign_save_design，HOST 的 DesignDoc）、(B) scene/default.esui（場景套件，整份 JSON）、(C) scene/default.ess（場景 XML）。ui-parameters.md §2.3 寫 (B)「scene/default.esui 的 XML 屬性」不正確：.esui 是 JSON，XML 是 .ess；§2.3 也說 guides、properties 只有 (A) 會丟，實際上 (C) 也丟。和 ui-parameters.md 不一致的其他現況：R-UI-18 吸附只在同一軸三條候選邊都靠近對齊線時才生效，且永遠不對齊 Grid（UIP-B4-02）；R-UI-19 的 64／7680 限制只在選單和 .esui／.ess 讀檔，Inspector 改 Form W／H 最小 8、沒有上限（UIP-B4-03）；§2.3 參數表 props.x／y 預設寫 0，實際新元件從 24／40 起（UIP-B4-04）。R-UI-21 與 §4.3 寫「用程式把 Inspector value 設成非數字會存成 NaN」也不符：X／Y／W／H／zIndex 是 type＝number 的輸入框，瀏覽器把非數字清成空白，套用時不改，Inspector 不會產生 NaN（UIP-B4-04、05、06）。Inspector 套用（applyPropsFromInputs，app.js:14323-14373）：觸發時機是 Inspector 名稱、X、Y、W、H、Z、行為與 BDD／TDD 提示欄位的 change 或 blur（:14544-14558）、種類屬性欄位的 change（:13135），以及 Save（.sgendesign）、Build、Ask 開始前各先套用一次（:14634、:14711、:14747）；存場景 .esui／.ess 不先套用。套用是把 Inspector 欄位值寫回「目前選取的元件」，而欄位是 fillDesignProps 依元件值回填的（:14290-14311：名稱回填 name || 類型名，x／y／zIndex 沒有值回填 0，w／h 沒有值留空），套用結束時也會再回填一次（:14372）。所以讀檔時不檢查的值，只要該元件被選取並套用一次，就會被 Inspector 規則改寫：w／h 小於 8 變 8；選取 Form 時子元件夾回 Form、meta.formSize 更新；選取子元件時跑吸附；名稱空字串變類型名；zIndex 沒有值變 0。各項寫「讀檔不檢查」都只指讀檔當下。不列的欄位：id、type（唯讀）；selection；meta.updatedAt、targetStack（系統寫入）；#desAskNote（Ask Agent 的提問，不是設計屬性）。UIP-B4-08、09、10、14 在 ui-parameters.md 沒有對應的 R-UI 規則，rules 是空陣列。",
+  "items": [
+    {
+      "id": "UIP-B4-01",
+      "rules": ["R-UI-17"],
+      "param": "meta.gridSize（Designer Grid 格距）",
+      "component": "#desGridSize（選項 0 關／4／8／10／16／20／25／32）、#designBoard／#designForm 的 --grid-size",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": 8,
+        "min": 0,
+        "max": 64,
+        "outOfRange": "clamp（先 Math.round(Number(x))；結果 1 變 2，大於 64 變 64；0.4、-0.4、-0.5 會四捨五入成 0／-0＝關閉）；reset（NaN、±Infinity、四捨五入後小於 0 的值變 8）；直接呼叫 setDesignGridPx 時空字串和 null 經 Number 變 0＝關閉；但各讀檔路徑與復原遇到 gridSize 是 null 或沒有值時，先換成 8 再呼叫（:557、:1071、:13201、:14621、:14689），.ess 的空字串也讀成 8（archXmlAttr 空字串用預設值）；只有 .esui 的 gridSize 是空字串時才會經 Number 變 0＝關閉。所有讀檔路徑都經過 setDesignGridPx，所以讀檔也會夾值（和架構 Grid 的 quiet 路徑不同）。讀檔差異：(A) design/main.sgendesign 存檔時 HOST 丟掉 gridSize，讀回一律 8；(C) scene/default.ess 讀回時 Number(值) || 8，所以存成 0（關閉）的 Grid 讀回變 8；(B) scene/default.esui（JSON）保留 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13358-13384（setDesignGridPx）；apps/sgenaxis-desktop/ui/app.js:13158（DESIGN_GRID_DEFAULT）；apps/sgenaxis-desktop/ui/app.js:14571-14577（選單 change）；apps/sgenaxis-desktop/ui/app.js:555-560（讀 .esui JSON）；apps/sgenaxis-desktop/ui/app.js:936-939（讀 .ess：Number(...) || 8）；apps/sgenaxis-desktop/ui/app.js:1070-1074（.ess 套用）；apps/sgenaxis-desktop/ui/app.js:14687-14692（讀 .sgendesign）；apps/sgenaxis-desktop/ui/app.js:13195-13208（applyDesignRecoveryState 復原）；apps/sgenaxis-desktop/ui/app.js:14620-14625（wireDesignerUi 初始化）；apps/sgenaxis-desktop/ui/index.html:1356-1365（選項）；apps/sgenaxis-desktop/ui/app.js:556-559、:1070-1073、:13200-13204、:14620-14624、:14688-14692（null 或沒有值先換成 8）；apps/sgenaxis-desktop/ui/app.js:5758-5762（archXmlAttr）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "範圍合理；存檔遺失 gridSize 在 UIP-B4-13 處理"
+    },
+    {
+      "id": "UIP-B4-02",
+      "rules": ["R-UI-18"],
+      "param": "吸附距離 DESIGN_SNAP_PX 與拖曳吸附",
+      "component": "拖曳元件、Inspector 套用 x／y、尺規參考線",
+      "type": "常數",
+      "unit": "px",
+      "current": {
+        "default": 8,
+        "min": null,
+        "max": null,
+        "outOfRange": "不可調。拖曳元件、Inspector 套用 x／y、對齊指令之後都會跑 snapNodeToGuides，x、y 兩軸分開判斷：每一軸有三條候選邊（左／中／右或上／中／下），snapDesignValue 在候選邊 8 px 內沒有對齊線時回傳原值、距離算 0。取距離最小者（嚴格 <），所以只要有一條候選邊附近沒有對齊線，就會選到「對齊自己」、位置不變；只有三條候選邊都各自在某條對齊線 8 px 內，才會吸到距離最近的那條。node 實測：120×32 的元件 x=5（只有左邊靠近 Form 左緣 0）不吸附；同尺寸元件 a{205,306} 靠在 b{200,300} 旁邊，三條邊都在 8 px 內，吸到 200／300；8×8 元件 x=395 吸到 396（中線對齊 Form 中線 400）。Grid 對齊的 else 分支永遠走不到，所以元件不會對齊 Grid。沒有吸附時，拖曳畫面顯示的對齊線是被選中那條候選邊自己的位置，可能是左、中、右任一條（例如 x=5、w=120 時顯示的是中線 65）。x／y 是非數字時被寫成 0。尺規拉參考線（snapGuidePos）是另一套：先對齊 Grid，再吸到 8 px 內最近的對齊線，正常生效；移動既有參考線時，對齊線集合也包含這條參考線自己。Form layout 不是 none 時元件不吸附（參考線的 snapGuidePos 不看 layout，照常吸附）。ui-parameters.md R-UI-18 寫「8 px 內吸附，沒有參考線時對齊 Grid」和程式行為不符。Inspector 的名稱、X、Y、W、H、Z、行為與 BDD／TDD 提示欄位，任何一欄 change 或 blur 都會跑整個套用流程，所以只改名稱也會對非 Form 元件跑一次吸附。Save（.sgendesign）、Build、Ask 開始前也會先套用一次選取元件，所以選取子元件時這三個指令也會跑一次吸附",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13034（DESIGN_SNAP_PX）；apps/sgenaxis-desktop/ui/app.js:13441-13452（snapDesignValue）；apps/sgenaxis-desktop/ui/app.js:13493-13546（snapNodeToGuides）；apps/sgenaxis-desktop/ui/app.js:13548-13554（applyDesignSnap）；apps/sgenaxis-desktop/ui/app.js:13936-13963（拖曳）；apps/sgenaxis-desktop/ui/app.js:14368（Inspector 套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13514、:13521（嚴格 < 取最小）；apps/sgenaxis-desktop/ui/app.js:13531、:13538（Grid 分支）；apps/sgenaxis-desktop/ui/app.js:13606（snapGuidePos 對齊線集合）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {"outOfRange": "每一軸取 8 px 內最近的對齊線吸附（任一候選邊靠近即可）；沒有對齊線時對齊 Grid"},
+      "reason": "現況多數情況不吸附且永遠不對齊 Grid，照 R-UI-18 修正"
+    },
+    {
+      "id": "UIP-B4-03",
+      "rules": ["R-UI-19"],
+      "param": "Form 尺寸（meta.formSize／Form 根節點 w、h）",
+      "component": "#desFormSize（9 個預設＋custom）、Form 的 Inspector W／H",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "800×600",
+        "min": "選單與 .esui／.ess 讀檔：64×64；Inspector：8×8；讀 .sgendesign、復原：讀檔當下不檢查（之後選取 Form 套用一次時最小 8）",
+        "max": "選單與 .esui／.ess 讀檔：7680×4320；Inspector：未定義；讀 .sgendesign、復原：讀檔當下不檢查",
+        "outOfRange": "有三條路徑，規則不同。(1) 選單、讀 .esui JSON、讀 .ess 走 setDesignFormSize：先 Math.round；非數字或小於 64 重設成 800／600（不是夾到 64）；寬大於 7680、高大於 4320 夾到上限；子元件夾回 Form 內。選 custom 不改尺寸，只提示到 Inspector 改。(2) 選取 Form 在 Inspector 改 W／H：Math.max(8, Number(x))，沒有上限、不四捨五入；空白不改；meta.formSize 跟著更新（四捨五入成 token），子元件夾回 Form 內。所以 Inspector 可以做出 8×8 或 10000×10000 的 Form，但存成 .esui／.ess 再讀回時，低於 64 會變成 800／600、超過上限會被夾。(3) 讀 design/main.sgendesign 和復原（applyDesignRecoveryState）都不呼叫 setDesignFormSize：讀檔當下 w、h 照存檔值；但只要選取 Form 並套用一次（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前先套用選取元件），就照 (2) 以 Math.max(8, …) 寫回 W／H、更新 meta.formSize、把子元件夾回 Form（例如 w＝2、h＝10000 時 w 變 8，formSize 變成 \"8x10000\"）；.sgendesign 的 formSize 欄位被 HOST 丟掉。Form 根節點的 x／y 也能在 Inspector 編輯，照存（不夾、不吸附）。選單在 w×h 四捨五入後的 token 不是 9 個預設之一時顯示 custom（所以 Inspector 設成 800.4×600 時選單仍顯示 800×600）",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13298-13308（DESIGN_FORM_SIZE_PRESETS）；apps/sgenaxis-desktop/ui/app.js:13332-13356（setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13320-13330（syncDesFormSizeSelect，也在 :14311 fillDesignProps 呼叫）；apps/sgenaxis-desktop/ui/app.js:14578-14591（選單 change、custom 提示）；apps/sgenaxis-desktop/ui/app.js:14339-14340、:14360-14367（Inspector 改 Form W／H）；apps/sgenaxis-desktop/ui/app.js:561-564、:1075-1078（.esui／.ess 讀檔）；apps/sgenaxis-desktop/ui/app.js:14666-14695（cmdUidesignLoad 不呼叫 setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13386-13414（blankDesignDoc 800×600）；apps/sgenaxis-desktop/ui/index.html:1341-1352（選項）；apps/sgenaxis-desktop/ui/app.js:13195-13208（applyDesignRecoveryState）；apps/sgenaxis-desktop/ui/app.js:13316-13318（designFormSizeToken 四捨五入）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {"min": "64×64（所有路徑，含 Inspector）", "max": "7680×4320（所有路徑，含 Inspector）"},
+      "reason": "Inspector 繞過選單與讀檔的限制"
+    },
+    {
+      "id": "UIP-B4-04",
+      "rules": ["R-UI-20"],
+      "param": "元件座標 props.x／y",
+      "component": "#desX／#desY、畫布位置",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "Form 為 0, 0；新元件 x＝24＋(序號 mod 8)×16、y＝40＋(序號 mod 8)×16（序號每加入或複製一次加 1）；複製＝原座標＋16",
+        "min": "拖曳、Form 改尺寸、讀 .esui／.ess 時 0；Inspector、讀 .sgendesign、復原：不檢查（讀檔只限讀檔當下）",
+        "max": "拖曳、Form 改尺寸、讀 .esui／.ess 時＝Form 寬／高 − 元件寬／高（元件比 Form 大時為 0）；Inspector、讀 .sgendesign、復原：不檢查（讀檔只限讀檔當下）",
+        "outOfRange": "拖曳放開、Form 改尺寸時夾在 Form 內（clampDesignNodeInForm，非數字先當 0）。Inspector 輸入：空白不改；負數、超出 Form、小數都照存，不夾。X／Y 是數字輸入框（type＝number），瀏覽器會把非數字值（例如 \"abc\"、\"NaN\"、\"Infinity\"）清成空白，套用時不改，所以 Inspector 不會產生 NaN（\"1e3\"、\".5\" 這類有效數字照收）。只有直接改 designDoc（例如 devtools）才會出現 NaN，這時子元件在 layout＝none 時會經過吸附步驟被寫成 0（Form 根節點和 layout 不是 none 時維持 NaN）。複製出來的元件 +16 後不夾，可能超出 Form。拖曳與 Inspector 套用後的吸附規則見 UIP-B4-02（多數情況位置不變；Inspector 任何欄位改動或失焦都會觸發，只改名稱也會）。對齊指令 alignSelectedDesign：left／top 設 0，hmid／vmid 設 Math.max(0, (Form − 元件)/2)、right／bottom 設 Math.max(0, Form − 元件)，Form 與元件尺寸非數字時用 800／600／120／32 備用值，結果可能是 .5，之後再跑吸附。拖曳位移不依畫布縮放換算：位移除以 designDrag.scale，但 beginDesignDrag 把 scale 寫死成 1，所以縮放 2 倍時元件在畫面上的移動量是游標的兩倍。拖曳放開時先夾回 Form 內再吸附；吸附移動的距離不會超過該邊到 Form 邊的距離（Form 的 0 和寬／高本身就是對齊線），所以不會被吸出 Form；元件比 Form 大時，夾到 0 後左邊對齊 Form 的 0，吸附位移是 0，位置也不變（驗證時用 node 隨機測試 30 萬次確認）。讀檔：.esui、.ess 讀進來後會跑 setDesignFormSize，把每個子元件的 x／y 夾回 Form 內（非數字先當 0）；讀 .sgendesign 和復原不跑 setDesignFormSize，讀檔當下 x／y 照存；之後選取 Form 套用一次（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前先套用選取元件）會把所有子元件夾回 Form（例如 x -50 變 0、y 9999 變 568），選取子元件套用一次會跑吸附；元件 x／y 沒有值時 Inspector 回填 0，套用後寫成 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14337-14338（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14368（套用後吸附）；apps/sgenaxis-desktop/ui/app.js:13896-13905（clampDesignNodeInForm）；apps/sgenaxis-desktop/ui/app.js:13919-13934（endDesignDrag）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode）；apps/sgenaxis-desktop/ui/app.js:14429-14457（duplicateSelectedDesignNode）；apps/sgenaxis-desktop/ui/index.html:1218-1219；apps/sgenaxis-desktop/ui/app.js:14470-14491（alignSelectedDesign）；apps/sgenaxis-desktop/ui/app.js:15870（對齊指令）；apps/sgenaxis-desktop/ui/app.js:13946-13950（拖曳位移除以 designDrag.scale）；apps/sgenaxis-desktop/ui/app.js:13979-13986（beginDesignDrag，scale: 1 在 :13985）；apps/sgenaxis-desktop/ui/app.js:13925-13926（放開時先夾再吸附）；apps/sgenaxis-desktop/ui/app.js:14544-14558（Inspector 欄位 change／blur 都觸發套用）；apps/sgenaxis-desktop/ui/app.js:563、:1077（讀 .esui／.ess 後呼叫 setDesignFormSize）；apps/sgenaxis-desktop/ui/app.js:13348-13350（setDesignFormSize 夾子元件）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不呼叫）；apps/sgenaxis-desktop/ui/app.js:13195-13208（復原不呼叫）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14301-14302（x／y 沒有值回填 0）；apps/sgenaxis-desktop/ui/index.html:1218-1219（X／Y 是 type＝number）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {"outOfRange": "拖曳位移依畫布縮放換算（位移除以 zoom）；其餘照現況"},
+      "reason": "縮放時元件移動量和游標不一致"
+    },
+    {
+      "id": "UIP-B4-05",
+      "rules": ["R-UI-21"],
+      "param": "元件尺寸 props.w／h",
+      "component": "#desW／#desH、畫布元件大小",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "新元件 120×32；Form 800×600",
+        "min": "Inspector 與每次套用：8；讀檔（.esui／.ess／.sgendesign）與復原：讀檔當下不檢查",
+        "max": "未定義（各路徑都沒有上限）",
+        "outOfRange": "Inspector：空白不改；小於 8 變 8（Math.max(8, Number(x))）；小數照存；不會因為變大而把元件夾回 Form 內。W／H 是數字輸入框（type＝number），瀏覽器會把非數字值清成空白，套用時不改，所以 Inspector 不會產生 NaN。只有直接改 designDoc 才會出現 NaN（Math.max(8, NaN)＝NaN 照存），畫面用 Number(w) || 120、|| 32 的備用值顯示，且顯示時最小 8。存成 .ess 再讀回時 NaN 會變成字串 \"NaN\"（只有整數、小數格式才轉回數字）。Form 的 W／H 見 UIP-B4-03。讀檔不夾寬高：.esui、.ess、.sgendesign 讀進來的 w／h 照存（例如 w＝2、h＝3），畫面用 Math.max(8, …) 顯示成 8，但存的值仍是 2／3（.esui 經 node 實測，.ess 與 .sgendesign 依程式推論）；之後只要這個元件被選取並套用一次（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前先套用選取元件），就變成 8／8，所以選取中的元件存 .sgendesign 時會寫出 8；沒被選取、沒套用過的元件存 .esui／.ess／.sgendesign 時照寫出 2／3。w／h 沒有值時 Inspector 欄位留空，套用不改；setDesignFormSize 對子元件只夾 x／y，不改 w／h",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14339-14340（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:13907-13917（updateDesignNodeDom 備用值 120／32、最小 8）；apps/sgenaxis-desktop/ui/app.js:14375-14411（addPaletteNode 120×32）；apps/sgenaxis-desktop/ui/app.js:962-972（.ess 讀回數字判斷）；apps/sgenaxis-desktop/ui/index.html:1222-1223；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:14666-14693（讀 .sgendesign 不夾 w／h）；apps/sgenaxis-desktop/ui/app.js:13348-13350、:13895-13905（setDesignFormSize 只夾子元件 x／y）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14303-14304（w／h 沒有值留空）；apps/sgenaxis-desktop/ui/index.html:1222-1223（W／H 是 type＝number）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "Inspector 最小 8 合理"
+    },
+    {
+      "id": "UIP-B4-06",
+      "rules": ["R-UI-22"],
+      "param": "重疊順序 props.zIndex",
+      "component": "#desZ、Raise／Lower 指令、畫布疊放",
+      "type": "數字",
+      "unit": null,
+      "current": {
+        "default": "Form 0；新元件＝加入序號（1、2、3…）；複製＝(原值 || 1) + 1",
+        "min": "未定義",
+        "max": "未定義",
+        "outOfRange": "Inspector：空白不改，任何數字（負數、小數）照存；zIndex 是數字輸入框（type＝number），非數字值被瀏覽器清成空白，也不改。Raise／Lower 指令是 (zIndex || 1) ± 1，所以 zIndex＝0 時 Raise 變 2、Lower 變 0。畫面：元件依 Number(zIndex) || 0 排 DOM 順序，CSS z-index 用 Number(zIndex) || 1，所以 0 和 1 在 CSS 上一樣。zIndex 沒有值時 Inspector 回填 0，下一次套用（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前先套用選取元件）就寫成 0",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14341（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14459-14468（bumpDesignZ）；apps/sgenaxis-desktop/ui/app.js:15857-15866（uidesign.raise／lower）；apps/sgenaxis-desktop/ui/app.js:14429-14457（複製）；apps/sgenaxis-desktop/ui/app.js:14211-14215、:14231（排序與 CSS z-index）；apps/sgenaxis-desktop/ui/index.html:1225；apps/sgenaxis-desktop/ui/app.js:14305（沒有值回填 0）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）；apps/sgenaxis-desktop/ui/index.html:1225（type＝number）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B4-07",
+      "rules": ["R-UI-25"],
+      "param": "元件名稱 props.name 與 Form 標題 meta.title",
+      "component": "#desName、Form 標籤、設計標題列",
+      "type": "字串",
+      "unit": null,
+      "current": {
+        "default": "元件類型名；Form 為 \"Form\"、meta.title 為 \"Untitled Form\"；複製＝原名＋\" 副本\"",
+        "min": null,
+        "max": null,
+        "outOfRange": "Inspector 直接存 value，不 trim。空字串只在那一次套用存成 \"\"：套用結束時名稱欄回填 name || 類型名，下一次套用（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前先套用選取元件）就寫回類型名（Button 變回 \"Button\"，Form 變回 \"Form\"）。Form 改名時同步 meta.title；空字串那一次 meta.title 保留舊值，下一次套用變成 \"Form\"；Form 標籤顯示 name || \"Form\"",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14336（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:14360-14362（同步 meta.title）；apps/sgenaxis-desktop/ui/app.js:14183（Form 標籤）；apps/sgenaxis-desktop/ui/app.js:14442（複製名稱）；apps/sgenaxis-desktop/ui/index.html:1214；apps/sgenaxis-desktop/ui/app.js:14298（名稱回填 name || type）；apps/sgenaxis-desktop/ui/app.js:14372（套用結束再回填）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先呼叫 applyPropsFromInputs）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B4-08",
+      "rules": [],
+      "param": "Form layout（props.layout，只有 Form 根節點）",
+      "component": "#desLayoutMode（none／hbox／vbox／grid）",
+      "type": "列舉",
+      "unit": null,
+      "current": {
+        "default": "none",
+        "min": null,
+        "max": null,
+        "outOfRange": "選單改值時存 value || \"none\"。讀檔不檢查，任何字串照存。layout 不是 none（包含不認得的字串）時：不能拖曳元件、不吸附；只有 hbox、vbox、grid 會加對應的排版 class，不認得的值沒有 class 但仍然不能拖曳",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14560-14569（選單 change）；apps/sgenaxis-desktop/ui/app.js:13973-13977（beginDesignDrag）；apps/sgenaxis-desktop/ui/app.js:13548-13552（applyDesignSnap）；apps/sgenaxis-desktop/ui/app.js:14172、:14197-14204（排版 class）；apps/sgenaxis-desktop/ui/index.html:1333-1338"
+      },
+      "resolvesConflict": [],
+      "decision": "defer",
+      "target": null,
+      "reason": "layout 模式尚未定義，等 B5／版面功能"
+    },
+    {
+      "id": "UIP-B4-09",
+      "rules": [],
+      "param": "behaviorHints／bddHint／tddHint",
+      "component": "#desBehavior、#desBdd、#desTdd（textarea）",
+      "type": "字串陣列／字串",
+      "unit": null,
+      "current": {
+        "default": {
+          "behaviorHints": [],
+          "bddHint": "",
+          "tddHint": ""
+        },
+        "min": null,
+        "max": null,
+        "outOfRange": "behaviorHints 只用逗號切開（換行不切），每項 trim、丟掉空的；bddHint、tddHint 照存，不 trim。存成 .ess 時空的 bddHint／tddHint 不寫；讀回 .ess 時三者都 trim，但 behaviorHints 不會丟掉 trim 後變空的項目。所以 .ess 讀回保留的空項目、或一項裡含逗號的提示，只要這個元件被選取並套用一次（Inspector 任一欄 change／blur、種類屬性欄 change，或 Save .sgendesign／Build／Ask 開始前），就會被丟掉或切成多項：Inspector 回填時用 \", \" 串起來，套用時再用逗號切開、丟掉空的",
+        "source": "apps/sgenaxis-desktop/ui/app.js:14350-14359（applyPropsFromInputs）；apps/sgenaxis-desktop/ui/app.js:779-787（.ess 寫入）；apps/sgenaxis-desktop/ui/app.js:984-990（.ess 讀回 trim）；apps/sgenaxis-desktop/ui/index.html:1229、:1232-1233；apps/sgenaxis-desktop/ui/app.js:14306（回填用 \", \" 串起來）；apps/sgenaxis-desktop/ui/app.js:14634、:14711、:14747（Save／Build／Ask 先套用）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B4-10",
+      "rules": [],
+      "param": "尺規參考線 meta.guides.v／h",
+      "component": "#designRulerH／V 拉出、#designUserGuides",
+      "type": "數字陣列",
+      "unit": "px",
+      "current": {
+        "default": {
+          "v": [],
+          "h": []
+        },
+        "min": "從尺規建立、移動：0；讀 .esui：不檢查",
+        "max": "從尺規建立、移動：沒有上限（只檢查放開點在 Form 內，Grid 進位後可能超出 Form 寬／高；實際最大約 Form 寬／高＋Grid／2＋8）；讀 .esui：不檢查",
+        "outOfRange": "從尺規拉出、在 Form 範圍內放開才建立；位置先對齊 Grid（Grid 開啟時，Math.round(位置／Grid)×Grid），再吸到 8 px 內最近的對齊線（Form 邊與中線、其他元件邊、其他參考線）。只檢查放開點，不檢查進位後的位置：進位後離 Form 邊超過 8 px 就不會被吸回，參考線會存在 Form 外，例如 Form 1366 寬、Grid 32 時在 x＝1361 放開存成 1376，Form 1280×720、Grid 32 時在 y＝720 放開存成 736；最小值不會小於 0。移動既有參考線時同樣規則，而且對齊線集合包含這條參考線自己目前存的位置：拖曳中每次移動都先吸附、再把結果寫回，所以第一次移動（以及按下後沒移動就放開）比對的是原位置，之後比對的是上一次的預覽位置。拖曳既有參考線到 Form 外或雙擊會刪除。不去重、沒有數量上限。guides 或 v／h 不是陣列時修成空陣列，但不檢查陣列裡的值：讀 .esui 時 meta.guides 整份照收，例如 v＝[-50, \"abc\", 99999]、h＝[null] 都原樣保留；畫面只畫 Number(值) 是有限數的參考線（\"abc\" 不畫，null 畫在 0），吸附時用 Number(值) || 0。存檔：(A) .sgendesign 和 (C) .ess 都不保存參考線，只有 (B) .esui JSON 保存",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13454-13462（ensureDesignGuidesMeta）；apps/sgenaxis-desktop/ui/app.js:13602-13611（snapGuidePos）；apps/sgenaxis-desktop/ui/app.js:13709-13755（endGuideDrag）；apps/sgenaxis-desktop/ui/app.js:13783-13797（雙擊刪除）；apps/sgenaxis-desktop/ui/app.js:13582-13600（clientToFormLocal inForm）；apps/sgenaxis-desktop/ui/app.js:13695-13705（移動中先吸附再寫回預覽位置）；apps/sgenaxis-desktop/ui/app.js:13741-13748（放開時同樣吸附後寫回）；apps/sgenaxis-desktop/ui/app.js:13605（Grid 進位）、:13608-13609（8 px 內才吸附）；apps/sgenaxis-desktop/ui/app.js:13718-13724（建立時只檢查放開點 inForm）；apps/sgenaxis-desktop/ui/app.js:547-567（讀 .esui 照收 meta.guides）；apps/sgenaxis-desktop/ui/app.js:13484-13489（吸附用 Number(值) || 0）；apps/sgenaxis-desktop/ui/app.js:13621-13623、:13632-13634（畫面只畫有限數）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {"max": "Form 寬／高；Grid 進位後夾回 0～Form 範圍"},
+      "reason": "Grid 進位後參考線可能存到 Form 外"
+    },
+    {
+      "id": "UIP-B4-11",
+      "rules": ["R-UI-23"],
+      "param": "畫布縮放 designZoom",
+      "component": "#designCanvas 滑鼠滾輪、#designBoard transform",
+      "type": "數字",
+      "unit": "倍",
+      "current": {
+        "default": 1,
+        "min": 0.4,
+        "max": 2,
+        "outOfRange": "clamp（小於 0.4 變 0.4，大於 2 變 2）。只能用滾輪改，每格 ±0.1，不需要按修飾鍵，沒有按鈕或指令；不四捨五入，累加會有浮點誤差（node 實測從 1 往下 6 格是 0.40000000000000013）。不存檔，讀檔也不重設。setDesignZoom 沒有非數字保護（Math.max(0.4, NaN)＝NaN），但目前只有滾輪會呼叫",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13162-13171（designZoom、setDesignZoom）；apps/sgenaxis-desktop/ui/app.js:14507-14512（zoomBy 每格 0.1）；apps/sgenaxis-desktop/ui/app.js:11517-11526（wireCanvasMiddleNav 滾輪）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B4-12",
+      "rules": ["R-UI-26"],
+      "param": "product_pass",
+      "component": "設計檔、存檔回應、預覽",
+      "type": "布林（固定 false）",
+      "unit": null,
+      "current": {
+        "default": false,
+        "min": null,
+        "max": null,
+        "outOfRange": "HOST：讀 design/main.sgendesign 或存檔時 validate 遇到 true 直接拒絕；序列化時強制寫 false。JS：讀 .sgendesign 時回應或文件是 true 就顯示「契約違反」並停止載入；Inspector 每次套用都寫 false；寫 .esui JSON 時強制 false。讀 .ess 時 <product_pass>true</product_pass> 會照讀成 true，不會擋（下一次 Inspector 套用才改回 false）；但 <design> 裡沒有任何 UI 元件時整份換成空白設計，product_pass 變回 false；寫 .ess 時直接照 designDoc 的值寫出，所以讀進 true 後沒經過 Inspector 套用就再存 .ess，仍會寫出 true；讀 .esui JSON 也不檢查",
+        "source": "apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:101-120（validate）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:130-136（serialize_design 強制 false）；apps/sgenaxis-desktop/ui/app.js:14680-14686（cmdUidesignLoad）；apps/sgenaxis-desktop/ui/app.js:14370（套用時寫 false）；apps/sgenaxis-desktop/ui/app.js:428-438（buildDesignSguiJson）；apps/sgenaxis-desktop/ui/app.js:999-1002（.ess 讀 product_pass）；apps/sgenaxis-desktop/ui/app.js:1003-1005、:13412（沒有元件時換成空白設計，product_pass false）；apps/sgenaxis-desktop/ui/app.js:858-861（.ess 寫 product_pass）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {"outOfRange": "讀 .ess 時 true 也強制改成 false，和其他路徑一致"},
+      "reason": ".ess 是唯一不擋 true 的讀檔路徑"
+    },
+    {
+      "id": "UIP-B4-13",
+      "rules": ["R-UI-27"],
+      "param": "Designer 存檔讀回保留哪些欄位",
+      "component": "uidesign_save_design／uidesign_load_design、scene 套件 .esui、場景 XML .ess",
+      "type": "清單",
+      "unit": null,
+      "current": {
+        "default": "(A) design/main.sgendesign（HOST DesignDoc）保留：format、formatVersion、meta.title／updatedAt／targetStack、節點 id／type／parentId／props（整個 map，含 name、x、y、w、h、zIndex、layout）／bddHint／tddHint／behaviorHints、selection；丟掉：meta.gridSize、meta.formSize、meta.guides、節點 scope／uiExclusive（JS 讀回時會補）、節點 properties（種類專屬屬性）。(B) scene/default.esui 是整份 JSON 複本，全部保留。(C) scene/default.ess 保留 meta.title／updatedAt／targetStack／gridSize／formSize 與節點 props、hints；丟掉 meta.guides 和節點 properties",
+        "min": null,
+        "max": null,
+        "outOfRange": "(A) 存檔時 HOST 要求 format 必須是 sgenaxis.design：現行 .esui 寫出的 format 是 eluslot.esui，.ess 讀進來也是 eluslot.esui，這兩種讀進來的設計之後用 uidesign_save_design 存檔會被拒絕（依程式推論，未實機執行）；讀 .esui 不改 format，所以舊的 format＝sgenaxis.design 的 .esui 不會被拒絕。(B) .esui 是 JSON，NaN 存檔後讀回變 null（NaN 只會從直接改 designDoc 來，Inspector 不會產生，見 UIP-B4-05）。(C) 寫 .ess 時略過值是 null 或 undefined 的 props，例如經 .esui 變成 null 的 w，存成 .ess 後這個欄位就不見了。(C) 讀回時 props 屬性 \"true\"／\"false\" 轉布林、符合整數或小數格式才轉數字，其他（例如 \"NaN\"、\"1e3\"、\".5\"）維持字串；gridSize 0 讀回變 8（見 UIP-B4-01）。(C) 讀 .ess 時一個 UI 元件都沒有分兩種情況：有 <design> 元素時整份換成空白設計，format 是 sgenaxis.design，之後存 .sgendesign 不會被拒絕；整個沒有 <design> 元素時直接回傳，format 維持 eluslot.esui，之後只補一個預設 Form，存 .sgendesign 仍會被拒絕",
+        "source": "apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:15-23（DesignMeta）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:29-44（DesignNode）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:46-60（DesignDoc）；apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs:101-110（format 檢查）；apps/sgenaxis-desktop/src-tauri/src/commands.rs:4471-4488（uidesign_save_design）；apps/sgenaxis-desktop/ui/app.js:428-438（buildDesignSguiJson）；apps/sgenaxis-desktop/ui/app.js:615-624（saveSceneBundleToProject）；apps/sgenaxis-desktop/ui/app.js:753-790（designNodeToXml）；apps/sgenaxis-desktop/ui/app.js:837-861（.ess 寫 design）；apps/sgenaxis-desktop/ui/app.js:925-1007（designFromSgsDesign）；apps/sgenaxis-desktop/ui/app.js:547-554（applyDesignSguiJson 不改 format）；apps/sgenaxis-desktop/ui/app.js:765（略過 null props）；apps/sgenaxis-desktop/ui/app.js:1003-1005、:13386-13389（有 <design> 但沒有元件時換成 blankDesignDoc，format＝sgenaxis.design）；apps/sgenaxis-desktop/ui/app.js:947、:928（沒有 <design> 時直接回傳，format＝eluslot.esui）；apps/sgenaxis-desktop/ui/app.js:1067（讀場景後跑 retainUiExclusiveNodes，不改 format）"
+      },
+      "resolvesConflict": ["§7 Designer 經 HOST 存檔丟掉 meta.gridSize、meta.formSize、meta.guides 與節點 properties"],
+      "decision": "modify",
+      "target": {"outOfRange": ".sgendesign 保存 gridSize、formSize、guides、properties；.ess 保存 guides、properties；讀 .esui／.ess 後存 .sgendesign 不被拒（format 改寫成 sgenaxis.design）"},
+      "reason": "存檔遺失設計資料，並結案 §7 衝突"
+    },
+    {
+      "id": "UIP-B4-14",
+      "rules": [],
+      "param": "讀檔時的節點類型與 Form 根節點",
+      "component": "所有 Designer 讀檔路徑",
+      "type": "規則",
+      "unit": null,
+      "current": {
+        "default": "只留 UI 專屬節點類型",
+        "min": null,
+        "max": null,
+        "outOfRange": "讀檔時，以及每次重畫設計畫布時（renderDesignCanvas），都把不是 UI 專屬類型的節點丟掉，留下的節點補 scope＝ui、uiExclusive＝true 和種類屬性欄位；沒有無 parentId 的 Form 時，在最前面補一個預設 Form（800×600）。.ess 節點沒有 type 屬性或 type 是空字串時當成 \"Form\"，另外丟掉沒有 id 的節點；有 <design> 元素但一個節點都沒留下時整份換成空白設計，整個沒有 <design> 元素時不換，只由 retainUiExclusiveNodes 補預設 Form",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13142-13157（retainUiExclusiveNodes）；apps/sgenaxis-desktop/ui/app.js:13064-13070（stampUiExclusiveNode）；apps/sgenaxis-desktop/ui/app.js:13036-13038（isUiExclusiveNodeType）；apps/sgenaxis-desktop/ui/app.js:947、:991-995、:1003-1005（.ess）；apps/sgenaxis-desktop/ui/app.js:951（.ess type 預設 Form）；apps/sgenaxis-desktop/ui/app.js:14167（renderDesignCanvas 每次重畫都過濾）；apps/sgenaxis-desktop/ui/app.js:5758-5762（archXmlAttr：空字串也用預設值）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    }
+  ]
+}

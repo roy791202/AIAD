@@ -2034,7 +2034,7 @@
     const v = el && el.value ? el.value.trim() : "";
     if (v) return v;
     if (cachedBoardPath) return cachedBoardPath;
-    return "docs/PROJECT-BOARD.html";
+    return "docs/board.json";
   }
 
   async function refreshBoard() {
@@ -2096,11 +2096,8 @@
         return;
       }
       renderBoard(result.board);
-      const n = result.board && result.board.tasks ? result.board.tasks.length : 0;
-      const msg =
-        (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-        (result.path || path);
-      setBoardLiveStatus(msg, false);
+      // S-BOARD-LIVE-JSON-02-10：直接顯示 host 的 message（可能帶 02-13 存檔警告），不自組。
+      setBoardLiveStatus(result.message || "", false);
       toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       setStatus("load_local_board → " + result.status + " write_back=false");
       showPanel("board", { quiet: true });
@@ -4526,36 +4523,38 @@
       /* continue — commands return readable empty／not_run */
     }
 
+    // S-BOARD-LIVE-JSON-02-10..02-13：host 的 message 原文顯示（含存檔警告），不自組、不截斷。
+    let boardMsg = "";
     try {
       const path = boardPathFromInput();
       const pathEl = document.getElementById("board-path-input");
       if (pathEl && !pathEl.value.trim()) pathEl.value = path;
-      const args = { path: path, persist_path: false };
+      // 02-12：路徑原樣交給 host；host 換新路徑並只在成功時存回設定。
+      const args = { path: path, persist_path: true };
       if (cachedProjectRoot) args.project_root = cachedProjectRoot;
       setBoardLiveStatus("boot 載入看板…", false);
       const result = await invoke("load_local_board", { args: args });
       if (result.write_back) {
+        boardMsg = "write_back 違規";
         showBoardError("契約違規：write_back 必須為 false");
-        setBoardLiveStatus("write_back 違規", true);
+        setBoardLiveStatus(boardMsg, true);
       } else if (result.status === "error") {
+        boardMsg = result.message || "error";
         if (result.board) renderBoard(result.board);
         else renderBoard(null);
         showBoardError(result.message || "看板載入失敗（可讀空態）");
-        setBoardLiveStatus(result.message || "error", true);
+        setBoardLiveStatus(boardMsg, true);
       } else {
+        boardMsg = result.message || "";
         renderBoard(result.board);
-        const n =
-          result.board && result.board.tasks ? result.board.tasks.length : 0;
-        setBoardLiveStatus(
-          (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-            (result.path || path || ""),
-          false
-        );
+        setBoardLiveStatus(boardMsg, false);
+        toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       }
     } catch (err) {
+      boardMsg = String(err);
       renderBoard(null);
-      showBoardError("load_local_board 失敗：" + String(err));
-      setBoardLiveStatus(String(err), true);
+      showBoardError("load_local_board 失敗：" + boardMsg);
+      setBoardLiveStatus(boardMsg, true);
     }
 
     if (isGitUxMockMode()) {
@@ -4579,7 +4578,9 @@
     setStatus(
       "wire-boot (" +
         reason +
-        ") → load_local_board＋" +
+        ") → 看板：" +
+        boardMsg +
+        "＋" +
         (isGitUxMockMode() ? "git-ux-mock" : "git_workbench_summary")
     );
     if (!quiet) toast("已自動載入看板＋Git 投影");
@@ -5761,6 +5762,18 @@
     return v == null || v === "" ? fallback : v;
   }
 
+  // esml import reuses the Inspector's shared validator (normalizeArchInt).
+  function esmlSizeOrAuto(raw) {
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? "" : n;
+  }
+
+  function esmlTimeoutSeconds(raw) {
+    const defaultTimeoutSeconds = 600;
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? defaultTimeoutSeconds : n;
+  }
+
   function archDocFromXml(xmlText) {
     const raw = String(xmlText || "").trim();
     if (!raw) return null;
@@ -5836,14 +5849,8 @@
         updatedAt: archXmlAttr(nel, "updatedAt", ""),
         contentHash: archXmlAttr(nel, "contentHash", ""),
         rootNodeId: archXmlAttr(nel, "rootNodeId", ""),
-        width: (function () {
-          const w = archXmlAttr(nel, "width", "");
-          return w === "" ? "" : Number(w) || "";
-        })(),
-        height: (function () {
-          const h = archXmlAttr(nel, "height", "");
-          return h === "" ? "" : Number(h) || "";
-        })(),
+        width: esmlSizeOrAuto(archXmlAttr(nel, "width", "")),
+        height: esmlSizeOrAuto(archXmlAttr(nel, "height", "")),
         dependencies: [],
         bddSpecs: [],
         tddSpecs: [],
@@ -5868,10 +5875,7 @@
         healthCheck: archXmlAttr(nel, "healthCheck", "") || null,
         rollbackPolicy: archXmlAttr(nel, "rollbackPolicy", "") || null,
         approvalPolicy: archXmlAttr(nel, "approvalPolicy", "") || null,
-        timeoutSeconds: (function () {
-          const t = archXmlAttr(nel, "timeoutSeconds", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        timeoutSeconds: esmlTimeoutSeconds(archXmlAttr(nel, "timeoutSeconds", "")),
         retryPolicy: archXmlAttr(nel, "retryPolicy", "") || null,
         resourceLimits: archXmlAttr(nel, "resourceLimits", "") || null,
         costBudget: archXmlAttr(nel, "costBudget", "") || null,
@@ -5890,14 +5894,8 @@
         parentRefs: archXmlAttr(nel, "parentRefs", "") || null,
         dependencyRefs: archXmlAttr(nel, "dependencyRefs", "") || null,
         blockerNote: archXmlAttr(nel, "blockerNote", "") || null,
-        inputTokens: (function () {
-          const t = archXmlAttr(nel, "inputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
-        outputTokens: (function () {
-          const t = archXmlAttr(nel, "outputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        inputTokens: normalizeArchInt(archXmlAttr(nel, "inputTokens", ""), 0),
+        outputTokens: normalizeArchInt(archXmlAttr(nel, "outputTokens", ""), 0),
         apiCost: archXmlAttr(nel, "apiCost", "") || null,
         implementationRef: archXmlAttr(nel, "implementationRef", "") || "",
         specVersion: archXmlAttr(nel, "specVersion", "") || "",
@@ -7975,9 +7973,17 @@
       const nb = pool.find(function (x) {
         return x && x.id === b;
       });
-      const oa = na && na.layoutOrder != null ? Number(na.layoutOrder) : 0;
-      const ob = nb && nb.layoutOrder != null ? Number(nb.layoutOrder) : 0;
-      if (oa !== ob) return oa - ob;
+      // UIP-B3-07: sort by (layoutOrder, id); members without a numeric
+      // layoutOrder go last.
+      const oa =
+        na && na.layoutOrder != null && Number.isFinite(Number(na.layoutOrder))
+          ? Number(na.layoutOrder)
+          : Infinity;
+      const ob =
+        nb && nb.layoutOrder != null && Number.isFinite(Number(nb.layoutOrder))
+          ? Number(nb.layoutOrder)
+          : Infinity;
+      if (oa !== ob) return oa < ob ? -1 : 1;
       return String(a).localeCompare(String(b));
     });
   }
@@ -8004,7 +8010,8 @@
           assigned[mid] = true;
           n.layerRef = L.id;
           n.moduleRef = mod.moduleId || mod.slotId;
-          if (n.layoutOrder == null) n.layoutOrder = idx;
+          /* UIP-B3-07: renumber each Module 1..n (no duplicates, no gaps). */
+          n.layoutOrder = idx + 1;
           n.packedIn = L.id;
           n.packedSlotId = mod.slotId;
         });
@@ -8027,7 +8034,29 @@
 
   function assignNodeToModule(node, layer, mod) {
     if (!node || !layer || !mod) return;
-    const order = (mod.memberIds || []).length;
+    // UIP-B3-07: memberIds already contains node here, so n is the member
+    // count. Keep the node's current order when it is a valid slot (1..n)
+    // that no other member holds (re-pack into the same Module); otherwise
+    // append it at the end.
+    const ids = mod.memberIds || [];
+    const n = ids.length;
+    const pool = (archDoc && archDoc.nodes) || [];
+    const taken = {};
+    ids.forEach(function (mid) {
+      if (mid === node.id) return;
+      const m = pool.find(function (x) {
+        return x && x.id === mid;
+      });
+      if (m && m.layoutOrder != null) taken[Number(m.layoutOrder)] = true;
+    });
+    const cur = node.layoutOrder;
+    const keep =
+      ids.indexOf(node.id) >= 0 &&
+      Number.isInteger(cur) &&
+      cur >= 1 &&
+      cur <= n &&
+      !taken[cur];
+    const order = keep ? cur : n;
     node.layerRef = layer.id;
     node.moduleRef = mod.moduleId || mod.slotId;
     node.layoutOrder = order;
@@ -8433,6 +8462,16 @@
     });
   }
 
+  // Integer-equivalent writings ("1.0", "1e3") count as integers. Returns null
+  // for blank, non-integers, values below min or above MAX_SAFE_INTEGER.
+  function normalizeArchInt(raw, min) {
+    const t = String(raw).trim();
+    if (t === "") return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min) return null;
+    return n <= Number.MAX_SAFE_INTEGER ? n : null;
+  }
+
   function readArchCommonInspector(node) {
     if (!node) return;
     ensureArchCommonAttrs(node);
@@ -8456,14 +8495,18 @@
     if (bdd != null) node.bddSpecs = parseArchLineList(bdd);
     const tdd = val("archNodeTddSpecs");
     if (tdd != null) node.tddSpecs = parseArchLineList(tdd);
+    // UIP-B3-06: width/height accept positive integers (min 1) only;
+    // blank, 0, negatives and decimals become auto (""); values beyond
+    // MAX_SAFE_INTEGER are rejected and the current value is kept.
+    const sizeOrAuto = function (raw, current) {
+      if (Number(raw) > Number.MAX_SAFE_INTEGER) return current;
+      const n = normalizeArchInt(raw, 1);
+      return n === null ? "" : n;
+    };
     const width = val("archNodeWidth");
-    if (width != null) {
-      node.width = width.trim() === "" ? "" : Number(width) || "";
-    }
+    if (width != null) node.width = sizeOrAuto(width, node.width);
     const height = val("archNodeHeight");
-    if (height != null) {
-      node.height = height.trim() === "" ? "" : Number(height) || "";
-    }
+    if (height != null) node.height = sizeOrAuto(height, node.height);
     document
       .querySelectorAll(
         "#archInList [data-arch-port-line], #archOutList [data-arch-port-line]"
@@ -9738,8 +9781,23 @@
     }
     if (colEl) node.collapsed = !!colEl.checked;
     if (orderEl && node.moduleRef && !orderEl.disabled) {
-      const o = Number(orderEl.value);
-      if (!Number.isNaN(o)) node.layoutOrder = o;
+      // UIP-B3-07: move the node to position k (clamped to 1..n); the other
+      // members keep their relative order. Blank or non-integer input is
+      // ignored.
+      const raw = String(orderEl.value == null ? "" : orderEl.value).trim();
+      const hit = /^-?[0-9]+$/.test(raw) ? findArchModuleContaining(node.id) : null;
+      if (hit) {
+        const others = sortedModuleMemberIds(hit.module).filter(function (mid) {
+          return mid !== node.id;
+        });
+        const n = others.length + 1;
+        const k = Math.min(n, Math.max(1, Number(raw)));
+        others.splice(k - 1, 0, node.id);
+        others.forEach(function (mid, idx) {
+          const m = mid === node.id ? node : findArchNode(mid);
+          if (m) m.layoutOrder = idx + 1;
+        });
+      }
     }
     if (isArchUiLayerNode(node)) {
       ensureUiLayerFields(node);
@@ -9773,10 +9831,12 @@
       node.parentRefs = getVal("archWiParentRefs");
       node.dependencyRefs = getVal("archWiDepRefs");
       node.blockerNote = getVal("archWiBlocker");
-      const it = Number(getVal("archWiInTok"));
-      if (!Number.isNaN(it)) node.inputTokens = it;
-      const ot = Number(getVal("archWiOutTok"));
-      if (!Number.isNaN(ot)) node.outputTokens = ot;
+      // UIP-B3-11: tokens accept non-negative integers (min 0); blank,
+      // negatives and decimals are rejected and the current value is kept.
+      const it = normalizeArchInt(getVal("archWiInTok"), 0);
+      if (it !== null) node.inputTokens = it;
+      const ot = normalizeArchInt(getVal("archWiOutTok"), 0);
+      if (ot !== null) node.outputTokens = ot;
       node.apiCost = getVal("archWiCost");
       ensureWorkItemFields(node);
       const changes = [];
@@ -9817,8 +9877,12 @@
       node.healthCheck = getVal("archDepHealth");
       node.rollbackPolicy = getVal("archDepRollback");
       node.approvalPolicy = getVal("archDepApproval");
-      const to = Number(getVal("archDepTimeout"));
-      if (!Number.isNaN(to)) node.timeoutSeconds = to;
+      // UIP-B3-12: timeoutSeconds accepts positive integers (min 1); blank
+      // resets to 600; 0, negatives and decimals are rejected (value kept).
+      const to = getVal("archDepTimeout");
+      const seconds = normalizeArchInt(to, 1);
+      if (to === "") node.timeoutSeconds = 600;
+      else if (seconds !== null) node.timeoutSeconds = seconds;
       node.retryPolicy = getVal("archDepRetry");
       node.resourceLimits = getVal("archDepResources");
       node.costBudget = getVal("archDepCost");
@@ -13194,6 +13258,7 @@
 
   function applyDesignRecoveryState(doc, dirty) {
     designDoc = doc;
+    normalizeDesignFormRootSize();
     designDirty = !!dirty.design;
     // sceneDirty is aggregate workspace state; never restore it from a document-only checkpoint.
     markSceneDirty();
@@ -13315,6 +13380,39 @@
 
   function designFormSizeToken(w, h) {
     return Math.round(Number(w) || 0) + "x" + Math.round(Number(h) || 0);
+  }
+
+  // UIP-B4-03: Form size limits shared by every path that sets the Form size.
+  const DESIGN_FORM_MIN_PX = 64;
+  const DESIGN_FORM_MAX_W = 7680;
+  const DESIGN_FORM_MAX_H = 4320;
+
+  // Inspector rule: clamp into [64, max]; a non-number keeps the previous value.
+  function clampDesignFormDim(v, prev, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return prev;
+    return Math.min(max, Math.max(DESIGN_FORM_MIN_PX, n));
+  }
+
+  // Load rule: non-number or < 64 -> 800/600, above max -> max; in-range values
+  // (decimals included) are kept as-is so recovery snapshots still match.
+  // Used for .sgendesign load and recovery; does NOT clamp child x/y.
+  function normalizeDesignFormRootSize() {
+    const root = formRootNode();
+    if (!root || !root.props) return;
+    function fix(v, fallback, max) {
+      const n = Number(v);
+      if (!isFinite(n) || n < DESIGN_FORM_MIN_PX) return fallback;
+      if (n > max) return max;
+      return v;
+    }
+    const ww = fix(root.props.w, 800, DESIGN_FORM_MAX_W);
+    const hh = fix(root.props.h, 600, DESIGN_FORM_MAX_H);
+    if (root.props.w === ww && root.props.h === hh) return;
+    root.props.w = ww;
+    root.props.h = hh;
+    if (!designDoc.meta) designDoc.meta = {};
+    designDoc.meta.formSize = designFormSizeToken(ww, hh);
   }
 
   function syncDesFormSizeSelect() {
@@ -13439,16 +13537,20 @@
   }
 
   function snapDesignValue(v, guides) {
-    let best = v;
-    let bestDist = DESIGN_SNAP_PX + 1;
+    const hit = nearestDesignGuide(v, guides);
+    return hit ? hit.guide : v;
+  }
+
+  /** 8 px 內最近的對齊線；沒有就回傳 null。 */
+  function nearestDesignGuide(v, guides) {
+    let hit = null;
     for (let i = 0; i < guides.length; i++) {
       const d = Math.abs(v - guides[i]);
-      if (d <= DESIGN_SNAP_PX && d < bestDist) {
-        bestDist = d;
-        best = guides[i];
+      if (d <= DESIGN_SNAP_PX && (!hit || d < hit.dist)) {
+        hit = { guide: guides[i], dist: d };
       }
     }
-    return best;
+    return hit;
   }
 
   function ensureDesignGuidesMeta() {
@@ -13509,17 +13611,15 @@
     let bestX = null;
     let bestY = null;
     candidatesX.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.xs);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestX || dist < bestX.dist)) {
-        bestX = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.xs);
+      if (hit && (!bestX || hit.dist < bestX.dist)) {
+        bestX = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     candidatesY.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.ys);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestY || dist < bestY.dist)) {
-        bestY = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.ys);
+      if (hit && (!bestY || hit.dist < bestY.dist)) {
+        bestY = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     const g = getDesignGridPx();
@@ -13607,6 +13707,12 @@
     const pool = axis === "v" ? guides.xs : guides.ys;
     const snapped = snapDesignValue(out, pool);
     if (Math.abs(snapped - out) <= DESIGN_SNAP_PX) out = snapped;
+    // UIP-B4-10: keep the guide inside 0..Form width/height after Grid rounding.
+    const root = formRootNode();
+    if (root && root.props) {
+      const max = Number(axis === "v" ? root.props.w : root.props.h) || 0;
+      out = Math.max(0, Math.min(out, max));
+    }
     return out;
   }
 
@@ -13924,6 +14030,8 @@
     if (node && commit) {
       clampDesignNodeInForm(node);
       applyDesignSnap(node);
+      // 對齊 Grid 可能進位到 Form 外，吸附後再夾回 Form 內（R-UI-20）。
+      clampDesignNodeInForm(node);
       touchDesignDirty();
       updateDesignNodeDom(node);
       fillDesignProps();
@@ -13943,8 +14051,7 @@
       return n.id === designDrag.nodeId;
     });
     if (!node || !node.props) return;
-    const dx = (ev.clientX - designDrag.startX) / (designDrag.scale || 1);
-    const dy = (ev.clientY - designDrag.startY) / (designDrag.scale || 1);
+    const { dx, dy } = designDragOffset(ev);
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) designDragMoved = true;
     node.props.x = designDrag.originX + dx;
     node.props.y = designDrag.originY + dy;
@@ -13960,6 +14067,27 @@
     if (xEl && document.activeElement !== xEl) xEl.value = String(node.props.x);
     if (yEl && document.activeElement !== yEl) yEl.value = String(node.props.y);
     touchDesignDirty();
+  }
+
+  /**
+   * 拖曳起點到目前指標的位移（畫布 px），用當下的 designZoom 換算。
+   * 縮放中途改變時，先把舊倍率走過的位移定案，新倍率只換算之後的移動。
+   */
+  function designDragOffset(ev) {
+    const zoom = Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1;
+    if (zoom !== designDrag.scale) {
+      designDrag.originDx += (designDrag.lastX - designDrag.startX) / designDrag.scale;
+      designDrag.originDy += (designDrag.lastY - designDrag.startY) / designDrag.scale;
+      designDrag.startX = designDrag.lastX;
+      designDrag.startY = designDrag.lastY;
+      designDrag.scale = zoom;
+    }
+    designDrag.lastX = ev.clientX;
+    designDrag.lastY = ev.clientY;
+    return {
+      dx: designDrag.originDx + (ev.clientX - designDrag.startX) / zoom,
+      dy: designDrag.originDy + (ev.clientY - designDrag.startY) / zoom,
+    };
   }
 
   function onDesignPointerUp(ev) {
@@ -13980,9 +14108,13 @@
       nodeId: node.id,
       startX: ev.clientX,
       startY: ev.clientY,
+      lastX: ev.clientX,
+      lastY: ev.clientY,
+      originDx: 0,
+      originDy: 0,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
-      scale: 1,
+      scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,
     };
     designDoc.selection = node.id;
     document.querySelectorAll("#designNodes .design-node").forEach(function (b) {
@@ -14336,8 +14468,15 @@
     if (nameEl) n.props.name = nameEl.value;
     if (xEl && xEl.value !== "") n.props.x = Number(xEl.value);
     if (yEl && yEl.value !== "") n.props.y = Number(yEl.value);
-    if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
-    if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    if (n.type === "Form") {
+      if (wEl && wEl.value !== "")
+        n.props.w = clampDesignFormDim(wEl.value, n.props.w, DESIGN_FORM_MAX_W);
+      if (hEl && hEl.value !== "")
+        n.props.h = clampDesignFormDim(hEl.value, n.props.h, DESIGN_FORM_MAX_H);
+    } else {
+      if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
+      if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    }
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
     document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
@@ -14684,6 +14823,7 @@
       designDoc = retainUiExclusiveNodes(dto.doc);
       designDoc.product_pass = false;
       if (!designDoc.meta) designDoc.meta = {};
+      normalizeDesignFormRootSize();
       designDirty = false;
       setDesignGridPx(
         designDoc.meta.gridSize != null
@@ -16112,7 +16252,7 @@
   async function prefBoardPath() {
     const el = document.getElementById("board-path-input");
     if (!el || !invoke) {
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16121,11 +16261,11 @@
       if (dto && dto.board_path) {
         el.value = dto.board_path;
       } else if (!el.value) {
-        el.value = "docs/PROJECT-BOARD.html";
+        el.value = "docs/board.json";
       }
       return dto;
     } catch (_e) {
-      if (!el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (!el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16455,7 +16595,7 @@
         renderGitNotRun("瀏覽器模式：無 IPC → Git NOT RUN");
       }
       const el = document.getElementById("board-path-input");
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       dismissAppSplash({ caption: "Ready" });
     }
   } catch (err) {

@@ -47,9 +47,7 @@ pub mod scene_doc;
 pub mod settings;
 pub mod uidesign_doc;
 
-pub use board_live::{
-    extract_snapshot_json, load_board_file, parse_board_snapshot, BoardSnapshot, SnapshotTask,
-};
+pub use board_live::{load_board_file, parse_board_snapshot, BoardSnapshot, SnapshotTask};
 pub use composition::{CompositionRoot, APP_NAME};
 pub use deploy::{
     check_view, default_workspace_root, find_workspace_root, focus_platform, list_artifact_views,
@@ -91,7 +89,7 @@ pub use scene_doc::{
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
-    HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
     ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,
