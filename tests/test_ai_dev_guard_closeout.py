@@ -922,3 +922,151 @@ def test_should_fail_when_story_has_only_case_twin_of_named_story(repo: Path) ->
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
     assert f"{SA.lower()}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
+
+
+# --- PD-GUARD-BOARD-ONLY-01: normal-mode board-only PRs are diffed against the base board ----------
+# A normal-mode PR (no board-closeout label, not release/hotfix) whose changed files are exactly
+# docs/board.json and that maps to an In Review+Green Task may only touch THAT Task: notes/history
+# append-only, never move it to Done, never add/delete/modify any other card, top-level only
+# updatedAt (Test-BoardTaskUpdate). Code PRs (any non-board file changed) are unaffected (D1).
+
+def _run_normal(repo: Path, title: str = f"chore(board): progress ({TASK})",
+                **kw: object) -> subprocess.CompletedProcess:
+    return _run_guard(repo, title=title, labels="", ref="chore/board", **kw)
+
+
+# happy paths (and D4 existing-flow protection)
+
+def test_should_pass_when_board_only_appends_note_to_task(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 0, _out(p)
+    assert f"對應卡片：{TASK}" in _out(p)
+
+
+def test_should_pass_when_board_only_verifier_records_tdd_green(repo: Path) -> None:
+    """D4: the verifier's board commit (tdd Red->Green + TDD_PASS note) stays allowed."""
+    base = _base_board()
+    _card(base, TASK)["tdd"] = "Red"
+    _rebase_fixture(repo, base)
+    board = _copy(base)
+    card = _card(board, TASK)
+    card.update(tdd="Green", ci="Green", updatedAt=T2)
+    card["notes"].append({"at": T2, "by": "verifier", "text": "TDD_PASS"})
+    board["updatedAt"] = T2
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 0, _out(p)
+
+
+def test_should_pass_when_board_only_changes_top_level_updated_at(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    board["updatedAt"] = T2
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 0, _out(p)
+
+
+# D1: code PRs (a non-board file changed) are NOT subject to the new base diff
+
+def test_should_not_apply_base_diff_when_code_pr_also_edits_board(repo: Path) -> None:
+    board = _close(_base_board(), OTHER)  # moves OTHER to Done via the board
+    (repo / "README.md").write_text("changed\n", encoding="utf-8")
+    _head(repo, board)
+    p = _run_normal(repo, title=f"feat: work ({TASK})")
+    assert p.returncode == 0, _out(p)
+    assert "不可修改對應以外的卡片" not in _out(p)
+
+
+# attack surface H: board-only PR that mutates ANOTHER card
+
+def test_should_fail_when_board_only_moves_other_card_to_done(repo: Path) -> None:
+    board = _close(_base_board(), OTHER)
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}: " in _out(p) and "不可修改對應以外的卡片" in _out(p)
+
+
+def test_should_fail_when_board_only_changes_other_card_tdd(repo: Path) -> None:
+    board = _base_board()
+    _card(board, OTHER)["tdd"] = "Red"
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}: 只改看板的 PR 不可修改對應以外的卡片（改了：tdd）" in _out(p)
+
+
+def test_should_fail_when_board_only_deletes_card(repo: Path) -> None:
+    board = _base_board()
+    board["items"] = [it for it in board["items"] if it["id"] != OTHER]
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}: 只改看板的 PR 不可刪除卡片" in _out(p)
+
+
+# attack surface P: board-only PR that adds a NEW In Review+Green Task and names it in the title
+
+def test_should_fail_when_board_only_adds_new_task(repo: Path) -> None:
+    board = _base_board()
+    board["items"].append(_task("PD-T-99"))
+    _head(repo, board)
+    p = _run_normal(repo, title="chore(board): add (PD-T-99)")
+    assert p.returncode == 1, _out(p)
+    assert "PD-T-99: base 看板沒有這張 Task" in _out(p)
+    assert "PD-T-99: 只改看板的 PR 不可新增卡片" in _out(p)
+
+
+# the corresponding Task itself is still constrained (D3)
+
+def test_should_fail_when_board_only_moves_corresponding_task_to_done(repo: Path) -> None:
+    board = _close(_base_board(), TASK)
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{TASK}: " in _out(p) and "不可把對應的 Task 移到 Done" in _out(p)
+
+
+def test_should_fail_when_board_only_changes_corresponding_disallowed_field(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["title"] = "renamed"
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{TASK}: 只改看板時不可修改欄位 title" in _out(p)
+
+
+def test_should_fail_when_board_only_rewrites_corresponding_note(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["notes"][0]["text"] = "rewritten"
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{TASK}: notes 只能追加" in _out(p)
+
+
+# top-level and D2 / fail-closed
+
+def test_should_fail_when_board_only_changes_top_level_field(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    board["project"] = "renamed"
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert "一般看板 PR 不可修改看板最上層欄位：project" in _out(p)
+
+
+def test_should_fail_when_board_only_base_commit_has_no_board(repo: Path) -> None:
+    """Fail closed: the PR is board-only but the base board cannot be read."""
+    board = _base_board()
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    _drop_base_board(repo)
+    _head(repo, board)
+    p = _run_normal(repo)
+    assert p.returncode == 1, _out(p)
+    assert "只改看板的 PR 讀不到 base 的 docs/board.json" in _out(p)
