@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Bundle create: `git bundle create -- <dest> HEAD`. Dest is one relative
+//!   path inside the repo and must not exist. Never `--all` / `--tags` /
+//!   `--force` / `-f`. Never clone / fetch / push. Never overwrite. Unborn
+//!   HEAD and option-like / `.git` / `..` dest fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -323,6 +327,21 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_bundle_dest(dest: &str) -> Result<(), PortError> {
+        if dest.trim().is_empty() {
+            return Err(PortError::Other("empty bundle dest".into()));
+        }
+        if dest.contains('\n') || dest.contains('\0') {
+            return Err(PortError::Other("bundle dest must be a single line".into()));
+        }
+        if crate::git_write::bundle_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "all/tags/force/clone/fetch/push bundle writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn rev_exists(&self, repo: &str, rev: &str) -> bool {
         if repo.trim().is_empty() {
             return false;
@@ -396,12 +415,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1282,32 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn bundle_create(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let dest = dest.trim();
+        Self::require_bundle_dest(dest)?;
+        if repo.trim().is_empty() {
+            return Err(PortError::InvalidPath("empty git repo path".into()));
+        }
+        if Path::new(repo).join(dest).exists() {
+            return Err(PortError::Other(format!(
+                "bundle dest '{dest}' already exists"
+            )));
+        }
+        if !self.rev_exists(repo, "HEAD") {
+            return Err(PortError::Git("unborn HEAD; cannot create bundle".into()));
+        }
+        // Local file only: `git bundle create -- <dest> HEAD`.
+        // Never `--all` / `--tags` / `--force`. Never clone / fetch / push.
+        self.run(repo, &["bundle", "create", "--", dest, "HEAD"])?;
         Ok(())
     }
 }

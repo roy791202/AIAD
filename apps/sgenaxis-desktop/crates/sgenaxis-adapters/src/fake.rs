@@ -1,6 +1,6 @@
 //! In-memory fake adapters — no OS; for Core / contract unit tests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use sgenaxis_ports::{
@@ -617,6 +617,12 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved bundle dest (relative).
+    last_bundle_create: HashMap<String, String>,
+    /// repo → dests that already exist (overwrite must fail).
+    bundle_dests: HashMap<String, HashSet<String>>,
+    /// repo → unborn HEAD (bundle create must fail honestly).
+    unborn_head: HashMap<String, bool>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +911,52 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved bundle dest for `repo`, if any.
+    pub fn last_bundle_create(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_bundle_create.get(&Self::key(repo)).cloned()
+    }
+
+    /// Dest paths recorded as existing or created for `repo`.
+    pub fn bundle_dests(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        let mut dests: Vec<String> = st
+            .bundle_dests
+            .get(&Self::key(repo))
+            .map(|s| s.iter().cloned().collect())
+            .unwrap_or_default();
+        dests.sort();
+        dests
+    }
+
+    /// Mark `repo` as having unborn HEAD so bundle create fails honestly.
+    pub fn mark_unborn_head(&self, repo: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.unborn_head.insert(Self::key(repo), true);
+    }
+
+    /// Seed an existing dest so a later bundle create must not overwrite it.
+    pub fn seed_bundle_dest(&self, repo: &str, dest: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.bundle_dests
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(dest.into());
+    }
+
+    fn require_bundle_dest(dest: &str) -> Result<&str, PortError> {
+        let dest = dest.trim();
+        if dest.is_empty() {
+            return Err(PortError::Other("empty bundle dest".into()));
+        }
+        if crate::git_write::bundle_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "all/tags/force/clone/fetch/push bundle writes are out of scope".into(),
+            ));
+        }
+        Ok(dest)
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2426,39 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn bundle_create(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dest = Self::require_bundle_dest(dest)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.unborn_head.get(&key).copied().unwrap_or(false) {
+            return Err(PortError::Git("unborn HEAD; cannot create bundle".into()));
+        }
+        {
+            let dests = st.bundle_dests.entry(key.clone()).or_default();
+            if dests.contains(dest) {
+                return Err(PortError::Other(format!(
+                    "bundle dest '{dest}' already exists"
+                )));
+            }
+            dests.insert(dest.to_string());
+        }
+        st.last_bundle_create.insert(key, dest.to_string());
         Ok(())
     }
 }
