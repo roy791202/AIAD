@@ -3108,6 +3108,110 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn snapshot_head_worktree(work: &Path) -> (String, String, String) {
+        (
+            git_stdout(work, &["rev-parse", "HEAD"]),
+            git_stdout(work, &["status", "--porcelain"]),
+            fs::read_to_string(work.join("a.txt")).unwrap_or_default(),
+        )
+    }
+
+    fn write_head_bundle(work: &Path, bundle: &Path) {
+        git(
+            work,
+            &[
+                "bundle",
+                "create",
+                bundle.to_str().expect("utf8 bundle"),
+                "HEAD",
+            ],
+        );
+    }
+
+    #[test]
+    fn pd_git_bundle_verify_01_1_denied_approval_does_not_verify() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let bundle = work.parent().unwrap().join("head.bundle");
+        write_head_bundle(&work, &bundle);
+        let bundle_bytes = fs::read(&bundle).unwrap();
+        let before = snapshot_head_worktree(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .bundle_verify(
+                repo,
+                bundle.to_str().unwrap(),
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied bundle verify must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(snapshot_head_worktree(&work), before);
+        assert_eq!(fs::read(&bundle).unwrap(), bundle_bytes);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_bundle_verify_01_2_approved_valid_head_bundle_does_not_unbundle() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let bundle = work.parent().unwrap().join("head.bundle");
+        write_head_bundle(&work, &bundle);
+        let bundle_bytes = fs::read(&bundle).unwrap();
+        let before = snapshot_head_worktree(&work);
+        let refs_before = git_stdout(&work, &["for-each-ref"]);
+        let _ = fs::remove_file(work.join(".git").join("FETCH_HEAD"));
+        let w = StdGitWrite::new();
+
+        w.bundle_verify(
+            repo,
+            bundle.to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect("approved valid bundle");
+
+        assert_eq!(snapshot_head_worktree(&work), before);
+        assert_eq!(git_stdout(&work, &["for-each-ref"]), refs_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(fs::read(&bundle).unwrap(), bundle_bytes);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_bundle_verify_01_3_missing_truncated_dash_and_all_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let bundle = work.parent().unwrap().join("head.bundle");
+        write_head_bundle(&work, &bundle);
+        let truncated = work.parent().unwrap().join("truncated.bundle");
+        let raw = fs::read(&bundle).unwrap();
+        let cut = raw.len().min(8);
+        fs::write(&truncated, &raw[..cut]).unwrap();
+        let missing = work.parent().unwrap().join("missing.bundle");
+        let before = snapshot_head_worktree(&work);
+        let refs_before = git_stdout(&work, &["for-each-ref"]);
+        let bundle_bytes = fs::read(&bundle).unwrap();
+        let w = StdGitWrite::new();
+
+        for path in [
+            missing.to_str().unwrap(),
+            truncated.to_str().unwrap(),
+            "-",
+            "--all",
+            "",
+        ] {
+            w.bundle_verify(repo, path, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {path:?}"));
+            assert_eq!(snapshot_head_worktree(&work), before, "mutated for {path:?}");
+            assert_eq!(git_stdout(&work, &["for-each-ref"]), refs_before);
+            assert_eq!(fs::read(&bundle).unwrap(), bundle_bytes);
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

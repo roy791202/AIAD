@@ -617,6 +617,8 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved bundle-verify path (never unbundle / fetch).
+    last_bundle_verify: HashMap<String, String>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -905,6 +907,12 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved `bundle_verify` path for `repo`, if any.
+    pub fn last_bundle_verify(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_bundle_verify.get(&Self::key(repo)).cloned()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2374,6 +2382,42 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn bundle_verify(
+        &self,
+        repo: &str,
+        bundle_path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let path = bundle_path.trim();
+        if path.is_empty() {
+            return Err(PortError::Other("empty bundle path".into()));
+        }
+        if crate::git_write::bundle_path_out_of_scope(path) {
+            return Err(PortError::Other(
+                "stdin/flag bundle paths are out of scope".into(),
+            ));
+        }
+        let lower = path.to_ascii_lowercase();
+        if lower.ends_with("missing.bundle") {
+            return Err(PortError::Git(format!("bundle file not found: {path}")));
+        }
+        if lower.contains("truncated") {
+            return Err(PortError::Git("truncated git bundle".into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.last_bundle_verify.insert(key, path.to_string());
         Ok(())
     }
 }

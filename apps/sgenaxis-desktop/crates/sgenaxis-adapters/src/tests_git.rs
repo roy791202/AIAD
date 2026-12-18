@@ -1190,6 +1190,35 @@ fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head(
 }
 
 #[test]
+fn fake_git_write_bundle_verify_denied_valid_and_invalid_without_moving_head() {
+    let w = FakeGitWrite::new();
+    let head_before = w.local_head("/r");
+    let branches_before = w.created_branches("/r");
+
+    w.bundle_verify("/r", "head.bundle", GitWriteApproval::denied())
+        .expect_err("denied bundle verify must not run");
+    assert!(w.last_bundle_verify("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+
+    w.bundle_verify("/r", "head.bundle", GitWriteApproval::granted())
+        .expect("valid HEAD-only bundle");
+    assert_eq!(w.last_bundle_verify("/r").as_deref(), Some("head.bundle"));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.created_branches("/r"), branches_before);
+
+    for path in ["", "-", "--all", "missing.bundle", "truncated.bundle"] {
+        w.bundle_verify("/r", path, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for {path:?}"));
+        assert_eq!(w.local_head("/r"), head_before);
+        assert_eq!(w.last_bundle_verify("/r").as_deref(), Some("head.bundle"));
+        assert!(w.last_fetch("/r").is_none());
+    }
+}
+
+#[test]
 fn gated_git_write_blocks_fetch_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.fetch("/any", "origin", None, GitWriteApproval::granted());
@@ -1198,6 +1227,10 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let bundle = w.bundle_verify("/any", "head.bundle", GitWriteApproval::granted());
+    assert!(
+        matches!(bundle, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG)
+    );
 }
 
 #[test]
