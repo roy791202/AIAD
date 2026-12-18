@@ -32298,12 +32298,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-18T23:12:00+08:00",
-      "updatedAt": "2026-12-18T23:28:00+08:00",
+      "updatedAt": "2026-12-18T23:29:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
       "startedAt": "2026-12-18T23:15:09+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/261",
       "estimate": {
         "hours": 4
       },
@@ -32327,6 +32328,11 @@
           "at": "2026-12-18T23:28:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Evidence reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Not Done/blue. Independent TDD required."
+        },
+        {
+          "at": "2026-12-18T23:29:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Draft PR https://github.com/roy791202/AIAD/pull/261. Waiting for independent TDD_FAIL only (not self-verify)."
         }
       ],
       "history": [
