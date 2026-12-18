@@ -288,6 +288,28 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Dest paths that would become flags, escape the repo, overwrite `.git`, or widen the bundle.
+pub(crate) fn bundle_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.starts_with('/')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.contains(':')
+        || t.split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+        || lower
+            .split('/')
+            .any(|part| part == ".git" || part.contains(".git"))
+        || matches!(
+            lower.as_str(),
+            "--all" | "--tags" | "--force" | "-f" | "--" | "head"
+        )
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -587,6 +609,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn bundle_create(
+        &self,
+        _repo: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

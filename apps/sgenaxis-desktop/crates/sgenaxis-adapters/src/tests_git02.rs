@@ -1214,7 +1214,12 @@ mod std_write_temp {
         let before = remote_names(repo);
 
         let err = w
-            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .add_remote(
+                repo,
+                "upstream",
+                &slash_url(&bare),
+                GitWriteApproval::denied(),
+            )
             .expect_err("denied add must fail");
         assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
         assert_eq!(remote_names(repo), before);
@@ -1243,7 +1248,10 @@ mod std_write_temp {
         assert!(listed.contains(&url), "{listed}");
         let git_dir = work.join(".git");
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
-        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        assert!(
+            !git_dir.join("refs/remotes/upstream").exists(),
+            "no tracking refs"
+        );
         let bare_refs_after = Command::new("git")
             .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
             .output()
@@ -1283,8 +1291,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         let before = remote_names(repo);
 
         let err = w
@@ -1302,8 +1315,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         // A stale origin tracking ref: a prune would delete it.
         git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
         let bare_refs_before = Command::new("git")
@@ -1322,7 +1340,13 @@ mod std_write_temp {
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -1404,11 +1428,20 @@ mod std_write_temp {
         let listed = remote_list(repo);
         assert!(listed.contains("origin"), "{listed}");
         assert!(listed.contains(&new_url), "{listed}");
-        assert!(!listed.contains(&slash_url(&bare)), "old url still listed: {listed}");
+        assert!(
+            !listed.contains(&slash_url(&bare)),
+            "old url still listed: {listed}"
+        );
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -3110,4 +3143,267 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn refs_dump(repo: &str) -> Vec<u8> {
+        Command::new("git")
+            .args(["-C", repo, "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout
+    }
+
+    fn bundle_list_heads(repo: &str, dest: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "bundle", "list-heads", dest])
+            .output()
+            .expect("git bundle list-heads");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn make_dir_symlink(target: &Path, link: &Path) {
+        make_reparse(target, link, true);
+    }
+
+    fn make_dangling_symlink(link: &Path, missing_target: &Path) {
+        // File dest: never mklink /J (junctions are directories).
+        make_reparse(missing_target, link, false);
+    }
+
+    fn make_reparse(target: &Path, link: &Path, directory: bool) {
+        #[cfg(unix)]
+        {
+            let _ = directory;
+            std::os::unix::fs::symlink(target, link).expect("symlink");
+        }
+        #[cfg(windows)]
+        {
+            make_windows_reparse(target, link, directory);
+        }
+    }
+
+    #[cfg(windows)]
+    fn make_windows_reparse(target: &Path, link: &Path, directory: bool) {
+        let std_err = if directory {
+            std::os::windows::fs::symlink_dir(target, link).err()
+        } else {
+            std::os::windows::fs::symlink_file(target, link).err()
+        };
+        if std_err.is_none() {
+            return;
+        }
+        // Quoted mklink. File dest uses mklink (no flag); dirs use /D, never /J.
+        let flag = if directory { "/D " } else { "" };
+        let cmdline = format!(
+            "mklink {flag}\"{}\" \"{}\"",
+            link.display(),
+            target.display()
+        );
+        let out = Command::new("cmd")
+            .args(["/C", &cmdline])
+            .output()
+            .expect("mklink");
+        assert!(
+            out.status.success(),
+            "reparse {link:?} -> {target:?} std={std_err:?} mklink {}:{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    fn make_unborn_worktree() -> PathBuf {
+        let root = unique_temp("unborn");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        root
+    }
+
+    #[test]
+    fn pd_git_bundle_create_01_1_denied_approval_creates_no_dest() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let dest = "head.bundle";
+        let dest_path = work.join(dest);
+        let refs_before = refs_dump(repo);
+        let head_before = head_of(repo);
+        let status_before = porcelain(repo);
+        let bare_before = refs_dump(bare.to_str().unwrap());
+        let w = StdGitWrite::new();
+
+        let err = w
+            .bundle_create(repo, dest, GitWriteApproval::denied())
+            .expect_err("denied bundle must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert!(!dest_path.exists(), "denied must not create dest");
+        assert_eq!(refs_dump(repo), refs_before);
+        assert_eq!(head_of(repo), head_before);
+        assert_eq!(porcelain(repo), status_before);
+        assert_eq!(refs_dump(bare.to_str().unwrap()), bare_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_bundle_create_01_2_approved_writes_bundle_of_head_without_all_or_force() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("extra.txt"), "other branch\n").unwrap();
+        git(&work, &["checkout", "-b", "extra"]);
+        git(&work, &["add", "extra.txt"]);
+        git(&work, &["commit", "-m", "extra"]);
+        git(&work, &["checkout", "main"]);
+        let extra_oid = {
+            let out = Command::new("git")
+                .args(["-C", repo, "rev-parse", "extra"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+
+        let dest = "head.bundle";
+        let dest_path = work.join(dest);
+        let refs_before = refs_dump(repo);
+        let head_before = head_of(repo);
+        let status_before = porcelain(repo);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let bare_before = refs_dump(bare.to_str().unwrap());
+        let w = StdGitWrite::new();
+
+        w.bundle_create(repo, dest, GitWriteApproval::granted())
+            .expect("approved bundle_create");
+
+        assert!(dest_path.is_file(), "dest must be created");
+        let heads = bundle_list_heads(repo, dest);
+        assert!(
+            heads.contains(&head_before),
+            "bundle must contain HEAD {head_before}: {heads}"
+        );
+        assert!(
+            !heads.contains(&extra_oid),
+            "bundle must not include --all extra branch {extra_oid}: {heads}"
+        );
+        let bytes = fs::read(&dest_path).unwrap();
+        let header = String::from_utf8_lossy(&bytes[..bytes.len().min(80)]);
+        assert!(
+            header.contains("git bundle"),
+            "dest must be a git bundle: {header}"
+        );
+        assert_eq!(refs_dump(repo), refs_before, "refs must stay unchanged");
+        assert_eq!(head_of(repo), head_before, "HEAD must stay unchanged");
+        let status_after = porcelain(repo);
+        let extra: Vec<&str> = status_after
+            .lines()
+            .filter(|line| !status_before.lines().any(|before| before == *line))
+            .collect();
+        assert_eq!(
+            extra,
+            vec!["?? head.bundle"],
+            "only the new bundle may appear as untracked"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+        assert_eq!(refs_dump(bare.to_str().unwrap()), bare_before, "no push");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(head_ref(repo), "main", "must not switch");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_bundle_create_01_3_unborn_existing_and_option_like_dest_fail_without_overwrite() {
+        let w = StdGitWrite::new();
+
+        let unborn = make_unborn_worktree();
+        let unborn_repo = unborn.to_str().unwrap();
+        let unborn_dest = unborn.join("head.bundle");
+        let err = w
+            .bundle_create(unborn_repo, "head.bundle", GitWriteApproval::granted())
+            .expect_err("unborn HEAD must fail");
+        let msg = err.to_string().to_ascii_lowercase();
+        assert!(
+            msg.contains("unborn") || msg.contains("head") || msg.contains("needed"),
+            "unborn must fail honestly: {err}"
+        );
+        assert!(!unborn_dest.exists(), "unborn must not create dest");
+
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let dest_path = work.join("head.bundle");
+        fs::write(&dest_path, "keep-me\n").unwrap();
+        let refs_before = refs_dump(repo);
+        let err = w
+            .bundle_create(repo, "head.bundle", GitWriteApproval::granted())
+            .expect_err("existing dest must not overwrite");
+        assert!(
+            matches!(err, PortError::AlreadyExists(_)),
+            "existing dest must be AlreadyExists: {err:?}"
+        );
+        assert_eq!(fs::read_to_string(&dest_path).unwrap(), "keep-me\n");
+        assert_eq!(refs_dump(repo), refs_before);
+
+        for dest in [
+            "--all",
+            "-f",
+            ".git/backup.bundle",
+            "dir/.git/x",
+            "../out.bundle",
+        ] {
+            let before = refs_dump(repo);
+            w.bundle_create(repo, dest, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for dest={dest:?}"));
+            assert_eq!(refs_dump(repo), before, "refs mutated for dest={dest:?}");
+            assert!(!work.join(dest).exists(), "must not create dest={dest:?}");
+        }
+        assert_eq!(fs::read_to_string(&dest_path).unwrap(), "keep-me\n");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+
+        // Dangling dest symlink: any dest dirent exists; do not follow dest.
+        let missing_target = work.parent().unwrap().join("never-created.bundle");
+        let dangle = work.join("dangle.bundle");
+        make_dangling_symlink(&dangle, &missing_target);
+        let refs_dangle = refs_dump(repo);
+        let err = w
+            .bundle_create(repo, "dangle.bundle", GitWriteApproval::granted())
+            .expect_err("dangling dest symlink must fail");
+        assert!(
+            matches!(err, PortError::AlreadyExists(_)),
+            "dangling dest must be AlreadyExists: {err:?}"
+        );
+        assert!(
+            fs::symlink_metadata(&dangle).is_ok(),
+            "dangling dest dirent must remain"
+        );
+        assert!(
+            !missing_target.exists(),
+            "must not create through dangling dest symlink"
+        );
+        assert_eq!(refs_dump(repo), refs_dangle);
+
+        // Parent symlink dest: canonicalize parent; reject escape; no git.
+        let outside = work.parent().unwrap().join("outside-dir");
+        fs::create_dir_all(&outside).unwrap();
+        let sentinel = outside.join("keep.txt");
+        fs::write(&sentinel, "keep\n").unwrap();
+        make_dir_symlink(&outside, &work.join("escape"));
+        let refs_parent = refs_dump(repo);
+        let err = w
+            .bundle_create(repo, "escape/out.bundle", GitWriteApproval::granted())
+            .expect_err("parent-symlink dest must fail");
+        assert!(
+            matches!(err, PortError::InvalidPath(_)),
+            "parent-symlink dest must fail honestly: {err:?}"
+        );
+        assert!(
+            !outside.join("out.bundle").exists(),
+            "must not write outside via parent symlink"
+        );
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep\n");
+        assert_eq!(refs_dump(repo), refs_parent);
+
+        let _ = fs::remove_dir_all(&unborn);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

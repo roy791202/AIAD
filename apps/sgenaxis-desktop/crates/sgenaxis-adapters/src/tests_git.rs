@@ -9,7 +9,7 @@ use sgenaxis_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG, GIT_WRITE_NOT_APPROVED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1803,6 +1803,90 @@ fn gated_git_write_blocks_conflict_even_when_approved() {
     assert!(matches!(abort, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let skip = w.conflict_skip("/any", GitWriteApproval::granted());
     assert!(matches!(skip, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_bundle_create_01_1_denied_approval_creates_no_dest() {
+    let gated = GatedGitWrite::new();
+    let gated_err = gated.bundle_create("/r", "head.bundle", GitWriteApproval::granted());
+    assert!(
+        matches!(gated_err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG),
+        "{gated_err:?}"
+    );
+
+    let w = FakeGitWrite::new();
+    let err = w
+        .bundle_create("/r", "head.bundle", GitWriteApproval::denied())
+        .expect_err("denied bundle must fail");
+    assert!(matches!(err, PortError::PermissionDenied(ref m) if m == GIT_WRITE_NOT_APPROVED_MSG));
+    assert!(w.last_bundle_create("/r").is_none());
+    assert!(w.bundle_dests("/r").is_empty());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_bundle_create_01_2_approved_records_head_bundle_without_fetch_or_push() {
+    let w = FakeGitWrite::new();
+    let head_before = w.local_head("/r");
+    w.bundle_create("/r", "head.bundle", GitWriteApproval::granted())
+        .expect("approved bundle_create");
+    assert_eq!(w.last_bundle_create("/r").as_deref(), Some("head.bundle"));
+    assert_eq!(w.bundle_dests("/r"), vec!["head.bundle".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.switched_branch("/r").is_none());
+}
+
+#[test]
+fn pd_git_bundle_create_01_3_unborn_existing_and_option_like_dest_fail() {
+    let unborn = FakeGitWrite::new();
+    unborn.mark_unborn_head("/r");
+    let err = unborn
+        .bundle_create("/r", "head.bundle", GitWriteApproval::granted())
+        .expect_err("unborn HEAD must fail");
+    let msg = err.to_string().to_ascii_lowercase();
+    assert!(
+        msg.contains("unborn") || msg.contains("head"),
+        "unborn must fail honestly: {err}"
+    );
+    assert!(unborn.last_bundle_create("/r").is_none());
+    assert!(unborn.bundle_dests("/r").is_empty());
+
+    let existing = FakeGitWrite::new();
+    existing.seed_bundle_dest("/r", "head.bundle");
+    let err = existing
+        .bundle_create("/r", "head.bundle", GitWriteApproval::granted())
+        .expect_err("existing dest must not overwrite");
+    assert!(
+        matches!(err, PortError::AlreadyExists(_)),
+        "existing dest must be AlreadyExists: {err:?}"
+    );
+    assert!(existing.last_bundle_create("/r").is_none());
+    assert_eq!(existing.bundle_dests("/r"), vec!["head.bundle".to_string()]);
+
+    let w = FakeGitWrite::new();
+    for dest in [
+        "--all",
+        "-f",
+        ".git/backup.bundle",
+        "dir/.git/x",
+        "../out.bundle",
+    ] {
+        w.bundle_create("/r", dest, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for dest={dest:?}"));
+        assert!(
+            w.last_bundle_create("/r").is_none(),
+            "must not create dest={dest:?}"
+        );
+        assert!(
+            w.bundle_dests("/r").is_empty(),
+            "must not record dest={dest:?}"
+        );
+    }
+    assert_eq!(w.push_count("/r"), 0);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:40:00+08:00",
+  "updatedAt": "2026-12-19T01:05:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32233,6 +32233,189 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「合併並結案」）",
           "note": "Done 三條件：產出（#254：兩份 landscape skill 的文字修正 F1–F3、G1–G2，加一個測試；未改產品程式）；獨立 TDD_PASS（獨立子代理在 cd23df95：skills 測試 26 passed、sync --check exit 0、RED 重現）；PR 已合併（#254 → main 2660cd88，guard、tests、lint + test subset、rust-windows 全過）。未修的非阻擋項見同時間的備註。未做：完整 PR gate、高階審查。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式建立 HEAD bundle，以免 --all 或覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-1",
+          "title": "Denied approval does not write a bundle",
+          "status": "Green",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create denied",
+          "then": "dest missing"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-2",
+          "title": "Approved bundle create writes one bundle of HEAD",
+          "status": "Green",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create granted",
+          "then": "bundle contains HEAD"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-3",
+          "title": "Unborn HEAD, existing dest, and option-like dest fail honestly",
+          "status": "Green",
+          "given": "bad dest or unborn",
+          "when": "bundle_create",
+          "then": "no overwrite"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-BUNDLE-CREATE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git bundle create（僅 HEAD；不 --all／不覆寫）",
+      "parentId": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-19T01:05:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "startedAt": "2026-12-18T23:15:09+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/261",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-BUNDLE-CREATE-01-1",
+        "PD-GIT-BUNDLE-CREATE-01-2",
+        "PD-GIT-BUNDLE-CREATE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.bundle_create. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for this op only. reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Command: git bundle create -- <dest> HEAD. dest is one relative path inside the repo, missing, no .git component, no .. . Never --all / --tags / --force / -f / clone / fetch / push / overwrite. Unborn HEAD and option-like dest fail honestly. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T23:15:09+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed In Progress. Branch cursor/git-bundle-create-port-5ab9 from main. TDD Red→Green for bundle_create. Will not set Done/blue/approvedBy."
+        },
+        {
+          "at": "2026-12-18T23:28:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Evidence reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Not Done/blue. Independent TDD required."
+        },
+        {
+          "at": "2026-12-18T23:29:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Draft PR https://github.com/roy791202/AIAD/pull/261. Waiting for independent TDD_FAIL only (not self-verify)."
+        },
+        {
+          "at": "2026-12-19T00:05:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier CHANGES_REQUIRED (reviewer bc-cbb428dd-6c2a-532b-89bd-6001a0b53b6a): dest used Path::exists() so dangling dest symlink and parent-symlink escape reached git. Fixing dest dirent via symlink_metadata (AlreadyExists, no follow dest) and canonicalize parent confinement before git. Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after CHANGES_REQUIRED. StdGitWrite: dest lexists via symlink_metadata (dangling dest → AlreadyExists, dest not followed); parent canonicalize, reject escape; git not invoked until dest is absent and strictly inside the repo. Std 01-3 dangling-symlink dest and parent-symlink dest added. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Independent TDD required (new verifier ≠ this agent ≠ high-tier reviewer). Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:40:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier re-review CHANGES_REQUIRED: rust-windows Std 01-3 panics in make_dangling_symlink (mklink /J on file-like .bundle dest). Switching dest-escape fixtures to file symlink / quoted mklink (never /J on file dest); dir parent uses symlink_dir / mklink /D. Asserts unchanged. Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:45:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after rust-windows dest-escape fixture fix. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed (Linux). Independent TDD required (new verifier ≠ this agent ≠ high-tier reviewer). Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T01:05:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Rebased cursor/git-bundle-create-port-5ab9 onto origin/main d9d523d (PR was mergeable_state dirty; rust-windows NOT RUN). Board conflicts were root updatedAt only; product tests/asserts unchanged. Not Done/blue. Independent TDD (not this agent)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T23:15:09+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Started implementation. TDD packet: pd_git_bundle_create_01_* on Fake/Gated/Std."
+        },
+        {
+          "at": "2026-12-18T23:28:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "TDD self-test Green (6/6). READY_FOR_TDD. Independent verifier must re-run. Not Done."
+        },
+        {
+          "at": "2026-12-19T00:05:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "CHANGES_REQUIRED dest lstat + parent canonicalize confinement."
+        },
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Self-test Green after dest confinement. READY_FOR_TDD. Independent verifier must re-run. Not Done."
+        },
+        {
+          "at": "2026-12-19T00:40:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "CHANGES_REQUIRED rust-windows 01-3 mklink /J file dest panic."
+        },
+        {
+          "at": "2026-12-19T00:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Windows dest-escape fixtures use file/dir symlink. READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-19T01:05:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Rebased onto origin/main so rust-windows can queue. Not Done."
         }
       ]
     }

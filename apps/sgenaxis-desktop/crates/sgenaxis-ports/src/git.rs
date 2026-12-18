@@ -276,6 +276,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Bundle create requires approval (no skip default). Local file only:
+///   `git bundle create -- <dest> HEAD`. `dest` is one relative path inside
+///   the repo; it must not exist. Never `--all` / `--tags` / `--force` / `-f`.
+///   Never clone / fetch / push. Never overwrite. Unborn HEAD, option-like
+///   dest (`--all`, `-f`), dest containing a `.git` component, and dest with
+///   `..` fail honestly with no create/overwrite. Refs and the worktree stay
+///   unchanged.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +660,22 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Write a bundle of HEAD. Requires approval.
+    /// `git bundle create -- <dest> HEAD`.
+    /// `dest` is a relative path inside the repo and must not exist.
+    /// Never `--all` / `--tags` / `--force` / `-f`. Never clone / fetch / push.
+    /// Unborn HEAD, existing dest (any dest dirent, including a dangling
+    /// symlink; dest is not followed), option-like dest, dest containing
+    /// `.git`, dest with `..`, and dest whose resolved parent escapes the
+    /// repo fail honestly. Git is not invoked until dest is absent and
+    /// strictly inside the repo.
+    fn bundle_create(
+        &self,
+        repo: &str,
+        dest: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
