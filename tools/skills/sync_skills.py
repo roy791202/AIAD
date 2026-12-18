@@ -30,6 +30,7 @@ SKILL_IDS = (
     "ai-dev-production-readiness",
     "ai-dev-product-tests",
     "ai-dev-factory-landscape",
+    "ai-dev-genmedia-landscape",
 )
 TESTS_ID = "ai-dev-product-tests"
 MANIFEST = ROOT / "docs" / "requirements-confirmation" / "phase1-spec" / "tasks" / "manifest.json"

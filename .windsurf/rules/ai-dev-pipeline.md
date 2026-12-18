@@ -66,6 +66,7 @@ flowchart LR
 | 本專案技術棧、路徑、證據位置、命名慣例 | [references/project.md](../../.agents/skills/ai-dev-pipeline/references/project.md) |
 | 為 Phase 1 業務邏輯（M01–M08）或 UI/UX 參數寫測試、驗收重跑 | [ai-dev-product-tests](../../.agents/skills/ai-dev-product-tests/SKILL.md)（再依對照表只讀一份模組參考） |
 | 設計或檢討派工、看板、關卡、隔離、skills 封裝，想參考 GitHub 上同類軟體工廠的做法與失敗模式 | [ai-dev-factory-landscape](../../.agents/skills/ai-dev-factory-landscape/SKILL.md)（外部調研，非規則；再依對照表只讀一份） |
+| 規劃或檢討圖片／影片生成功能、生成介面的 UI/UX、Hugging Face 模型下載流程，想參考線上與離線工具的做法與失敗模式 | [ai-dev-genmedia-landscape](../../.agents/skills/ai-dev-genmedia-landscape/SKILL.md)（外部調研，非規則；再依對照表只讀一份） |
 
 ## 五、派工步驟（高階模型／Owner）
 1. 執行 `ai-dev-preproduction`；開始前先讀失敗經驗文件。
