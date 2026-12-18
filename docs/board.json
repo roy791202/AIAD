@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T11:00:00+08:00",
+  "updatedAt": "2026-12-18T11:05:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -30972,11 +30972,11 @@
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要從 esml 載入的數值也套用與 Inspector 相同的驗證，打錯的值不會進場景",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T11:00:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "ci": "None",
       "estimate": {
@@ -31057,19 +31057,28 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "子 Task PD-UIPARAM-FIX-B3-ESML-01 TDD Green（ESML-1..5）。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-UIPARAM-FIX-B3-NUM2",
       "level": "Story",
       "title": "身為編輯架構圖的使用者，我想要數值欄位接受 1.0、1e3 等等價寫法，並擋掉超過安全整數上界的值",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:31:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "ci": "None",
       "estimate": {
@@ -31150,19 +31159,28 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "TDD Green：NUM2-1..5 與既有 B3-NUM 測試通過（ui node --test 73/73）。待獨立驗收。NUM2-5 空白列以原本自動尺寸的節點驗證（清空有值欄位仍照 B3-NUM 變 auto）。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-UIPARAM-FIX-B4-04B",
       "level": "Story",
       "title": "身為設計 UI 的使用者，我想要拖曳途中改變縮放時，元件仍然跟著游標走",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "startedAt": "2026-12-18T10:31:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/230",
       "tdd": "Green",
@@ -31234,19 +31252,28 @@
           "to": "In Review",
           "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
           "note": "TDD Green：ui node --test 71/71。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-UIPARAM-FIX-B2-02B",
       "level": "Story",
       "title": "身為使用 SGenAxis 的人，我想要看板 zone-chip 的藍色也用設計 token，不要寫死色碼",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:33:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "ci": "None",
       "estimate": {
@@ -31309,8 +31336,17 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "TDD Green：02B-1..3 通過（RED 只有 02B-1 失敗；ui node --test 71/71）。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-UIPARAM-CONFIRM-B5-01",
@@ -31362,12 +31398,12 @@
       "level": "Task",
       "title": "放寬 Inspector 數值驗證器：接受整數等值寫法（1.0/1e3）並加 MAX_SAFE_INTEGER 上界",
       "parentId": "S-UIPARAM-FIX-B3-NUM2",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "ci": "None",
       "prUrl": "https://github.com/roy791202/AIAD/pull/229",
@@ -31408,20 +31444,29 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "TDD Green：NUM2-1..5 與既有 B3-NUM 測試通過（ui node --test 73/73）。待獨立驗收。NUM2-5 空白列以原本自動尺寸的節點驗證（清空有值欄位仍照 B3-NUM 變 auto）。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-UIPARAM-FIX-B3-ESML-01",
       "level": "Task",
       "title": "esml 匯入套用共用數值驗證器（archDocFromXml）",
       "parentId": "S-UIPARAM-FIX-B3-ESML",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T11:00:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "ci": "None",
       "startedAt": "2026-12-18T10:45:00+08:00",
@@ -31461,20 +31506,29 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "TDD Green：ESML-1..5 與既有 ui 測試通過（node --test 84/84）。archDocFromXml 改呼叫共用 normalizeArchInt。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-UIPARAM-FIX-B4-04B-01",
       "level": "Task",
       "title": "拖曳位移改用即時 designZoom（onDesignPointerMove）",
       "parentId": "S-UIPARAM-FIX-B4-04B",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:32:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "startedAt": "2026-12-18T10:31:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/230",
       "tdd": "Green",
@@ -31520,20 +31574,29 @@
           "to": "In Review",
           "by": "dev-agent（Claude Code，PD-UIPARAM-FIX-B4-04B-01 實作）",
           "note": "TDD Green：ui node --test 71/71。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-UIPARAM-FIX-B2-02B-01",
       "level": "Task",
       "title": "zone-chip 藍改用 var(--status-running)",
       "parentId": "S-UIPARAM-FIX-B2-02B",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:33:00+08:00",
+      "updatedAt": "2026-12-18T11:05:00+08:00",
       "tdd": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/231",
       "startedAt": "2026-12-18T10:33:00+08:00",
@@ -31572,8 +31635,17 @@
           "to": "In Review",
           "by": "dev-agent (Claude)",
           "note": "TDD Green：02B-1..3 通過（RED 只有 02B-1 失敗；ui node --test 71/71）。待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T11:05:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、PR 已合併（#229/#230/#231/#233），Owner 指示結案：In Review → Done／Blue。"
         }
-      ]
+      ],
+      "completedAt": "2026-12-18T11:05:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     }
   ],
   "migration": {
