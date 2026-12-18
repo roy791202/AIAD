@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T11:10:00+08:00",
+  "updatedAt": "2026-12-18T11:20:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31655,14 +31655,39 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-18T11:10:00+08:00",
-      "updatedAt": "2026-12-18T11:10:00+08:00",
+      "updatedAt": "2026-12-18T11:20:00+08:00",
       "owner": "AIAD",
-      "tdd": "None",
+      "tdd": "Red",
       "ci": "None",
       "estimate": {
         "storyPoints": 1
       },
-      "bdd": [],
+      "bdd": [
+        {
+          "id": "S-GITUX-MOCK-FIX-1",
+          "title": "the whole git-ux-mock.js compiles without a SyntaxError",
+          "tests": [
+            "ui::git_ux_mock_syntax_fix_1_compiles_without_syntaxerror"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-GITUX-MOCK-FIX-2",
+          "title": "running the script registers EluSlotGitUxMock.boot as a function",
+          "tests": [
+            "ui::git_ux_mock_syntax_fix_2_registers_boot_api"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "S-GITUX-MOCK-FIX-3",
+          "title": "changes view includes the git_workbench_summary note only when state.live",
+          "tests": [
+            "ui::git_ux_mock_syntax_fix_3_live_note_present_only_when_live"
+          ],
+          "status": "Red"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-18T11:10:00+08:00",
@@ -31677,6 +31702,61 @@
           "to": "Backlog",
           "by": "PM (Claude Opus 4.8, preproduction；Owner 指示建卡)",
           "note": "建卡（既有 git-ux-mock.js:115 語法錯誤，#229/#231/#233 驗收發現；Owner 指示入板追蹤，灰燈 Backlog）。"
+        },
+        {
+          "at": "2026-12-18T11:20:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示)",
+          "note": "預製期補 BDD（FIX-1..3）與 TDD 清單、建立實作 Task PD-GITUX-MOCK-FIX-01；tdd None→Red（RED 可重現）。狀態續留 Backlog 待派工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-GITUX-MOCK-FIX-01",
+      "level": "Task",
+      "title": "修正 git-ux-mock.js:115 模板字串語法錯誤，並補整檔編譯防回歸測試",
+      "parentId": "S-GITUX-MOCK-FIX-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T11:20:00+08:00",
+      "updatedAt": "2026-12-18T11:20:00+08:00",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-GITUX-MOCK-FIX-1",
+        "S-GITUX-MOCK-FIX-2",
+        "S-GITUX-MOCK-FIX-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T11:20:00+08:00",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示)",
+          "text": "實作卡（預製期建立；S-GITUX-MOCK-FIX-01 的唯一 Task）。允許改檔：apps/sgenaxis-desktop/ui/git-ux-mock.js（只動 line 115 模板字串那一處）、新增 apps/sgenaxis-desktop/ui/git-ux-mock-syntax.test.cjs（node --test、node:test + node:assert/strict + node:vm，與現有 *.test.cjs 同慣例）。相依：無。"
+        },
+        {
+          "at": "2026-12-18T11:20:00+08:00",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示)",
+          "text": "TDD 測試清單（全部單元層；對應情境 ID）：FIX-1 讀整檔原始碼、以 new vm.Script(src) 編譯，assert.doesNotThrow（回歸守門）；FIX-2 在 vm context 注入最小 global（含空的 EluSlotGitUxMock 掛載點），執行整檔原始碼後 assert context.EluSlotGitUxMock.boot 為 function；FIX-3 以 DOM double 切出 changes()／boot 後渲染，state.live=true 時 innerHTML 含「狀態來自 git_workbench_summary」、false 時不含。有效 RED：目前 main 上 `node --check apps/sgenaxis-desktop/ui/git-ux-mock.js` 會 SyntaxError: Unexpected token '{' at :115，FIX-1/-2/-3 皆因整檔無法解析而失敗。"
+        },
+        {
+          "at": "2026-12-18T11:20:00+08:00",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示)",
+          "text": "根因與修法提示（dev-agent 自行實作、不得改 .feature 或削弱測試）：line 115 是 changes() 回傳的模板字串，片段 ...</div></div>`}${state.live?...} 在 </div></div> 後多了一組 `}（col 1640 backtick + col 1641 brace），提前關閉外層 template 並留下 stray '}'（該行 backtick 7 個＝奇數、{20/}21）。刪掉這組多餘的 `} 後，${state.live?'<p ...>…</p>':''} 回到外層 template 內、外層只在行尾最後一個 backtick 收尾；node --check 即通過（backtick 6、{20/}20）。行為不變：live 模式下附上 summary 註記。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T11:20:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示)",
+          "note": "建卡（預製期；S-GITUX-MOCK-FIX-01 實作 Task，BDD/TDD 已定義、RED 可重現）。"
         }
       ]
     }
