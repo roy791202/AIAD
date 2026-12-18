@@ -20,7 +20,7 @@
 | 圖片控制 | ControlNet、IP-Adapter、LoRA、參考圖維持角色與風格一致 | ComfyUI、SD.Next、Krita AI Diffusion；線上的 Ideogram、Recraft |
 | 影片生成 | 文生影片、圖生影片、首尾幀、多關鍵幀、延長、循環 | WanGP、LTX Desktop；線上的 Kling、Google Flow |
 | 影片編輯 | 影片轉影片、重拍局部、表演驅動 | Runway、Luma、LTX Desktop |
-| 音訊 | 影片原生帶音訊與對白，線上服務已成標配 | Kling、Google Flow、Black Forest Labs |
+| 音訊 | 影片原生帶音訊與對白，線上服務越來越常見 | Kling、Black Forest Labs、ByteDance Seedance |
 | 自動化 | 佇列、批次、工作流程存檔與分享、API 或無頭模式、擴充 | ComfyUI、WanGP、Runway |
 | 專業輸出 | HDR／EXR、SVG、圖層 | Luma、Recraft、Ideogram |
 
@@ -45,7 +45,7 @@
 
 ## 四、最該記住的失敗模式
 
-1. **生成失敗卻扣了點數**：線上服務最常見的抱怨，各家退點規則不一，被內容審核擋下有的照收。
+1. **生成失敗卻扣了點數**：線上服務最常見的抱怨，各家退點規則不一，失敗與被內容審核擋下時怎麼算要事先查清楚。
 2. **默默變慢或默默失敗**：Windows 退回系統記憶體只是變慢不報錯；下載殘檔到載入時才出錯。
 3. **重複存好幾 GB 的模型**：Windows 沒有符號連結時快取不去重，匯入又再複製一份。
 4. **401 與 403 分不清**：私有 repo 看起來像不存在；已登入但沒接受授權是另一種錯誤。使用者不知道該加 token 還是去網頁按同意。

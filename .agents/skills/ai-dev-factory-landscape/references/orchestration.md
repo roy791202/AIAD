@@ -66,7 +66,7 @@
 - **[GitHub Agentic Workflows](https://github.com/github/gh-aw)**（約 5.9k，MIT）：Markdown 加 frontmatter 編譯成 workflow。代理 job 預設唯讀且在 sandbox；寫入先緩衝成「safe outputs」，由另一個權限受限的 job 套用；容器走網域白名單；另有一個獨立的 AI 威脅偵測 job（官方說是縱深防禦，不是證明）；編譯期檢查 action SHA 釘選等。曾有版本因漏洞下架。
 - **[claude-code-action](https://github.com/anthropics/claude-code-action)**（約 10.4k，MIT）：由 @claude、指派 issue 或明確 prompt 觸發；只有具寫入權的人能觸發；代理推分支，但 PR 要人自己按連結建立；CI 結果不涵蓋代理之後才做的修改。
 - **[OpenAI Codex](https://github.com/openai/codex)**（約 139k，Apache-2.0）：雲端 task 各自在依環境定義（repo、secrets、安裝腳本、網路白名單）建立的工作區執行；人看檔案與結果後才 commit 或開 PR。
-- **[opencode](https://github.com/sst/opencode)**（約 234k，MIT）：`build`（完整權限）與 `plan`（唯讀）兩種代理；多數管理工具派的就是這類 CLI。
+- **[opencode](https://github.com/anomalyco/opencode)**（約 234k，MIT）：`build`（完整權限）與 `plan`（唯讀）兩種代理；多數管理工具派的就是這類 CLI。
 
 ## 6. 這一類文件記載的失敗模式
 
