@@ -643,6 +643,8 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → recorded submodules `(path, url)`.
+    submodules: HashMap<String, Vec<(String, String)>>,
     next_hash: u64,
 }
 
@@ -2374,6 +2376,51 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn submodule_add(
+        &self,
+        repo: &str,
+        url: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let local_url = url.trim();
+        let rel_path = path.trim();
+        if local_url.is_empty() {
+            return Err(PortError::Other("empty submodule url".into()));
+        }
+        if rel_path.is_empty() {
+            return Err(PortError::Other("empty submodule path".into()));
+        }
+        if crate::git_write::submodule_url_out_of_scope(local_url) {
+            return Err(PortError::Other(
+                "network/force/reference submodule urls are out of scope".into(),
+            ));
+        }
+        if crate::git_write::submodule_path_out_of_scope(rel_path) {
+            return Err(PortError::Other(
+                "force/reference/flag submodule paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let existing = st.submodules.entry(key).or_default();
+        if existing.iter().any(|(p, _)| p == rel_path) {
+            return Err(PortError::Git(format!(
+                "submodule path '{rel_path}' already exists"
+            )));
+        }
+        existing.push((rel_path.to_string(), local_url.to_string()));
         Ok(())
     }
 }

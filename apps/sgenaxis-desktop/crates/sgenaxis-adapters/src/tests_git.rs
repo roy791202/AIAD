@@ -883,6 +883,53 @@ fn gated_git_write_blocks_branch_rename_even_when_approved() {
 }
 
 #[test]
+fn gated_git_write_blocks_submodule_add_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.submodule_add(
+        "/any",
+        "file:///tmp/mod",
+        "vendor/mod",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_submodule_add_records_local_url_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.submodule_add(
+        "/r",
+        "file:///tmp/mod",
+        "vendor/mod",
+        GitWriteApproval::denied(),
+    );
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    w.submodule_add(
+        "/r",
+        "file:///tmp/mod",
+        "vendor/mod",
+        GitWriteApproval::granted(),
+    )
+    .expect("add");
+    let dup = w.submodule_add(
+        "/r",
+        "file:///tmp/mod",
+        "vendor/mod",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(dup, Err(PortError::Git(_))));
+    let net = w.submodule_add(
+        "/r",
+        "https://example.invalid/mod.git",
+        "vendor/net",
+        GitWriteApproval::granted(),
+    );
+    assert!(net.is_err());
+    let force = w.submodule_add("/r", "file:///tmp/mod", "-f", GitWriteApproval::granted());
+    assert!(force.is_err());
+}
+
+#[test]
 fn fake_git_write_add_and_remove_remote_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.add_remote(

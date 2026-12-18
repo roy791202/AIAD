@@ -25821,6 +25821,128 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-SUBMODULE-ADD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式新增本地 git submodule，以免誤 clone 遠端或 --force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T16:00:00+08:00",
+      "updatedAt": "2026-12-18T16:00:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-ADD-01-1",
+          "title": "Denied approval does not add a submodule",
+          "status": "Red",
+          "given": "repo without vendor/mod",
+          "when": "submodule_add denied",
+          "then": "no .gitmodules/index/worktree mutation"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-ADD-01-2",
+          "title": "Approved add records local URL gitlink",
+          "status": "Red",
+          "given": "local module repo",
+          "when": "submodule_add granted vendor/mod",
+          "then": ".gitmodules lists path; gitlink staged; no force/push"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-ADD-01-3",
+          "title": "Duplicate, -f, --reference, network URLs fail honestly",
+          "status": "Red",
+          "given": "vendor/mod already recorded",
+          "when": "duplicate or network/flag args",
+          "then": "fail without mutating .gitmodules"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T16:00:00+08:00",
+          "by": "dev-agent",
+          "text": "Parent Story for PD-GIT-SUBMODULE-ADD-01; required so board parentId validates. Dev agent does not close this Story."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T16:00:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Created so Task PD-GIT-SUBMODULE-ADD-01 has a parent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-ADD-01",
+      "level": "Task",
+      "title": "GIT：審核式 git submodule add（僅本機 URL，不 --force）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-ADD-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-18T16:00:00+08:00",
+      "updatedAt": "2026-12-18T16:25:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/264",
+      "startedAt": "2026-12-18T16:05:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-ADD-01-1",
+        "PD-GIT-SUBMODULE-ADD-01-2",
+        "PD-GIT-SUBMODULE-ADD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T16:05:00+08:00",
+          "by": "dev-agent",
+          "text": "GitWritePort.submodule_add: local relative/file:// only; git submodule add -- url path; never --force/--reference/--recursive parent clone/push. Occupying Run remains host-layer like other writes (out of this card's allowed paths)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T16:00:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Card created for implementation."
+        },
+        {
+          "at": "2026-12-18T16:05:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "RED tests pd_git_submodule_add_01_1/2/3 then implement."
+        },
+        {
+          "at": "2026-12-18T16:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD; independent acceptance pending. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T16:25:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "prUrl set to https://github.com/roy791202/AIAD/pull/264. Status remains In Review."
+        }
+      ]
+    },
+    {
       "id": "PD-GIT-REMOVE-REMOTE-01",
       "level": "Task",
       "title": "GIT：審核式 remove_remote（不 prune／不 fetch）",
