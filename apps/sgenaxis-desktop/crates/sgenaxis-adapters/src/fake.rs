@@ -2452,7 +2452,7 @@ impl GitWritePort for FakeGitWrite {
         {
             let dests = st.bundle_dests.entry(key.clone()).or_default();
             if dests.contains(dest) {
-                return Err(PortError::Other(format!(
+                return Err(PortError::AlreadyExists(format!(
                     "bundle dest '{dest}' already exists"
                 )));
             }

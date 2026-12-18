@@ -1860,10 +1860,9 @@ fn pd_git_bundle_create_01_3_unborn_existing_and_option_like_dest_fail() {
     let err = existing
         .bundle_create("/r", "head.bundle", GitWriteApproval::granted())
         .expect_err("existing dest must not overwrite");
-    let msg = err.to_string().to_ascii_lowercase();
     assert!(
-        msg.contains("exist") || msg.contains("overwrite"),
-        "existing dest must fail honestly: {err}"
+        matches!(err, PortError::AlreadyExists(_)),
+        "existing dest must be AlreadyExists: {err:?}"
     );
     assert!(existing.last_bundle_create("/r").is_none());
     assert_eq!(existing.bundle_dests("/r"), vec!["head.bundle".to_string()]);

@@ -667,8 +667,11 @@ pub trait GitWritePort: Send + Sync {
     /// `git bundle create -- <dest> HEAD`.
     /// `dest` is a relative path inside the repo and must not exist.
     /// Never `--all` / `--tags` / `--force` / `-f`. Never clone / fetch / push.
-    /// Unborn HEAD, existing dest, option-like dest, dest containing `.git`,
-    /// and dest with `..` fail honestly.
+    /// Unborn HEAD, existing dest (any dest dirent, including a dangling
+    /// symlink; dest is not followed), option-like dest, dest containing
+    /// `.git`, dest with `..`, and dest whose resolved parent escapes the
+    /// repo fail honestly. Git is not invoked until dest is absent and
+    /// strictly inside the repo.
     fn bundle_create(
         &self,
         repo: &str,

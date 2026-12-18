@@ -342,6 +342,38 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_bundle_dest_absent(path: &Path) -> Result<(), PortError> {
+        match fs::symlink_metadata(path) {
+            Ok(_) => Err(PortError::AlreadyExists(path.display().to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(PortError::Io(e.to_string())),
+        }
+    }
+
+    fn path_strictly_inside(root: &Path, candidate: &Path) -> bool {
+        candidate.starts_with(root) && candidate != root
+    }
+
+    fn require_bundle_dest_inside_repo(repo: &Path, dest_path: &Path) -> Result<(), PortError> {
+        let parent = dest_path
+            .parent()
+            .ok_or_else(|| PortError::InvalidPath("bundle dest has no parent".into()))?;
+        let name = dest_path
+            .file_name()
+            .ok_or_else(|| PortError::InvalidPath("bundle dest has no filename".into()))?;
+        let repo_c = fs::canonicalize(repo).map_err(|e| PortError::Io(e.to_string()))?;
+        let parent_c = fs::canonicalize(parent).map_err(|e| {
+            PortError::InvalidPath(format!("bundle dest parent cannot be resolved: {e}"))
+        })?;
+        let resolved = parent_c.join(name);
+        if !Self::path_strictly_inside(&repo_c, &resolved) {
+            return Err(PortError::InvalidPath(
+                "bundle dest escapes repository".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn rev_exists(&self, repo: &str, rev: &str) -> bool {
         if repo.trim().is_empty() {
             return false;
@@ -1297,11 +1329,9 @@ impl GitWritePort for StdGitWrite {
         if repo.trim().is_empty() {
             return Err(PortError::InvalidPath("empty git repo path".into()));
         }
-        if Path::new(repo).join(dest).exists() {
-            return Err(PortError::Other(format!(
-                "bundle dest '{dest}' already exists"
-            )));
-        }
+        let dest_path = Path::new(repo).join(dest);
+        Self::require_bundle_dest_absent(&dest_path)?;
+        Self::require_bundle_dest_inside_repo(Path::new(repo), &dest_path)?;
         if !self.rev_exists(repo, "HEAD") {
             return Err(PortError::Git("unborn HEAD; cannot create bundle".into()));
         }

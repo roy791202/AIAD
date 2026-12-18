@@ -3160,6 +3160,42 @@ mod std_write_temp {
         String::from_utf8_lossy(&out.stdout).to_string()
     }
 
+    fn make_dir_symlink(target: &Path, link: &Path) {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).expect("dir symlink");
+        }
+        #[cfg(windows)]
+        {
+            // Junctions do not need SeCreateSymbolicLinkPrivilege (file
+            // symlinks do). Quote the whole mklink line so cmd /C sees both paths.
+            let line = format!("mklink /J \"{}\" \"{}\"", link.display(), target.display());
+            let out = Command::new("cmd")
+                .args(["/C", &line])
+                .output()
+                .expect("mklink /J");
+            assert!(
+                out.status.success(),
+                "mklink /J {link:?} -> {target:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+
+    fn make_dangling_symlink(link: &Path, missing_target: &Path) {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(missing_target, link).expect("dangling symlink");
+        }
+        #[cfg(windows)]
+        {
+            // Dangle a junction by removing its target. File symlinks need privilege.
+            fs::create_dir_all(missing_target).expect("dangling target dir");
+            make_dir_symlink(missing_target, link);
+            fs::remove_dir_all(missing_target).expect("dangle the junction");
+        }
+    }
+
     fn make_unborn_worktree() -> PathBuf {
         let root = unique_temp("unborn");
         fs::create_dir_all(&root).unwrap();
@@ -3287,10 +3323,9 @@ mod std_write_temp {
         let err = w
             .bundle_create(repo, "head.bundle", GitWriteApproval::granted())
             .expect_err("existing dest must not overwrite");
-        let msg = err.to_string().to_ascii_lowercase();
         assert!(
-            msg.contains("exist") || msg.contains("overwrite"),
-            "existing dest must fail honestly: {err}"
+            matches!(err, PortError::AlreadyExists(_)),
+            "existing dest must be AlreadyExists: {err:?}"
         );
         assert_eq!(fs::read_to_string(&dest_path).unwrap(), "keep-me\n");
         assert_eq!(refs_dump(repo), refs_before);
@@ -3310,6 +3345,49 @@ mod std_write_temp {
         }
         assert_eq!(fs::read_to_string(&dest_path).unwrap(), "keep-me\n");
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+
+        // Dangling dest symlink: any dest dirent exists; do not follow dest.
+        let missing_target = work.parent().unwrap().join("never-created.bundle");
+        let dangle = work.join("dangle.bundle");
+        make_dangling_symlink(&dangle, &missing_target);
+        let refs_dangle = refs_dump(repo);
+        let err = w
+            .bundle_create(repo, "dangle.bundle", GitWriteApproval::granted())
+            .expect_err("dangling dest symlink must fail");
+        assert!(
+            matches!(err, PortError::AlreadyExists(_)),
+            "dangling dest must be AlreadyExists: {err:?}"
+        );
+        assert!(
+            fs::symlink_metadata(&dangle).is_ok(),
+            "dangling dest dirent must remain"
+        );
+        assert!(
+            !missing_target.exists(),
+            "must not create through dangling dest symlink"
+        );
+        assert_eq!(refs_dump(repo), refs_dangle);
+
+        // Parent symlink dest: canonicalize parent; reject escape; no git.
+        let outside = work.parent().unwrap().join("outside-dir");
+        fs::create_dir_all(&outside).unwrap();
+        let sentinel = outside.join("keep.txt");
+        fs::write(&sentinel, "keep\n").unwrap();
+        make_dir_symlink(&outside, &work.join("escape"));
+        let refs_parent = refs_dump(repo);
+        let err = w
+            .bundle_create(repo, "escape/out.bundle", GitWriteApproval::granted())
+            .expect_err("parent-symlink dest must fail");
+        assert!(
+            matches!(err, PortError::InvalidPath(_)),
+            "parent-symlink dest must fail honestly: {err:?}"
+        );
+        assert!(
+            !outside.join("out.bundle").exists(),
+            "must not write outside via parent symlink"
+        );
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "keep\n");
+        assert_eq!(refs_dump(repo), refs_parent);
 
         let _ = fs::remove_dir_all(&unborn);
         let _ = fs::remove_dir_all(work.parent().unwrap());
