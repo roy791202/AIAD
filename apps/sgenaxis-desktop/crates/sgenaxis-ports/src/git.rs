@@ -297,6 +297,10 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Notes remove requires approval (no skip default). Default notes ref only:
+///   `git notes remove -- <oid>` (`refs/notes/commits`). Never `notes prune`,
+///   `-f` / `--force`, `--stdin`, rebase, or rewrite of other notes.
+///   Missing oid, missing note, and option-like names fail honestly.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -653,6 +657,17 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Remove the default-ref note (`refs/notes/commits`) for one object.
+    /// Requires approval. `git notes remove -- <oid>`. Never `notes prune`,
+    /// `-f` / `--force`, `--stdin`, rebase, or rewrite of other notes.
+    /// Missing oid / missing note / option-like names fail honestly.
+    fn notes_remove(
+        &self,
+        repo: &str,
+        oid: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

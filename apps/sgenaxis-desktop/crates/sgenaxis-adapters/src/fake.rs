@@ -643,6 +643,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → object id → default-ref note text.
+    notes: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved notes_remove oid.
+    last_notes_remove: HashMap<String, String>,
     next_hash: u64,
 }
 
@@ -2374,6 +2378,41 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn notes_remove(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let object = oid.trim();
+        if object.is_empty() {
+            return Err(PortError::Other("empty notes object id".into()));
+        }
+        if crate::git_write::notes_oid_out_of_scope(object) {
+            return Err(PortError::Other(
+                "force/prune/stdin/rebase notes writes are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let notes = st.notes.entry(key.clone()).or_default();
+        if notes.remove(object).is_none() {
+            return Err(PortError::Git(format!(
+                "No note found for object {object}"
+            )));
+        }
+        st.last_notes_remove.insert(key, object.to_string());
         Ok(())
     }
 }
