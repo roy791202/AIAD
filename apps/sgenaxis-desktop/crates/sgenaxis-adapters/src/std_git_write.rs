@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Notes add: `git notes add -m <message> -- <oid>` (default notes/commits).
+//!   Never `-f` / `--force`. Never `--ref`. Never push. Existing notes, missing
+//!   oid, empty message, and option-like oids fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -306,6 +309,21 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_notes_oid(oid: &str) -> Result<(), PortError> {
+        if oid.trim().is_empty() {
+            return Err(PortError::Other("empty notes oid".into()));
+        }
+        if oid.contains('\n') || oid.contains('\0') {
+            return Err(PortError::Other("notes oid must be a single line".into()));
+        }
+        if crate::git_write::notes_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "force/ref/push notes writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -396,12 +414,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1281,32 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn notes_add(
+        &self,
+        repo: &str,
+        oid: &str,
+        message: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let object = oid.trim();
+        let msg = message.trim();
+        if msg.is_empty() {
+            return Err(PortError::Other("empty notes message".into()));
+        }
+        if msg.contains('\0') {
+            return Err(PortError::Other("notes message must be text".into()));
+        }
+        Self::require_notes_oid(object)?;
+        // `git notes add` will attach to a 40-hex string even when the object
+        // is missing; `cat-file -e` fails honestly before any notes mutation.
+        self.run(repo, &["cat-file", "-e", object])?;
+        // Default notes/commits only. Never `-f` / `--force`. Never `--ref`.
+        // Never push. `--` stops option parse so oid cannot be read as a flag.
+        self.run(repo, &["notes", "add", "-m", msg, "--", object])?;
         Ok(())
     }
 }

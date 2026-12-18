@@ -1214,7 +1214,12 @@ mod std_write_temp {
         let before = remote_names(repo);
 
         let err = w
-            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .add_remote(
+                repo,
+                "upstream",
+                &slash_url(&bare),
+                GitWriteApproval::denied(),
+            )
             .expect_err("denied add must fail");
         assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
         assert_eq!(remote_names(repo), before);
@@ -1243,7 +1248,10 @@ mod std_write_temp {
         assert!(listed.contains(&url), "{listed}");
         let git_dir = work.join(".git");
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
-        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        assert!(
+            !git_dir.join("refs/remotes/upstream").exists(),
+            "no tracking refs"
+        );
         let bare_refs_after = Command::new("git")
             .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
             .output()
@@ -1283,8 +1291,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         let before = remote_names(repo);
 
         let err = w
@@ -1302,8 +1315,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         // A stale origin tracking ref: a prune would delete it.
         git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
         let bare_refs_before = Command::new("git")
@@ -1322,7 +1340,13 @@ mod std_write_temp {
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -1404,11 +1428,20 @@ mod std_write_temp {
         let listed = remote_list(repo);
         assert!(listed.contains("origin"), "{listed}");
         assert!(listed.contains(&new_url), "{listed}");
-        assert!(!listed.contains(&slash_url(&bare)), "old url still listed: {listed}");
+        assert!(
+            !listed.contains(&slash_url(&bare)),
+            "old url still listed: {listed}"
+        );
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -2924,4 +2957,153 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn oid_of(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn notes_show(repo: &str, oid: &str) -> Option<String> {
+        let out = Command::new("git")
+            .args(["-C", repo, "notes", "show", "--", oid])
+            .output()
+            .unwrap();
+        if out.status.success() {
+            Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        } else {
+            None
+        }
+    }
+
+    fn notes_commits_oid(repo: &str) -> String {
+        let out = Command::new("git")
+            .args([
+                "-C",
+                repo,
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "refs/notes/commits",
+            ])
+            .output()
+            .unwrap();
+        if out.status.success() {
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        } else {
+            String::new()
+        }
+    }
+
+    fn worktree_state(repo: &str) -> (String, String) {
+        (head_of(repo), porcelain(repo))
+    }
+
+    #[test]
+    fn pd_git_notes_add_01_1_denied_approval_adds_no_note() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = oid_of(repo);
+        let notes_before = notes_commits_oid(repo);
+        let tree_before = worktree_state(repo);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .notes_add(repo, &oid, "review note", GitWriteApproval::denied())
+            .expect_err("denied notes_add must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(notes_commits_oid(repo), notes_before);
+        assert!(notes_show(repo, &oid).is_none());
+        assert_eq!(worktree_state(repo), tree_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_add_01_2_approved_add_shows_note_without_force_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = oid_of(repo);
+        let tree_before = worktree_state(repo);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        let w = StdGitWrite::new();
+
+        w.notes_add(repo, &oid, "review note", GitWriteApproval::granted())
+            .expect("approved notes_add");
+
+        assert_eq!(notes_show(repo, &oid).as_deref(), Some("review note"));
+        assert!(
+            !notes_commits_oid(repo).is_empty(),
+            "default refs/notes/commits must exist"
+        );
+        assert_eq!(
+            worktree_state(repo),
+            tree_before,
+            "HEAD and worktree unchanged"
+        );
+        let other_ref = Command::new("git")
+            .args(["-C", repo, "for-each-ref", "refs/notes/"])
+            .output()
+            .unwrap();
+        let listed = String::from_utf8_lossy(&other_ref.stdout);
+        assert!(
+            listed
+                .lines()
+                .all(|line| line.contains("refs/notes/commits") || line.trim().is_empty()),
+            "must not use --ref other than notes/commits: {listed}"
+        );
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_add_01_3_missing_empty_existing_force_and_option_like_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = oid_of(repo);
+        let w = StdGitWrite::new();
+        w.notes_add(repo, &oid, "keep", GitWriteApproval::granted())
+            .expect("seed note");
+        let notes_before = notes_commits_oid(repo);
+        let shown_before = notes_show(repo, &oid);
+        let tree_before = worktree_state(repo);
+
+        let missing = w
+            .notes_add(
+                repo,
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "x",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("missing oid must fail");
+        assert!(
+            !matches!(missing, PortError::PermissionDenied(_)),
+            "{missing:?}"
+        );
+        w.notes_add(repo, &oid, "  ", GitWriteApproval::granted())
+            .expect_err("empty message must fail");
+        w.notes_add(repo, &oid, "overwrite", GitWriteApproval::granted())
+            .expect_err("existing note must not overwrite");
+        for bad in ["-f", "--force", "--ref", "--ref=notes/foo"] {
+            w.notes_add(repo, bad, "x", GitWriteApproval::granted())
+                .expect_err(&format!("option-like oid {bad:?} must fail"));
+        }
+        assert_eq!(notes_show(repo, &oid), shown_before);
+        assert_eq!(notes_commits_oid(repo), notes_before);
+        assert_eq!(worktree_state(repo), tree_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }
