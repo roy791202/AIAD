@@ -269,6 +269,60 @@ fn hunk_side_count(token: &str) -> Option<usize> {
     }
 }
 
+/// Dest paths that would become flags, escape the repo, overwrite `.git`, or zip/remote.
+pub(crate) fn archive_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.starts_with('/')
+        || windows_drive_dest(t)
+        || t.contains('\\')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\r')
+        || lower.contains(".git")
+        || t.split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+/// `C:/...` / `C:foo` (drive-absolute or drive-relative). String reject is enough on Linux.
+fn windows_drive_dest(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+/// Tree-ish values that would become `git archive` flags (`-o`, `--remote`, `--exec`).
+pub(crate) fn archive_treeish_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\r')
+        || t.contains(' ')
+}
+
+pub(crate) fn require_archive_args(treeish: &str, dest: &str) -> Result<(), PortError> {
+    if treeish.is_empty() {
+        return Err(PortError::Other("empty archive tree-ish".into()));
+    }
+    if dest.is_empty() {
+        return Err(PortError::Other("empty archive dest".into()));
+    }
+    if archive_treeish_out_of_scope(treeish) {
+        return Err(PortError::Other(
+            "option-like archive tree-ish is out of scope".into(),
+        ));
+    }
+    if archive_dest_out_of_scope(dest) {
+        return Err(PortError::InvalidPath(
+            "archive dest is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Paths that would become flags or widen `git add` beyond one conflicted file.
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -587,6 +641,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn archive(
+        &self,
+        _repo: &str,
+        _treeish: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
