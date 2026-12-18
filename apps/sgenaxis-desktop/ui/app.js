@@ -8465,6 +8465,16 @@
     });
   }
 
+  // Integer-equivalent writings ("1.0", "1e3") count as integers. Returns null
+  // for blank, non-integers, values below min or above MAX_SAFE_INTEGER.
+  function normalizeArchInt(raw, min) {
+    const t = String(raw).trim();
+    if (t === "") return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min) return null;
+    return n <= Number.MAX_SAFE_INTEGER ? n : null;
+  }
+
   function readArchCommonInspector(node) {
     if (!node) return;
     ensureArchCommonAttrs(node);
@@ -8489,17 +8499,17 @@
     const tdd = val("archNodeTddSpecs");
     if (tdd != null) node.tddSpecs = parseArchLineList(tdd);
     // UIP-B3-06: width/height accept positive integers (min 1) only;
-    // blank, 0, negatives and decimals become auto ("").
-    const sizeOrAuto = function (raw) {
-      const t = String(raw).trim();
-      if (!/^[0-9]+$/.test(t)) return "";
-      const n = Number(t);
-      return n >= 1 ? n : "";
+    // blank, 0, negatives and decimals become auto (""); values beyond
+    // MAX_SAFE_INTEGER are rejected and the current value is kept.
+    const sizeOrAuto = function (raw, current) {
+      if (Number(raw) > Number.MAX_SAFE_INTEGER) return current;
+      const n = normalizeArchInt(raw, 1);
+      return n === null ? "" : n;
     };
     const width = val("archNodeWidth");
-    if (width != null) node.width = sizeOrAuto(width);
+    if (width != null) node.width = sizeOrAuto(width, node.width);
     const height = val("archNodeHeight");
-    if (height != null) node.height = sizeOrAuto(height);
+    if (height != null) node.height = sizeOrAuto(height, node.height);
     document
       .querySelectorAll(
         "#archInList [data-arch-port-line], #archOutList [data-arch-port-line]"
@@ -9826,10 +9836,10 @@
       node.blockerNote = getVal("archWiBlocker");
       // UIP-B3-11: tokens accept non-negative integers (min 0); blank,
       // negatives and decimals are rejected and the current value is kept.
-      const it = getVal("archWiInTok");
-      if (/^[0-9]+$/.test(it)) node.inputTokens = Number(it);
-      const ot = getVal("archWiOutTok");
-      if (/^[0-9]+$/.test(ot)) node.outputTokens = Number(ot);
+      const it = normalizeArchInt(getVal("archWiInTok"), 0);
+      if (it !== null) node.inputTokens = it;
+      const ot = normalizeArchInt(getVal("archWiOutTok"), 0);
+      if (ot !== null) node.outputTokens = ot;
       node.apiCost = getVal("archWiCost");
       ensureWorkItemFields(node);
       const changes = [];
@@ -9873,10 +9883,9 @@
       // UIP-B3-12: timeoutSeconds accepts positive integers (min 1); blank
       // resets to 600; 0, negatives and decimals are rejected (value kept).
       const to = getVal("archDepTimeout");
+      const seconds = normalizeArchInt(to, 1);
       if (to === "") node.timeoutSeconds = 600;
-      else if (/^[0-9]+$/.test(to) && Number(to) >= 1) {
-        node.timeoutSeconds = Number(to);
-      }
+      else if (seconds !== null) node.timeoutSeconds = seconds;
       node.retryPolicy = getVal("archDepRetry");
       node.resourceLimits = getVal("archDepResources");
       node.costBudget = getVal("archDepCost");
