@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T12:20:00+08:00",
+  "updatedAt": "2026-12-18T15:15:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31803,6 +31803,54 @@
           "to": "Done",
           "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
           "note": "獨立驗收 PASS、#237 已合併、#238 已將 Story 移到 In Review，Owner 指示結案：In Review → Done／Blue。"
+        }
+      ]
+    },
+    {
+      "id": "PD-AIDEV-SKILLS-FACTORY-LANDSCAPE-01",
+      "level": "Task",
+      "title": "新增 ai-dev-factory-landscape skill：GitHub 軟體工廠專案的功能／機制／skills 外部調研參考",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T15:15:00+08:00",
+      "updatedAt": "2026-12-18T15:15:00+08:00",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-18T15:15:00+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
+          "text": "補建卡（事後預製）：Owner 於 2026-12-18 指示「參考當前所有 github 上有關軟體工廠功能／機制／skills 編入 skills」，實作先做完並開了 PR https://github.com/roy791202/AIAD/pull/241，guard 因沒有對應 Task 卡而失敗，Owner 指示補走預製期。揭露：PR #241 的實作與本卡的預製期產物出自同一個 session（Claude Fable 5.2），順序是先實作後補卡，不是正常的先規格後實作；因此驗收必須由另一個獨立代理執行，本 session 不得驗收或設 Done。"
+        },
+        {
+          "at": "2026-12-18T15:15:00+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
+          "text": "範圍與完成定義：新增 .agents/skills/ai-dev-factory-landscape/（SKILL.md＋references/agent-frameworks.md、spec-methods.md、orchestration.md），定位為外部調研而非規則，與主索引衝突時以主索引為準；每筆專案附來源連結，當日未在原始頁面確認者標「未查證」。允許改檔：上述新目錄、.agents/skills/ai-dev-pipeline/SKILL.md（只加一列路由）、tools/skills/sync_skills.py（只在 SKILL_IDS 加一筆）、tests/test_skills_sync.py（只新增測試）、以及 sync_skills.py 產生的 AGENTS.md、GEMINI.md、CLAUDE.md、.github/copilot-instructions.md、.clinerules/、.windsurf/rules/。保護：其他 skill 的來源、.ai-hooks/、.githooks/、.github/workflows/、.github/ai-dev-guard/、docs/board.json 其他卡。相依：無。無 BDD 情境（文件／工具卡，與 PD-AIDEV-SKILLS-INDEX-01、PD-CI-SKILLS-GATE-01 同慣例），故不列 scenarioIds。"
+        },
+        {
+          "at": "2026-12-18T15:15:00+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
+          "text": "TDD 測試清單（單元層，tests/test_skills_sync.py）：(1) test_should_register_factory_landscape_skill_with_three_references：ai-dev-factory-landscape 在 sync.SKILL_IDS，且 .claude/skills 副本的 references 恰為 agent-frameworks.md、orchestration.md、spec-methods.md；(2) test_should_route_to_factory_landscape_from_index：主索引 SKILL.md 含指向 ../ai-dev-factory-landscape/SKILL.md 的連結；(3) 既有 test_should_resolve_every_link_in_sources_and_targets 與 test_should_keep_always_loaded_files_small 仍過（新檔連結全部可解析、常駐檔小於 12 KB）；(4) python tools/skills/sync_skills.py --check 回傳 0。有效 RED（2026-12-18 於 main 363a52e9 實跑）：把 PR #241 的測試檔放到 main 上執行 pytest -k factory_landscape，結果 2 failed（SKILL_IDS 不含該 id；主索引不含該連結），exit 1。"
+        },
+        {
+          "at": "2026-12-18T15:15:00+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
+          "text": "驗收代理另須人工抽查（測試驗不到內容正確性）：三份參考檔各抽至少 5 筆專案，開連結核對狀態（封存／改名／停止維護）與所述機制是否與來源相符；確認標「未查證」的項目沒有被主檔當成事實引用；確認主檔「本專案」欄只引用主索引已有的原則。調研為 2026-12-18 快照，星數為約略值。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T15:15:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
+          "note": "建卡（事後預製；實作已在 PR #241，TDD 清單已定義、RED 於 main 實跑可重現）。待 Owner 核准後，PR #241 才把本卡移到 In Review。"
         }
       ]
     }
