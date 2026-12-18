@@ -26095,14 +26095,15 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式設定上游追蹤，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-18T12:00:00+08:00",
+      "startedAt": "2026-12-18T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -26111,7 +26112,7 @@
         {
           "id": "PD-GIT-SET-UPSTREAM-01-1",
           "title": "Denied approval does not set upstream",
-          "status": "None",
+          "status": "Green",
           "given": "local branch",
           "when": "set_upstream denied",
           "then": "no upstream"
@@ -26119,7 +26120,7 @@
         {
           "id": "PD-GIT-SET-UPSTREAM-01-2",
           "title": "Approved set-upstream records tracking without fetch",
-          "status": "None",
+          "status": "Green",
           "given": "origin/main exists",
           "when": "set_upstream granted",
           "then": "tracks origin/main; no fetch"
@@ -26127,7 +26128,7 @@
         {
           "id": "PD-GIT-SET-UPSTREAM-01-3",
           "title": "Unknown remotes and invalid names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "missing remote or option-like names",
           "then": "fail without creating remotes"
@@ -26147,6 +26148,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-18T12:00:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Advanced with Task PD-GIT-SET-UPSTREAM-01 (PR #262); awaiting independent acceptance."
         }
       ]
     },
@@ -26328,15 +26336,17 @@
       "level": "Task",
       "title": "GIT：審核式 set_upstream（不 fetch／不 checkout）",
       "parentId": "S-GIT-WRITE-SET-UPSTREAM-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-18T12:00:00+08:00",
+      "startedAt": "2026-12-18T12:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/262",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -26350,6 +26360,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.set_upstream. Allowed: ports git.rs, adapters std_git_write/fake/git_write/tests_git/tests_git02, optional sgenaxis-host git_set_upstream.rs tests only, reports/dispatch-pd/PD-GIT-SET-UPSTREAM-01.md. Never --unset-upstream/fetch/pull/push/checkout. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T12:00:00+08:00",
+          "by": "dev-agent",
+          "text": "No real RED: set_upstream impl already on main; 3 scenario tests (pd_git_set_upstream_01_1/2/3) GREEN on first run, nothing weakened. Lib suite 213 passed. Evidence: reports/dispatch-pd/PD-GIT-SET-UPSTREAM-01.md (local)."
         }
       ],
       "history": [
@@ -26359,6 +26374,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T12:00:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests added; PR opened; READY_FOR_TDD for independent acceptance."
         }
       ]
     },
