@@ -25817,11 +25817,12 @@
       "level": "Task",
       "title": "GIT：審核式 remove_remote（不 prune／不 fetch）",
       "parentId": "S-GIT-WRITE-REMOVE-REMOTE-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-11-15T08:12:00+08:00",
+      "updatedAt": "2026-12-18T16:00:00+08:00",
+      "startedAt": "2026-12-18T16:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "None",
@@ -25839,6 +25840,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.remove_remote. Same adapter/port/test paths as ADD-REMOTE plus reports/dispatch-pd/PD-GIT-REMOVE-REMOTE-01.md. Missing remotes fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T16:00:00+08:00",
+          "by": "dev-agent",
+          "text": "remove_remote adapter/fake already on main; 3 scenario tests added in tests_git02.rs. No real RED (impl pre-exists); product code untouched."
         }
       ],
       "history": [
@@ -25848,6 +25854,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T16:00:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Start TDD-lock of remove_remote scenarios."
         }
       ]
     },
