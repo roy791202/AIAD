@@ -2922,6 +2922,110 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn git_stdout(cwd: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .expect("spawn git");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn tracked_upstream(work: &Path, branch: &str) -> String {
+        git_stdout(
+            work,
+            &[
+                "for-each-ref",
+                "--format=%(upstream:short)",
+                &format!("refs/heads/{branch}"),
+            ],
+        )
+    }
+
+    fn make_topic_without_upstream(work: &Path) {
+        git(work, &["branch", "topic"]);
+        assert_eq!(
+            tracked_upstream(work, "topic"),
+            "",
+            "fixture: topic untracked"
+        );
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_1_denied_approval_sets_no_upstream() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .set_upstream(repo, "origin", "main", "topic", GitWriteApproval::denied())
+            .expect_err("denied set-upstream must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            tracked_upstream(&work, "topic"),
+            "",
+            "denied must not track"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_2_approved_tracks_origin_main_without_fetch_or_checkout() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let head_before = git_stdout(&work, &["symbolic-ref", "HEAD"]);
+        let _ = fs::remove_file(work.join(".git").join("FETCH_HEAD"));
+
+        w.set_upstream(repo, "origin", "main", "topic", GitWriteApproval::granted())
+            .expect("approved set-upstream");
+
+        assert_eq!(tracked_upstream(&work, "topic"), "origin/main");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before);
+        assert_eq!(git_stdout(&work, &["symbolic-ref", "HEAD"]), head_before);
+        assert_eq!(head_before, "refs/heads/main", "no checkout");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_3_unknown_remote_missing_ref_or_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+        let remotes_before = remote_list(repo);
+        let branches_before = git_stdout(&work, &["for-each-ref", "refs/heads"]);
+
+        for (remote, branch, local) in [
+            ("ghost", "main", "topic"),
+            ("origin", "nope", "topic"),
+            ("origin", "main", "missing"),
+            ("-f", "main", "topic"),
+            ("--unset-upstream", "main", "topic"),
+            ("origin", "--force", "topic"),
+            ("origin", "main", "-M"),
+            ("", "main", "topic"),
+        ] {
+            w.set_upstream(repo, remote, branch, local, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {remote:?}/{branch:?}/{local:?}"));
+            assert_eq!(remote_list(repo), remotes_before, "remotes mutated");
+            assert_eq!(
+                git_stdout(&work, &["for-each-ref", "refs/heads"]),
+                branches_before,
+                "branches mutated"
+            );
+            assert_eq!(tracked_upstream(&work, "topic"), "");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
