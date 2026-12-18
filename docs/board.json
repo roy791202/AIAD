@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T16:20:00Z",
+  "updatedAt": "2026-12-18T16:30:00Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32301,16 +32301,16 @@
       "level": "Task",
       "title": "GIT：審核式 git bundle verify（不 unbundle／不 fetch）",
       "parentId": "S-GIT-WRITE-BUNDLE-VERIFY-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-18T16:20:00Z",
-      "updatedAt": "2026-12-18T16:25:00Z",
+      "updatedAt": "2026-12-18T16:30:00Z",
       "startedAt": "2026-12-18T16:20:00Z",
       "owner": "cursor-grok-4.6",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -32328,7 +32328,7 @@
         {
           "at": "2026-12-18T16:25:00Z",
           "by": "dev-agent",
-          "text": "Self-test GREEN. Evidence: reports/dispatch-pd/PD-GIT-BUNDLE-VERIFY-01.md (gitignored). READY_FOR_TDD after draft PR."
+          "text": "Self-test GREEN. Evidence: reports/dispatch-pd/PD-GIT-BUNDLE-VERIFY-01.md (gitignored). READY_FOR_TDD. Branch pushed; draft PR blocked by GitHub integration 403."
         }
       ],
       "history": [
@@ -32352,6 +32352,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Self-test GREEN for pd_git_bundle_verify_01_1/2/3; tdd Green. Independent TDD still required."
+        },
+        {
+          "at": "2026-12-18T16:30:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD. Branch cursor/git-bundle-verify-c261 pushed. gh PR create 403 (integration); open draft PR then set prUrl."
         }
       ]
     }
