@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T22:24:34+08:00",
+  "updatedAt": "2026-12-18T23:12:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32160,6 +32160,282 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「合併並結案」）",
           "note": "Done 三條件：產出（#254：兩份 landscape skill 的文字修正 F1–F3、G1–G2，加一個測試；未改產品程式）；獨立 TDD_PASS（獨立子代理在 cd23df95：skills 測試 26 passed、sync --check exit 0、RED 重現）；PR 已合併（#254 → main 2660cd88，guard、tests、lint + test subset、rust-windows 全過）。未修的非阻擋項見同時間的備註。未做：完整 PR gate、高階審查。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-ARCHIVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式匯出 tar archive，以免覆寫既有檔或遠端打包",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-ARCHIVE-01-1",
+          "title": "Denied approval does not write an archive",
+          "status": "None",
+          "given": "oid and missing dest",
+          "when": "archive denied",
+          "then": "dest missing"
+        },
+        {
+          "id": "PD-GIT-ARCHIVE-01-2",
+          "title": "Approved archive writes one tar file",
+          "status": "None",
+          "given": "oid and missing dest",
+          "when": "archive granted",
+          "then": "tar written; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-ARCHIVE-01-3",
+          "title": "Missing oid, existing dest, and option-like paths fail honestly",
+          "status": "None",
+          "given": "bad dest or oid",
+          "when": "archive",
+          "then": "no overwrite"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式建立 HEAD bundle，以免 --all 或覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-1",
+          "title": "Denied approval does not write a bundle",
+          "status": "None",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create denied",
+          "then": "dest missing"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-2",
+          "title": "Approved bundle create writes one bundle of HEAD",
+          "status": "None",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create granted",
+          "then": "bundle contains HEAD"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-3",
+          "title": "Unborn HEAD, existing dest, and option-like dest fail honestly",
+          "status": "None",
+          "given": "bad dest or unborn",
+          "when": "bundle_create",
+          "then": "no overwrite"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-ADD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式新增 commit note，以免 -f 覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-ADD-01-1",
+          "title": "Denied approval does not add a note",
+          "status": "None",
+          "given": "oid",
+          "when": "notes_add denied",
+          "then": "notes unchanged"
+        },
+        {
+          "id": "PD-GIT-NOTES-ADD-01-2",
+          "title": "Approved notes add records one message",
+          "status": "None",
+          "given": "oid without note",
+          "when": "notes_add granted",
+          "then": "note shown; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-NOTES-ADD-01-3",
+          "title": "Missing oid, empty message, duplicate note, and option-like names fail honestly",
+          "status": "None",
+          "given": "bad note input",
+          "when": "notes_add",
+          "then": "no overwrite"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-ARCHIVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git archive（tar；不覆寫 dest／不 --remote）",
+      "parentId": "S-GIT-WRITE-ARCHIVE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-ARCHIVE-01-1",
+        "PD-GIT-ARCHIVE-01-2",
+        "PD-GIT-ARCHIVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.archive. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for this op only. reports/dispatch-pd/PD-GIT-ARCHIVE-01.md. Command: git archive --format=tar --output=<dest> -- <tree-ish>. dest is one relative path inside the repo, missing, no .git component, no .. . Never --format=zip / --remote / --exec / -o as tree-ish / overwrite existing dest / clone / fetch / push. Missing oid, option-like dest/oid fail honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-BUNDLE-CREATE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git bundle create（僅 HEAD；不 --all／不覆寫）",
+      "parentId": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-BUNDLE-CREATE-01-1",
+        "PD-GIT-BUNDLE-CREATE-01-2",
+        "PD-GIT-BUNDLE-CREATE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.bundle_create. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for this op only. reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Command: git bundle create -- <dest> HEAD. dest is one relative path inside the repo, missing, no .git component, no .. . Never --all / --tags / --force / -f / clone / fetch / push / overwrite. Unborn HEAD and option-like dest fail honestly. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-ADD-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes add（不 -f／不 push）",
+      "parentId": "S-GIT-WRITE-NOTES-ADD-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-ADD-01-1",
+        "PD-GIT-NOTES-ADD-01-2",
+        "PD-GIT-NOTES-ADD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.notes_add. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for this op only. reports/dispatch-pd/PD-GIT-NOTES-ADD-01.md. Command: git notes add -m <message> -- <oid> (default notes/commits). Never -f / --force / --ref other notes / append / copy / prune / push. Empty message, missing oid, existing note, option-like oid fail honestly with no overwrite. Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
