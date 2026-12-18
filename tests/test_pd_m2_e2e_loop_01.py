@@ -71,7 +71,7 @@ def test_m2_e2e_loop_cargo_or_not_run():
         cargo,
         "test",
         "-p",
-        "sgenaxis-host",
+        "eluslot-host",
         "--test",
         "m2_e2e_loop",
         FILTER,
