@@ -31980,6 +31980,59 @@
           "note": "已依驗收發現修正並重跑測試，重送 READY_FOR_TDD；黃燈（被退回一次）。待同一位獨立驗收者複驗。"
         }
       ]
+    },
+    {
+      "id": "PD-AIDEV-SKILLS-GENMEDIA-LANDSCAPE-01",
+      "level": "Task",
+      "title": "新增 ai-dev-genmedia-landscape skill：線上／離線影片與圖片生成工具的功能、UI/UX 與 Hugging Face 模型下載外部調研參考",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "createdAt": "2026-12-18T15:30:33+08:00",
+      "updatedAt": "2026-12-18T15:30:33+08:00",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "建卡依據：Owner 於 2026-12-18 指示「將當前所有網路或離線生成影片或圖片的工具 功能/ui/ux/下載 huggingface ai 模型 都編入 skills」，並指示比照 PD-AIDEV-SKILLS-FACTORY-LANDSCAPE-01 的方式做。這次先建卡、Owner 核准後才實作。揭露：三路網路調研（本機離線工具、線上服務、Hugging Face 下載機制）已由本 session（Claude Fable 5.2）的唯讀子代理在建卡前開跑，屬資料收集；skill 檔案尚未撰寫。預定實作者也是本 session，因此驗收必須由另一個獨立代理執行，本 session 不得驗收或設 Done。"
+        },
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "範圍與完成定義：新增 .agents/skills/ai-dev-genmedia-landscape/（SKILL.md＋references/local-tools.md、hosted-services.md、model-download.md）。SKILL.md 放共通功能與 UI/UX 模式、失敗模式、何時讀哪一份；local-tools.md 收本機離線工具與開源模型家族的大約 VRAM 需求；hosted-services.md 收線上服務與 API 平台；model-download.md 收 Hugging Face 下載機制（CLI／Python API、快取配置、續傳與完整性、token 與 gated 模型、環境變數與鏡像、檔案格式）以及既有工具的下載體驗設計。定位為外部調研而非規則，也不代表本產品已決定要做生成功能；與主索引衝突時以主索引為準。每筆附來源連結，調研當日未在原始頁面確認者標「未查證」；模型版本、價格與服務存廢變動快，檔頭註明調研日。不含：任何產品程式、下載或安裝任何模型或工具、把 token 寫進檔案。"
+        },
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "允許改檔：上述新目錄、.agents/skills/ai-dev-pipeline/SKILL.md（只加一列路由）、tools/skills/sync_skills.py（只在 SKILL_IDS 加一筆）、tests/test_skills_sync.py（只新增測試）、以及 sync_skills.py 產生的 AGENTS.md、GEMINI.md、CLAUDE.md、.github/copilot-instructions.md、.clinerules/、.windsurf/rules/。保護：其他 skill 的來源、.ai-hooks/、.githooks/、.github/workflows/、.github/ai-dev-guard/、docs/board.json 其他卡。相依：PD-AIDEV-SKILLS-FACTORY-LANDSCAPE-01（PR #241）先合併，因為兩張卡改同樣三個檔（sync_skills.py、主索引、測試檔）；241 未合併前本卡不派工。無 BDD 情境（文件／工具卡，與 PD-AIDEV-SKILLS-INDEX-01 同慣例），故不列 scenarioIds。"
+        },
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "TDD 測試清單（單元層，tests/test_skills_sync.py，由實作者新增）：(1) test_should_register_genmedia_landscape_skill_with_three_references：ai-dev-genmedia-landscape 在 sync.SKILL_IDS，且 .claude/skills 副本的 references 恰為 hosted-services.md、local-tools.md、model-download.md；(2) test_should_route_to_genmedia_landscape_from_index：主索引 SKILL.md 含指向 ../ai-dev-genmedia-landscape/SKILL.md 的連結；(3) 既有 test_should_resolve_every_link_in_sources_and_targets 與 test_should_keep_always_loaded_files_small 仍過；(4) python tools/skills/sync_skills.py --check 回傳 0。RED 尚未實跑（測試還沒寫，tdd 記 None）：實作者須先加測試、在未改產品檔前跑出 2 failed 並留輸出，再實作。目前可確認的前提：main 的 SKILL_IDS 與 .agents/skills 都沒有這個 id。"
+        },
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "text": "驗收代理另須人工抽查（測試驗不到內容正確性）：三份參考檔各抽至少 5 筆，開連結核對狀態（停更／封存／停止服務／改名）、所述功能與機制是否與來源相符；model-download.md 的指令、參數與環境變數逐項對 Hugging Face 官方文件；確認標「未查證」的項目沒有被主檔當成事實引用；確認檔案中沒有任何 token 或金鑰。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T15:30:33+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
+          "note": "建卡（預製期；先建卡後實作。TDD 清單已定義，RED 待實作者加測試後實跑）。待 Owner 核准、且 #241 合併後才派工。"
+        }
+      ]
     }
   ],
   "migration": {
