@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:20:00+08:00",
+  "updatedAt": "2026-12-18T23:40:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26027,15 +26027,16 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式重新命名本地 remote，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-18T23:40:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
+      "startedAt": "2026-12-18T23:30:00+08:00",
       "estimate": {
         "storyPoints": 3
       },
@@ -26043,7 +26044,7 @@
         {
           "id": "PD-GIT-RENAME-REMOTE-01-1",
           "title": "Denied approval does not rename a remote",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "rename_remote denied",
           "then": "origin remains"
@@ -26051,7 +26052,7 @@
         {
           "id": "PD-GIT-RENAME-REMOTE-01-2",
           "title": "Approved rename keeps URL and does not fetch",
-          "status": "None",
+          "status": "Green",
           "given": "origin exists",
           "when": "rename origin to upstream granted",
           "then": "upstream same URL; no fetch"
@@ -26059,7 +26060,7 @@
         {
           "id": "PD-GIT-RENAME-REMOTE-01-3",
           "title": "Unknown old, duplicate new, invalid names fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "origin and upstream",
           "when": "ghost or duplicate new",
           "then": "fail without mutation"
@@ -26079,6 +26080,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-18T23:40:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Task PD-GIT-RENAME-REMOTE-01 tests GREEN; awaiting independent verification."
         }
       ]
     },
@@ -26267,15 +26275,17 @@
       "level": "Task",
       "title": "GIT：審核式 rename_remote（不 fetch／不 set-url）",
       "parentId": "S-GIT-WRITE-RENAME-REMOTE-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-18T23:40:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "startedAt": "2026-12-18T23:30:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/258",
       "estimate": {
         "hours": 4
       },
@@ -26289,6 +26299,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.rename_remote. Same adapter/port/test paths as SET-REMOTE-URL plus reports/dispatch-pd/PD-GIT-RENAME-REMOTE-01.md. Duplicate new names fail honestly. Do not set Done/blue. Status token must be In Review."
+        },
+        {
+          "at": "2026-12-18T23:40:00+08:00",
+          "by": "dev-agent",
+          "text": "rename_remote port/adapter/fake already on main: no real RED. 3 scenario tests added in tests_git02.rs; first run had 1 failure from a test-side URL-form bug (fixed in test, no impl change, no assertion weakened). GREEN: 3 passed; lib 213 passed."
         }
       ],
       "history": [
@@ -26298,6 +26313,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T23:40:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests GREEN; PR #258 opened; awaiting independent verification."
         }
       ]
     },
