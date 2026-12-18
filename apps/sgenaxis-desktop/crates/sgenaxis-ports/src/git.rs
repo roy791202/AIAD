@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Notes add requires approval (no skip default). Local only:
+///   `git notes add -m <message> -- <oid>` (default `refs/notes/commits`).
+///   Never `-f` / `--force`. Never `--ref` (including any notes ref other than
+///   the default). Never push. Missing oid, empty message, existing notes,
+///   and option-like oids fail honestly with no mutation / no overwrite.
+///   HEAD and the worktree stay unchanged.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -653,6 +659,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Add a note on an existing object. Requires approval.
+    /// `git notes add -m <message> -- <oid>` (default `refs/notes/commits`).
+    /// Never `-f` / `--force`. Never `--ref`. Never push.
+    /// Missing oid, empty message, existing notes, and option-like oids
+    /// fail honestly. HEAD and the worktree stay unchanged.
+    fn notes_add(
+        &self,
+        repo: &str,
+        oid: &str,
+        message: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

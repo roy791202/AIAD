@@ -643,6 +643,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → oid → note message (default notes/commits; never overwrite).
+    notes: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved notes add `(oid, message)`.
+    last_notes_add: HashMap<String, (String, String)>,
     next_hash: u64,
 }
 
@@ -661,6 +665,44 @@ impl FakeGitWrite {
         repo.replace('\\', "/")
     }
 
+    fn require_notes_add_args(oid: &str, message: &str) -> Result<(), PortError> {
+        if message.is_empty() {
+            return Err(PortError::Other("empty notes message".into()));
+        }
+        if oid.is_empty() || crate::git_write::notes_oid_out_of_scope(oid) {
+            return Err(PortError::Other(
+                "force/ref/push notes writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn record_note(
+        st: &mut FakeGitWriteState,
+        key: &str,
+        oid: &str,
+        message: &str,
+    ) -> Result<(), PortError> {
+        let known = st
+            .commits
+            .get(key)
+            .map(|v| v.iter().any(|(_, hash)| hash == oid))
+            .unwrap_or(false);
+        if !known {
+            return Err(PortError::Git(format!("unknown object '{oid}'")));
+        }
+        let notes = st.notes.entry(key.to_string()).or_default();
+        if notes.contains_key(oid) {
+            return Err(PortError::Git(format!(
+                "Cannot add notes. Found existing notes for object {oid}"
+            )));
+        }
+        notes.insert(oid.to_string(), message.to_string());
+        st.last_notes_add
+            .insert(key.to_string(), (oid.to_string(), message.to_string()));
+        Ok(())
+    }
+
     pub fn local_commit_count(&self, repo: &str) -> usize {
         let st = self.inner.lock().expect("fake git write lock");
         st.commits
@@ -674,6 +716,28 @@ impl FakeGitWrite {
         st.commits
             .get(&Self::key(repo))
             .and_then(|v| v.last().map(|(m, _)| m.clone()))
+    }
+
+    /// Hash of the last approved commit for `repo`, if any.
+    pub fn last_commit_hash(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.commits
+            .get(&Self::key(repo))
+            .and_then(|v| v.last().map(|(_, h)| h.clone()))
+    }
+
+    /// Last approved notes add for `repo` as `(oid, message)`.
+    pub fn last_notes_add(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_notes_add.get(&Self::key(repo)).cloned()
+    }
+
+    /// Note text Fake stored for `oid` under default `notes/commits`.
+    pub fn note_message(&self, repo: &str, oid: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.notes
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(oid).cloned())
     }
 
     pub fn push_count(&self, repo: &str) -> u32 {
@@ -2375,6 +2439,28 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn notes_add(
+        &self,
+        repo: &str,
+        oid: &str,
+        message: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let object = oid.trim();
+        let msg = message.trim();
+        Self::require_notes_add_args(object, msg)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        Self::record_note(&mut st, &Self::key(repo), object, msg)
     }
 }
 

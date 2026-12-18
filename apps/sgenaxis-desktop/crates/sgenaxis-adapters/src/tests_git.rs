@@ -1852,3 +1852,72 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn pd_git_notes_add_01_1_fake_denied_approval_adds_no_note() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "seed", GitWriteApproval::granted())
+        .expect("seed commit");
+    let oid = w.last_commit_hash("/r").expect("seed hash");
+    let head = w.switched_branch("/r");
+
+    let err = w
+        .notes_add("/r", &oid, "review note", GitWriteApproval::denied())
+        .expect_err("denied notes_add must fail");
+    assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+    assert!(w.last_notes_add("/r").is_none());
+    assert!(w.note_message("/r", &oid).is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert_eq!(w.switched_branch("/r"), head);
+}
+
+#[test]
+fn pd_git_notes_add_01_1_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.notes_add("/any", "abc123", "msg", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_notes_add_01_2_fake_granted_adds_note_without_push() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "seed", GitWriteApproval::granted())
+        .expect("seed commit");
+    let oid = w.last_commit_hash("/r").expect("seed hash");
+    let head = w.switched_branch("/r");
+
+    w.notes_add("/r", &oid, "review note", GitWriteApproval::granted())
+        .expect("approved notes_add");
+    assert_eq!(
+        w.last_notes_add("/r"),
+        Some((oid.clone(), "review note".into()))
+    );
+    assert_eq!(w.note_message("/r", &oid).as_deref(), Some("review note"));
+    assert_eq!(w.push_count("/r"), 0);
+    assert_eq!(w.switched_branch("/r"), head, "HEAD must stay unchanged");
+}
+
+#[test]
+fn pd_git_notes_add_01_3_fake_missing_empty_existing_and_force_fail() {
+    let w = FakeGitWrite::new();
+    w.commit("/r", "seed", GitWriteApproval::granted())
+        .expect("seed commit");
+    let oid = w.last_commit_hash("/r").expect("seed hash");
+
+    w.notes_add("/r", &oid, "keep", GitWriteApproval::granted())
+        .expect("seed note");
+    let before = w.note_message("/r", &oid);
+
+    let missing = w.notes_add("/r", "deadbeefdead", "x", GitWriteApproval::granted());
+    assert!(missing.is_err(), "missing oid must fail honestly");
+    let empty = w.notes_add("/r", &oid, "  ", GitWriteApproval::granted());
+    assert!(empty.is_err(), "empty message must fail honestly");
+    let existing = w.notes_add("/r", &oid, "overwrite", GitWriteApproval::granted());
+    assert!(existing.is_err(), "existing note must not overwrite");
+    for bad in ["-f", "--force", "--ref", "--ref=notes/foo"] {
+        w.notes_add("/r", bad, "x", GitWriteApproval::granted())
+            .expect_err(&format!("option-like oid {bad:?} must fail"));
+    }
+    assert_eq!(w.note_message("/r", &oid), before);
+    assert_eq!(w.push_count("/r"), 0);
+}

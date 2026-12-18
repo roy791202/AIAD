@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:20:00+08:00",
+  "updatedAt": "2026-12-18T23:58:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26673,6 +26673,143 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-ADD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式新增 git notes，以免誤 -f／push",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:30:00+08:00",
+      "updatedAt": "2026-12-18T23:55:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-ADD-01-1",
+          "title": "Denied approval does not add a note",
+          "status": "Green",
+          "given": "oid with no existing note",
+          "when": "notes_add denied",
+          "then": "permission denied; refs/notes/commits unchanged"
+        },
+        {
+          "id": "PD-GIT-NOTES-ADD-01-2",
+          "title": "Approved add records the note without force or push",
+          "status": "Green",
+          "given": "oid with no existing note",
+          "when": "notes_add granted",
+          "then": "git notes show returns the message; HEAD and worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-NOTES-ADD-01-3",
+          "title": "Missing oid, empty message, existing note, and option-like oid fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "missing oid or empty message or existing note or -f",
+          "then": "fail without notes mutation or overwrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:30:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story for PD-GIT-NOTES-ADD-01. Card was missing from board at dispatch; added so scenarioIds resolve. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T23:55:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Child Task PD-GIT-NOTES-ADD-01 adapter TDD self-green; scenario status Green so Task tdd Green validates. Story stays Todo pending independent Story acceptance. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:30:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Added at dispatch so Task parentId and scenarioIds validate."
+        },
+        {
+          "at": "2026-12-18T23:55:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "bdd scenarios Green with child Task self-test; Story not moved to In Review."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-ADD-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes add（不 -f／不 push）",
+      "parentId": "S-GIT-WRITE-NOTES-ADD-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:30:00+08:00",
+      "updatedAt": "2026-12-18T23:58:00+08:00",
+      "startedAt": "2026-12-18T23:35:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/260",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-ADD-01-1",
+        "PD-GIT-NOTES-ADD-01-2",
+        "PD-GIT-NOTES-ADD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:35:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "TDD-lock GitWritePort.notes_add. Allowed: sgenaxis-ports git.rs (add fn notes_add only), adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional host + src-tauri command/dto/ipc allowlist, optional ui app.js / git-ux-mock.js for this op only, reports/dispatch-pd/PD-GIT-NOTES-ADD-01.md. Command: git notes add -m <message> -- <oid> (default notes/commits). Never -f/--force, never --ref other than notes/commits, never push. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T23:55:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters pd_git_notes_add_01 → 7 passed. RED evidence reports/dispatch-pd/PD-GIT-NOTES-ADD-01.md (gitignored). Independent TDD required. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T23:58:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Draft PR https://github.com/roy791202/AIAD/pull/260 (title contains PD-GIT-NOTES-ADD-01). Independent TDD required; waiting for TDD_FAIL only."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:30:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Card added at dispatch (was missing from board.json)."
+        },
+        {
+          "at": "2026-12-18T23:35:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Dev agent started notes_add TDD."
+        },
+        {
+          "at": "2026-12-18T23:55:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Draft PR pending; READY_FOR_TDD, independent acceptance pending."
         }
       ]
     },
