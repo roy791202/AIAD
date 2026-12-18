@@ -32235,6 +32235,123 @@
           "note": "Done 三條件：產出（#254：兩份 landscape skill 的文字修正 F1–F3、G1–G2，加一個測試；未改產品程式）；獨立 TDD_PASS（獨立子代理在 cd23df95：skills 測試 26 passed、sync --check exit 0、RED 重現）；PR 已合併（#254 → main 2660cd88，guard、tests、lint + test subset、rust-windows 全過）。未修的非阻擋項見同時間的備註。未做：完整 PR gate、高階審查。"
         }
       ]
+    },
+    {
+      "id": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式建立 HEAD bundle，以免 --all 或覆寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-1",
+          "title": "Denied approval does not write a bundle",
+          "status": "Green",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create denied",
+          "then": "dest missing"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-2",
+          "title": "Approved bundle create writes one bundle of HEAD",
+          "status": "Green",
+          "given": "HEAD and missing dest",
+          "when": "bundle_create granted",
+          "then": "bundle contains HEAD"
+        },
+        {
+          "id": "PD-GIT-BUNDLE-CREATE-01-3",
+          "title": "Unborn HEAD, existing dest, and option-like dest fail honestly",
+          "status": "Green",
+          "given": "bad dest or unborn",
+          "when": "bundle_create",
+          "then": "no overwrite"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-BUNDLE-CREATE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git bundle create（僅 HEAD；不 --all／不覆寫）",
+      "parentId": "S-GIT-WRITE-BUNDLE-CREATE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-18T23:12:00+08:00",
+      "updatedAt": "2026-12-18T23:28:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "startedAt": "2026-12-18T23:15:09+08:00",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-BUNDLE-CREATE-01-1",
+        "PD-GIT-BUNDLE-CREATE-01-2",
+        "PD-GIT-BUNDLE-CREATE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.bundle_create. Allowed: sgenaxis-ports git.rs (add method), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, optional sgenaxis-host + src-tauri command/dto/ipc allowlist, apps/sgenaxis-desktop/ui/app.js and git-ux-mock.js for this op only. reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Command: git bundle create -- <dest> HEAD. dest is one relative path inside the repo, missing, no .git component, no .. . Never --all / --tags / --force / -f / clone / fetch / push / overwrite. Unborn HEAD and option-like dest fail honestly. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-18T23:15:09+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed In Progress. Branch cursor/git-bundle-create-port-5ab9 from main. TDD Red→Green for bundle_create. Will not set Done/blue/approvedBy."
+        },
+        {
+          "at": "2026-12-18T23:28:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Evidence reports/dispatch-pd/PD-GIT-BUNDLE-CREATE-01.md. Not Done/blue. Independent TDD required."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T23:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-18T23:15:09+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Started implementation. TDD packet: pd_git_bundle_create_01_* on Fake/Gated/Std."
+        },
+        {
+          "at": "2026-12-18T23:28:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "TDD self-test Green (6/6). READY_FOR_TDD. Independent verifier must re-run. Not Done."
+        }
+      ]
     }
   ],
   "migration": {
