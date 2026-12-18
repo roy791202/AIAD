@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T22:13:53+08:00",
+  "updatedAt": "2026-12-18T22:24:34+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32087,16 +32087,18 @@
       "level": "Task",
       "title": "修正 ai-dev-factory-landscape 與 ai-dev-genmedia-landscape 兩份 skill 結案時留下的非阻擋小問題",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T21:59:11+08:00",
       "startedAt": "2026-12-18T22:13:53+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/254",
-      "updatedAt": "2026-12-18T22:13:53+08:00",
+      "updatedAt": "2026-12-18T22:24:34+08:00",
+      "completedAt": "2026-12-18T22:24:34+08:00",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
+      "lightReason": "已結案：#254 合併（2660cd88），CI 全綠，獨立驗收 TDD_PASS。",
       "estimate": {
         "hours": 1
       },
@@ -32130,6 +32132,11 @@
           "at": "2026-12-18T22:13:53+08:00",
           "by": "dev-agent (Claude Fable 5.2, 實作 session)",
           "text": "Owner 於 2026-12-18 指示代為合併預製卡 PR #252。實作分支 feature/PD-AIDEV-SKILLS-LANDSCAPE-FIX-01-fixes。RED（只加測試、未改 skill 檔）：python -m pytest tests/test_skills_sync.py -k opencode → 1 failed，exit 1（assert ['orchestration.md'] == []）。揭露：RED 第一次跑是 NameError（測試裡把常數寫成不存在的 FACTORY_ID），改成既有的 LANDSCAPE_ID 後才得到上述正確的失敗。GREEN：python tools/skills/sync_skills.py --check → OK 20 個目標一致，exit 0；tests/test_skills_sync.py → 26 passed、0 skipped。常駐載入檔未變。做法說明：G2 的五項敘述選擇補標未查證，沒有重新查證；並改寫原本依賴它們的句子（genmedia SKILL.md 音訊列的例子由 Google Flow 換成 ByteDance Seedance、失敗模式第 1 點不再說被審核擋下照收；hosted-services.md 第 2 節第 5、8 點）。F2 填的是「依相依順序派工，可並行的同時派」，出處為主索引第五節派工步驟第 2 點。揭露：測試與修正在 #252 合併前就已在本機分支寫好，push 與開 PR 在合併之後。未做：完整 PR gate 未在本機跑。READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-18T22:24:34+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「合併並結案」）",
+          "text": "獨立驗收結果（另起的 Claude Fable 5.2 子代理，與開發 session 同模型、不同 session；報告在本機 reports/dispatch-pd/PD-AIDEV-SKILLS-LANDSCAPE-FIX-01-TDD-REVIEW.md，reports/ 不進版控）：head cd23df95 判 TDD_PASS。F1、F2、F3、G1、G2 全部確認完成；RED 在 origin/main 的匯出樹上重現（1 failed）；改檔在允許範圍、常駐載入檔未變；兩份主檔與六份參考檔中沒有句子把 G2 的五項當成事實。驗收者提出的非阻擋項，未修：hosted-services.md 的 Stability 那列「未查證」標記範圍不夠明確；Runway Explore 寫「正隨…退場」可能偏保守（遷移日已過，依據只有搜尋摘要）；「越來越常見」是沒有單一來源的趨勢說法；新測試只擋 Markdown 連結形式。流程：PR 不是 draft。驗收者未跑：完整 PR gate、其他測試套件、其他平台、G2 五項與替換例子的外部事實。"
         }
       ],
       "history": [
@@ -32146,6 +32153,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Fable 5.2, 實作 session)",
           "note": "TDD Green：新測試由 RED 轉 GREEN，skills 測試 26/26、sync --check OK。READY_FOR_TDD，待獨立驗收（本 session 不得驗收）。"
+        },
+        {
+          "at": "2026-12-18T22:24:34+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「合併並結案」）",
+          "note": "Done 三條件：產出（#254：兩份 landscape skill 的文字修正 F1–F3、G1–G2，加一個測試；未改產品程式）；獨立 TDD_PASS（獨立子代理在 cd23df95：skills 測試 26 passed、sync --check exit 0、RED 重現）；PR 已合併（#254 → main 2660cd88，guard、tests、lint + test subset、rust-windows 全過）。未修的非阻擋項見同時間的備註。未做：完整 PR gate、高階審查。"
         }
       ]
     }
