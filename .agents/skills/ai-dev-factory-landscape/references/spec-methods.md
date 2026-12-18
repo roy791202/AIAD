@@ -16,7 +16,7 @@
 | [open-gsd/gsd-core](https://github.com/open-gsd/gsd-core)（約 12.4k，MIT；前身 get-shit-done 已封存） | 每個 phase：Discuss → Plan → Execute → Verify → Ship | `PROJECT.md`、`REQUIREMENTS.md`、`ROADMAP.md`、`STATE.md`，以及每個 phase 的 CONTEXT／RESEARCH／PLAN／SUMMARY／VERIFICATION／UAT 檔 | 每份計畫用全新 context 的子代理；計畫檢查迴圈；`checkpoint:human-verify`；驗證者可回 `human_needed` |
 | [context-engineering-intro（PRP）](https://github.com/coleam00/context-engineering-intro)（約 13.9k，MIT） | `INITIAL.md` → generate-prp → execute-prp | `PRPs/<功能>.md`（含研究、藍圖、1–10 信心分數） | 執行時反覆跑 PRP 內列的驗證指令直到通過 |
 | [HumanLayer](https://github.com/humanlayer/humanlayer)／[12-factor-agents](https://github.com/humanlayer/12-factor-agents)（約 27.7k） | Research → Plan → Implement | `thoughts/shared/research/`、`thoughts/shared/plans/` | 人審研究與計畫，不逐行審程式；刻意頻繁壓縮，context 用量維持 40–60% |
-| [snarktank/ralph](https://github.com/snarktank/ralph)（約 22.5k，MIT；原始做法見 [ghuntley.com/ralph](https://ghuntley.com/ralph/)） | 迴圈：每輪開全新代理，挑 `prd.json` 裡第一個 `passes:false` 的 story → 實作 → 型別檢查與測試 → commit → 設 `passes:true` | `prd.json`、`progress.txt`、`AGENTS.md` | 記憶只有 git 與這三個檔；每個 story 必須塞得進一個 context；作者不建議用在既有專案 |
+| [snarktank/ralph](https://github.com/snarktank/ralph)（約 22.5k，MIT；原始做法見 [ghuntley.com/ralph](https://ghuntley.com/ralph/)） | 迴圈：每輪開全新代理，挑 `prd.json` 裡優先度最高且 `passes:false` 的 story → 實作 → 型別檢查與測試 → commit → 設 `passes:true` | `prd.json`、`progress.txt`、`AGENTS.md` | 記憶只有 git 與這三個檔；每個 story 必須塞得進一個 context；作者不建議用在既有專案 |
 | [compound-engineering-plugin](https://github.com/EveryInc/compound-engineering-plugin)（約 26.5k，MIT） | brainstorm → plan → work（含審查關卡）→ compound | `docs/plans/`、`docs/solutions/` | compound 步驟把學到的寫進 `docs/solutions/`，下次 plan 會讀 |
 | [ruvnet/ruflo](https://github.com/ruvnet/ruflo)（約 84.6k，MIT；原 claude-flow） | 群集編排（階層、網狀、共識），另有 SPARC 外掛 | `.claude-flow/`、向量記憶 | 效能數字為作者自述，SPARC 階段名稱未查證 |
 
@@ -26,8 +26,8 @@
 |---|---|---|
 | [anthropics/skills](https://github.com/anthropics/skills) ＋ [Agent Skills 規格](https://agentskills.io/specification)（約 209k） | `skill-name/SKILL.md`，可選 `scripts/`、`references/`、`assets/`。frontmatter 必填 `name`（≤64 字元、小寫連字號、等於目錄名）與 `description`（≤1024 字元，寫「做什麼＋何時用」）。三層載入：描述常駐約 100 tokens → 本文啟用時載入（建議 <500 行）→ 資源需要才讀；references 只放一層 | 依描述比對觸發；`/plugin marketplace add` |
 | [obra/superpowers](https://github.com/obra/superpowers)（約 340k，MIT） | 技能鏈：brainstorming → writing-plans → using-git-worktrees → subagent-driven-development → test-driven-development → requesting-code-review → finishing-a-development-branch。計畫寫到 `docs/superpowers/plans/`，每個 task 是「失敗測試 → 最小實作 → 通過 → commit」 | SessionStart hook 注入啟動 skill；先寫程式後補測試的程式要刪掉重來；每個 task 用全新實作者與全新審查者 |
-| [wshobson/agents](https://github.com/wshobson/agents)（約 43.9k，MIT） | `plugins/<名稱>/` 下分 agents、skills、commands；模型別名由各工具的 adapter 對應 | 一份來源輸出到 Claude Code、Codex、Cursor、OpenCode、Copilot 等；Codex 輸出會切分以符合 8 KB 上限 |
-| [SuperClaude_Framework](https://github.com/SuperClaude-Org/SuperClaude_Framework)（約 24k，MIT） | 30 個 `/sc:*` 指令、20 個代理、7 種行為模式、`confidence-check` skill | 只支援 Claude Code |
+| [wshobson/agents](https://github.com/wshobson/agents)（約 43.9k，MIT） | `plugins/<名稱>/` 下分 agents、skills、commands；模型別名由各工具的 adapter 對應 | 一份來源輸出到 Claude Code、Codex、Cursor、OpenCode、Copilot 等；Codex 輸出會切分以符合 8 KB 上限（未查證） |
+| [SuperClaude_Framework](https://github.com/SuperClaude-Org/SuperClaude_Framework)（約 24k，MIT） | 30 個 `/sc:*` 指令、20 個代理、7 種行為模式（數量未查證）、`confidence-check` skill | 只支援 Claude Code |
 | [AGENTS.md](https://agents.md/) | 純 Markdown、沒有必填欄位；目錄樹中最近的那份優先，使用者指示再優先 | Codex、Cursor、Copilot、Gemini CLI、Windsurf、Aider 等都會讀 |
 | [vercel-labs/skills](https://github.com/vercel-labs/skills)（約 44k，MIT） | `npx skills add <repo> --skill X -a <agent>` | 安裝到 `.agents/skills/<名稱>`，支援約 78 種代理 |
 | [awesome-claude-code-subagents](https://github.com/VoltAgent/awesome-claude-code-subagents)（約 27.4k，MIT） | 子代理 frontmatter：`name`、`description`、`tools`、`model`；每個角色只給最少工具 | `.claude/agents/` 覆寫 `~/.claude/agents/` |

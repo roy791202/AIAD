@@ -10,7 +10,7 @@
 | [MetaGPT](https://github.com/FoundationAgents/MetaGPT)（約 71.8k，MIT） | 未封存 | 一句需求進去，產出 user story、競品分析、需求、資料結構、API。現行程式僱用 TeamLeader、ProductManager、Architect、Engineer2、DataAnalyst；ProjectManager 與 QaEngineer 被註解掉 | `--investment` 金額上限、`--n-round` 輪數上限、`--recover-path` 從序列化狀態續跑。`--code-review`、`--run-tests` 旗標存在但現行路徑沒用到。PRD→設計→任務→程式的經典產物鏈未查證 |
 | [ChatDev](https://github.com/OpenBMB/ChatDev)（約 35k，Apache-2.0） | 活躍，2.0 於 2026-01 釋出 | 1.x：CEO、CPO、CTO、Programmer、Reviewer、Tester、Art Designer，依「ChatChain」分階段對話（需求分析→寫程式→測試→手冊）。2.0：零程式碼平台，視覺化畫布，工作流程是 YAML | 1.x 每次執行輸出到 `WareHouse/<專案>_<組織>_<時間>/`（程式、設定副本、重播 log）；Human 模式讓人當審查者；2.0 用 `make validate-yamls` 檢查工作流程 |
 | [GPT Pilot](https://github.com/Pythagora-io/gpt-pilot)（約 33.6k） | **已停止維護**；README 載明 2025-08 曾被植入竊取憑證的程式，2026-06 移除。只當參考，不要安裝 | Product Owner、Spec Writer、Architect、Tech Lead、Developer、Code Monkey、Reviewer、Troubleshooter、Debugger、Technical Writer | 每步由 Reviewer 檢查，不過就退回；每次 LLM 呼叫只看與該 task 有關的程式；狀態存 SQLite，可從任一步續跑；README 自述仍有約 5% 工作需要人 |
-| [Devika](https://github.com/stitionai/devika)（約 19.5k，MIT） | 實驗性，自述有功能壞掉 | Planner → Researcher → 爬網 → Formatter → Coder；後續要求再分派給 Runner、Feature、Patcher、Reporter | 代理無狀態，狀態存 SQLite；Jinja2 提示模板 |
+| [Devika](https://github.com/stitionai/devika)（約 19.5k，MIT） | 實驗性，自述有功能壞掉 | Planner → Researcher → 爬網 → Formatter → Coder（流程未查證）；後續要求再分派給 Runner、Feature、Patcher、Reporter | 代理無狀態，狀態存 SQLite；Jinja2 提示模板 |
 | [Gas Town](https://github.com/gastownhall/gastown)（約 19.1k，MIT） | 活躍 | Mayor（協調）、Polecats（工人）、Refinery（合併佇列）、Witness（偵測卡住）、Deacon（巡邏） | 見 [orchestration.md](orchestration.md) |
 
 BMAD-METHOD 也屬這一類（具名角色代理），細節見 [spec-methods.md](spec-methods.md)。
@@ -19,7 +19,7 @@ BMAD-METHOD 也屬這一類（具名角色代理），細節見 [spec-methods.md
 
 | 專案 | 狀態 | 機制 |
 |---|---|---|
-| [AutoGen](https://github.com/microsoft/autogen)（約 62k，MIT） | **已封存**，後繼為 Microsoft Agent Framework | 事件驅動的 Core、對話式 AgentChat、擴充層 |
+| [AutoGen](https://github.com/microsoft/autogen)（約 62k，GitHub 標示 CC-BY-4.0） | **已封存**，後繼為 Microsoft Agent Framework | 事件驅動的 Core、對話式 AgentChat、擴充層 |
 | [CrewAI](https://github.com/crewAIInc/crewAI)（約 62k，MIT） | 活躍 | 代理以 role／goal／backstory 定義；Crew 可循序或階層式（manager 分派並驗收結果）；Flow 用 `@start`、`@listen`、`@router` 事件驅動並帶狀態；另有 guardrails、checkpoint、人工輸入 |
 | [LangGraph](https://github.com/langchain-ai/langgraph)（約 46.5k，MIT） | 活躍 | 可持久執行（失敗後續跑）、人可中途檢視與修改狀態、長短期記憶 |
 | [Open SWE／Robin](https://github.com/langchain-ai/open-swe)（約 11.3k，MIT） | 開發中 | 收件（issue、PR、Slack、Linear、排程）→ 規劃調查 → 在每個 thread 專屬的 sandbox 實作 → 驗證 → PR → 審查與 CI 回饋迴圈。審查角色被指示不可 commit 或 push；動到 workflow 檔的 push 要人核准；人在 Slack 核准合併 |

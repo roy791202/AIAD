@@ -17,11 +17,11 @@ description: "軟體工廠外部參考：要設計或檢討本產品的派工、
 
 ## 二、共通機制（三類專案都反覆出現的）
 
-「本專案」欄只寫主索引已經有的；空白代表主索引沒有寫到，是否需要由預製期判斷，不代表一定是缺口。
+「本專案」欄只寫主索引已經有的，或明確標出檔名的 repo 內既有機制；空白代表主索引沒有寫到，是否需要由預製期判斷，不代表一定是缺口。
 
 | # | 機制 | 外部代表 | 本專案 |
 |---|---|---|---|
-| 1 | 常駐的規則層（憲章、steering、AGENTS.md） | Spec Kit、Kiro、Agent OS | 主索引的不變原則＋產生的 AGENTS.md 等 |
+| 1 | 常駐的規則層（憲章、steering、AGENTS.md） | Spec Kit、Kiro、Agent OS | 主索引的不變原則；另由 `tools/skills/sync_skills.py` 產生 `AGENTS.md` 等常駐檔 |
 | 2 | 一階段一份產物的規格鏈（需求→設計→任務→程式） | Spec Kit、OpenSpec、BMAD、GSD | 預製期產物與 TDD 封包 |
 | 3 | 人在計畫與規格上把關，不逐行審程式 | HumanLayer、Factory Spec 模式、Cline Plan 模式 | 預製期出關要使用者核准 |
 | 4 | 驗證者獨立於實作者，實作者不能自己設完成 | BMAD、Superpowers、Robin、Gas Town Refinery | 原則 1「驗證者 ≠ 開發者」 |
@@ -37,8 +37,8 @@ description: "軟體工廠外部參考：要設計或檢討本產品的派工、
 | 14 | 預算、輪數、重試上限 | MetaGPT、attractor | 退回兩次由高階模型診斷 |
 | 15 | 自主程度分級，快速道與完整道並存 | Factory、Plandex、BMAD、Kiro Quick Spec | |
 | 16 | 學到的東西寫回文件，下次規劃會讀 | compound-engineering、Ralph、BMAD | 原則 9 失敗經驗文件 |
-| 17 | 漸進式載入：描述常駐、本文啟用才載、資源需要才讀 | Agent Skills 規格、Agent OS、Task Master | 主索引路由表、「只讀當下那一份」 |
-| 18 | 一份來源、各工具各自輸出 | `npx skills`、wshobson adapters、Spec Kit | `tools/skills/sync_skills.py` |
+| 17 | 漸進式載入：描述常駐、本文啟用才載、資源需要才讀 | Agent Skills 規格、Agent OS、Task Master | 主索引的路由表（做到那一步才讀對應參考） |
+| 18 | 一份來源、各工具各自輸出 | `npx skills`、wshobson adapters、Spec Kit | repo 內的 `tools/skills/sync_skills.py`（主索引未提） |
 
 ## 三、最該記住的失敗模式
 

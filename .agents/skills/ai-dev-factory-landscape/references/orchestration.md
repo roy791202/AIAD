@@ -5,9 +5,9 @@
 
 ## 0. 改名與停止維護（引用前先看）
 
-- gastown、beads 移到 `gastownhall` 組織；Auto-Claude 改名 **Aperant**；claudia 改名 **opcode**；claude-flow 改名 **ruflo**；`sst/opencode` 現在在 `anomalyco/opencode`。
+- gastown、beads 移到 `gastownhall` 組織；Auto-Claude 改名 **Aperant**；claudia 改名 **opcode**；claude-flow 改名 **ruflo**；`superset-sh/superset` 改名 `ParadevAI/Paradev`；`ComposioHQ/agent-orchestrator` 移到 `OrchestratorInc/agent-orchestrator`；`sst/opencode` 現在在 `anomalyco/opencode`。
 - 已停止、封存或棄用：vibe-kanban（母公司 2026-04 關閉，轉社群維護的純本機版）、container-use、coder/agentapi、crystal（由 Nimbalyst 接手）、mcp_agent_mail 的 Python 版。
-- `superset-sh/superset` 當日回傳的頁面標題是 `ParadevAI/Paradev`，改名未確認；`parruda/claude-swarm` 當日 404。
+- `parruda/claude-swarm` 當日 404。
 
 ## 1. 看板與工作項目追蹤
 
@@ -28,7 +28,7 @@
 | [Aperant](https://github.com/AndyMik90/Aperant)（約 14.6k，AGPL-3.0；原 Auto-Claude） | Electron | 看板；最多 12 個代理終端機；所有修改都在 worktree；內建 QA 迴圈；合併回 main 時由 AI 解衝突；可從 GitHub、GitLab、Linear 匯入 |
 | [opcode](https://github.com/winfunc/opcode)（約 22.5k，AGPL-3.0；原 claudia） | Tauri 2＋Rust＋React＋SQLite | session 瀏覽、用量與成本儀表板、checkpoint 時間軸（分岔、還原、diff）。是 session GUI，不做派工 |
 | [Emdash](https://github.com/generalaction/emdash)（約 6.4k，Apache-2.0） | TypeScript 桌面 App | 每個代理一個 worktree，本機或 SSH 遠端；從 Linear、GitHub、Jira、GitLab 收工單；diff、開 PR、CI 檢查、合併在同一處 |
-| [Superset](https://github.com/superset-sh/superset)（約 17.5k，MIT） | TypeScript／Bun | 每個代理一個 worktree 與啟動腳本；選取 diff 行回傳給代理；代理完成或等待時通知。文件明講 worktree 不隔離行程，也不分配 port |
+| [Superset／Paradev](https://github.com/ParadevAI/Paradev)（約 17.5k，MIT；原 `superset-sh/superset`） | TypeScript／Bun | 每個代理一個 worktree 與啟動腳本；選取 diff 行回傳給代理；代理完成或等待時通知。文件明講 worktree 不隔離行程，也不分配 port |
 
 ## 3. 自主編排器
 
@@ -37,8 +37,8 @@
 - 角色：Mayor 協調、Polecats 做事（身分持久、session 用完即丟）、Witness 看健康並催促、Deacon 等維持心跳、Refinery 管合併佇列。
 - 工作是 beads，成批為 convoy；用 `gt sling <bead> <rig>` 派工；每個工作掛在一個 worktree 上，當機後還在。
 - 工人不直接 push main：`gt done` 推分支並建立合併請求，Refinery 成批跑關卡，失敗就二分找出壞的那筆。
-- `gt feed` 把代理分類為違規、停滯、殭屍、工作中、閒置，可催促或交接。
-- 設計文件自述合併佇列第一階段還在進行中。
+- `gt feed` 把代理分類為違規、停滯、殭屍、工作中、閒置，可催促或交接（五類分法未查證）。
+- 設計文件自述合併佇列第一階段還在進行中（未查證）。
 
 **[OpenAI Symphony](https://github.com/openai/symphony)**（約 28.5k，Apache-2.0，Elixir，預覽）
 
@@ -47,7 +47,7 @@
 - 全域與各狀態的並行上限；退避 10 秒到 5 分鐘；停滯逾時就殺掉重排；每次 tick 與 tracker 對帳。
 - 代理要交「工作證明」：CI 狀態、PR 審查回饋、複雜度分析、操作影片；人接受後才合併。
 
-**[Agent Orchestrator](https://github.com/ComposioHQ/agent-orchestrator)**（約 16k，Apache-2.0）
+**[Agent Orchestrator](https://github.com/OrchestratorInc/agent-orchestrator)**（約 16k，Apache-2.0；原 `ComposioHQ/agent-orchestrator`）
 
 - 每個 task 一個代理、分支、worktree。
 - 檢查失敗、審查留言、合併衝突都送回擁有該分支的工人，直到 PR 核准；可先經過審查代理。
