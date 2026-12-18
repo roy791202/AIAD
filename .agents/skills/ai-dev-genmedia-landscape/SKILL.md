@@ -24,11 +24,11 @@ description: >-
 |---|---|---|
 | 圖片生成 | 文生圖、圖生圖、inpaint／outpaint、放大 | 幾乎所有工具 |
 | 圖片控制 | ControlNet、IP-Adapter、LoRA、參考圖維持角色與風格一致 | ComfyUI、SD.Next、Krita AI Diffusion；線上的 Ideogram、Recraft |
-| 影片生成 | 文生影片、圖生影片、首尾幀、多關鍵幀、延長、循環 | Wan2GP、LTX Desktop；線上的 Kling、Google Flow |
+| 影片生成 | 文生影片、圖生影片、首尾幀、多關鍵幀、延長、循環 | WanGP、LTX Desktop；線上的 Kling、Google Flow |
 | 影片編輯 | 影片轉影片、重拍局部、表演驅動 | Runway、Luma、LTX Desktop |
 | 音訊 | 影片原生帶音訊與對白，線上服務已成標配 | Kling、Google Flow、Black Forest Labs |
-| 自動化 | 佇列、批次、工作流程存檔與分享、API 或無頭模式、擴充 | ComfyUI、Wan2GP、Runway |
-| 專業輸出 | HDR／EXR、ProRes、SVG、圖層、alpha | Luma、Runway、Recraft |
+| 自動化 | 佇列、批次、工作流程存檔與分享、API 或無頭模式、擴充 | ComfyUI、WanGP、Runway |
+| 專業輸出 | HDR／EXR、SVG、圖層 | Luma、Recraft、Ideogram |
 
 ## 三、UI/UX 的共通做法
 
@@ -37,12 +37,12 @@ description: >-
 | 1 | 兩層介面：簡單表單蓋在進階節點圖上 | SwarmUI 的兩個分頁、ComfyUI App Mode、InvokeAI 工作流程轉表單 | Runway Workflows、Firefly Graph、Krea Nodes |
 | 2 | 參數嵌在輸出檔裡，拖回來就能還原 | ComfyUI、A1111 PNG Info、StabilityMatrix | — |
 | 3 | 預設組把模型與參數綁在一起 | Fooocus、Forge Neo、Krita AI Diffusion | Leonardo Blueprints |
-| 4 | 佇列可取消，只重跑有變動的部分 | ComfyUI、Krita AI Diffusion、LTX Desktop（跨重啟保留） | 快速扣點對慢速不限量兩種佇列 |
+| 4 | 佇列可取消，只重跑有變動的部分 | ComfyUI、Krita AI Diffusion、LTX Desktop（跨重啟保留） | 快速扣點對慢速不限量兩種佇列（Midjourney Relax、Leonardo Relaxed；Runway 的 Explore 模式正隨方案退場） |
 | 5 | 漸進式即時預覽 | A1111、FramePack 逐段長出影片 | OpenAI API 串流回傳部分影像 |
 | 6 | 先草稿再強化 | — | Google Flow 360p 草稿、Kling、Luma |
 | 7 | 以畫布為中心的編輯 | InvokeAI、Krita AI Diffusion、Draw Things | Firefly Boards、OpenAI 點選留言編輯 |
-| 8 | 自動記憶體管理加手動覆寫 | ComfyUI、Forge 的 GPU Weight、Wan2GP 的 profile | — |
-| 9 | 依硬體決定能做什麼，不夠就退到雲端 | LTX Desktop、Draw Things | — |
+| 8 | 自動記憶體管理加手動覆寫 | ComfyUI、Forge 的 GPU Weight、WanGP 的 profile | — |
+| 9 | 依硬體決定能做什麼，不夠就隱藏本機功能、改用 API 或雲端運算 | LTX Desktop（隱藏本機生成、保留 API）、Draw Things（可選雲端運算） | — |
 | 10 | 執行前顯示這次要花多少 | — | Ideogram 執行鈕報價、Google Flow 提示框、Recraft 回應欄位 |
 | 11 | 模型選擇器加各模型能力對照表 | StabilityMatrix 模型瀏覽器 | 多數線上 App 都代理別家模型 |
 | 12 | 代管式安裝與共用模型庫 | Comfy Desktop、StabilityMatrix、Pinokio | — |
@@ -58,7 +58,7 @@ description: >-
 5. **Token 外洩**：出現在命令列、shell 歷史、除錯 log 與設定檔。
 6. **Pickle 格式可執行任意程式**：預設只收 safetensors 與 GGUF。
 7. **擴充與啟動器**：相依衝突是最大問題來源，擴充與安裝腳本都能執行任意程式。
-8. **輸出與強化有期限**：線上服務的輸出網址 1–24 小時過期，草稿 7–14 天內不強化就作廢。
+8. **輸出與強化有期限**：線上服務的輸出網址約 24 小時過期（Ideogram、Recraft），Seedance 的草稿 7 天內不強化就作廢。
 9. **工具與服務壽命短**：A1111 與 Forge 停更，Sora 停止服務，多家方案退場。只參考做法，不要深度耦合。
 10. **假冒網站**：熱門開源工具有冒名下載站。
 

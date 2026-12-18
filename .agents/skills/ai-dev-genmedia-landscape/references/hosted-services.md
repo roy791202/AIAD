@@ -11,7 +11,7 @@
 | [Midjourney](https://www.midjourney.com) | V9 自 2026-12-09 起為預設，V8.1／V8.2 與 V7 仍可選。沒找到公開 API（未查證） | 文生圖、moodboard、風格參考、個人化、編輯器、平移。影片是圖生影片：基本 5 秒，每次延長 4 秒，最長 21 秒，可循環、指定結尾幀 | 提示列加動態牆；參數是 `--旗標`，面板同步顯示；資料夾；訂閱制，分 Fast GPU 時間與 Relax 模式 | 影片的 Relax 只有高階方案且限 SD 畫質；HD 影片只能 Fast。原生音訊沒有文件 |
 | [OpenAI](https://chatgpt.com)（[API 文件](https://developers.openai.com)） | gpt-image-2、2.5、2.6。**Sora 已停止服務**：App 於 2026-04-26、API 於 2026-09-24，沒有一對一的替代品。API 公開，依 token 計費 | 生成、編輯、提示引導的遮罩、多張參考圖、標註圖層引導的編輯、SVG 與 GIF 輸出、多輪編輯、串流回傳部分影像 | 聊天介面加圖片庫；編輯器可點選一處再描述要改什麼；API 回傳 `revised_prompt` | 來源標記用 C2PA 加 SynthID，說明中心承認 metadata 可被移除、裁切與截圖會削弱偵測 |
 | [Google Flow](https://labs.google/flow)（[AI Studio](https://aistudio.google.com)） | 影片：Gemini Omni Flash 1.2（3–15 秒、原生音訊、影片編輯、延長、放大）與 Veo 3.1 Lite（首尾幀、ingredients）。圖片：Nano Banana 3 等，最多 14 張參考圖。Whisk 與 ImageFX 已併入 Flow。Imagen 現況未查證。API 公開 | 文生影片、圖生影片、影片轉影片、延長、放大 | 提示框的設定區直接顯示點數成本；有 360p 草稿級，成本是 720p 的三分之一；點數在開始時扣，失敗或被安全過濾時約一小時內退回 | 社群有生成失敗卻沒退點數的回報 |
-| [Runway](https://runway.com) | Gen-4.5（生成）、Aleph 2.0（影片編輯）、Act-Two（表演擷取）；同時代理多家第三方模型。API 公開，按秒或按張計費，有查詢任務成本的 API | 影片生成與編輯、表演驅動、HDR 轉換 | Workflows 節點編輯器（可由代理依自然語言建立）；以描述搜尋素材；Explore 模式（不扣點、較慢、限並行）對 Credits 模式 | Unlimited 方案自 2026-12-01 起退場；只有生成錯誤才自動退點，API 上被內容審核擋下的請求照常收費 |
+| [Runway](https://runway.com) | Gen-4.5（生成）、Aleph 2.0（影片編輯）、Act-Two（表演擷取）；同時代理多家第三方模型。API 公開，按秒或按張計費，有查詢任務成本的 API | 影片生成與編輯、表演驅動、HDR 轉換 | Workflows 節點編輯器（可由代理依自然語言建立）；以描述搜尋素材；Explore 模式（不扣點、較慢、限並行）對 Credits 模式 | Unlimited 方案已於 2026-06-01 停止新訂閱，既有訂戶自 2026-12-01 起轉到沒有 Explore 模式的 Max 方案（依說明中心的搜尋摘要）；只有生成錯誤才自動退點，API 上被內容審核擋下的請求照常收費 |
 | [Kling](https://kling.ai) | Kling 4.5 Preview（單次 3–45 秒、由提示產生多鏡頭、多語對白與對嘴、原生音樂音效、先草稿再強化）與 Kling 4.0（最長 30 秒、Omni Reference、最多 10 個關鍵幀）。API 公開 | 文生與圖生影片、關鍵幀、參考一致性 | App 內訂閱點數 | 4.5 Preview 只能用關鍵幀模式，沒有 Omni Reference |
 | [Luma Dream Machine](https://lumalabs.ai) | Ray3.2／Ray3.14（影片，HDR 與 EXR 成本 2–3 倍）、Uni-1.1（圖片）。API 在定價頁沒提（未查證） | Ray3 Modify（保留表演的影片轉影片）、首尾幀、草稿升級到 4K HDR | 訪客編輯權限；Team 方案有專案、共用點數、分析 | Ray3.14 的 HDR 限 5 秒 |
 | [Pika](https://pika.art) | 旗艦型號與各工具當日未查證（有來源說 2026-09 改版後 App 清單變了）。API 未查證 | — | 訂閱點數加儲值（365 天有效）；連免費方案都沒有浮水印 | — |
@@ -40,15 +40,15 @@
 8. **影片原生帶音訊與對白**已成標配。
 9. **用指的或用對話來編輯**：標註圖層與點選留言（OpenAI）、多輪編輯（Gemini）、影片轉影片編輯（Aleph 2.0、Ray3 Modify）。
 10. **節點工作流程與代理**：Runway Workflows、Firefly Graph、Krea Nodes、Leonardo Blueprints。
-11. **專業輸出格式**：HDR／EXR、ProRes、4K–8K、SVG、圖層、alpha。
+11. **專業輸出格式**：HDR／EXR、4K 以上、SVG、圖層（ProRes 與 alpha 輸出的說法未查證）。
 12. **來源標記**：C2PA 與 SynthID，官方自己也說可被移除或削弱。
 
 ## 3. 這一類文件記載的失敗模式
 
 - **生成失敗卻扣了點數**：最常見的抱怨，各家退點規則不一。
 - **服務關閉與模型退役**：Sora 的 App 與 API、Veo 3.1 Preview API、Whisk／ImageFX 併入 Flow。
-- **輸出網址會過期**：1–24 小時不等，沒有及時存檔就拿不回來。
-- **強化期限**：草稿要在 7–14 天內升級，過期作廢。
+- **輸出網址會過期**：Ideogram 與 Recraft 約 24 小時（其他服務更短的說法未查證），沒有及時存檔就拿不回來。
+- **強化期限**：Seedance 的草稿要在 7 天內升級（其他服務的期限未查證），過期作廢。
 - **慢速佇列**：排很久、部分模型不適用、方案整個退場。
 - **功能不能併用**：例如 Kling 4.5 Preview 沒有 Omni Reference。
 - **解析度綁方案**：HD 或 4K 只開給高階方案。

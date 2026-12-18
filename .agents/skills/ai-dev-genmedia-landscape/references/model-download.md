@@ -60,7 +60,7 @@
 - **Diffusers 資料夾格式**：`model_index.json` 加 `transformer` 或 `unet`、`vae`、`text_encoder`、`scheduler` 等子資料夾。
 - **單檔格式**：一個 `.safetensors`（或 `.ckpt`）。
 - **GGUF**：量化權重，逐元件載入，不是整個 pipeline。
-- 新一代模型把文字編碼器與 VAE 分開發布。FLUX.1-dev 的 repo 共 69.5 GB，其中 transformer 是 23.8 GB，所以**一定要篩檔，不要整包下載**。
+- 新一代模型把文字編碼器與 VAE 分開發布。FLUX.1-dev 的 repo 含歷史共佔 69.5 GB、目前 `main` 的檔案樹約 57.9 GB，其中 transformer 是 23.8 GB，所以**一定要篩檔，不要整包下載**。
 - Pickle 格式（`.ckpt`、`.bin`、`.pt`）載入時可執行任意程式。Hub 有 ClamAV 與 pickle 匯入掃描，但自己說不是百分之百可靠（[說明](https://huggingface.co/docs/hub/security-pickle)）。
 
 ## 8. 既有工具怎麼設計下載體驗
@@ -75,12 +75,12 @@
 | [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI/blob/master/docs/Model%20Support.md) | `Models/` 下分類型 | 依架構自動下載需要的 VAE 與文字編碼器 | 下載器只接受 `.safetensors` 與 `.gguf`（部分未查證） |
 | [SD.Next](https://vladmandic.github.io/sdnext-docs/HuggingFace/) | Diffusers 資料夾當成 Hugging Face 快取目錄 | 在模型下拉選單直接輸入 repo id | 手動放的資料夾必須保留模型名稱，否則載入器判斷錯誤 |
 | [Fooocus](https://github.com/lllyasviel/Fooocus) | `models/checkpoints`，可在設定檔改路徑 | 預設組在首次啟動自動下載 | 有 `--hf-mirror`；檔案損毀只會以載入錯誤出現，要使用者自己重下 |
-| [Wan2GP](https://github.com/deepbeepmeep/Wan2GP) | 可設額外資料夾 | 依硬體挑量化版本 | `--offline` 會報告缺哪些檔。續傳未查證 |
+| [WanGP](https://github.com/deepbeepmeep/WanGP)（原名 Wan2GP） | 可設額外資料夾 | 依硬體挑量化版本 | `--offline` 會報告缺哪些檔。續傳未查證 |
 | [LM Studio](https://lmstudio.ai/docs/app/basics/download-model) | 模型目錄可改 | 以關鍵字、`user/model` 或貼上網址搜尋；量化版本下拉選單標出適合本機硬體的推薦項 | 續傳與代理未查證 |
-| [Ollama](https://docs.ollama.com/faq) | `~/.ollama/models`，可用 `OLLAMA_MODELS` 改 | `ollama run hf.co/<repo>:<量化>` | `ollama ps` 顯示 CPU 與 GPU 的分配 |
+| [Ollama](https://docs.ollama.com/faq) | macOS 為 `~/.ollama/models`（其他平台路徑不同），可用 `OLLAMA_MODELS` 改 | `ollama run hf.co/<repo>:<量化>`（連結的 FAQ 沒有這個語法，未查證） | `ollama ps` 顯示 CPU 與 GPU 的分配 |
 | [Civitai API](https://developer.civitai.com/site/reference) | — | 另一個主要來源，可依模型、版本或檔案雜湊查詢 | 需認證的端點沒有 token 回 401。雜湊欄位細節未查證 |
 
-圖片工具的文件裡，沒有一個描述「下載前顯示這個模型我的 VRAM 跑不跑得動」；只有 LM Studio 與 Wan2GP 會依硬體挑版本。Pinokio 與 Draw Things 的下載細節當日未查證。
+圖片工具的文件裡，沒有一個描述「下載前顯示這個模型我的 VRAM 跑不跑得動」；只有 LM Studio 與 WanGP 會依硬體挑版本。Pinokio 與 Draw Things 的下載細節當日未查證。
 
 ## 9. 設計模型下載功能時值得參考的做法
 

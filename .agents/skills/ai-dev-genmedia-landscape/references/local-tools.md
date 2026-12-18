@@ -7,7 +7,7 @@
 
 | 工具 | 狀態與技術 | 功能 | UI/UX 做法 | 文件記載的痛點 |
 |---|---|---|---|---|
-| [ComfyUI](https://github.com/Comfy-Org/ComfyUI)（約 152k，GPL-3.0） | 活躍；Python／PyTorch＋Web 前端；Windows、Linux、macOS；NVIDIA、AMD ROCm、Intel Arc、Apple Silicon | 圖片、編輯、影片、音訊、3D；可經「partner nodes」呼叫閉源模型（`--offline` 關閉）；本機 API；自訂節點 | 節點畫布；左側欄（素材、節點庫、模型庫、工作流程、Apps）；右側屬性與錯誤面板；浮動的執行列有批次數與三種佇列模式（執行、變更時、即時）；另有範本、App Mode（線性表單）、子圖、遮罩編輯器。佇列只重跑圖中有變動的部分。把輸出檔拖回畫布會還原整個工作流程，含種子 | 多數回報問題來自自訂節點（官方排錯第一步是停用全部自訂節點）；PyTorch／CUDA 版本不合 |
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI)（約 152k，GPL-3.0） | 活躍；Python／PyTorch＋Web 前端；Windows、Linux、macOS；NVIDIA、AMD ROCm、Intel Arc、Apple Silicon | 圖片、編輯、影片、音訊、3D；可經「partner nodes」呼叫閉源模型（`--offline` 關閉）；本機 API；自訂節點 | 記憶體自動 offload，另有 `--lowvram`、`--reserve-vram`、`--cpu` 旗標可手動覆寫。節點畫布；左側欄（素材、節點庫、模型庫、工作流程、Apps）；右側屬性與錯誤面板；浮動的執行列有批次數與三種佇列模式（執行、變更時、即時）；另有範本、App Mode（線性表單）、子圖、遮罩編輯器。佇列只重跑圖中有變動的部分。把輸出檔拖回畫布會還原整個工作流程，含種子 | 多數回報問題來自自訂節點（官方排錯第一步是停用全部自訂節點）；PyTorch／CUDA 版本不合 |
 | [Comfy Desktop](https://github.com/Comfy-Org/Comfy-Desktop)（約 1k，AGPL-3.0＋商用授權） | Electron＋Vue 3，內附獨立 Python；舊版 Electron App 已於 2026-06-26 封存 | 多個互相隔離的安裝、一鍵更新、快照與回復、匯入可攜版、引導式首次設定 | 安裝精靈顯示可用磁碟空間 | 手動更新可能讓 UI 壞掉，需要重設腳本，而重設會刪掉安裝紀錄 |
 | [ComfyUI-Manager](https://github.com/Comfy-Org/ComfyUI-Manager)（約 17.1k，GPL-3.0） | ComfyUI 的擴充管理 | 安裝、更新、停用自訂節點；「安裝工作流程缺少的節點」；模型安裝；快照；`cm-cli`；四級安全等級 | — | 自我更新失敗、SSL 與 git 路徑錯誤、節點衝突 |
 | [AUTOMATIC1111 webui](https://github.com/AUTOMATIC1111/stable-diffusion-webui)（約 165k，AGPL-3.0） | **停更**：master 最後 commit 是 2024-07-27；Python／Gradio | txt2img、img2img、inpaint／outpaint、放大、X/Y/Z 比較圖、樣式、LoRA、訓練分頁、模型合併、API、擴充 | 分頁式表單；參數寫進 PNG 區塊或 JPEG EXIF，PNG Info 分頁可還原；進度條加即時預覽 | README 只列 SD 1.x／2.x 時代的模型（SDXL 支援未查證） |
@@ -20,7 +20,7 @@
 | [SwarmUI](https://github.com/mcmonkeyprojects/SwarmUI)（約 4.9k，MIT） | Beta；C#／.NET 8 伺服器＋JS UI，後端是自動安裝的 ComfyUI | 圖片編輯器、格狀比較、預設組、提示詞語法與自動完成、多 GPU 後端、擴充 | Generate 分頁（表單）與 Comfy Workflow 分頁（原始圖）並存 | Windows 安裝程式有時要跑兩次。歷史與 metadata 細節未查證 |
 | [Krita AI Diffusion](https://github.com/Acly/krita-ai-diffusion)（約 11.1k，GPL-3.0） | 活躍；Krita 外掛，後端是 ComfyUI（代管本機安裝、遠端或雲端） | 以選取區做 inpaint／outpaint、即時繪製、綁在圖層上的區域、控制圖層、分塊放大 | 可取消的工作佇列、歷史瀏覽、樣式預設組 | — |
 | [Draw Things](https://drawthings.ai/)（[社群 repo](https://github.com/drawthingsai/draw-things-community)） | iPhone、iPad、Mac 原生 Swift App；App 本體閉源 | txt2img、img2vid、無限畫布、裝置上 LoRA 訓練；可把運算轉給另一台 Mac 或 CUDA Linux | 本機免費，另有雲端運算與訂閱 | ControlNet 與腳本支援未查證 |
-| [Wan2GP](https://github.com/deepbeepmeep/Wan2GP)（約 13.3k，自訂社群授權，付費代管或轉售要另談） | 非常活躍；Python（Gradio 未查證） | Wan、LTX、HunyuanVideo、Flux、Qwen Image、Z-Image、TTS 與音樂模型；首尾幀、滑動視窗接續、遮罩編輯；外掛；無頭 CLI、API、MCP | 佇列、LoRA、記憶體 profile | Triton 版本與 GPU 世代不相容；部分功能只有 Windows |
+| [WanGP](https://github.com/deepbeepmeep/WanGP)（原名 Wan2GP，舊網址會轉址）（約 13.3k，自訂社群授權，付費代管或轉售要另談） | 非常活躍；Python（Gradio 未查證） | Wan、LTX、HunyuanVideo、Flux、Qwen Image、Z-Image、TTS 與音樂模型；首尾幀、滑動視窗接續、遮罩編輯；外掛；無頭 CLI、API、MCP | 佇列、LoRA、記憶體 profile | Triton 版本與 GPU 世代不相容；部分功能只有 Windows |
 | [FramePack](https://github.com/lllyasviel/FramePack)（約 17.5k，Apache-2.0） | 2025-05 後的活動未查證；Gradio | 只有圖生影片；6 GB VRAM 可做 60 秒、30 fps；模型下載超過 30 GB | 左邊圖片與提示詞，右邊逐段長出的影片、潛空間預覽與每段進度條 | 長片會漂移；早期只出一小段，容易被當成 bug |
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)（約 8.4k，MIT） | 活躍；C/C++，後端含 CPU、CUDA、Vulkan、Metal | SD1.x 到 FLUX.2、Qwen Image、Z-Image、Wan、LTX；GGUF 權重 | 內嵌 Web UI；輸出寫 A1111 風格的 PNG metadata | — |
 | [LTX Desktop](https://github.com/Lightricks/LTX-Desktop)（約 2.5k，Apache-2.0） | Beta；Electron＋Python | txt2vid、首尾幀 img2vid、音訊生影片、Retake／Extend、時間軸編輯 | 佇列跨重啟保留；VRAM 低於門檻（Windows fp8 為 9 GiB）時隱藏本機生成功能並改走 API | — |
@@ -47,7 +47,7 @@
 | Qwen-Image | 量化後 12–16 GB，fp8 約 23 GB | 第三方 |
 | HiDream | 沒找到數字 | 未查證 |
 | Wan 2.2 5B | 8 GB（ComfyUI offload） | docs.comfy.org |
-| Wan 2.1／2.2 14B | 最低 6 GB（InvokeAI）；Wan2GP 稱部分模型 4 GB | README |
+| Wan 2.1／2.2 14B | 最低 6 GB（InvokeAI）；WanGP 稱部分模型 4 GB | README |
 | HunyuanVideo | 經 FramePack 6 GB；原生 24 GB 以上 | FramePack、第三方 |
 | LTX-Video／LTX-2 | 舊版 8–12 GB；LTX-2.x 為 9–24 GB 以上 | 第三方、LTX Desktop |
 | CogVideoX | 12 GB（2B）、16 GB（5B） | 第三方 |
