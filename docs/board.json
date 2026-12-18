@@ -25510,11 +25510,11 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T13:00:00+08:00",
+      "updatedAt": "2026-12-18T13:05:00+08:00",
       "startedAt": "2026-12-18T13:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -25566,6 +25566,13 @@
           "to": "In Review",
           "by": "cron-pipeline-high-tier",
           "note": "add_remote PR #240 merged; Story to In Review ahead of Blue/Done closeout."
+        },
+        {
+          "at": "2026-12-18T13:05:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "cron-pipeline-high-tier",
+          "note": "Story tdd set Green (child Task PD-GIT-ADD-REMOTE-01 tdd Green; all bdd Green) ahead of closeout."
         }
       ]
     },
