@@ -25506,15 +25506,17 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式新增本地 remote，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T13:00:00+08:00",
+      "updatedAt": "2026-12-18T15:20:00+08:00",
+      "completedAt": "2026-12-18T15:20:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "startedAt": "2026-12-18T13:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -25566,6 +25568,25 @@
           "to": "In Review",
           "by": "cron-pipeline-high-tier",
           "note": "add_remote PR #240 merged; Story to In Review ahead of Blue/Done closeout."
+        },
+        {
+          "at": "2026-12-18T13:05:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "cron-pipeline-high-tier",
+          "note": "Story tdd set Green (child Task PD-GIT-ADD-REMOTE-01 tdd Green; all bdd Green) ahead of closeout."
+        },
+        {
+          "at": "2026-12-18T15:20:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: only child Task PD-GIT-ADD-REMOTE-01 Done/Blue; all bdd Green. Owner-authorized."
+        },
+        {
+          "at": "2026-12-18T15:20:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout; child Task complete."
         }
       ]
     },
@@ -25722,17 +25743,19 @@
       "level": "Task",
       "title": "GIT：審核式 add_remote（不 fetch／不 -f）",
       "parentId": "S-GIT-WRITE-ADD-REMOTE-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T12:30:00+08:00",
+      "updatedAt": "2026-12-18T15:20:00+08:00",
+      "completedAt": "2026-12-18T15:20:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "prUrl": "https://github.com/roy791202/AIAD/pull/240",
       "startedAt": "2026-12-18T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -25774,6 +25797,18 @@
           "to": "In Review",
           "by": "dev-agent-sonnet",
           "note": "PR opened; READY_FOR_TDD, independent acceptance pending."
+        },
+        {
+          "at": "2026-12-18T15:20:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (3 scenarios GREEN; mutation experiment proved discriminating), high-tier review APPROVE, PR #240 merged. No genuine RED — characterization-lock on pre-existing add_remote impl, accepted."
+        },
+        {
+          "at": "2026-12-18T15:20:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after independent acceptance + high-tier review."
         }
       ]
     },
