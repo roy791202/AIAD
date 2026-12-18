@@ -26163,14 +26163,15 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式清除上游追蹤，以免誤 checkout",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-19T10:30:00+08:00",
+      "startedAt": "2026-12-19T10:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -26179,7 +26180,7 @@
         {
           "id": "PD-GIT-UNSET-UPSTREAM-01-1",
           "title": "Denied approval does not clear upstream",
-          "status": "None",
+          "status": "Green",
           "given": "branch tracks origin/main",
           "when": "unset_upstream denied",
           "then": "upstream remains"
@@ -26187,7 +26188,7 @@
         {
           "id": "PD-GIT-UNSET-UPSTREAM-01-2",
           "title": "Approved unset-upstream clears tracking without checkout",
-          "status": "None",
+          "status": "Green",
           "given": "branch tracks origin/main",
           "when": "unset_upstream granted",
           "then": "no upstream; HEAD unchanged"
@@ -26195,7 +26196,7 @@
         {
           "id": "PD-GIT-UNSET-UPSTREAM-01-3",
           "title": "Missing branch, no upstream, detached HEAD fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "ghost or no-upstream or detached",
           "then": "fail without mutation"
@@ -26215,6 +26216,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-19T10:30:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Child task PD-GIT-UNSET-UPSTREAM-01 tests GREEN; awaiting independent acceptance."
         }
       ]
     },
@@ -26389,15 +26397,17 @@
       "level": "Task",
       "title": "GIT：審核式 unset_upstream（不 checkout／不 --force）",
       "parentId": "S-GIT-WRITE-UNSET-UPSTREAM-01",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-11-15T09:12:00+08:00",
+      "updatedAt": "2026-12-19T10:30:00+08:00",
+      "startedAt": "2026-12-19T10:00:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/267",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -26411,6 +26421,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "TDD-lock GitWritePort.unset_upstream. Same adapter/port/test paths plus reports/dispatch-pd/PD-GIT-UNSET-UPSTREAM-01.md. Never --set-upstream-to/checkout/reset --hard. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-19T10:30:00+08:00",
+          "by": "dev-agent",
+          "text": "No real RED: unset_upstream impl already on main; 3 scenario tests (pd_git_unset_upstream_01_1/2/3) GREEN on first run, nothing weakened. Lib suite 219 passed. Evidence: reports/dispatch-pd/PD-GIT-UNSET-UPSTREAM-01.md (local)."
         }
       ],
       "history": [
@@ -26420,6 +26435,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-19T10:30:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests added; PR opened; READY_FOR_TDD for independent acceptance."
         }
       ]
     },
