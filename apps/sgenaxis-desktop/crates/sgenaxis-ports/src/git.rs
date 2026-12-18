@@ -549,6 +549,12 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Create a non-bare repository in `dir`. Requires approval.
+    /// `git init -- <dir>`. Never `--bare` / `--template` / `-b` (force branch
+    /// name) / clone / fetch / remote add. Empty, multi-line, or option-like
+    /// paths and directories that are already repositories fail honestly.
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
     /// Never commit / push / `reset --hard` / `--force`. Never add paths

@@ -3502,6 +3502,71 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    #[test]
+    fn pd_git_repo_init_01_1_denied_approval_creates_no_git_dir() {
+        let dir = unique_temp("init1").join("d");
+        fs::create_dir_all(&dir).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .init_repo(dir.to_str().unwrap(), GitWriteApproval::denied())
+            .expect_err("denied init must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(!dir.join(".git").exists());
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_2_approved_creates_non_bare_repo_without_remote() {
+        let dir = unique_temp("init2").join("d");
+        fs::create_dir_all(&dir).unwrap();
+        let w = StdGitWrite::new();
+        w.init_repo(dir.to_str().unwrap(), GitWriteApproval::granted())
+            .expect("approved init");
+        assert!(dir.join(".git").exists());
+        assert_eq!(
+            git_stdout(&dir, &["rev-parse", "--is-bare-repository"]),
+            "false"
+        );
+        assert_eq!(git_stdout(&dir, &["remote"]), "");
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_2b_bare_dir_fails_without_reinit() {
+        let dir = unique_temp("init2b").join("bare");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "--bare"]);
+        let head_before = fs::read_to_string(dir.join("HEAD")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .init_repo(dir.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("bare dir must fail, not be re-initialised");
+        assert!(matches!(err, PortError::Git(_)), "got {err}");
+        assert!(!dir.join(".git").exists(), "no work-tree .git created");
+        assert_eq!(fs::read_to_string(dir.join("HEAD")).unwrap(), head_before);
+        assert_eq!(git_stdout(&dir, &["remote"]), "");
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_3_existing_repo_and_option_like_paths_fail() {
+        let root = unique_temp("init3");
+        let existing = root.join("existing");
+        fs::create_dir_all(&existing).unwrap();
+        git(&existing, &["init"]);
+        let w = StdGitWrite::new();
+        w.init_repo(existing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("already a repo must fail");
+        assert_eq!(git_stdout(&existing, &["remote"]), "");
+
+        for bad in ["", "   ", "--bare", "--template=/x", "-b", "a\nb"] {
+            w.init_repo(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+        }
+        assert!(!root.join("--bare").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

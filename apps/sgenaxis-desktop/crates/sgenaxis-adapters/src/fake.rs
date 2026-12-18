@@ -601,6 +601,8 @@ struct FakeGitWriteState {
     cherry_picks: HashMap<String, Vec<String>>,
     /// repo → approved ff-only merged branches, in order.
     ff_merges: HashMap<String, Vec<String>>,
+    /// dir → count of approved `init_repo` calls.
+    inits: HashMap<String, usize>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -864,6 +866,12 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Number of approved `init_repo` calls recorded for `dir`.
+    pub fn initialized(&self, dir: &str) -> usize {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -1922,6 +1930,26 @@ impl GitWritePort for FakeGitWrite {
             .entry(Self::key(repo))
             .or_default()
             .push(name.to_string());
+        Ok(())
+    }
+
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let target = dir.trim();
+        crate::git_write::require_init_dir(target)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let count = st.inits.entry(Self::key(target)).or_default();
+        if *count > 0 {
+            return Err(PortError::Git(format!("'{target}' is already a repository")));
+        }
+        *count += 1;
         Ok(())
     }
 

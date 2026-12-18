@@ -28,6 +28,24 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like directories before `init`.
+pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
+    if dir.is_empty() {
+        return Err(PortError::Other("empty init directory".into()));
+    }
+    if dir.contains('\n') || dir.contains('\0') {
+        return Err(PortError::Other(
+            "init directory must be a single line".into(),
+        ));
+    }
+    if dir.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like init directory is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like branch names before `merge`.
 pub(crate) fn require_merge_branch(branch: &str) -> Result<(), PortError> {
     if branch.is_empty() {
@@ -549,6 +567,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn init_repo(&self, _dir: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 
