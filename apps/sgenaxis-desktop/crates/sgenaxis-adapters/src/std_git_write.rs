@@ -81,6 +81,8 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Notes remove: `git notes remove -- <oid>` (default `refs/notes/commits`).
+//!   Never `notes prune` / `-f` / `--force` / `--stdin` / rebase.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1268,6 +1270,28 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn notes_remove(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let object = oid.trim();
+        if object.is_empty() {
+            return Err(PortError::Other("empty notes object id".into()));
+        }
+        if crate::git_write::notes_oid_out_of_scope(object) {
+            return Err(PortError::Other(
+                "force/prune/stdin/rebase notes writes are out of scope".into(),
+            ));
+        }
+        // Default notes ref only: `git notes remove -- <oid>`.
+        // Never prune / -f / --force / --stdin. `--` stops option parse.
+        self.run(repo, &["notes", "remove", "--", object])?;
         Ok(())
     }
 }

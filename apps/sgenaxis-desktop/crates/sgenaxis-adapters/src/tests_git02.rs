@@ -3108,6 +3108,118 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn note_for(repo: &str, oid: &str) -> Option<String> {
+        let out = Command::new("git")
+            .args(["-C", repo, "notes", "show", oid])
+            .output()
+            .expect("git notes show");
+        if !out.status.success() {
+            return None;
+        }
+        Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    fn notes_ref_list(repo: &str) -> String {
+        git_stdout(
+            Path::new(repo),
+            &["notes", "--ref=commits", "list"],
+        )
+    }
+
+    #[test]
+    fn pd_git_notes_remove_01_1_denied_approval_does_not_remove_notes() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head = rev_parse(repo, "HEAD");
+        git(&work, &["notes", "add", "-m", "keep-me", "HEAD"]);
+        assert_eq!(note_for(repo, &head).as_deref(), Some("keep-me"));
+        let notes_before = notes_ref_list(repo);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .notes_remove(repo, &head, GitWriteApproval::denied())
+            .expect_err("denied notes_remove must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(note_for(repo, &head).as_deref(), Some("keep-me"));
+        assert_eq!(rev_parse(repo, "HEAD"), head);
+        assert_eq!(notes_ref_list(repo), notes_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_remove_01_2_approved_deletes_default_ref_note_for_one_oid() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "second\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "second"]);
+        let head = rev_parse(repo, "HEAD");
+        let parent = rev_parse(repo, "HEAD^");
+        git(&work, &["notes", "add", "-m", "note-head", "HEAD"]);
+        git(&work, &["notes", "add", "-m", "note-parent", "HEAD^"]);
+        let notes_before = notes_ref_list(repo);
+        assert!(notes_before.contains(&head), "{notes_before}");
+        assert!(notes_before.contains(&parent), "{notes_before}");
+        let w = StdGitWrite::new();
+
+        w.notes_remove(repo, &head, GitWriteApproval::granted())
+            .expect("approved notes_remove");
+
+        assert!(note_for(repo, &head).is_none(), "head note must be gone");
+        assert_eq!(note_for(repo, &parent).as_deref(), Some("note-parent"));
+        assert_eq!(rev_parse(repo, "HEAD"), head);
+        let notes_after = notes_ref_list(repo);
+        assert!(!notes_after.contains(&head), "{notes_after}");
+        assert!(notes_after.contains(&parent), "{notes_after}");
+        assert!(
+            !Path::new(repo).join(".git").join("FETCH_HEAD").exists(),
+            "no fetch/prune side effect"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_remove_01_3_missing_oid_missing_note_and_option_like_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head = rev_parse(repo, "HEAD");
+        git(&work, &["notes", "add", "-m", "keep-me", "HEAD"]);
+        let notes_before = notes_ref_list(repo);
+        let w = StdGitWrite::new();
+        let missing = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        fs::write(work.join("a.txt"), "no-note\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "no-note"]);
+        let no_note = rev_parse(repo, "HEAD");
+        let err = w
+            .notes_remove(repo, &no_note, GitWriteApproval::granted())
+            .expect_err("missing note must fail");
+        assert!(!matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+
+        for oid in [missing, "-f", "--stdin", "--prune", ""] {
+            w.notes_remove(repo, oid, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for oid={oid:?}"));
+        }
+        assert_eq!(
+            note_for(repo, &head).as_deref(),
+            Some("keep-me"),
+            "original note mutated"
+        );
+        let listed = notes_ref_list(repo);
+        assert!(
+            listed.contains(&head),
+            "notes list lost original oid: {listed}"
+        );
+        assert_eq!(
+            listed.lines().filter(|l| l.contains(&head)).count(),
+            notes_before.lines().filter(|l| l.contains(&head)).count()
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

@@ -1,8 +1,108 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:40:00+08:00",
+  "updatedAt": "2026-12-19T00:20:00+08:00",
   "items": [
+    {
+      "id": "S-GIT-WRITE-NOTES-REMOVE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式移除 git notes，以免誤 prune 或 force 改寫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-19T00:15:00+08:00",
+      "updatedAt": "2026-12-19T00:15:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-REMOVE-01-1",
+          "title": "Denied approval does not remove notes",
+          "status": "Green",
+          "given": "a default-ref note on HEAD",
+          "when": "notes_remove denied",
+          "then": "PermissionDenied; note and HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-NOTES-REMOVE-01-2",
+          "title": "Approved notes_remove deletes the default-ref note for one oid",
+          "status": "Green",
+          "given": "notes on two oids",
+          "when": "notes_remove granted for one oid",
+          "then": "that oid has no note; no prune/rebase/force rewrite of other notes"
+        },
+        {
+          "id": "PD-GIT-NOTES-REMOVE-01-3",
+          "title": "Missing oid, missing note, -f, --stdin, option-like names fail honestly",
+          "status": "Green",
+          "given": "an existing note",
+          "when": "missing oid, missing note, or -f/--stdin",
+          "then": "fail without mutating notes"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story for PD-GIT-NOTES-REMOVE-01 so scenarioIds validate."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Added so child Task parentId exists."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-REMOVE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes remove（不 prune／不 -f）",
+      "parentId": "S-GIT-WRITE-NOTES-REMOVE-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-19T00:15:00+08:00",
+      "updatedAt": "2026-12-19T00:20:00+08:00",
+      "startedAt": "2026-12-19T00:15:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-REMOVE-01-1",
+        "PD-GIT-NOTES-REMOVE-01-2",
+        "PD-GIT-NOTES-REMOVE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed. TDD-lock GitWritePort.notes_remove. Command: git notes remove -- <oid>. Never notes prune, --force, --stdin, rebase."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "領卡；分支 feature/PD-GIT-NOTES-REMOVE-01-notes-remove。"
+        }
+      ]
+    },
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
       "level": "Task",
