@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:40:00+08:00",
+  "updatedAt": "2026-12-19T00:15:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32298,7 +32298,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-18T23:12:00+08:00",
-      "updatedAt": "2026-12-18T23:29:00+08:00",
+      "updatedAt": "2026-12-19T00:15:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -32333,6 +32333,16 @@
           "at": "2026-12-18T23:29:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "Draft PR https://github.com/roy791202/AIAD/pull/261. Waiting for independent TDD_FAIL only (not self-verify)."
+        },
+        {
+          "at": "2026-12-19T00:05:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "High-tier CHANGES_REQUIRED (reviewer bc-cbb428dd-6c2a-532b-89bd-6001a0b53b6a): dest used Path::exists() so dangling dest symlink and parent-symlink escape reached git. Fixing dest dirent via symlink_metadata (AlreadyExists, no follow dest) and canonicalize parent confinement before git. Not Done/blue."
+        },
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD after CHANGES_REQUIRED. StdGitWrite: dest lexists via symlink_metadata (dangling dest → AlreadyExists, dest not followed); parent canonicalize, reject escape; git not invoked until dest is absent and strictly inside the repo. Std 01-3 dangling-symlink dest and parent-symlink dest added. cargo test -p sgenaxis-adapters pd_git_bundle_create_01: 6 passed. Independent TDD required (new verifier ≠ this agent ≠ high-tier reviewer). Not Done/blue."
         }
       ],
       "history": [
@@ -32356,6 +32366,20 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "TDD self-test Green (6/6). READY_FOR_TDD. Independent verifier must re-run. Not Done."
+        },
+        {
+          "at": "2026-12-19T00:05:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "CHANGES_REQUIRED dest lstat + parent canonicalize confinement."
+        },
+        {
+          "at": "2026-12-19T00:15:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Self-test Green after dest confinement. READY_FOR_TDD. Independent verifier must re-run. Not Done."
         }
       ]
     }
