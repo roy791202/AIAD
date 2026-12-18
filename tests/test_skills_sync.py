@@ -95,6 +95,21 @@ def test_should_route_to_factory_landscape_from_index():
     assert f"](../{LANDSCAPE_ID}/SKILL.md)" in index
 
 
+GENMEDIA_ID = "ai-dev-genmedia-landscape"
+
+
+def test_should_register_genmedia_landscape_skill_with_three_references():
+    assert GENMEDIA_ID in sync.SKILL_IDS
+    targets = sync.build_targets()
+    refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / GENMEDIA_ID / "references")
+    assert refs == ["hosted-services.md", "local-tools.md", "model-download.md"]
+
+
+def test_should_route_to_genmedia_landscape_from_index():
+    index = (sync.SRC / sync.INDEX_ID / "SKILL.md").read_text(encoding="utf-8")
+    assert f"](../{GENMEDIA_ID}/SKILL.md)" in index
+
+
 def test_should_rewrite_own_references_for_non_index_skill():
     out = sync.to_repo_links("[m](references/m01.md)", sync.ROOT / "AGENTS.md", TESTS_ID)
     assert out == f"[m](.agents/skills/{TESTS_ID}/references/m01.md)"
