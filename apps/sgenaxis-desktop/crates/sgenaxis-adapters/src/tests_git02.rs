@@ -3532,6 +3532,23 @@ mod std_write_temp {
     }
 
     #[test]
+    fn pd_git_repo_init_01_2b_bare_dir_fails_without_reinit() {
+        let dir = unique_temp("init2b").join("bare");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "--bare"]);
+        let head_before = fs::read_to_string(dir.join("HEAD")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .init_repo(dir.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("bare dir must fail, not be re-initialised");
+        assert!(matches!(err, PortError::Git(_)), "got {err}");
+        assert!(!dir.join(".git").exists(), "no work-tree .git created");
+        assert_eq!(fs::read_to_string(dir.join("HEAD")).unwrap(), head_before);
+        assert_eq!(git_stdout(&dir, &["remote"]), "");
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
     fn pd_git_repo_init_01_3_existing_repo_and_option_like_paths_fail() {
         let root = unique_temp("init3");
         let existing = root.join("existing");
