@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T15:15:00+08:00",
+  "updatedAt": "2026-12-18T15:27:56+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31832,14 +31832,16 @@
       "level": "Task",
       "title": "新增 ai-dev-factory-landscape skill：GitHub 軟體工廠專案的功能／機制／skills 外部調研參考",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T15:15:00+08:00",
-      "updatedAt": "2026-12-18T15:15:00+08:00",
-      "tdd": "Red",
-      "ci": "None",
+      "startedAt": "2026-12-18T15:27:56+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/241",
+      "updatedAt": "2026-12-18T15:27:56+08:00",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -31863,6 +31865,11 @@
           "at": "2026-12-18T15:15:00+08:00",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
           "text": "驗收代理另須人工抽查（測試驗不到內容正確性）：三份參考檔各抽至少 5 筆專案，開連結核對狀態（封存／改名／停止維護）與所述機制是否與來源相符；確認標「未查證」的項目沒有被主檔當成事實引用；確認主檔「本專案」欄只引用主索引已有的原則。調研為 2026-12-18 快照，星數為約略值。"
+        },
+        {
+          "at": "2026-12-18T15:27:56+08:00",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "text": "實作在 PR https://github.com/roy791202/AIAD/pull/241（先於本卡完成，見首則備註的揭露）。RED：main 363a52e9 上 pytest -k factory_landscape 為 2 failed。GREEN：本分支 python tools/skills/sync_skills.py --check 回傳 0、tests/test_skills_sync.py 23 passed。改檔均在允許範圍內。未做：完整 PR gate 未在本機跑；內容正確性（三份參考檔與來源是否相符）未經獨立抽查，留給驗收代理。READY_FOR_TDD。"
         }
       ],
       "history": [
@@ -31872,6 +31879,13 @@
           "to": "Backlog",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
           "note": "建卡（事後預製；實作已在 PR #241，TDD 清單已定義、RED 於 main 實跑可重現）。待 Owner 核准後，PR #241 才把本卡移到 In Review。"
+        },
+        {
+          "at": "2026-12-18T15:27:56+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "note": "TDD Green：兩個新測試由 RED 轉 GREEN，skills 測試 23/23、sync --check OK。READY_FOR_TDD，待獨立驗收（本 session 不得驗收）。"
         }
       ]
     }
