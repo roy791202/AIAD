@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T15:30:33+08:00",
+  "updatedAt": "2026-12-18T15:39:07+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31875,14 +31875,17 @@
       "level": "Task",
       "title": "新增 ai-dev-factory-landscape skill：GitHub 軟體工廠專案的功能／機制／skills 外部調研參考",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Yellow",
+      "lightReason": "被獨立驗收退回一次（TDD_FAIL：主檔「本專案」欄有三格不是引用主索引），已修正並重送驗收。",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T15:15:00+08:00",
-      "updatedAt": "2026-12-18T15:15:00+08:00",
-      "tdd": "Red",
-      "ci": "None",
+      "startedAt": "2026-12-18T15:27:56+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/241",
+      "updatedAt": "2026-12-18T15:39:07+08:00",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -31906,6 +31909,16 @@
           "at": "2026-12-18T15:15:00+08:00",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
           "text": "驗收代理另須人工抽查（測試驗不到內容正確性）：三份參考檔各抽至少 5 筆專案，開連結核對狀態（封存／改名／停止維護）與所述機制是否與來源相符；確認標「未查證」的項目沒有被主檔當成事實引用；確認主檔「本專案」欄只引用主索引已有的原則。調研為 2026-12-18 快照，星數為約略值。"
+        },
+        {
+          "at": "2026-12-18T15:27:56+08:00",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "text": "實作在 PR https://github.com/roy791202/AIAD/pull/241（先於本卡完成，見首則備註的揭露）。RED：main 363a52e9 上 pytest -k factory_landscape 為 2 failed。GREEN：本分支 python tools/skills/sync_skills.py --check 回傳 0、tests/test_skills_sync.py 23 passed。改檔均在允許範圍內。未做：完整 PR gate 未在本機跑；內容正確性（三份參考檔與來源是否相符）未經獨立抽查，留給驗收代理。READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-18T15:39:07+08:00",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "text": "獨立驗收結果（另起的 Claude Fable 5.2 子代理，非本開發 session；報告在本機 reports/dispatch-pd/PD-AIDEV-SKILLS-FACTORY-LANDSCAPE-01-TDD-REVIEW.md，reports/ 不進版控）：TDD_FAIL。自動檢查全過（sync --check exit 0、skills 測試 23 passed 0 skipped、RED 在 main 重現 2 failed、16 個改檔都在允許範圍）。退回原因：SKILL.md「本專案」欄宣稱只引用主索引，但有三格引用的是主索引沒有的字句（產生的 AGENTS.md、sync_skills.py、加引號的「只讀當下那一份」）。另有低度發現：Agent Orchestrator 與 Superset 的改名沒記或標成未確認、ralph 挑的是優先度最高而非第一個 story、AutoGen 授權標示、四處無法查證卻沒標「未查證」。抽查 36 個專案，狀態類敘述無一錯誤。本 session 的修正：改寫該欄說明與三格內容、補兩筆改名並更新連結、修正 ralph 敘述、AutoGen 改記 GitHub 標示的 CC-BY-4.0、四處加上「未查證」；重跑 sync --check exit 0、skills 測試 23 passed。驗收者未跑：完整 PR gate、其他測試套件、其餘約 25 個專案的機制敘述、高階審查。重送 READY_FOR_TDD。"
         }
       ],
       "history": [
@@ -31915,6 +31928,27 @@
           "to": "Backlog",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示補走預製期)",
           "note": "建卡（事後預製；實作已在 PR #241，TDD 清單已定義、RED 於 main 實跑可重現）。待 Owner 核准後，PR #241 才把本卡移到 In Review。"
+        },
+        {
+          "at": "2026-12-18T15:27:56+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "note": "TDD Green：兩個新測試由 RED 轉 GREEN，skills 測試 23/23、sync --check OK。READY_FOR_TDD，待獨立驗收（本 session 不得驗收）。"
+        },
+        {
+          "at": "2026-12-18T15:39:07+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "note": "獨立驗收 TDD_FAIL，退回實作（由開發 session 依驗收報告代為記錄；驗收代理被限制不得改看板）。"
+        },
+        {
+          "at": "2026-12-18T15:39:07+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
+          "note": "已依驗收發現修正並重跑測試，重送 READY_FOR_TDD；黃燈（被退回一次）。待同一位獨立驗收者複驗。"
         }
       ]
     },
