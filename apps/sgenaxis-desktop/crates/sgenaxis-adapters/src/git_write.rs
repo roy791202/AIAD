@@ -12,7 +12,6 @@ pub const GIT_WRITE_GATED_MSG: &str =
 /// Returned when approval was not granted for this mutation.
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
 
-/// Names that would become flags or mutate remotes / switch HEAD.
 /// Reject empty, multi-line, and option-like commit ids before `cherry-pick`.
 pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     if oid.is_empty() {
@@ -29,6 +28,7 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Names that would become flags or mutate remotes / switch HEAD.
 pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();

@@ -3311,6 +3311,34 @@ mod std_write_temp {
     }
 
     #[test]
+    fn pd_git_cherry_pick_01_2b_linear_history_still_makes_new_commit_not_ff() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        // base (HEAD, main) -> A on `feature`; HEAD is exactly A's parent, so
+        // `--ff` would fast-forward HEAD to A while a plain pick makes a new commit.
+        git(&work, &["checkout", "-b", "feature"]);
+        fs::write(work.join("b.txt"), "from-feature\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        git(&work, &["commit", "-m", "feature change"]);
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        git(&work, &["checkout", "main"]);
+        let base = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_eq!(git_stdout(&work, &["rev-parse", &format!("{oid}^")]), base);
+        let w = StdGitWrite::new();
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_ne!(head_after, oid, "must be a new commit, not a fast-forward to source");
+        assert_ne!(head_after, base);
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), base);
+        assert_eq!(fs::read_to_string(work.join("b.txt")).unwrap(), "from-feature\n");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
     fn pd_git_cherry_pick_01_3_missing_oid_option_like_and_dirty_overwrite_fail() {
         let (work, _bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
