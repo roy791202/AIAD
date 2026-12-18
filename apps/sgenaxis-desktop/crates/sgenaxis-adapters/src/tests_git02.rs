@@ -1448,6 +1448,88 @@ mod std_write_temp {
     }
 
     #[test]
+    fn pd_git_rename_remote_01_1_denied_approval_keeps_name() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        let err = w
+            .rename_remote(repo, "origin", "upstream", GitWriteApproval::denied())
+            .expect_err("denied rename must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_list(repo), before);
+        assert!(remote_names(repo).contains("origin"));
+        assert!(!remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_rename_remote_01_2_approved_renames_keeping_url_without_fetch_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let bare_refs = |dir: &Path| {
+            Command::new("git")
+                .args(["-C", dir.to_str().unwrap(), "for-each-ref"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let bare_refs_before = bare_refs(&bare);
+        let get_url = |name: &str| {
+            let out = Command::new("git")
+                .args(["-C", repo, "remote", "get-url", name])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "get-url {name}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let original_url = get_url("origin");
+
+        w.rename_remote(repo, "origin", "upstream", GitWriteApproval::granted())
+            .expect("approved rename");
+
+        let names = remote_names(repo);
+        assert!(names.contains("upstream"), "{names}");
+        assert!(!names.contains("origin"), "{names}");
+        assert_eq!(get_url("upstream"), original_url, "url must be unchanged");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(bare_refs_before, bare_refs(&bare), "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_rename_remote_01_3_unknown_duplicate_and_option_like_names_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        let before = remote_list(repo);
+
+        for (old, new) in [
+            ("ghost", "renamed"),
+            ("origin", "upstream"),
+            ("origin", "-f"),
+            ("origin", "--push"),
+            ("origin", "--mirror"),
+            ("-f", "renamed"),
+            ("--push", "renamed"),
+            ("origin", ""),
+            ("", "renamed"),
+        ] {
+            w.rename_remote(repo, old, new, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for old={old:?} new={new:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {old:?}->{new:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
     fn std_write_set_remote_url_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
