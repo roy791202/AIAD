@@ -7,7 +7,7 @@
 //! such files are reported as a format mismatch ([`BoardLoadErrorKind::WrongFormat`]).
 
 use serde_json::Value;
-use sgenaxis_ports::FileSystemPort;
+use eluslot_ports::FileSystemPort;
 
 use crate::error::{BoardLoadError, BoardLoadErrorKind, HostError};
 
@@ -143,7 +143,7 @@ pub fn load_board_file(fs: &dyn FileSystemPort, path: &str) -> Result<BoardSnaps
 
 #[cfg(test)]
 mod tests {
-    use sgenaxis_adapters::FakeFileSystem;
+    use eluslot_adapters::FakeFileSystem;
 
     use super::*;
 
@@ -158,8 +158,8 @@ mod tests {
 /// S-BOARD-LIVE-JSON-01 — docs/board.json format (TDD packet 06-tdd.md §2).
 #[cfg(test)]
 mod board_json_tests {
-    use sgenaxis_adapters::FakeFileSystem;
-    use sgenaxis_ports::FileSystemPort;
+    use eluslot_adapters::FakeFileSystem;
+    use eluslot_ports::FileSystemPort;
 
     use super::*;
 
