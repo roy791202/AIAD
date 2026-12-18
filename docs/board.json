@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T21:03:53+08:00",
+  "updatedAt": "2026-12-18T21:10:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -25595,11 +25595,13 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式移除本地 remote，以免誤 prune",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T16:20:00+08:00",
+      "updatedAt": "2026-12-18T21:10:00+08:00",
+      "completedAt": "2026-12-18T21:10:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "startedAt": "2026-12-18T16:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -25655,6 +25657,18 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Child Task PD-GIT-REMOVE-REMOTE-01 tdd Green; bdd Green; ahead of closeout."
+        },
+        {
+          "at": "2026-12-18T21:10:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: only child Task PD-GIT-REMOVE-REMOTE-01 Done/Blue; all bdd Green. Owner-authorized."
+        },
+        {
+          "at": "2026-12-18T21:10:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout; child Task complete."
         }
       ]
     },
@@ -25825,17 +25839,19 @@
       "level": "Task",
       "title": "GIT：審核式 remove_remote（不 prune／不 fetch）",
       "parentId": "S-GIT-WRITE-REMOVE-REMOTE-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T16:20:00+08:00",
+      "updatedAt": "2026-12-18T21:10:00+08:00",
+      "completedAt": "2026-12-18T21:10:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "prUrl": "https://github.com/roy791202/AIAD/pull/247",
       "startedAt": "2026-12-18T16:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -25877,6 +25893,18 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR opened; 3 scenario tests GREEN (no real RED, impl pre-existed). READY_FOR_TDD."
+        },
+        {
+          "at": "2026-12-18T21:10:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (3 scenarios GREEN; mutation experiment caught no-op/ignore-approval/prune/fetch/swallowed-error), high-tier review APPROVE, PR #247 merged. Characterization-lock on pre-existing remove_remote impl; no genuine RED, accepted. Dispatch report kept local per .gitignore."
+        },
+        {
+          "at": "2026-12-18T21:10:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after independent acceptance + high-tier review."
         }
       ]
     },
