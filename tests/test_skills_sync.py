@@ -80,6 +80,21 @@ def test_should_copy_product_tests_references_to_claude_skills():
     assert len(refs) == 13
 
 
+LANDSCAPE_ID = "ai-dev-factory-landscape"
+
+
+def test_should_register_factory_landscape_skill_with_three_references():
+    assert LANDSCAPE_ID in sync.SKILL_IDS
+    targets = sync.build_targets()
+    refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / LANDSCAPE_ID / "references")
+    assert refs == ["agent-frameworks.md", "orchestration.md", "spec-methods.md"]
+
+
+def test_should_route_to_factory_landscape_from_index():
+    index = (sync.SRC / sync.INDEX_ID / "SKILL.md").read_text(encoding="utf-8")
+    assert f"](../{LANDSCAPE_ID}/SKILL.md)" in index
+
+
 def test_should_rewrite_own_references_for_non_index_skill():
     out = sync.to_repo_links("[m](references/m01.md)", sync.ROOT / "AGENTS.md", TESTS_ID)
     assert out == f"[m](.agents/skills/{TESTS_ID}/references/m01.md)"
