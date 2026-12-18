@@ -1551,6 +1551,34 @@ fn pd_git_merge_ff_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_repo_init_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.init_repo("/d", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert_eq!(w.initialized("/d"), 0);
+
+    for bad in ["", "   ", "--bare", "--template=/x", "-b", "a\nb"] {
+        let err = w.init_repo(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+
+    w.init_repo("/d", GitWriteApproval::granted())
+        .expect("approved init");
+    assert_eq!(w.initialized("/d"), 1);
+    assert!(w.init_repo("/d", GitWriteApproval::granted()).is_err());
+    assert_eq!(w.initialized("/d"), 1);
+    assert_eq!(w.push_count("/d"), 0);
+}
+
+#[test]
+fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.init_repo("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

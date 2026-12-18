@@ -992,6 +992,32 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = dir.trim();
+        crate::git_write::require_init_dir(target)?;
+        let path = std::path::Path::new(target);
+        // `git init` silently re-initializes; an existing work tree or bare
+        // repo must fail honestly instead.
+        let is_bare_repo = path.join("HEAD").exists() && path.join("objects").exists();
+        if path.join(".git").exists() || is_bare_repo {
+            return Err(PortError::Git(format!("'{target}' is already a repository")));
+        }
+        // Non-bare only: never `--bare` / `--template` / `-b`. No remote, no
+        // clone / fetch. `--` stops option parse. Runs outside any repo, so
+        // no `-C`.
+        let output = Command::new(&self.program)
+            .args(["init", "--", target])
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let code = output.status.code().unwrap_or(-1);
+            return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
+        }
+        Ok(())
+    }
+
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
         if self.require_conflict_kind(repo).is_ok() {
