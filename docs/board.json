@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T12:10:00+08:00",
+  "updatedAt": "2026-12-18T12:20:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31652,10 +31652,12 @@
       "level": "Story",
       "title": "身為在 Git UX mock 模式下操作的使用者，我想要 git-ux-mock.js 能無語法錯誤地載入，以便 Git 工作台 mock 視圖能正常渲染，而不是整支腳本解析失敗讓整個 mock 模式失效",
       "parentId": "PRODUCT-SHELL-FIDELITY-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-18T11:10:00+08:00",
-      "updatedAt": "2026-12-18T12:10:00+08:00",
+      "updatedAt": "2026-12-18T12:20:00+08:00",
+      "completedAt": "2026-12-18T12:20:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "owner": "AIAD",
       "tdd": "Green",
       "ci": "None",
@@ -31723,6 +31725,13 @@
           "to": "In Review",
           "by": "Owner（指示；Story 送審，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
           "note": "其唯一 Task PD-GITUX-MOCK-FIX-01 已獨立驗收 PASS（#237 已合併）、bdd FIX-1/2/3 全 Green，Owner 指示：In Progress → In Review 送結案。"
+        },
+        {
+          "at": "2026-12-18T12:20:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、#237 已合併、#238 已將 Story 移到 In Review，Owner 指示結案：In Review → Done／Blue。"
         }
       ]
     },
@@ -31731,14 +31740,16 @@
       "level": "Task",
       "title": "修正 git-ux-mock.js:115 模板字串語法錯誤，並補整檔編譯防回歸測試",
       "parentId": "S-GITUX-MOCK-FIX-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T11:20:00+08:00",
       "startedAt": "2026-12-18T12:00:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/237",
-      "updatedAt": "2026-12-18T12:00:00+08:00",
+      "updatedAt": "2026-12-18T12:20:00+08:00",
+      "completedAt": "2026-12-18T12:20:00+08:00",
+      "approvedBy": "roy791202 (Owner)",
       "tdd": "Green",
       "ci": "Pending",
       "estimate": {
@@ -31785,6 +31796,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Sonnet 5.5, side session)",
           "note": "TDD Green：FIX-1..3 由 RED（整檔 SyntaxError）轉 GREEN；node --test 87/87。READY_FOR_TDD，待獨立驗收。"
+        },
+        {
+          "at": "2026-12-18T12:20:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示；結案 PR，board-closeout，檔案由 Claude Opus 4.8 代改，非這些卡的開發者）",
+          "note": "獨立驗收 PASS、#237 已合併、#238 已將 Story 移到 In Review，Owner 指示結案：In Review → Done／Blue。"
         }
       ]
     }
