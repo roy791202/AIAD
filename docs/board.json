@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T10:32:00+08:00",
+  "updatedAt": "2026-12-18T10:33:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31235,12 +31235,12 @@
       "level": "Story",
       "title": "身為使用 SGenAxis 的人，我想要看板 zone-chip 的藍色也用設計 token，不要寫死色碼",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T10:33:00+08:00",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 1
@@ -31253,7 +31253,7 @@
           "when": "讀 .zone-chip[data-zone=blue] b 規則",
           "then": "color 是 var(--status-running)，無寫死 hex",
           "test": "zone-chip-token.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B2-02B-2",
@@ -31262,7 +31262,7 @@
           "when": "讀 --status-running",
           "then": "定義為 #56a8ff",
           "test": "zone-chip-token.test.cjs",
-          "status": "None"
+          "status": "Green"
         },
         {
           "id": "S-UIPARAM-FIX-B2-02B-3",
@@ -31271,7 +31271,7 @@
           "when": "讀 gray/yellow/red/green 的 zone-chip 規則",
           "then": "各自維持原 var()",
           "test": "zone-chip-token.test.cjs",
-          "status": "None"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -31295,6 +31295,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期補 BDD（docs/bdd/<id>.feature）與 TDD（docs/bdd/UIPARAM-FOLLOWUP-TDD-TASKS.md），新增子 Task。"
+        },
+        {
+          "at": "2026-12-18T10:33:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "TDD Green：02B-1..3 通過（RED 只有 02B-1 失敗；ui node --test 71/71）。待獨立驗收。"
         }
       ]
     },
@@ -31506,13 +31513,15 @@
       "level": "Task",
       "title": "zone-chip 藍改用 var(--status-running)",
       "parentId": "S-UIPARAM-FIX-B2-02B",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T10:30:00+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
+      "updatedAt": "2026-12-18T10:33:00+08:00",
+      "tdd": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/231",
+      "startedAt": "2026-12-18T10:33:00+08:00",
       "ci": "None",
       "estimate": {
         "hours": 1
@@ -31541,6 +31550,13 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "建卡（預製期；UIPARAM follow-up 子 Task）。"
+        },
+        {
+          "at": "2026-12-18T10:33:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude)",
+          "note": "TDD Green：02B-1..3 通過（RED 只有 02B-1 失敗；ui node --test 71/71）。待獨立驗收。"
         }
       ]
     }
