@@ -969,6 +969,29 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = branch.trim();
+        crate::git_write::require_merge_branch(name)?;
+        // Local branch only; `refs/heads/` prefix keeps tags / remote refs out.
+        // Never `--no-ff` / `--squash` / `-X`. Never pull / rebase / push.
+        // `--ff-only` refuses diverged history and leaves HEAD untouched.
+        let local_ref = format!("refs/heads/{name}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &local_ref])
+            .is_err()
+        {
+            return Err(PortError::Git(format!("branch '{name}' not found")));
+        }
+        self.run(repo, &["merge", "--ff-only", "--", name])?;
+        Ok(())
+    }
+
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
         if self.require_conflict_kind(repo).is_ok() {
