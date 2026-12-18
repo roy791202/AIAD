@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T11:05:00+08:00",
+  "updatedAt": "2026-12-18T11:10:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31646,6 +31646,39 @@
       ],
       "completedAt": "2026-12-18T11:05:00+08:00",
       "approvedBy": "roy791202 (Owner)"
+    },
+    {
+      "id": "S-GITUX-MOCK-FIX-01",
+      "level": "Story",
+      "title": "身為在 Git UX mock 模式下操作的使用者，我想要 git-ux-mock.js 能無語法錯誤地載入，以便 Git 工作台 mock 視圖能正常渲染，而不是整支腳本解析失敗讓整個 mock 模式失效",
+      "parentId": "PRODUCT-SHELL-FIDELITY-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-18T11:10:00+08:00",
+      "updatedAt": "2026-12-18T11:10:00+08:00",
+      "owner": "AIAD",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [],
+      "notes": [
+        {
+          "at": "2026-12-18T11:10:00+08:00",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示建卡)",
+          "text": "既有缺陷（非 UIPARAM follow-up 引入）：apps/sgenaxis-desktop/ui/git-ux-mock.js:115 在 node --check 下 SyntaxError: Unexpected token '{'。該行是 changes() 函式回傳的模板字串，分隔符不平衡（backtick 7 個＝奇數、{ 20 vs } 21），巢狀模板字串錯配。此檔是瀏覽器 <script defer> 的 IIFE（index.html:1420 載入、無 ESM），所以瀏覽器也會解析失敗 → Git UX mock 模式（isGitUxMockMode，app.js:4584）實際在執行期是壞的。UI node --test 以 node:vm 切個別函式，未載入整檔，因此 71/71 仍過、沒踩到。由 #229/#231/#233 的三個獨立驗收代理各自發現。建議修法：修正 git-ux-mock.js:115 巢狀模板字串的 backtick/brace 錯配；並補一條防回歸測試（node --check git-ux-mock.js，或載入整檔的 smoke test），納入 PR 測試子集。預製期再補 BDD/TDD 與實作 Task 後方可派工；storyPoints 為暫估。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-18T11:10:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "PM (Claude Opus 4.8, preproduction；Owner 指示建卡)",
+          "note": "建卡（既有 git-ux-mock.js:115 語法錯誤，#229/#231/#233 驗收發現；Owner 指示入板追蹤，灰燈 Backlog）。"
+        }
+      ]
     }
   ],
   "migration": {
