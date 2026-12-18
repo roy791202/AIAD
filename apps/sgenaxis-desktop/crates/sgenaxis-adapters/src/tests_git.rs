@@ -1852,3 +1852,70 @@ fn std_git_porcelain_parser_via_module_tests() {
     let err = git.status("").expect_err("empty path");
     assert!(matches!(err, PortError::InvalidPath(_)));
 }
+
+#[test]
+fn pd_git_archive_01_1_denied_approval_records_no_archive() {
+    let w = FakeGitWrite::new();
+    let err = w
+        .archive("/r", "HEAD", "out.tar", GitWriteApproval::denied())
+        .expect_err("denied archive must fail");
+    assert!(
+        matches!(err, PortError::PermissionDenied(_)),
+        "denied archive must be permission denied, got {err:?}"
+    );
+    assert!(w.last_archive("/r").is_none());
+    assert!(w.archived_dests("/r").is_empty());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_archive_01_1_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.archive("/any", "HEAD", "out.tar", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_archive_01_2_granted_records_tar_dest_without_fetch_or_push() {
+    let w = FakeGitWrite::new();
+    w.archive("/r", "HEAD", "out.tar", GitWriteApproval::granted())
+        .expect("approved archive");
+    assert_eq!(
+        w.last_archive("/r"),
+        Some(("HEAD".to_string(), "out.tar".to_string()))
+    );
+    assert_eq!(w.archived_dests("/r"), vec!["out.tar".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_archive_01_3_option_like_existing_dest_and_git_path_fail() {
+    let w = FakeGitWrite::new();
+    w.archive("/r", "HEAD", "keep.tar", GitWriteApproval::granted())
+        .expect("seed dest");
+    let cases = [
+        ("", "out.tar"),
+        ("-o", "out.tar"),
+        ("--remote", "out.tar"),
+        ("HEAD", ""),
+        ("HEAD", "-o"),
+        ("HEAD", "--remote"),
+        ("HEAD", ".git/out.tar"),
+        ("HEAD", "out.git.tar"),
+        ("HEAD", "keep.tar"),
+        ("HEAD", "../out.tar"),
+    ];
+    for (treeish, dest) in cases {
+        w.archive("/r", treeish, dest, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for treeish={treeish:?} dest={dest:?}"));
+        assert_eq!(
+            w.archived_dests("/r"),
+            vec!["keep.tar".to_string()],
+            "dest mutated for treeish={treeish:?} dest={dest:?}"
+        );
+        assert_eq!(w.push_count("/r"), 0);
+        assert!(w.last_fetch("/r").is_none());
+    }
+}

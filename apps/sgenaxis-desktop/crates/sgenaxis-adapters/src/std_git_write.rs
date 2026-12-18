@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Archive: `git archive --format=tar --output=<dest> -- <tree-ish>`.
+//!   Dest is one new relative path inside the repo. Never zip / `--remote` /
+//!   `--exec` / overwrite. Missing oid and option-like dest/oid fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -396,12 +399,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -431,6 +429,20 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn write_tar_archive(&self, repo: &str, treeish: &str, dest: &str) -> Result<(), PortError> {
+        let dest_path = Path::new(repo).join(dest);
+        if dest_path.exists() {
+            return Err(PortError::AlreadyExists(dest.into()));
+        }
+        let output = format!("--output={dest}");
+        // Tar only. Never `--format=zip` / `--remote` / `--exec`. `--` stops flags.
+        let result = self.run(repo, &["archive", "--format=tar", &output, "--", treeish]);
+        if result.is_err() && dest_path.exists() {
+            let _ = fs::remove_file(&dest_path);
+        }
+        result.map(|_| ())
     }
 }
 
@@ -1269,6 +1281,20 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn archive(
+        &self,
+        repo: &str,
+        treeish: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let treeish = treeish.trim();
+        let dest = dest.trim();
+        crate::git_write::require_archive_args(treeish, dest)?;
+        self.write_tar_archive(repo, treeish, dest)
     }
 }
 
