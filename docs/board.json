@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T21:03:53+08:00",
+  "updatedAt": "2026-12-18T21:29:37+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31904,17 +31904,18 @@
       "level": "Task",
       "title": "新增 ai-dev-factory-landscape skill：GitHub 軟體工廠專案的功能／機制／skills 外部調研參考",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "被獨立驗收退回一次（TDD_FAIL：主檔「本專案」欄有三格不是引用主索引），已修正並重送驗收。",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#241 合併（fb0b9336），CI 全綠；獨立驗收第一輪 TDD_FAIL、修正後第二輪 TDD_PASS。",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T15:15:00+08:00",
       "startedAt": "2026-12-18T15:27:56+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/241",
-      "updatedAt": "2026-12-18T15:39:07+08:00",
+      "updatedAt": "2026-12-18T21:29:37+08:00",
+      "completedAt": "2026-12-18T21:29:37+08:00",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 3
       },
@@ -31978,6 +31979,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Fable 5.2, PR #241 實作 session)",
           "note": "已依驗收發現修正並重跑測試，重送 READY_FOR_TDD；黃燈（被退回一次）。待同一位獨立驗收者複驗。"
+        },
+        {
+          "at": "2026-12-18T21:29:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「兩張卡片也代我結案」）",
+          "note": "Done 三條件：產出（#241：新增 ai-dev-factory-landscape skill，主檔加三份參考檔，主索引加一列路由，sync_skills.py 註冊，兩個新測試；未改產品程式）；獨立 TDD_PASS（獨立子代理，與開發 session 同模型、不同 session：第一輪在 7c2036d1 判 TDD_FAIL，修正後在 479eb855 判 TDD_PASS，skills 測試 23 passed、sync --check exit 0）；PR 已合併（#241 → main fb0b9336，guard、tests、lint + test subset、rust-windows 全過）。已知未修的非阻擋項：Devika 後半段未標未查證、主檔機制表第 10 列留白、一個連結仍指向 sst/opencode。未做：完整 PR gate、高階審查。"
         }
       ]
     },
@@ -31986,16 +31994,18 @@
       "level": "Task",
       "title": "新增 ai-dev-genmedia-landscape skill：線上／離線影片與圖片生成工具的功能、UI/UX 與 Hugging Face 模型下載外部調研參考",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T15:30:33+08:00",
       "startedAt": "2026-12-18T16:04:37+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/249",
-      "updatedAt": "2026-12-18T21:03:53+08:00",
+      "updatedAt": "2026-12-18T21:29:37+08:00",
+      "completedAt": "2026-12-18T21:29:37+08:00",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
+      "lightReason": "已結案：#249 合併（433a5e99），CI 全綠；獨立驗收 TDD_PASS，修正 5 項小不符後複驗 TDD_PASS。",
       "estimate": {
         "hours": 3
       },
@@ -32034,6 +32044,11 @@
           "at": "2026-12-18T21:03:53+08:00",
           "by": "dev-agent (Claude Fable 5.2, 實作 session)",
           "text": "獨立驗收結果（另起的 Claude Fable 5.2 子代理，與開發 session 同模型、不同 session，也不是驗收 #241 的那一位；報告在本機 reports/dispatch-pd/PD-AIDEV-SKILLS-GENMEDIA-LANDSCAPE-01-TDD-REVIEW.md，reports/ 不進版控）：head ef35ee37 判 TDD_PASS。自動檢查全過（skills 測試 25 passed 0 skipped、sync --check exit 0、RED 在 origin/main 的匯出樹上實跑 2 failed、改檔在允許範圍、常駐檔最小餘裕 2,530 bytes、無 token、無安裝或下載指示）。model-download.md 第 1–6 節逐項對官方文件無不符。驗收者列出 5 項小不符並建議合併前修：WanGP 已改名（原 Wan2GP）；Runway Unlimited 的日期不精確；FLUX.1-dev 的 69.5 GB 含歷史、main 檔案樹為 57.9 GB；Ollama 路徑只適用 macOS 且 hf.co 語法不在所連結的 FAQ；SKILL.md 有四處細節在參考檔找不到依據。本 session 已全部修正並重跑（25 passed、sync --check exit 0），因 head 改變，重送同一位驗收者複驗。驗收者無法查證：Midjourney 舊版本是否仍可選、Runway 退點與審核計費、Stability 只收成功與 410、LM Studio 硬體推薦、Flow 原生音訊。驗收者未跑：完整 PR gate、看板驗證器、其他測試套件、其他平台、高階審查、未抽樣的列。驗收者另指出流程上 PR 不是 draft、卡片由 Backlog 直接到 In Review。"
+        },
+        {
+          "at": "2026-12-18T21:29:37+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「兩張卡片也代我結案」）",
+          "text": "複驗結果（同一位獨立驗收子代理）：head 184656e2 判 TDD_PASS。先前 5 項不符全部解決，沒有因修正而產生新錯；主檔表格的每個例子都有參考檔支持，標未查證的項目沒有被寫成事實；改檔仍在允許範圍。驗收者未跑：完整 PR gate、看板驗證器、其他測試套件、其他平台、高階審查、未抽樣的列。"
         }
       ],
       "history": [
@@ -32057,6 +32072,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Fable 5.2, 實作 session)",
           "note": "獨立驗收 TDD_PASS（head ef35ee37）並列 5 項小不符；開發 session 修正後重送複驗。狀態不變。"
+        },
+        {
+          "at": "2026-12-18T21:29:37+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Fable 5.2 代改，Owner 於 2026-12-18 的 session 中明確指示「兩張卡片也代我結案」）",
+          "note": "Done 三條件：產出（#249：新增 ai-dev-genmedia-landscape skill，主檔加 local-tools、hosted-services、model-download 三份參考檔，主索引加一列路由，sync_skills.py 註冊，兩個新測試；未改產品程式，未下載或安裝任何模型或工具）；獨立 TDD_PASS（獨立子代理，與開發 session 同模型、不同 session：ef35ee37 判 TDD_PASS 並列 5 項小不符，修正後在 184656e2 複驗 TDD_PASS，skills 測試 25 passed、sync --check exit 0）；PR 已合併（#249 → main 433a5e99，guard、tests、lint + test subset、rust-windows 全過）。已知未修的非阻擋項：hosted-services.md 仍有兩處把 Runway Explore 寫成現行做法。驗收者無法查證而留在檔案裡的敘述：Midjourney 舊版本是否仍可選、Runway 退點與審核計費、Stability 只收成功與 410、LM Studio 硬體推薦、Flow 原生音訊。未做：完整 PR gate、高階審查。"
         }
       ]
     }
