@@ -3319,7 +3319,16 @@ mod std_write_temp {
         git(&work, &["checkout", "-b", "feature"]);
         fs::write(work.join("b.txt"), "from-feature\n").unwrap();
         git(&work, &["add", "b.txt"]);
-        git(&work, &["commit", "-m", "feature change"]);
+        // Pin A's dates well in the past: a pick keeps A's author date but stamps
+        // committer date "now", so oids always differ even within one clock second.
+        let out = Command::new("git")
+            .args(["commit", "-m", "feature change"])
+            .env("GIT_AUTHOR_DATE", "2020-01-01T00:00:00 +0000")
+            .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00 +0000")
+            .current_dir(&work)
+            .output()
+            .expect("spawn git");
+        assert!(out.status.success(), "commit A: {}", String::from_utf8_lossy(&out.stderr));
         let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
         git(&work, &["checkout", "main"]);
         let base = git_stdout(&work, &["rev-parse", "HEAD"]);
