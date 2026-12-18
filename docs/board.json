@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T23:40:00+08:00",
+  "updatedAt": "2026-12-19T01:24:06+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26807,15 +26807,16 @@
       "level": "Task",
       "title": "產品身分正名 SGenAxis/sgenaxis → EluSlot/eluslot(B1a:程式/建置/CI/packaging)",
       "parentId": null,
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "擁有者背書 Windows 驗證已過並明確授權記錄接受(§7.1 owner override, on record);實作者未獨立驗證編譯/MSI。",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案：#113 合併（65619a05），CI 四項全綠（含 rust-windows）；獨立驗收 TDD_PASS（開發與驗收分屬不同代理）。",
       "createdAt": "2026-11-21T11:54:44+08:00",
-      "updatedAt": "2026-11-21T11:54:44+08:00",
+      "updatedAt": "2026-12-19T01:24:06+08:00",
+      "completedAt": "2026-12-19T01:24:06+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [
         "REBRAND-ELUSLOT-B001"
       ],
@@ -26839,6 +26840,11 @@
           "at": "2026-11-21T11:54:44+08:00",
           "by": "owner-attested (recorded by agent per §7.1 override)",
           "text": "對應 PR #113 roy791202/AIAD。範圍 B1a;保留目錄 apps/sgenaxis-desktop 與 docs/**;延後 .sgenaxis/ 與 ui/app.js 執行期身分。擁有者於 session 中明確背書 Windows 驗證已過並授權記錄接受;status/tdd=Green 為 owner-attested,實作者(agent)未獨立執行編譯/MSI(本機無 Rust/wix)。payload.sha256 重釘待重建後補 commit 進 #113。"
+        },
+        {
+          "at": "2026-12-19T01:24:06+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-18 的 session 中明確指示「代我結案」）",
+          "text": "結案證據（Owner 指示）：PR #113（B1a 身分正名 SGenAxis/sgenaxis → EluSlot/eluslot，程式/建置/CI/packaging 識別子）已於本 session 對齊最新 main 重做：用 merge 併入 origin/main（147 commit）解衝突（取 main 行為＋重套改名）、補掉 main 新代碼帶進的改名殘留、修好 rust-windows 的真正失因（Python 測試誤把 crate 目錄路徑 crates/sgenaxis-* 改成 eluslot-*，但目錄依設計保留）、再對齊一個仍斷言舊 SGenAxis MSI 名的 release 測試期望值。CI 於 head 6b2b4869 四項全綠（guard、tests、lint + test subset、rust-windows）。獨立驗收（代理 claude-opus-4-8，非開發者）判 TDD_PASS：diff 184 檔 829/829 完全對稱、非 rename 的行為變更行 0；殘留掃描 apps/**.rs 的 sgenaxis_ 與 crate 套件名 sgenaxis- 皆 0；刻意保留項（資料夾 sgenaxis-*、docs/**、%APPDATA%/SGenAxis、SGenAxis.exe 安裝路徑、portable sha256）方向正確仍為舊名。非阻擋資訊性發現：wix UpgradeCode 刻意換新 GUID（rebrand 預期）、部分執行期環境變數契約（SGENAXIS_MCP_LIVE_*、__SGENAXIS_HARNESS__）刻意保留。驗收報告在本機 reports/dispatch-pd/PD-REBRAND-ELUSLOT-01-TDD-REVIEW.md（reports/ 不進版控）。PR 已合併（#113 → main 65619a05）。注意：這是整個 rebrand 的 B1a slice；執行期/使用者資料身分正名屬後續 slice，本卡不含。未做：完整 PR gate、高階審查。"
         }
       ],
       "history": [
@@ -26848,6 +26854,13 @@
           "to": "In Review",
           "by": "owner-attested via agent",
           "note": "§7.1 owner override:擁有者背書驗證、授權記錄接受。"
+        },
+        {
+          "at": "2026-12-19T01:24:06+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-18 的 session 中明確指示「代我結案」）",
+          "note": "CI 全綠＋獨立驗收 TDD_PASS，PR #113 已合併（65619a05）。In Review → Done。"
         }
       ]
     },
