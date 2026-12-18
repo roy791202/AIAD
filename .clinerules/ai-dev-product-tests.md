@@ -35,6 +35,19 @@
 | M08 Windows 驗收整合 | M08-VERIFY | [m08-windows-acceptance.md](../.agents/skills/ai-dev-product-tests/references/m08-windows-acceptance.md) |
 | UI/UX 參數（偏好、tokens、Designer 屬性、架構圖 Inspector） | F02、F04 | [ui-parameters.md](../.agents/skills/ai-dev-product-tests/references/ui-parameters.md) |
 
+### UI/UX 功能區（依產品功能區分類）
+
+產品是圖形化介面軟體工廠。做 UI/UX TDD 時：**先依功能區讀對應 `ux-*.md`**（各區的行為／互動依據：正常·邊界·無效·失敗四類、空／載入／錯誤／降級狀態、鍵盤），**參數範圍仍讀 `ui-parameters.md`**。兩層並存，模組 M01–M08 參考不動。
+
+| 功能區 | 涵蓋面板 | 參考檔 |
+|---|---|---|
+| Git | `#panel-git`（初始化、remote、upstream、cherry-pick、merge-ff，審批閘門） | [ux-git.md](../.agents/skills/ai-dev-product-tests/references/ux-git.md) |
+| 發派工作 | `#panel-board`＋`#panel-agent`（含 deploy／listen／report 子段） | [ux-work-dispatch.md](../.agents/skills/ai-dev-product-tests/references/ux-work-dispatch.md) |
+| Designer | `#panel-uidesign`（放置、拖曳、吸附、Inspector、存讀） | [ux-designer.md](../.agents/skills/ai-dev-product-tests/references/ux-designer.md) |
+| 架構圖 | `#panel-arch`（DAG 編輯、Inspector 數值、esml 存讀與匯入） | [ux-architecture.md](../.agents/skills/ai-dev-product-tests/references/ux-architecture.md) |
+
+> `#panel-settings`（設定）暫不收，之後需要時另開 `ux-settings.md`；偏好的參數範圍現於 `ui-parameters.md` §2.1。
+
 ## 四、每份參考檔的固定段落
 
 `1. 範圍與來源`、`2. 業務規則`、`3. 已有測試對照`、`4. 測試矩陣`、`5. 開發段（RED）`、`6. 驗證段`、`7. 已知衝突`。

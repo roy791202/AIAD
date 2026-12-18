@@ -74,7 +74,10 @@ def test_should_register_product_tests_skill():
 def test_should_copy_product_tests_references_to_claude_skills():
     targets = sync.build_targets()
     refs = sorted(p.name for p in targets if p.parent == sync.CLAUDE_SKILLS / TESTS_ID / "references")
-    assert "m01-project-definition.md" in refs and "ui-parameters.md" in refs and len(refs) == 9
+    assert "m01-project-definition.md" in refs and "ui-parameters.md" in refs
+    # M01–M08 (8) + ui-parameters + 4 UI/UX functional-area references (ux-*) = 13
+    assert all(f"ux-{area}.md" in refs for area in ("git", "work-dispatch", "designer", "architecture"))
+    assert len(refs) == 13
 
 
 def test_should_rewrite_own_references_for_non_index_skill():
