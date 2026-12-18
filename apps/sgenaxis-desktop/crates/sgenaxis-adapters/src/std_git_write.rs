@@ -79,6 +79,10 @@
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
+//! - Submodule add: `git submodule add -- <url> <path>`. URL is relative or
+//!   `file://` only. Never `http(s)` / `ssh://` / `git://`. Never `--force` /
+//!   `-f` / `--reference`. Never `--recursive` parent clone. Never push.
+//!   Duplicate paths fail honestly.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
@@ -294,6 +298,40 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_submodule_url(url: &str) -> Result<(), PortError> {
+        if url.trim().is_empty() {
+            return Err(PortError::Other("empty submodule url".into()));
+        }
+        if url.contains('\n') || url.contains('\0') {
+            return Err(PortError::Other(
+                "submodule url must be a single line".into(),
+            ));
+        }
+        if crate::git_write::submodule_url_out_of_scope(url) {
+            return Err(PortError::Other(
+                "network/force/reference submodule urls are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn require_submodule_path(path: &str) -> Result<(), PortError> {
+        if path.trim().is_empty() {
+            return Err(PortError::Other("empty submodule path".into()));
+        }
+        if path.contains('\n') || path.contains('\0') {
+            return Err(PortError::Other(
+                "submodule path must be a single line".into(),
+            ));
+        }
+        if crate::git_write::submodule_path_out_of_scope(path) {
+            return Err(PortError::Other(
+                "force/reference/flag submodule paths are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
         if refspec.trim().is_empty() {
             return Ok(());
@@ -396,12 +434,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1268,6 +1301,37 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn submodule_add(
+        &self,
+        repo: &str,
+        url: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let local_url = url.trim();
+        let rel_path = path.trim();
+        Self::require_submodule_url(local_url)?;
+        Self::require_submodule_path(rel_path)?;
+        // Local record only: `git submodule add -- <url> <path>`.
+        // `-c protocol.file.allow=always` is required for local `file://` /
+        // relative clones; it is not `--force` / `--reference` / `--recursive`.
+        // Never push.
+        self.run(
+            repo,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "--",
+                local_url,
+                rel_path,
+            ],
+        )?;
         Ok(())
     }
 }
