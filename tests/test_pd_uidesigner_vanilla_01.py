@@ -21,7 +21,7 @@ HOST_DOC = (
     / "apps"
     / "sgenaxis-desktop"
     / "crates"
-    / "eluslot-host"
+    / "sgenaxis-host"
     / "src"
     / "uidesign_doc.rs"
 )

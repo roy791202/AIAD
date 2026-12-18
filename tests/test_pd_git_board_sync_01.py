@@ -13,7 +13,7 @@ HOST_MOD = (
     / "apps"
     / "sgenaxis-desktop"
     / "crates"
-    / "eluslot-host"
+    / "sgenaxis-host"
     / "src"
     / "git_board_sync.rs"
 )
@@ -23,7 +23,7 @@ FAKE_FS = (
     / "apps"
     / "sgenaxis-desktop"
     / "crates"
-    / "eluslot-adapters"
+    / "sgenaxis-adapters"
     / "src"
     / "fake.rs"
 )

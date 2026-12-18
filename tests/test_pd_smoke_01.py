@@ -21,7 +21,7 @@ HTML = UI / "index.html"
 JS = UI / "app.js"
 CSS = UI / "styles.css"
 DESKTOP = ROOT / "apps" / "sgenaxis-desktop"
-EXEC_MANIFEST = DESKTOP / "crates" / "eluslot-exec" / "Cargo.toml"
+EXEC_MANIFEST = DESKTOP / "crates" / "sgenaxis-exec" / "Cargo.toml"
 SCRIPT = ROOT / "scripts" / "pd_smoke_01.py"
 
 # EXEC DryRun (PD-EXEC-CLI): started → chunk → progress → exited; no OS spawn／MSI.

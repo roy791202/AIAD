@@ -18,7 +18,7 @@ HOST_PORTS = (
     / "apps"
     / "sgenaxis-desktop"
     / "crates"
-    / "eluslot-host"
+    / "sgenaxis-host"
     / "src"
     / "ports_view.rs"
 )
@@ -27,7 +27,7 @@ IPC = (
     / "apps"
     / "sgenaxis-desktop"
     / "crates"
-    / "eluslot-host"
+    / "sgenaxis-host"
     / "src"
     / "ipc.rs"
 )
