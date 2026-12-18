@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-18T15:39:07+08:00",
+  "updatedAt": "2026-12-18T16:04:37+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31986,14 +31986,15 @@
       "level": "Task",
       "title": "新增 ai-dev-genmedia-landscape skill：線上／離線影片與圖片生成工具的功能、UI/UX 與 Hugging Face 模型下載外部調研參考",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-18T15:30:33+08:00",
-      "updatedAt": "2026-12-18T15:30:33+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "startedAt": "2026-12-18T16:04:37+08:00",
+      "updatedAt": "2026-12-18T16:04:37+08:00",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -32022,6 +32023,11 @@
           "at": "2026-12-18T15:30:33+08:00",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
           "text": "驗收代理另須人工抽查（測試驗不到內容正確性）：三份參考檔各抽至少 5 筆，開連結核對狀態（停更／封存／停止服務／改名）、所述功能與機制是否與來源相符；model-download.md 的指令、參數與環境變數逐項對 Hugging Face 官方文件；確認標「未查證」的項目沒有被主檔當成事實引用；確認檔案中沒有任何 token 或金鑰。"
+        },
+        {
+          "at": "2026-12-18T16:04:37+08:00",
+          "by": "dev-agent (Claude Fable 5.2, 實作 session)",
+          "text": "Owner 於 2026-12-18 指示代為合併預製卡 PR #245 並在合併後直接實作。實作分支 feature/PD-AIDEV-SKILLS-GENMEDIA-LANDSCAPE-01-skill。RED（先加兩個測試、未改其他檔）：python -m pytest tests/test_skills_sync.py -k genmedia → 2 failed，exit 1（SKILL_IDS 不含該 id；主索引不含該連結）。GREEN：python tools/skills/sync_skills.py --check → OK 20 個目標一致，exit 0；tests/test_skills_sync.py → 25 passed、0 skipped。改檔均在允許範圍；新 skill 目錄內以樣式掃描沒有找到 token 或金鑰。揭露：測試與 skill 檔在 #245 合併前就已在本機分支寫好（Owner 已指示核准），push 與開 PR 在合併之後。已知弱點，請驗收者優先抽查：hosted-services.md 中 Midjourney 與 Runway 靠官方頁面的搜尋摘要而非直接抓取；線上服務的模型版本與服務存廢（例如 Sora 停止服務）為子代理回報，本 session 未逐項複核；多數線上 App 的版面描述未查證。未做：完整 PR gate 未在本機跑。READY_FOR_TDD。"
         }
       ],
       "history": [
@@ -32031,6 +32037,13 @@
           "to": "Backlog",
           "by": "PM (Claude Fable 5.2, preproduction；Owner 指示)",
           "note": "建卡（預製期；先建卡後實作。TDD 清單已定義，RED 待實作者加測試後實跑）。待 Owner 核准、且 #241 合併後才派工。"
+        },
+        {
+          "at": "2026-12-18T16:04:37+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Fable 5.2, 實作 session)",
+          "note": "TDD Green：兩個新測試由 RED 轉 GREEN，skills 測試 25/25、sync --check OK。READY_FOR_TDD，待獨立驗收（本 session 不得驗收）。"
         }
       ]
     }
