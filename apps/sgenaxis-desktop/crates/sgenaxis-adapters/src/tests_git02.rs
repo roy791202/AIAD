@@ -1279,6 +1279,83 @@ mod std_write_temp {
     }
 
     #[test]
+    fn pd_git_remove_remote_01_1_denied_approval_keeps_remote() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        let before = remote_names(repo);
+
+        let err = w
+            .remove_remote(repo, "upstream", GitWriteApproval::denied())
+            .expect_err("denied remove must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_names(repo), before);
+        assert!(remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remove_remote_01_2_approved_remove_keeps_origin_without_fetch_prune_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        // A stale origin tracking ref: a prune would delete it.
+        git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+
+        w.remove_remote(repo, "upstream", GitWriteApproval::granted())
+            .expect("approved remove");
+
+        let names = remote_names(repo);
+        assert!(!names.contains("upstream"), "{names}");
+        assert!(names.contains("origin"), "{names}");
+        let git_dir = work.join(".git");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+        assert!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "no prune"
+        );
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remove_remote_01_3_missing_and_option_like_names_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        for name in ["ghost", "--prune", "-v", ""] {
+            w.remove_remote(repo, name, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for name={name:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {name:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
     fn std_write_set_remote_url_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
