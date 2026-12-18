@@ -82,7 +82,7 @@ def test_should_print_release_json_to_stdout_when_build_without_out(
     assert printed["reportPath"] == REPORT_REL
     assert printed["artifacts"][0]["label"] == "MSI"
     assert printed["artifacts"][0]["exists"] is True
-    assert "SGenAxis-0.1.0-windows-x64.msi" in printed["artifacts"][0]["path"]
+    assert "EluSlot-0.1.0-windows-x64.msi" in printed["artifacts"][0]["path"]
 
 
 def test_should_write_release_json_file_when_build_with_out(repo_at_artifacts: Path, tmp_path: Path):
