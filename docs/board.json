@@ -31665,17 +31665,92 @@
       "level": "Task",
       "title": "B5 參數確認表：UI Designer 各元件種類專屬屬性 node.properties（R-UI-24）＋一致性檢查",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "updatedAt": "2026-12-19T15:10:00+08:00",
+      "startedAt": "2026-12-19T14:00:00+08:00",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
+      "scenarioIds": [
+        "S-UIPARAM-CONFIRM-B5-01-1",
+        "S-UIPARAM-CONFIRM-B5-02-1",
+        "S-UIPARAM-CONFIRM-B5-03-1",
+        "S-UIPARAM-CONFIRM-B5-04-1",
+        "S-UIPARAM-CONFIRM-B5-05-1",
+        "S-UIPARAM-CONFIRM-B5-06-1",
+        "S-UIPARAM-CONFIRM-B5-07-1"
+      ],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-01-1",
+          "title": "UIP-B5-01：其餘種類屬性維持自由字串、存成字串、預設空字串",
+          "given": "選取非數值子集的種類屬性欄（如 Label.text、NumberInput.unit）",
+          "when": "Inspector 套用",
+          "then": "原樣存字串、不驗證，空字串維持空字串",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-01-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-02-1",
+          "title": "UIP-B5-02：NumberInput value/min/max/step/precision 型別化＋範圍，非法 reject",
+          "given": "選取 NumberInput，填數值欄",
+          "when": "Inspector 套用",
+          "then": "數字照存、precision 非負整數、step>0、min≤max、value 夾範圍；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-02-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-03-1",
+          "title": "UIP-B5-03：Slider min=\"abc\"、max<min 皆 reject（R-UI-24 代表列）",
+          "given": "選取 Slider，min 填 \"abc\"、max 小於 min",
+          "when": "Inspector 套用",
+          "then": "非法欄位保留原值；min>max 時 min 與 max 一起 reject",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-03-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-04-1",
+          "title": "UIP-B5-04：ProgressBar value/min/max 範圍，非法 reject",
+          "given": "選取 ProgressBar，填 value/min/max",
+          "when": "Inspector 套用",
+          "then": "min≤max、value 夾範圍；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-04-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-05-1",
+          "title": "UIP-B5-05：Pagination pageSize/currentPage/totalCount 整數＋頁碼範圍",
+          "given": "選取 Pagination，填三欄",
+          "when": "Inspector 套用",
+          "then": "pageSize≥1、totalCount≥0、currentPage 夾 1..ceil(totalCount/pageSize)；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-05-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-06-1",
+          "title": "UIP-B5-06：TextInput maxLength 非負整數（0=不限），上界 MAX_SAFE_INTEGER",
+          "given": "選取 TextInput，填 maxLength",
+          "when": "Inspector 套用",
+          "then": "非負整數照存、0 合法；負數/小數/字母/超界保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-06-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-07-1",
+          "title": "UIP-B5-07：TextArea rows≥1、maxRows≥rows、maxLength≥0，非法 reject",
+          "given": "選取 TextArea，填 rows/maxRows/maxLength",
+          "when": "Inspector 套用",
+          "then": "rows≥1、maxLength≥0；maxRows<rows 時 rows 與 maxRows 一起 reject",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-07-1"],
+          "status": "Green"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -31686,6 +31761,11 @@
           "at": "2026-12-18T10:30:00+08:00",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "text": "範圍已定：Designer 各元件種類專屬屬性 node.properties（R-UI-24）。DRAFT 已產 docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json（全局政策 UIP-B5-01＋數值子集 UIP-B5-02~07，decision 全 null），通過 check_confirmations.py，待 Owner 逐項核准。node.properties 存 .sgendesign/.ess 會丟（持久化缺口）建議另開 FIX 卡。"
+        },
+        {
+          "at": "2026-12-19T15:10:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "L2/實作：套用路徑 applyPropsFromInputs（app.js）改走新的 applyValidatedKindProps——依 UI_KIND_PROP_RULES 對 B5-02~07 的數值欄做型別化＋範圍驗證，非法一律 reject（保留原值）、空字串＝清空；數字欄接受整數等值寫法（1.0／1e3）且上界 Number.MAX_SAFE_INTEGER（比照 B3-NUM2）。關聯規則：min≤max（違反時 min/max 同時 reject）、value 夾在 [min,max]（違反 reject value）、Pagination currentPage 夾 1..max(1,ceil(totalCount/pageSize))、TextArea maxRows≥rows（違反時兩欄同時 reject）。UIP-B5-01 的其餘種類屬性維持自由字串、不驗證（只補型別測試）。測試新增 ui/designer-kind-props.test.cjs（10 個，從 app.js 切片在 vm 直測）。嚴格 RED→GREEN：先確認切片標記不存在時全檔 RED，實作後 10/10 GREEN。全套 node --test ui/*test.cjs 97/97。確認表 APPROVED 由 Owner 於本 session 逐項核准，回填該步被 auto-mode 判定為敏感（記錄 Owner 核准）暫擋，另請 Owner 處理；本卡程式/測試/看板不受影響。已知持久化缺口（node.properties 只有 .esui 存得住，同 UIP-B4-13）不在本卡，另開 FIX 卡。"
         }
       ],
       "history": [
@@ -31702,6 +31782,20 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期定範圍並產出 B5 DRAFT 確認表。"
+        },
+        {
+          "at": "2026-12-19T14:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "開工：先寫失敗測試（RED）。tdd Red。"
+        },
+        {
+          "at": "2026-12-19T15:10:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "TDD Green：B5-02~07 數值欄驗證 RED→GREEN 落地、B5-01 字串測試補上，ui/designer-kind-props.test.cjs 10/10、全套 node --test ui/*test.cjs 97/97。tdd Green，READY_FOR_TDD；不自我驗收（驗證者≠開發者），待獨立 TDD 驗收。"
         }
       ]
     },
