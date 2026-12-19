@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T18:00:00+08:00",
+  "updatedAt": "2026-12-19T15:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32347,16 +32347,18 @@
       "level": "Task",
       "title": "AI Dev Guard：一般模式只改看板的 PR 也要比對 base 看板（關閉「標題掛任一 In Review Task 就能改任意卡」漏洞）",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-05T10:00:00+08:00",
-      "updatedAt": "2026-12-19T18:00:00+08:00",
+      "updatedAt": "2026-12-19T15:50:00+08:00",
+      "completedAt": "2026-12-19T15:50:00+08:00",
       "startedAt": "2026-12-19T09:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/272",
+      "lightReason": "已結案：#272 合併（e9bbbf3f），CI 四項全綠（含 rust-windows）；獨立驗收 TDD_PASS，第 1 輪抓出『缺 BASE_SHA 時 board-only fail-open』、送回修正後第 2 輪複驗通過（開發與驗收分屬不同代理）。",
       "notes": [
         {
           "at": "2026-12-05T10:00:00+08:00",
@@ -32382,6 +32384,11 @@
           "at": "2026-12-19T18:00:00+08:00",
           "by": "dev-agent (Claude Opus 4.8, implementation)",
           "text": "實作交付（READY_FOR_TDD，2026-12-19）：\n- 新增純比對函式 Test-BoardTaskUpdate 到三份 validate-board.ps1（byte 一致）；guard.ps1 第 2 節對應到 Task 後，只改 docs/board.json（B）時加做 base 比對（D2、D3），缺 BASE_SHA／讀不到 base 看板即失敗；程式 PR 不套用（D1）。\n- 補 references：enforcement.md、roles-and-gates.md 各一段。\n- TDD：擴充 tests/test_ai_dev_guard_closeout.py（+13 案），RED（9 攻擊/fail-closed 先紅）→GREEN（91 passed）；涵蓋 H/P 攻擊面與 D4 既有流程保護（closeout／Story／驗證代理看板 commit／程式 PR 改看板）。\n- 本機 guard.ps1 六情境實測：攻擊 H/P exit 1；只改看板追加 note／驗證代理 commit／closeout／程式 PR exit 0。\n等待獨立 TDD 驗收（驗證者 ≠ 開發者）。"
+        },
+        {
+          "at": "2026-12-19T15:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示「代我收尾」）",
+          "text": "獨立 TDD 驗收 TDD_PASS：第 1 輪抓出『缺 BASE_SHA 時 board-only 比對被跳過 → fail-open』，送回開發 session 修正（fail-closed 重排，commit 73f2adce）後第 2 輪複驗通過；開發、驗收、修正分屬不同代理，驗證者≠開發者。CI 四項全綠（guard／tests／lint + test subset／rust-windows）。PR #272 以 squash 合併（e9bbbf3f）。In Review → Done。"
         }
       ],
       "history": [
@@ -32412,6 +32419,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 4.8, implementation)",
           "note": "TDD 全綠（91 passed）、draft PR，標 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-19T15:50:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示「代我收尾」）",
+          "note": "CI 全綠＋獨立驗收 TDD_PASS，PR #272 已合併（e9bbbf3f）。In Review → Done。"
         }
       ]
     }
