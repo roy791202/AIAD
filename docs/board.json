@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T15:50:00+08:00",
+  "updatedAt": "2026-12-19T18:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27356,17 +27356,19 @@
       "level": "Task",
       "title": "停用並移除舊 HTML 看板（board_watch）與派工工具，同步文件",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-12-19T18:20:00+08:00",
+      "updatedAt": "2026-12-19T18:50:00+08:00",
+      "completedAt": "2026-12-19T18:50:00+08:00",
       "startedAt": "2026-12-19T18:05:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent (Claude Opus 4.8)",
       "hours": 4,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/276",
+      "lightReason": "已結案：#276 合併（9caa6c0f），CI 四項全綠（含 rust-windows）；獨立 TDD 驗收 TDD_PASS（AC-C1-1~5 全過、0 新增失敗、head 失敗集合為 main 嚴格子集；被移除的 snapshot_safe 僅連帶凍結歷史審查腳本、無 live 程式受影響；開發與驗收分屬不同代理）。",
       "notes": [
         {
           "at": "2026-11-24T16:00:00+08:00",
@@ -27382,6 +27384,11 @@
           "at": "2026-12-19T18:20:00+08:00",
           "by": "dev-agent (Claude Opus 4.8)",
           "text": "READY_FOR_TDD（開發代理自測，非驗收）。刪除清單全數移除（docs/board_watch.py、start-board-watch.cmd、tools/board/board.py、SNAPSHOT-SAFE.md、test_snapshot_safe.py、dispatch-agents.json、claude-dispatch-settings.json、report-inbox/README.md；board_core 的 snapshot_safe/dispatch/dispatch_config/dispatch_store/dispatcher/report_channels/report_inbox/subprocess_launcher/usecases/pm；tests/test_board_orange.py、test_board_owner_action.py、test_board_orange_ui.py；外加 RELEASE-01 交辦的 tools/board/test_rel_ui_smoke.py）。保留 board_core 的 json_store/domain/ports/__init__。文件已同步（PRODUCT-DEVELOPMENT.md、DESKTOP-APP-USAGE.md、VERIFY-ELEVATED-AND-LIVE-SMOKE.md、apps/sgenaxis-desktop/README.md、tools/board/PM-AGENT.md 三條已知落差→已停用移除）。自測：RED 33 failed→GREEN 34 passed（tests/test_pd_board_gaps_retire_01.py）。AC-C1-1 active 執行面（tools/board+tests、CI/yml/cmd/ps1）無 live 參照，其餘命中皆歷史紀錄／已停用移除字樣／受保護歷史證據樹。AC-C1-2 python -I import json_store/domain/ports OK。AC-C1-3 docs/requirements-confirmation 歷史腳本 F02/F03 exit0、F01 import+執行完成（exit1 為其自身 CHANGES_REQUIRED 判定，與本卡無關）。AC-C1-4 pd_ci_pr_gate PASS、sync_skills --check OK、pytest tests 僅移除退役失敗測試、未新增失敗。AC-C1-5 sgenaxis/core/dispatcher.py vs main 無 diff。發現並回報：docs/requirements-confirmation 下約 40 支歷史 HTML 看板 review 腳本以全限定路徑 import tools.board.board_core.snapshot_safe，因 snapshot_safe 依刪除清單退役而 import 失敗；此為退役舊 HTML 看板的預期連帶（保留清單僅 json_store/domain/ports），屬凍結歷史證據、不在 CI 執行，交驗收代理判定。"
+        },
+        {
+          "at": "2026-12-19T18:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "text": "獨立 TDD 驗收 TDD_PASS（驗證者≠開發者，以 throwaway worktree 在 head 41e73064 vs main 實測）：AC-C1-1~5 全 PASS；pytest tests 0 新增失敗（head 63 筆失敗為 main 67 筆的嚴格子集，main 多出的 4 筆正是本卡刪除的 test_board_orange_ui.py）；新測試在 main 上 RED、head 上 GREEN；被移除的 snapshot_safe 僅連帶 37 支 docs + ~5 支 apps 凍結歷史審查腳本（不進 CI、無 live 程式 import），判定可接受。CI 四項全綠。PR #276 以 squash 合併（9caa6c0f）。In Review → Done。"
         }
       ],
       "history": [
@@ -27405,6 +27412,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 4.8)",
           "note": "READY_FOR_TDD：刪除＋文件同步完成，tdd Green；AC-C1-1..5 自測通過（詳見 notes）。不自我驗收，待獨立 TDD 代理。"
+        },
+        {
+          "at": "2026-12-19T18:50:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "note": "CI 全綠＋獨立 TDD 驗收 TDD_PASS，PR #276 已合併（9caa6c0f）。In Review → Done。"
         }
       ]
     },
