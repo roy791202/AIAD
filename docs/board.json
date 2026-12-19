@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T01:24:06+08:00",
+  "updatedAt": "2026-12-19T18:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32347,14 +32347,16 @@
       "level": "Task",
       "title": "AI Dev Guard：一般模式只改看板的 PR 也要比對 base 看板（關閉「標題掛任一 In Review Task 就能改任意卡」漏洞）",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-05T10:00:00+08:00",
-      "updatedAt": "2026-12-05T12:00:00+08:00",
+      "updatedAt": "2026-12-19T18:00:00+08:00",
+      "startedAt": "2026-12-19T09:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/272",
       "notes": [
         {
           "at": "2026-12-05T10:00:00+08:00",
@@ -32370,6 +32372,16 @@
           "at": "2026-12-05T12:00:00+08:00",
           "by": "high-tier review agent (Claude Opus 5.5, review-164)",
           "text": "L1 架構（Owner 2026-12-05 定案 A、B）：\n- 邊界：validate-board.ps1 新增純比對函式（輸入 base 看板、head 看板、對應的 Task ID；輸出錯誤清單；不讀 git 與環境變數），三份副本保持一致。guard.ps1 第 2 節只判斷模式、讀 base 看板並呼叫此函式。文件：roles-and-gates.md 新增一段，enforcement.md 補一句。\n- 判斷順序：release/hotfix 跳過 → board-closeout 不變 → 對應到 Task：有改看板以外檔案照現行檢查；只改看板則加做 base 比對（D2、D3），缺 BASE_SHA 或讀不到 base 看板即失敗 → 無 Task、標題有 Story ID 走 Story 驗收 → 其餘照原錯誤。\n- [x] A 抽出共用的看板比對器（最上層只可改 updatedAt、不可新增或刪除卡、notes／history 只能追加），board-closeout、Story 驗收與新檢查共用；既有 closeout 與 Story 測試作為保護網。\n- [x] B「只改看板」＝變更檔案剛好只有 docs/board.json；沒有任何變更檔案的 PR 當一般 PR，不套用新規則。\n下一步：L2 介面（D3 允許欄位與狀態轉換、函式簽名），尚未展開。"
+        },
+        {
+          "at": "2026-12-19T09:00:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8, implementation)",
+          "text": "L2 介面（開發代理 dev-agent，2026-12-19）：\n- 函式 Test-BoardTaskUpdate($old, $new, [string]$id) → string[]（錯誤清單，空＝通過）；純比對，不讀 git、不讀環境變數；三份 validate-board.ps1 一致。\n- 判定（只改看板的一般模式 PR，對應到 Task $id）：\n  1) D2：$id 必須在 base 看板存在，否則錯誤。\n  2) 其他卡片凍結：base 有 head 無＝不可刪除；head 有 base 無＝不可新增；$id 以外的卡片有任何欄位變更＝不可修改對應以外的卡片。卡片 ID 大小寫相符（Ordinal）。\n  3) 看板最上層只可改 updatedAt，其餘欄位不可新增／刪除／修改。\n  4) 對應的 $id 卡片：status 不可變成 Done（結案需 board-closeout）；允許變更白名單＝status（非 Done）、light、tdd、ci、updatedAt、startedAt、lightReason、prUrl、scenarioIds；notes／history 只能追加；白名單以外欄位（id、level、parentId、title、bdd、estimate/hours、approvedBy 等）不可修改。\n- guard.ps1 第 2 節：對應到 Task 後，若變更檔案剛好只有 docs/board.json（B）則加做 base 比對（Test-BoardTaskUpdate）；缺 BASE_SHA 或讀不到 base 看板即失敗。有改看板以外檔案（程式 PR）不套用（D1）。\n下一步：TDD（RED→GREEN）。"
+        },
+        {
+          "at": "2026-12-19T18:00:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8, implementation)",
+          "text": "實作交付（READY_FOR_TDD，2026-12-19）：\n- 新增純比對函式 Test-BoardTaskUpdate 到三份 validate-board.ps1（byte 一致）；guard.ps1 第 2 節對應到 Task 後，只改 docs/board.json（B）時加做 base 比對（D2、D3），缺 BASE_SHA／讀不到 base 看板即失敗；程式 PR 不套用（D1）。\n- 補 references：enforcement.md、roles-and-gates.md 各一段。\n- TDD：擴充 tests/test_ai_dev_guard_closeout.py（+13 案），RED（9 攻擊/fail-closed 先紅）→GREEN（91 passed）；涵蓋 H/P 攻擊面與 D4 既有流程保護（closeout／Story／驗證代理看板 commit／程式 PR 改看板）。\n- 本機 guard.ps1 六情境實測：攻擊 H/P exit 1；只改看板追加 note／驗證代理 commit／closeout／程式 PR exit 0。\n等待獨立 TDD 驗收（驗證者 ≠ 開發者）。"
         }
       ],
       "history": [
@@ -32386,6 +32398,20 @@
           "to": "Backlog",
           "by": "high-tier review agent (Claude Opus 5.5, review-164)",
           "note": "Owner 定案 D1–D4，燈號 Yellow → Gray。"
+        },
+        {
+          "at": "2026-12-19T09:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 4.8, implementation)",
+          "note": "領卡實作 guard 一般模式只改看板 base 比對；寫入 L2 介面。"
+        },
+        {
+          "at": "2026-12-19T18:00:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8, implementation)",
+          "note": "TDD 全綠（91 passed）、draft PR，標 READY_FOR_TDD。"
         }
       ]
     }
