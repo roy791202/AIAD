@@ -1070,3 +1070,25 @@ def test_should_fail_when_board_only_base_commit_has_no_board(repo: Path) -> Non
     p = _run_normal(repo)
     assert p.returncode == 1, _out(p)
     assert "只改看板的 PR 讀不到 base 的 docs/board.json" in _out(p)
+
+
+# verifier blocker: missing BASE_SHA must fail closed, not fall back to the status/tdd-only check.
+# Without a base the guard cannot compute the changed files, so it cannot rule out a board-only
+# attack and must refuse the Task-mapped PR outright (mirrors the close-out and Story paths).
+
+def test_should_fail_when_board_only_has_no_base_sha(repo: Path) -> None:
+    board = _base_board()
+    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
+    _head(repo, board)
+    p = _run_normal(repo, base_sha="")
+    assert p.returncode == 1, _out(p)
+    assert "只改看板的 PR 需要 BASE_SHA 才能比對 base 的看板" in _out(p)
+
+
+def test_should_fail_when_board_only_attack_has_no_base_sha(repo: Path) -> None:
+    """Attack H with an empty BASE_SHA: moving OTHER to Done must still be blocked."""
+    board = _close(_base_board(), OTHER)
+    _head(repo, board)
+    p = _run_normal(repo, base_sha="")
+    assert p.returncode == 1, _out(p)
+    assert "只改看板的 PR 需要 BASE_SHA 才能比對 base 的看板" in _out(p)
