@@ -65,6 +65,8 @@ function makeEnv(doc, opts) {
   ctx.setDesignGridPx = () => {};
   ctx.retainUiExclusiveNodes = (d) => d;
   ctx.ensureUiKindProperties = (n) => { if (!n.properties) n.properties = {}; };
+  // 種類數值欄驗證（UIP-B5）不是本檔測的範圍；畫面無 #desKindProps 欄位時本就無作用，替身空實作。
+  ctx.applyValidatedKindProps = () => {};
   ctx.touchDesignDirty = () => {};
   ctx.renderDesignCanvas = () => {};
   ctx.fillDesignProps = () => {};

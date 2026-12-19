@@ -14452,6 +14452,156 @@
     }
   }
 
+  // UIP-B5-02~07：Designer 各元件種類數值欄的「套用時型別化＋範圍驗證」。
+  // 其餘種類屬性（UIP-B5-01）維持自由字串、不驗證。非法一律 reject（保留原值）；
+  // 空字串＝清空（存 ""）。數字欄接受整數等值寫法（1.0／1e3），上界 Number.MAX_SAFE_INTEGER（比照 B3-NUM2）。
+  const UI_KIND_PROP_RULES = {
+    NumberInput: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+        step: { kind: "number", positive: true },
+        precision: { kind: "int", min: 0 },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    Slider: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+        step: { kind: "number", positive: true },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    ProgressBar: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    Pagination: {
+      fields: {
+        pageSize: { kind: "int", min: 1 },
+        currentPage: { kind: "int", min: 1 },
+        totalCount: { kind: "int", min: 0 },
+      },
+      relations: ["currentPageInRange"],
+    },
+    TextInput: {
+      fields: { maxLength: { kind: "int", min: 0 } },
+      relations: [],
+    },
+    TextArea: {
+      fields: {
+        rows: { kind: "int", min: 1 },
+        maxRows: { kind: "int", min: 1 },
+        maxLength: { kind: "int", min: 0 },
+      },
+      relations: ["maxRowsGeRows"],
+    },
+  };
+
+  // 單一欄位型別化：clear（空）／ok（接受數值）／reject（非法，保留原值）。
+  function parseUiPropField(raw, spec) {
+    const t = String(raw == null ? "" : raw).trim();
+    if (t === "") return { state: "clear" };
+    const n = Number(t);
+    if (!Number.isFinite(n)) return { state: "reject" };
+    if (Math.abs(n) > Number.MAX_SAFE_INTEGER) return { state: "reject" };
+    if (spec.kind === "int" && !Number.isInteger(n)) return { state: "reject" };
+    if (spec.kind === "int" && typeof spec.min === "number" && n < spec.min) {
+      return { state: "reject" };
+    }
+    if (spec.positive && !(n > 0)) return { state: "reject" };
+    return { state: "ok", value: n };
+  }
+
+  // 既有已存值轉數字：數字直接用；非空數值字串轉數字；其餘（""、非數值）回 null＝未設。
+  function uiPropNumber(v) {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  function applyValidatedKindProps(node, inputs) {
+    if (!node) return;
+    if (
+      !node.properties ||
+      typeof node.properties !== "object" ||
+      Array.isArray(node.properties)
+    ) {
+      node.properties = {};
+    }
+    const rules = UI_KIND_PROP_RULES[canonicalUiType(node.type)] || null;
+    const fields = rules ? rules.fields : null;
+    // 1) 非驗證欄位（含 UIP-B5-01 的其餘屬性）：維持現況，原樣寫入字串。
+    Object.keys(inputs).forEach(function (key) {
+      if (!fields || !fields[key]) node.properties[key] = inputs[key];
+    });
+    if (!rules) return;
+    // 2) 驗證欄位：逐欄型別化（reject 者不進 result，之後保留原值）。
+    const result = Object.create(null);
+    Object.keys(fields).forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(inputs, key)) return;
+      const parsed = parseUiPropField(inputs[key], fields[key]);
+      if (parsed.state === "ok") result[key] = { value: parsed.value };
+      else if (parsed.state === "clear") result[key] = { value: "" };
+    });
+    // 欄位的有效數值：這次接受的有限數值優先；清空或未設或非數值 → null（跳過關聯檢查）。
+    const eff = function (key) {
+      if (result[key]) {
+        return typeof result[key].value === "number" ? result[key].value : null;
+      }
+      return uiPropNumber(node.properties[key]);
+    };
+    const reject = function (key) {
+      delete result[key];
+    };
+    (rules.relations || []).forEach(function (rel) {
+      if (rel === "minLeMax") {
+        const mn = eff("min");
+        const mx = eff("max");
+        if (mn != null && mx != null && mn > mx) {
+          reject("min");
+          reject("max");
+        }
+      } else if (rel === "valueInRange") {
+        const v = eff("value");
+        const mn = eff("min");
+        const mx = eff("max");
+        if (v != null && ((mn != null && v < mn) || (mx != null && v > mx))) {
+          reject("value");
+        }
+      } else if (rel === "currentPageInRange") {
+        const ps = eff("pageSize");
+        const tc = eff("totalCount");
+        const cp = eff("currentPage");
+        if (cp != null && ps != null && ps >= 1 && tc != null && tc >= 0) {
+          const maxPage = Math.max(1, Math.ceil(tc / ps));
+          if (cp < 1 || cp > maxPage) reject("currentPage");
+        }
+      } else if (rel === "maxRowsGeRows") {
+        const r = eff("rows");
+        const mr = eff("maxRows");
+        if (r != null && mr != null && mr < r) {
+          reject("rows");
+          reject("maxRows");
+        }
+      }
+    });
+    // 3) 寫回被接受的欄位（其餘保留 node.properties 既有值）。
+    Object.keys(result).forEach(function (key) {
+      node.properties[key] = result[key].value;
+    });
+  }
+
   function applyPropsFromInputs() {
     const n = selectedDesignNode();
     if (!n) return;
@@ -14479,13 +14629,14 @@
     }
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
+    const kindInputs = Object.create(null);
     document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
       function (el) {
         const key = el.getAttribute("data-ui-prop") || "";
-        if (!key) return;
-        n.properties[key] = el.value;
+        if (key) kindInputs[key] = el.value;
       }
     );
+    applyValidatedKindProps(n, kindInputs);
     if (behEl) {
       n.behaviorHints = behEl.value
         .split(",")
