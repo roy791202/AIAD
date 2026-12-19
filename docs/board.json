@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T09:30:00+08:00",
+  "updatedAt": "2026-12-20T10:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32599,6 +32599,192 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示「代我收尾」）",
           "note": "CI 全綠＋獨立驗收 TDD_PASS，PR #272 已合併（e9bbbf3f）。In Review → Done。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-WINSIZE-01",
+      "level": "Task",
+      "title": "最小視窗對齊：tauri.conf.json minWidth/minHeight 設 1024×720，對齊 ui-spec（R-UI-15）",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-1 裁定衍生（改實作）：tauri.conf.json 的最小視窗由 960×600 改為 1024×720，對齊 ui-spec R-UI-15。驗證：啟動後最小尺寸實測。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-RADIUS-SPEC-01",
+      "level": "Task",
+      "title": "規格圓角改三階：ui-spec 圓角由 4px 改為三階 3/5/8px，對齊實作（R-UI-14）",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-2 裁定衍生（改規格）：ui-spec 單一 4px 改為三階 3/5/8px，對齊 styles.css 既有分層。純文件變更。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-NUMMAX-SPEC-01",
+      "level": "Task",
+      "title": "規格訂數值上限 2^53−1：模組/UI 規格明訂上限，對齊 UI 實作（R-M02）",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-5 裁定衍生（改規格）：規格明訂數值上限 2^53−1（9007199254740991）。UI 實作已以 Number.MAX_SAFE_INTEGER 一致，本卡補齊規格文字。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-SCHEME-D05-01",
+      "level": "Task",
+      "title": "方案數值補進規格 D05：1/1、4/2、8/4 寫入規格（R-M02）",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-7 裁定衍生（補規格）：方案數值 1/1、4/2、8/4 目前只在程式與測試，補進規格 D05。純文件變更。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-DESIGNER-PERSIST-01",
+      "level": "Task",
+      "title": "Designer HOST 存檔持久化：gridSize/formSize/guides/properties 依 C1 保存契約（R-M03）",
+      "parentId": "PRODUCT-UIDESIGNER-VANILLA-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 3,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-6 裁定衍生（依 C1 保存契約修正）：Designer 經 HOST 存檔時遺失 gridSize/formSize/guides/properties，須依 C1 保存契約（M03 planning c1-owner-packet）持久化至 .sgendesign/.ess。與 UIP-B4-13 的持久化缺口同源。先核 C1 packet 再實作。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UIALIGN-WIZARD-NAMES-01",
+      "level": "Task",
+      "title": "精靈步驟名稱對齊 REQ-03：改 UI 精靈步驟名稱與 REQ-03 一致（R-M01）",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-8 裁定衍生（改 UI 名稱）：精靈步驟名稱與 REQ-03 不一致，改 UI 名稱對齊 REQ-03。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T10:00:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
+          "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
         }
       ]
     }
