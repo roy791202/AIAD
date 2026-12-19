@@ -108,7 +108,7 @@ msiexec /x D:\AIAD\packaging\windows\wix\out\SGenAxis-0.1.0-windows-x64.msi /qn 
 
 1. 啟動桌機：`cd apps/sgenaxis-desktop` → `npm run tauri dev`（見 README）。
 2. 設定 → CLI Provider：選工具並填**本機可執行檔路徑**（勿填雲端任意閘道）。
-3. 看板／專案根＝本機檔路徑（例：`docs/PROJECT-BOARD.html`）。
+3. 看板／專案根＝本機檔路徑（例：`docs/board.json`）。
 4. **存為作用中（Live）**；確認未被禁區埠／無效路徑拒絕。
 5. Agent 面板 → Provider **Cli** → 啟動一次 Live 派工（非 DryRun）。
 6. 觀測：Run **started** → 輸出 **chunk** → **exited**（結束碼可觀測）；可取消則再驗取消路徑。
