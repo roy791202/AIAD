@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T16:45:00+08:00",
+  "updatedAt": "2026-12-19T20:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27356,20 +27356,39 @@
       "level": "Task",
       "title": "停用並移除舊 HTML 看板（board_watch）與派工工具，同步文件",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-11-24T16:00:00+08:00",
+      "updatedAt": "2026-12-19T18:50:00+08:00",
+      "completedAt": "2026-12-19T18:50:00+08:00",
+      "startedAt": "2026-12-19T18:05:00+08:00",
       "owner": "AIAD",
-      "role": "dev-agent",
+      "role": "dev-agent (Claude Opus 4.8)",
       "hours": 4,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/276",
+      "lightReason": "已結案：#276 合併（9caa6c0f），CI 四項全綠（含 rust-windows）；獨立 TDD 驗收 TDD_PASS（AC-C1-1~5 全過、0 新增失敗、head 失敗集合為 main 嚴格子集；被移除的 snapshot_safe 僅連帶凍結歷史審查腳本、無 live 程式受影響；開發與驗收分屬不同代理）。",
       "notes": [
         {
           "at": "2026-11-24T16:00:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "已知落差卡 C1。依賴：PD-BOARD-GAPS-POLL-01 合併後才開工（兩卡都改 PM-AGENT.md）。刪除：docs/board_watch.py、docs/start-board-watch.cmd、tools/board/board.py、SNAPSHOT-SAFE.md、test_snapshot_safe.py、dispatch-agents.json、claude-dispatch-settings.json；board_core 的 snapshot_safe、dispatch、dispatch_config、dispatch_store、dispatcher、report_channels、report_inbox、subprocess_launcher、usecases、pm；tests/test_board_orange.py、test_board_owner_action.py、test_board_orange_ui.py；tools/board/report-inbox/README.md（開工時確認屬派工專用）。保留 board_core 的 json_store、domain、ports、__init__（約 40 支歷史證據腳本 import，介面不變）。文件：PRODUCT-DEVELOPMENT.md、DESKTOP-APP-USAGE.md、VERIFY-ELEVATED-AND-LIVE-SMOKE.md、apps/sgenaxis-desktop/README.md 中埠 28789／start-board-watch／board.py report；PM-AGENT.md 已知落差後三條改為「已停用移除」；references/board-and-lights.md、project.md 視需要標已移除。AC-C1-1 搜尋 board_watch／snapshot_safe／board.py report／dispatch-agents 只剩歷史紀錄與「已移除」字樣；AC-C1-2 python -I 逐一 import 保留模組成功；AC-C1-3 抽 3 支 docs/requirements-confirmation 歷史腳本 import 成功；AC-C1-4 pd_ci_pr_gate、pytest tests、sync_skills.py --check 全 Green；AC-C1-5 sgenaxis/core/dispatcher.py 未改。保護：sgenaxis/**、apps/**（README 除外）、release_*、build_result、rel_hang_*。"
+        },
+        {
+          "at": "2026-12-19T18:05:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "領卡開工（worktree claude/retire-html-board-eb5536），先寫 RED。L2 範圍確認：依刪除清單移除舊 HTML 看板（board_watch）與派工工具鏈，保留 board_core 的 json_store/domain/ports/__init__。卡外連帶（RELEASE-01 note 2026-11-24 已交 C1 一併處理）：tools/board/test_rel_ui_smoke.py 驗的是已退役 HTML #release 且 import 要刪的 snapshot_safe，一併移除。保護路徑 apps/** 內 4 支 review-results 歷史證據腳本仍 import board_core.snapshot_safe，屬已執行一次的凍結歷史證據、不在 CI 執行、不可改（apps/** 受保護），AC-C1-1 視為歷史紀錄；active 程式面無殘留 live 參照。RED 測試：tests/test_pd_board_gaps_retire_01.py 斷言退役檔案／模組已移除、保留模組可 import、active 面無 live board_watch/snapshot_safe 參照。"
+        },
+        {
+          "at": "2026-12-19T18:20:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "READY_FOR_TDD（開發代理自測，非驗收）。刪除清單全數移除（docs/board_watch.py、start-board-watch.cmd、tools/board/board.py、SNAPSHOT-SAFE.md、test_snapshot_safe.py、dispatch-agents.json、claude-dispatch-settings.json、report-inbox/README.md；board_core 的 snapshot_safe/dispatch/dispatch_config/dispatch_store/dispatcher/report_channels/report_inbox/subprocess_launcher/usecases/pm；tests/test_board_orange.py、test_board_owner_action.py、test_board_orange_ui.py；外加 RELEASE-01 交辦的 tools/board/test_rel_ui_smoke.py）。保留 board_core 的 json_store/domain/ports/__init__。文件已同步（PRODUCT-DEVELOPMENT.md、DESKTOP-APP-USAGE.md、VERIFY-ELEVATED-AND-LIVE-SMOKE.md、apps/sgenaxis-desktop/README.md、tools/board/PM-AGENT.md 三條已知落差→已停用移除）。自測：RED 33 failed→GREEN 34 passed（tests/test_pd_board_gaps_retire_01.py）。AC-C1-1 active 執行面（tools/board+tests、CI/yml/cmd/ps1）無 live 參照，其餘命中皆歷史紀錄／已停用移除字樣／受保護歷史證據樹。AC-C1-2 python -I import json_store/domain/ports OK。AC-C1-3 docs/requirements-confirmation 歷史腳本 F02/F03 exit0、F01 import+執行完成（exit1 為其自身 CHANGES_REQUIRED 判定，與本卡無關）。AC-C1-4 pd_ci_pr_gate PASS、sync_skills --check OK、pytest tests 僅移除退役失敗測試、未新增失敗。AC-C1-5 sgenaxis/core/dispatcher.py vs main 無 diff。發現並回報：docs/requirements-confirmation 下約 40 支歷史 HTML 看板 review 腳本以全限定路徑 import tools.board.board_core.snapshot_safe，因 snapshot_safe 依刪除清單退役而 import 失敗；此為退役舊 HTML 看板的預期連帶（保留清單僅 json_store/domain/ports），屬凍結歷史證據、不在 CI 執行，交驗收代理判定。"
+        },
+        {
+          "at": "2026-12-19T18:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "text": "獨立 TDD 驗收 TDD_PASS（驗證者≠開發者，以 throwaway worktree 在 head 41e73064 vs main 實測）：AC-C1-1~5 全 PASS；pytest tests 0 新增失敗（head 63 筆失敗為 main 67 筆的嚴格子集，main 多出的 4 筆正是本卡刪除的 test_board_orange_ui.py）；新測試在 main 上 RED、head 上 GREEN；被移除的 snapshot_safe 僅連帶 37 支 docs + ~5 支 apps 凍結歷史審查腳本（不進 CI、無 live 程式 import），判定可接受。CI 四項全綠。PR #276 以 squash 合併（9caa6c0f）。In Review → Done。"
         }
       ],
       "history": [
@@ -27379,6 +27398,27 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡。"
+        },
+        {
+          "at": "2026-12-19T18:05:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "領卡開工，先寫 RED 測試（tdd Red）。"
+        },
+        {
+          "at": "2026-12-19T18:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "READY_FOR_TDD：刪除＋文件同步完成，tdd Green；AC-C1-1..5 自測通過（詳見 notes）。不自我驗收，待獨立 TDD 代理。"
+        },
+        {
+          "at": "2026-12-19T18:50:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "note": "CI 全綠＋獨立 TDD 驗收 TDD_PASS，PR #276 已合併（9caa6c0f）。In Review → Done。"
         }
       ]
     },
@@ -31625,17 +31665,94 @@
       "level": "Task",
       "title": "B5 參數確認表：UI Designer 各元件種類專屬屬性 node.properties（R-UI-24）＋一致性檢查",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-18T10:30:00+08:00",
-      "tdd": "None",
-      "ci": "None",
+      "updatedAt": "2026-12-19T19:50:00+08:00",
+      "completedAt": "2026-12-19T19:50:00+08:00",
+      "startedAt": "2026-12-19T14:00:00+08:00",
+      "tdd": "Green",
+      "ci": "Green",
+      "lightReason": "已結案：#278 合併（4bd15075），CI 四項全綠；獨立 TDD 驗收 TDD_PASS（7 項 AC 全過、0 新增失敗、RED→GREEN 為真、node --test 97/97）。Owner 逐項核准 B5 參數表並裁決越界值 reject（保留原值），確認表散文已對齊；開發與驗收分屬不同代理。",
       "estimate": {
         "hours": 4
       },
+      "scenarioIds": [
+        "S-UIPARAM-CONFIRM-B5-01-1",
+        "S-UIPARAM-CONFIRM-B5-02-1",
+        "S-UIPARAM-CONFIRM-B5-03-1",
+        "S-UIPARAM-CONFIRM-B5-04-1",
+        "S-UIPARAM-CONFIRM-B5-05-1",
+        "S-UIPARAM-CONFIRM-B5-06-1",
+        "S-UIPARAM-CONFIRM-B5-07-1"
+      ],
+      "bdd": [
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-01-1",
+          "title": "UIP-B5-01：其餘種類屬性維持自由字串、存成字串、預設空字串",
+          "given": "選取非數值子集的種類屬性欄（如 Label.text、NumberInput.unit）",
+          "when": "Inspector 套用",
+          "then": "原樣存字串、不驗證，空字串維持空字串",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-01-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-02-1",
+          "title": "UIP-B5-02：NumberInput value/min/max/step/precision 型別化＋範圍，非法 reject",
+          "given": "選取 NumberInput，填數值欄",
+          "when": "Inspector 套用",
+          "then": "數字照存、precision 非負整數、step>0、min≤max、value 夾範圍；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-02-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-03-1",
+          "title": "UIP-B5-03：Slider min=\"abc\"、max<min 皆 reject（R-UI-24 代表列）",
+          "given": "選取 Slider，min 填 \"abc\"、max 小於 min",
+          "when": "Inspector 套用",
+          "then": "非法欄位保留原值；min>max 時 min 與 max 一起 reject",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-03-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-04-1",
+          "title": "UIP-B5-04：ProgressBar value/min/max 範圍，非法 reject",
+          "given": "選取 ProgressBar，填 value/min/max",
+          "when": "Inspector 套用",
+          "then": "min≤max、value 夾範圍；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-04-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-05-1",
+          "title": "UIP-B5-05：Pagination pageSize/currentPage/totalCount 整數＋頁碼範圍",
+          "given": "選取 Pagination，填三欄",
+          "when": "Inspector 套用",
+          "then": "pageSize≥1、totalCount≥0、currentPage 夾 1..ceil(totalCount/pageSize)；非法保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-05-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-06-1",
+          "title": "UIP-B5-06：TextInput maxLength 非負整數（0=不限），上界 MAX_SAFE_INTEGER",
+          "given": "選取 TextInput，填 maxLength",
+          "when": "Inspector 套用",
+          "then": "非負整數照存、0 合法；負數/小數/字母/超界保留原值",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-06-1"],
+          "status": "Green"
+        },
+        {
+          "id": "S-UIPARAM-CONFIRM-B5-07-1",
+          "title": "UIP-B5-07：TextArea rows≥1、maxRows≥rows、maxLength≥0，非法 reject",
+          "given": "選取 TextArea，填 rows/maxRows/maxLength",
+          "when": "Inspector 套用",
+          "then": "rows≥1、maxLength≥0；maxRows<rows 時 rows 與 maxRows 一起 reject",
+          "tests": ["ui/designer-kind-props.test.cjs::S-UIPARAM-CONFIRM-B5-07-1"],
+          "status": "Green"
+        }
+      ],
       "notes": [
         {
           "at": "2026-12-17T13:49:24+08:00",
@@ -31646,6 +31763,16 @@
           "at": "2026-12-18T10:30:00+08:00",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "text": "範圍已定：Designer 各元件種類專屬屬性 node.properties（R-UI-24）。DRAFT 已產 docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json（全局政策 UIP-B5-01＋數值子集 UIP-B5-02~07，decision 全 null），通過 check_confirmations.py，待 Owner 逐項核准。node.properties 存 .sgendesign/.ess 會丟（持久化缺口）建議另開 FIX 卡。"
+        },
+        {
+          "at": "2026-12-19T15:10:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "L2/實作：套用路徑 applyPropsFromInputs（app.js）改走新的 applyValidatedKindProps——依 UI_KIND_PROP_RULES 對 B5-02~07 的數值欄做型別化＋範圍驗證，非法一律 reject（保留原值）、空字串＝清空；數字欄接受整數等值寫法（1.0／1e3）且上界 Number.MAX_SAFE_INTEGER（比照 B3-NUM2）。關聯規則：min≤max（違反時 min/max 同時 reject）、value 夾在 [min,max]（違反 reject value）、Pagination currentPage 夾 1..max(1,ceil(totalCount/pageSize))、TextArea maxRows≥rows（違反時兩欄同時 reject）。UIP-B5-01 的其餘種類屬性維持自由字串、不驗證（只補型別測試）。測試新增 ui/designer-kind-props.test.cjs（10 個，從 app.js 切片在 vm 直測）。嚴格 RED→GREEN：先確認切片標記不存在時全檔 RED，實作後 10/10 GREEN。全套 node --test ui/*test.cjs 97/97。確認表 APPROVED 由 Owner 於本 session 逐項核准，回填該步被 auto-mode 判定為敏感（記錄 Owner 核准）暫擋，另請 Owner 處理；本卡程式/測試/看板不受影響。已知持久化缺口（node.properties 只有 .esui 存得住，同 UIP-B4-13）不在本卡，另開 FIX 卡。"
+        },
+        {
+          "at": "2026-12-19T19:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "text": "獨立 TDD 驗收 TDD_PASS（驗證者≠開發者，throwaway worktree @ 2e6667b7 實測）：確認表 APPROVED＋checker 0 error、B5-02~07 數值驗證 node --test 97/97（新測 10/10）、RED→GREEN 為真、pd_ci_pr_gate PASS 0 新增失敗。Owner 裁決越界值 reject（保留原值），確認表 target.rules/reason「clamp/夾在」散文已對齊 reject。PR #278 以 squash 合併（4bd15075）。In Review → Done。"
         }
       ],
       "history": [
@@ -31662,6 +31789,27 @@
           "to": "Backlog",
           "by": "Owner（指示；預製期補 BDD/TDD/子 Task，檔案由 Claude Opus 4.8 代改）",
           "note": "預製期定範圍並產出 B5 DRAFT 確認表。"
+        },
+        {
+          "at": "2026-12-19T14:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "開工：先寫失敗測試（RED）。tdd Red。"
+        },
+        {
+          "at": "2026-12-19T15:10:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "TDD Green：B5-02~07 數值欄驗證 RED→GREEN 落地、B5-01 字串測試補上，ui/designer-kind-props.test.cjs 10/10、全套 node --test ui/*test.cjs 97/97。tdd Green，READY_FOR_TDD；不自我驗收（驗證者≠開發者），待獨立 TDD 驗收。"
+        },
+        {
+          "at": "2026-12-19T19:50:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "note": "CI 全綠＋獨立 TDD 驗收 TDD_PASS（Owner 裁決 reject），PR #278 已合併（4bd15075）。In Review → Done。"
         }
       ]
     },

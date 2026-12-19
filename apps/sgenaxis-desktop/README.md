@@ -12,13 +12,13 @@ Tauri 2 + Vanilla HTML/CSS/JS 桌機殼。
 
 | 用途 | 位址／入口 | 說明 |
 |------|------------|------|
-| **開發看板（PM）** | `http://127.0.0.1:28789/` | 雙擊 `docs/start-board-watch.cmd`；寫回 `docs/PROJECT-BOARD.html` |
+| **開發看板（PM）** | `docs/board.json` | 桌面 App 直接讀 `docs/board.json`；舊 HTTP 看板（埠 28789／`start-board-watch.cmd`／`PROJECT-BOARD.html`）已移除（PD-BOARD-GAPS-RETIRE-01） |
 | **產品桌機** | `npm run tauri dev`（本目錄） | 正式使用路徑；**不是**瀏覽器開看板埠 |
 | **禁止** | `:8788` | HoneyBadger mailbox — **不可**當 SGenAxis／Agent／看板通道 |
 | **禁止** | `:8787` | 使用者指定勿動 |
 | **已讓出** | `:18789` | 舊看板埠；勿再寫回腳本 |
 
-桌機設定裡的「看板／專案根路徑」必須是**本機檔案路徑**（例如 `docs/PROJECT-BOARD.html`），**禁止**填 `http://…`、`:8788`、`:8787`。無效路徑／禁區埠**不可**存為 Live（作用中）。
+桌機設定裡的「看板／專案根路徑」必須是**本機檔案路徑**（例如 `docs/board.json`），**禁止**填 `http://…`、`:8788`、`:8787`。無效路徑／禁區埠**不可**存為 Live（作用中）。
 
 ### 1）啟動桌機
 
@@ -41,7 +41,7 @@ npm run tauri dev
 3. 按 **僅存草稿（DryRun）** 先持久化；確認路徑不含 `:8788`／`:8787`／`http`。
 4. 狀態列應反映專案／設定已載入；工具列「開啟專案…」若仍標示意，以**設定面板路徑**為準。
 
-開發期若要同時看燈號板：另開 `docs/start-board-watch.cmd` → **只**用 `http://127.0.0.1:28789/`，**不要**連 `:8788`。
+開發期若要看燈號板：直接看 `docs/board.json`（桌面 App 已讀取）。舊 HTTP 看板（`docs/start-board-watch.cmd`／埠 28789）已移除（PD-BOARD-GAPS-RETIRE-01）。
 
 ### 3）跑 DryRun（不真起程／不真連 MCP）
 
@@ -70,8 +70,8 @@ DryRun **不會**真啟動 CLI、**不會**真連地端 MCP。Live 需在設定�
 ### 5）工項看板（桌機內）
 
 - **新增工項** → `upsert_task`（需 Tauri）。
-- 桌機讀本機 `#board-snapshot`／設定之路徑；**不**依賴 HoneyBadger `:8788` 寫回。
-- 開發用 HTTP 看板僅 **28789**（見上表）。
+- 桌機讀本機 `docs/board.json`／設定之路徑；**不**依賴 HoneyBadger `:8788` 寫回。
+- 看板讀 `docs/board.json`；舊開發用 HTTP 看板埠 28789 已移除（PD-BOARD-GAPS-RETIRE-01）。
 
 ### 驗收對照（BDD-PD-README-APP-01）
 
@@ -80,7 +80,7 @@ DryRun **不會**真啟動 CLI、**不會**真連地端 MCP。Live 需在設定�
 | 新使用者依本節啟動 | 可 `tauri dev` 開桌機 |
 | 依本節設專案／看板路徑 | 本機路徑可存；`:8788`／URL 被拒說明清楚 |
 | 依本節 DryRun | Agent 面板可啟動模擬 Run |
-| 讀埠表 | **28789**＝看板；**:8788**＝禁區 |
+| 讀埠表 | 舊看板埠 **28789** 已移除（改讀 `docs/board.json`）；**:8788**＝禁區 |
 
 ---
 
