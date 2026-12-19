@@ -53,10 +53,10 @@
       "target": {
         "fields": ["value", "min", "max", "step", "precision"],
         "type": "number（整數等值寫法比照 B3-NUM2）",
-        "rules": ["min<=max", "value 夾在 [min,max]", "step>0", "precision 非負整數"],
+        "rules": ["min<=max", "value 須在 [min,max]", "step>0", "precision 非負整數"],
         "outOfRange": "reject（保留原值）"
       },
-      "reason": "提議 modify：value/min/max/step 為數字（整數等值寫法比照 B3-NUM2），precision 為非負整數；規則 min≤max、value clamp 到 [min,max]、step>0；非法 outOfRange＝reject（保留原值）。Owner 核准時填 target 的 min/max/outOfRange。"
+      "reason": "提議 modify：value/min/max/step 為數字（整數等值寫法比照 B3-NUM2），precision 為非負整數；規則 min≤max、value 須在 [min,max]、step>0；非法 outOfRange＝reject（保留原值）。Owner 核准時填 target 的 min/max/outOfRange。"
     },
     {
       "id": "UIP-B5-03",
@@ -77,11 +77,11 @@
       "target": {
         "fields": ["value", "min", "max", "step"],
         "type": "number",
-        "rules": ["min<=max", "value 夾在 [min,max]", "step>0"],
+        "rules": ["min<=max", "value 須在 [min,max]", "step>0"],
         "outOfRange": "reject（保留原值）",
         "deferred": ["orientation 列舉 horizontal/vertical", "showValue 布林"]
       },
-      "reason": "提議 modify：value/min/max/step 為數字；min≤max、value clamp 到 [min,max]、step>0；非法 reject。orientation（列舉 horizontal/vertical）、showValue（布林）屬非數值,延後到全局政策或 B6+。"
+      "reason": "提議 modify：value/min/max/step 為數字；min≤max、value 須在 [min,max]、step>0；非法 reject。orientation（列舉 horizontal/vertical）、showValue（布林）屬非數值,延後到全局政策或 B6+。"
     },
     {
       "id": "UIP-B5-04",
@@ -102,11 +102,11 @@
       "target": {
         "fields": ["value", "min", "max"],
         "type": "number",
-        "rules": ["min<=max", "value 夾在 [min,max]"],
+        "rules": ["min<=max", "value 須在 [min,max]"],
         "outOfRange": "reject（保留原值）",
         "deferred": ["indeterminate", "showLabel"]
       },
-      "reason": "提議 modify：value/min/max 為數字；min≤max、value clamp 到 [min,max]；非法 reject。indeterminate、showLabel（布林）延後。"
+      "reason": "提議 modify：value/min/max 為數字；min≤max、value 須在 [min,max]；非法 reject。indeterminate、showLabel（布林）延後。"
     },
     {
       "id": "UIP-B5-05",
@@ -127,11 +127,11 @@
       "target": {
         "fields": ["pageSize", "currentPage", "totalCount"],
         "type": "integer",
-        "rules": ["pageSize>=1", "totalCount>=0", "currentPage 夾在 1..ceil(totalCount/pageSize)"],
+        "rules": ["pageSize>=1", "totalCount>=0", "currentPage 須在 1..ceil(totalCount/pageSize)"],
         "outOfRange": "reject（保留原值）",
         "deferred": ["pageSizeOptions"]
       },
-      "reason": "提議 modify：pageSize 正整數（≥1）、totalCount 非負整數（≥0）、currentPage 正整數並夾在 1..ceil(totalCount/pageSize)；非法 reject。pageSizeOptions（清單）延後。"
+      "reason": "提議 modify：pageSize 正整數（≥1）、totalCount 非負整數（≥0）、currentPage 正整數並須在 1..ceil(totalCount/pageSize)；非法 reject。pageSizeOptions（清單）延後。"
     },
     {
       "id": "UIP-B5-06",
