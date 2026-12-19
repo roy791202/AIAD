@@ -27356,16 +27356,16 @@
       "level": "Task",
       "title": "停用並移除舊 HTML 看板（board_watch）與派工工具，同步文件",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-12-19T18:05:00+08:00",
+      "updatedAt": "2026-12-19T18:20:00+08:00",
       "startedAt": "2026-12-19T18:05:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent (Claude Opus 4.8)",
       "hours": 4,
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "notes": [
         {
           "at": "2026-11-24T16:00:00+08:00",
@@ -27376,6 +27376,11 @@
           "at": "2026-12-19T18:05:00+08:00",
           "by": "dev-agent (Claude Opus 4.8)",
           "text": "領卡開工（worktree claude/retire-html-board-eb5536），先寫 RED。L2 範圍確認：依刪除清單移除舊 HTML 看板（board_watch）與派工工具鏈，保留 board_core 的 json_store/domain/ports/__init__。卡外連帶（RELEASE-01 note 2026-11-24 已交 C1 一併處理）：tools/board/test_rel_ui_smoke.py 驗的是已退役 HTML #release 且 import 要刪的 snapshot_safe，一併移除。保護路徑 apps/** 內 4 支 review-results 歷史證據腳本仍 import board_core.snapshot_safe，屬已執行一次的凍結歷史證據、不在 CI 執行、不可改（apps/** 受保護），AC-C1-1 視為歷史紀錄；active 程式面無殘留 live 參照。RED 測試：tests/test_pd_board_gaps_retire_01.py 斷言退役檔案／模組已移除、保留模組可 import、active 面無 live board_watch/snapshot_safe 參照。"
+        },
+        {
+          "at": "2026-12-19T18:20:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "READY_FOR_TDD（開發代理自測，非驗收）。刪除清單全數移除（docs/board_watch.py、start-board-watch.cmd、tools/board/board.py、SNAPSHOT-SAFE.md、test_snapshot_safe.py、dispatch-agents.json、claude-dispatch-settings.json、report-inbox/README.md；board_core 的 snapshot_safe/dispatch/dispatch_config/dispatch_store/dispatcher/report_channels/report_inbox/subprocess_launcher/usecases/pm；tests/test_board_orange.py、test_board_owner_action.py、test_board_orange_ui.py；外加 RELEASE-01 交辦的 tools/board/test_rel_ui_smoke.py）。保留 board_core 的 json_store/domain/ports/__init__。文件已同步（PRODUCT-DEVELOPMENT.md、DESKTOP-APP-USAGE.md、VERIFY-ELEVATED-AND-LIVE-SMOKE.md、apps/sgenaxis-desktop/README.md、tools/board/PM-AGENT.md 三條已知落差→已停用移除）。自測：RED 33 failed→GREEN 34 passed（tests/test_pd_board_gaps_retire_01.py）。AC-C1-1 active 執行面（tools/board+tests、CI/yml/cmd/ps1）無 live 參照，其餘命中皆歷史紀錄／已停用移除字樣／受保護歷史證據樹。AC-C1-2 python -I import json_store/domain/ports OK。AC-C1-3 docs/requirements-confirmation 歷史腳本 F02/F03 exit0、F01 import+執行完成（exit1 為其自身 CHANGES_REQUIRED 判定，與本卡無關）。AC-C1-4 pd_ci_pr_gate PASS、sync_skills --check OK、pytest tests 僅移除退役失敗測試、未新增失敗。AC-C1-5 sgenaxis/core/dispatcher.py vs main 無 diff。發現並回報：docs/requirements-confirmation 下約 40 支歷史 HTML 看板 review 腳本以全限定路徑 import tools.board.board_core.snapshot_safe，因 snapshot_safe 依刪除清單退役而 import 失敗；此為退役舊 HTML 看板的預期連帶（保留清單僅 json_store/domain/ports），屬凍結歷史證據、不在 CI 執行，交驗收代理判定。"
         }
       ],
       "history": [
@@ -27392,6 +27397,13 @@
           "to": "In Progress",
           "by": "dev-agent (Claude Opus 4.8)",
           "note": "領卡開工，先寫 RED 測試（tdd Red）。"
+        },
+        {
+          "at": "2026-12-19T18:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "READY_FOR_TDD：刪除＋文件同步完成，tdd Green；AC-C1-1..5 自測通過（詳見 notes）。不自我驗收，待獨立 TDD 代理。"
         }
       ]
     },
