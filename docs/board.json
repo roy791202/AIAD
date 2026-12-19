@@ -27356,20 +27356,26 @@
       "level": "Task",
       "title": "停用並移除舊 HTML 看板（board_watch）與派工工具，同步文件",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Progress",
+      "light": "Green",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-11-24T16:00:00+08:00",
+      "updatedAt": "2026-12-19T18:05:00+08:00",
+      "startedAt": "2026-12-19T18:05:00+08:00",
       "owner": "AIAD",
-      "role": "dev-agent",
+      "role": "dev-agent (Claude Opus 4.8)",
       "hours": 4,
-      "tdd": "None",
+      "tdd": "Red",
       "ci": "None",
       "notes": [
         {
           "at": "2026-11-24T16:00:00+08:00",
           "by": "PM (Claude Opus 5.5)",
           "text": "已知落差卡 C1。依賴：PD-BOARD-GAPS-POLL-01 合併後才開工（兩卡都改 PM-AGENT.md）。刪除：docs/board_watch.py、docs/start-board-watch.cmd、tools/board/board.py、SNAPSHOT-SAFE.md、test_snapshot_safe.py、dispatch-agents.json、claude-dispatch-settings.json；board_core 的 snapshot_safe、dispatch、dispatch_config、dispatch_store、dispatcher、report_channels、report_inbox、subprocess_launcher、usecases、pm；tests/test_board_orange.py、test_board_owner_action.py、test_board_orange_ui.py；tools/board/report-inbox/README.md（開工時確認屬派工專用）。保留 board_core 的 json_store、domain、ports、__init__（約 40 支歷史證據腳本 import，介面不變）。文件：PRODUCT-DEVELOPMENT.md、DESKTOP-APP-USAGE.md、VERIFY-ELEVATED-AND-LIVE-SMOKE.md、apps/sgenaxis-desktop/README.md 中埠 28789／start-board-watch／board.py report；PM-AGENT.md 已知落差後三條改為「已停用移除」；references/board-and-lights.md、project.md 視需要標已移除。AC-C1-1 搜尋 board_watch／snapshot_safe／board.py report／dispatch-agents 只剩歷史紀錄與「已移除」字樣；AC-C1-2 python -I 逐一 import 保留模組成功；AC-C1-3 抽 3 支 docs/requirements-confirmation 歷史腳本 import 成功；AC-C1-4 pd_ci_pr_gate、pytest tests、sync_skills.py --check 全 Green；AC-C1-5 sgenaxis/core/dispatcher.py 未改。保護：sgenaxis/**、apps/**（README 除外）、release_*、build_result、rel_hang_*。"
+        },
+        {
+          "at": "2026-12-19T18:05:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "領卡開工（worktree claude/retire-html-board-eb5536），先寫 RED。L2 範圍確認：依刪除清單移除舊 HTML 看板（board_watch）與派工工具鏈，保留 board_core 的 json_store/domain/ports/__init__。卡外連帶（RELEASE-01 note 2026-11-24 已交 C1 一併處理）：tools/board/test_rel_ui_smoke.py 驗的是已退役 HTML #release 且 import 要刪的 snapshot_safe，一併移除。保護路徑 apps/** 內 4 支 review-results 歷史證據腳本仍 import board_core.snapshot_safe，屬已執行一次的凍結歷史證據、不在 CI 執行、不可改（apps/** 受保護），AC-C1-1 視為歷史紀錄；active 程式面無殘留 live 參照。RED 測試：tests/test_pd_board_gaps_retire_01.py 斷言退役檔案／模組已移除、保留模組可 import、active 面無 live board_watch/snapshot_safe 參照。"
         }
       ],
       "history": [
@@ -27379,6 +27385,13 @@
           "to": "Todo",
           "by": "PM (Claude Opus 5.5)",
           "note": "建卡。"
+        },
+        {
+          "at": "2026-12-19T18:05:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "領卡開工，先寫 RED 測試（tdd Red）。"
         }
       ]
     },
