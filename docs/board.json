@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T19:50:00+08:00",
+  "updatedAt": "2026-12-19T20:10:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27492,10 +27492,12 @@
       "level": "Task",
       "title": "決策：桌面 App 看板讀取來源（board_live.rs 仍讀已不存在的 PROJECT-BOARD.html）",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已結案（Owner override）：決策 2026-11-29 關閉（DEC-1＝A、DEC-2 同案），下游 board-live-json 全部交付並 Done；本卡不寫程式，結案由 Owner 決定（詳見 notes）。",
       "createdAt": "2026-11-24T16:00:00+08:00",
-      "updatedAt": "2026-11-29T13:40:00+08:00",
+      "updatedAt": "2026-12-19T20:10:00+08:00",
+      "completedAt": "2026-12-19T20:10:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
@@ -27511,6 +27513,11 @@
           "at": "2026-11-29T13:40:00+08:00",
           "by": "Owner（指示記錄；檔案由 dev-agent 代改，Owner 於 session 中明確授權）",
           "text": "決策已關閉（Owner 於 session 中決定）：\n- [x] DEC-1：A，桌面 App 改讀 docs/board.json，顯示全部 items（Epic、Story、Task）。\n- [x] DEC-2：跟 DEC-1 同案處理。\n紅燈解除（Red → Gray）。實作由 Story S-BOARD-LIVE-JSON-01、S-BOARD-LIVE-JSON-02（Epic PRODUCT-WIRE-20261024）交付，Task：PD-BOARD-LIVE-JSON-HOST-01、-PATH-01、-IPC-01、-UI-01、-TOOLS-01（DEC-2 由 TOOLS-01 交付）。規格見 docs/product-plan/board-live-json/。本卡不寫程式；何時結案由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-19T20:10:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示以 override 結案）",
+          "text": "Owner override 結案：本決策卡 2026-11-29 已關閉（DEC-1＝A、DEC-2 同案），實作由 S-BOARD-LIVE-JSON-01/02 與 PD-BOARD-LIVE-JSON-HOST/PATH/IPC/UI/TOOLS-01 交付、均已 Done。決策卡無 TDD（tdd＝None），不適用 board-closeout 路徑；由 Owner override 直接移 Done（本機 Test-Board 通過；guard CI 預期為紅，由 Owner admin 覆蓋合併）。Todo → Done。"
         }
       ],
       "history": [
@@ -27527,6 +27534,13 @@
           "to": "Todo",
           "by": "Owner（指示記錄；檔案由 dev-agent 代改）",
           "note": "決策關閉（DEC-1 = A、DEC-2 = 同案）；燈號 Red → Gray，移除 lightReason。實作卡已建於 PRODUCT-WIRE-20261024 底下。"
+        },
+        {
+          "at": "2026-12-19T20:10:00+08:00",
+          "from": "Todo",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示以 override 結案）",
+          "note": "Owner override 結案：決策已關閉、下游交付完成且 Done；決策卡無 TDD，不走 board-closeout。Todo → Done。"
         }
       ]
     },
