@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T20:10:00+08:00",
+  "updatedAt": "2026-12-20T09:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26979,10 +26979,9 @@
       "title": "決策：測試盤點發現的 8 處規格與實作衝突",
       "parentId": "PRODUCT-HARDEN-20261024",
       "status": "Backlog",
-      "light": "Red",
-      "lightReason": "待決策：8 處規格與實作衝突，相關規則在測試參考 §7 暫不斷言",
+      "light": "Gray",
       "createdAt": "2026-11-22T10:00:00+08:00",
-      "updatedAt": "2026-11-22T10:00:00+08:00",
+      "updatedAt": "2026-12-20T09:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -26992,6 +26991,11 @@
           "at": "2026-11-22T10:00:00+08:00",
           "by": "dev-agent (Claude Opus 5.5)",
           "text": "待決策事項（出處見 .agents/skills/ai-dev-product-tests/references/*.md §7）:\n- [ ] DEC-1 最小視窗：ui-spec 1024×720 vs tauri.conf.json 960×600｜選項：改實作／改規格｜影響 R-UI-15｜建議：改規格須附理由，否則改實作\n- [ ] DEC-2 圓角：ui-spec 4px vs styles.css 3/5/8px｜選項：統一 4／規格改三階｜影響 R-UI-14｜建議：規格改三階（實作已分層）\n- [ ] DEC-3 running 狀態色 #56a8ff 未實作｜選項：補實作／自規格移除｜影響 R-UI-12｜建議：補實作\n- [ ] DEC-4 預算空白＝未配置(null) vs RC-29 SET02「儲存空白要拒絕」｜選項：空白允許表示未配置／空白拒絕｜影響 R-M02、R-UI 預算列｜建議：Owner 裁定 SET02 文意\n- [ ] DEC-5 數值上限：JS 2^53−1 vs Rust u64，規格無上限｜選項：規格訂上限（≤2^53−1）／維持｜影響 R-M02、R-UI 數值列｜建議：規格訂上限 2^53−1 兩層一致\n- [ ] DEC-6 Designer 經 HOST 存檔丟 gridSize/formSize/guides/properties｜選項：依 C1 保存契約修正／接受｜影響 R-M03、R-UI Designer 列｜建議：先核 C1（M03 planning c1-owner-packet）\n- [ ] DEC-7 方案數值 1/1、4/2、8/4 只在程式與測試，規格無出處｜選項：補進規格／改值｜影響 R-M02｜建議：補進規格 D05\n- [ ] DEC-8 精靈步驟名稱與 REQ-03 不一致｜選項：改 UI 名稱／改規格｜影響 R-M01｜建議：改 UI 名稱對齊 REQ-03\n狀態：紅燈；決策未關前，相關測試不得寫成斷言。"
+        },
+        {
+          "at": "2026-12-20T09:30:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19～20 的 session 中逐項裁定）",
+          "text": "Owner 逐項裁定 8 處衝突（決策關閉，紅燈解除 Red → Gray；相關測試即可寫成斷言）：\n- [x] DEC-1 最小視窗：改實作，tauri.conf.json minWidth/minHeight 對齊規格 1024×720（R-UI-15）。\n- [x] DEC-2 圓角：改規格為三階（實作已分層 3/5/8px），規格 4px 改為三階（R-UI-14）。\n- [x] DEC-3 running 狀態色：採 #56a8ff；已補實作（styles.css --status-running，已使用）（R-UI-12）。\n- [x] DEC-4 預算空白：採『未配置＝null，允許』；空白表示尚未設定，非拒絕（覆蓋對 SET02 的嚴格解讀；R-M02、R-UI 預算列）。\n- [x] DEC-5 數值上限：規格訂 2^53−1（9007199254740991）；UI 實作已以 Number.MAX_SAFE_INTEGER 一致（R-M02）。\n- [x] DEC-6 Designer HOST 存檔丟 gridSize/formSize/guides/properties：依 C1 保存契約修正（持久化那些欄位）（R-M03）。\n- [x] DEC-7 方案數值 1/1、4/2、8/4：補進規格 D05（R-M02）。\n- [x] DEC-8 精靈步驟名稱：改 UI 名稱對齊 REQ-03（R-M01）。\n下游工作另立卡：改規格（DEC-2/5/7）、實作/FIX 卡（DEC-1 tauri.conf、DEC-6 Designer 持久化、DEC-8 精靈名稱）；DEC-3/DEC-5 已於實作中（確認）。本卡不寫程式；何時結案（Done）由 Owner 決定。"
         }
       ],
       "history": [
@@ -27001,6 +27005,13 @@
           "to": "Backlog",
           "by": "dev-agent (Claude Opus 5.5)",
           "note": "建決策卡（紅燈），等 Owner 逐項拍板。"
+        },
+        {
+          "at": "2026-12-20T09:30:00+08:00",
+          "from": "Backlog",
+          "to": "Backlog",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19～20 的 session 中逐項裁定）",
+          "note": "Owner 逐項裁定 8 處衝突、決策關閉；紅燈解除 Red → Gray。下游規格/實作卡另立；結案時機由 Owner 決定。"
         }
       ]
     },
