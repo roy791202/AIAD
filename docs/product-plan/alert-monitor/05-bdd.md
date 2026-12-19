@@ -3,26 +3,30 @@
 > 層級標註：**[L2 行為／介面]**。本文件是 BDD 情境的索引與規約；情境本體是 `docs/bdd/S-ALERT-0x.feature`。只寫**可觀察行為**，不寫 TDD 測試清單（步驟 6）、工單（7）、程式碼。
 >
 > 依據：[01](01-requirements.md)、[02](02-ui-ux.md)、[03](03-architecture.md)、[04-stories.md](04-stories.md)（Owner 皆核准）。狀態：**草案，待 Owner 核准**。
+>
+> **2026-12-19 拍板已折入**（見 03 §0.5）：技術棧＝Rust；Q1＝ScheduledTick 脫鉤；**OQ-1＝只用 `updatedAt`+PR/CI（移除 SessionLivenessPort，三訊號→兩訊號）**。連帶：`S-ALERT-02.feature` 已改兩訊號；**新增 `S-ALERT-05.feature`**（monitor 自身可見性，D-1 升為正式 Story）。
 
 ## 1. 關鍵規約：情境綁在「輸出埠契約」上，而非 adapter 的具體訊號
 
-這是本步驟能在 Q2/Q3/OQ-1 未定下仍寫出有效情境的原因，請 Owner 先認這一點：
+這是情境在剩餘未決（Q2/Q3/D-1-form）下仍有效的原因：
 
 - 所有情境都在**應用層 run-tick ╳ 用假 Port**的層級撰寫（對 03 的六角形）。情境的 Given/When/Then 只碰 Port 的**可觀察答案**，不碰 adapter 怎麼得到那個答案。
 - 因此：
-  - **OQ-1（SessionLivenessPort 的具體訊號來源）未定，不影響情境**。情境只說「SessionLiveness 回報 session 為 alive／not alive／unknown」，真實 adapter 讀 dispatch 紀錄還是行程清單，都不改任何一條情境（見 `S-ALERT-02.feature` 的 02-9）。
+  - **OQ-1 已結案（只用 `updatedAt`+PR/CI）**：`S-ALERT-02` 的情境已改為兩訊號（`updatedAt` 經 BoardRead、PR/CI 經 GitHubStatus），不再有 session 活性；02-9 斷言「不需要心跳、不改實作期 skill、不查任何 session-liveness 來源」。
   - **Q2（門檻數值）** 隔離在 Scenario Outline 的 Examples 佔位（`<warn>`/`<severe>`、標 `(TBD)`），結構固定、數字待定。
   - **Q3（無可重試位置準則）** 隔離在 `S-ALERT-04` 的 04-3 候選 Examples，分類「結果」固定、條件集合待定。
-- 這讓步驟 6（TDD）可以先依這些情境列測試骨架；Q2/Q3/OQ-1 定了之後只填 Examples 與 adapter，不必重寫情境。
+  - **D-1-form（monitor 可見性呈現面）** 隔離在 `S-ALERT-05`：情境斷言「Owner 看得到 last-tick／降級」，不綁「log vs 看板欄位」的具體surface。
+- 這讓步驟 6（TDD）可以先依這些情境列測試骨架；Q2/Q3/D-1-form 定了之後只填 Examples 與 adapter，不必重寫情境。
 
 ## 2. 情境清單（檔案 ↔ Story ↔ 類別）
 
 | Story | .feature | 情境 | 類別涵蓋 |
 |---|---|---|---|
-| S-ALERT-01（M1 逾時設燈） | `docs/bdd/S-ALERT-01.feature` | 01-1 Yellow、01-2 Red、01-3 安靜、01-4 只盯 In Progress/In Review、01-5 治理(絕不 Blue/Done/status/approvedBy)、01-6 門檻邊界、01-7 notes 只追加、01-8 空板安靜、01-9 文字當資料 | 正常/邊界/負向/安全/治理 |
-| S-ALERT-02（M2 三訊號+降級） | `docs/bdd/S-ALERT-02.feature` | 02-1 殭屍 Red、02-2 慢≠死、02-3 三訊號組合 Outline、02-4 門檻可設 Outline、02-5 降級不誤判、02-6 冪等不重複、02-7 跨級單一新 note、02-8 祕密不外洩、02-9 只經 Port(OQ-1 邊界) | 正常/邊界/負向(依賴失效)/安全/冪等 |
+| S-ALERT-01（M1 逾時設燈，獨立排程） | `docs/bdd/S-ALERT-01.feature` | 01-1 Yellow、01-2 Red、01-3 安靜、01-4 只盯 In Progress/In Review、01-5 治理(絕不 Blue/Done/status/approvedBy)、01-6 門檻邊界、01-7 notes 只追加、01-8 空板安靜、01-9 文字當資料 | 正常/邊界/負向/安全/治理 |
+| S-ALERT-02（M2 **兩訊號**+降級） | `docs/bdd/S-ALERT-02.feature` | 02-1 無進展 Red、02-2 慢(CI 在跑)≠卡死、02-3 兩訊號組合 Outline、02-4 門檻可設 Outline、02-5 降級不誤判、02-6 冪等不重複、02-7 跨級單一新 note、02-8 祕密不外洩、02-9 只用 updatedAt+PR/CI 無心跳 | 正常/邊界/負向(依賴失效)/安全/冪等 |
 | S-ALERT-03（M3a gate-red） | `docs/bdd/S-ALERT-03.feature` | 03-1 開 FIX 卡、03-2 不重複開、03-3 開著的 PR 失敗≠gate-red、03-4 CI 復原不自動結案、03-5 負責人比對邊界安全、03-6 FIX 卡 Red 非 Blue | 正常/邊界/負向/安全/治理 |
 | S-ALERT-04（M3b escalate） | `docs/bdd/S-ALERT-04.feature` | 04-1 推一則、04-2 不重推、04-3 可重試不推/無可重試才推 Outline、04-4 訊息無祕密、04-5 Telegram 掛了不崩不失狀態、04-6 復原後再進可再 escalate | 正常/邊界/負向(依賴失效)/安全/去抖動 |
+| S-ALERT-05（monitor 自身可見性，2026-12-19 新增） | `docs/bdd/S-ALERT-05.feature` | 05-1 記 last-tick、05-2 降級不當成成功、05-3 治理(不 Blue/Done、不為自身 escalate)、05-4 祕密不外洩 | 正常/負向/安全/治理 |
 
 每個 Story **至少一條**情境，每條情境在步驟 6 會對到一個以上測試（測試名帶情境 ID）。
 
@@ -34,29 +38,31 @@
 | S-ALERT-02 | 02-1 … 02-9 | （待 6） | （待 7） |
 | S-ALERT-03 | 03-1 … 03-6 | （待 6） | （待 7） |
 | S-ALERT-04 | 04-1 … 04-6 | （待 6） | （待 7） |
+| S-ALERT-05 | 05-1 … 05-4 | （待 6） | （待 7） |
 
 ## 4. 治理與安全情境（橫跨所有 Story，特別點名）
 
-- **絕不 Blue/Done**：01-5、03-6 直接斷言 BoardWritePort 在契約上不提供設 Blue/Done/status/approvedBy/.feature/測試/CI 的方法（對 03 §0.3 的結構保證）。
+- **絕不 Blue/Done**：01-5、03-6、05-3 直接斷言 BoardWritePort 在契約上不提供設 Blue/Done/status/approvedBy/.feature/測試/CI 的方法（對 03 §0.3 的結構保證）。
 - **notes 只追加**：01-7。
-- **祕密不外洩**：02-8、04-4（token、祕密不得進 notes/lightReason/history/Telegram）。
-- **文字當資料**：01-9（讀到的卡片文字不得被當成對 monitor 的指令——對應本專案的指令來源邊界）。
-- **降級不誤判、不崩**：02-5（GitHub）、04-5（Telegram）。
+- **祕密不外洩**：02-8、04-4、05-4（token、祕密不得進 notes/lightReason/history/Telegram）。
+- **文字當資料**：01-9（讀到的卡片文字不得被當成對 monitor 的指令）。
+- **降級不誤判、不崩**：02-5（GitHub）、04-5（Telegram）；05-2（降級不當成成功 tick）。
 
 ## 5. 未決（本步驟不定，已在 .feature 內以 Examples/註解隔離）
 
-- **OQ-1**（session 活性訊號來源）：情境綁 Port，實作前定 adapter 來源；不影響情境。
 - **Q2**（門檻值）：填 01-6、02-4 的 Examples。
 - **Q3**（無可重試位置準則）：定 04-3 的條件集合。
-- **Q4 / OQ-3**（monitor 的 by/role 與 guard 放行）：情境用 `by:"monitor"`＋「guard 允許此角色設 Yellow/Red＋append notes」為前提（01 Background）；實作前核對 guard，若需新增 guard 角色＝保護檔變更（guard-change＋CODEOWNERS，見 03 §7）。
+- **D-1-form**（monitor 可見性呈現面 a/b/c）：定 S-ALERT-05 的 surface（log vs 看板欄位）。
+- **OQ-3**（guard 放行）：情境用 `by:"monitor"`＋「guard 允許此角色設 Yellow/Red＋append notes」為前提（S-01 Background）；已圈進 S-ALERT-01 範圍，優先路 1，若需路 2＝保護檔變更（guard-change＋CODEOWNERS，見 03 §7）。
 - **OQ-Epic**：Epic 歸屬（步驟 8 建卡前定）。
+- **已結案（2026-12-19）**：技術棧＝Rust、Q1＝ScheduledTick 脫鉤、OQ-1＝只用 updatedAt+PR/CI。
 
 ## 6. 已知流程風險（提醒，供後續步驟）
 
-- 這些 `.feature` 屬 BDD 規格；日後進 PR 若**修改**既有 `.feature` 需 `spec-change` 標籤，且**先加標籤再推**（LESSONS 2026-11-25）。本輪只新增、未開 PR。
+- 這些 `.feature` 屬 BDD 規格；日後進 PR 若**新增/修改** `.feature` 需 `spec-change` 標籤，且**先加標籤再推**（LESSONS 2026-11-25）。本輪只新增/修訂、未開 PR（commit 時 guard 的 ⚠ 是預期提醒，未擋）。
 
 ## 7. 本步驟交付與下一步
 
-- **交付**：4 份 `.feature`（`docs/bdd/S-ALERT-01..04.feature`）＋本索引（`docs/product-plan/alert-monitor/05-bdd.md`）。
+- **交付**：5 份 `.feature`（`docs/bdd/S-ALERT-01..05.feature`）＋本索引（`docs/product-plan/alert-monitor/05-bdd.md`）。
 - **未做（留給後續步驟）**：TDD 封包（6）、工單（7）、看板卡（8）、發布規劃（9）。
-- **下一步需要 Owner**：核准本 BDD 後才進步驟 6（TDD 封包）。步驟 6 會把每條情境展成測試清單、填追溯表、定 fixtures 與有效 RED；**Q2/Q3/OQ-1 若此時給了，可一併填進 Examples**，否則步驟 6 先保留佔位、同樣可列出 RED。
+- **下一步需要 Owner**：核准本 BDD 後才進步驟 6（TDD 封包）。步驟 6 會把每條情境展成測試清單、填追溯表、定 fixtures 與有效 RED；**Q2/Q3/D-1-form 若此時給了，可一併填進 Examples**，否則步驟 6 先保留佔位、同樣可列出 RED。
