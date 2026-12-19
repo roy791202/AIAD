@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T18:50:00+08:00",
+  "updatedAt": "2026-12-19T19:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -31665,15 +31665,17 @@
       "level": "Task",
       "title": "B5 參數確認表：UI Designer 各元件種類專屬屬性 node.properties（R-UI-24）＋一致性檢查",
       "parentId": "PRODUCT-WIRE-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "owner": "AIAD",
       "role": "dev-agent",
       "createdAt": "2026-12-17T13:49:24+08:00",
-      "updatedAt": "2026-12-19T15:10:00+08:00",
+      "updatedAt": "2026-12-19T19:50:00+08:00",
+      "completedAt": "2026-12-19T19:50:00+08:00",
       "startedAt": "2026-12-19T14:00:00+08:00",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
+      "lightReason": "已結案：#278 合併（4bd15075），CI 四項全綠；獨立 TDD 驗收 TDD_PASS（7 項 AC 全過、0 新增失敗、RED→GREEN 為真、node --test 97/97）。Owner 逐項核准 B5 參數表並裁決越界值 reject（保留原值），確認表散文已對齊；開發與驗收分屬不同代理。",
       "estimate": {
         "hours": 4
       },
@@ -31766,6 +31768,11 @@
           "at": "2026-12-19T15:10:00+08:00",
           "by": "dev-agent (Claude Opus 4.8)",
           "text": "L2/實作：套用路徑 applyPropsFromInputs（app.js）改走新的 applyValidatedKindProps——依 UI_KIND_PROP_RULES 對 B5-02~07 的數值欄做型別化＋範圍驗證，非法一律 reject（保留原值）、空字串＝清空；數字欄接受整數等值寫法（1.0／1e3）且上界 Number.MAX_SAFE_INTEGER（比照 B3-NUM2）。關聯規則：min≤max（違反時 min/max 同時 reject）、value 夾在 [min,max]（違反 reject value）、Pagination currentPage 夾 1..max(1,ceil(totalCount/pageSize))、TextArea maxRows≥rows（違反時兩欄同時 reject）。UIP-B5-01 的其餘種類屬性維持自由字串、不驗證（只補型別測試）。測試新增 ui/designer-kind-props.test.cjs（10 個，從 app.js 切片在 vm 直測）。嚴格 RED→GREEN：先確認切片標記不存在時全檔 RED，實作後 10/10 GREEN。全套 node --test ui/*test.cjs 97/97。確認表 APPROVED 由 Owner 於本 session 逐項核准，回填該步被 auto-mode 判定為敏感（記錄 Owner 核准）暫擋，另請 Owner 處理；本卡程式/測試/看板不受影響。已知持久化缺口（node.properties 只有 .esui 存得住，同 UIP-B4-13）不在本卡，另開 FIX 卡。"
+        },
+        {
+          "at": "2026-12-19T19:50:00+08:00",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "text": "獨立 TDD 驗收 TDD_PASS（驗證者≠開發者，throwaway worktree @ 2e6667b7 實測）：確認表 APPROVED＋checker 0 error、B5-02~07 數值驗證 node --test 97/97（新測 10/10）、RED→GREEN 為真、pd_ci_pr_gate PASS 0 新增失敗。Owner 裁決越界值 reject（保留原值），確認表 target.rules/reason「clamp/夾在」散文已對齊 reject。PR #278 以 squash 合併（4bd15075）。In Review → Done。"
         }
       ],
       "history": [
@@ -31796,6 +31803,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 4.8)",
           "note": "TDD Green：B5-02~07 數值欄驗證 RED→GREEN 落地、B5-01 字串測試補上，ui/designer-kind-props.test.cjs 10/10、全套 node --test ui/*test.cjs 97/97。tdd Green，READY_FOR_TDD；不自我驗收（驗證者≠開發者），待獨立 TDD 驗收。"
+        },
+        {
+          "at": "2026-12-19T19:50:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示收尾）",
+          "note": "CI 全綠＋獨立 TDD 驗收 TDD_PASS（Owner 裁決 reject），PR #278 已合併（4bd15075）。In Review → Done。"
         }
       ]
     },
