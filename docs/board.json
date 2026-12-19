@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T16:30:00+08:00",
+  "updatedAt": "2026-12-19T16:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33486,6 +33486,53 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "DEP-ALERT-STAGING-RC1",
+      "level": "Deployment",
+      "title": "ALERT/Monitor Staging RC（v0.1.0-rc.1，能力以旗標逐步開）",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Planned",
+      "light": "Gray",
+      "version": "v0.1.0-rc.1",
+      "releaseType": "RC",
+      "environment": "Staging",
+      "strategy": "FeatureFlag",
+      "includes": [
+        "S-ALERT-01",
+        "S-ALERT-02",
+        "S-ALERT-03",
+        "S-ALERT-04",
+        "S-ALERT-05"
+      ],
+      "featureFlags": [
+        "alert_monitor.enabled",
+        "alert_monitor.mode",
+        "alert_monitor.fix_cards.enabled",
+        "alert_monitor.telegram_escalate.enabled"
+      ],
+      "healthChecks": "None",
+      "rollbackPlan": "反序關旗標：telegram_escalate→fix_cards→write(切回 observe)→enabled，即時生效、免改碼；必要時 git revert crate 變更。monitor 只 append notes／設 Yellow/Red、從不設 Blue/Done/status，殘留燈可人工重置。",
+      "createdAt": "2026-12-19T16:45:00+08:00",
+      "updatedAt": "2026-12-19T16:45:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "notes": [
+        {
+          "at": "2026-12-19T16:45:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 9）建立的 Planned Deployment 卡。階段 1 Staging RC：先 observe 再 write 設燈，Telegram/FIX 卡 OFF。規格見 docs/product-plan/alert-monitor/09-release-plan.md。Prod 卡待 Owner 於 Prod 關卡核准時再建（approvedBy 不預填）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:45:00+08:00",
+          "from": "(new)",
+          "to": "Planned",
+          "by": "high-tier",
+          "note": "預製期建立發布規劃；Planned，未部署。"
         }
       ]
     }

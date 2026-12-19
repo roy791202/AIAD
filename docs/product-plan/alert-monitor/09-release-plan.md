@@ -1,0 +1,75 @@
+# ALERT / Pipeline Monitor — 發布規劃（預製期步驟 9）
+
+> 層級標註：**[L0 範圍／發布]**。預製期最後一步：為本 Epic 寫預計版本、Feature Flag、發布策略、健康指標與回滾方式，並在看板建 Planned 的 Deployment 卡。
+>
+> 依據：[01](01-requirements.md)–[08 看板卡]、`ai-dev-pipeline`（佈署與版本管理）。狀態：**草案，待 Owner 核准**。
+
+## 1. 性質與原則：這是開發側內部工具，不是對外使用者功能
+
+- ALERT/Monitor 是**排程跑的 Rust crate**（ScheduledTick），服務對象是 **Owner／流程本身**，不是終端使用者。
+- 因此「發布」≠對使用者放量。這裡的發布是：**把監控能力逐步、以旗標開到真的看板／Telegram**，每一階段用**健康指標**當關卡（Gate）才往下。
+- 不硬套終端使用者的 Canary／百分比放量；策略欄用 **FeatureFlag（能力逐步開）** 表達。
+
+## 2. 版本規劃（SemVer）
+
+- 新工具首版 **`v0.1.0`**（Epic 的第一個可用成果＝Minor；0.x 表示能力仍在逐步開、介面未凍結）。
+- tag 一律 `vX.Y.Z`；`Cargo.toml` 版本與 tag 一致（新 crate `eluslot-alert-monitor`，路徑 T01 確認）。
+- 里程碑對應（參考，實際隨 Story 合併進度）：M1 設燈、M2 兩訊號、M3a FIX 卡、M3b Telegram——都在 `v0.1.x` 以旗標逐一開。
+- 全部 Story ship、Q2/Q3/D-1-form 定案且觀察穩定後，再規劃是否升 **`v1.0.0`**（凍結介面）；**不在本輪**。
+
+## 3. Feature Flags（關鍵：因能力逐步開，且 Q2/Q3/D-1-form 未定）
+
+| 旗標 | 作用 | 預設 | 移除／定案時機 | 負責人 |
+|---|---|---|---|---|
+| `alert_monitor.enabled` | 總開關（排程是否實際跑判讀） | off | 常駐旗標（運維開關），不移除 | Owner |
+| `alert_monitor.mode` = `observe` / `write` | observe：算 verdict、只寫 log/MonitorState，**不碰看板**；write：寫燈＋notes | `observe` | 觀察期確認判讀正確後切 `write`；穩定後此旗標可移除 | 高階模型 |
+| `alert_monitor.fix_cards.enabled` | M3a 開 FIX 卡（S-ALERT-03） | off | T04 guard 核對（OQ-3）結論 OK＋M3a 驗收後開 | 高階模型 |
+| `alert_monitor.telegram_escalate.enabled` | M3b Telegram escalate（S-ALERT-04） | off | **Q3 準則定案**、且觀察不洗頻後才開 | Owner |
+
+- 每個旗標都寫了負責人與定案時機（符合「旗標要寫負責人與移除日期」）。
+- `write`/`fix_cards`/`telegram_escalate` 的開啟都是**前置依賴 Q2／OQ-3／Q3** 的定案（見 §8）。
+
+## 4. 發布策略：能力階段 × 健康 Gate（Direct 到內部環境，用旗標逐步開）
+
+| 階段 | 環境 | 開到哪 | 進入下一階段的 Gate |
+|---|---|---|---|
+| 0 | Dev | `enabled`＋`observe`，對 seeded／測試看板跑 ScheduledTick；跑 06 §8 U-steps | U-steps 綠、判讀與預期一致 |
+| 1 | Staging（RC） | 對真實看板的**副本**：先 `observe`，確認後切 `write` 設燈＋notes；**Telegram OFF、FIX 卡 OFF** | 誤報率低、tick 成功率高、無 Blue/Done 寫入 |
+| 2a | Prod | `enabled`＋`write`（M1/M2 設燈） | 設燈穩定、降級能自復 |
+| 2b | Prod | 開 `fix_cards`（M3a） | FIX 卡正確、不重複、owner 推斷安全 |
+| 2c | Prod | 開 `telegram_escalate`（M3b；**Q3 定案後**） | escalate 量不洗頻、訊息無祕密 |
+
+- 每個能力階段都由 §5 健康指標 Green 才往下；任一指標變壞就關對應旗標（§6）。
+- 策略欄＝`FeatureFlag`。不是對使用者的 Canary 放量。
+
+## 5. 健康指標（Gate 條件，也是上線後的觀測）
+
+- **排程存活**：`last-success-tick` 新鮮度（S-ALERT-05）；超過預期 tick 間隔沒有成功 tick ＝不健康。
+- **tick 成功率 / 降級率**：GitHub／Telegram `unavailable` 次數與比例（S-02-5、S-04-5）；持續降級＝不健康。
+- **誤報率**：monitor 設燈後被人工翻回／證實非停滯的比例（observe 階段先量化）。
+- **escalate 量**：Telegram 推送數／日；超過閾值視為洗頻＝不健康（直接影響 2c 是否續開）。
+- **治理不變量（硬性，持續斷言）**：全程 **0** 筆 Blue/Done/status/approvedBy 寫入（01-5、03-6、05-3）；notes 只追加；無祕密外洩。違反即視為嚴重不健康，立即回滾。
+
+## 6. 回滾方式
+
+1. **先關旗標**（反序）：`telegram_escalate` → `fix_cards` → `write`(切回 `observe`) → `enabled`。不需改碼、即時生效。
+2. 需要時 `git revert` crate 變更（不 force push、不改 main 歷史）。
+3. **副作用有限**：monitor 只 append notes／設 Yellow/Red，**從不**設 Blue/Done/改 status，所以回滾後殘留的只有幾盞燈與 notes，可人工或下一版重置；不會污染卡片的完成狀態。
+4. Deployment 卡填 `rollbackPlan`（＋上線後補 `rollbackRef`）。
+
+## 7. Deployment 卡（看板）
+
+- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..05、灰燈、Planned）。
+- **Prod 卡（`DEP-ALERT-PROD-010`，`v0.1.0`/Minor/Prod）刻意先不建板卡**：看板驗證器要求 `environment=Prod` 的 Deployment 卡**必填 `approvedBy`（高階模型或使用者，且不可是開發代理）與 `rollbackPlan`**。Prod 核准此刻**尚不存在**，不應預先填一個 `approvedBy`。因此 Prod 卡列為 **Prod 關卡交付物**：Owner 在 Prod 關卡核准時，由高階模型／Owner 建卡並填入真實 `approvedBy` 與 `rollbackPlan`（內容見 §6）。這是對治理「approvedBy 不可造假、不可由開發代理填」的遵守，不是遺漏。
+
+## 8. 範圍外／前置未決
+
+- `write`／`fix_cards`／`telegram_escalate` 的開啟**前置**：Q2（門檻）、OQ-3（guard 核對，T04）、Q3（escalate 準則）定案；D-1-form 定 S-05 呈現面。這些是「發布能力解鎖」的條件，不阻擋本規劃本身。
+- `v1.0.0` 與後續里程碑版本：另行規劃，不在本輪。
+- 對外使用者層級的 Canary／放量：不適用（內部工具）。
+
+## 9. 本步驟交付與下一步
+
+- **交付**：本發布規劃（`docs/product-plan/alert-monitor/09-release-plan.md`）＋看板 1 張 Planned Deployment 卡 `DEP-ALERT-STAGING-RC1`。
+- **預製期到此為止**：01 需求、02 UI/UX、03 架構、04 Stories、05 BDD、06 TDD、07 工單、08 看板卡（Epic＋5 Story＋14 Task）、09 發布規劃皆完成。
+- **下一步需要 Owner**：核准步驟 9 後，開**一張預製期 PR** 把整輪產物送審（`docs/product-plan/alert-monitor/01..09`、`docs/bdd/S-ALERT-*.feature`、`docs/board.json` 的新卡）。PR 說明標清楚：這是**預製期產物審查**、Task 全在 Backlog 未派工、新 `.feature` 進 PR 需 `spec-change` 標籤（由 Owner 加）、請 Owner 審並合（不自己合、不 auto-merge、不碰 PR #274）。合併後預製期正式結束，Task 才可進實作期派工。
