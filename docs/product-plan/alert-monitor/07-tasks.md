@@ -1,0 +1,225 @@
+# ALERT / Pipeline Monitor — 工單（預製期步驟 7）
+
+> 層級標註：**[工作切片]**。本文件把每個 Story 拆成可一輪 TDD GREEN、可獨立合併的 Task（估實際工時），列 ID、所屬、層級、BDD/TDD、允許修改檔案、相依、完成定義。**不建看板卡（步驟 8）、不開 PR、不動 `board.json`、不碰 PR #274。**
+>
+> 依據：[03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)、[06-tdd.md](06-tdd.md)、`docs/bdd/S-ALERT-01..05.feature`（Owner 皆核准）。狀態：**草案，待 Owner 核准**。
+>
+> **2026-12-19 拍板已折入**：Rust 核心；ScheduledTick 脫鉤；兩訊號；S-ALERT-05。Q2/Q3/D-1-form 仍為待實作期補的佔位。
+
+## 1. 切法與 04 §5 / 06 §10 預估的差異
+
+- 06 §10 的 Task 走向是粗估；套用切片規則（情境 1–3、改檔 ≤5、跨層 ≤2、一輪 GREEN、可獨立合併、不留半成品）後定成 **14 張**。
+- **全新 crate**：這批是從零建一個 Rust crate，不像 board-live-json 改既有檔。所以：
+  - **T01 是空殼 Task**（建 crate 骨架＋Port trait＋分層依賴檢查），本身不含判讀行為，但可編譯、可跑、分層檢查 Green ⇒ 可獨立合併。這是切片規則的合理例外（整個骨架是一個 cohesive 單位，再切就會留下無法編譯的狀態）。
+  - 之後的 domain／adapter／app Task 各自掛在骨架上，獨立合併。
+- **領域先於應用**：純判讀規則（domain）各自一張（unit 測試 Green 即可獨立合併），再由 run-tick（app）Task 串起來。符合 skill「盡量一張只動一層」。
+- **crate 位置（T01 確認）**：建議 `apps/sgenaxis-desktop/crates/alert-monitor/`，package 名 `eluslot-alert-monitor`（沿用 EluSlot rebrand：套件 `eluslot-*`、目錄仍可 `sgenaxis-*`／自取；見倉庫慣例）。**確切路徑與是否納入既有 workspace，在 T01 落地時確認**；DoD 的 `cargo` 指令以 `-p eluslot-alert-monitor` 表示。
+
+## 2. 總覽
+
+| # | ID | 標題 | Story | 層級 | 相依 | 工時 |
+|---|---|---|---|---|---|---|
+| T01 | PD-ALERT-SHELL-01 | 建 Rust crate 空殼＋Port trait＋分層依賴檢查 | S-01 | 基礎骨架 | 無 | 3 h |
+| T02 | PD-ALERT-CORE-STALL-01 | monitor-core 基本逾時停滯規則 | S-01 | 領域 | T01 | 3 h |
+| T03 | PD-ALERT-RUNTICK-01 | run-tick 最小版＋ScheduledTick＋board 窄寫入 | S-01 | 應用＋adapter | T01,T02 | 5 h |
+| T04 | PD-ALERT-GUARD-CHECK-01 | OQ-3：核對 guard 放行 monitor 設 🟡/🔴＋notes | S-01 | 治理核對 | 無（T03 進 PR 前） | 2 h |
+| T05 | PD-ALERT-GITHUB-01 | GitHubStatusPort adapter＋fake | S-02 | adapter | T01 | 3 h |
+| T06 | PD-ALERT-CORE-STALLFULL-01 | monitor-core 兩訊號停滯＋收斂規則 | S-02 | 領域 | T02 | 3 h |
+| T07 | PD-ALERT-RUNTICK-M2-01 | run-tick 兩訊號＋門檻＋MonitorState＋降級 | S-02 | 應用 | T03,T05,T06 | 3 h |
+| T08 | PD-ALERT-CONVERGE-01 | run-tick 冪等/收斂（同停滯不重複） | S-02 | 應用 | T07 | 2 h |
+| T09 | PD-ALERT-GATERED-CORE-01 | monitor-core gate-red 判讀＋負責人推斷 | S-03 | 領域 | T01,T05 | 3 h |
+| T10 | PD-ALERT-FIXCARD-01 | run-tick 開 🔴 FIX 卡＋冪等＋不自動結案 | S-03 | 應用 | T03,T05,T09 | 3 h |
+| T11 | PD-ALERT-ESCALATE-CORE-01 | monitor-core「無可重試位置」判定（Q3 佔位） | S-04 | 領域 | T06 | 2 h |
+| T12 | PD-ALERT-TELEGRAM-01 | NotifierPort Telegram adapter＋fake | S-04 | adapter | T01 | 2 h |
+| T13 | PD-ALERT-ESCALATE-RUNTICK-01 | run-tick escalate＋去抖動＋訊息＋降級 | S-04 | 應用 | T03,T07,T11,T12 | 3 h |
+| T14 | PD-ALERT-LIVENESS-01 | monitor 自身 last-tick/降級記錄＋呈現 | S-05 | 應用＋state | T03,T07 | 2 h |
+
+- 合計約 **39 小時**（不含 PR 驗收）。
+- 合併順序與並行：T01 先。T01 後可並行 T02、T04、T05、T12。T03 需 T01,T02。M2：T06→T07(需 T03,T05,T06)→T08。M3a：T09→T10。M3b：T11、T13。S-05：T14。
+- **OQ-Epic 未定不阻擋這些 Task**（Task 掛 Story，Story 掛 Epic 在步驟 8 建卡時才定）。
+
+## 3. 共用規則（每張都適用）
+
+**TDD 封包（無預寫 patch）**
+- ALERT 是全新 crate，06 §1 已說明**不先產 `.rs` patch**。開發代理依 **06-tdd.md 對應章節**逐字寫該張的測試（名稱/層級/斷言/預期照 06），寫完先確認 **有效 RED**（06 §9），再 Red→Green→Refactor。
+- 不可改斷言/預期值、不可加 `#[ignore]`/skip。情境或 06 有錯 → 回報 `SPEC_CONFLICT` 並停。
+- **Q2/Q3/D-1-form 佔位**：相關 Examples 的具體數值/條件/surface 由 Owner 於對應時點給；未給前，開發代理用 06 定義的佔位常數（`THRESH` 等）寫 RED，不自行定值。
+
+**保護的檔案（每張都不可以改）**
+- `docs/board.json`：唯讀。
+- `docs/bdd/S-ALERT-0*.feature`、`docs/product-plan/alert-monitor/*`：規格，不可改（要改＝回報 SPEC_CONFLICT；且進 PR 改 `.feature` 需 `spec-change` 標籤先加再推）。
+- `.github/**`、`.ai-hooks/**`、`.githooks/**`：保護檔；**T04 若判定需動 guard＝走路 2 的獨立 guard-change 流程（標籤＋CODEOWNERS），不在一般 Task 內改**。
+- 別張 Task 的檔案範圍。
+
+**完成定義（每張共通）**
+1. 這張 `scenarioIds` 對應的測試全部 Green（且開工時先看到 RED）。
+2. 既有測試仍全 Green：`cargo test --workspace`（含新 crate）、既有 `python -m pytest tests -q`。
+3. `cargo clippy` 無新增警告；`core/` 不 import `adapters/` 的分層依賴檢查 Green。
+4. CI 4 檢查 SUCCESS：`guard`、`tests`、`lint + test subset`、`rust-windows`。
+5. PR 描述列出：涵蓋情境、RED/GREEN 指令與結果。
+6. 卡片標 `READY_FOR_TDD`，交獨立驗證代理；開發代理不可自驗。monitor 的任何寫回**絕不設 🔵/Done**（型別層已擋，仍於 PR 描述聲明）。
+
+## 4. 工單內容
+
+### T01 PD-ALERT-SHELL-01：建 Rust crate 空殼＋Port trait＋分層依賴檢查
+- **所屬**：Epic（步驟 8 定，建議 EPIC-ALERT-MONITOR）→ Story S-ALERT-01
+- **層級**：基礎骨架（新 crate）
+- **scenarioIds**：無（骨架；分層依賴檢查為保護性）
+- **TDD 封包**：06 §6 目錄、§7 分層依賴檢查、§9 有效 RED 策略
+- **允許修改/新增的檔案**：新 crate `apps/sgenaxis-desktop/crates/alert-monitor/` 底下 `Cargo.toml`、`src/lib.rs`、`src/core/{snapshot,verdict,rules/mod}.rs`、`src/app/run_tick.rs`、`src/ports/mod.rs`、`src/adapters/mod.rs`、`tests/layering.rs`；以及 workspace 根 `Cargo.toml` 加入成員（共用檔，後合併者 rebase）
+- **要做的事**：
+  1. 建 crate 骨架與 §6 目錄；`cargo build` 可過。
+  2. `ports/` 定義 trait：BoardRead、BoardWrite（**窄**：只有 `set_light(Yellow|Red)`、`append_note`、`append_history`、`create_fix_card`；**無** Blue/Done/status/approvedBy 方法）、GitHubStatus、Clock、Notifier、MonitorState、ThresholdConfig、TickTrigger。
+  3. `core/` 型別 `SignalSnapshot`/`TickVerdicts` 與 `judge()` 骨架（回空 verdict 或 `unimplemented!()`）。
+  4. `app/run_tick` 骨架；`adapters/` 空目錄（mod 宣告）。
+  5. `tests/layering.rs`：斷言 `core` 不依賴 `adapters`（編譯邊界或檢查）。
+- **完成定義**：共通＋`cargo build -p eluslot-alert-monitor` 過、`tests/layering.rs` Green。
+- **工時**：3 h
+
+### T02 PD-ALERT-CORE-STALL-01：monitor-core 基本逾時停滯規則
+- **所屬**：S-ALERT-01 / **層級**：領域（純單元）
+- **scenarioIds**：01-1、01-2、01-3、01-4、01-6（unit）
+- **TDD 封包**：06 §2 單元表
+- **允許修改**：`src/core/rules/stall.rs`（新）、`src/core/{snapshot,verdict}.rs`（補欄位）
+- **要做的事**：實作 basic 停滯規則：In Progress/In Review 卡的 `updatedAt` 相對 warn/severe（由 snapshot 帶入的門檻，數值＝Q2 佔位）→ 產出 `SetLight(Yellow|Red)`＋reason verdict；其他 status 與未逾時→空。
+- **保護範圍**：`ports/`、`app/`、`adapters/`。
+- **完成定義**：共通＋`cargo test -p eluslot-alert-monitor stall` 的 01-* unit Green。
+- **工時**：3 h
+
+### T03 PD-ALERT-RUNTICK-01：run-tick 最小版＋ScheduledTick＋board 窄寫入
+- **所屬**：S-ALERT-01 / **層級**：應用＋adapter（≤2 層）
+- **scenarioIds**：01-1、01-5、01-7、01-8、01-9（integration）
+- **TDD 封包**：06 §2 整合表、§1 fixtures（RecordingBoardWrite 等）
+- **允許修改**：`src/app/run_tick.rs`、`src/adapters/tick_scheduled.rs`（新）、`src/adapters/boardjson.rs`（新，寫入側）、`tests/runtick_m1.rs`（新）；（讀取側 boardjson 可與寫入同檔）
+- **要做的事**：run-tick 讀卡（BoardRead）＋取現在（Clock）＋門檻（Threshold）→ 呼叫 `judge`（T02 規則）→ 經 BoardWrite 落地（設燈＋append note/history）；ScheduledTick adapter 觸發一次 tick。01-5 斷言全程無 Blue/Done/status/approvedBy（型別＋執行期）；01-7 notes 只追加；01-8 空板安靜；01-9 卡內文字當資料。
+- **保護範圍**：`core/rules`（T02 的規則不改）、其他 adapters。
+- **完成定義**：共通＋`cargo test -p eluslot-alert-monitor runtick_m1` Green；§8 U-1、U-2 由驗證代理實測。
+- **工時**：5 h
+
+### T04 PD-ALERT-GUARD-CHECK-01：核對 guard 放行 monitor 寫回（OQ-3）
+- **所屬**：S-ALERT-01 / **層級**：治理核對（不改產品碼）
+- **scenarioIds**：無（前置核對，對應 03 §7、04 S-01「本 Story 另含」）
+- **要做的事**：
+  1. 讀 `.github/ai-dev-guard/`、`.githooks/`、`validate-board.ps1` 的現行規則，判定是否已允許「非 dev-agent 來源（`by:monitor`）設 🟡/🔴＋append notes／history／開 FIX 卡」。
+  2. **路 1（優先）**：若已允許 → 記錄結論（T03/T10 的寫回可直接通過），本 Task 不改任何保護檔。
+  3. **路 2（僅在非走不可時）**：若 guard 會擋 → **不在本 Task 改 guard**；改為產出一張獨立的 guard-change 工單提案（修改 `.github/ai-dev-guard/`／`.githooks/`，需 `guard-change` 標籤先加再推＋CODEOWNERS 審），交 Owner/高階處理。monitor **絕不借 verifier/high-tier 身分**。
+- **保護範圍**：本 Task 不得直接修改 `.github/**`、`.githooks/**`。
+- **完成定義**：核對結論寫入 Task 記錄（路 1 已放行／路 2 需 guard-change 並附提案）。**此結論是 T03、T10 進 PR 前的前置**。
+- **工時**：2 h
+
+### T05 PD-ALERT-GITHUB-01：GitHubStatusPort adapter＋fake
+- **所屬**：S-ALERT-02 / **層級**：adapter
+- **scenarioIds**：無新 BDD（為 02/03 提供訊號）；以 adapter 單元測試覆蓋狀態映射與降級回「unavailable」
+- **允許修改**：`src/adapters/github.rs`（新）、`tests/github_adapter.rs`（新）、`src/ports/mod.rs`（僅補 GitHubStatus 需要的回傳型別，若 T01 未足）
+- **要做的事**：以 `gh` CLI 或 REST 實作 GitHubStatusPort：讀 PR 狀態、CI/checks、main 合併後狀態、分支擁有者所需資料；**token 只從環境變數**；不可用時回 `unavailable` 而非 panic。提供測試用 fake（供 T07/T10）。
+- **完成定義**：共通＋adapter 單元測試 Green；斷言 token 不出現在任何輸出。
+- **工時**：3 h
+
+### T06 PD-ALERT-CORE-STALLFULL-01：monitor-core 兩訊號停滯＋收斂規則
+- **所屬**：S-ALERT-02 / **層級**：領域（純單元）
+- **scenarioIds**：02-1、02-2、02-3、02-4（unit）
+- **TDD 封包**：06 §3 單元表
+- **允許修改**：`src/core/rules/stall.rs`（擴充成 full）、`src/core/rules/converge.rs`（新，判定用規則，不含落地）
+- **要做的事**：兩訊號（`updatedAt` ＋ PR/CI）判讀：無進展＋逾 severe→Red；CI 在跑→至多 Yellow；門檻由外帶入（Q2 佔位）。
+- **完成定義**：共通＋02-* unit Green；01-* 的 unit 不退步。
+- **工時**：3 h
+
+### T07 PD-ALERT-RUNTICK-M2-01：run-tick 兩訊號＋門檻＋MonitorState＋降級
+- **所屬**：S-ALERT-02 / **層級**：應用
+- **scenarioIds**：02-5（降級）、02-8（無祕密）、02-9（只用 updatedAt+PR/CI 無心跳）
+- **TDD 封包**：06 §3 整合表
+- **允許修改**：`src/app/run_tick.rs`、`src/adapters/state.rs`（新，MonitorState）、`tests/runtick_m2.rs`（新）
+- **要做的事**：run-tick 串入 GitHubStatus（T05）與兩訊號規則（T06）、ThresholdConfig、MonitorState；GitHub 不可用時不改燈、記 degraded、下 tick 恢復；祕密不入看板；不讀任何 session-liveness 來源。
+- **完成定義**：共通＋`runtick_m2` 的 02-5/02-8/02-9 Green；§8 U-3、U-4 實測。
+- **工時**：3 h
+
+### T08 PD-ALERT-CONVERGE-01：run-tick 冪等/收斂
+- **所屬**：S-ALERT-02 / **層級**：應用
+- **scenarioIds**：02-6（同停滯不重複）、02-7（跨級單一新 note＋history）
+- **允許修改**：`src/app/run_tick.rs`（收斂落地檢查）、`tests/runtick_converge.rs`（新）
+- **要做的事**：落地前比對 MonitorState／既有燈與 notes：同狀態不重寫燈、不重複 note；跨級（Yellow→Red）才 append 一則新 note＋history。
+- **完成定義**：共通＋02-6/02-7 Green；T07 情境不退步。
+- **工時**：2 h
+
+### T09 PD-ALERT-GATERED-CORE-01：monitor-core gate-red 判讀＋負責人推斷
+- **所屬**：S-ALERT-03 / **層級**：領域（純單元）
+- **scenarioIds**：03-1（判為 gate-red）、03-3（開著 PR 失敗≠gate-red）、03-5（負責人推斷邊界安全）
+- **TDD 封包**：06 §4 單元表
+- **允許修改**：`src/core/rules/gatered.rs`（新）、`src/core/rules/owner_match.rs`（新，路徑比對用 LESSONS 邊界清單）
+- **要做的事**：判「GATE 後漏網（合併 main 後 main CI 紅）」→ 產「建 FIX 卡」verdict；開著未合併 PR 的失敗不算；負責人以邊界安全比對推斷，不確定則留空並標記（不猜錯）。
+- **完成定義**：共通＋03-1/03-3/03-5 unit Green。
+- **工時**：3 h
+
+### T10 PD-ALERT-FIXCARD-01：run-tick 開 FIX 卡＋冪等＋不自動結案
+- **所屬**：S-ALERT-03 / **層級**：應用
+- **scenarioIds**：03-1（建卡落地）、03-2（不重複開）、03-4（CI 復原不自動結案）、03-6（Red 非 Blue）
+- **TDD 封包**：06 §4 整合表
+- **允許修改**：`src/app/run_tick.rs`、`tests/runtick_gatered.rs`（新）
+- **要做的事**：run-tick 依 T09 verdict 經 BoardWrite 建 🔴 FIX 卡（level=Task、owner=分支擁有者、reason、note 連 PR/CI）；同一漏網已有卡則不重開；CI 復原時 monitor 不設 Blue/Done/不改 status（至多 append note）。
+- **前置**：T04 的 guard 核對結論（FIX 卡寫回要能通過 guard）。
+- **完成定義**：共通＋03-* 整合 Green；§8 U-5 實測。
+- **工時**：3 h
+
+### T11 PD-ALERT-ESCALATE-CORE-01：monitor-core「無可重試位置」判定
+- **所屬**：S-ALERT-04 / **層級**：領域（純單元）
+- **scenarioIds**：04-3（可重試 vs 無可重試，**條件集合＝Q3 佔位**）、04-6（復原後再進＝新事件的事件鍵）
+- **TDD 封包**：06 §5 單元表
+- **允許修改**：`src/core/rules/escalate.rs`（新）
+- **要做的事**：判一張 🔴 是否「無可重試位置」；候選條件（CI 重跑/可 rebase→否；退回≥2/殭屍無接手/RESLICE_REQUIRED→是）先寫成 Q3 佔位；定義「同一事件 vs 新事件」的鍵供去抖動。
+- **完成定義**：共通＋04-3/04-6 unit Green（Q3 佔位值標明）。
+- **工時**：2 h
+
+### T12 PD-ALERT-TELEGRAM-01：NotifierPort Telegram adapter＋fake
+- **所屬**：S-ALERT-04 / **層級**：adapter
+- **scenarioIds**：無新 BDD（為 04 提供推送）；adapter 單元測試覆蓋訊息組裝與失敗回報
+- **允許修改**：`src/adapters/telegram.rs`（新）、`tests/telegram_adapter.rs`（新）
+- **要做的事**：以現有 `plugin_telegram` 通道實作 NotifierPort；訊息純文字、無按鈕；token/祕密不入訊息；投遞失敗回錯誤而非 panic。提供 fake（供 T13）。
+- **完成定義**：共通＋adapter 單元測試 Green；斷言無祕密。
+- **工時**：2 h
+
+### T13 PD-ALERT-ESCALATE-RUNTICK-01：run-tick escalate＋去抖動＋訊息＋降級
+- **所屬**：S-ALERT-04 / **層級**：應用
+- **scenarioIds**：04-1（推一則）、04-2（不重推）、04-4（訊息含 context 無祕密）、04-5（Telegram 掛了不崩不失狀態）
+- **TDD 封包**：06 §5 整合表
+- **允許修改**：`src/app/run_tick.rs`、`tests/runtick_escalate.rs`（新）
+- **要做的事**：對 T11 判為無可重試的 🔴：查 MonitorState 未 escalate 過→推一則 Telegram（T12）＋append「已 escalate」note＋記 state；已 escalate 不重推；Telegram 失敗則記錄、不標 escalated（下 tick 重試）、不崩不失看板狀態。
+- **完成定義**：共通＋04-* 整合 Green；§8 U-6、U-7 實測。
+- **工時**：3 h
+
+### T14 PD-ALERT-LIVENESS-01：monitor 自身 last-tick/降級記錄＋呈現
+- **所屬**：S-ALERT-05 / **層級**：應用＋state
+- **scenarioIds**：05-1、05-2、05-3、05-4
+- **TDD 封包**：06 §6 表
+- **允許修改**：`src/app/run_tick.rs`（tick 末記錄 last-success/degraded）、`src/adapters/state.rs`（擴充）、呈現面檔案（依 **D-1-form**：log 或看板 surface；**surface＝佔位，待 Owner 給 D-1-form**）、`tests/liveness.rs`（新）
+- **要做的事**：成功 tick 記 last-success-tick；降級 tick 記 degraded＋reason、不前進 last-success；記錄只寫自身 liveness（MonitorState），不設 Blue/Done、不開 FIX 卡、不為自身推 Telegram；reason 無祕密。呈現 surface 待 D-1-form（情境斷言 surface-agnostic：可被查到即可）。
+- **完成定義**：共通＋05-* Green；§8 U-8、U-9 實測。
+- **工時**：2 h
+
+## 5. 切片規則檢查
+
+| 規則 | T01 | T02 | T03 | T04 | T05 | T06 | T07 | T08 | T09 | T10 | T11 | T12 | T13 | T14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 情境 1–3 | 骨架* | 5* | 5* | 核對 | adapter | 4* | 3 ✓ | 2 ✓ | 3 ✓ | 4* | 2 ✓ | adapter | 4* | 4* |
+| 改檔 ≤5 | 多*（全新骨架） | ✓ | ✓ 4 | 0（核對） | ✓ 3 | ✓ 2 | ✓ 3 | ✓ 2 | ✓ 2 | ✓ 2 | ✓ 1 | ✓ 2 | ✓ 2 | ✓ 4 |
+| 跨層 ≤2 | 骨架 | ✓ 1 | ✓ 2 | 0 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 |
+| 可獨立合併 | ✓ | ✓(T01) | ✓(T01,T02) | ✓ | ✓(T01) | ✓(T02) | ✓(T03,T05,T06) | ✓(T07) | ✓(T01,T05) | ✓(T03,T05,T09) | ✓(T06) | ✓(T01) | ✓(T03,T07,T11,T12) | ✓(T03,T07) |
+| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 不需 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+**標 `*` 的例外（理由）**
+- **T01 骨架**：全新 crate 的可編譯骨架是一個 cohesive 單位，再切會留下無法編譯的狀態；無行為情境，分層檢查為保護性。
+- **T02（5）、T06（4）**：同一個純判讀函式的分支（含保護性/邊界），拆開只會留半條規則；都 1 層、檔案少、一個代理上下文放得下。
+- **T03（5）**：同一個 run-tick 主體的最小落地（設燈＋notes＋治理＋空板＋文字當資料），拆開兩張會改到同幾行。
+- **T10（4）、T13（4）、T14（4）**：各自是同一條落地路徑（FIX 卡／escalate／liveness 記錄）的成功＋冪等/去抖動＋治理/安全斷言，屬同一個改動，拆開會互相改到同幾行。
+
+## 6. 範圍外
+
+- **建看板卡（步驟 8）**：本文件不建卡、不動 `docs/board.json`。
+- **guard 本體的修改**：僅在 T04 判定需路 2 時，另走獨立 guard-change 工單（保護檔變更）。
+- **UiHostTick、多專案/多 Owner 路由、部署健康**：不在這批（見 03/04 範圍外）。
+
+## 7. 本步驟交付與下一步
+
+- **交付**：本工單文件（`docs/product-plan/alert-monitor/07-tasks.md`）；14 張 Task 定義，已填 06 §10 追溯表的 Task 欄對應。
+- **仍待 Owner**：Q2（T02/T06/T07 門檻）、Q3（T11 條件集合）、D-1-form（T14 surface）、OQ-3（T04 核對結論）、**OQ-Epic（步驟 8 建卡前必定）**、crate 確切路徑（T01 落地確認）。
+- **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會動 `docs/board.json`／建卡（Backlog、灰燈）；屆時需先定 OQ-Epic。
