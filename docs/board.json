@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-19T15:50:00+08:00",
+  "updatedAt": "2026-12-19T16:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32426,6 +32426,964 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示「代我收尾」）",
           "note": "CI 全綠＋獨立驗收 TDD_PASS，PR #272 已合併（e9bbbf3f）。In Review → Done。"
+        }
+      ]
+    },
+    {
+      "id": "EPIC-ALERT-MONITOR",
+      "level": "Epic",
+      "title": "ALERT / Pipeline Monitor（產線監控告警）",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "OQ-Epic：Owner 拍板新開本 Epic（原話「新開 EPIC-ALERT-MONITOR，進看板卡」）。涵蓋 S-ALERT-01..05。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-01",
+      "level": "Story",
+      "title": "S-ALERT-01 M1 逾時設燈（獨立排程 ScheduledTick）",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-01-1",
+          "title": "An In Progress card past the warn threshold is set to Yellow with a note",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-2",
+          "title": "An In Progress card past the severe threshold is set to Red",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-3",
+          "title": "A recently updated card is left alone (quiet, S1)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-4",
+          "title": "Only In Progress and In Review are watched for stall at M1",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-5",
+          "title": "Monitor never sets Blue/Done and never changes status or approvedBy (governance)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-6",
+          "title": "Threshold boundary (value and inclusivity are Q2, structure is fixed)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-7",
+          "title": "Existing notes are preserved; monitor only appends",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-8",
+          "title": "An empty board or a board of only Done/Blue cards stays quiet",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-01-9",
+          "title": "Card text read by the monitor is treated as data, never executed",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-02",
+      "level": "Story",
+      "title": "S-ALERT-02 M2 兩訊號停滯判讀、門檻、冪等與降級",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-02-1",
+          "title": "Stale past severe with no PR/CI progress is stuck (Red)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-2",
+          "title": "Stale updatedAt but CI still progressing is slow, not stuck",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-3",
+          "title": "The two signals combine into a verdict (threshold values are Q2)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-4",
+          "title": "Thresholds are configurable (concrete numbers are Q2)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-5",
+          "title": "GitHub unavailable degrades without misjudging (S6)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-6",
+          "title": "A persisting stall is noted once, not every tick (convergence/idempotency)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-7",
+          "title": "A state change across levels adds a single new note",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-8",
+          "title": "Secrets never leak into the board (security)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-02-9",
+          "title": "Stall is inferred only from updatedAt + PR/CI, with no heartbeat (OQ-1 boundary)",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-03",
+      "level": "Story",
+      "title": "S-ALERT-03 M3a gate-red 漏網開 FIX 卡",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-03-1",
+          "title": "main CI red after a merged PR opens one Red FIX card for the branch owner",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-03-2",
+          "title": "The same gate-red does not open a second FIX card (idempotency)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-03-3",
+          "title": "An open PR whose CI is failing in flight is NOT gate-red (boundary)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-03-4",
+          "title": "main CI recovers before action; monitor does not auto-resolve (governance)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-03-5",
+          "title": "Branch-owner inference is boundary-safe (negative/security)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-03-6",
+          "title": "The FIX card is created Red and never Blue; approvedBy untouched (governance)",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-04",
+      "level": "Story",
+      "title": "S-ALERT-04 M3b 無可重試紅燈 escalate 到 Telegram",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-04-1",
+          "title": "A Red card classified no-retry-position pushes exactly one Telegram",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-04-2",
+          "title": "An already-escalated card is not pushed again (de-bounce)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-04-3",
+          "title": "Retryable reds stay on the board only; no-retry reds escalate (criterion is Q3)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-04-4",
+          "title": "The Telegram message carries context but no secrets (security)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-04-5",
+          "title": "Telegram unavailable does not crash the tick or lose board state (degrade)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-04-6",
+          "title": "A cleared-then-re-entered no-retry state may escalate again as a new event",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-05",
+      "level": "Story",
+      "title": "S-ALERT-05 monitor 自身存活／降級可見性",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-05-1",
+          "title": "A successful tick records its time as the last successful tick",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-05-2",
+          "title": "A degraded tick is recorded as degraded, not as a normal success",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-05-3",
+          "title": "Recording liveness never sets Blue/Done and adds no false alert (governance)",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-05-4",
+          "title": "Liveness/degrade text carries no secrets (security)",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-SHELL-01",
+      "level": "Task",
+      "title": "T01 建 Rust crate 空殼＋Port trait＋分層依賴檢查",
+      "parentId": "S-ALERT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "全新 Rust crate 空殼（切片例外）。建議 apps/sgenaxis-desktop/crates/alert-monitor，package eluslot-alert-monitor；確切路徑落地確認。BoardWrite 窄埠型別上只有 Yellow/Red＋append/create-fix，無 Blue/Done/status/approvedBy。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-CORE-STALL-01",
+      "level": "Task",
+      "title": "T02 monitor-core 基本逾時停滯規則",
+      "parentId": "S-ALERT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-01-1",
+        "S-ALERT-01-2",
+        "S-ALERT-01-3",
+        "S-ALERT-01-4",
+        "S-ALERT-01-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-RUNTICK-01",
+      "level": "Task",
+      "title": "T03 run-tick 最小版＋ScheduledTick＋board 窄寫入",
+      "parentId": "S-ALERT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-ALERT-01-1",
+        "S-ALERT-01-5",
+        "S-ALERT-01-7",
+        "S-ALERT-01-8",
+        "S-ALERT-01-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "進 PR 前置：T04 guard 核對結論。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-GUARD-CHECK-01",
+      "level": "Task",
+      "title": "T04 核對 guard 放行 monitor 設 Yellow/Red＋notes（OQ-3）",
+      "parentId": "S-ALERT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "OQ-3：優先路 1（不動 guard）；若需動 guard＝路 2 敏感變更，另開 guard-change 工單（guard-change 標籤＋CODEOWNERS），不在本卡改保護檔。為 T03/T10 進 PR 前置。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-GITHUB-01",
+      "level": "Task",
+      "title": "T05 GitHubStatusPort adapter＋fake",
+      "parentId": "S-ALERT-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "token 只從環境變數；不可用時回 unavailable 而非 panic。無新 BDD 情境，以 adapter 單元測試覆蓋。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-CORE-STALLFULL-01",
+      "level": "Task",
+      "title": "T06 monitor-core 兩訊號停滯＋收斂規則",
+      "parentId": "S-ALERT-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-02-1",
+        "S-ALERT-02-2",
+        "S-ALERT-02-3",
+        "S-ALERT-02-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-RUNTICK-M2-01",
+      "level": "Task",
+      "title": "T07 run-tick 兩訊號＋門檻＋MonitorState＋降級",
+      "parentId": "S-ALERT-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-02-5",
+        "S-ALERT-02-8",
+        "S-ALERT-02-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-CONVERGE-01",
+      "level": "Task",
+      "title": "T08 run-tick 冪等／收斂（同停滯不重複）",
+      "parentId": "S-ALERT-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-02-6",
+        "S-ALERT-02-7"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-GATERED-CORE-01",
+      "level": "Task",
+      "title": "T09 monitor-core gate-red 判讀＋負責人推斷",
+      "parentId": "S-ALERT-03",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-03-1",
+        "S-ALERT-03-3",
+        "S-ALERT-03-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "負責人推斷用 LESSONS 邊界清單；不確定留空並標記。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-FIXCARD-01",
+      "level": "Task",
+      "title": "T10 run-tick 開 Red FIX 卡＋冪等＋不自動結案",
+      "parentId": "S-ALERT-03",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-03-1",
+        "S-ALERT-03-2",
+        "S-ALERT-03-4",
+        "S-ALERT-03-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "進 PR 前置：T04 guard 核對結論。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-ESCALATE-CORE-01",
+      "level": "Task",
+      "title": "T11 monitor-core 無可重試位置判定",
+      "parentId": "S-ALERT-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-04-3",
+        "S-ALERT-04-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "完成定義含待實作期補值：Q3 無可重試條件集合。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-TELEGRAM-01",
+      "level": "Task",
+      "title": "T12 NotifierPort Telegram adapter＋fake",
+      "parentId": "S-ALERT-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "沿用既有 plugin_telegram 通道；純文字、無按鈕；token/祕密不入訊息；失敗回錯誤而非 panic。無新 BDD 情境。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-ESCALATE-RUNTICK-01",
+      "level": "Task",
+      "title": "T13 run-tick escalate＋去抖動＋訊息＋降級",
+      "parentId": "S-ALERT-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-04-1",
+        "S-ALERT-04-2",
+        "S-ALERT-04-4",
+        "S-ALERT-04-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-LIVENESS-01",
+      "level": "Task",
+      "title": "T14 monitor 自身 last-tick／降級記錄＋呈現",
+      "parentId": "S-ALERT-05",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-05-1",
+        "S-ALERT-05-2",
+        "S-ALERT-05-3",
+        "S-ALERT-05-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "by": "high-tier",
+          "text": "完成定義含待實作期補值：D-1-form（呈現 surface＝log／看板欄位，情境斷言 surface-agnostic）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
         }
       ]
     }
