@@ -1,9 +1,9 @@
 {
   "batch": "B5",
   "title": "UI Designer 各元件種類專屬屬性（node.properties，R-UI-24）",
-  "status": "DRAFT",
-  "approvedBy": null,
-  "approvedAt": null,
+  "status": "APPROVED",
+  "approvedBy": "Owner（2026-12-19 session 逐項核准，全部照 PM 提議；檔案由 Claude Opus 4.8 代填）",
+  "approvedAt": "2026-12-19T19:30:00+08:00",
   "sources": [
     "apps/sgenaxis-desktop/ui/app.js:12946-13082（UI_BHV_SECTIONS → UI_BHV_PROPS：kind → 屬性名稱清單）",
     "apps/sgenaxis-desktop/ui/app.js:13107-13120（ensureUiKindProperties：每個種類屬性種成 \"\"）",
@@ -30,7 +30,7 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13107-13120（ensureUiKindProperties）、:13172-13197（renderUiKindPropertyFields text input）、:14451-14458（applyPropsFromInputs 原樣寫入）、:12946-13082（UI_BHV_SECTIONS 名單）"
       },
       "resolvesConflict": [],
-      "decision": null,
+      "decision": "approve",
       "target": null,
       "reason": "提議 approve（把現況當規格：這些屬性維持自由字串、不驗證，之後只補『存成字串』型別測試），逐屬性型別/範圍延後到 B6+。替代：defer（維持待確認、不寫斷言）。選 modify 則要指定全局型別化策略。"
     },
@@ -49,8 +49,13 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（NumberInput 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max", "step", "precision"],
+        "type": "number（整數等值寫法比照 B3-NUM2）",
+        "rules": ["min<=max", "value 夾在 [min,max]", "step>0", "precision 非負整數"],
+        "outOfRange": "reject（保留原值）"
+      },
       "reason": "提議 modify：value/min/max/step 為數字（整數等值寫法比照 B3-NUM2），precision 為非負整數；規則 min≤max、value clamp 到 [min,max]、step>0；非法 outOfRange＝reject（保留原值）。Owner 核准時填 target 的 min/max/outOfRange。"
     },
     {
@@ -68,8 +73,14 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（Slider 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max", "step"],
+        "type": "number",
+        "rules": ["min<=max", "value 夾在 [min,max]", "step>0"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["orientation 列舉 horizontal/vertical", "showValue 布林"]
+      },
       "reason": "提議 modify：value/min/max/step 為數字；min≤max、value clamp 到 [min,max]、step>0；非法 reject。orientation（列舉 horizontal/vertical）、showValue（布林）屬非數值,延後到全局政策或 B6+。"
     },
     {
@@ -87,8 +98,14 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:13032-13040（ProgressBar 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max"],
+        "type": "number",
+        "rules": ["min<=max", "value 夾在 [min,max]"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["indeterminate", "showLabel"]
+      },
       "reason": "提議 modify：value/min/max 為數字；min≤max、value clamp 到 [min,max]；非法 reject。indeterminate、showLabel（布林）延後。"
     },
     {
@@ -106,8 +123,14 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:12962-12974（Pagination 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["pageSize", "currentPage", "totalCount"],
+        "type": "integer",
+        "rules": ["pageSize>=1", "totalCount>=0", "currentPage 夾在 1..ceil(totalCount/pageSize)"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["pageSizeOptions"]
+      },
       "reason": "提議 modify：pageSize 正整數（≥1）、totalCount 非負整數（≥0）、currentPage 正整數並夾在 1..ceil(totalCount/pageSize)；非法 reject。pageSizeOptions（清單）延後。"
     },
     {
@@ -125,8 +148,14 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（TextInput 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["maxLength"],
+        "type": "integer",
+        "rules": ["maxLength>=0（0=不限）", "上界 Number.MAX_SAFE_INTEGER"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["value", "placeholder", "inputMode"]
+      },
       "reason": "提議 modify：maxLength 非負整數（0＝不限），上界 Number.MAX_SAFE_INTEGER；非法 reject。value/placeholder/inputMode 等字串欄延後。"
     },
     {
@@ -144,8 +173,14 @@
         "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（TextArea 屬性名單）、:14451-14458（套用不驗證）"
       },
       "resolvesConflict": [],
-      "decision": null,
-      "target": null,
+      "decision": "modify",
+      "target": {
+        "fields": ["rows", "maxRows", "maxLength"],
+        "type": "integer",
+        "rules": ["rows>=1", "maxRows>=rows", "maxLength>=0（0=不限）"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["resizeMode"]
+      },
       "reason": "提議 modify：rows 正整數（≥1）、maxRows 正整數並 ≥ rows、maxLength 非負整數（0＝不限）；非法 reject。resizeMode（列舉）延後。"
     }
   ]
