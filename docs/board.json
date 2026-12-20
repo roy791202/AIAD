@@ -32731,20 +32731,27 @@
       "level": "Task",
       "title": "Designer HOST 存檔持久化：gridSize/formSize/guides/properties 依 C1 保存契約（R-M03）",
       "parentId": "PRODUCT-UIDESIGNER-VANILLA-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T14:00:00+08:00",
+      "startedAt": "2026-12-20T14:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/285",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-6 裁定衍生（依 C1 保存契約修正）：Designer 經 HOST 存檔時遺失 gridSize/formSize/guides/properties，須依 C1 保存契約（M03 planning c1-owner-packet）持久化至 .sgendesign/.ess。與 UIP-B4-13 的持久化缺口同源。先核 C1 packet 再實作。"
+        },
+        {
+          "at": "2026-12-20T14:00:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "text": "實作完成（只動 uidesign_doc.rs＋新增 tests/phase1_design_roundtrip.rs）：依 Owner 已採納 M03 C1 契約（rev 9c164ed1…）新增 5 欄位保全＋DesignGuides、unknown/duplicate 拒絕、exact-decimal 數值守門、資源上限與 source-order first-error。RED→GREEN 已跑：cargo test -p eluslot-host --test phase1_design_roundtrip 先 35 failed/5 passed，實作後 40 passed；全 eluslot-host 測試與 cargo check --workspace 綠。標 READY_FOR_TDD；未自我驗收，tdd 維持 None，待獨立 TDD 代理驗收。"
         }
       ],
       "history": [
@@ -32754,6 +32761,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-20T14:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "Owner 2026-12-20 授權 C1 codec 切片；實作完成並開 PR；READY_FOR_TDD，待獨立驗證（開發者不自我驗收）。"
         }
       ]
     },
