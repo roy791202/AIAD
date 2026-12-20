@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Submodule set-branch: `git submodule set-branch --branch <name> -- <path>`
+//!   (exactly one pathspec). Empty branch → `--default` only. Never `--force`
+//!   / `-f` / `--remote`. Never fetch / clone / push. Missing paths and
+//!   option-like names fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -152,6 +156,56 @@ impl StdGitWrite {
 
         String::from_utf8(output.stdout)
             .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+    }
+
+    fn parse_gitmodules_path_values(stdout: &str) -> Vec<String> {
+        stdout
+            .lines()
+            .filter_map(|line| line.split_once(char::is_whitespace).map(|(_, p)| p.trim()))
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn gitmodules_submodule_paths(&self, repo: &str) -> Result<Vec<String>, PortError> {
+        match self.run(
+            repo,
+            &[
+                "config",
+                "-f",
+                ".gitmodules",
+                "--get-regexp",
+                r"^submodule\..*\.path$",
+            ],
+        ) {
+            Ok(stdout) => Ok(Self::parse_gitmodules_path_values(&stdout)),
+            Err(PortError::Git(_)) => Ok(Vec::new()),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn require_exact_registered_submodule(&self, repo: &str, rel: &str) -> Result<(), PortError> {
+        let listed = self.gitmodules_submodule_paths(repo)?;
+        if listed.iter().any(|p| p == rel) {
+            Ok(())
+        } else {
+            Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any submodule"
+            )))
+        }
+    }
+
+    fn run_submodule_set_branch(&self, repo: &str, rel: &str, name: &str) -> Result<(), PortError> {
+        // Empty branch → `--default` only. Never `--force` / `-f` / `--remote`.
+        if name.is_empty() {
+            self.run(repo, &["submodule", "set-branch", "--default", "--", rel])?;
+        } else {
+            self.run(
+                repo,
+                &["submodule", "set-branch", "--branch", name, "--", rel],
+            )?;
+        }
+        Ok(())
     }
 
     fn run_stdin(&self, repo: &str, args: &[&str], stdin: &str) -> Result<String, PortError> {
@@ -1334,6 +1388,21 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn submodule_set_branch(
+        &self,
+        repo: &str,
+        path: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        let name = branch.trim();
+        crate::git_write::require_submodule_set_branch(rel, name)?;
+        self.require_exact_registered_submodule(repo, rel)?;
+        self.run_submodule_set_branch(repo, rel, name)
     }
 }
 

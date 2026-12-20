@@ -28,6 +28,39 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, option-like, force, remote, and `--default`+branch combos.
+pub(crate) fn require_submodule_set_branch(path: &str, branch: &str) -> Result<(), PortError> {
+    if path.is_empty() {
+        return Err(PortError::Other("empty submodule path".into()));
+    }
+    if submodule_set_branch_path_out_of_scope(path) {
+        return Err(PortError::Other(
+            "force/remote/flag submodule set-branch paths are out of scope".into(),
+        ));
+    }
+    if !branch.is_empty() && submodule_set_branch_name_out_of_scope(branch) {
+        return Err(PortError::Other(
+            "force/remote/default combined with a non-empty branch is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Paths that would become flags or widen `git submodule set-branch`.
+pub(crate) fn submodule_set_branch_path_out_of_scope(value: &str) -> bool {
+    conflict_path_out_of_scope(value)
+        || matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "--remote" | "--default" | "-d" | "--branch" | "-b"
+        )
+}
+
+/// Branch names that would become `--force` / `--remote` / `--default`.
+pub(crate) fn submodule_set_branch_name_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.starts_with('-') || t.contains('\0') || t.contains('\n') || t.contains(' ')
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -656,6 +689,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_set_branch(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
