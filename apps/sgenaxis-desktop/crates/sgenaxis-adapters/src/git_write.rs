@@ -28,6 +28,24 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, option-like, force, and `--all` submodule paths.
+pub(crate) fn require_submodule_deinit_path(path: &str) -> Result<(), PortError> {
+    if path.is_empty() {
+        return Err(PortError::Other("empty submodule path".into()));
+    }
+    if submodule_deinit_path_out_of_scope(path) {
+        return Err(PortError::Other(
+            "force/all/flag submodule deinit paths are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Paths that would become flags or widen `git submodule deinit` beyond one path.
+pub(crate) fn submodule_deinit_path_out_of_scope(value: &str) -> bool {
+    conflict_path_out_of_scope(value)
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -656,6 +674,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_deinit(
+        &self,
+        _repo: &str,
+        _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

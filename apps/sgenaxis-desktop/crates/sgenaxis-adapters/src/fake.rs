@@ -649,6 +649,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → registered submodule paths (seeded; deinit removes).
+    submodules: HashMap<String, Vec<String>>,
+    /// repo → last approved submodule deinit path.
+    last_submodule_deinit: HashMap<String, String>,
     next_hash: u64,
 }
 
@@ -872,6 +876,30 @@ impl FakeGitWrite {
     pub fn initialized(&self, dir: &str) -> usize {
         let st = self.inner.lock().expect("fake git write lock");
         st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
+    }
+
+    /// Seed a registered submodule path so Fake deinit can succeed.
+    pub fn seed_submodule(&self, repo: &str, path: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.submodules
+            .entry(Self::key(repo))
+            .or_default()
+            .push(path.into());
+    }
+
+    /// Registered submodule paths for `repo` (seed order; deinit removes).
+    pub fn submodule_paths(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.submodules
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Last approved submodule deinit path for `repo`, if any.
+    pub fn last_submodule_deinit(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_submodule_deinit.get(&Self::key(repo)).cloned()
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -2472,6 +2500,35 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn submodule_deinit(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        crate::git_write::require_submodule_deinit_path(rel)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let listed = st.submodules.entry(key.clone()).or_default();
+        if !listed.iter().any(|p| p == rel) {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any submodule"
+            )));
+        }
+        listed.retain(|p| p != rel);
+        st.last_submodule_deinit.insert(key, rel.to_string());
         Ok(())
     }
 }

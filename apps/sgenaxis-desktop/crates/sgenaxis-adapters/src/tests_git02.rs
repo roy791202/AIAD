@@ -3567,6 +3567,160 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_super_with_submodules() -> PathBuf {
+        let root = unique_temp("submod");
+        fs::create_dir_all(&root).unwrap();
+        let lib = root.join("lib");
+        let superp = root.join("super");
+        fs::create_dir_all(&lib).unwrap();
+        fs::create_dir_all(&superp).unwrap();
+
+        git(&lib, &["init", "-b", "main"]);
+        init_identity(&lib);
+        fs::write(lib.join("README"), "lib\n").unwrap();
+        git(&lib, &["add", "README"]);
+        git(&lib, &["commit", "-m", "lib seed"]);
+
+        git(&superp, &["init", "-b", "main"]);
+        init_identity(&superp);
+        git(&superp, &["config", "protocol.file.allow", "always"]);
+        fs::write(superp.join("root.txt"), "super\n").unwrap();
+        git(&superp, &["add", "root.txt"]);
+        git(&superp, &["commit", "-m", "super seed"]);
+
+        let lib_url = slash_url(&lib);
+        git(
+            &superp,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                &lib_url,
+                "vendor/lib",
+            ],
+        );
+        git(
+            &superp,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                &lib_url,
+                "vendor/other",
+            ],
+        );
+        git(&superp, &["commit", "-m", "add submodules"]);
+        superp
+    }
+
+    fn submodule_url(repo: &str, path: &str) -> String {
+        local_config(repo, &format!("submodule.{path}.url"))
+    }
+
+    fn config_text(work: &Path) -> String {
+        fs::read_to_string(work.join(".git").join("config")).unwrap_or_default()
+    }
+
+    fn gitmodules_text(work: &Path) -> String {
+        fs::read_to_string(work.join(".gitmodules")).unwrap_or_default()
+    }
+
+    #[test]
+    fn pd_git_submodule_deinit_01_1_denied_approval_does_not_deinit() {
+        let work = make_super_with_submodules();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let config_before = config_text(&work);
+        let modules_before = gitmodules_text(&work);
+        let readme = fs::read_to_string(work.join("vendor/lib/README")).unwrap();
+
+        let err = w
+            .submodule_deinit(repo, "vendor/lib", GitWriteApproval::denied())
+            .expect_err("denied deinit must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(config_text(&work), config_before);
+        assert_eq!(gitmodules_text(&work), modules_before);
+        assert_eq!(
+            fs::read_to_string(work.join("vendor/lib/README")).unwrap(),
+            readme
+        );
+        assert!(!submodule_url(repo, "vendor/lib").is_empty());
+        assert!(work.join(".git").is_dir(), "superproject must remain");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_deinit_01_2_approved_unregisters_one_path_without_force() {
+        let work = make_super_with_submodules();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let other_url = submodule_url(repo, "vendor/other");
+        let git_dir = work.join(".git");
+        let modules_before = gitmodules_text(&work);
+
+        w.submodule_deinit(repo, "vendor/lib", GitWriteApproval::granted())
+            .expect("approved deinit");
+
+        assert!(
+            submodule_url(repo, "vendor/lib").is_empty(),
+            "vendor/lib must be unregistered from .git/config"
+        );
+        assert_eq!(
+            submodule_url(repo, "vendor/other"),
+            other_url,
+            "exactly one pathspec: other submodule stays registered"
+        );
+        assert!(
+            modules_before.contains("vendor/lib"),
+            ".gitmodules must keep the gitlink record"
+        );
+        assert_eq!(gitmodules_text(&work), modules_before, "no git rm");
+        assert!(git_dir.is_dir(), "never rm -rf the superproject");
+        assert!(work.join("root.txt").exists(), "superproject worktree kept");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_deinit_01_3_missing_force_and_all_fail_honestly() {
+        let work = make_super_with_submodules();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let config_before = config_text(&work);
+        let modules_before = gitmodules_text(&work);
+        let readme = fs::read_to_string(work.join("vendor/lib/README")).unwrap();
+
+        for bad in ["missing/mod", "-f", "--force", "--all", "", "   "] {
+            w.submodule_deinit(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                config_text(&work),
+                config_before,
+                "config mutated for {bad:?}"
+            );
+            assert_eq!(
+                gitmodules_text(&work),
+                modules_before,
+                ".gitmodules mutated for {bad:?}"
+            );
+            assert_eq!(
+                fs::read_to_string(work.join("vendor/lib/README")).unwrap(),
+                readme,
+                "worktree mutated for {bad:?}"
+            );
+            assert!(
+                work.join(".git").is_dir(),
+                "superproject removed for {bad:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

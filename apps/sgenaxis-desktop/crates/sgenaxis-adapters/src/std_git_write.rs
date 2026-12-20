@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Submodule deinit: `git submodule deinit -- <path>` (exactly one pathspec).
+//!   Never `--force` / `-f` / `--all`. Never `rm -rf` the superproject.
+//!   Never push / fetch. Missing paths fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1335,6 +1338,24 @@ impl GitWritePort for StdGitWrite {
         self.run(repo, &args)?;
         Ok(())
     }
+
+    fn submodule_deinit(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        crate::git_write::require_submodule_deinit_path(rel)?;
+        // Unregister one path: `git submodule deinit -- <path>`.
+        // Never `--force` / `-f` / `--all`. Never `rm -rf`. Never push / fetch.
+        // `--` stops option parse so a path cannot be read as a flag.
+        // Missing paths fail honestly (git exits non-zero).
+        self.run(repo, &["submodule", "deinit", "--", rel])?;
+        Ok(())
+    }
+
 }
 
 fn patch_targets_other_path(patch: &str, rel: &str) -> bool {
