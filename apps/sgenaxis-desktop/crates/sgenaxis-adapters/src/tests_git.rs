@@ -1579,6 +1579,62 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_submodule_set_branch_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+    w.seed_submodule("/r", "vendor/mod");
+
+    let denied = w.submodule_set_branch("/r", "vendor/mod", "main", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_submodule_set_branch("/r").is_none());
+    assert!(w.submodule_branch("/r", "vendor/mod").is_none());
+
+    for (path, branch) in [
+        ("", "main"),
+        ("   ", "main"),
+        ("-f", "main"),
+        ("--force", "main"),
+        ("--remote", "main"),
+        ("--default", "main"),
+        ("vendor/mod", "-f"),
+        ("vendor/mod", "--force"),
+        ("vendor/mod", "--remote"),
+        ("vendor/mod", "--default"),
+        ("a\nb", "main"),
+    ] {
+        let err = w.submodule_set_branch("/r", path, branch, GitWriteApproval::granted());
+        assert!(
+            matches!(err, Err(PortError::Other(_))),
+            "{path:?}/{branch:?}: {err:?}"
+        );
+    }
+    assert!(w.last_submodule_set_branch("/r").is_none());
+    assert!(w.submodule_branch("/r", "vendor/mod").is_none());
+
+    let missing = w.submodule_set_branch("/r", "missing/mod", "main", GitWriteApproval::granted());
+    assert!(matches!(missing, Err(PortError::Git(_))), "{missing:?}");
+    assert!(w.last_submodule_set_branch("/r").is_none());
+
+    w.submodule_set_branch("/r", "vendor/mod", "main", GitWriteApproval::granted())
+        .expect("approved set-branch");
+    assert_eq!(
+        w.last_submodule_set_branch("/r"),
+        Some(("vendor/mod".into(), "main".into()))
+    );
+    assert_eq!(
+        w.submodule_branch("/r", "vendor/mod").as_deref(),
+        Some("main")
+    );
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_submodule_set_branch_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.submodule_set_branch("/any", "vendor/mod", "main", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

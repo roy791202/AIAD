@@ -3567,6 +3567,128 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_super_with_submodule() -> PathBuf {
+        let root = unique_temp("setbranch");
+        fs::create_dir_all(&root).unwrap();
+        let lib = root.join("lib");
+        let superp = root.join("super");
+        fs::create_dir_all(&lib).unwrap();
+        fs::create_dir_all(&superp).unwrap();
+
+        git(&lib, &["init", "-b", "main"]);
+        init_identity(&lib);
+        fs::write(lib.join("README"), "lib\n").unwrap();
+        git(&lib, &["add", "README"]);
+        git(&lib, &["commit", "-m", "lib seed"]);
+
+        git(&superp, &["init", "-b", "main"]);
+        init_identity(&superp);
+        git(&superp, &["config", "protocol.file.allow", "always"]);
+        fs::write(superp.join("root.txt"), "super\n").unwrap();
+        git(&superp, &["add", "root.txt"]);
+        git(&superp, &["commit", "-m", "super seed"]);
+
+        let lib_url = slash_url(&lib);
+        git(
+            &superp,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                &lib_url,
+                "vendor/mod",
+            ],
+        );
+        git(&superp, &["commit", "-m", "add submodule"]);
+        superp
+    }
+
+    fn gitmodules_text(work: &Path) -> String {
+        fs::read_to_string(work.join(".gitmodules")).unwrap_or_default()
+    }
+
+    fn gitmodules_branch(repo: &str, path: &str) -> String {
+        let key = format!("submodule.{path}.branch");
+        let out = Command::new("git")
+            .args(["-C", repo, "config", "-f", ".gitmodules", "--get", &key])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn pd_git_submodule_set_branch_01_1_denied_approval_does_not_set_branch() {
+        let work = make_super_with_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = gitmodules_text(&work);
+        let branch_before = gitmodules_branch(repo, "vendor/mod");
+
+        let err = w
+            .submodule_set_branch(repo, "vendor/mod", "main", GitWriteApproval::denied())
+            .expect_err("denied set-branch must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(gitmodules_text(&work), before);
+        assert_eq!(gitmodules_branch(repo, "vendor/mod"), branch_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_set_branch_01_2_approved_records_tracking_branch() {
+        let work = make_super_with_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let git_dir = work.join(".git");
+        let gitlink_before = git_stdout(&work, &["rev-parse", ":vendor/mod"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        w.submodule_set_branch(repo, "vendor/mod", "main", GitWriteApproval::granted())
+            .expect("approved set-branch");
+
+        assert_eq!(gitmodules_branch(repo, "vendor/mod"), "main");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", ":vendor/mod"]),
+            gitlink_before,
+            "no --remote checkout"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["remote"]), "", "no push remote");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_set_branch_01_3_missing_path_and_force_fail() {
+        let work = make_super_with_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = gitmodules_text(&work);
+
+        let cases = [
+            ("missing/mod", "main"),
+            ("--force", "main"),
+            ("-f", "main"),
+            ("--default", "main"),
+            ("vendor/mod", "--default"),
+            ("", "main"),
+            ("   ", "main"),
+        ];
+        for (path, branch) in cases {
+            w.submodule_set_branch(repo, path, branch, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for path={path:?} branch={branch:?}"));
+            assert_eq!(
+                gitmodules_text(&work),
+                before,
+                ".gitmodules mutated for {path:?}/{branch:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

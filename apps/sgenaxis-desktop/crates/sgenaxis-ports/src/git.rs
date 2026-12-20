@@ -276,6 +276,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Submodule set-branch requires approval (no skip default). Local
+///   `.gitmodules` only: `git submodule set-branch --branch <name> -- <path>`.
+///   Empty `branch` → `--default` only (never combined with `--branch`).
+///   Exactly one pathspec. Never `--force` / `-f` / `--remote`. Never fetch /
+///   clone / push. Missing paths and option-like names fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +689,22 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Record one submodule tracking branch in `.gitmodules`. Requires approval.
+    /// `git submodule set-branch --branch <name> -- <path>`.
+    /// Empty `branch` → `git submodule set-branch --default -- <path>` only;
+    /// never combine `--default` with a non-empty `--branch`.
+    /// Exactly one pathspec. Never `--force` / `-f` / `--remote`. Never fetch /
+    /// clone / push. Missing paths, option-like paths (`-f`, `--force`,
+    /// `--remote`, `--default`), and option-like branch names fail honestly
+    /// with no mutation.
+    fn submodule_set_branch(
+        &self,
+        repo: &str,
+        path: &str,
+        branch: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
