@@ -1579,6 +1579,37 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_submodule_absorb_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+    w.seed_nested_submodule("/r", "vendor/mod");
+
+    let denied = w.submodule_absorbgitdirs("/r", "vendor/mod", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_submodule_absorb("/r").is_none());
+
+    for bad in ["", "   ", "--force", "-f", "--recursive"] {
+        let err = w.submodule_absorbgitdirs("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    let missing = w.submodule_absorbgitdirs("/r", "vendor/ghost", GitWriteApproval::granted());
+    assert!(matches!(missing, Err(PortError::Git(_))), "{missing:?}");
+    assert!(w.last_submodule_absorb("/r").is_none());
+
+    w.submodule_absorbgitdirs("/r", "vendor/mod", GitWriteApproval::granted())
+        .expect("approved absorb");
+    assert_eq!(w.last_submodule_absorb("/r").as_deref(), Some("vendor/mod"));
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_submodule_absorb_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.submodule_absorbgitdirs("/any", "vendor/mod", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

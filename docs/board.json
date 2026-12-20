@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T00:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33943,6 +33943,118 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SUBMODULE-ABSORB-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git submodule absorbgitdirs，以免誤 --force／fetch",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T00:30:00+08:00",
+      "updatedAt": "2026-12-21T00:45:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-ABSORB-01-1",
+          "title": "Denied approval does not absorb",
+          "status": "Green",
+          "given": "nested vendor/mod/.git directory",
+          "when": "submodule_absorbgitdirs denied",
+          "then": "permission denied; vendor/mod/.git remains a directory"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-ABSORB-01-2",
+          "title": "Approved absorb moves git dir into superproject",
+          "status": "Green",
+          "given": "nested vendor/mod/.git directory",
+          "when": "submodule_absorbgitdirs granted",
+          "then": "git dir lives under .git/modules; vendor/mod/.git is a gitfile; no fetch/clone/--force/push"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-ABSORB-01-3",
+          "title": "Missing path, --force, -f, --recursive fail without moving git dirs",
+          "status": "Green",
+          "given": "nested vendor/mod/.git directory",
+          "when": "missing path or --force/-f/--recursive",
+          "then": "fail honestly; git dirs unmoved"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T00:30:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Parent Story for PD-GIT-SUBMODULE-ABSORB-01. Card was missing from board on dispatch; added so Task parentId and scenarioIds validate. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T00:30:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Added as parent of PD-GIT-SUBMODULE-ABSORB-01 so board validation can record Task scenarioIds."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-ABSORB-01",
+      "level": "Task",
+      "title": "GIT：審核式 git submodule absorbgitdirs（不 --force／不 fetch）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-ABSORB-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-21T00:30:00+08:00",
+      "updatedAt": "2026-12-21T00:50:00+08:00",
+      "startedAt": "2026-12-21T00:30:00+08:00",
+      "owner": "dev-agent",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-ABSORB-01-1",
+        "PD-GIT-SUBMODULE-ABSORB-01-2",
+        "PD-GIT-SUBMODULE-ABSORB-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T00:30:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed. TDD-lock GitWritePort.submodule_absorbgitdirs. Command: git submodule absorbgitdirs -- <path> (exactly one pathspec). Never --force/-f/--recursive nested fetch/clone/push. Missing paths fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "RED 2/5 failed (stub not implemented) -> GREEN 5 passed. Evidence reports/dispatch-pd/PD-GIT-SUBMODULE-ABSORB-01.md. READY_FOR_TDD for independent acceptance. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T00:30:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed for implementation. Card was missing from board.json on dispatch."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Tests+impl added; READY_FOR_TDD for independent acceptance. Not Done."
         }
       ]
     }

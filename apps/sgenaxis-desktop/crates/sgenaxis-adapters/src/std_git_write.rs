@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Submodule absorbgitdirs: `git submodule absorbgitdirs -- <path>`.
+//!   Exactly one pathspec. Never `--force` / `-f` / `--recursive`.
+//!   Never nested fetch / clone / push. Missing paths fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1333,6 +1336,26 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn submodule_absorbgitdirs(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        crate::git_write::require_submodule_absorb_path(rel)?;
+        if !Path::new(repo).join(rel).exists() {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any known submodule"
+            )));
+        }
+        // Exactly one pathspec. `--` stops option parse.
+        // Never `--force` / `-f` / `--recursive`. Never fetch / clone / push.
+        self.run(repo, &["submodule", "absorbgitdirs", "--", rel])?;
         Ok(())
     }
 }
