@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T10:00:00+08:00",
+  "updatedAt": "2026-12-20T14:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -21968,7 +21968,7 @@
           "date": "2026-11-01T09:55:02.121512+08:00"
         },
         "preservationProposal": {
-          "status": "PROPOSED_NOT_APPROVED",
+          "status": "OWNER_ADOPTED",
           "report": "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/preservation-contract/index.html",
           "field_paths": 5,
           "new_PUBLIC_type_proposed": 1,
@@ -21996,10 +21996,14 @@
           "at": "2026-11-01T07:35:38.561921+00:00"
         },
         "c1OwnerPacket": {
-          "status": "ONE_OWNER_CONFIRMATION_PENDING",
+          "status": "OWNER_ADOPTED",
           "report": "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/c1-owner-packet/index.html",
           "revision_sha256": "9c164ed163621efcc239f96a7ab4fb8b87adb2e464acc686fd2f4c4c64afd014",
-          "at": "2026-11-01T08:14:44.813544+00:00"
+          "at": "2026-11-01T08:14:44.813544+00:00",
+          "ownerAdopted": true,
+          "adoptedAt": "2026-12-20T14:30:00+08:00",
+          "adoptedBy": "Owner（2026-12-20 session 指示採納 CP1/CP2/CP3）",
+          "adoptionScope": "C1 codec 保全僅限 apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs + 新 roundtrip 測試；public 函式簽名不變；不擴張 save/load/preview/UI/Port/WORK；H2/M04 另案"
         },
         "h2IngressReview": {
           "status": "H2_PRECISE_PACKET_REQUIRED",
@@ -32731,10 +32735,10 @@
       "level": "Task",
       "title": "Designer HOST 存檔持久化：gridSize/formSize/guides/properties 依 C1 保存契約（R-M03）",
       "parentId": "PRODUCT-UIDESIGNER-VANILLA-20261024",
-      "status": "Backlog",
+      "status": "Todo",
       "light": "Gray",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T14:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
@@ -32745,6 +32749,11 @@
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-6 裁定衍生（依 C1 保存契約修正）：Designer 經 HOST 存檔時遺失 gridSize/formSize/guides/properties，須依 C1 保存契約（M03 planning c1-owner-packet）持久化至 .sgendesign/.ess。與 UIP-B4-13 的持久化缺口同源。先核 C1 packet 再實作。"
+        },
+        {
+          "at": "2026-12-20T14:30:00+08:00",
+          "by": "Owner（指示採納 C1 保存契約並派工；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示）",
+          "text": "Owner 採納 C1 保存契約（c1-owner-packet 凍結版 9c164ed1…，CP1/CP2/CP3）：授權實作此 C1 codec 保全（僅 apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs + 新測試 tests/phase1_design_roundtrip.rs；public 函式簽名不變；不擴張 save/load/preview/UI/Port/WORK；H2/M04 不在此授權內）。Backlog → Todo，派獨立實作 session。"
         }
       ],
       "history": [
@@ -32754,6 +32763,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-20T14:30:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "Owner（指示採納 C1 保存契約並派工；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示）",
+          "note": "Owner 採納 C1 契約並派工：Backlog → Todo，開獨立實作 session（實作≠驗證）。"
         }
       ]
     },
