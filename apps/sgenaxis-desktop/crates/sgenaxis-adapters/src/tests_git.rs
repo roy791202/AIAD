@@ -1602,8 +1602,10 @@ fn pd_git_submodule_deinit_01_fake_records_only_when_approved_and_valid() {
         vec!["vendor/mod".to_string(), "vendor/other".to_string()]
     );
 
-    let missing = w.submodule_deinit("/r", "nope", GitWriteApproval::granted());
-    assert!(matches!(missing, Err(PortError::Git(_))), "{missing:?}");
+    for bad in ["nope", "vendor", "vendor/*"] {
+        let err = w.submodule_deinit("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Git(_))), "{bad:?}: {err:?}");
+    }
     assert_eq!(
         w.submodule_paths("/r"),
         vec!["vendor/mod".to_string(), "vendor/other".to_string()]

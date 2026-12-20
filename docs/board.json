@@ -26886,7 +26886,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-20T23:15:00+08:00",
-      "updatedAt": "2026-12-20T23:32:00+08:00",
+      "updatedAt": "2026-12-21T00:50:00+08:00",
       "startedAt": "2026-12-20T23:15:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
@@ -26916,6 +26916,11 @@
           "at": "2026-12-20T23:32:00+08:00",
           "by": "dev-agent",
           "text": "prUrl set to https://github.com/roy791202/AIAD/pull/296 (draft). READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "by": "dev-agent",
+          "text": "RETURN B1: StdGitWrite now requires exact registered .gitmodules path before git submodule deinit. Prefix vendor and glob vendor/* fail as PortError::Git with no .git/config mutation. Integration test pd_git_submodule_deinit_01_prefix_and_glob_fail_without_bulk_deinit (vendor/mod + vendor/other). Fake already exact-match. Approval gate kept; no --force/--all. RED 5/6 then GREEN 6/6. READY_FOR_TDD. Not Done."
         }
       ],
       "history": [
@@ -26939,6 +26944,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Set prUrl to draft PR #296. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "B1 exact-path guard before git deinit; prefix/glob fail without bulk-deinit. READY_FOR_TDD. Not Done."
         }
       ]
     },

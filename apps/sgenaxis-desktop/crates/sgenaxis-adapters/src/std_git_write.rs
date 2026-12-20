@@ -81,9 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
-//! - Submodule deinit: `git submodule deinit -- <path>` (exactly one pathspec).
-//!   Never `--force` / `-f` / `--all`. Never `rm -rf` the superproject.
-//!   Never push / fetch. Missing paths fail honestly.
+//! - Submodule deinit: `git submodule deinit -- <path>` (exactly one pathspec
+//!   that equals one `.gitmodules` path). Prefix / glob pathspecs fail before
+//!   git so they cannot bulk-unregister siblings. Never `--force` / `-f` /
+//!   `--all`. Never `rm -rf` the superproject. Never push / fetch. Missing
+//!   paths fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -324,6 +326,54 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn parse_gitmodules_path_values(stdout: &str) -> Vec<String> {
+        stdout
+            .lines()
+            .filter_map(|line| line.split_once(char::is_whitespace).map(|(_, p)| p.trim()))
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn gitmodules_submodule_paths(&self, repo: &str) -> Result<Vec<String>, PortError> {
+        if repo.trim().is_empty() {
+            return Err(PortError::InvalidPath("empty git repo path".into()));
+        }
+        let args = [
+            "config",
+            "-f",
+            ".gitmodules",
+            "--get-regexp",
+            r"^submodule\..*\.path$",
+        ];
+        let output = Command::new(&self.program)
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if !output.status.success() {
+            if stdout.trim().is_empty() && output.status.code() == Some(1) {
+                return Ok(Vec::new());
+            }
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(git_error_redacted("git config .gitmodules path", &stderr));
+        }
+        Ok(Self::parse_gitmodules_path_values(&stdout))
+    }
+
+    fn require_exact_registered_submodule(&self, repo: &str, rel: &str) -> Result<(), PortError> {
+        let listed = self.gitmodules_submodule_paths(repo)?;
+        if listed.iter().any(|p| p == rel) {
+            Ok(())
+        } else {
+            Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any submodule"
+            )))
+        }
     }
 
     fn rev_exists(&self, repo: &str, rev: &str) -> bool {
@@ -1348,6 +1398,9 @@ impl GitWritePort for StdGitWrite {
         Self::require_approval(approval)?;
         let rel = path.trim();
         crate::git_write::require_submodule_deinit_path(rel)?;
+        // Exact registered path only — refuse prefix/glob before git so
+        // `vendor` / `vendor/*` cannot unregister vendor/mod and vendor/other.
+        self.require_exact_registered_submodule(repo, rel)?;
         // Unregister one path: `git submodule deinit -- <path>`.
         // Never `--force` / `-f` / `--all`. Never `rm -rf`. Never push / fetch.
         // `--` stops option parse so a path cannot be read as a flag.

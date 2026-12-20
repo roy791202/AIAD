@@ -3721,6 +3721,40 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    #[test]
+    fn pd_git_submodule_deinit_01_prefix_and_glob_fail_without_bulk_deinit() {
+        let work = make_super_with_submodules();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let config_before = config_text(&work);
+        let mod_url = submodule_url(repo, "vendor/mod");
+        let other_url = submodule_url(repo, "vendor/other");
+        assert!(!mod_url.is_empty(), "vendor/mod must be registered");
+        assert!(!other_url.is_empty(), "vendor/other must be registered");
+
+        for bad in ["vendor", "vendor/*"] {
+            w.submodule_deinit(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                config_text(&work),
+                config_before,
+                ".git/config mutated for {bad:?}"
+            );
+            assert_eq!(
+                submodule_url(repo, "vendor/mod"),
+                mod_url,
+                "vendor/mod unregistered by {bad:?}"
+            );
+            assert_eq!(
+                submodule_url(repo, "vendor/other"),
+                other_url,
+                "vendor/other unregistered by {bad:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
