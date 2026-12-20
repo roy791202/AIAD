@@ -162,6 +162,24 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Empty remote defaults to `origin`; option-like / force names fail honestly.
+pub(crate) fn resolve_fetch_tags_remote(remote: &str) -> Result<&str, PortError> {
+    let name = if remote.trim().is_empty() {
+        "origin"
+    } else {
+        remote.trim()
+    };
+    if name.contains('\n') || name.contains('\0') {
+        return Err(PortError::Other("remote name must be a single line".into()));
+    }
+    if remote_name_out_of_scope(name) || fetch_refspec_out_of_scope(name) {
+        return Err(PortError::Other(
+            "fetch/force/set-url/push remote writes are out of scope".into(),
+        ));
+    }
+    Ok(name)
+}
+
 /// Refspecs that would force-update, prune, or move HEAD during fetch.
 pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -643,6 +661,15 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn fetch_prune(
+        &self,
+        _repo: &str,
+        _remote: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn fetch_tags(
         &self,
         _repo: &str,
         _remote: &str,

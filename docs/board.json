@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T02:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33956,6 +33956,125 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-TAGS-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git fetch --tags，以免誤 force／prune-tags",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:15:00+08:00",
+      "updatedAt": "2026-12-21T02:15:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-1",
+          "title": "Denied approval does not fetch tags",
+          "status": "Green",
+          "given": "repo with a named remote that has a tag",
+          "when": "fetch_tags denied",
+          "then": "PermissionDenied; no FETCH_HEAD; no tags created"
+        },
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-2",
+          "title": "Approved fetch_tags updates tags without force",
+          "status": "Green",
+          "given": "file:// bare remote with a tag; local tag already exists",
+          "when": "fetch_tags granted",
+          "then": "new tags appear; HEAD/worktree/existing tags unrewritten; argv is git fetch --tags -- <remote>"
+        },
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "Green",
+          "given": "local repository with origin",
+          "when": "fetch_tags for ghost, --force, or -f",
+          "then": "fail without creating remotes or fetching"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:15:00+08:00",
+          "by": "dev-agent",
+          "text": "Copied onto PD-GIT-FETCH-TAGS-01 branch; missing on main. Child Task implements GitWritePort.fetch_tags."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:15:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Copied Story onto branch; missing on main."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-TAGS-01",
+      "level": "Task",
+      "title": "GIT：審核式 git fetch --tags（不 --force／不 --prune-tags）",
+      "parentId": "S-GIT-WRITE-FETCH-TAGS-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:15:00+08:00",
+      "updatedAt": "2026-12-21T02:45:00+08:00",
+      "startedAt": "2026-12-21T02:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-TAGS-01-1",
+        "PD-GIT-FETCH-TAGS-01-2",
+        "PD-GIT-FETCH-TAGS-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:15:00+08:00",
+          "by": "dev-agent",
+          "text": "Copied onto branch; missing on main. Method GitWritePort.fetch_tags(repo, remote, approval). Empty remote → origin. Command: git fetch --tags -- <remote> only. Never --force / --force-with-lease / +refspec / --update-head-ok / --prune / --prune-tags / --all / --mirror / pull / merge / rebase / checkout / push. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-21T02:45:00+08:00",
+          "by": "dev-agent",
+          "text": "RED 6/7 failed (stub Git fetch_tags not implemented) then GREEN 7 passed. READY_FOR_TDD. Evidence reports/dispatch-pd/PD-GIT-FETCH-TAGS-01.md (local). Not Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:15:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Copied Task onto branch; missing on main."
+        },
+        {
+          "at": "2026-12-21T02:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed for RED→GREEN implementation."
+        },
+        {
+          "at": "2026-12-21T02:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Self-test Green; READY_FOR_TDD for independent acceptance."
         }
       ]
     }

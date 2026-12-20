@@ -621,6 +621,12 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → last approved fetch-tags argv (`git fetch --tags -- <remote>`).
+    last_fetch_tags_argv: HashMap<String, Vec<String>>,
+    /// repo → local tag name → peeled oid (fetch_tags must not rewrite).
+    tag_oids: HashMap<String, HashMap<String, String>>,
+    /// repo → remote → tag name → oid advertised by that remote.
+    remote_tag_oids: HashMap<String, HashMap<String, HashMap<String, String>>>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -931,6 +937,61 @@ impl FakeGitWrite {
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
     }
 
+    /// Last approved fetch-tags argv for `repo` (`git fetch --tags -- <remote>`).
+    pub fn last_fetch_tags_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_fetch_tags_argv.get(&Self::key(repo)).cloned()
+    }
+
+    /// Peeled oid recorded for local tag `name`, if any.
+    pub fn tag_oid(&self, repo: &str, name: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.tag_oids
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(name))
+            .cloned()
+    }
+
+    /// Seed a local tag oid without calling create_tag (rewrite tests).
+    pub fn seed_local_tag(&self, repo: &str, name: impl Into<String>, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        let name = name.into();
+        let oid = oid.into();
+        let tags = st.tags.entry(key.clone()).or_default();
+        if !tags.iter().any(|t| t == &name) {
+            tags.push(name.clone());
+        }
+        st.tag_oids.entry(key).or_default().insert(name, oid);
+    }
+
+    /// Seed a tag advertised by `remote` for fetch_tags to copy (no rewrite).
+    pub fn seed_remote_tag(
+        &self,
+        repo: &str,
+        remote: impl Into<String>,
+        name: impl Into<String>,
+        oid: impl Into<String>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        let remote = remote.into();
+        let name = name.into();
+        let oid = oid.into();
+        st.remote_tags
+            .entry(key.clone())
+            .or_default()
+            .entry(remote.clone())
+            .or_default()
+            .push(name.clone());
+        st.remote_tag_oids
+            .entry(key)
+            .or_default()
+            .entry(remote)
+            .or_default()
+            .insert(name, oid);
+    }
+
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
@@ -1054,6 +1115,28 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Copy remote tags that are not already local; never rewrite existing oids.
+    fn import_remote_tags(st: &mut FakeGitWriteState, key: &str, remote: &str) {
+        let incoming: Vec<(String, String)> = st
+            .remote_tag_oids
+            .get(key)
+            .and_then(|m| m.get(remote))
+            .map(|m| m.iter().map(|(t, o)| (t.clone(), o.clone())).collect())
+            .unwrap_or_default();
+        {
+            let locals = st.tags.entry(key.to_string()).or_default();
+            for (tag, _) in &incoming {
+                if !locals.iter().any(|t| t == tag) {
+                    locals.push(tag.clone());
+                }
+            }
+        }
+        let oids = st.tag_oids.entry(key.to_string()).or_default();
+        for (tag, oid) in incoming {
+            oids.entry(tag).or_insert(oid);
+        }
     }
 }
 
@@ -2388,6 +2471,48 @@ impl GitWritePort for FakeGitWrite {
             refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
         }
         st.last_fetch_prune.insert(key, name.to_string());
+        Ok(())
+    }
+
+    fn fetch_tags(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = crate::git_write::resolve_fetch_tags_remote(remote)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        let has_remote = st
+            .remotes
+            .entry(key.clone())
+            .or_default()
+            .iter()
+            .any(|(n, _)| n == name);
+        if !has_remote {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        Self::import_remote_tags(&mut st, &key, name);
+        st.last_fetch_tags_argv.insert(
+            key,
+            vec![
+                "fetch".into(),
+                "--tags".into(),
+                "--".into(),
+                name.to_string(),
+            ],
+        );
         Ok(())
     }
 

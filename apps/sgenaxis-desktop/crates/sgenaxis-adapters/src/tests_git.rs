@@ -1200,6 +1200,142 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+fn seed_origin_for_fetch_tags(w: &FakeGitWrite) {
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tag("/r", "origin", "v-remote", "remote-oid");
+    w.seed_local_tag("/r", "v-keep", "local-oid");
+    w.seed_remote_tag("/r", "origin", "v-keep", "rewritten-oid");
+}
+
+fn fetch_tags_argv_is_safe(argv: &[String]) {
+    let forbidden = [
+        "--force",
+        "-f",
+        "--force-with-lease",
+        "--update-head-ok",
+        "--prune",
+        "--prune-tags",
+        "--all",
+        "--mirror",
+        "pull",
+        "merge",
+        "rebase",
+        "checkout",
+        "push",
+        "+refs/tags/*:refs/tags/*",
+    ];
+    for flag in forbidden {
+        assert!(
+            !argv.iter().any(|a| a == flag || a.starts_with('+')),
+            "forbidden {flag} in argv {argv:?}"
+        );
+    }
+}
+
+#[test]
+fn pd_git_fetch_tags_01_1_denied_does_not_fetch_tags() {
+    let w = FakeGitWrite::new();
+    seed_origin_for_fetch_tags(&w);
+    let head_before = w.local_head("/r");
+    let tags_before = w.created_tags("/r");
+    let keep_before = w.tag_oid("/r", "v-keep");
+
+    let denied = w.fetch_tags("/r", "origin", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_fetch_tags_argv("/r").is_none());
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.created_tags("/r"), tags_before);
+    assert!(!w.created_tags("/r").iter().any(|t| t == "v-remote"));
+    assert_eq!(w.tag_oid("/r", "v-keep"), keep_before);
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_tags_01_2_approved_records_argv_without_force() {
+    let w = FakeGitWrite::new();
+    seed_origin_for_fetch_tags(&w);
+    let head_before = w.local_head("/r");
+
+    w.fetch_tags("/r", "origin", GitWriteApproval::granted())
+        .expect("approved fetch_tags");
+    let argv = w.last_fetch_tags_argv("/r").expect("argv recorded");
+    assert_eq!(
+        argv,
+        vec![
+            "fetch".to_string(),
+            "--tags".to_string(),
+            "--".to_string(),
+            "origin".to_string()
+        ]
+    );
+    fetch_tags_argv_is_safe(&argv);
+    assert!(w.last_fetch("/r").is_none(), "distinct from fetch");
+    assert!(w.last_fetch_prune("/r").is_none(), "distinct from fetch_prune");
+    assert!(w.created_tags("/r").iter().any(|t| t == "v-remote"));
+    assert_eq!(w.tag_oid("/r", "v-keep").as_deref(), Some("local-oid"));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.switched_branch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    let w2 = FakeGitWrite::new();
+    seed_origin_for_fetch_tags(&w2);
+    w2.fetch_tags("/r", "", GitWriteApproval::granted())
+        .expect("empty remote defaults to origin");
+    assert_eq!(
+        w2.last_fetch_tags_argv("/r"),
+        Some(vec![
+            "fetch".into(),
+            "--tags".into(),
+            "--".into(),
+            "origin".into()
+        ])
+    );
+}
+
+#[test]
+fn pd_git_fetch_tags_01_3_unknown_and_option_like_names_fail_honestly() {
+    let w = FakeGitWrite::new();
+    seed_origin_for_fetch_tags(&w);
+    let remotes_before = w.configured_remotes("/r");
+    let tags_before = w.created_tags("/r");
+    let keep_before = w.tag_oid("/r", "v-keep");
+
+    let missing = w.fetch_tags("/r", "ghost", GitWriteApproval::granted());
+    assert!(
+        matches!(missing, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("no such remote"))
+    );
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+
+    for bad in ["--force", "-f", "--force-with-lease", "--prune-tags", "--all", "--mirror"] {
+        w.fetch_tags("/r", bad, GitWriteApproval::granted())
+            .expect_err(&format!("option-like remote {bad} must fail"));
+    }
+
+    assert!(w.last_fetch_tags_argv("/r").is_none());
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.created_tags("/r"), tags_before);
+    assert_eq!(w.tag_oid("/r", "v-keep"), keep_before);
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_fetch_tags_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.fetch_tags("/any", "origin", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 #[test]
 fn fake_git_write_pull_ff_only_denied_diverged_dirty_and_ff_success() {
     let w = FakeGitWrite::new();

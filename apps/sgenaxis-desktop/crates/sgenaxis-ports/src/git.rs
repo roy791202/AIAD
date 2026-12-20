@@ -271,6 +271,13 @@ pub trait GitPort: Send + Sync {
 ///   Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok` /
 ///   `--add` / `--delete` / `--push` / `--mirror`. Never pull / merge / rebase.
 ///   HEAD, local branches, and the worktree stay unchanged.
+/// - Fetch-tags requires approval (no skip default). Distinct from fetch and
+///   fetch-prune: `git fetch --tags -- <remote>` (empty remote → `origin`).
+///   Never `--force` / `--force-with-lease` / `+refspec` / `--update-head-ok` /
+///   `--prune` / `--prune-tags` / `--all` / `--mirror`. Never pull / merge /
+///   rebase / checkout / push. Unknown remotes fail honestly and must not be
+///   created. Option-like names (`--force`, `-f`) fail honestly. Existing
+///   local tags must not be rewritten.
 /// - Pull (ff-only) requires approval (no skip default). Distinct from fetch:
 ///   `git pull --ff-only -- <remote> [<branch>]`. Never `--rebase` / `--no-ff` /
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
@@ -668,6 +675,21 @@ pub trait GitWritePort: Send + Sync {
     /// `--mirror`. Never pull / merge / rebase. HEAD and the worktree stay
     /// unchanged. Unknown remotes fail honestly.
     fn fetch_prune(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Fetch tags without force. Requires approval.
+    /// `git fetch --tags -- <remote>` (empty remote → `origin`).
+    /// Distinct from [`Self::fetch`] and [`Self::fetch_prune`].
+    /// Never `--force` / `--force-with-lease` / `+refspec` /
+    /// `--update-head-ok` / `--prune` / `--prune-tags` / `--all` / `--mirror`.
+    /// Never pull / merge / rebase / checkout / push.
+    /// Unknown remotes and option-like names fail honestly (no remote is created).
+    /// Existing local tags must not be rewritten.
+    fn fetch_tags(
         &self,
         repo: &str,
         remote: &str,

@@ -1867,6 +1867,156 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root);
     }
 
+    fn file_url(path: &Path) -> String {
+        let s = path.to_str().unwrap().replace('\\', "/");
+        if s.starts_with('/') {
+            format!("file://{s}")
+        } else {
+            format!("file:///{s}")
+        }
+    }
+
+    fn tag_names(repo: &str) -> Vec<String> {
+        git_stdout(Path::new(repo), &["tag", "--list"])
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(|l| l.to_string())
+            .collect()
+    }
+
+    fn make_worktree_with_tagged_file_remote() -> (PathBuf, PathBuf) {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let url = file_url(&bare);
+        git(&work, &["remote", "set-url", "origin", &url]);
+        let root = work.parent().unwrap().to_path_buf();
+        let other = root.join("other");
+        git(
+            &root,
+            &["clone", &url, other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        git(&other, &["tag", "v-remote"]);
+        git(&other, &["push", "origin", "refs/tags/v-remote"]);
+        (work, bare)
+    }
+
+    #[test]
+    fn pd_git_fetch_tags_01_1_denied_approval_does_not_fetch_tags() {
+        let (work, _bare) = make_worktree_with_tagged_file_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let tags_before = tag_names(repo);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .fetch_tags(repo, "origin", GitWriteApproval::denied())
+            .expect_err("denied fetch_tags must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+        assert_eq!(tag_names(repo), tags_before);
+        assert!(!tag_names(repo).iter().any(|t| t == "v-remote"));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_fetch_tags_01_2_approved_fetch_tags_updates_tags_without_force() {
+        let (work, _bare) = make_worktree_with_tagged_file_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        let other = root.join("other");
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        w.fetch_tags(repo, "origin", GitWriteApproval::granted())
+            .expect("approved fetch_tags");
+        assert!(
+            tag_names(repo).iter().any(|t| t == "v-remote"),
+            "new remote tag must appear: {:?}",
+            tag_names(repo)
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "fetch_tags must not merge into the worktree"
+        );
+
+        w.fetch_tags(repo, "", GitWriteApproval::granted())
+            .expect("empty remote defaults to origin");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+
+        git(&work, &["tag", "v-keep"]);
+        let keep_before = rev_parse(repo, "refs/tags/v-keep");
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "tagged tip"]);
+        git(&other, &["tag", "v-keep"]);
+        git(&other, &["push", "origin", "refs/tags/v-keep"]);
+        git(&other, &["push", "origin", "main"]);
+        assert_ne!(
+            rev_parse(other.to_str().unwrap(), "refs/tags/v-keep"),
+            keep_before,
+            "setup: remote v-keep must differ from local"
+        );
+        let _ = w.fetch_tags(repo, "origin", GitWriteApproval::granted());
+        assert_eq!(
+            rev_parse(repo, "refs/tags/v-keep"),
+            keep_before,
+            "existing local tag must not be rewritten"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pd_git_fetch_tags_01_3_unknown_remotes_and_option_like_names_fail_honestly() {
+        let (work, _bare) = make_worktree_with_tagged_file_remote();
+        let repo = work.to_str().unwrap();
+        let before = remote_list(repo);
+        let tags_before = tag_names(repo);
+        let head_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+
+        let missing = w
+            .fetch_tags(repo, "ghost", GitWriteApproval::granted())
+            .expect_err("unknown remote must fail honestly");
+        assert!(matches!(missing, PortError::Git(_)), "{missing:?}");
+        let msg = missing.to_string().to_ascii_lowercase();
+        assert!(
+            msg.contains("no such remote") || msg.contains("ghost"),
+            "missing remote must fail honestly: {missing}"
+        );
+        assert!(!remote_list(repo).contains("ghost"));
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        for bad in ["--force", "-f", "--prune-tags", "--mirror"] {
+            w.fetch_tags(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("option-like remote {bad} must fail"));
+            assert!(
+                !remote_list(repo).contains(bad),
+                "must not create remote {bad}"
+            );
+        }
+        assert_eq!(remote_list(repo), before);
+        assert_eq!(tag_names(repo), tags_before);
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn make_merge_conflict() -> PathBuf {
         let root = unique_temp("merge-conflict");
         fs::create_dir_all(&root).unwrap();

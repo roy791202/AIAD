@@ -79,6 +79,11 @@
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
+//! - Fetch-tags: `git fetch --tags -- <remote>` (empty remote → origin).
+//!   Distinct from fetch and fetch-prune. Never `--force` /
+//!   `--force-with-lease` / `+refspec` / `--update-head-ok` / `--prune` /
+//!   `--prune-tags` / `--all` / `--mirror`. Never pull / merge / rebase /
+//!   checkout / push. Existing local tags are not rewritten.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
@@ -1305,6 +1310,25 @@ impl GitWritePort for StdGitWrite {
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
         // Never pull / merge / rebase / checkout.
         self.run(repo, &["fetch", "--prune", "--", name])?;
+        Ok(())
+    }
+
+    fn fetch_tags(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = crate::git_write::resolve_fetch_tags_remote(remote)?;
+        let listed = self.run(repo, &["remote"])?;
+        if !listed.lines().any(|line| line.trim() == name) {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        // Tags: `git fetch --tags -- <remote>`. `--` stops option parse.
+        // Never `--force` / `--force-with-lease` / `+refspec` /
+        // `--update-head-ok` / `--prune` / `--prune-tags` / `--all` / `--mirror`.
+        self.run(repo, &["fetch", "--tags", "--", name])?;
         Ok(())
     }
 
