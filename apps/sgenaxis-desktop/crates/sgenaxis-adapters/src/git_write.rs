@@ -335,6 +335,127 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Paths that would become flags, force, or widen `git submodule set-url`.
+pub(crate) fn submodule_set_url_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t == "*"
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split('/').any(|part| part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "--force" | "-f" | "--remote" | "--" | "set-url"
+        )
+}
+
+/// Reject empty, multi-line, force, and option-like submodule paths.
+pub(crate) fn require_submodule_set_url_path(path: &str) -> Result<(), PortError> {
+    if path.trim().is_empty() {
+        return Err(PortError::Other("empty submodule path".into()));
+    }
+    if path.contains('\n') || path.contains('\0') {
+        return Err(PortError::Other(
+            "submodule path must be a single line".into(),
+        ));
+    }
+    if submodule_set_url_path_out_of_scope(path) {
+        return Err(PortError::Other(
+            "force/flag submodule set-url is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// True for an absolute local filesystem path (not UNC), a Windows drive
+/// path, or `file://` with an empty host or `localhost` only.
+pub(crate) fn submodule_url_is_local(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() || submodule_url_has_unsafe_chars(t) {
+        return false;
+    }
+    if let Some(rest) = file_url_rest(t) {
+        return file_url_is_local(rest);
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.contains("://") || lower.starts_with("git@") {
+        return false;
+    }
+    absolute_local_fs_path(t)
+}
+
+fn submodule_url_has_unsafe_chars(value: &str) -> bool {
+    value.starts_with('-')
+        || value.contains('\0')
+        || value.contains('\n')
+        || value.contains('\r')
+        || value.contains('\t')
+        || value.contains(' ')
+        || value.chars().any(|c| {
+            matches!(
+                c,
+                ';' | '|' | '&' | '$' | '`' | '<' | '>' | '(' | ')' | '\'' | '"' | '*' | '?'
+            )
+        })
+}
+
+fn file_url_rest(url: &str) -> Option<&str> {
+    url.get(..7)
+        .filter(|prefix| prefix.eq_ignore_ascii_case("file://"))
+        .and_then(|_| url.get(7..))
+}
+
+fn file_url_is_local(rest: &str) -> bool {
+    let (host, path) = file_url_host_path(rest);
+    let host_ok = host.is_empty() || host.eq_ignore_ascii_case("localhost");
+    host_ok && !path.is_empty() && !is_unc_path(path)
+}
+
+fn file_url_host_path(rest: &str) -> (&str, &str) {
+    if rest.starts_with('/') {
+        ("", rest)
+    } else if let Some(slash) = rest.find('/') {
+        (&rest[..slash], &rest[slash..])
+    } else {
+        (rest, "")
+    }
+}
+
+fn is_unc_path(value: &str) -> bool {
+    value.starts_with("//") || value.starts_with("\\\\")
+}
+
+fn absolute_local_fs_path(value: &str) -> bool {
+    !is_unc_path(value) && (value.starts_with('/') || windows_drive_path(value))
+}
+
+fn windows_drive_path(value: &str) -> bool {
+    let mut chars = value.chars();
+    matches!(
+        (chars.next(), chars.next(), chars.next()),
+        (Some(d), Some(':'), Some('/' | '\\')) if d.is_ascii_alphabetic()
+    )
+}
+
+/// Reject empty and non-local submodule URLs before mutating config.
+pub(crate) fn require_local_submodule_url(url: &str) -> Result<(), PortError> {
+    if url.trim().is_empty() {
+        return Err(PortError::Other("empty submodule url".into()));
+    }
+    if !submodule_url_is_local(url) {
+        return Err(PortError::Other(
+            "submodule url must be an absolute local path or file:// (empty host or localhost)"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -656,6 +777,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_set_url(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _url: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

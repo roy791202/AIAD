@@ -649,6 +649,12 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → submodule path → `.gitmodules` URL.
+    submodule_gitmodules: HashMap<String, HashMap<String, String>>,
+    /// repo → submodule path → `.git/config` URL.
+    submodule_config: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved submodule set-url `(path, url)`.
+    last_submodule_set_url: HashMap<String, (String, String)>,
     next_hash: u64,
 }
 
@@ -1054,6 +1060,73 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Seed a submodule with `.gitmodules` and `.git/config` URLs.
+    pub fn seed_submodule(
+        &self,
+        repo: &str,
+        path: &str,
+        gitmodules_url: impl Into<String>,
+        config_url: impl Into<String>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        st.submodule_gitmodules
+            .entry(key.clone())
+            .or_default()
+            .insert(path.to_string(), gitmodules_url.into());
+        st.submodule_config
+            .entry(key)
+            .or_default()
+            .insert(path.to_string(), config_url.into());
+    }
+
+    /// Last approved submodule set-url for `repo` as `(path, url)`.
+    pub fn last_submodule_set_url(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_submodule_set_url.get(&Self::key(repo)).cloned()
+    }
+
+    /// Current `.gitmodules` submodule URL for `path` in `repo`, if seeded.
+    pub fn submodule_gitmodules_url(&self, repo: &str, path: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.submodule_gitmodules
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(path).cloned())
+    }
+
+    /// Current `.git/config` submodule URL for `path` in `repo`, if seeded.
+    pub fn submodule_config_url(&self, repo: &str, path: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.submodule_config
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(path).cloned())
+    }
+
+    fn rewrite_seeded_submodule_url(
+        &self,
+        repo: &str,
+        rel: &str,
+        new_url: &str,
+    ) -> Result<(), PortError> {
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let modules = st.submodule_gitmodules.entry(key.clone()).or_default();
+        if !modules.contains_key(rel) {
+            return Err(PortError::Git(format!("no submodule at '{rel}'")));
+        }
+        modules.insert(rel.to_string(), new_url.to_string());
+        st.submodule_config
+            .entry(key.clone())
+            .or_default()
+            .insert(rel.to_string(), new_url.to_string());
+        st.last_submodule_set_url
+            .insert(key, (rel.to_string(), new_url.to_string()));
+        Ok(())
     }
 }
 
@@ -1947,7 +2020,9 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         let count = st.inits.entry(Self::key(target)).or_default();
         if *count > 0 {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         *count += 1;
         Ok(())
@@ -2473,6 +2548,25 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn submodule_set_url(
+        &self,
+        repo: &str,
+        path: &str,
+        url: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        let new_url = url.trim();
+        crate::git_write::require_submodule_set_url_path(rel)?;
+        crate::git_write::require_local_submodule_url(new_url)?;
+        self.rewrite_seeded_submodule_url(repo, rel, new_url)
     }
 }
 

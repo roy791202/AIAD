@@ -9,7 +9,7 @@ use eluslot_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{submodule_url_is_local, GatedGitWrite, GIT_WRITE_GATED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1576,6 +1576,109 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.init_repo("/any", GitWriteApproval::granted());
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_submodule_set_url_01_fake_records_only_when_approved_and_local() {
+    let w = FakeGitWrite::new();
+    w.seed_submodule("/r", "vendor/mod", "/tmp/sub-old.git", "/tmp/sub-old.git");
+
+    let denied = w.submodule_set_url(
+        "/r",
+        "vendor/mod",
+        "/tmp/sub-new.git",
+        GitWriteApproval::denied(),
+    );
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_submodule_set_url("/r").is_none());
+    assert_eq!(
+        w.submodule_gitmodules_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-old.git")
+    );
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-old.git")
+    );
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    for (bad_path, bad_url) in [
+        ("", "/tmp/sub-new.git"),
+        ("   ", "/tmp/sub-new.git"),
+        ("--force", "/tmp/sub-new.git"),
+        ("-f", "/tmp/sub-new.git"),
+        ("ghost", "/tmp/sub-new.git"),
+        ("vendor/mod", "https://example.invalid/mod.git"),
+        ("vendor/mod", "http://example.invalid/mod.git"),
+        ("vendor/mod", "ssh://git@example.invalid/mod.git"),
+        ("vendor/mod", "git://example.invalid/mod.git"),
+    ] {
+        w.submodule_set_url("/r", bad_path, bad_url, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for {bad_path:?} {bad_url:?}"));
+    }
+    assert!(w.last_submodule_set_url("/r").is_none());
+    assert_eq!(
+        w.submodule_gitmodules_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-old.git")
+    );
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-old.git")
+    );
+
+    w.submodule_set_url(
+        "/r",
+        "vendor/mod",
+        "/tmp/sub-new.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("approved local set-url");
+    assert_eq!(
+        w.last_submodule_set_url("/r"),
+        Some(("vendor/mod".into(), "/tmp/sub-new.git".into()))
+    );
+    assert_eq!(
+        w.submodule_gitmodules_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-new.git")
+    );
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor/mod").as_deref(),
+        Some("/tmp/sub-new.git")
+    );
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_submodule_set_url_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.submodule_set_url(
+        "/any",
+        "vendor/mod",
+        "/tmp/sub-new.git",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn submodule_url_is_local_accepts_path_and_file_rejects_http() {
+    assert!(submodule_url_is_local("/tmp/a.git"));
+    assert!(submodule_url_is_local("C:/abs/repo.git"));
+    assert!(submodule_url_is_local(r"C:\abs\repo.git"));
+    assert!(submodule_url_is_local("file:///tmp/a.git"));
+    assert!(submodule_url_is_local("file://localhost/tmp/a.git"));
+    assert!(submodule_url_is_local("file:///C:/abs/repo.git"));
+    assert!(!submodule_url_is_local("file://C:/abs/repo.git"));
+    assert!(!submodule_url_is_local("https://example.invalid/r.git"));
+    assert!(!submodule_url_is_local("http://example.invalid/r.git"));
+    assert!(!submodule_url_is_local("ssh://git@example.invalid/r.git"));
+    assert!(!submodule_url_is_local("git://example.invalid/r.git"));
+    assert!(!submodule_url_is_local("git@example.invalid:r.git"));
+    assert!(!submodule_url_is_local("../other.git"));
+    assert!(!submodule_url_is_local("./other.git"));
+    assert!(!submodule_url_is_local("file://hostname/path"));
+    assert!(!submodule_url_is_local("//host/share/repo.git"));
 }
 
 #[test]
