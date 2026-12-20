@@ -3567,6 +3567,112 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_cone_sparse_worktree(label: &str) -> PathBuf {
+        let work = unique_temp(label);
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::create_dir_all(work.join("docs")).unwrap();
+        fs::create_dir_all(work.join("src")).unwrap();
+        fs::write(work.join("docs/a.txt"), "docs\n").unwrap();
+        fs::write(work.join("src/a.txt"), "src\n").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "seed"]);
+        git(&work, &["sparse-checkout", "init", "--cone"]);
+        git(&work, &["sparse-checkout", "set", "--", "docs"]);
+        work
+    }
+
+    fn materialize_excluded_src(work: &Path) {
+        git(work, &["update-index", "--no-skip-worktree", "--", "src/a.txt"]);
+        git(work, &["checkout", "--", "src/a.txt"]);
+        assert!(
+            work.join("src").join("a.txt").exists(),
+            "excluded src/a.txt should be materialized before reapply"
+        );
+    }
+
+    #[test]
+    fn pd_git_sparse_reapply_01_1_denied_approval_does_not_reapply() {
+        let work = make_cone_sparse_worktree("sparse-reapply1");
+        let repo = work.to_str().unwrap();
+        materialize_excluded_src(&work);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let w = StdGitWrite::new();
+        let err = w
+            .sparse_checkout_reapply(repo, GitWriteApproval::denied())
+            .expect_err("denied reapply must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(
+            work.join("src").join("a.txt").exists(),
+            "denied must not reapply skip-worktree"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn pd_git_sparse_reapply_01_2_approved_reapplies_cone_patterns() {
+        let work = make_cone_sparse_worktree("sparse-reapply2");
+        let repo = work.to_str().unwrap();
+        materialize_excluded_src(&work);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["remote"]);
+        let sparse_before = git_stdout(&work, &["config", "--get", "core.sparseCheckout"]);
+        let w = StdGitWrite::new();
+        w.sparse_checkout_reapply(repo, GitWriteApproval::granted())
+            .expect("approved sparse-checkout reapply");
+        assert_eq!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            sparse_before
+        );
+        assert_ne!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            "false",
+            "reapply must not disable sparse-checkout"
+        );
+        assert!(
+            !work.join("src").join("a.txt").exists(),
+            "reapply must restore cone skip-worktree"
+        );
+        assert!(work.join("docs").join("a.txt").exists());
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["remote"]), remotes_before);
+        assert!(
+            !work.join(".git").join("FETCH_HEAD").exists(),
+            "reapply must not fetch"
+        );
+        let reflog = git_stdout(&work, &["reflog"]);
+        assert!(
+            !reflog.to_ascii_lowercase().contains("reset --hard"),
+            "reapply must not reset --hard: {reflog}"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn pd_git_sparse_reapply_01_3_force_and_option_like_fail_honestly() {
+        let work = make_cone_sparse_worktree("sparse-reapply3");
+        materialize_excluded_src(&work);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let w = StdGitWrite::new();
+        for bad in ["--force", "-f"] {
+            w.sparse_checkout_reapply(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+        }
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(
+            work.join("src").join("a.txt").exists(),
+            "option-like extras must not reapply"
+        );
+        let reflog = git_stdout(&work, &["reflog"]);
+        assert!(
+            !reflog.to_ascii_lowercase().contains("reset --hard"),
+            "no extra checkout flags: {reflog}"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

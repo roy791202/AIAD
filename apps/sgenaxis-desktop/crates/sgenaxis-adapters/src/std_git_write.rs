@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Sparse-checkout reapply: `git sparse-checkout reapply`. Never `--force` /
+//!   `-f`. Never disable / init / set / add / fetch / clone / push /
+//!   `reset --hard`. Option-like repo paths fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1333,6 +1336,20 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn sparse_checkout_reapply(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let repo = repo.trim();
+        crate::git_write::require_sparse_reapply_repo(repo)?;
+        // Never `--force` / `-f`. Never disable / init / set / add / fetch /
+        // clone / push / `reset --hard`.
+        self.run(repo, &["sparse-checkout", "reapply"])?;
         Ok(())
     }
 }
