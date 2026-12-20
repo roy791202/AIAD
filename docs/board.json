@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T00:40:00+08:00",
+  "updatedAt": "2026-12-21T00:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26886,8 +26886,9 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-21T00:13:00+08:00",
-      "updatedAt": "2026-12-21T00:40:00+08:00",
+      "updatedAt": "2026-12-21T00:50:00+08:00",
       "startedAt": "2026-12-21T00:20:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/299",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -26910,6 +26911,11 @@
           "at": "2026-12-21T00:40:00+08:00",
           "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
           "text": "RED: cargo test -p eluslot-adapters --lib pd_git_submodule_set_url failed to compile (submodule_set_url missing). GREEN: 5 passed (3 std scenarios + fake + gated). Impl: git submodule set-url -- <path> <url> after local/file:// URL + path guards; never --force/-f/fetch/clone/push. Occupying Run/lease still refused by GatedGitWrite. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-SUBMODULE-SET-URL-01.md (local). READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
+          "text": "Draft PR #299 opened (https://github.com/roy791202/AIAD/pull/299). prUrl filled. Card stays In Review, tdd Green. Independent TDD still required. Not Done/blue."
         }
       ],
       "history": [
@@ -26933,6 +26939,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Draft PR #299 opened; prUrl filled. READY_FOR_TDD. Independent TDD still required."
         }
       ]
     },
