@@ -32664,6 +32664,50 @@
       ]
     },
     {
+      "id": "PD-UIALIGN-B2-04-NOTE-01",
+      "level": "Task",
+      "title": "補註記：B2-design-tokens.json 的 UIP-B2-04 舊決策（960×600）已被 DEC-1 取代，標註現行 1024×720",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-20T16:30:00+08:00",
+      "updatedAt": "2026-12-20T17:00:00+08:00",
+      "startedAt": "2026-12-20T16:45:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "Pending",
+      "notes": [
+        {
+          "at": "2026-12-20T16:30:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)；使用者於 2026-12-20 的 session 指示開卡",
+          "text": "來源：PD-UIALIGN-WINSIZE-01（PR #287，已合併 47434dc2）獨立驗收的非阻擋觀察：B2-design-tokens.json 的 UIP-B2-04 仍寫 960×600。純文件變更，不動 tauri.conf.json 或 ui-spec。"
+        },
+        {
+          "at": "2026-12-20T17:00:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)；使用者指示改為實作 PR（原看板單獨 PR #288 被 guard 擋下：只改看板的 PR 不可新增卡片，已關閉）",
+          "text": "實作完成：在 UIP-B2-04 新增 supersededNote 欄位指向 DEC-1 與 PD-UIALIGN-WINSIZE-01；原 current／decision／reason 保留不改。JSON 解析檢查已過。純文件，無 TDD 封包；標 READY_FOR_TDD，待獨立驗證，未自我驗收。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T16:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent (Claude Opus 4.8)；使用者指示建卡",
+          "note": "使用者指示建卡。new → Backlog。"
+        },
+        {
+          "at": "2026-12-20T17:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "實作完成並開 PR；READY_FOR_TDD，待獨立驗證（開發者不自我驗收）。"
+        }
+      ]
+    },
+    {
       "id": "PD-UIALIGN-RADIUS-SPEC-01",
       "level": "Task",
       "title": "規格圓角改三階：ui-spec 圓角由 4px 改為三階 3/5/8px，對齊實作（R-UI-14）",
