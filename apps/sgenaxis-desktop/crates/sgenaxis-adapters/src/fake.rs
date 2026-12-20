@@ -623,6 +623,10 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → cone directories currently listed (append-only via add).
+    sparse_checkout_patterns: HashMap<String, Vec<String>>,
+    /// repo → last approved `git sparse-checkout add -- <dir>` argv.
+    last_sparse_checkout_add_argv: HashMap<String, Vec<String>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -935,6 +939,36 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed existing cone patterns so `sparse_checkout_add` can append.
+    pub fn seed_sparse_checkout(
+        &self,
+        repo: &str,
+        dirs: impl IntoIterator<Item = impl Into<String>>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.sparse_checkout_patterns.insert(
+            Self::key(repo),
+            dirs.into_iter().map(Into::into).collect(),
+        );
+    }
+
+    /// Cone directories currently listed for `repo`, in order.
+    pub fn sparse_checkout_patterns_of(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.sparse_checkout_patterns
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Last approved `sparse-checkout add` argv for `repo`, if any.
+    pub fn last_sparse_checkout_add_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_sparse_checkout_add_argv
+            .get(&Self::key(repo))
+            .cloned()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2472,6 +2506,40 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn sparse_checkout_add(
+        &self,
+        repo: &str,
+        dir: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let cone = dir.trim();
+        crate::git_write::require_sparse_checkout_dir(cone)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let patterns = st.sparse_checkout_patterns.entry(key.clone()).or_default();
+        if !patterns.iter().any(|p| p == cone) {
+            patterns.push(cone.to_string());
+        }
+        st.last_sparse_checkout_add_argv.insert(
+            key,
+            vec![
+                "sparse-checkout".into(),
+                "add".into(),
+                "--".into(),
+                cone.to_string(),
+            ],
+        );
         Ok(())
     }
 }

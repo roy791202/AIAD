@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Sparse-checkout add requires approval (no skip default). Exactly one
+///   cone directory: `git sparse-checkout add -- <dir>`. Existing patterns
+///   remain (distinct from `sparse-checkout set`, which replaces). Never
+///   `--stdin` / `--force` / `-f` / `--no-cone` / `--skip-checks`. Never
+///   fetch / clone / push. Empty, option-like (`-…`), and `..` paths fail
+///   honestly without rewriting `.git/info/sparse-checkout`.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +690,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Append exactly one cone sparse-checkout directory. Requires approval.
+    /// `git sparse-checkout add -- <dir>`. Existing patterns remain (does not
+    /// replace like `sparse-checkout set`). Never `--stdin` / `--force` / `-f` /
+    /// `--no-cone` / `--skip-checks`. Never fetch / clone / push. Empty,
+    /// option-like (`-…`), and `..` paths fail honestly without rewriting
+    /// `.git/info/sparse-checkout`.
+    fn sparse_checkout_add(
+        &self,
+        repo: &str,
+        dir: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
