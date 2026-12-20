@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T23:45:00+08:00",
+  "updatedAt": "2026-12-20T23:55:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34028,12 +34028,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-20T23:20:00+08:00",
-      "updatedAt": "2026-12-20T23:45:00+08:00",
+      "updatedAt": "2026-12-20T23:55:00+08:00",
       "startedAt": "2026-12-20T23:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/294",
       "estimate": {
         "hours": 4
       },
@@ -34052,6 +34053,11 @@
           "at": "2026-12-20T23:45:00+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD. Added GitWritePort.submodule_sync (std+fake+gated). Tests pd_git_submodule_sync_01_1/2/3 GREEN. Command: git submodule sync -- <path>. Never --recursive/-f/fetch/clone/push. Non-local http(s) gitmodules URL fails with no config mutation. Evidence: reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01.md (local). Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-20T23:55:00+08:00",
+          "by": "dev-agent",
+          "text": "Draft PR https://github.com/roy791202/AIAD/pull/294. prUrl filled. READY_FOR_TDD. Independent TDD/review later. Do not set Done/blue."
         }
       ],
       "history": [
@@ -34068,6 +34074,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-20T23:55:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Filled prUrl with draft PR #294."
         }
       ]
     }
