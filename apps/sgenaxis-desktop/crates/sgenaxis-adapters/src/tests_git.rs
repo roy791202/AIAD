@@ -1581,15 +1581,15 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 #[test]
 fn pd_git_submodule_deinit_01_fake_records_only_when_approved_and_valid() {
     let w = FakeGitWrite::new();
-    w.seed_submodule("/r", "vendor/lib");
+    w.seed_submodule("/r", "vendor/mod");
     w.seed_submodule("/r", "vendor/other");
 
-    let denied = w.submodule_deinit("/r", "vendor/lib", GitWriteApproval::denied());
+    let denied = w.submodule_deinit("/r", "vendor/mod", GitWriteApproval::denied());
     assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
     assert!(w.last_submodule_deinit("/r").is_none());
     assert_eq!(
         w.submodule_paths("/r"),
-        vec!["vendor/lib".to_string(), "vendor/other".to_string()]
+        vec!["vendor/mod".to_string(), "vendor/other".to_string()]
     );
 
     for bad in ["", "   ", "-f", "--force", "--all", "a\nb"] {
@@ -1599,19 +1599,19 @@ fn pd_git_submodule_deinit_01_fake_records_only_when_approved_and_valid() {
     assert!(w.last_submodule_deinit("/r").is_none());
     assert_eq!(
         w.submodule_paths("/r"),
-        vec!["vendor/lib".to_string(), "vendor/other".to_string()]
+        vec!["vendor/mod".to_string(), "vendor/other".to_string()]
     );
 
     let missing = w.submodule_deinit("/r", "nope", GitWriteApproval::granted());
     assert!(matches!(missing, Err(PortError::Git(_))), "{missing:?}");
     assert_eq!(
         w.submodule_paths("/r"),
-        vec!["vendor/lib".to_string(), "vendor/other".to_string()]
+        vec!["vendor/mod".to_string(), "vendor/other".to_string()]
     );
 
-    w.submodule_deinit("/r", "vendor/lib", GitWriteApproval::granted())
+    w.submodule_deinit("/r", "vendor/mod", GitWriteApproval::granted())
         .expect("approved deinit");
-    assert_eq!(w.last_submodule_deinit("/r").as_deref(), Some("vendor/lib"));
+    assert_eq!(w.last_submodule_deinit("/r").as_deref(), Some("vendor/mod"));
     assert_eq!(w.submodule_paths("/r"), vec!["vendor/other".to_string()]);
     assert_eq!(w.push_count("/r"), 0);
 }
@@ -1619,7 +1619,7 @@ fn pd_git_submodule_deinit_01_fake_records_only_when_approved_and_valid() {
 #[test]
 fn pd_git_submodule_deinit_01_gated_blocks_even_when_approved() {
     let w = GatedGitWrite::new();
-    let err = w.submodule_deinit("/any", "vendor/lib", GitWriteApproval::granted());
+    let err = w.submodule_deinit("/any", "vendor/mod", GitWriteApproval::granted());
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 

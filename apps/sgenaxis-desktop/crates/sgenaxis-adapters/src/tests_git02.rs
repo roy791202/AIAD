@@ -3597,7 +3597,7 @@ mod std_write_temp {
                 "submodule",
                 "add",
                 &lib_url,
-                "vendor/lib",
+                "vendor/mod",
             ],
         );
         git(
@@ -3634,19 +3634,19 @@ mod std_write_temp {
         let w = StdGitWrite::new();
         let config_before = config_text(&work);
         let modules_before = gitmodules_text(&work);
-        let readme = fs::read_to_string(work.join("vendor/lib/README")).unwrap();
+        let readme = fs::read_to_string(work.join("vendor/mod/README")).unwrap();
 
         let err = w
-            .submodule_deinit(repo, "vendor/lib", GitWriteApproval::denied())
+            .submodule_deinit(repo, "vendor/mod", GitWriteApproval::denied())
             .expect_err("denied deinit must fail");
         assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
         assert_eq!(config_text(&work), config_before);
         assert_eq!(gitmodules_text(&work), modules_before);
         assert_eq!(
-            fs::read_to_string(work.join("vendor/lib/README")).unwrap(),
+            fs::read_to_string(work.join("vendor/mod/README")).unwrap(),
             readme
         );
-        assert!(!submodule_url(repo, "vendor/lib").is_empty());
+        assert!(!submodule_url(repo, "vendor/mod").is_empty());
         assert!(work.join(".git").is_dir(), "superproject must remain");
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
@@ -3661,12 +3661,12 @@ mod std_write_temp {
         let git_dir = work.join(".git");
         let modules_before = gitmodules_text(&work);
 
-        w.submodule_deinit(repo, "vendor/lib", GitWriteApproval::granted())
+        w.submodule_deinit(repo, "vendor/mod", GitWriteApproval::granted())
             .expect("approved deinit");
 
         assert!(
-            submodule_url(repo, "vendor/lib").is_empty(),
-            "vendor/lib must be unregistered from .git/config"
+            submodule_url(repo, "vendor/mod").is_empty(),
+            "vendor/mod must be unregistered from .git/config"
         );
         assert_eq!(
             submodule_url(repo, "vendor/other"),
@@ -3674,7 +3674,7 @@ mod std_write_temp {
             "exactly one pathspec: other submodule stays registered"
         );
         assert!(
-            modules_before.contains("vendor/lib"),
+            modules_before.contains("vendor/mod"),
             ".gitmodules must keep the gitlink record"
         );
         assert_eq!(gitmodules_text(&work), modules_before, "no git rm");
@@ -3692,7 +3692,7 @@ mod std_write_temp {
         let w = StdGitWrite::new();
         let config_before = config_text(&work);
         let modules_before = gitmodules_text(&work);
-        let readme = fs::read_to_string(work.join("vendor/lib/README")).unwrap();
+        let readme = fs::read_to_string(work.join("vendor/mod/README")).unwrap();
 
         for bad in ["missing/mod", "-f", "--force", "--all", "", "   "] {
             w.submodule_deinit(repo, bad, GitWriteApproval::granted())
@@ -3708,7 +3708,7 @@ mod std_write_temp {
                 ".gitmodules mutated for {bad:?}"
             );
             assert_eq!(
-                fs::read_to_string(work.join("vendor/lib/README")).unwrap(),
+                fs::read_to_string(work.join("vendor/mod/README")).unwrap(),
                 readme,
                 "worktree mutated for {bad:?}"
             );

@@ -26820,7 +26820,7 @@
     {
       "id": "S-GIT-WRITE-SUBMODULE-DEINIT-01",
       "level": "Story",
-      "title": "作為開發者，我想要審核式 git submodule deinit，以免誤 --force／--all 或刪掉 superproject",
+      "title": "作為開發者，我想要審核式取消登錄一個 submodule，以免誤 --force 刪庫",
       "parentId": "PRODUCT-DEV-20261023",
       "status": "Todo",
       "light": "Gray",
@@ -26837,7 +26837,7 @@
       "bdd": [
         {
           "id": "PD-GIT-SUBMODULE-DEINIT-01-1",
-          "title": "Denied approval does not deinit",
+          "title": "Denied approval does not deinit a submodule",
           "status": "Green",
           "given": "superproject with a registered submodule",
           "when": "submodule_deinit with GitWriteApproval denied",
@@ -26845,7 +26845,7 @@
         },
         {
           "id": "PD-GIT-SUBMODULE-DEINIT-01-2",
-          "title": "Approved deinit unregisters one path without --force",
+          "title": "Approved submodule_deinit unregisters one path",
           "status": "Green",
           "given": "superproject with two registered submodules",
           "when": "submodule_deinit granted for one path",
@@ -26853,7 +26853,7 @@
         },
         {
           "id": "PD-GIT-SUBMODULE-DEINIT-01-3",
-          "title": "Missing path, -f, --force, --all fail honestly",
+          "title": "Missing path, -f, and option-like names fail honestly",
           "status": "Green",
           "given": "superproject with a registered submodule",
           "when": "submodule_deinit granted for missing/-f/--force/--all",
@@ -26880,7 +26880,7 @@
     {
       "id": "PD-GIT-SUBMODULE-DEINIT-01",
       "level": "Task",
-      "title": "GIT：審核式 submodule_deinit（不 --force／不 --all／不 rm -rf superproject）",
+      "title": "GIT：審核式 git submodule deinit（不 --force／不刪 superproject）",
       "parentId": "S-GIT-WRITE-SUBMODULE-DEINIT-01",
       "status": "In Review",
       "light": "Green",
