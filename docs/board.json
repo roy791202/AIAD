@@ -32614,12 +32614,12 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T16:00:00+08:00",
+      "updatedAt": "2026-12-20T17:00:00+08:00",
       "startedAt": "2026-12-20T15:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/287",
       "notes": [
@@ -32632,6 +32632,11 @@
           "at": "2026-12-20T16:00:00+08:00",
           "by": "dev-agent (Claude Opus 4.8)",
           "text": "實作完成：tauri.conf.json minWidth 1024／minHeight 720（width/height 1280×800 不動）；ui-spec.json min_window 本來就是 [1024,720]，規格無落差。新增 tests/window_min_size.rs：RED（left 960 right 1024）→ GREEN（2 passed）；cargo check 通過。同步更新 ui-parameters.md 測試計畫中的舊 960×600 邊界值。實機最小視窗拖曳未測。標 READY_FOR_TDD；未自我驗收，tdd 維持 None。"
+        },
+        {
+          "at": "2026-12-20T17:00:00+08:00",
+          "by": "verifier (Claude Sonnet 5.5 獨立驗證 session；開發者為 Claude Opus 4.8 dev session，兩者不同)",
+          "text": "獨立驗收 PASS（分支 claude/winsize-1024x720-4cfc1d @12a60b98）：diff 僅 tauri.conf.json、tests/window_min_size.rs、ui-parameters.md、board.json 該卡，Cargo.lock 未被 PR 改動，無削弱斷言／skip；cargo test --test window_min_size 2 passed；RED 重驗：暫時還原 960/600 → should_set_min_window_1024x720_per_r_ui_15 FAILED（left 960 right 1024），已還原；cargo check exit 0；validate-board.ps1 通過；ui-spec min_window=[1024,720] 與 conf 一致。未測：實機啟動 App 拖曳視窗到 1024×720 以下（Untested，未編造）。非阻擋觀察：docs/requirements-confirmation/ui-parameters/B2-design-tokens.json 的 UIP-B2-04 紀錄仍寫 960×600（歷史決策紀錄，被 DEC-1 取代），建議後續卡補註記。未設 Done／藍燈／approvedBy，結案由 Owner。"
         }
       ],
       "history": [
@@ -32648,6 +32653,13 @@
           "to": "In Review",
           "by": "dev-agent (Claude Opus 4.8)",
           "note": "實作完成並開 PR #287；READY_FOR_TDD，待獨立驗證（開發者不自我驗收）。"
+        },
+        {
+          "at": "2026-12-20T17:00:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Sonnet 5.5 獨立驗證 session；開發者為 Claude Opus 4.8 dev session，兩者不同)",
+          "note": "獨立 TDD 驗證通過，tdd None→Green；仍在 In Review，待 Owner 結案。"
         }
       ]
     },
