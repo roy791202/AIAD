@@ -623,6 +623,8 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → approved sparse-checkout set directories, in order.
+    sparse_checkout_sets: HashMap<String, Vec<String>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -863,6 +865,15 @@ impl FakeGitWrite {
     pub fn ff_merged(&self, repo: &str) -> Vec<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.ff_merges
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Approved sparse-checkout set directories for `repo`, in order.
+    pub fn sparse_checkout_set_of(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.sparse_checkout_sets
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
@@ -2472,6 +2483,30 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn sparse_checkout_set(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dir = path.trim();
+        crate::git_write::require_sparse_checkout_dir(dir)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.sparse_checkout_sets
+            .entry(Self::key(repo))
+            .or_default()
+            .push(dir.to_string());
         Ok(())
     }
 }

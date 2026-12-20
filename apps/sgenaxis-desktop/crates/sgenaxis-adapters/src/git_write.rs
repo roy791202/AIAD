@@ -28,6 +28,30 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, option-like, and parent pathspecs before `sparse-checkout set`.
+pub(crate) fn require_sparse_checkout_dir(path: &str) -> Result<(), PortError> {
+    if path.trim().is_empty() {
+        return Err(PortError::Other("empty sparse-checkout directory".into()));
+    }
+    if sparse_checkout_dir_out_of_scope(path) {
+        return Err(PortError::Other(
+            "option-like or parent sparse-checkout paths are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Directories that would become flags, stdin, force, or parent pathspecs.
+pub(crate) fn sparse_checkout_dir_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split('/').any(|part| part == "..")
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -656,6 +680,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn sparse_checkout_set(
+        &self,
+        _repo: &str,
+        _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
