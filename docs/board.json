@@ -32735,15 +32735,17 @@
       "level": "Task",
       "title": "Designer HOST 存檔持久化：gridSize/formSize/guides/properties 依 C1 保存契約（R-M03）",
       "parentId": "PRODUCT-UIDESIGNER-VANILLA-20261024",
-      "status": "Todo",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T14:30:00+08:00",
+      "updatedAt": "2026-12-20T15:00:00+08:00",
+      "startedAt": "2026-12-20T14:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/285",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
@@ -32754,6 +32756,16 @@
           "at": "2026-12-20T14:30:00+08:00",
           "by": "Owner（指示採納 C1 保存契約並派工；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示）",
           "text": "Owner 採納 C1 保存契約（c1-owner-packet 凍結版 9c164ed1…，CP1/CP2/CP3）：授權實作此 C1 codec 保全（僅 apps/sgenaxis-desktop/crates/sgenaxis-host/src/uidesign_doc.rs + 新測試 tests/phase1_design_roundtrip.rs；public 函式簽名不變；不擴張 save/load/preview/UI/Port/WORK；H2/M04 不在此授權內）。Backlog → Todo，派獨立實作 session。"
+        },
+        {
+          "at": "2026-12-20T14:00:00+08:00",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "text": "實作完成（只動 uidesign_doc.rs＋新增 tests/phase1_design_roundtrip.rs）：依 Owner 已採納 M03 C1 契約（rev 9c164ed1…）新增 5 欄位保全＋DesignGuides、unknown/duplicate 拒絕、exact-decimal 數值守門、資源上限與 source-order first-error。RED→GREEN 已跑：cargo test -p eluslot-host --test phase1_design_roundtrip 先 35 failed/5 passed，實作後 40 passed；全 eluslot-host 測試與 cargo check --workspace 綠。標 READY_FOR_TDD；未自我驗收，tdd 維持 None，待獨立 TDD 代理驗收。"
+        },
+        {
+          "at": "2026-12-20T15:00:00+08:00",
+          "by": "verifier (Claude Sonnet 5.5, 獨立驗收 session；非實作者)",
+          "text": "TDD_PASS（獨立驗收，head 85e77d87）：自 packet 自行推導重測——cargo test -p eluslot-host 全綠（phase1_design_roundtrip 40/40）；packet 24 案例＋12 correction recipes 皆有對應且通過；自寫探針（已刪除、未提交）以 packet typed-output-base.json 重算 R01–R03（16777215/16777216 OK、16777217 → DESIGN_CODEC_RESOURCE_LIMIT::output_bytes）、數值接受／拒絕矩陣（meta/guides/props 三處）、unknown/duplicate/null/型別拒絕與 RFC6901 pointer、五欄位 0/false/空 保留與缺席省略、35 種文法案例與 serde_json 接受集完全一致（無回退）、深/寬輸入不爆 stack、優先序（format/version→unknown→numeric→product_pass）皆符合。未新增 HostError variant；公開簽名不變；僅動 uidesign_doc.rs＋新測試＋board。已知非缺陷：src-tauri command 路徑仍走純 serde（H2，packet 劃出範圍外）；JSON 文法錯誤訊息文字改變但前綴 '.sgendesign JSON parse error:' 與 HostError::Settings 保留；CI rust-windows 當時仍 pending，未驗。未合併 PR（由 Owner 合）。"
         }
       ],
       "history": [
@@ -32770,6 +32782,20 @@
           "to": "Todo",
           "by": "Owner（指示採納 C1 保存契約並派工；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示）",
           "note": "Owner 採納 C1 契約並派工：Backlog → Todo，開獨立實作 session（實作≠驗證）。"
+        },
+        {
+          "at": "2026-12-20T14:00:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent (Claude Sonnet 5.5)",
+          "note": "Owner 2026-12-20 授權 C1 codec 切片；實作完成並開 PR；READY_FOR_TDD，待獨立驗證（開發者不自我驗收）。"
+        },
+        {
+          "at": "2026-12-20T15:00:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "verifier (Claude Sonnet 5.5, 獨立驗收 session；非實作者)",
+          "note": "獨立 TDD 驗收 PASS，tdd None → Green；待 Owner 合併 PR。"
         }
       ]
     },
