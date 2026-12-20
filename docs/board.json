@@ -32638,6 +32638,37 @@
       ]
     },
     {
+      "id": "PD-UIALIGN-B2-04-NOTE-01",
+      "level": "Task",
+      "title": "補註記：B2-design-tokens.json 的 UIP-B2-04 舊決策（960×600）已被 DEC-1 取代，標註現行 1024×720",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-20T16:30:00+08:00",
+      "updatedAt": "2026-12-20T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 1,
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-20T16:30:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)；使用者於 2026-12-20 的 session 指示開卡",
+          "text": "來源：PD-UIALIGN-WINSIZE-01（PR #287）獨立驗收的非阻擋觀察。docs/requirements-confirmation/ui-parameters/B2-design-tokens.json 的 UIP-B2-04 仍寫 current 960×600、reason「960×600 比規格寬鬆，ui-spec 改寫」。DEC-1 已改實作為 1024×720。範圍：只在該紀錄補註記（不改動原始決策歷史，例如加 supersededBy／note 指向 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-1 與 PD-UIALIGN-WINSIZE-01）；純文件變更，不動 tauri.conf.json 或 ui-spec。實作前先確認該 JSON 是否有 schema／驗證腳本限制新增欄位。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T16:30:00+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent (Claude Opus 4.8)；使用者於 2026-12-20 的 session 指示開卡",
+          "note": "使用者指示建卡。new → Backlog。"
+        }
+      ]
+    },
+    {
       "id": "PD-UIALIGN-RADIUS-SPEC-01",
       "level": "Task",
       "title": "規格圓角改三階：ui-spec 圓角由 4px 改為三階 3/5/8px，對齊實作（R-UI-14）",
