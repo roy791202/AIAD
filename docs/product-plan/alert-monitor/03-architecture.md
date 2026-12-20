@@ -175,10 +175,10 @@
 - ~~OQ-main（技術棧）~~ **已結案 2026-12-19＝Rust**（§2、§0.5）。
 - ~~Q1（tick host 脫鉤？）~~ **已結案 2026-12-19＝ScheduledTick 脫鉤**；M1 driving adapter 即 ScheduledTick，UiHostTick 不在這批（§0.5、§3.2）。
 - ~~OQ-1（session 活性訊號來源）~~ **已結案 2026-12-19＝只用 `updatedAt`+PR/CI、不另判 session 活性**；`SessionLivenessPort` 移除，三訊號→兩訊號（§3.1、§5、§0.5）。
-- **OQ-2 / D-1（MonitorStatePort 存放與 monitor 自身可見性）**：去抖動與 last-tick 狀態放哪？預設從 `board.json` notes 推（不加欄位）。**D-1 已升為 `04-stories.md` 的正式 Story**（tick 脫鉤後 Owner 需看出 monitor 是否活著/降級）；其「呈現在看板 top-level 欄位 vs 只寫 log」仍是 Story 內的子決策（可能牽涉 `board.schema.json`＋`validate-board.ps1`）。
-- **OQ-3（guard 現行規則核對）**：確認 guard 是否已允許「非 dev-agent 來源設 🟡/🔴＋append notes」。若已允許 → 走 §7 路 1，不動 guard；若不允許 → 走路 2（保護檔變更，guard-change＋CODEOWNERS）。**實作前必須核對；已圈進 `04-stories.md` 的 S-ALERT-01 範圍**，優先路 1。
+- ~~**OQ-2 / D-1（MonitorStatePort 存放與 monitor 自身可見性）**~~ **已結案 2026-12-20＝D-1-form 選項 (b)**：在 `board.json` 加一個 **top-level monitor 狀態欄位**（記 last-success-tick 時間與 degraded 狀態／原因），Owner 一眼看得到 monitor 存活與降級。連帶需改 `board.schema.json` 與 `validate-board.ps1` 使其相容；此實作落在 **Task T14（`PD-ALERT-LIVENESS-01`）**。TDD 的 surface-agnostic 斷言（可被 `MonitorStatePort` 查到）不變，本決議只把 surface 定為 top-level 欄位。（D-1 已是 `04-stories.md` 的正式 Story S-ALERT-05。）
+- ~~**OQ-3（guard 現行規則核對）**~~ **已結案 2026-12-20＝偏好確認：優先路 1（不動 guard）**。實作期由 **Task T04（`PD-ALERT-GUARD-CHECK-01`）** 先核對 guard 是否已放行「非 dev-agent 來源（`by:monitor`）設 🟡/🔴＋append notes」：若已放行 → 走 §7 路 1，不動 guard；若核對發現不放行 → 才走路 2（保護檔變更，`guard-change`＋CODEOWNERS）。已圈進 `04-stories.md` 的 S-ALERT-01 範圍。
 - **看板 viewer 對齊**（承 02 §6）：repo 內目前是 `board_watch.py`(:28789)，skill 描述的 `serve-board.ps1`(:8765)＋`board.html` 尚未入庫。monitor 寫 `board.json`（與 viewer 無關），但「Owner 從哪個畫面看燈」實作前要確認實際 host。
-- **Q2（門檻值）、Q3（無可重試位置準則）**：monitor-core 的規則已把它們設計成「由外帶入／規則不內嵌數字」，數值與準則留到 BDD/TDD 步定。
+- ~~**Q2（門檻值）、Q3（無可重試位置準則）**~~ **已結案 2026-12-20**（Owner 拍板，見 [01 §8 Q2/Q3](01-requirements.md)、[06-tdd.md](06-tdd.md) fixture）：Q2 門檻＝In Progress 🟡 2h／🔴 4h、In Review・In QA 🟡 4h／🔴 12h、只盯 In Progress 與 In Review・In QA、escalate 持續 1h；Q3「無可重試」＝退回 ≥2 次／`RESLICE_REQUIRED`／殭屍（任一）。monitor-core 的規則仍「由外帶入／規則不內嵌數字」，數值只進 `ThresholdConfigPort` 與測試 fixture。
 
 ## 9. 空殼（技術棧已定，現在可建）
 
@@ -189,4 +189,4 @@ skill 步驟 3 要求「建出可在每個目標平台編譯、啟動的空殼�
 - **交付**：本架構文件（`docs/product-plan/alert-monitor/03-architecture.md`）。
 - **狀態更新（2026-12-19）**：本架構已 Owner 核准；OQ-main（Rust）、Q1（ScheduledTick 脫鉤）、OQ-1（只用 updatedAt+PR/CI）皆已拍板並折入本文件，後續 04/05 已依此對齊。
 - **未做（刻意留給後續步驟）**：TDD 封包（6）、工單（7）、看板卡（8）、發布規劃（9）、以及 §9 的空殼（排為 S-ALERT-01 第一張 Task）。
-- **剩餘待決**：Q2 門檻、Q3 escalate 準則、OQ-3 guard 核對（已圈進 S-ALERT-01）、OQ-Epic、D-1 的呈現子決策。
+- **剩餘待決**：OQ-Epic（步驟 8 建卡前；註：已於 2026-12-18 新開 EPIC-ALERT-MONITOR 落地）。~~Q2 門檻、Q3 escalate 準則、OQ-3 guard 核對、D-1 的呈現子決策~~ 皆已於 **2026-12-20** 由 Owner 拍板結案（見 §8、[01 §8](01-requirements.md)）。

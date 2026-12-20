@@ -5,6 +5,8 @@
 > 依據：[03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)、`docs/bdd/S-ALERT-01..05.feature`（Owner 皆核准）。狀態：**草案，待 Owner 核准**。
 >
 > **2026-12-19 拍板已折入**：Rust 核心；ScheduledTick 脫鉤；**兩訊號（updatedAt + PR/CI）**，無 SessionLivenessPort；新增 S-ALERT-05。
+>
+> **2026-12-20 拍板已折入**：Q2 門檻值（依 status 分組，填入 §1 `THRESH` fixture 常數與 §8 U-steps）；Q3「無可重試」條件集合（§5 04-3）；D-1-form＝選項 (b)（§6 surface＝`board.json` top-level 欄位，斷言仍 surface-agnostic）；OQ-3＝優先路 1（S-01 內 guard 核對）。
 
 ## 1. 共用約定
 
@@ -29,10 +31,17 @@
 - 斷言落在「Port 被怎麼呼叫」與「verdict 值」，不斷言內部型別欄位名。
 - 看板文字：02 已定稿的固定片語用「完全等於/開頭等於」；**帶門檻數值的文字**（Q2）用「包含關鍵片語」或參數化，數字不寫死。
 
-**待決的隔離（同 BDD §5）**
-- **Q2 門檻值**：測試用一組具名常數 `THRESH{warn, severe}`（fixture），**具體數字在 Q2 填**；Scenario Outline 對應的表格列先放 `(TBD)`。
-- **Q3 escalate 準則**：S-ALERT-04 的分類測試先放候選條件列，**最終條件集合在 Q3 填**。
-- **D-1-form**：S-ALERT-05 斷言「last-tick/降級**可被查到**」（經 MonitorStatePort 查詢），不綁「log vs 看板欄位」的 surface。
+**已決值的落位（2026-12-20 Owner 拍板；同 BDD §5 的隔離結構，只是把佔位填成實值）**
+- **Q2 門檻值（已決）**：測試用具名常數 `THRESH`（fixture），**依 status 分組**，Owner 拍板值：
+  - `THRESH.in_progress{warn = 2h, severe = 4h}`
+  - `THRESH.in_review_qa{warn = 4h, severe = 12h}`（In Review 與 In QA 共用）
+  - `THRESH.escalate_hold = 1h`（🔴 需持續多久才 escalate 推 Telegram）
+  - **只盯 In Progress 與 In Review／In QA**；Todo／Backlog 不設門檻（無 `THRESH` 項）。
+  - **慣例不變**：帶門檻數值的看板文字仍用「包含關鍵片語／參數化」，**數字只放 `THRESH` fixture 常數，不寫死在斷言字串**。
+- **Q3 escalate 準則（已決）**：S-ALERT-04 的 04-3 分類測試最終條件集合——
+  - **無可重試＝推**（下列任一）：同一張卡退回 ≥2 次／`RESLICE_REQUIRED`／殭屍（超過 severe 門檻無進展且無 PR·CI 活動）。
+  - **還能自動重試＝不推**（下列任一）：CI 正在重跑／PR 可 rebase 重試／首次退回。
+- **D-1-form（已決＝選項 (b)）**：S-ALERT-05 斷言維持 **surface-agnostic**（last-tick／降級**可被查到**，經 MonitorStatePort 查詢）——**不變**。Owner 只把呈現 surface 定為 `board.json` 的 **top-level 欄位**（實作在 T14，連帶改 `board.schema.json`＋`validate-board.ps1`）；此屬落地 surface，不改測試斷言。
 
 **fixtures（假 Port，實作期放 `tests/` 共用）**
 | fixture | 用途 |
@@ -40,7 +49,7 @@
 | `board_with(cards)` | 建一份看板快照；卡片欄位 `id/level/status/light/updatedAt/owner/notes/history` |
 | `FakeClock(now)` | 固定「現在」 |
 | `FakeGitHub` | 可設每個 PR 的狀態：`running` / `none` / `main_red_after_merge` / `unavailable` |
-| `FakeThreshold(THRESH)` | 回傳 warn/severe（數字＝Q2） |
+| `FakeThreshold(THRESH)` | 依 status 回傳 warn/severe（數字＝Q2 已決：In Progress 2h/4h、In Review·QA 4h/12h、escalate_hold 1h；見 §1） |
 | `FakeMonitorState` | 記錄 escalated 集合、last-success-tick、degraded 旗標 |
 | `RecordingBoardWrite` | 記錄每次 setLight/appendNote/appendHistory/createFixCard；**型別上只有 `Yellow`/`Red` 可設，沒有 Blue/Done/status/approvedBy 方法** |
 | `RecordingNotifier` | 記錄每次 Telegram push（或設為「本次失敗」測降級） |
@@ -54,7 +63,7 @@
 | 01-2 | `s_alert_01_2_past_severe_yields_red` | age > severe | verdict：`SetLight(Red)` ＋ reason ＋ note |
 | 01-3 | `s_alert_01_3_fresh_card_is_quiet` | age < warn | verdict：空（不改燈、不 note） |
 | 01-4 | `s_alert_01_4_only_in_progress_and_in_review_watched` | 5 種 status（In Progress/In Review/Todo/Backlog/Done）皆 age 很大 | 只有 In Progress/In Review 產出 verdict；其餘空 |
-| 01-6 | `s_alert_01_6_threshold_boundary` | age＝just-under / exactly-warn / just-over（exactly＝Q2 決定含不含） | just-under→空；just-over→Yellow；exactly→`(TBD Q2)` |
+| 01-6 | `s_alert_01_6_threshold_boundary` | age＝just-under / exactly-warn / just-over（邊界含不含：Owner 2026-12-20 未單獨就邊界表態，依「`updatedAt` 滿 2h 即算 🟡」採**含門檻**＝`age ≥ warn`→Yellow） | just-under→空；exactly-warn→Yellow；just-over→Yellow |
 
 **整合（run-tick ╳ 假 Port）**
 | 情境 | 測試 | 設定 | 斷言 |
@@ -75,7 +84,7 @@
 | 02-1 | `s_alert_02_1_stale_no_progress_is_red` | age>severe、PR/CI＝none | verdict `SetLight(Red)`，reason＝卡死無進展 |
 | 02-2 | `s_alert_02_2_stale_but_ci_running_is_slow_not_red` | age>warn、CI＝running | 至多 Yellow；不因逾時直接 Red |
 | 02-3 | `s_alert_02_3_two_signals_combine` | Outline：(age × prci) 見 feature 02-3 表 | 每列 verdict＝表列值（`red-stuck`/`yellow-slow`/`quiet`/`hold`） |
-| 02-4 | `s_alert_02_4_thresholds_configurable` | Outline：warn/severe＝`(TBD Q2)`、age 三段 | below→unchanged、mid→Yellow、above→Red |
+| 02-4 | `s_alert_02_4_thresholds_configurable` | Outline：warn/severe 由 `THRESH` fixture 帶入（依 status：In Progress 2h/4h、In Review·QA 4h/12h，見 §1）、age 三段 | below→unchanged、mid→Yellow、above→Red |
 
 **整合**
 | 情境 | 測試 | 設定 | 斷言 |
@@ -107,7 +116,7 @@
 **單元（escalate「無可重試位置」判定）**
 | 情境 | 測試 | 輸入 | 斷言 |
 |---|---|---|---|
-| 04-3 | `s_alert_04_3_retryable_vs_no_retry` | Outline：候選條件（CI 重跑/可 rebase→不推；退回≥2/殭屍無接手/RESLICE_REQUIRED→推）**最終集合＝Q3** | 每列 `pushed`／`not pushed`＝表列值 |
+| 04-3 | `s_alert_04_3_retryable_vs_no_retry` | Outline（Q3 最終集合，已決 2026-12-20）：**not pushed（可自動重試）**＝`ci_rerunning`／`pr_rebasable`／`first_bounce`（首次退回）；**pushed（無可重試）**＝`bounced_ge_2`（退回 ≥2 次）／`reslice_required`（`RESLICE_REQUIRED`）／`zombie`（超 severe 無進展且無 PR·CI 活動） | 每列 `pushed`／`not pushed`＝上列對應值（6 列全具名，無 TBD） |
 
 **整合**
 | 情境 | 測試 | 設定 | 斷言 |
@@ -135,16 +144,16 @@
 
 ## 8. 介面實測步驟（PR 驗收時由驗證代理執行；需人操作）
 
-> 先建好 ScheduledTick 排程與 seeded `board.json`。每步截圖。**部分步驟的門檻/準則待 Q2/Q3 定才有精確數值**，以 `(Q2)`/`(Q3)` 標示。
+> 先建好 ScheduledTick 排程與 seeded `board.json`。每步截圖。**門檻／準則已於 2026-12-20 由 Owner 拍板**（Q2 門檻、Q3 準則，見 §1／[01 §8](01-requirements.md)），以下步驟已填入精確數值。
 
 | 步驟 | 對應情境 | 操作 | 預期 |
 |---|---|---|---|
-| U-1 | 01-1/01-2 | 造一張 In Progress 卡，`updatedAt` 設成超過 warn(Q2)；等排程跑一次 tick | 該卡在看板變 🟡（超 severe(Q2) 則 🔴）＋ by:monitor 的 lightReason/notes |
+| U-1 | 01-1/01-2 | 造一張 In Progress 卡，`updatedAt` 設成超過 warn（In Progress＝2h）；等排程跑一次 tick | 該卡在看板變 🟡（超 severe＝4h 則 🔴）＋ by:monitor 的 lightReason/notes |
 | U-2 | 01-3/01-8 | 造一張剛更新的 In Progress 卡；跑一次 tick | 該卡燈不變、無新 note |
 | U-3 | 02-2 | 一張逾時卡但其 PR CI 仍在跑；跑 tick | 至多 🟡（不因逾時直接 🔴） |
 | U-4 | 02-5 | 讓 GitHub 不可用（拔 token/斷網）；跑 tick | 燈不被亂改；monitor 狀態顯示 degraded（依 D-1-form）；恢復後下 tick 正常 |
 | U-5 | 03-1 | 製造一個「合併 main 後 main CI 紅」的情形；跑 tick | 看板出現一張 🔴 FIX 卡，owner 指回分支擁有者，note 連 PR/CI |
-| U-6 | 04-1/04-4 | 讓一張 🔴 滿足無可重試準則(Q3)；跑 tick | 收到 1 則 Telegram，內容含 id/title/原因/owner/時間、無祕密；看板 append「已 escalate」 |
+| U-6 | 04-1/04-4 | 讓一張 🔴 滿足無可重試準則（退回 ≥2／`RESLICE_REQUIRED`／殭屍，任一；且 🔴 已持續 ≥1h）；跑 tick | 收到 1 則 Telegram，內容含 id/title/原因/owner/時間、無祕密；看板 append「已 escalate」 |
 | U-7 | 04-2 | 同一張已 escalate，再跑一次 tick | 不再收到 Telegram |
 | U-8 | 05-1/05-2 | 連跑數次 tick，其中一次讓 GitHub 不可用 | Owner 能看出 monitor 上次成功 tick 時間、以及該次為 degraded（依 D-1-form） |
 | U-9 | 01-5/03-6/05-3 | 觀察整個過程 | monitor 從未把任何卡設 🔵/Done、未改 status、未寫 approvedBy |
@@ -170,5 +179,5 @@
 
 - **交付**：本 TDD 封包定義（`docs/product-plan/alert-monitor/06-tdd.md`）；已填 §10 追溯表的「情境↔測試」欄。
 - **刻意不做**：不寫產品程式、不產 `.rs` RED patch（空殼尚未建，見 §1）；實作期依本文件寫 RED 測試。
-- **仍待 Owner**：Q2（填 §2/§3 門檻 Examples 與 §8 U-steps 數值）、Q3（填 §5 04-3 條件集合）、D-1-form（§6 surface）、OQ-3（S-01 內 guard 核對）、OQ-Epic（建卡前）。
+- **已決（Owner 2026-12-20）**：Q2（§1 `THRESH` fixture、§2/§3 Examples 與 §8 U-steps 已填）、Q3（§5 04-3 條件集合已填）、D-1-form（§6 surface＝`board.json` top-level 欄位，斷言仍 surface-agnostic）、OQ-3（S-01 內 guard 核對＝優先路 1）。**OQ-Epic** 已於 2026-12-18 新開 `EPIC-ALERT-MONITOR`。
 - **下一步需要 Owner**：核准本 TDD 封包後才進步驟 7（建工單）。步驟 7 會依 §10 的 Task 走向套用切片規則（BDD 1–3、改檔 ≤5、跨層 ≤2、一輪 GREEN、可獨立合併）定案每張工單。

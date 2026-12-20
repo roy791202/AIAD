@@ -117,12 +117,20 @@ EluSlot 的開發產線（INTAKE → DISPATCH → BUILD → TEST → REVIEW → 
   - 其他節點（Todo、Backlog）要不要設門檻，還是只盯 In Progress／In Review？
   - escalate 的時間門檻（🔴 持續多久才推 Telegram）。
 - **影響**：BDD 的邊界情境與 TDD 的預期值直接取這些數字。可在 BDD／TDD 步前定。
+- **決議（已決，Owner 2026-12-20，採建議案）**：
+  - **In Progress**：🟡 2h、🔴 4h。
+  - **In Review / In QA**：🟡 4h、🔴 12h。
+  - **只盯 In Progress 與 In Review / In QA**；Todo／Backlog 不設門檻。
+  - **escalate 時間門檻**：🔴 持續 1h 才推 Telegram。
 
 ### Q3 — escalate 的「無可重試位置」判定準則
 
 - **問題**：前提 C 說只有「🔴 且判定無可重試位置」才 escalate。需要把「無可重試位置」定義清楚（對到流程圖右下的「失敗結束」）。
 - **需定**：哪些狀態算「還能自動重試／暫時性」（例如 CI 正在重跑、PR 可 rebase 重試），哪些算「走到失敗結束、要人介入」（例如同一張卡退回 ≥2 次、`RESLICE_REQUIRED`、殭屍 session 且無人接手）。
 - **影響**：F-4 escalate 的判讀邏輯與 BDD 情境。
+- **決議（已決，Owner 2026-12-20，採建議案）**：
+  - **判「無可重試＝需人介入、要推 Telegram」**（下列任一）：同一張卡退回 ≥2 次、`RESLICE_REQUIRED`、殭屍（超過 severe 門檻無進展且無 PR／CI 活動）。
+  - **判「還能自動重試＝不推」**（下列任一）：CI 正在重跑、PR 可 rebase 重試、首次退回。
 
 ### Q4 — monitor 寫回看板時的 `by` 身分與角色
 
@@ -132,6 +140,7 @@ EluSlot 的開發產線（INTAKE → DISPATCH → BUILD → TEST → REVIEW → 
   - 對應的 guard 角色與 guard 要放行哪些寫入（只准設 🔴／🟡 + 加 notes/history + 開 FIX 卡；明確禁 🔵／Done／approvedBy／改 `.feature`/測試/CI）。
   - guard 是否需要為這個新角色加一條規則（這會動到 guard，屬治理敏感變更，要走對應標籤與審核）。
 - **影響**：F-5 的核心約束、以及是否需要改 guard（若需要，牽涉 `guard-change` 類標籤與 Owner 審核）。
+- **決議（已決，Owner 2026-12-20）**：`by` ＝ `monitor`；沿用既有允許設 🟡／🔴＋append notes 的角色，**優先路 1（不動 guard）**。實作期由 T04（OQ-3，`PD-ALERT-GUARD-CHECK-01`）先核對 guard 現行規則是否放行 `by:monitor` 設 🟡／🔴＋append notes；若核對發現不放行，才走路 2（保護檔變更，`guard-change` 標籤＋CODEOWNERS）。
 
 ---
 

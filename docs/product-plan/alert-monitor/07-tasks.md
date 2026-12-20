@@ -4,7 +4,8 @@
 >
 > 依據：[03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)、[06-tdd.md](06-tdd.md)、`docs/bdd/S-ALERT-01..05.feature`（Owner 皆核准）。狀態：**草案，待 Owner 核准**。
 >
-> **2026-12-19 拍板已折入**：Rust 核心；ScheduledTick 脫鉤；兩訊號；S-ALERT-05。Q2/Q3/D-1-form 仍為待實作期補的佔位。
+> **2026-12-19 拍板已折入**：Rust 核心；ScheduledTick 脫鉤；兩訊號；S-ALERT-05。
+> **2026-12-20 拍板已折入**：Q2 門檻（T02/T06/T07）＝In Progress 🟡2h/🔴4h、In Review·QA 🟡4h/🔴12h、只盯 In Progress 與 In Review·QA、escalate 持續 1h；Q3 條件集合（T11）＝退回≥2／`RESLICE_REQUIRED`／殭屍（任一→推），CI 重跑／可 rebase／首次退回（→不推）；D-1-form（T14）＝`board.json` top-level 欄位（選項 (b)）；OQ-3（T04）＝偏好確認路 1（不動 guard）。數值之權威來源見 [06-tdd.md §1](06-tdd.md) fixture 與 [01 §8](01-requirements.md)。
 
 ## 1. 切法與 04 §5 / 06 §10 預估的差異
 
@@ -29,7 +30,7 @@
 | T08 | PD-ALERT-CONVERGE-01 | run-tick 冪等/收斂（同停滯不重複） | S-02 | 應用 | T07 | 2 h |
 | T09 | PD-ALERT-GATERED-CORE-01 | monitor-core gate-red 判讀＋負責人推斷 | S-03 | 領域 | T01,T05 | 3 h |
 | T10 | PD-ALERT-FIXCARD-01 | run-tick 開 🔴 FIX 卡＋冪等＋不自動結案 | S-03 | 應用 | T03,T05,T09 | 3 h |
-| T11 | PD-ALERT-ESCALATE-CORE-01 | monitor-core「無可重試位置」判定（Q3 佔位） | S-04 | 領域 | T06 | 2 h |
+| T11 | PD-ALERT-ESCALATE-CORE-01 | monitor-core「無可重試位置」判定（Q3 已決集合） | S-04 | 領域 | T06 | 2 h |
 | T12 | PD-ALERT-TELEGRAM-01 | NotifierPort Telegram adapter＋fake | S-04 | adapter | T01 | 2 h |
 | T13 | PD-ALERT-ESCALATE-RUNTICK-01 | run-tick escalate＋去抖動＋訊息＋降級 | S-04 | 應用 | T03,T07,T11,T12 | 3 h |
 | T14 | PD-ALERT-LIVENESS-01 | monitor 自身 last-tick/降級記錄＋呈現 | S-05 | 應用＋state | T03,T07 | 2 h |
@@ -43,7 +44,7 @@
 **TDD 封包（無預寫 patch）**
 - ALERT 是全新 crate，06 §1 已說明**不先產 `.rs` patch**。開發代理依 **06-tdd.md 對應章節**逐字寫該張的測試（名稱/層級/斷言/預期照 06），寫完先確認 **有效 RED**（06 §9），再 Red→Green→Refactor。
 - 不可改斷言/預期值、不可加 `#[ignore]`/skip。情境或 06 有錯 → 回報 `SPEC_CONFLICT` 並停。
-- **Q2/Q3/D-1-form 佔位**：相關 Examples 的具體數值/條件/surface 由 Owner 於對應時點給；未給前，開發代理用 06 定義的佔位常數（`THRESH` 等）寫 RED，不自行定值。
+- **Q2/Q3/D-1-form（已決 2026-12-20）**：Owner 已拍板，具體數值／條件／surface 見 [06-tdd.md §1](06-tdd.md)（`THRESH` fixture：In Progress 2h/4h、In Review·QA 4h/12h、escalate_hold 1h）、§5 04-3（Q3 集合）、§6（D-1-form＝top-level 欄位）。開發代理照 06 的實值寫測試，**不可改斷言/預期值**；若與 06 不符 → 回報 `SPEC_CONFLICT`。
 
 **保護的檔案（每張都不可以改）**
 - `docs/board.json`：唯讀。
@@ -81,7 +82,7 @@
 - **scenarioIds**：01-1、01-2、01-3、01-4、01-6（unit）
 - **TDD 封包**：06 §2 單元表
 - **允許修改**：`src/core/rules/stall.rs`（新）、`src/core/{snapshot,verdict}.rs`（補欄位）
-- **要做的事**：實作 basic 停滯規則：In Progress/In Review 卡的 `updatedAt` 相對 warn/severe（由 snapshot 帶入的門檻，數值＝Q2 佔位）→ 產出 `SetLight(Yellow|Red)`＋reason verdict；其他 status 與未逾時→空。
+- **要做的事**：實作 basic 停滯規則：In Progress/In Review 卡的 `updatedAt` 相對 warn/severe（由 snapshot 帶入的門檻，數值＝Q2 已決：In Progress 2h/4h、In Review·QA 4h/12h，見 06 §1）→ 產出 `SetLight(Yellow|Red)`＋reason verdict；其他 status（Todo/Backlog 不設門檻）與未逾時→空。
 - **保護範圍**：`ports/`、`app/`、`adapters/`。
 - **完成定義**：共通＋`cargo test -p eluslot-alert-monitor stall` 的 01-* unit Green。
 - **工時**：3 h
@@ -98,6 +99,7 @@
 
 ### T04 PD-ALERT-GUARD-CHECK-01：核對 guard 放行 monitor 寫回（OQ-3）
 - **所屬**：S-ALERT-01 / **層級**：治理核對（不改產品碼）
+- **偏好（Owner 2026-12-20 確認）＝優先路 1（不動 guard）**：本 Task 先核對 guard 是否已放行；只有核對發現不放行，才走路 2。
 - **scenarioIds**：無（前置核對，對應 03 §7、04 S-01「本 Story 另含」）
 - **要做的事**：
   1. 讀 `.github/ai-dev-guard/`、`.githooks/`、`validate-board.ps1` 的現行規則，判定是否已允許「非 dev-agent 來源（`by:monitor`）設 🟡/🔴＋append notes／history／開 FIX 卡」。
@@ -120,7 +122,7 @@
 - **scenarioIds**：02-1、02-2、02-3、02-4（unit）
 - **TDD 封包**：06 §3 單元表
 - **允許修改**：`src/core/rules/stall.rs`（擴充成 full）、`src/core/rules/converge.rs`（新，判定用規則，不含落地）
-- **要做的事**：兩訊號（`updatedAt` ＋ PR/CI）判讀：無進展＋逾 severe→Red；CI 在跑→至多 Yellow；門檻由外帶入（Q2 佔位）。
+- **要做的事**：兩訊號（`updatedAt` ＋ PR/CI）判讀：無進展＋逾 severe→Red；CI 在跑→至多 Yellow；門檻由外帶入（Q2 已決，依 status：In Progress 2h/4h、In Review·QA 4h/12h，見 06 §1）。
 - **完成定義**：共通＋02-* unit Green；01-* 的 unit 不退步。
 - **工時**：3 h
 
@@ -162,11 +164,11 @@
 
 ### T11 PD-ALERT-ESCALATE-CORE-01：monitor-core「無可重試位置」判定
 - **所屬**：S-ALERT-04 / **層級**：領域（純單元）
-- **scenarioIds**：04-3（可重試 vs 無可重試，**條件集合＝Q3 佔位**）、04-6（復原後再進＝新事件的事件鍵）
+- **scenarioIds**：04-3（可重試 vs 無可重試，**條件集合＝Q3 已決**，見 06 §5）、04-6（復原後再進＝新事件的事件鍵）
 - **TDD 封包**：06 §5 單元表
 - **允許修改**：`src/core/rules/escalate.rs`（新）
-- **要做的事**：判一張 🔴 是否「無可重試位置」；候選條件（CI 重跑/可 rebase→否；退回≥2/殭屍無接手/RESLICE_REQUIRED→是）先寫成 Q3 佔位；定義「同一事件 vs 新事件」的鍵供去抖動。
-- **完成定義**：共通＋04-3/04-6 unit Green（Q3 佔位值標明）。
+- **要做的事**：判一張 🔴 是否「無可重試位置」；條件集合＝Q3 已決（CI 重跑／可 rebase／首次退回→否；退回 ≥2／殭屍無接手／`RESLICE_REQUIRED`→是，見 06 §5）；定義「同一事件 vs 新事件」的鍵供去抖動。
+- **完成定義**：共通＋04-3/04-6 unit Green（Q3 已決條件集合，照 06 §5）。
 - **工時**：2 h
 
 ### T12 PD-ALERT-TELEGRAM-01：NotifierPort Telegram adapter＋fake
@@ -190,8 +192,8 @@
 - **所屬**：S-ALERT-05 / **層級**：應用＋state
 - **scenarioIds**：05-1、05-2、05-3、05-4
 - **TDD 封包**：06 §6 表
-- **允許修改**：`src/app/run_tick.rs`（tick 末記錄 last-success/degraded）、`src/adapters/state.rs`（擴充）、呈現面檔案（依 **D-1-form**：log 或看板 surface；**surface＝佔位，待 Owner 給 D-1-form**）、`tests/liveness.rs`（新）
-- **要做的事**：成功 tick 記 last-success-tick；降級 tick 記 degraded＋reason、不前進 last-success；記錄只寫自身 liveness（MonitorState），不設 Blue/Done、不開 FIX 卡、不為自身推 Telegram；reason 無祕密。呈現 surface 待 D-1-form（情境斷言 surface-agnostic：可被查到即可）。
+- **允許修改**：`src/app/run_tick.rs`（tick 末記錄 last-success/degraded）、`src/adapters/state.rs`（擴充）、呈現面檔案（**D-1-form 已決＝選項 (b)：`board.json` top-level monitor 狀態欄位**，連帶改 `board.schema.json`＋`validate-board.ps1` 使相容——此為 T14 範圍內的 schema/validator 變更，走對應保護檔流程）、`tests/liveness.rs`（新）
+- **要做的事**：成功 tick 記 last-success-tick；降級 tick 記 degraded＋reason、不前進 last-success；記錄只寫自身 liveness（MonitorState），不設 Blue/Done、不開 FIX 卡、不為自身推 Telegram；reason 無祕密。呈現 surface＝D-1-form 已決選項 (b)（`board.json` top-level 欄位）；情境斷言仍 surface-agnostic（可被查到即可），surface 僅為落地形式。
 - **完成定義**：共通＋05-* Green；§8 U-8、U-9 實測。
 - **工時**：2 h
 
@@ -221,5 +223,6 @@
 ## 7. 本步驟交付與下一步
 
 - **交付**：本工單文件（`docs/product-plan/alert-monitor/07-tasks.md`）；14 張 Task 定義，已填 06 §10 追溯表的 Task 欄對應。
-- **仍待 Owner**：Q2（T02/T06/T07 門檻）、Q3（T11 條件集合）、D-1-form（T14 surface）、OQ-3（T04 核對結論）、**OQ-Epic（步驟 8 建卡前必定）**、crate 確切路徑（T01 落地確認）。
+- **已決（Owner 2026-12-20）**：Q2（T02/T06/T07 門檻）、Q3（T11 條件集合）、D-1-form（T14 surface＝top-level 欄位）、OQ-3（T04 偏好＝路 1）；權威值見 [06-tdd.md §1](06-tdd.md)。**OQ-Epic** 已於 2026-12-18 新開 `EPIC-ALERT-MONITOR`（步驟 8 已建卡）。
+- **仍待實作期落地確認**：crate 確切路徑（T01 落地確認，建議 `apps/sgenaxis-desktop/crates/alert-monitor/`、package `eluslot-alert-monitor`）。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會動 `docs/board.json`／建卡（Backlog、灰燈）；屆時需先定 OQ-Epic。

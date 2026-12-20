@@ -45,7 +45,7 @@ monitor 一次 tick 判讀後，Owner 可能看到的狀態如下。所有文字
 | S3 | **Blocked（停滯/殭屍）** | 超過「嚴重門檻」，或 session 判定已死且無人接手 | 該卡轉 🔴 | `light=Red`；`lightReason` 一句；追加 `notes` 記錄判讀依據（三訊號：session 活性 / `updatedAt` / PR·CI） |
 | S4 | **gate-red → FIX 卡** | GATE 後漏網（如 main CI 轉紅） | 看板出現／點亮一張 🔴 FIX 卡 | 一張 `level=Task` 的 🔴 卡，`owner` 指回擁有該分支的人，`lightReason` 寫 gate-red 原因，`notes` 連到 PR/CI | 
 | S5 | **Escalated（推 Telegram）** | 某 🔴 被判「無可重試位置」（Q3） | 看板燈維持 🔴 **＋** 一則 Telegram 訊息 | Telegram 格式見 §4；看板端只在 `notes` 追加一則「已 escalate 到 Telegram，時間 X」 |
-| S6 | **降級（外部訊號不可用）** | GitHub token 失效／離線／rate limit | 看板**不被誤改** | 本 tick 跳過需要 GitHub 的判讀，**不動任何燈**；在 monitor 自身狀態（D-1，待決）或 log 留一則「本 tick 未取得 GitHub 狀態：<原因>」；下個 tick 自動恢復 |
+| S6 | **降級（外部訊號不可用）** | GitHub token 失效／離線／rate limit | 看板**不被誤改** | 本 tick 跳過需要 GitHub 的判讀，**不動任何燈**；在 monitor 自身狀態（D-1＝選項 (b)，top-level 欄位，見 §6）記 degraded＋原因；下個 tick 自動恢復 |
 
 **收斂規則（避免噪音，對應需求 §5 冪等）**：
 
@@ -71,7 +71,7 @@ monitor 一次 tick 判讀後，Owner 可能看到的狀態如下。所有文字
 | 新看板面板／畫面 | 無（沿用既有卡片欄位） |
 | 卡片上的 Ack／Resolve／Mute 按鈕 | 無（偏離慣例，理由見 §2） |
 | Telegram 互動 bot 指令 | 無 |
-| 新 board.json 卡片欄位 | 預設無；monitor 只寫既有欄位。唯一可能的例外是 monitor 自身狀態（D-1），列為待決、不在本步驟定 |
+| 新 board.json 卡片欄位 | 卡片層級無新增；monitor 只寫既有卡片欄位。例外是 monitor 自身狀態（D-1＝選項 (b)，已決 2026-12-20）＝加一個 **top-level**（非卡片）欄位，實作在 T14 |
 | 動畫、對話框、音效 | 無 |
 | monitor 搬動卡片 `status` | 無（只改燈與記事，不搬欄） |
 | S1 安靜狀態也發通知 | 無（正常就不出聲） |
@@ -81,8 +81,9 @@ monitor 一次 tick 判讀後，Owner 可能看到的狀態如下。所有文字
 - **D-1（本步驟新增的待決）— monitor 自身狀態要不要有可見呈現？**
   - 問題：Owner 怎麼知道「monitor 還活著、上次成功 tick 是何時」（尤其 S6 降級時）。
   - 選項：(a) 完全不做可見呈現，只靠各卡 `notes` 的時間推；(b) 在看板放一個固定的 monitor 心跳／last-tick 呈現（可能需要 board.json 一個 top-level 欄位，屬§5「可能的例外」）；(c) 只寫 log，不上看板。
-  - 此題與 **Q1（tick host 要不要與看板 UI 脫鉤）** 綁在一起：若 tick 改成獨立排程，「monitor 活著嗎」的可見性更重要。**Q1 本輪仍未給方向，故 D-1 也不在本步驟拍板**，列為待決。
-- **沿用步驟 1 的待決（提醒，不在本步驟定）**：Q2 停滯門檻數值（決定 S2/S3 的文字與觸發）、Q3 escalate「無可重試位置」準則（決定 S5 與 §4 訊息）、Q4 monitor 的 `by`/`role` 身分。
+  - 此題與 **Q1（tick host 要不要與看板 UI 脫鉤）** 綁在一起：若 tick 改成獨立排程，「monitor 活著嗎」的可見性更重要。
+  - **決議（已決，Owner 2026-12-20）＝選項 (b)**：Q1 已拍板為 ScheduledTick 脫鉤（03 §0.5），故在 `board.json` 加一個 **top-level monitor 狀態欄位**（記 last-success-tick 時間與 degraded 狀態／原因），Owner 一眼看得到 monitor 存活與降級。連帶需改 `board.schema.json` 與 `validate-board.ps1` 使其相容——這些實作落在 **Task T14（`PD-ALERT-LIVENESS-01`）** 範圍內，不在本預製期動 schema／程式。
+- **沿用步驟 1 的待決（已決，Owner 2026-12-20）**：Q2 停滯門檻數值（決定 S2/S3 的文字與觸發，見 [01 §8 Q2](01-requirements.md)）、Q3 escalate「無可重試位置」準則（決定 S5 與 §4 訊息，見 [01 §8 Q3](01-requirements.md)）皆已拍板；Q4 monitor 的 `by`／`role` 身分＝`monitor`、優先路 1（見 [01 §8 Q4](01-requirements.md)）。
 - **要在步驟 3（架構）確認的事**：
   1. **看板 viewer 到底是哪個**：repo 內目前是 `board_watch.py`（:28789，寫回舊 `PROJECT-BOARD.html`），而流程 skill 描述的是 `serve-board.ps1`（:8765）＋ `board.html` Inspector——後者在本 repo 尚未入庫。monitor 寫的是 `board.json`（與 viewer 無關），但「Owner 從哪個畫面看到燈與 notes」需在架構步對齊實際 viewer。
   2. **D-1 若採 (b)**，是否要在 board schema 加 top-level monitor 狀態欄位，與 `validate-board.ps1` 的相容性。
