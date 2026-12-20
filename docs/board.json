@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T01:40:00+08:00",
+  "updatedAt": "2026-12-21T01:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26886,8 +26886,9 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-21T01:12:00+08:00",
-      "updatedAt": "2026-12-21T01:40:00+08:00",
+      "updatedAt": "2026-12-21T01:50:00+08:00",
       "startedAt": "2026-12-21T01:20:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/304",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -26915,6 +26916,11 @@
           "at": "2026-12-21T01:40:00+08:00",
           "by": "dev-agent",
           "text": "RED: 3/5 pd_git_sparse_disable tests FAILED on stubs (denied not PermissionDenied; granted not-implemented). GREEN: 5 passed (3 std scenarios + fake + gated). cargo test -p eluslot-adapters --lib pd_git_sparse_disable. Full --lib: 238 passed; 2 pre-existing process_lifecycle rustc-harness failures (NOT this card). Impl: git sparse-checkout disable after approval; never --force/-f/fetch/clone/push/reset --hard. READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-21T01:50:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/304. Still In Review + READY_FOR_TDD. Not Done."
         }
       ],
       "history": [
