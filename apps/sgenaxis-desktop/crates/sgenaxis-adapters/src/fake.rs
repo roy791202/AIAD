@@ -603,6 +603,8 @@ struct FakeGitWriteState {
     ff_merges: HashMap<String, Vec<String>>,
     /// dir → count of approved `init_repo` calls.
     inits: HashMap<String, usize>,
+    /// repo → last approved sparse-checkout init argv (`sparse-checkout init --cone`).
+    last_sparse_init: HashMap<String, Vec<String>>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -872,6 +874,12 @@ impl FakeGitWrite {
     pub fn initialized(&self, dir: &str) -> usize {
         let st = self.inner.lock().expect("fake git write lock");
         st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
+    }
+
+    /// Last approved `sparse-checkout init --cone` argv recorded for `repo`.
+    pub fn last_sparse_checkout_init(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_sparse_init.get(&Self::key(repo)).cloned()
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -1947,7 +1955,9 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         let count = st.inits.entry(Self::key(target)).or_default();
         if *count > 0 {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         *count += 1;
         Ok(())
@@ -2472,6 +2482,28 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn sparse_checkout_init(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_sparse_checkout_init_repo(repo)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_sparse_init.insert(
+            Self::key(repo),
+            vec!["sparse-checkout".into(), "init".into(), "--cone".into()],
+        );
         Ok(())
     }
 }
