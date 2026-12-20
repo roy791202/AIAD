@@ -1668,6 +1668,8 @@ fn submodule_url_is_local_accepts_path_and_file_rejects_http() {
     assert!(submodule_url_is_local(r"C:\abs\repo.git"));
     assert!(submodule_url_is_local("file:///tmp/a.git"));
     assert!(submodule_url_is_local("file://localhost/tmp/a.git"));
+    assert!(submodule_url_is_local("file:///C:/abs/repo.git"));
+    assert!(!submodule_url_is_local("file://C:/abs/repo.git"));
     assert!(!submodule_url_is_local("https://example.invalid/r.git"));
     assert!(!submodule_url_is_local("http://example.invalid/r.git"));
     assert!(!submodule_url_is_local("ssh://git@example.invalid/r.git"));

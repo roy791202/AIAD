@@ -1220,6 +1220,11 @@ mod std_write_temp {
         bare.to_str().unwrap().replace('\\', "/")
     }
 
+    /// Empty-host `file:///` form. `file://` + `C:/...` is host `C:`, not local.
+    fn local_file_url(path: &Path) -> String {
+        format!("file:///{}", slash_url(path).trim_start_matches('/'))
+    }
+
     #[test]
     fn pd_git_add_remote_01_1_denied_approval_adds_no_remote() {
         let (work, bare) = make_worktree_with_bare_remote();
@@ -3701,7 +3706,7 @@ mod std_write_temp {
         let modules_before =
             submodule_named_url(&parent, ".gitmodules", "submodule.vendor/mod.url");
         let config_before = git_stdout(&parent, &["config", "--get", "submodule.vendor/mod.url"]);
-        let new_url = format!("file://{}", slash_url(&sub_new));
+        let new_url = local_file_url(&sub_new);
 
         let err = w
             .submodule_set_url(repo, "vendor/mod", &new_url, GitWriteApproval::denied())
@@ -3724,7 +3729,7 @@ mod std_write_temp {
         let (parent, _old, sub_new) = make_parent_with_local_submodule();
         let repo = parent.to_str().unwrap();
         let w = StdGitWrite::new();
-        let new_url = format!("file://{}", slash_url(&sub_new));
+        let new_url = local_file_url(&sub_new);
         let vendor_head_before =
             git_stdout(&parent.join("vendor").join("mod"), &["rev-parse", "HEAD"]);
         let module_refs_before = git_stdout(
@@ -3739,6 +3744,8 @@ mod std_write_temp {
 
         let modules_url = submodule_named_url(&parent, ".gitmodules", "submodule.vendor/mod.url");
         assert_eq!(modules_url, new_url);
+        let config_url = git_stdout(&parent, &["config", "--get", "submodule.vendor/mod.url"]);
+        assert_eq!(config_url, new_url, ".git/config url");
         assert!(
             !modules_url.contains("http://")
                 && !modules_url.contains("https://")
@@ -3769,10 +3776,7 @@ mod std_write_temp {
             remotes_before,
             "no push"
         );
-        assert!(
-            !git_stdout(&parent, &["config", "--get", "submodule.vendor/mod.url"])
-                .contains("--remote")
-        );
+        assert!(!config_url.contains("--remote"));
 
         let _ = fs::remove_dir_all(parent.parent().unwrap());
     }
@@ -3785,7 +3789,7 @@ mod std_write_temp {
         let modules_before =
             submodule_named_url(&parent, ".gitmodules", "submodule.vendor/mod.url");
         let config_before = git_stdout(&parent, &["config", "--get", "submodule.vendor/mod.url"]);
-        let ok_url = format!("file://{}", slash_url(&sub_new));
+        let ok_url = local_file_url(&sub_new);
 
         for (path, url) in [
             ("ghost", ok_url.as_str()),
