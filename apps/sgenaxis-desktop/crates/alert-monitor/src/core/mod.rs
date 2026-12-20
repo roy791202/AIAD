@@ -6,7 +6,9 @@ pub mod verdict;
 pub use snapshot::SignalSnapshot;
 pub use verdict::TickVerdicts;
 
-/// Judge one snapshot. Shell: returns no verdicts; rules arrive in later tasks.
-pub fn judge(_snapshot: &SignalSnapshot) -> TickVerdicts {
-    TickVerdicts::default()
+/// Judge one snapshot by running the rules. Currently: basic stall rule.
+pub fn judge(snapshot: &SignalSnapshot) -> TickVerdicts {
+    TickVerdicts {
+        verdicts: rules::stall::judge_stall(snapshot),
+    }
 }

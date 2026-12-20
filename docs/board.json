@@ -33424,14 +33424,15 @@
       "level": "Task",
       "title": "T02 monitor-core 基本逾時停滯規則",
       "parentId": "S-ALERT-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-21T01:23:36+08:00",
+      "updatedAt": "2026-12-21T01:23:36+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -33452,6 +33453,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        },
+        {
+          "at": "2026-12-21T01:23:36+08:00",
+          "by": "dev-agent",
+          "text": "RED：stall.rs 以空規則＋5 條 01-* 測試先跑，01-1/01-2/01-4/01-6 失敗（01-3 因空規則本就安靜而空過）；GREEN：規則實作後 5 條全過。門檻由 snapshot 帶入（Q2：In Progress 120/240、In Review/In QA 240/720，邊界含門檻），規則內無硬編數字；reason 自產文字不取卡片內文。In QA 一併納入監看（依 Owner Q2 指示）。另需最小觸及 core/mod.rs（judge 呼叫 stall）與 core/rules/mod.rs（pub mod stall），超出工單列舉檔案但屬必要接線。tdd 欄維持 None：Story BDD 情境另需 T03 整合測試才 Green，且規則禁止動別卡；單元層 01-* 已 Green。cargo clippy/fmt 通過、分層檢查 Green；workspace 既有 30 條 eluslot-adapters 失敗與本工單無關（同 T01 記錄）。READY_FOR_TDD，待獨立驗證。"
         }
       ],
       "history": [
@@ -33461,6 +33467,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-21T01:23:36+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T02 基本停滯規則完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
