@@ -295,7 +295,7 @@ pub trait GitPort: Send + Sync {
 ///   itself allows skipping. Merge (and other non-skippable states) fail
 ///   honestly. Never fall back to `--continue` / `--abort`. Never skip by
 ///   deleting files or `git add` + continue.
-///       Abort uses the matching `--abort` family. Never `reset --hard`.
+///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
 /// - Submodule set-url requires approval (no skip default). Local/file URL
 ///   only: `git submodule set-url -- <path> <url>` with exactly one pathspec.
