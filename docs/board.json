@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-20T23:32:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26814,6 +26814,143 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SUBMODULE-DEINIT-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式取消登錄一個 submodule，以免誤 --force 刪庫",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:15:00+08:00",
+      "updatedAt": "2026-12-20T23:25:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-DEINIT-01-1",
+          "title": "Denied approval does not deinit a submodule",
+          "status": "Green",
+          "given": "superproject with a registered submodule",
+          "when": "submodule_deinit with GitWriteApproval denied",
+          "then": "PermissionDenied; .git/config and worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-DEINIT-01-2",
+          "title": "Approved submodule_deinit unregisters one path",
+          "status": "Green",
+          "given": "superproject with two registered submodules",
+          "when": "submodule_deinit granted for one path",
+          "then": "that path is gone from .git/config; other path stays; no --force; no rm -rf superproject"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-DEINIT-01-3",
+          "title": "Missing path, -f, and option-like names fail honestly",
+          "status": "Green",
+          "given": "superproject with a registered submodule",
+          "when": "submodule_deinit granted for missing/-f/--force/--all",
+          "then": "fail with no mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:15:00+08:00",
+          "by": "dev-agent",
+          "text": "Story created with Task PD-GIT-SUBMODULE-DEINIT-01 (GitWritePort.submodule_deinit). Not Done; awaiting independent TDD."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:15:00+08:00",
+          "from": "new",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Added for PD-GIT-SUBMODULE-DEINIT-01 dispatch (method not on main)."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-DEINIT-01",
+      "level": "Task",
+      "title": "GIT：審核式 git submodule deinit（不 --force／不刪 superproject）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-DEINIT-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:15:00+08:00",
+      "updatedAt": "2026-12-21T00:50:00+08:00",
+      "startedAt": "2026-12-20T23:15:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/296",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-DEINIT-01-1",
+        "PD-GIT-SUBMODULE-DEINIT-01-2",
+        "PD-GIT-SUBMODULE-DEINIT-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:15:00+08:00",
+          "by": "dev-agent",
+          "text": "TDD-lock GitWritePort.submodule_deinit. Allowed: sgenaxis-ports git.rs, sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs. Command: git submodule deinit -- <path> (exactly one pathspec). Never --force, -f, --all, rm -rf superproject, push, fetch. Missing paths fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-20T23:25:00+08:00",
+          "by": "dev-agent",
+          "text": "RED 2/5 failed (always-error stub) -> GREEN 5 passed; cargo test -p eluslot-adapters pd_git_submodule_deinit_01. Impl: git submodule deinit -- <path> after path guard; StdGitWrite + FakeGitWrite + GatedGitWrite. READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-20T23:32:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/296 (draft). READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "by": "dev-agent",
+          "text": "RETURN B1: StdGitWrite now requires exact registered .gitmodules path before git submodule deinit. Prefix vendor and glob vendor/* fail as PortError::Git with no .git/config mutation. Integration test pd_git_submodule_deinit_01_prefix_and_glob_fail_without_bulk_deinit (vendor/mod + vendor/other). Fake already exact-match. Approval gate kept; no --force/--all. RED 5/6 then GREEN 6/6. READY_FOR_TDD. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:15:00+08:00",
+          "from": "new",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; RED then GREEN for submodule_deinit."
+        },
+        {
+          "at": "2026-12-20T23:25:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-20T23:32:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Set prUrl to draft PR #296. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "B1 exact-path guard before git deinit; prefix/glob fail without bulk-deinit. READY_FOR_TDD. Not Done."
         }
       ]
     },

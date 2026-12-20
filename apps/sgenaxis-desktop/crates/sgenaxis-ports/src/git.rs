@@ -276,6 +276,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Submodule deinit requires approval (no skip default). Local config only:
+///   `git submodule deinit -- <path>`. Exactly one pathspec, which must equal
+///   one registered submodule path (no prefix / glob bulk-deinit). Never
+///   `--force` / `-f` / `--all`. Never `rm -rf` of the superproject. Never
+///   push / fetch. Missing paths fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +689,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Unregister one submodule from `.git/config`. Requires approval.
+    /// `git submodule deinit -- <path>`. Exactly one pathspec, which must be
+    /// an exact registered submodule path (prefix `vendor` and glob `vendor/*`
+    /// must fail; they must not bulk-deinit siblings).
+    /// Never `--force` / `-f` / `--all`. Never `rm -rf` the superproject.
+    /// Never push / fetch. Missing paths, option-like paths (`-f`, `--force`,
+    /// `--all`), and empty paths fail honestly with no mutation.
+    fn submodule_deinit(
+        &self,
+        repo: &str,
+        path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
