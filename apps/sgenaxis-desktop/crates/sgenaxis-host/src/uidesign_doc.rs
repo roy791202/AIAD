@@ -752,19 +752,14 @@ mod codec {
         Some(Number::from(if dec.negative { -signed } else { signed }))
     }
 
-    /// Accept only when the f64's shortest round-trip decimal is the very same decimal value.
+    /// Accept only when the spelling the serializer will actually emit is the same decimal value.
     fn exact_fraction(token: &str, dec: &Decimal) -> Option<Number> {
-        let approx: f64 = token.parse().ok()?;
-        if !approx.is_finite() {
-            return None;
-        }
-        let back = decompose(&format!("{approx:e}"))?;
-        let same = back.digits == dec.digits && back.exp10 == dec.exp10 && back.negative == dec.negative;
-        if same {
-            Number::from_f64(approx)
-        } else {
-            None
-        }
+        let candidate = Number::from_f64(token.parse().ok()?)?;
+        let emitted = decompose(&candidate.to_string())?;
+        let same = emitted.digits == dec.digits
+            && emitted.exp10 == dec.exp10
+            && emitted.negative == dec.negative;
+        same.then_some(candidate)
     }
 
     fn number_error(path: &[String]) -> HostError {

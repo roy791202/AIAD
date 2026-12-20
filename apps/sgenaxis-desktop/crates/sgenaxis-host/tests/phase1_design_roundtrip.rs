@@ -546,3 +546,14 @@ fn serialize_emits_two_space_pretty_lf_no_trailing_newline_and_omits_none() {
     assert!(!out.contains('\r') && !out.ends_with('\n'));
     assert!(!out.contains("gridSize") && !out.contains("scope") && !out.contains("uiExclusive"));
 }
+
+#[test]
+fn c1_19c_serializer_spelling_decides_decimal_equality() {
+    // `.2` and `.3` parse to the same f64, but the serializer emits `.2`: only `.2` keeps its value.
+    let (_, out) = roundtrip(&with_node1_custom("1295921725052743.2"));
+    assert_eq!(out["nodes"][1]["props"]["customNumber"].to_string(), "1295921725052743.2");
+    assert_prefix(
+        with_node1_custom("1295921725052743.3"),
+        "DESIGN_NUMBER_UNREPRESENTABLE:/nodes/1/props/customNumber",
+    );
+}
