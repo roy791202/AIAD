@@ -1,0 +1,54 @@
+cwd: /tmp/submodule-sync-verify/apps/sgenaxis-desktop
+HEAD: fca997e7f1353298cb9e68fb381272553f82588f
+branch: HEAD
+rustc: rustc 1.83.0 (90b35a623 2024-11-26)
+cargo: cargo 1.83.0 (5ffbef321 2024-10-29)
+git: git version 2.43.0
+uname: Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Thu Dec 17 16:12:49 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+date: 2026-12-20T15:17:36Z
+====
+warning: variant `Unsupported` is never constructed
+   --> crates/sgenaxis-adapters/src/conpty_fixture.rs:273:21
+    |
+273 | enum PipeApiError { Unsupported, Create, Transfer, Close }
+    |      ------------   ^^^^^^^^^^^
+    |      |
+    |      variant in this enum
+    |
+    = note: `PipeApiError` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` on by default
+
+warning: `eluslot-adapters` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/eluslot_adapters-fb76a6fc289cb2a2)
+
+running 5 tests
+test tests_git02::std_write_temp::pd_git_submodule_sync_01_1_denied_approval_keeps_config_url ... ok
+test tests_git02::std_write_temp::pd_git_submodule_sync_01_2_approved_copies_gitmodules_url_without_fetch ... ok
+test tests_git02::std_write_temp::pd_git_submodule_sync_01_3_missing_recursive_force_and_http_url_fail ... ok
+test tests_git::pd_git_submodule_sync_01_fake_records_only_when_approved_and_local ... ok
+test tests_git::pd_git_submodule_sync_01_gated_blocks_even_when_approved ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 236 filtered out; finished in 0.27s
+
+==== helper ====
+warning: variant `Unsupported` is never constructed
+   --> crates/sgenaxis-adapters/src/conpty_fixture.rs:273:21
+    |
+273 | enum PipeApiError { Unsupported, Create, Transfer, Close }
+    |      ------------   ^^^^^^^^^^^
+    |      |
+    |      variant in this enum
+    |
+    = note: `PipeApiError` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+    = note: `#[warn(dead_code)]` on by default
+
+warning: `eluslot-adapters` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running unittests src/lib.rs (target/debug/deps/eluslot_adapters-fb76a6fc289cb2a2)
+
+running 1 test
+test tests_git::submodule_url_is_local_accepts_path_and_file_rejects_http ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 240 filtered out; finished in 0.00s
+
