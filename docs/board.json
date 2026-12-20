@@ -32611,20 +32611,27 @@
       "level": "Task",
       "title": "最小視窗對齊：tauri.conf.json minWidth/minHeight 設 1024×720，對齊 ui-spec（R-UI-15）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "updatedAt": "2026-12-20T16:00:00+08:00",
+      "startedAt": "2026-12-20T15:30:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/287",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-1 裁定衍生（改實作）：tauri.conf.json 的最小視窗由 960×600 改為 1024×720，對齊 ui-spec R-UI-15。驗證：啟動後最小尺寸實測。"
+        },
+        {
+          "at": "2026-12-20T16:00:00+08:00",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "text": "實作完成：tauri.conf.json minWidth 1024／minHeight 720（width/height 1280×800 不動）；ui-spec.json min_window 本來就是 [1024,720]，規格無落差。新增 tests/window_min_size.rs：RED（left 960 right 1024）→ GREEN（2 passed）；cargo check 通過。同步更新 ui-parameters.md 測試計畫中的舊 960×600 邊界值。實機最小視窗拖曳未測。標 READY_FOR_TDD；未自我驗收，tdd 維持 None。"
         }
       ],
       "history": [
@@ -32634,6 +32641,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-20T16:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent (Claude Opus 4.8)",
+          "note": "實作完成並開 PR #287；READY_FOR_TDD，待獨立驗證（開發者不自我驗收）。"
         }
       ]
     },
