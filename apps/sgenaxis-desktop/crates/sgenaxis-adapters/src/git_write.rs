@@ -316,6 +316,43 @@ fn hunk_side_count(token: &str) -> Option<usize> {
     }
 }
 
+/// Reject empty, multi-line, and option-like submodule paths before absorb.
+pub(crate) fn require_submodule_absorb_path(path: &str) -> Result<(), PortError> {
+    if path.is_empty() {
+        return Err(PortError::Other("empty submodule path".into()));
+    }
+    if submodule_absorb_path_out_of_scope(path) {
+        return Err(PortError::Other(
+            "force/recursive/flag submodule absorb paths are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Paths that would become flags, absorb-all, or nested fetch/clone.
+pub(crate) fn submodule_absorb_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split(['/', '\\']).any(|part| part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "-f" | "--force"
+                | "--recursive"
+                | "--recurse-submodules"
+                | "--force-with-lease"
+                | "clone"
+                | "fetch"
+                | "push"
+        )
+}
+
 /// Paths that would become flags or widen `git add` beyond one conflicted file.
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -656,6 +693,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_absorbgitdirs(
+        &self,
+        _repo: &str,
+        _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

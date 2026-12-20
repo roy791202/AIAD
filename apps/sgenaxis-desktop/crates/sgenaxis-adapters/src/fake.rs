@@ -623,6 +623,10 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → nested submodule paths that can be absorbed.
+    nested_submodules: HashMap<String, Vec<String>>,
+    /// repo → last approved absorbgitdirs path.
+    last_submodule_absorb: HashMap<String, String>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -935,6 +939,21 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a nested submodule path (`vendor/mod/.git` is still a directory).
+    pub fn seed_nested_submodule(&self, repo: &str, path: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.nested_submodules
+            .entry(Self::key(repo))
+            .or_default()
+            .push(path.into());
+    }
+
+    /// Last approved absorbgitdirs path for `repo`, if any.
+    pub fn last_submodule_absorb(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_submodule_absorb.get(&Self::key(repo)).cloned()
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2472,6 +2491,35 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn submodule_absorbgitdirs(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        crate::git_write::require_submodule_absorb_path(rel)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let nested = st.nested_submodules.entry(key.clone()).or_default();
+        if !nested.iter().any(|p| p == rel) {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any known submodule"
+            )));
+        }
+        nested.retain(|p| p != rel);
+        st.last_submodule_absorb.insert(key, rel.to_string());
         Ok(())
     }
 }

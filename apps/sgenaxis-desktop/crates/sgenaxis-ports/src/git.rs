@@ -276,6 +276,10 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Submodule absorbgitdirs requires approval (no skip default). Local only:
+///   `git submodule absorbgitdirs -- <path>`. Exactly one pathspec. Never
+///   `--force` / `-f` / `--recursive`. Never nested fetch, clone, or push.
+///   Missing paths fail honestly. `push --force-with-lease` is out of scope.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +688,17 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Move a submodule's git dir into the superproject. Requires approval.
+    /// `git submodule absorbgitdirs -- <path>`. Exactly one pathspec.
+    /// Never `--force` / `-f` / `--recursive`. Never fetch / clone / push.
+    /// Missing paths fail honestly.
+    fn submodule_absorbgitdirs(
+        &self,
+        repo: &str,
+        path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

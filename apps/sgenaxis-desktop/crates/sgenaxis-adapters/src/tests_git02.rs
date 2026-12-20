@@ -3567,6 +3567,133 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_super_with_nested_submodule() -> (PathBuf, PathBuf) {
+        let root = unique_temp("absorb");
+        let modsrc = root.join("modsrc");
+        let work = root.join("super");
+        fs::create_dir_all(&modsrc).unwrap();
+        fs::create_dir_all(&work).unwrap();
+
+        git(&modsrc, &["init", "-b", "main"]);
+        init_identity(&modsrc);
+        fs::write(modsrc.join("f.txt"), "hello\n").unwrap();
+        git(&modsrc, &["add", "f.txt"]);
+        git(&modsrc, &["commit", "-m", "seed"]);
+
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("README"), "super\n").unwrap();
+        git(&work, &["add", "README"]);
+        git(&work, &["commit", "-m", "super-seed"]);
+
+        let vendor_mod = work.join("vendor").join("mod");
+        fs::create_dir_all(vendor_mod.parent().unwrap()).unwrap();
+        let clone = Command::new("git")
+            .args([
+                "clone",
+                modsrc.to_str().unwrap(),
+                vendor_mod.to_str().unwrap(),
+            ])
+            .output()
+            .expect("clone nested submodule");
+        assert!(
+            clone.status.success(),
+            "clone failed: {}",
+            String::from_utf8_lossy(&clone.stderr)
+        );
+        git(
+            &work,
+            &["submodule", "add", modsrc.to_str().unwrap(), "vendor/mod"],
+        );
+        assert!(
+            vendor_mod.join(".git").is_dir(),
+            "vendor/mod/.git must remain a directory before absorb"
+        );
+        (work, modsrc)
+    }
+
+    fn nested_git_is_dir(work: &Path) -> bool {
+        work.join("vendor/mod/.git").is_dir()
+    }
+
+    fn gitfile_points_at_modules(work: &Path) -> bool {
+        let gitfile = work.join("vendor/mod/.git");
+        if !gitfile.is_file() {
+            return false;
+        }
+        let text = fs::read_to_string(&gitfile).unwrap_or_default();
+        let trimmed = text.trim();
+        trimmed.starts_with("gitdir:") && trimmed.contains(".git/modules/")
+    }
+
+    #[test]
+    fn pd_git_submodule_absorb_01_1_denied_approval_does_not_absorb() {
+        let (work, _modsrc) = make_super_with_nested_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .submodule_absorbgitdirs(repo, "vendor/mod", GitWriteApproval::denied())
+            .expect_err("denied absorb must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(
+            nested_git_is_dir(&work),
+            "vendor/mod/.git must remain a directory"
+        );
+        assert!(!work.join(".git/modules/vendor/mod").exists());
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_absorb_01_2_approved_moves_git_dir_into_superproject() {
+        let (work, modsrc) = make_super_with_nested_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let modsrc_refs_before = git_stdout(&modsrc, &["for-each-ref"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        w.submodule_absorbgitdirs(repo, "vendor/mod", GitWriteApproval::granted())
+            .expect("approved absorb");
+
+        assert!(
+            gitfile_points_at_modules(&work),
+            "vendor/mod/.git must be a gitfile under .git/modules"
+        );
+        assert!(
+            work.join(".git/modules/vendor/mod").is_dir(),
+            "submodule git dir must live under .git/modules"
+        );
+        assert!(
+            !nested_git_is_dir(&work),
+            "nested .git directory must be gone"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(
+            git_stdout(&modsrc, &["for-each-ref"]),
+            modsrc_refs_before,
+            "no push"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["remote"]), "");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_absorb_01_3_missing_path_and_force_fail() {
+        let (work, _modsrc) = make_super_with_nested_submodule();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        for bad in ["vendor/ghost", "--force", "-f", "--recursive"] {
+            w.submodule_absorbgitdirs(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert!(nested_git_is_dir(&work), "git dirs moved for {bad:?}");
+            assert!(
+                !work.join(".git/modules/vendor/mod").exists(),
+                "modules populated for {bad:?}"
+            );
+        }
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
