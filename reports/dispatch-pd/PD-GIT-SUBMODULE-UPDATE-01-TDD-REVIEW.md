@@ -1,119 +1,107 @@
-# PD-GIT-SUBMODULE-UPDATE-01 — Independent TDD review
+# PD-GIT-SUBMODULE-UPDATE-01 — Independent TDD review (re-run after RETURN)
 
 **Verdict: TDD_PASS**
 
-Date (UTC): 2026-12-20T15:20:00Z  
-Reviewed HEAD: `fda2f401aedeb0f6f7e25f8a73527d82225fd36f`  
-(`feat(git): add approval-gated GitWritePort.submodule_update`)  
+Date (UTC): 2026-12-20T15:26:00Z  
+Reviewed HEAD: `b91fe3015188b78e04199be73961633d9aef8e3f`  
+(`fix(git): tighten submodule_update local URL allowlist`)  
 Branch under test: `feature/PD-GIT-SUBMODULE-UPDATE-01-submodule-update`  
 Implementation PR: [#295](https://github.com/roy791202/AIAD/pull/295) (draft; **not merged**)
 
+This is a **second** independent TDD Gate after high-tier RETURN. Tests changed vs `fda2f40`. Prior TDD_PASS on `fda2f40` was **not** reused as pass/fail.
+
 | Role | Identity |
 |---|---|
-| Implementer (not this agent) | `bc-49bbf32e-e46c-5138-aa21-f406315ba15b` ([Submodule update port](https://cursor.com/agents/bc-49bbf32e-e46c-5138-aa21-f406315ba15b)) |
+| Implementer (not this agent) | `bc-49bbf32e-e46c-5138-aa21-f406315ba15b` |
 | Independent TDD verifier (this agent) | `bc-9b07f39c-5e9b-54fe-8ff4-16a84e37d23f` |
 
-Implementer ≠ verifier. The implementer's `READY_FOR_TDD` / “5 passed” claim was **not trusted**. This agent re-ran the focused adapter tests on SHA `fda2f40`. Product code, test assertions, fixtures, expected values, `.feature` files, and skip/ignore flags were **not** modified. Status stays **In Review**. **Not Done. Not blue. PR not merged.**
+Implementer ≠ verifier. Product code, test assertions, fixtures, expected values, `.feature` files, and skip/ignore flags were **not** modified by this verifier. **Not Done. Not blue. PR not merged.**
 
-High-tier review is still **required** (new `GitWritePort` method). This report is section A only.
+## Command (independent re-run on `b91fe30`)
 
-BDD source (queue PR [#293](https://github.com/roy791202/AIAD/pull/293); not yet on `main`): `docs/bdd/PD-GIT-SUBMODULE-UPDATE-01.feature` — scenarios **PD-GIT-SUBMODULE-UPDATE-01-1 / 01-2 / 01-3**. Implementation PR #295 did **not** add or edit `.feature` files.
-
-## Command (independent re-run)
-
-Cwd: `/tmp/pd-git-submodule-update-tdd/apps/sgenaxis-desktop` (worktree of `origin/feature/PD-GIT-SUBMODULE-UPDATE-01-submodule-update` @ `fda2f40`).
+Cwd: `/tmp/pd-git-submodule-update-tdd/apps/sgenaxis-desktop` (worktree detached at `b91fe30`).
 
 ```
 cargo test -p eluslot-adapters --lib pd_git_submodule_update -- --nocapture
+cargo test -p eluslot-adapters --lib submodule_url_local -- --nocapture
 ```
 
-Environment: Linux, rustc 1.83.0 (90b35a623 2024-11-26), cargo 1.83.0 (5ffbef321 2024-10-29), git 2.43.0.
+Environment: Linux, rustc 1.83.0, cargo 1.83.0, git 2.43.0.
+
+The `submodule_url_local` filter is extra confirmation of the RETURN allowlist unit tests (names do not contain `pd_git_submodule_update`).
 
 ## Counts (this agent, this run)
 
 | Suite | Filter | Result |
 |---|---|---|
-| `eluslot-adapters` lib (`crates/sgenaxis-adapters`) | `pd_git_submodule_update` | **5 passed; 0 failed; 0 ignored; 0 measured; 235 filtered out; finished in 0.17s** |
-| UI / E2E / screenshots / recording | desktop invoke | **NOT RUN** — Port/adapter slice only; no UI steps in TDD packet |
+| `eluslot-adapters` lib | `pd_git_submodule_update` | **6 passed; 0 failed; 0 ignored; 0 measured; 237 filtered out; finished in 0.20s** |
+| `eluslot-adapters` lib | `submodule_url_local` | **2 passed; 0 failed; 0 ignored; 0 measured; 241 filtered out; finished in 0.00s** |
+| UI / E2E / screenshots | desktop invoke | **NOT RUN** — Port/adapter only |
 
-Tests that ran:
+`pd_git_submodule_update` tests that ran:
 
 - `tests_git::pd_git_submodule_update_01_fake_records_only_when_approved_and_valid` … ok
 - `tests_git::pd_git_submodule_update_01_gated_blocks_even_when_approved` … ok
 - `tests_git02::std_write_temp::pd_git_submodule_update_01_1_denied_approval_keeps_gitlink_and_worktree` … ok
 - `tests_git02::std_write_temp::pd_git_submodule_update_01_2_approved_checks_out_gitlink_sha_without_remote_or_force` … ok
 - `tests_git02::std_write_temp::pd_git_submodule_update_01_3_missing_path_force_and_remote_fail_without_mutation` … ok
+- `tests_git02::std_write_temp::pd_git_submodule_update_01_scp_and_network_urls_fail_without_mutation` … ok
 
-Raw result line:
+Allowlist unit tests that ran:
+
+- `git_write::submodule_url_local_unit::allows_absolute_unix_drive_and_localhost_file_urls` … ok
+- `git_write::submodule_url_local_unit::rejects_scp_network_relative_unc_and_file_hosts` … ok
+
+Raw `pd_git_submodule_update` result:
 
 ```
-running 5 tests
-test tests_git::pd_git_submodule_update_01_fake_records_only_when_approved_and_valid ... ok
-test tests_git::pd_git_submodule_update_01_gated_blocks_even_when_approved ... ok
-test tests_git02::std_write_temp::pd_git_submodule_update_01_1_denied_approval_keeps_gitlink_and_worktree ... ok
-test tests_git02::std_write_temp::pd_git_submodule_update_01_3_missing_path_force_and_remote_fail_without_mutation ... ok
-test tests_git02::std_write_temp::pd_git_submodule_update_01_2_approved_checks_out_gitlink_sha_without_remote_or_force ... ok
-
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 235 filtered out; finished in 0.17s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 237 filtered out; finished in 0.20s
 ```
 
-Exit **0**. No `#[ignore]`, skip, `#[cfg(not(...))]`, or weakened asserts on these tests. This verifier did not edit assertions.
+Exit **0**. No `#[ignore]`, skip, or weakened asserts on these tests. This verifier did not edit assertions.
 
-## Integrity vs TDD packet / BDD
+## RETURN items vs this run
 
-PR #295 files (6): `sgenaxis-ports/src/git.rs`, `sgenaxis-adapters/src/{git_write.rs,std_git_write.rs,fake.rs,tests_git.rs,tests_git02.rs}`. No `.feature` change. No skip added.
+| Item | Holds? | Evidence |
+|---|---|---|
+| Windows-safe `file_url` | **HOLD** | Fixture strips `\\?\` / `\\?\UNC\` before building `file://`. `make_local_module` asserts the URL is on the local allowlist and `!url.contains('?')` (extended prefix must not leak). |
+| Local URL allowlist rejects scp / https / ssh / `./` / `../` / `file://host` / UNC | **HOLD** | Unit: rejects `user@host:path`, `github.com:org/repo.git`, `git@github.com:…`, `https://`, `http://`, `ssh://`, `git://`, `file://example.invalid/…`, `file://host/…`, `./mod`, `../mod`, `vendor/mod`, `//server/share`, `\\server\share`, `file:////server/share`, `file:////?/C:/…`. Std: `pd_git_submodule_update_01_scp_and_network_urls_fail_without_mutation` records those URLs then fails without mutating gitlink, submodule HEAD, super HEAD, `.gitmodules`, or `.git/config`. |
+| Original **01-1 / 01-2 / 01-3** still present and Green | **HOLD** | Same named std tests as `fda2f40`; all ok on this run. Fake + gated still ok. |
 
-Std adapter argv for the approved path is `git -c protocol.file.allow=always submodule update -- <path>` — no `--remote` / `--force` / `-f` / `--recursive`.
+Allowed local forms (unit): `/tmp/…`, `C:/…`, `D:\…`, `file:///…`, `file://localhost/…`.
 
-| Check | Result |
-|---|---|
-| Assertions match denied → PermissionDenied, gitlink/worktree/HEAD unchanged | **HOLD** |
-| Assertions match approved → worktree SHA == recorded gitlink, not drifted remote tip; no push | **HOLD** |
-| Assertions match missing path / `-f` / `--remote` / option-like names fail without mutation | **HOLD** |
-| Skip / ignore / only | **None** |
-| Hard-coded success without exercising git | Std tests use a real temp superproject + local `file://` submodule |
-
-## Scenario results
+## Scenario results (`b91fe30`)
 
 | ID | Scenario | Result | Evidence from this run |
 |---|---|---|---|
-| **PD-GIT-SUBMODULE-UPDATE-01-1** | Denied approval does not update; gitlink / worktree / HEAD unchanged | **PASS** | Std: `PermissionDenied`; gitlink SHA, submodule HEAD (drifted), and superproject HEAD unchanged. Fake: denied leaves `last_submodule_update` none. |
-| **PD-GIT-SUBMODULE-UPDATE-01-2** | Approved update checks out recorded gitlink SHA; no `--remote` / `--force` | **PASS** | Std: after granted update, submodule HEAD == gitlink and ≠ drifted SHA; superproject HEAD unchanged; bare remote refs unchanged (no push). Fixture drifted the worktree to a later origin tip first, so a `--remote` update would have failed the gitlink equality. |
-| **PD-GIT-SUBMODULE-UPDATE-01-3** | Missing path, `-f`, `--remote`, option-like names fail honestly | **PASS** | Std: `vendor/ghost`, `-f`, `--remote`, `--force`, `--`, `--recursive` all `Err`; gitlink, submodule HEAD, and super HEAD unchanged after each. Fake: empty / whitespace / `-f` / `--remote` / `--force` / `--` / `--recursive` / newline → `PortError::Other`, no recorded path. |
-| Extra (not a numbered BDD ID) | `GatedGitWrite` default-denies even when approved | **PASS** | `pd_git_submodule_update_01_gated_blocks_even_when_approved` |
+| **PD-GIT-SUBMODULE-UPDATE-01-1** | Denied approval does not update; gitlink / worktree / HEAD unchanged | **PASS** | Std: `PermissionDenied`; gitlink, drifted submodule HEAD, super HEAD unchanged. |
+| **PD-GIT-SUBMODULE-UPDATE-01-2** | Approved update checks out recorded gitlink SHA; no `--remote` / `--force` | **PASS** | Submodule HEAD == gitlink ≠ drifted; super HEAD unchanged; bare refs unchanged. |
+| **PD-GIT-SUBMODULE-UPDATE-01-3** | Missing path, `-f`, `--remote`, option-like names fail honestly | **PASS** | `vendor/ghost`, `-f`, `--remote`, `--force`, `--`, `--recursive` fail without mutation. |
+| Extra (RETURN) | scp / network / relative / UNC recorded URLs fail honestly | **PASS** | Std scp/network test + allowlist unit tests. |
+| Extra | `GatedGitWrite` default-denies | **PASS** | gated test ok. |
 
 ## NOT RUN
 
 | Item | Reason |
 |---|---|
-| UI / E2E screenshots / recording | Port/adapter only; no desktop invoke in this slice. **Not PASS.** |
-| Historical RED replay on stubs | Implementer RED is not in git (`reports/` gitignored). This review is a current Green re-run only. |
-| `src-tauri` / host IPC command | Out of this card’s TDD packet (Port + adapters). |
-| Windows rust-windows CI | Check in progress at review time; **not** this agent’s re-run. |
-| AI Dev Guard CI | **failure** on PR #295 at review time (card/board not on `main`; queued on unmerged PR #293). **Not** treated as this slice’s TDD Red/Green. |
-
-## CI (observed, not used as TDD verdict)
-
-At SHA `fda2f40` during this review:
-
-- `tests` — success
-- `guard` — failure
-- `rust-windows` — in progress
-- `lint + test subset` — in progress
-
-Independent TDD verdict is the local `eluslot-adapters` re-run above, not CI.
+| UI / E2E screenshots / recording | Port/adapter only. **Not PASS.** |
+| Native Windows rust-windows execution of `file_url` | This VM is Linux. Windows prefix strip is asserted in fixture logic and unit strings; **not** executed on Windows. |
+| Historical RED replay | Current Green re-run only. |
 
 ## Integrity checks (verifier)
 
 - Did **not** modify product source, tests, `.feature`, or assertions.
 - Did **not** skip tests.
-- Did **not** set Done / blue light / `approvedBy`.
-- Did **not** merge PR #295.
-- Re-ran tests locally; did not accept implementer GREEN as sole evidence.
+- Did **not** set Done / blue / merge PR #295.
 - Distinct from implementer `bc-49bbf32e-e46c-5138-aa21-f406315ba15b`.
+- Did not accept implementer GREEN or the prior `fda2f40` TDD_PASS as sole evidence.
+
+## Prior run (superseded)
+
+Independent TDD_PASS on `fda2f401aedeb0f6f7e25f8a73527d82225fd36f` (2026-12-20T15:20Z): `pd_git_submodule_update` **5 passed**. Tests have since changed; this re-run on `b91fe30` is the current verdict.
 
 ## Outcome
 
-**TDD_PASS** for focused `eluslot-adapters` `pd_git_submodule_update` coverage of **PD-GIT-SUBMODULE-UPDATE-01-1 / 01-2 / 01-3**.
+**TDD_PASS** for `eluslot-adapters` `pd_git_submodule_update` (6) plus local-URL allowlist units (2) on **PR #295 HEAD `b91fe30`**, covering original **01-1 / 01-2 / 01-3**, Windows-safe `file_url` construction, and reject of scp / https / ssh / `./` / `../` / `file://host` / UNC.
 
-UI steps **NOT RUN**. High-tier review still required before merge. Owner / high-tier: do **not** mark Done.
+UI steps **NOT RUN**. High-tier re-review still required. Do **not** merge. Do **not** set Done.
