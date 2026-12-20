@@ -33373,14 +33373,15 @@
       "level": "Task",
       "title": "T01 建 Rust crate 空殼＋Port trait＋分層依賴檢查",
       "parentId": "S-ALERT-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-20T22:40:00+08:00",
+      "updatedAt": "2026-12-20T22:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -33394,6 +33395,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "全新 Rust crate 空殼（切片例外）。建議 apps/sgenaxis-desktop/crates/alert-monitor，package eluslot-alert-monitor；確切路徑落地確認。BoardWrite 窄埠型別上只有 Yellow/Red＋append/create-fix，無 Blue/Done/status/approvedBy。"
+        },
+        {
+          "at": "2026-12-20T22:40:00+08:00",
+          "by": "dev-agent",
+          "text": "最終路徑 apps/sgenaxis-desktop/crates/alert-monitor（與 workspace 慣例相符：crates/* 成員，已加入 members＋default-members）；package eluslot-alert-monitor。RED：tests/shell.rs 對空 lib 編譯失敗（unresolved import core/ports）；GREEN：layering 3 條＋shell 4 條通過、clippy -D warnings、fmt 通過。BoardWritePort 用 WritableLight{Yellow,Red} enum＋append_note/append_history/create_fix_card，無 Blue/Done/status/approvedBy。run_tick 為 unimplemented!(PD-ALERT-RUNTICK-01) 樁，judge 回空 verdict。Cargo.lock 因既有 sgenaxis→eluslot 改名而被 cargo 重新產生（含他 crate 條目），非本工單邏輯變更。分層檢查採原始碼掃描測試（core/ports/app 不得出現 adapters 等）。注意：整個 workspace 的 cargo test 在本機有 30 條既有失敗（gap_08/gap_13/io_05 等，其他 crate，與本工單無關）。"
         }
       ],
       "history": [
@@ -33403,6 +33409,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-20T22:40:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T01 空殼完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
