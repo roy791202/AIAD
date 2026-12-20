@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T00:50:00+08:00",
+  "updatedAt": "2026-12-21T00:55:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26826,7 +26826,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-12-21T00:13:00+08:00",
-      "updatedAt": "2026-12-21T00:13:00+08:00",
+      "updatedAt": "2026-12-21T00:55:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -26838,7 +26838,7 @@
         {
           "id": "PD-GIT-SUBMODULE-SET-URL-01-1",
           "title": "Denied approval does not change a submodule URL",
-          "status": "None",
+          "status": "Green",
           "given": "registered local submodule",
           "when": "submodule_set_url denied",
           "then": "gitmodules unchanged"
@@ -26846,7 +26846,7 @@
         {
           "id": "PD-GIT-SUBMODULE-SET-URL-01-2",
           "title": "Approved submodule_set_url rewrites one local/file URL",
-          "status": "None",
+          "status": "Green",
           "given": "vendor/mod registered",
           "when": "submodule_set_url granted local URL",
           "then": "gitmodules URL updated; no fetch"
@@ -26854,7 +26854,7 @@
         {
           "id": "PD-GIT-SUBMODULE-SET-URL-01-3",
           "title": "Missing path, option-like names, and non-local URLs fail honestly",
-          "status": "None",
+          "status": "Green",
           "given": "local repo",
           "when": "--force or http URL",
           "then": "fail without mutation"
@@ -26865,6 +26865,11 @@
           "at": "2026-12-21T00:13:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-12-20T16:13Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-21T00:55:00+08:00",
+          "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
+          "text": "Covering BDD PD-GIT-SUBMODULE-SET-URL-01-1/2/3 marked Green after self GREEN (guard requires this when Task tdd is Green). Story stays Todo/Gray. Independent TDD still required. Not Done."
         }
       ],
       "history": [
@@ -26886,7 +26891,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-21T00:13:00+08:00",
-      "updatedAt": "2026-12-21T00:50:00+08:00",
+      "updatedAt": "2026-12-21T00:55:00+08:00",
       "startedAt": "2026-12-21T00:20:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/299",
       "owner": "cron-pipeline-high-tier",
@@ -26916,6 +26921,11 @@
           "at": "2026-12-21T00:50:00+08:00",
           "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
           "text": "Draft PR #299 opened (https://github.com/roy791202/AIAD/pull/299). prUrl filled. Card stays In Review, tdd Green. Independent TDD still required. Not Done/blue."
+        },
+        {
+          "at": "2026-12-21T00:55:00+08:00",
+          "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
+          "text": "CI guard: covering BDD PD-GIT-SUBMODULE-SET-URL-01-1/2/3 marked Green on parent Story so tdd Green is valid. Card stays In Review, tdd Green. Independent TDD still required. Not Done/blue."
         }
       ],
       "history": [
@@ -26946,6 +26956,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Draft PR #299 opened; prUrl filled. READY_FOR_TDD. Independent TDD still required."
+        },
+        {
+          "at": "2026-12-21T00:55:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Guard: covering BDD scenarios marked Green. Card stays In Review. Independent TDD still required."
         }
       ]
     },
