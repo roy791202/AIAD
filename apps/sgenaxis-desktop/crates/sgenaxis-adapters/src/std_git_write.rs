@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Submodule set-url: `git submodule set-url -- <path> <url>`. Exactly one
+//!   pathspec. Local/file:// URL only. Never `--force` / `-f`. Never fetch /
+//!   clone / push. Missing paths and http(s)/ssh/git:// URLs fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -396,12 +399,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1001,7 +999,9 @@ impl GitWritePort for StdGitWrite {
         // repo must fail honestly instead.
         let is_bare_repo = path.join("HEAD").exists() && path.join("objects").exists();
         if path.join(".git").exists() || is_bare_repo {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         // Non-bare only: never `--bare` / `--template` / `-b`. No remote, no
         // clone / fetch. `--` stops option parse. Runs outside any repo, so
@@ -1013,7 +1013,10 @@ impl GitWritePort for StdGitWrite {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
             let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
+            return Err(git_error_redacted(
+                &format!("git init exit {code}"),
+                &stderr,
+            ));
         }
         Ok(())
     }
@@ -1333,6 +1336,25 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn submodule_set_url(
+        &self,
+        repo: &str,
+        path: &str,
+        url: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        let new_url = url.trim();
+        crate::git_write::require_submodule_set_url_path(rel)?;
+        crate::git_write::require_local_submodule_url(new_url)?;
+        // Local/file URL only: `git submodule set-url -- <path> <url>`.
+        // Exactly one pathspec. Never `--force` / `-f`. Never fetch / clone /
+        // push. `--` stops option parse.
+        self.run(repo, &["submodule", "set-url", "--", rel, new_url])?;
         Ok(())
     }
 }

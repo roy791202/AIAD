@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T00:40:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26814,6 +26814,125 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SUBMODULE-SET-URL-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式改寫一個本機 submodule URL，以免誤 fetch／http",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T00:13:00+08:00",
+      "updatedAt": "2026-12-21T00:13:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-SET-URL-01-1",
+          "title": "Denied approval does not change a submodule URL",
+          "status": "None",
+          "given": "registered local submodule",
+          "when": "submodule_set_url denied",
+          "then": "gitmodules unchanged"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-SET-URL-01-2",
+          "title": "Approved submodule_set_url rewrites one local/file URL",
+          "status": "None",
+          "given": "vendor/mod registered",
+          "when": "submodule_set_url granted local URL",
+          "then": "gitmodules URL updated; no fetch"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-SET-URL-01-3",
+          "title": "Missing path, option-like names, and non-local URLs fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "--force or http URL",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T00:13:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T16:13Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T00:13:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-SET-URL-01",
+      "level": "Task",
+      "title": "GIT：審核式 git submodule set-url（僅本機 URL，不 fetch）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-SET-URL-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-21T00:13:00+08:00",
+      "updatedAt": "2026-12-21T00:40:00+08:00",
+      "startedAt": "2026-12-21T00:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-SET-URL-01-1",
+        "PD-GIT-SUBMODULE-SET-URL-01-2",
+        "PD-GIT-SUBMODULE-SET-URL-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T00:13:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SUBMODULE-SET-URL-01.md. Command: git submodule set-url -- <path> <url>. Exactly one pathspec. URL must be local/file:// only. Never --force, -f, fetch, clone, push, http(s)/ssh/git://. Missing paths and non-local URLs fail honestly. Independent TDD/review later. Do not set Done/blue. Status token must be In Review."
+        },
+        {
+          "at": "2026-12-21T00:40:00+08:00",
+          "by": "dev-agent (bc-c7b42ea8-b20f-5384-b783-662733bf7e60)",
+          "text": "RED: cargo test -p eluslot-adapters --lib pd_git_submodule_set_url failed to compile (submodule_set_url missing). GREEN: 5 passed (3 std scenarios + fake + gated). Impl: git submodule set-url -- <path> <url> after local/file:// URL + path guards; never --force/-f/fetch/clone/push. Occupying Run/lease still refused by GatedGitWrite. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-SUBMODULE-SET-URL-01.md (local). READY_FOR_TDD. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T00:13:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-21T00:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Started TDD for submodule_set_url."
+        },
+        {
+          "at": "2026-12-21T00:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
         }
       ]
     },

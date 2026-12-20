@@ -295,8 +295,13 @@ pub trait GitPort: Send + Sync {
 ///   itself allows skipping. Merge (and other non-skippable states) fail
 ///   honestly. Never fall back to `--continue` / `--abort`. Never skip by
 ///   deleting files or `git add` + continue.
-///   Abort uses the matching `--abort` family. Never `reset --hard`.
+///       Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Submodule set-url requires approval (no skip default). Local/file URL
+///   only: `git submodule set-url -- <path> <url>` with exactly one pathspec.
+///   Never `--force` / `-f`. Never fetch / clone / push. Never http(s) / ssh /
+///   `git://` rewrite. Missing paths and non-local URLs fail honestly with
+///   no mutation of `.gitmodules` or `.git/config`.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -684,6 +689,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Rewrite one submodule URL in `.gitmodules` (and local config). Requires approval.
+    /// `git submodule set-url -- <path> <url>` with exactly one pathspec.
+    /// URL must be an absolute local path (not UNC), a Windows drive path, or
+    /// `file://` with empty host / localhost. Never `--force` / `-f`. Never
+    /// fetch / clone / push. Never http(s) / ssh / `git://` rewrite. Missing
+    /// paths and non-local URLs fail honestly with no mutation.
+    fn submodule_set_url(
+        &self,
+        repo: &str,
+        path: &str,
+        url: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
