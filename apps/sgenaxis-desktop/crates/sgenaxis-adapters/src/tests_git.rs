@@ -1579,6 +1579,60 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_sparse_init_01_1_fake_denied_records_nothing() {
+    let w = FakeGitWrite::new();
+    let denied = w.sparse_checkout_init("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_sparse_checkout_init("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_sparse_init_01_2_fake_records_cone_init_when_approved() {
+    let w = FakeGitWrite::new();
+    w.sparse_checkout_init("/r", GitWriteApproval::granted())
+        .expect("approved sparse-checkout init");
+    let args = w.last_sparse_checkout_init("/r").expect("recorded");
+    assert_eq!(
+        args,
+        vec![
+            "sparse-checkout".to_string(),
+            "init".into(),
+            "--cone".into()
+        ]
+    );
+    assert!(!args
+        .iter()
+        .any(|a| a == "--force" || a == "-f" || a == "--no-cone"));
+    assert!(!args
+        .iter()
+        .any(|a| a == "fetch" || a == "clone" || a == "push"));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_sparse_init_01_3_fake_force_and_no_cone_fail_without_record() {
+    let w = FakeGitWrite::new();
+    for bad in ["--force", "-f", "--no-cone"] {
+        let err = w.sparse_checkout_init(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+        assert!(
+            w.last_sparse_checkout_init(bad).is_none(),
+            "{bad:?} recorded"
+        );
+    }
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_sparse_checkout_init("/r").is_none());
+}
+
+#[test]
+fn pd_git_sparse_init_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.sparse_checkout_init("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

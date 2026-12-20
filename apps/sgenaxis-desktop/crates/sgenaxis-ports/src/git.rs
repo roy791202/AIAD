@@ -276,6 +276,10 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Sparse-checkout init requires approval (no skip default). Repo root only:
+///   `git sparse-checkout init --cone`. Never `--no-cone` / `--force` / `-f` /
+///   `--sparse-index`. Never fetch / clone / push. Option-like repo paths
+///   (`--force`, `-f`, `--no-cone`) fail honestly with no mutation.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -686,4 +690,11 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Enable cone sparse-checkout. Requires approval.
+    /// `git sparse-checkout init --cone` from the repo root.
+    /// Never `--no-cone` / `--force` / `-f` / `--sparse-index`.
+    /// Never fetch / clone / push. Option-like repo paths fail honestly.
+    fn sparse_checkout_init(&self, repo: &str, approval: GitWriteApproval)
+        -> Result<(), PortError>;
 }

@@ -3567,6 +3567,72 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_full_worktree(label: &str) -> PathBuf {
+        let work = unique_temp(label).join("work");
+        fs::create_dir_all(work.join("docs")).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("a.txt"), "root\n").unwrap();
+        fs::write(work.join("docs").join("b.txt"), "sub\n").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "full tree"]);
+        work
+    }
+
+    fn sparse_bool(work: &Path, key: &str) -> String {
+        // Cone mode lives in `.git/config.worktree`; `--local` misses it.
+        git_stdout(work, &["config", "--get", "--bool", key])
+    }
+
+    #[test]
+    fn pd_git_sparse_init_01_1_denied_approval_leaves_sparse_unset() {
+        let work = make_full_worktree("sparse-init1");
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .sparse_checkout_init(repo, GitWriteApproval::denied())
+            .expect_err("denied sparse-checkout init must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        let sparse = sparse_bool(&work, "core.sparseCheckout");
+        assert!(sparse.is_empty() || sparse == "false");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_sparse_init_01_2_approved_enables_cone_without_fetch() {
+        let work = make_full_worktree("sparse-init2");
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["remote"]);
+        let w = StdGitWrite::new();
+        w.sparse_checkout_init(repo, GitWriteApproval::granted())
+            .expect("approved sparse-checkout init");
+        assert_eq!(sparse_bool(&work, "core.sparseCheckout"), "true");
+        assert_eq!(sparse_bool(&work, "core.sparseCheckoutCone"), "true");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["remote"]), remotes_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_sparse_init_01_3_force_and_no_cone_fail_without_mutation() {
+        let work = make_full_worktree("sparse-init3");
+        let w = StdGitWrite::new();
+        for bad in ["--force", "-f", "--no-cone"] {
+            w.sparse_checkout_init(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            let sparse = sparse_bool(&work, "core.sparseCheckout");
+            assert!(
+                sparse.is_empty() || sparse == "false",
+                "sparse enabled for {bad:?}"
+            );
+        }
+        assert!(!work.join(".git").join("FETCH_HEAD").exists());
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

@@ -28,6 +28,35 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like repo paths before sparse-checkout init.
+pub(crate) fn require_sparse_checkout_init_repo(repo: &str) -> Result<(), PortError> {
+    if repo.trim().is_empty() {
+        return Err(PortError::Other("empty git repo path".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other("repo path must be a single line".into()));
+    }
+    if sparse_checkout_init_out_of_scope(repo) {
+        return Err(PortError::Other(
+            "force/no-cone sparse-checkout init is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Paths that would become flags (`--force` / `-f` / `--no-cone`) instead of a repo.
+pub(crate) fn sparse_checkout_init_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || matches!(
+            lower.as_str(),
+            "init" | "set" | "disable" | "fetch" | "clone" | "push"
+        )
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -656,6 +685,14 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn sparse_checkout_init(
+        &self,
+        _repo: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
