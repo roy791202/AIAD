@@ -649,6 +649,12 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → submodule path → `.gitmodules` URL.
+    submodule_gitmodules: HashMap<String, HashMap<String, String>>,
+    /// repo → submodule path → `.git/config` URL.
+    submodule_config: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved submodule-sync path.
+    last_submodule_sync: HashMap<String, String>,
     next_hash: u64,
 }
 
@@ -1036,6 +1042,63 @@ impl FakeGitWrite {
     pub fn last_conflict_abort(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.conflict_abort.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a submodule with distinct `.gitmodules` and `.git/config` URLs.
+    pub fn seed_submodule(
+        &self,
+        repo: &str,
+        path: impl Into<String>,
+        gitmodules_url: impl Into<String>,
+        config_url: impl Into<String>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        let key = Self::key(repo);
+        let path = path.into();
+        st.submodule_gitmodules
+            .entry(key.clone())
+            .or_default()
+            .insert(path.clone(), gitmodules_url.into());
+        st.submodule_config
+            .entry(key)
+            .or_default()
+            .insert(path, config_url.into());
+    }
+
+    /// Last approved submodule-sync path for `repo`, if any.
+    pub fn last_submodule_sync(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_submodule_sync.get(&Self::key(repo)).cloned()
+    }
+
+    /// Current `.git/config` submodule URL for `path` in `repo`, if seeded.
+    pub fn submodule_config_url(&self, repo: &str, path: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.submodule_config
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(path))
+            .cloned()
+    }
+
+    fn copy_seeded_submodule_url(&self, repo: &str, rel: &str) -> Result<(), PortError> {
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let url = st
+            .submodule_gitmodules
+            .get(&key)
+            .and_then(|m| m.get(rel))
+            .cloned()
+            .ok_or_else(|| PortError::Git(format!("no submodule at '{rel}'")))?;
+        crate::git_write::require_local_submodule_url(&url)?;
+        st.submodule_config
+            .entry(key.clone())
+            .or_default()
+            .insert(rel.to_string(), url);
+        st.last_submodule_sync.insert(key, rel.to_string());
+        Ok(())
     }
 
     pub fn last_conflict_skip(&self, repo: &str) -> Option<String> {
@@ -1947,7 +2010,9 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         let count = st.inits.entry(Self::key(target)).or_default();
         if *count > 0 {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         *count += 1;
         Ok(())
@@ -2473,6 +2538,22 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn submodule_sync(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        crate::git_write::require_submodule_sync_path(rel)?;
+        self.copy_seeded_submodule_url(repo, rel)
     }
 }
 

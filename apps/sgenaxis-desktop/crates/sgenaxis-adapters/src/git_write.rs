@@ -335,6 +335,96 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Paths that would become flags, recurse, or widen `git submodule sync`.
+pub(crate) fn submodule_sync_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t == "*"
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t.split('/').any(|part| part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "--recursive" | "-f" | "--force" | "--" | "sync"
+        )
+}
+
+/// Reject empty, multi-line, recursive, and option-like submodule paths.
+pub(crate) fn require_submodule_sync_path(path: &str) -> Result<(), PortError> {
+    if path.trim().is_empty() {
+        return Err(PortError::Other("empty submodule path".into()));
+    }
+    if path.contains('\n') || path.contains('\0') {
+        return Err(PortError::Other(
+            "submodule path must be a single line".into(),
+        ));
+    }
+    if submodule_sync_path_out_of_scope(path) {
+        return Err(PortError::Other(
+            "recursive/force/flag submodule sync is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// True for a filesystem path or `file://` URL (never http(s)/git/ssh/scp).
+pub(crate) fn submodule_url_is_local(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() {
+        return false;
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.starts_with("file://") {
+        return !remote_url_out_of_scope(t);
+    }
+    if lower.contains("://") || lower.starts_with("git@") {
+        return false;
+    }
+    if let Some(colon) = t.find(':') {
+        let before = &t[..colon];
+        let drive = before.len() == 1 && before.chars().all(|c| c.is_ascii_alphabetic());
+        if !drive {
+            return false;
+        }
+    }
+    !remote_url_out_of_scope(t)
+}
+
+/// Reject empty and non-local `.gitmodules` URLs before mutating config.
+pub(crate) fn require_local_submodule_url(url: &str) -> Result<(), PortError> {
+    if url.trim().is_empty() {
+        return Err(PortError::Other("empty submodule url".into()));
+    }
+    if !submodule_url_is_local(url) {
+        return Err(PortError::Other(
+            "submodule url must be a local path or file://".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Map `git config --get-regexp submodule.*.path` output to a submodule name.
+pub(crate) fn submodule_name_for_path(listed: &str, path: &str) -> Option<String> {
+    for line in listed.lines() {
+        let Some((key, value)) = line.split_once(|c: char| c.is_whitespace()) else {
+            continue;
+        };
+        if value.trim() != path {
+            continue;
+        }
+        let name = key.strip_prefix("submodule.")?.strip_suffix(".path")?;
+        if !name.is_empty() {
+            return Some(name.to_string());
+        }
+    }
+    None
+}
+
 pub(crate) fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
@@ -656,6 +746,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_sync(
+        &self,
+        _repo: &str,
+        _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

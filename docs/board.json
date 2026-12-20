@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-20T23:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33943,6 +33943,131 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SUBMODULE-SYNC-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git submodule sync，以免誤 fetch 遠端 URL",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:20:00+08:00",
+      "updatedAt": "2026-12-20T23:45:00+08:00",
+      "startedAt": "2026-12-20T23:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-SYNC-01-1",
+          "title": "Denied approval does not sync; config URL unchanged",
+          "status": "Green",
+          "given": "config URL differs from .gitmodules (both local)",
+          "when": "submodule_sync denied",
+          "then": "PermissionDenied; config URL unchanged"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-SYNC-01-2",
+          "title": "Approved sync copies .gitmodules URL into config without fetch",
+          "status": "Green",
+          "given": "config URL differs from .gitmodules (both local)",
+          "when": "submodule_sync granted",
+          "then": "config URL matches .gitmodules; no fetch"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-SYNC-01-3",
+          "title": "Missing path, --recursive, -f, or http(s) URL fail honestly",
+          "status": "Green",
+          "given": "a repository with one local submodule",
+          "when": "submodule_sync with ghost, --recursive, -f, or http(s) gitmodules URL",
+          "then": "fail without config mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:20:00+08:00",
+          "by": "dev-agent",
+          "text": "Preproduction card for PD-GIT-SUBMODULE-SYNC-01. BDD lives on this Story; Task implements GitWritePort.submodule_sync. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-20T23:45:00+08:00",
+          "by": "dev-agent",
+          "text": "Child task PD-GIT-SUBMODULE-SYNC-01 READY_FOR_TDD; awaiting independent acceptance. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:20:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Registered for PD-GIT-SUBMODULE-SYNC-01 implementation."
+        },
+        {
+          "at": "2026-12-20T23:45:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Child task PD-GIT-SUBMODULE-SYNC-01 tests GREEN; READY_FOR_TDD."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-SYNC-01",
+      "level": "Task",
+      "title": "GIT：審核式 submodule_sync（不 recursive／不 fetch／僅 local file://）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-SYNC-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:20:00+08:00",
+      "updatedAt": "2026-12-20T23:45:00+08:00",
+      "startedAt": "2026-12-20T23:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-SYNC-01-1",
+        "PD-GIT-SUBMODULE-SYNC-01-2",
+        "PD-GIT-SUBMODULE-SYNC-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:20:00+08:00",
+          "by": "dev-agent",
+          "text": "TDD-lock GitWritePort.submodule_sync (add method). Allowed: sgenaxis-ports git.rs, sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01.md. Command: git submodule sync -- <path> (exactly one pathspec). Never --recursive nested update, fetch, clone, push, -f. Non-local/.gitmodules http(s) URL fails with no config mutation. Denied → PermissionDenied, no mutation. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-20T23:45:00+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Added GitWritePort.submodule_sync (std+fake+gated). Tests pd_git_submodule_sync_01_1/2/3 GREEN. Command: git submodule sync -- <path>. Never --recursive/-f/fetch/clone/push. Non-local http(s) gitmodules URL fails with no config mutation. Evidence: reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01.md (local). Independent TDD/review later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:20:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; implementing GitWritePort.submodule_sync."
+        },
+        {
+          "at": "2026-12-20T23:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
         }
       ]
     }

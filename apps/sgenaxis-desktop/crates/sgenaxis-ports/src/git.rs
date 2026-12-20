@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Submodule sync requires approval (no skip default). Local config only:
+///   `git submodule sync -- <path>` (exactly one pathspec). Copies the URL
+///   from `.gitmodules` into `.git/config`. Never `--recursive`. Never fetch /
+///   clone / push / `-f`. `.gitmodules` URLs that are not a local path or
+///   `file://` fail honestly with no config mutation. Missing paths, option-like
+///   paths (`--recursive`, `-f`), and empty paths fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +690,18 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Copy one submodule URL from `.gitmodules` into `.git/config`.
+    /// Requires approval. `git submodule sync -- <path>` with exactly one
+    /// pathspec. Never `--recursive`. Never fetch / clone / push / `-f`.
+    /// `.gitmodules` URLs that are not a local path or `file://` fail
+    /// honestly with no config mutation. Missing paths fail honestly.
+    fn submodule_sync(
+        &self,
+        repo: &str,
+        path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
