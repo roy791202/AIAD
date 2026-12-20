@@ -372,27 +372,74 @@ pub(crate) fn require_submodule_sync_path(path: &str) -> Result<(), PortError> {
     Ok(())
 }
 
-/// True for a filesystem path or `file://` URL (never http(s)/git/ssh/scp).
+/// True for an absolute local filesystem path (not UNC), a Windows drive
+/// path, or `file://` with an empty host or `localhost` only.
 pub(crate) fn submodule_url_is_local(url: &str) -> bool {
     let t = url.trim();
-    if t.is_empty() {
+    if t.is_empty() || submodule_url_has_unsafe_chars(t) {
         return false;
     }
-    let lower = t.to_ascii_lowercase();
-    if lower.starts_with("file://") {
-        return !remote_url_out_of_scope(t);
+    if let Some(rest) = file_url_rest(t) {
+        return file_url_is_local(rest);
     }
+    let lower = t.to_ascii_lowercase();
     if lower.contains("://") || lower.starts_with("git@") {
         return false;
     }
-    if let Some(colon) = t.find(':') {
-        let before = &t[..colon];
-        let drive = before.len() == 1 && before.chars().all(|c| c.is_ascii_alphabetic());
-        if !drive {
-            return false;
-        }
+    absolute_local_fs_path(t)
+}
+
+fn submodule_url_has_unsafe_chars(value: &str) -> bool {
+    value.starts_with('-')
+        || value.contains('\0')
+        || value.contains('\n')
+        || value.contains('\r')
+        || value.contains('\t')
+        || value.contains(' ')
+        || value.chars().any(|c| {
+            matches!(
+                c,
+                ';' | '|' | '&' | '$' | '`' | '<' | '>' | '(' | ')' | '\'' | '"' | '*' | '?'
+            )
+        })
+}
+
+fn file_url_rest(url: &str) -> Option<&str> {
+    url.get(..7)
+        .filter(|prefix| prefix.eq_ignore_ascii_case("file://"))
+        .and_then(|_| url.get(7..))
+}
+
+fn file_url_is_local(rest: &str) -> bool {
+    let (host, path) = file_url_host_path(rest);
+    let host_ok = host.is_empty() || host.eq_ignore_ascii_case("localhost");
+    host_ok && !path.is_empty() && !is_unc_path(path)
+}
+
+fn file_url_host_path(rest: &str) -> (&str, &str) {
+    if rest.starts_with('/') {
+        ("", rest)
+    } else if let Some(slash) = rest.find('/') {
+        (&rest[..slash], &rest[slash..])
+    } else {
+        (rest, "")
     }
-    !remote_url_out_of_scope(t)
+}
+
+fn is_unc_path(value: &str) -> bool {
+    value.starts_with("//") || value.starts_with("\\\\")
+}
+
+fn absolute_local_fs_path(value: &str) -> bool {
+    !is_unc_path(value) && (value.starts_with('/') || windows_drive_path(value))
+}
+
+fn windows_drive_path(value: &str) -> bool {
+    let mut chars = value.chars();
+    matches!(
+        (chars.next(), chars.next(), chars.next()),
+        (Some(d), Some(':'), Some('/' | '\\')) if d.is_ascii_alphabetic()
+    )
 }
 
 /// Reject empty and non-local `.gitmodules` URLs before mutating config.
@@ -402,7 +449,8 @@ pub(crate) fn require_local_submodule_url(url: &str) -> Result<(), PortError> {
     }
     if !submodule_url_is_local(url) {
         return Err(PortError::Other(
-            "submodule url must be a local path or file://".into(),
+            "submodule url must be an absolute local path or file:// (empty host or localhost)"
+                .into(),
         ));
     }
     Ok(())

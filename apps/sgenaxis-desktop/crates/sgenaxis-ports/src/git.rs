@@ -279,9 +279,12 @@ pub trait GitPort: Send + Sync {
 /// - Submodule sync requires approval (no skip default). Local config only:
 ///   `git submodule sync -- <path>` (exactly one pathspec). Copies the URL
 ///   from `.gitmodules` into `.git/config`. Never `--recursive`. Never fetch /
-///   clone / push / `-f`. `.gitmodules` URLs that are not a local path or
-///   `file://` fail honestly with no config mutation. Missing paths, option-like
-///   paths (`--recursive`, `-f`), and empty paths fail honestly.
+///   clone / push / `-f`. `.gitmodules` URLs must be an absolute local path
+///   (not UNC), a Windows drive path, or `file://` with empty host / localhost.
+///   Relative (`../`, `./`), UNC, `file://hostname/…`, and http(s) URLs fail
+///   honestly with no config mutation before `git submodule sync`. Missing
+///   paths, option-like paths (`--recursive`, `-f`), and empty paths fail
+///   honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -696,8 +699,10 @@ pub trait GitWritePort: Send + Sync {
     /// Copy one submodule URL from `.gitmodules` into `.git/config`.
     /// Requires approval. `git submodule sync -- <path>` with exactly one
     /// pathspec. Never `--recursive`. Never fetch / clone / push / `-f`.
-    /// `.gitmodules` URLs that are not a local path or `file://` fail
-    /// honestly with no config mutation. Missing paths fail honestly.
+    /// `.gitmodules` URLs must be an absolute local path (not UNC), a Windows
+    /// drive path, or `file://` with empty host / localhost. Relative, UNC,
+    /// `file://hostname/…`, and http(s) URLs fail honestly with no config
+    /// mutation. Missing paths fail honestly.
     fn submodule_sync(
         &self,
         repo: &str,

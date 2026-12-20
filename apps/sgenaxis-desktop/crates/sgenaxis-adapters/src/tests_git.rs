@@ -1947,10 +1947,17 @@ fn pd_git_submodule_sync_01_gated_blocks_even_when_approved() {
 #[test]
 fn submodule_url_is_local_accepts_path_and_file_rejects_http() {
     assert!(submodule_url_is_local("/tmp/a.git"));
+    assert!(submodule_url_is_local("C:/abs/repo.git"));
+    assert!(submodule_url_is_local(r"C:\abs\repo.git"));
     assert!(submodule_url_is_local("file:///tmp/a.git"));
+    assert!(submodule_url_is_local("file://localhost/tmp/a.git"));
     assert!(!submodule_url_is_local("https://example.invalid/r.git"));
     assert!(!submodule_url_is_local("http://example.invalid/r.git"));
     assert!(!submodule_url_is_local("git@example.invalid:r.git"));
+    assert!(!submodule_url_is_local("../other.git"));
+    assert!(!submodule_url_is_local("./other.git"));
+    assert!(!submodule_url_is_local("file://hostname/path"));
+    assert!(!submodule_url_is_local("//host/share/repo.git"));
 }
 
 #[test]

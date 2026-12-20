@@ -3772,32 +3772,32 @@ mod std_write_temp {
             );
         }
 
-        git(
-            &parent,
-            &[
-                "config",
-                "-f",
-                ".gitmodules",
-                "submodule.vendor.url",
-                "https://example.invalid/vendor.git",
-            ],
-        );
-        w.submodule_sync(repo, "vendor", GitWriteApproval::granted())
-            .expect_err("http(s) gitmodules URL must fail");
-        assert_eq!(submodule_config_url(&parent), config_before);
-        git(
-            &parent,
-            &[
-                "config",
-                "-f",
-                ".gitmodules",
-                "submodule.vendor.url",
-                "http://example.invalid/vendor.git",
-            ],
-        );
-        w.submodule_sync(repo, "vendor", GitWriteApproval::granted())
-            .expect_err("http gitmodules URL must fail");
-        assert_eq!(submodule_config_url(&parent), config_before);
+        for bad_url in [
+            "https://example.invalid/vendor.git",
+            "http://example.invalid/vendor.git",
+            "../other.git",
+            "./other.git",
+            "file://hostname/path",
+            "//host/share/repo.git",
+        ] {
+            git(
+                &parent,
+                &[
+                    "config",
+                    "-f",
+                    ".gitmodules",
+                    "submodule.vendor.url",
+                    bad_url,
+                ],
+            );
+            w.submodule_sync(repo, "vendor", GitWriteApproval::granted())
+                .expect_err(&format!("must fail for gitmodules url {bad_url:?}"));
+            assert_eq!(
+                submodule_config_url(&parent),
+                config_before,
+                "config mutated for {bad_url:?}"
+            );
+        }
         assert_eq!(
             git_stdout(
                 &parent,
@@ -3809,7 +3809,7 @@ mod std_write_temp {
                     "submodule.vendor.url"
                 ]
             ),
-            "http://example.invalid/vendor.git"
+            "//host/share/repo.git"
         );
         assert_ne!(modules_url, "https://example.invalid/vendor.git");
 

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T23:55:00+08:00",
+  "updatedAt": "2026-12-21T00:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33951,15 +33951,15 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式 git submodule sync，以免誤 fetch 遠端 URL",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Todo",
+      "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-12-20T23:20:00+08:00",
-      "updatedAt": "2026-12-20T23:45:00+08:00",
+      "updatedAt": "2026-12-21T00:15:00+08:00",
       "startedAt": "2026-12-20T23:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
-      "tdd": "Green",
+      "tdd": "None",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -34000,6 +34000,11 @@
           "at": "2026-12-20T23:45:00+08:00",
           "by": "dev-agent",
           "text": "Child task PD-GIT-SUBMODULE-SYNC-01 READY_FOR_TDD; awaiting independent acceptance. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:15:00+08:00",
+          "by": "dev-agent",
+          "text": "High-tier review on #294: do not mark this Story In Review/Green. Left Todo/Gray pending independent Story acceptance after the Task is Done."
         }
       ],
       "history": [
@@ -34016,6 +34021,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Child task PD-GIT-SUBMODULE-SYNC-01 tests GREEN; READY_FOR_TDD."
+        },
+        {
+          "at": "2026-12-21T00:15:00+08:00",
+          "from": "In Review",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "High-tier review: Story must stay Todo/Backlog until independent Story acceptance."
         }
       ]
     },
@@ -34028,7 +34040,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-20T23:20:00+08:00",
-      "updatedAt": "2026-12-20T23:55:00+08:00",
+      "updatedAt": "2026-12-21T00:50:00+08:00",
       "startedAt": "2026-12-20T23:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
@@ -34058,6 +34070,16 @@
           "at": "2026-12-20T23:55:00+08:00",
           "by": "dev-agent",
           "text": "Draft PR https://github.com/roy791202/AIAD/pull/294. prUrl filled. READY_FOR_TDD. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-21T00:15:00+08:00",
+          "by": "dev-agent",
+          "text": "High-tier review RETURN on #294: submodule_url_is_local must allow only absolute non-UNC paths, Windows drive paths, and file:// with empty host or localhost. Relative ../ ./, file://hostname, and UNC must fail before git submodule sync. Not Done."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Tightened submodule_url_is_local: absolute non-UNC paths, Windows drive paths, file:// empty host or localhost. Rejects ../other.git, ./other.git, file://hostname/path, //host/share/repo.git before git submodule sync; .git/config unchanged. Helper unit test + pd_git_submodule_sync_01_3 GREEN locally. Independent TDD must re-run. Do not set Done/blue."
         }
       ],
       "history": [
@@ -34081,6 +34103,20 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Filled prUrl with draft PR #294."
+        },
+        {
+          "at": "2026-12-21T00:15:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "High-tier review return: local-only URL allowlist is incomplete."
+        },
+        {
+          "at": "2026-12-21T00:50:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD after tightening submodule_url_is_local allowlist on #294."
         }
       ]
     }

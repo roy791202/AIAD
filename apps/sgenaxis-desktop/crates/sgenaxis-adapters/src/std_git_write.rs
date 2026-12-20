@@ -83,7 +83,9 @@
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Submodule sync: `git submodule sync -- <path>` (exactly one pathspec).
 //!   Copies `.gitmodules` URL into `.git/config`. Never `--recursive` / `-f` /
-//!   fetch / clone / push. Non-local / non-`file://` URLs fail honestly.
+//!   fetch / clone / push. Only absolute local paths (not UNC), Windows drive
+//!   paths, and `file://` with empty host / localhost. Relative, UNC,
+//!   `file://hostname`, and http(s) fail before `git submodule sync`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
