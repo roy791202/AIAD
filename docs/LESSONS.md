@@ -2,6 +2,13 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-21：「local / file://」當成任意非 http 路徑，相對 URL 會跟 origin 走（PR #294 高階審查退回）
+
+- **卡片／PR**：PD-GIT-SUBMODULE-SYNC-01，roy791202/AIAD#294。
+- **發生什麼**：`submodule_url_is_local` 把任何 `file://` 與任何沒有 scheme 的路徑當成本機。`../other.git`、`./other.git` Git 會對 origin 解析；`file://hostname/path` 與 UNC `//host/share/repo.git` 也會過關，然後才跑 `git submodule sync`。
+- **根因**：把「不是 http(s)/git@」寫成本機，沒有寫出允許清單。相對路徑在 Git 裡不是本機路徑。
+- **防範**：本機 submodule URL 只允許：絕對檔案路徑且非 UNC、Windows 磁碟機路徑、`file://` 空 host 或 `localhost`。相對、非空 host、UNC 在呼叫 `git submodule sync` 之前拒絕，`.git/config` 不變。測試要覆蓋這三類，不只 https/http/git@。
+
 ## 2026-12-05：「在根目錄底下」只看字串，專案底下寫法不同的自訂路徑被換掉（PR #156 審查 N-1）
 
 - **卡片／PR**：PD-BOARD-LIVE-JSON-FIX-02，roy791202/AIAD#156（已合併）；修正規格 PD-BOARD-LIVE-JSON-PREPROD-06，新 Story S-BOARD-LIVE-JSON-03，實作卡 FIX-04。

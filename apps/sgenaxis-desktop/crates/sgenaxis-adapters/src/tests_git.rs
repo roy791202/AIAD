@@ -9,7 +9,7 @@ use eluslot_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{submodule_url_is_local, GatedGitWrite, GIT_WRITE_GATED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1885,6 +1885,79 @@ fn gated_git_write_blocks_conflict_even_when_approved() {
     assert!(matches!(abort, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let skip = w.conflict_skip("/any", GitWriteApproval::granted());
     assert!(matches!(skip, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_submodule_sync_01_fake_records_only_when_approved_and_local() {
+    let w = FakeGitWrite::new();
+    w.seed_submodule("/r", "vendor", "/tmp/sub-a.git", "/tmp/sub-b.git");
+
+    let denied = w.submodule_sync("/r", "vendor", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_submodule_sync("/r").is_none());
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor").as_deref(),
+        Some("/tmp/sub-b.git")
+    );
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    for bad in ["", "   ", "--recursive", "-f", "--force", "ghost"] {
+        w.submodule_sync("/r", bad, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for {bad:?}"));
+    }
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor").as_deref(),
+        Some("/tmp/sub-b.git")
+    );
+    assert!(w.last_submodule_sync("/r").is_none());
+
+    w.seed_submodule(
+        "/r",
+        "vendor",
+        "https://example.invalid/vendor.git",
+        "/tmp/sub-b.git",
+    );
+    w.submodule_sync("/r", "vendor", GitWriteApproval::granted())
+        .expect_err("http(s) gitmodules URL must fail");
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor").as_deref(),
+        Some("/tmp/sub-b.git")
+    );
+
+    w.seed_submodule("/r", "vendor", "/tmp/sub-a.git", "/tmp/sub-b.git");
+    w.submodule_sync("/r", "vendor", GitWriteApproval::granted())
+        .expect("approved local sync");
+    assert_eq!(w.last_submodule_sync("/r").as_deref(), Some("vendor"));
+    assert_eq!(
+        w.submodule_config_url("/r", "vendor").as_deref(),
+        Some("/tmp/sub-a.git")
+    );
+    assert!(w.last_fetch("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_submodule_sync_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.submodule_sync("/any", "vendor", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn submodule_url_is_local_accepts_path_and_file_rejects_http() {
+    assert!(submodule_url_is_local("/tmp/a.git"));
+    assert!(submodule_url_is_local("C:/abs/repo.git"));
+    assert!(submodule_url_is_local(r"C:\abs\repo.git"));
+    assert!(submodule_url_is_local("file:///tmp/a.git"));
+    assert!(submodule_url_is_local("file://localhost/tmp/a.git"));
+    assert!(!submodule_url_is_local("https://example.invalid/r.git"));
+    assert!(!submodule_url_is_local("http://example.invalid/r.git"));
+    assert!(!submodule_url_is_local("git@example.invalid:r.git"));
+    assert!(!submodule_url_is_local("../other.git"));
+    assert!(!submodule_url_is_local("./other.git"));
+    assert!(!submodule_url_is_local("file://hostname/path"));
+    assert!(!submodule_url_is_local("//host/share/repo.git"));
 }
 
 #[test]

@@ -135,11 +135,15 @@ mod std_write_temp {
     }
 
     fn git(cwd: &Path, args: &[&str]) {
-        let out = Command::new("git")
-            .args(args)
-            .current_dir(cwd)
-            .output()
-            .expect("spawn git");
+        git_with(cwd, &[], args);
+    }
+
+    fn git_with(cwd: &Path, config: &[&str], args: &[&str]) {
+        let mut cmd = Command::new("git");
+        for pair in config.chunks_exact(2) {
+            cmd.args(["-c", &format!("{}={}", pair[0], pair[1])]);
+        }
+        let out = cmd.args(args).current_dir(cwd).output().expect("spawn git");
         assert!(
             out.status.success(),
             "git {:?} failed: {}",
@@ -1214,7 +1218,12 @@ mod std_write_temp {
         let before = remote_names(repo);
 
         let err = w
-            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .add_remote(
+                repo,
+                "upstream",
+                &slash_url(&bare),
+                GitWriteApproval::denied(),
+            )
             .expect_err("denied add must fail");
         assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
         assert_eq!(remote_names(repo), before);
@@ -1243,7 +1252,10 @@ mod std_write_temp {
         assert!(listed.contains(&url), "{listed}");
         let git_dir = work.join(".git");
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
-        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        assert!(
+            !git_dir.join("refs/remotes/upstream").exists(),
+            "no tracking refs"
+        );
         let bare_refs_after = Command::new("git")
             .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
             .output()
@@ -1283,8 +1295,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         let before = remote_names(repo);
 
         let err = w
@@ -1302,8 +1319,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         // A stale origin tracking ref: a prune would delete it.
         git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
         let bare_refs_before = Command::new("git")
@@ -1322,7 +1344,13 @@ mod std_write_temp {
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -1404,11 +1432,20 @@ mod std_write_temp {
         let listed = remote_list(repo);
         assert!(listed.contains("origin"), "{listed}");
         assert!(listed.contains(&new_url), "{listed}");
-        assert!(!listed.contains(&slash_url(&bare)), "old url still listed: {listed}");
+        assert!(
+            !listed.contains(&slash_url(&bare)),
+            "old url still listed: {listed}"
+        );
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -1506,8 +1543,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         let before = remote_list(repo);
 
         for (old, new) in [
@@ -1523,7 +1565,11 @@ mod std_write_temp {
         ] {
             w.rename_remote(repo, old, new, GitWriteApproval::granted())
                 .expect_err(&format!("must fail for old={old:?} new={new:?}"));
-            assert_eq!(remote_list(repo), before, "remotes mutated for {old:?}->{new:?}");
+            assert_eq!(
+                remote_list(repo),
+                before,
+                "remotes mutated for {old:?}->{new:?}"
+            );
         }
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
@@ -3328,7 +3374,11 @@ mod std_write_temp {
             .current_dir(&work)
             .output()
             .expect("spawn git");
-        assert!(out.status.success(), "commit A: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "commit A: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
         git(&work, &["checkout", "main"]);
         let base = git_stdout(&work, &["rev-parse", "HEAD"]);
@@ -3339,10 +3389,16 @@ mod std_write_temp {
             .expect("approved cherry-pick");
 
         let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
-        assert_ne!(head_after, oid, "must be a new commit, not a fast-forward to source");
+        assert_ne!(
+            head_after, oid,
+            "must be a new commit, not a fast-forward to source"
+        );
         assert_ne!(head_after, base);
         assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), base);
-        assert_eq!(fs::read_to_string(work.join("b.txt")).unwrap(), "from-feature\n");
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "from-feature\n"
+        );
 
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
@@ -3458,7 +3514,11 @@ mod std_write_temp {
         );
         assert_eq!(fs::read_to_string(work.join("f.txt")).unwrap(), "ff\n");
         assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
-        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before, "no push");
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
         assert_eq!(
             git_stdout(&work, &["for-each-ref", "refs/remotes"]),
             tracking_before,
@@ -3569,4 +3629,190 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn make_parent_with_diverged_submodule_urls() -> (PathBuf, PathBuf, PathBuf) {
+        let root = unique_temp("sub-sync");
+        let sub_a = root.join("sub-a");
+        let sub_b = root.join("sub-b");
+        let parent = root.join("parent");
+        fs::create_dir_all(&sub_a).unwrap();
+        fs::create_dir_all(&sub_b).unwrap();
+        fs::create_dir_all(&parent).unwrap();
+
+        git(&sub_a, &["init", "-b", "main"]);
+        init_identity(&sub_a);
+        fs::write(sub_a.join("a.txt"), "a\n").unwrap();
+        git(&sub_a, &["add", "a.txt"]);
+        git(&sub_a, &["commit", "-m", "a"]);
+
+        git(&sub_b, &["init", "-b", "main"]);
+        init_identity(&sub_b);
+        fs::write(sub_b.join("b.txt"), "b\n").unwrap();
+        git(&sub_b, &["add", "b.txt"]);
+        git(&sub_b, &["commit", "-m", "b"]);
+
+        git(&parent, &["init", "-b", "main"]);
+        init_identity(&parent);
+        fs::write(parent.join("root.txt"), "root\n").unwrap();
+        git(&parent, &["add", "root.txt"]);
+        git(&parent, &["commit", "-m", "root"]);
+
+        let url_a = slash_url(&sub_a);
+        git_with(
+            &parent,
+            &["protocol.file.allow", "always"],
+            &["submodule", "add", "--", &url_a, "vendor"],
+        );
+        git(&parent, &["commit", "-m", "add vendor"]);
+        git(
+            &parent,
+            &["config", "submodule.vendor.url", &slash_url(&sub_b)],
+        );
+        (parent, sub_a, sub_b)
+    }
+
+    fn submodule_config_url(repo: &Path) -> String {
+        git_stdout(repo, &["config", "--get", "submodule.vendor.url"])
+    }
+
+    fn submodule_gitmodules_url(repo: &Path) -> String {
+        git_stdout(
+            repo,
+            &[
+                "config",
+                "-f",
+                ".gitmodules",
+                "--get",
+                "submodule.vendor.url",
+            ],
+        )
+    }
+
+    fn snapshot_fetch_heads(parent: &Path) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
+        (
+            fs::read(parent.join(".git").join("FETCH_HEAD")).ok(),
+            fs::read(
+                parent
+                    .join(".git")
+                    .join("modules")
+                    .join("vendor")
+                    .join("FETCH_HEAD"),
+            )
+            .ok(),
+        )
+    }
+
+    #[test]
+    fn pd_git_submodule_sync_01_1_denied_approval_keeps_config_url() {
+        let (parent, _a, _b) = make_parent_with_diverged_submodule_urls();
+        let repo = parent.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let config_before = submodule_config_url(&parent);
+        let modules_url = submodule_gitmodules_url(&parent);
+        assert_ne!(config_before, modules_url, "fixture must start diverged");
+
+        let err = w
+            .submodule_sync(repo, "vendor", GitWriteApproval::denied())
+            .expect_err("denied sync must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(submodule_config_url(&parent), config_before);
+        assert_eq!(submodule_gitmodules_url(&parent), modules_url);
+
+        let _ = fs::remove_dir_all(parent.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_sync_01_2_approved_copies_gitmodules_url_without_fetch() {
+        let (parent, _a, _b) = make_parent_with_diverged_submodule_urls();
+        let repo = parent.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let modules_url = submodule_gitmodules_url(&parent);
+        let config_before = submodule_config_url(&parent);
+        assert_ne!(config_before, modules_url, "fixture must start diverged");
+        let vendor_head_before = git_stdout(&parent.join("vendor"), &["rev-parse", "HEAD"]);
+        let module_refs_before =
+            git_stdout(&parent, &["--git-dir=.git/modules/vendor", "for-each-ref"]);
+        let fetch_before = snapshot_fetch_heads(&parent);
+
+        w.submodule_sync(repo, "vendor", GitWriteApproval::granted())
+            .expect("approved sync");
+
+        assert_eq!(submodule_config_url(&parent), modules_url);
+        assert_eq!(submodule_gitmodules_url(&parent), modules_url);
+        assert_eq!(
+            git_stdout(&parent.join("vendor"), &["rev-parse", "HEAD"]),
+            vendor_head_before,
+            "no nested update"
+        );
+        assert_eq!(
+            git_stdout(&parent, &["--git-dir=.git/modules/vendor", "for-each-ref"]),
+            module_refs_before,
+            "no fetch"
+        );
+        assert_eq!(snapshot_fetch_heads(&parent), fetch_before, "no fetch");
+
+        let _ = fs::remove_dir_all(parent.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_sync_01_3_missing_recursive_force_and_http_url_fail() {
+        let (parent, _a, _b) = make_parent_with_diverged_submodule_urls();
+        let repo = parent.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let config_before = submodule_config_url(&parent);
+        let modules_url = submodule_gitmodules_url(&parent);
+
+        for bad in ["ghost", "--recursive", "-f", ""] {
+            w.submodule_sync(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                submodule_config_url(&parent),
+                config_before,
+                "config mutated for {bad:?}"
+            );
+        }
+
+        for bad_url in [
+            "https://example.invalid/vendor.git",
+            "http://example.invalid/vendor.git",
+            "../other.git",
+            "./other.git",
+            "file://hostname/path",
+            "//host/share/repo.git",
+        ] {
+            git(
+                &parent,
+                &[
+                    "config",
+                    "-f",
+                    ".gitmodules",
+                    "submodule.vendor.url",
+                    bad_url,
+                ],
+            );
+            w.submodule_sync(repo, "vendor", GitWriteApproval::granted())
+                .expect_err(&format!("must fail for gitmodules url {bad_url:?}"));
+            assert_eq!(
+                submodule_config_url(&parent),
+                config_before,
+                "config mutated for {bad_url:?}"
+            );
+        }
+        assert_eq!(
+            git_stdout(
+                &parent,
+                &[
+                    "config",
+                    "-f",
+                    ".gitmodules",
+                    "--get",
+                    "submodule.vendor.url"
+                ]
+            ),
+            "//host/share/repo.git"
+        );
+        assert_ne!(modules_url, "https://example.invalid/vendor.git");
+
+        let _ = fs::remove_dir_all(parent.parent().unwrap());
+    }
 }

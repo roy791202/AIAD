@@ -81,6 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Submodule sync: `git submodule sync -- <path>` (exactly one pathspec).
+//!   Copies `.gitmodules` URL into `.git/config`. Never `--recursive` / `-f` /
+//!   fetch / clone / push. Only absolute local paths (not UNC), Windows drive
+//!   paths, and `file://` with empty host / localhost. Relative, UNC,
+//!   `file://hostname`, and http(s) fail before `git submodule sync`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -396,12 +401,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -431,6 +431,37 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn gitmodules_url_for_path(&self, repo: &str, path: &str) -> Result<String, PortError> {
+        let listed = self.run(
+            repo,
+            &[
+                "config",
+                "-f",
+                ".gitmodules",
+                "--get-regexp",
+                r"^submodule\..*\.path$",
+            ],
+        )?;
+        self.gitmodules_url_named(repo, path, &listed)
+    }
+
+    fn gitmodules_url_named(
+        &self,
+        repo: &str,
+        path: &str,
+        listed: &str,
+    ) -> Result<String, PortError> {
+        let name = crate::git_write::submodule_name_for_path(listed, path)
+            .ok_or_else(|| PortError::Git(format!("no submodule at '{path}'")))?;
+        let key = format!("submodule.{name}.url");
+        let url = self.run(repo, &["config", "-f", ".gitmodules", "--get", &key])?;
+        let url = url.trim();
+        if url.is_empty() {
+            return Err(PortError::Git(format!("no submodule url for '{path}'")));
+        }
+        Ok(url.to_string())
     }
 }
 
@@ -1001,7 +1032,9 @@ impl GitWritePort for StdGitWrite {
         // repo must fail honestly instead.
         let is_bare_repo = path.join("HEAD").exists() && path.join("objects").exists();
         if path.join(".git").exists() || is_bare_repo {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         // Non-bare only: never `--bare` / `--template` / `-b`. No remote, no
         // clone / fetch. `--` stops option parse. Runs outside any repo, so
@@ -1013,7 +1046,10 @@ impl GitWritePort for StdGitWrite {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
             let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
+            return Err(git_error_redacted(
+                &format!("git init exit {code}"),
+                &stderr,
+            ));
         }
         Ok(())
     }
@@ -1333,6 +1369,23 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn submodule_sync(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        crate::git_write::require_submodule_sync_path(rel)?;
+        let url = self.gitmodules_url_for_path(repo, rel)?;
+        crate::git_write::require_local_submodule_url(&url)?;
+        // Local config only: copy `.gitmodules` URL into `.git/config`.
+        // Exactly one pathspec. Never `--recursive` / `-f` / fetch / clone / push.
+        self.run(repo, &["submodule", "sync", "--", rel])?;
         Ok(())
     }
 }
