@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T01:30:00+08:00",
+  "updatedAt": "2026-12-21T01:35:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26886,12 +26886,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-21T01:12:00+08:00",
-      "updatedAt": "2026-12-21T01:30:00+08:00",
+      "updatedAt": "2026-12-21T01:35:00+08:00",
       "startedAt": "2026-12-21T01:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/303",
       "estimate": {
         "hours": 4
       },
@@ -26915,6 +26916,11 @@
           "at": "2026-12-21T01:30:00+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD. Real RED: sparse_checkout_set absent (10 E0599 compile errors). GREEN: cargo test -p eluslot-adapters --lib pd_git_sparse_checkout_set_01 — 5 passed. --lib 238 passed / 2 pre-existing rustc-harness FAIL (process_lifecycle). Command: git sparse-checkout set -- <dir>. Never --stdin/--force/-f/--no-cone/--skip-checks/fetch/push. Evidence reports/dispatch-pd/PD-GIT-SPARSE-SET-01.md (gitignored). Independent TDD required. Not Done."
+        },
+        {
+          "at": "2026-12-21T01:35:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/303 (draft). Independent TDD started separately. Not Done."
         }
       ],
       "history": [
@@ -26938,6 +26944,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl Green; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-21T01:35:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Recorded draft PR https://github.com/roy791202/AIAD/pull/303."
         }
       ]
     },
