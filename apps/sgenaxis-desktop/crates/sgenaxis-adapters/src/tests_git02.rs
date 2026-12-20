@@ -3569,4 +3569,256 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    /// Git-usable `file://` URL. Windows `canonicalize` yields `\\?\C:\…`;
+    /// leaving that prefix produces `file:////?/C:/…`, which `git submodule add`
+    /// cannot clone. Strip the extended prefix first.
+    fn file_url(path: &Path) -> String {
+        let abs = path.canonicalize().unwrap();
+        let raw = abs.to_str().expect("utf8 path");
+        let stripped = raw
+            .strip_prefix(r"\\?\UNC\")
+            .map(|rest| format!(r"\\{rest}"))
+            .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_string))
+            .unwrap_or_else(|| raw.to_string());
+        let s = stripped.replace('\\', "/");
+        if s.starts_with("//") {
+            format!("file:{s}")
+        } else if s.starts_with('/') {
+            format!("file://{s}")
+        } else {
+            format!("file:///{s}")
+        }
+    }
+
+    fn make_local_module(root: &Path) -> (PathBuf, String) {
+        let work = root.join("mod-src");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("lib.txt"), "mod v1\n").unwrap();
+        git(&work, &["add", "lib.txt"]);
+        git(&work, &["commit", "-m", "mod seed"]);
+        let url = file_url(&work);
+        assert!(
+            crate::git_write::submodule_url_is_local(&url),
+            "fixture URL must be on the local allowlist: {url}"
+        );
+        assert!(
+            !url.contains('?'),
+            "Windows extended prefix leaked into file URL: {url}"
+        );
+        (work, url)
+    }
+
+    fn gitlink_sha(work: &Path, path: &str) -> String {
+        git_stdout(work, &["rev-parse", &format!("HEAD:{path}")])
+    }
+
+    fn submodule_head(work: &Path, path: &str) -> String {
+        git_stdout(&work.join(path), &["rev-parse", "HEAD"])
+    }
+
+    fn super_head(work: &Path) -> String {
+        git_stdout(work, &["rev-parse", "HEAD"])
+    }
+
+    fn allow_file_protocol(work: &Path) {
+        git(work, &["config", "protocol.file.allow", "always"]);
+    }
+
+    /// Superproject with `vendor/mod` recorded at SHA A, worktree drifted to SHA B.
+    fn seed_submodule_with_drifted_worktree(work: &Path) -> (String, String) {
+        allow_file_protocol(work);
+        let root = work.parent().unwrap();
+        let (mod_work, url) = make_local_module(root);
+        git(
+            work,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "--",
+                &url,
+                "vendor/mod",
+            ],
+        );
+        git(work, &["commit", "-m", "add vendor/mod"]);
+        let gitlink = gitlink_sha(work, "vendor/mod");
+
+        fs::write(mod_work.join("lib.txt"), "mod v2\n").unwrap();
+        git(&mod_work, &["add", "lib.txt"]);
+        git(&mod_work, &["commit", "-m", "mod v2"]);
+        let drifted = git_stdout(&mod_work, &["rev-parse", "HEAD"]);
+        git(&work.join("vendor/mod"), &["fetch", "origin"]);
+        git(&work.join("vendor/mod"), &["checkout", "--detach", &drifted]);
+        assert_ne!(drifted, gitlink, "fixture must drift off the gitlink");
+        assert_eq!(submodule_head(work, "vendor/mod"), drifted);
+        (gitlink, drifted)
+    }
+
+    #[test]
+    fn pd_git_submodule_update_01_1_denied_approval_keeps_gitlink_and_worktree() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (gitlink, drifted) = seed_submodule_with_drifted_worktree(&work);
+        let head_before = super_head(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .submodule_update(repo, "vendor/mod", GitWriteApproval::denied())
+            .expect_err("denied update must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(gitlink_sha(&work, "vendor/mod"), gitlink);
+        assert_eq!(submodule_head(&work, "vendor/mod"), drifted);
+        assert_eq!(super_head(&work), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_update_01_2_approved_checks_out_gitlink_sha_without_remote_or_force() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (gitlink, drifted) = seed_submodule_with_drifted_worktree(&work);
+        let head_before = super_head(&work);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        let w = StdGitWrite::new();
+
+        w.submodule_update(repo, "vendor/mod", GitWriteApproval::granted())
+            .expect("approved submodule update");
+
+        assert_eq!(gitlink_sha(&work, "vendor/mod"), gitlink);
+        assert_eq!(
+            submodule_head(&work, "vendor/mod"),
+            gitlink,
+            "worktree must match recorded gitlink, not --remote tip"
+        );
+        assert_ne!(submodule_head(&work, "vendor/mod"), drifted);
+        assert_eq!(super_head(&work), head_before, "superproject HEAD unchanged");
+        let listed = git_stdout(&work, &["submodule", "status", "--", "vendor/mod"]);
+        assert!(
+            !listed.to_ascii_lowercase().contains("--remote")
+                && !listed.to_ascii_lowercase().contains("--force"),
+            "must not record --remote/--force: {listed}"
+        );
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no remote push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_submodule_update_01_3_missing_path_force_and_remote_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (gitlink, drifted) = seed_submodule_with_drifted_worktree(&work);
+        let head_before = super_head(&work);
+        let w = StdGitWrite::new();
+
+        for bad in [
+            "vendor/ghost",
+            "-f",
+            "--remote",
+            "--force",
+            "--",
+            "--recursive",
+        ] {
+            w.submodule_update(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for path={bad:?}"));
+            assert_eq!(
+                gitlink_sha(&work, "vendor/mod"),
+                gitlink,
+                "gitlink mutated for {bad:?}"
+            );
+            assert_eq!(
+                submodule_head(&work, "vendor/mod"),
+                drifted,
+                "submodule HEAD mutated for {bad:?}"
+            );
+            assert_eq!(super_head(&work), head_before, "HEAD mutated for {bad:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    fn set_recorded_submodule_url(work: &Path, url: &str) {
+        git(
+            work,
+            &[
+                "config",
+                "-f",
+                ".gitmodules",
+                "submodule.vendor/mod.url",
+                url,
+            ],
+        );
+        git(work, &["config", "submodule.vendor/mod.url", url]);
+    }
+
+    fn recorded_submodule_url(work: &Path) -> (String, String) {
+        (
+            git_stdout(
+                work,
+                &[
+                    "config",
+                    "-f",
+                    ".gitmodules",
+                    "--get",
+                    "submodule.vendor/mod.url",
+                ],
+            ),
+            git_stdout(work, &["config", "--get", "submodule.vendor/mod.url"]),
+        )
+    }
+
+    #[test]
+    fn pd_git_submodule_update_01_scp_and_network_urls_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (gitlink, drifted) = seed_submodule_with_drifted_worktree(&work);
+        let head_before = super_head(&work);
+        let w = StdGitWrite::new();
+
+        for url in [
+            "user@host:path",
+            "github.com:org/repo.git",
+            "git@github.com:org/repo.git",
+            "https://example.invalid/mod.git",
+            "ssh://git@example.invalid/mod.git",
+            "file://example.invalid/mod.git",
+            "./mod",
+            "../mod",
+            "//server/share/mod.git",
+        ] {
+            set_recorded_submodule_url(&work, url);
+            w.submodule_update(repo, "vendor/mod", GitWriteApproval::granted())
+                .expect_err(&format!("must fail for recorded url={url:?}"));
+            assert_eq!(
+                gitlink_sha(&work, "vendor/mod"),
+                gitlink,
+                "gitlink mutated for {url:?}"
+            );
+            assert_eq!(
+                submodule_head(&work, "vendor/mod"),
+                drifted,
+                "submodule HEAD mutated for {url:?}"
+            );
+            assert_eq!(super_head(&work), head_before, "HEAD mutated for {url:?}");
+            let (modules, config) = recorded_submodule_url(&work);
+            assert_eq!(modules, url, ".gitmodules mutated for {url:?}");
+            assert_eq!(config, url, ".git/config mutated for {url:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

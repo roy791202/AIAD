@@ -79,6 +79,11 @@
 //! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
+//! - Submodule update: `git submodule update -- <path>` (exactly one pathspec).
+//!   Recorded URL must already be a local absolute path (not UNC, not `./` /
+//!   `../`) or `file://` with empty host / localhost. Never `--remote` /
+//!   `--force` / `-f` / nested `--recursive`. Never http(s) / ssh / git:// /
+//!   scp-style fetch. Never push. Missing / option-like paths fail honestly.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
@@ -294,6 +299,76 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_submodule_url(url: &str) -> Result<(), PortError> {
+        if url.trim().is_empty() {
+            return Err(PortError::Other("empty submodule url".into()));
+        }
+        if url.contains('\n') || url.contains('\0') {
+            return Err(PortError::Other(
+                "submodule url must be a single line".into(),
+            ));
+        }
+        if crate::git_write::submodule_url_out_of_scope(url) {
+            return Err(PortError::Other(
+                "submodule url must be a local absolute path or file://".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn require_submodule_path(path: &str) -> Result<(), PortError> {
+        if path.trim().is_empty() {
+            return Err(PortError::Other("empty submodule path".into()));
+        }
+        if path.contains('\n') || path.contains('\0') {
+            return Err(PortError::Other(
+                "submodule path must be a single line".into(),
+            ));
+        }
+        if crate::git_write::submodule_path_out_of_scope(path) {
+            return Err(PortError::Other(
+                "force/remote/flag submodule paths are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn config_get(&self, repo: &str, args: &[&str]) -> Option<String> {
+        self.run(repo, args)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    fn require_gitlink(&self, repo: &str, path: &str) -> Result<(), PortError> {
+        let listing = self.run(repo, &["ls-files", "-s", "--", path])?;
+        let mode = listing
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .and_then(|line| line.split_whitespace().next())
+            .unwrap_or("");
+        if mode != "160000" {
+            return Err(PortError::Git(format!("no submodule gitlink at '{path}'")));
+        }
+        Ok(())
+    }
+
+    fn require_recorded_local_url(&self, repo: &str, path: &str) -> Result<(), PortError> {
+        let key = format!("submodule.{path}.url");
+        let from_modules = self.config_get(repo, &["config", "-f", ".gitmodules", "--get", &key]);
+        let from_config = self.config_get(repo, &["config", "--get", &key]);
+        if from_modules.is_none() && from_config.is_none() {
+            return Err(PortError::Git(format!("no submodule url for '{path}'")));
+        }
+        if let Some(url) = from_modules.as_deref() {
+            Self::require_submodule_url(url)?;
+        }
+        if let Some(url) = from_config.as_deref() {
+            Self::require_submodule_url(url)?;
+        }
+        Ok(())
+    }
+
     fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
         if refspec.trim().is_empty() {
             return Ok(());
@@ -396,12 +471,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1001,7 +1071,9 @@ impl GitWritePort for StdGitWrite {
         // repo must fail honestly instead.
         let is_bare_repo = path.join("HEAD").exists() && path.join("objects").exists();
         if path.join(".git").exists() || is_bare_repo {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         // Non-bare only: never `--bare` / `--template` / `-b`. No remote, no
         // clone / fetch. `--` stops option parse. Runs outside any repo, so
@@ -1013,7 +1085,10 @@ impl GitWritePort for StdGitWrite {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
             let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
+            return Err(git_error_redacted(
+                &format!("git init exit {code}"),
+                &stderr,
+            ));
         }
         Ok(())
     }
@@ -1333,6 +1408,34 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn submodule_update(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        Self::require_submodule_path(rel)?;
+        self.require_gitlink(repo, rel)?;
+        self.require_recorded_local_url(repo, rel)?;
+        // Recorded gitlink only: `git submodule update -- <path>`.
+        // `-c protocol.file.allow=always` is required for local `file://`
+        // checkouts; it is not `--remote` / `--force` / `--recursive`.
+        self.run(
+            repo,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "update",
+                "--",
+                rel,
+            ],
+        )?;
         Ok(())
     }
 }

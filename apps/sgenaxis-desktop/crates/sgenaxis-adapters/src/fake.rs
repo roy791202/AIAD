@@ -649,6 +649,8 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → last approved submodule_update path.
+    last_submodule_update: HashMap<String, String>,
     next_hash: u64,
 }
 
@@ -848,6 +850,12 @@ impl FakeGitWrite {
     pub fn last_unset_upstream(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved submodule_update path for `repo`, if any.
+    pub fn last_submodule_update(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_submodule_update.get(&Self::key(repo)).cloned()
     }
 
     /// Approved cherry-picked oids for `repo`, in order.
@@ -1947,7 +1955,9 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         let count = st.inits.entry(Self::key(target)).or_default();
         if *count > 0 {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         *count += 1;
         Ok(())
@@ -2472,6 +2482,35 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn submodule_update(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty submodule path".into()));
+        }
+        if crate::git_write::submodule_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "force/remote/flag submodule paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_submodule_update
+            .insert(Self::key(repo), rel.to_string());
         Ok(())
     }
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-20T23:25:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26814,6 +26814,129 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SUBMODULE-UPDATE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式更新本機 submodule 工作樹，以免誤 --remote／--force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:10:00+08:00",
+      "updatedAt": "2026-12-20T23:25:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SUBMODULE-UPDATE-01-1",
+          "title": "Denied approval does not update a submodule",
+          "status": "Green",
+          "given": "registered local submodule",
+          "when": "submodule_update denied",
+          "then": "gitlink unchanged"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-UPDATE-01-2",
+          "title": "Approved submodule_update checks out the recorded gitlink SHA",
+          "status": "Green",
+          "given": "vendor/mod registered",
+          "when": "submodule_update granted",
+          "then": "worktree matches gitlink; no --remote"
+        },
+        {
+          "id": "PD-GIT-SUBMODULE-UPDATE-01-3",
+          "title": "Missing path, option-like names, and --remote fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "ghost or --remote",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T15:10Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-20T23:25:00+08:00",
+          "by": "dev-agent",
+          "text": "Added on PR #295 so guard can map Task PD-GIT-SUBMODULE-UPDATE-01. Story remains Todo/Gray/tdd None (not In Review). Independent TDD reported TDD_PASS on fda2f40. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SUBMODULE-UPDATE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git submodule update（不 --remote／不 --force）",
+      "parentId": "S-GIT-WRITE-SUBMODULE-UPDATE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-20T23:10:00+08:00",
+      "updatedAt": "2026-12-20T23:25:00+08:00",
+      "startedAt": "2026-12-20T23:11:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/295",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SUBMODULE-UPDATE-01-1",
+        "PD-GIT-SUBMODULE-UPDATE-01-2",
+        "PD-GIT-SUBMODULE-UPDATE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-20T23:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SUBMODULE-UPDATE-01.md. Command: git submodule update -- <path>. Exactly one pathspec. Never --remote, --force, -f, nested --recursive, fetch of http(s)/ssh/git://, push, or occupy Run/lease without refuse. URL of the submodule must already be local/file://. Independent TDD/review later. Do not set Done/blue. Status token must be In Review."
+        },
+        {
+          "at": "2026-12-20T23:17:00+08:00",
+          "by": "dev-agent",
+          "text": "Implemented GitWritePort.submodule_update; draft PR #295; READY_FOR_TDD. Independent TDD reported TDD_PASS on fda2f40. Not Done."
+        },
+        {
+          "at": "2026-12-20T23:25:00+08:00",
+          "by": "dev-agent",
+          "text": "High-tier RETURN on #295: add this Task on the code PR so guard can map the ID; keep Story Todo/Gray. Follow-up: Windows file_url + local URL allowlist. Do not set Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-20T23:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-20T23:17:00+08:00",
+          "from": "Todo",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; PR #295 opened; READY_FOR_TDD for independent acceptance."
         }
       ]
     },
