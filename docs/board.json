@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T01:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26814,6 +26814,136 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SPARSE-DISABLE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式關閉 sparse-checkout，以免誤 --force 還原",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T01:12:00+08:00",
+      "updatedAt": "2026-12-21T01:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SPARSE-DISABLE-01-1",
+          "title": "Denied approval does not disable sparse-checkout",
+          "status": "Green",
+          "given": "cone sparse-checkout on",
+          "when": "sparse_checkout_disable denied",
+          "then": "sparse-checkout stays on"
+        },
+        {
+          "id": "PD-GIT-SPARSE-DISABLE-01-2",
+          "title": "Approved sparse_checkout_disable restores a full worktree",
+          "status": "Green",
+          "given": "cone sparse-checkout on",
+          "when": "sparse_checkout_disable granted",
+          "then": "core.sparseCheckout false; no fetch"
+        },
+        {
+          "id": "PD-GIT-SPARSE-DISABLE-01-3",
+          "title": "--force and option-like extras fail honestly",
+          "status": "Green",
+          "given": "local repo",
+          "when": "--force or -f",
+          "then": "fail without extra checkout flags"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T01:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T17:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T01:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SPARSE-DISABLE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git sparse-checkout disable（不 --force／不 fetch）",
+      "parentId": "S-GIT-WRITE-SPARSE-DISABLE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-21T01:12:00+08:00",
+      "updatedAt": "2026-12-21T01:50:00+08:00",
+      "startedAt": "2026-12-21T01:20:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/304",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SPARSE-DISABLE-01-1",
+        "PD-GIT-SPARSE-DISABLE-01-2",
+        "PD-GIT-SPARSE-DISABLE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T01:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SPARSE-DISABLE-01.md. Command: git sparse-checkout disable. Never --force, -f, fetch, clone, push, reset --hard. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-21T01:20:00+08:00",
+          "by": "dev-agent",
+          "text": "Claimed. Branch feature/PD-GIT-SPARSE-DISABLE-01-sparse-disable from origin/main. TDD Red in progress."
+        },
+        {
+          "at": "2026-12-21T01:40:00+08:00",
+          "by": "dev-agent",
+          "text": "RED: 3/5 pd_git_sparse_disable tests FAILED on stubs (denied not PermissionDenied; granted not-implemented). GREEN: 5 passed (3 std scenarios + fake + gated). cargo test -p eluslot-adapters --lib pd_git_sparse_disable. Full --lib: 238 passed; 2 pre-existing process_lifecycle rustc-harness failures (NOT this card). Impl: git sparse-checkout disable after approval; never --force/-f/fetch/clone/push/reset --hard. READY_FOR_TDD. Not Done."
+        },
+        {
+          "at": "2026-12-21T01:50:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/304. Still In Review + READY_FOR_TDD. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T01:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-21T01:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; startedAt set; role=dev-agent; green light."
+        },
+        {
+          "at": "2026-12-21T01:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; READY_FOR_TDD for independent acceptance."
         }
       ]
     },
