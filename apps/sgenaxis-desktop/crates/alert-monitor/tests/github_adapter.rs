@@ -1,0 +1,203 @@
+//! PD-ALERT-GITHUB-01 adapter unit tests (no network: `gh` is replaced by a stub runner).
+use eluslot_alert_monitor::adapters::github::{FakeGitHub, FakeScenario, GhCliGitHub, GhRunner};
+use eluslot_alert_monitor::ports::{CiState, GitHubStatusPort, PortError};
+use std::cell::RefCell;
+
+const TOKEN: &str = "ghp_SECRETTOKEN1234567890";
+
+/// Stub `gh`: answers by the first two args ("pr list" / "run list"), records all args.
+struct StubGh {
+    pr: Result<String, String>,
+    run: Result<String, String>,
+    seen: RefCell<Vec<String>>,
+}
+
+impl StubGh {
+    fn new(pr: Result<&str, &str>, run: Result<&str, &str>) -> Self {
+        let own = |r: Result<&str, &str>| r.map(String::from).map_err(String::from);
+        Self {
+            pr: own(pr),
+            run: own(run),
+            seen: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl GhRunner for StubGh {
+    fn run(&self, args: &[&str], _token: &str) -> Result<String, String> {
+        self.seen
+            .borrow_mut()
+            .extend(args.iter().map(|a| a.to_string()));
+        if args.first() == Some(&"pr") {
+            self.pr.clone()
+        } else {
+            self.run.clone()
+        }
+    }
+}
+
+fn adapter(stub: StubGh) -> GhCliGitHub<StubGh> {
+    GhCliGitHub::new(stub, Some(TOKEN.to_string()))
+}
+
+fn pr_json(merged: bool, checks: &str) -> String {
+    let merged_at = if merged {
+        "\"2026-12-20T00:00:00Z\""
+    } else {
+        "null"
+    };
+    let merge_commit = if merged {
+        "{\"oid\":\"abc123\"}"
+    } else {
+        "null"
+    };
+    format!(
+        "[{{\"number\":42,\"state\":\"{}\",\"mergedAt\":{merged_at},\"mergeCommit\":{merge_commit},\"author\":{{\"login\":\"alice\"}},\"statusCheckRollup\":[{checks}]}}]",
+        if merged { "MERGED" } else { "OPEN" }
+    )
+}
+
+const RUNNING_CHECK: &str =
+    "{\"__typename\":\"CheckRun\",\"status\":\"IN_PROGRESS\",\"conclusion\":\"\"}";
+const GREEN_CHECK: &str =
+    "{\"__typename\":\"CheckRun\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"}";
+const RED_CHECK: &str =
+    "{\"__typename\":\"CheckRun\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\"}";
+
+#[test]
+fn should_map_in_progress_check_to_running_with_owner() {
+    let pr = pr_json(false, RUNNING_CHECK);
+    let gh = adapter(StubGh::new(Ok(&pr), Ok("[]")));
+    let s = gh.ci_status("feature/x").expect("status");
+    assert_eq!(s.ci, CiState::Running);
+    assert_eq!(s.pr_number, Some(42));
+    assert!(!s.pr_merged);
+    assert_eq!(s.main_ci_after_merge, None);
+    assert_eq!(s.branch_owner.as_deref(), Some("alice"));
+}
+
+#[test]
+fn should_map_all_success_to_green_and_any_failure_to_red() {
+    let green = pr_json(false, &format!("{GREEN_CHECK},{GREEN_CHECK}"));
+    let gh = adapter(StubGh::new(Ok(&green), Ok("[]")));
+    assert_eq!(gh.ci_status("b").expect("green").ci, CiState::Green);
+    let red = pr_json(false, &format!("{GREEN_CHECK},{RED_CHECK}"));
+    let gh = adapter(StubGh::new(Ok(&red), Ok("[]")));
+    assert_eq!(gh.ci_status("b").expect("red").ci, CiState::Red);
+}
+
+#[test]
+fn should_report_none_when_branch_has_no_pr() {
+    let gh = adapter(StubGh::new(Ok("[]"), Ok("[]")));
+    let s = gh.ci_status("feature/none").expect("status");
+    assert_eq!(s.ci, CiState::None);
+    assert_eq!(s.pr_number, None);
+    assert_eq!(s.branch_owner, None);
+}
+
+#[test]
+fn should_report_main_red_after_merge() {
+    let pr = pr_json(true, GREEN_CHECK);
+    let run = "[{\"status\":\"completed\",\"conclusion\":\"failure\"}]";
+    let gh = adapter(StubGh::new(Ok(&pr), Ok(run)));
+    let s = gh.ci_status("b").expect("status");
+    assert!(s.pr_merged);
+    assert_eq!(s.main_ci_after_merge, Some(CiState::Red));
+}
+
+#[test]
+fn should_report_main_running_after_merge_and_none_when_no_run() {
+    let pr = pr_json(true, GREEN_CHECK);
+    let run = "[{\"status\":\"in_progress\",\"conclusion\":\"\"}]";
+    let gh = adapter(StubGh::new(Ok(&pr), Ok(run)));
+    assert_eq!(
+        gh.ci_status("b").expect("s").main_ci_after_merge,
+        Some(CiState::Running)
+    );
+    let gh = adapter(StubGh::new(Ok(&pr), Ok("[]")));
+    assert_eq!(
+        gh.ci_status("b").expect("s").main_ci_after_merge,
+        Some(CiState::None)
+    );
+}
+
+#[test]
+fn should_be_unavailable_without_token_and_never_call_gh() {
+    let stub = StubGh::new(Ok("[]"), Ok("[]"));
+    let gh = GhCliGitHub::new(stub, None);
+    assert!(matches!(gh.ci_status("b"), Err(PortError::Unavailable(_))));
+    let empty = GhCliGitHub::new(StubGh::new(Ok("[]"), Ok("[]")), Some(String::new()));
+    assert!(matches!(
+        empty.ci_status("b"),
+        Err(PortError::Unavailable(_))
+    ));
+}
+
+#[test]
+fn should_be_unavailable_not_panic_on_gh_failure_or_bad_json() {
+    let gh = adapter(StubGh::new(Err("network down"), Ok("[]")));
+    assert!(matches!(gh.ci_status("b"), Err(PortError::Unavailable(_))));
+    let gh = adapter(StubGh::new(Ok("not json {"), Ok("[]")));
+    assert!(matches!(gh.ci_status("b"), Err(PortError::Unavailable(_))));
+    let merged = pr_json(true, GREEN_CHECK);
+    let gh = adapter(StubGh::new(Ok(&merged), Err("run list failed")));
+    assert!(matches!(gh.ci_status("b"), Err(PortError::Unavailable(_))));
+}
+
+#[test]
+fn should_not_leak_token_in_errors_args_or_debug() {
+    let leaky = format!("HTTP 401: bad credentials for {TOKEN}");
+    let stub = StubGh::new(Err(&leaky), Ok("[]"));
+    let gh = adapter(stub);
+    let err = gh.ci_status("b").expect_err("unavailable");
+    assert!(!err.to_string().contains(TOKEN), "Display leaked: {err}");
+    assert!(!format!("{err:?}").contains(TOKEN), "Debug leaked");
+    assert!(!format!("{gh:?}").contains(TOKEN), "adapter Debug leaked");
+    // token travels via env of the child only, never in argv
+    let ok = pr_json(false, GREEN_CHECK);
+    let gh = adapter(StubGh::new(Ok(&ok), Ok("[]")));
+    let s = gh.ci_status("b").expect("status");
+    assert!(!format!("{s:?}").contains(TOKEN));
+    // (stub records argv)
+}
+
+#[test]
+fn should_keep_token_out_of_gh_argv() {
+    let ok = pr_json(true, GREEN_CHECK);
+    let stub = StubGh::new(Ok(&ok), Ok("[]"));
+    let gh = adapter(stub);
+    let _ = gh.ci_status("feature/x");
+    // reach into stub through a fresh run to assert recorded argv
+    let seen = gh.runner().seen.borrow().join(" ");
+    assert!(!seen.contains(TOKEN));
+    assert!(seen.contains("feature/x"));
+}
+
+#[test]
+fn should_fake_map_each_scenario_like_06_fixture() {
+    let mut f = FakeGitHub::new();
+    f.set("run", FakeScenario::Running)
+        .set("none", FakeScenario::None)
+        .set("red", FakeScenario::MainRedAfterMerge)
+        .set("down", FakeScenario::Unavailable);
+    assert_eq!(f.ci_status("run").expect("run").ci, CiState::Running);
+    assert_eq!(f.ci_status("none").expect("none").ci, CiState::None);
+    let red = f.ci_status("red").expect("red");
+    assert!(red.pr_merged);
+    assert_eq!(red.main_ci_after_merge, Some(CiState::Red));
+    assert!(matches!(
+        f.ci_status("down"),
+        Err(PortError::Unavailable(_))
+    ));
+    // unknown branch: no PR
+    assert_eq!(f.ci_status("other").expect("other").ci, CiState::None);
+}
+
+#[test]
+fn should_fake_not_leak_token_when_unavailable() {
+    let mut f = FakeGitHub::new().with_token(TOKEN);
+    f.set("down", FakeScenario::Unavailable);
+    let err = f.ci_status("down").expect_err("unavailable");
+    assert!(!err.to_string().contains(TOKEN));
+    assert!(!format!("{f:?}").contains(TOKEN));
+}

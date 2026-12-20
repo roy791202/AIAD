@@ -64,9 +64,35 @@ pub trait BoardWritePort {
     fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError>;
 }
 
+/// Aggregate CI/checks conclusion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CiState {
+    /// No PR / no checks reported.
+    None,
+    /// Checks queued or in progress.
+    Running,
+    /// All checks concluded successfully.
+    Green,
+    /// At least one check failed.
+    Red,
+}
+
+/// PR/CI facts for one branch. Carries no secrets by construction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitHubStatus {
+    pub pr_number: Option<u64>,
+    pub pr_merged: bool,
+    /// CI of the branch's PR head.
+    pub ci: CiState,
+    /// `main` CI after the PR merged; `None` until merged or not yet known.
+    pub main_ci_after_merge: Option<CiState>,
+    /// PR author login: input for branch-owner inference.
+    pub branch_owner: Option<String>,
+}
+
 /// PR/CI status of a branch; `Err(Unavailable)` means degrade, never crash.
 pub trait GitHubStatusPort {
-    fn ci_status(&self, branch: &str) -> Result<String, PortError>;
+    fn ci_status(&self, branch: &str) -> Result<GitHubStatus, PortError>;
 }
 
 /// Current time as RFC 3339 text (kept dependency-free in the shell).
