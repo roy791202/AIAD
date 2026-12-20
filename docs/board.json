@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T02:40:00+08:00",
+  "updatedAt": "2026-12-21T02:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26886,12 +26886,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-21T02:12:00+08:00",
-      "updatedAt": "2026-12-21T02:40:00+08:00",
+      "updatedAt": "2026-12-21T02:50:00+08:00",
       "startedAt": "2026-12-21T02:20:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/310",
       "estimate": {
         "hours": 4
       },
@@ -26915,6 +26916,11 @@
           "at": "2026-12-21T02:40:00+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD. Real RED: sparse_checkout_add absent (17 E0599 compile errors). GREEN: cargo test -p eluslot-adapters --lib pd_git_sparse_add_01 — 7 passed. Command: git sparse-checkout add -- <dir>. Never set/--stdin/--force/-f/--no-cone/--skip-checks/fetch/clone/push. Evidence reports/dispatch-pd/PD-GIT-SPARSE-ADD-01.md (gitignored). Independent TDD required. Not Done."
+        },
+        {
+          "at": "2026-12-21T02:50:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/310 (draft). Independent TDD is a different agent. Owner should add spec-change before further pushes if possible (copied approved BDD). Not Done."
         }
       ],
       "history": [
@@ -26938,6 +26944,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl Green; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-21T02:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Recorded draft PR https://github.com/roy791202/AIAD/pull/310."
         }
       ]
     },
