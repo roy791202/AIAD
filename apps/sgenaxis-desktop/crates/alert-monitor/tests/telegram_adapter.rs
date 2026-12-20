@@ -48,7 +48,10 @@ fn should_return_rejected_when_channel_rejects() {
         ..Default::default()
     };
     let mut n = TelegramNotifier::new(ch, vec![]);
-    assert!(matches!(n.escalate("hi").unwrap_err(), PortError::Rejected(_)));
+    assert!(matches!(
+        n.escalate("hi").unwrap_err(),
+        PortError::Rejected(_)
+    ));
 }
 
 #[test]
@@ -83,7 +86,10 @@ fn should_ignore_empty_secret_entries() {
 #[test]
 fn should_reject_empty_message() {
     let mut n = TelegramNotifier::new(ScriptedChannel::default(), vec![]);
-    assert!(matches!(n.escalate("  ").unwrap_err(), PortError::Rejected(_)));
+    assert!(matches!(
+        n.escalate("  ").unwrap_err(),
+        PortError::Rejected(_)
+    ));
     assert!(n.channel().sent.is_empty());
 }
 
@@ -107,7 +113,10 @@ fn recording_notifier_records_each_push() {
 fn recording_notifier_fails_once_then_recovers_without_recording_failure() {
     let mut r = RecordingNotifier::default();
     r.fail_next();
-    assert!(matches!(r.escalate("lost").unwrap_err(), PortError::Unavailable(_)));
+    assert!(matches!(
+        r.escalate("lost").unwrap_err(),
+        PortError::Unavailable(_)
+    ));
     assert!(r.pushed().is_empty());
     r.escalate("retry").expect("recovered");
     assert_eq!(r.pushed(), ["retry"]);
