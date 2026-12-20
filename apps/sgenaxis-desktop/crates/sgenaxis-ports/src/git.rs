@@ -301,7 +301,8 @@ pub trait GitPort: Send + Sync {
 ///   `git submodule update -- <path>` for exactly one pathspec. Never
 ///   `--remote` / `--force` / `-f` / nested `--recursive`. Never http(s) /
 ///   ssh / git:// fetch. Never push. The recorded submodule URL must already
-///   be a local path or `file://`. Missing paths, option-like names, and
+///   be a local absolute path (not UNC, not `./` / `../`) or `file://` with
+///   empty host / localhost. Missing paths, option-like names, and
 ///   network URLs fail honestly with no gitlink or worktree mutation.
 pub trait GitWritePort: Send + Sync {
     fn commit(
@@ -697,7 +698,8 @@ pub trait GitWritePort: Send + Sync {
     /// `git submodule update -- <path>` from the superproject. Exactly one
     /// pathspec. Never `--remote` / `--force` / `-f` / nested `--recursive`.
     /// Never http(s) / ssh / git:// fetch. Never push. The submodule URL must
-    /// already be a local path or `file://` (same rule as submodule add).
+    /// already be a local absolute path (not UNC, not `./` / `../`) or
+    /// `file://` with empty host / localhost.
     /// Missing paths, option-like names, and network URLs fail honestly.
     fn submodule_update(
         &self,

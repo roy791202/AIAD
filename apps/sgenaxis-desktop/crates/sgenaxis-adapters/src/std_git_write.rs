@@ -80,9 +80,10 @@
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Submodule update: `git submodule update -- <path>` (exactly one pathspec).
-//!   URL must already be relative or `file://`. Never `--remote` / `--force` /
-//!   `-f` / nested `--recursive`. Never http(s) / ssh / git:// fetch. Never
-//!   push. Missing / option-like paths fail honestly.
+//!   Recorded URL must already be a local absolute path (not UNC, not `./` /
+//!   `../`) or `file://` with empty host / localhost. Never `--remote` /
+//!   `--force` / `-f` / nested `--recursive`. Never http(s) / ssh / git:// /
+//!   scp-style fetch. Never push. Missing / option-like paths fail honestly.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
@@ -309,7 +310,7 @@ impl StdGitWrite {
         }
         if crate::git_write::submodule_url_out_of_scope(url) {
             return Err(PortError::Other(
-                "network/force/reference submodule urls are out of scope".into(),
+                "submodule url must be a local absolute path or file://".into(),
             ));
         }
         Ok(())

@@ -187,17 +187,109 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Submodule URLs must be local (relative or `file://`); never network schemes.
-pub(crate) fn submodule_url_out_of_scope(value: &str) -> bool {
-    let t = value.trim();
+/// Local submodule URLs: absolute filesystem paths that are not UNC,
+/// Windows drive paths, or `file://` with empty host / localhost only.
+/// Rejects `./`, `../`, `file://host/…`, UNC, scp-style `user@host:path` /
+/// `host:path`, and http(s)/ssh/git network URLs.
+pub(crate) fn submodule_url_is_local(url: &str) -> bool {
+    let t = url.trim();
+    if t.is_empty() {
+        return false;
+    }
+    if t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\r')
+        || t.contains('\t')
+        || t.contains(' ')
+        || t.chars().any(|c| {
+            matches!(
+                c,
+                ';' | '|' | '&' | '$' | '`' | '<' | '>' | '(' | ')' | '\'' | '"' | '*' | '?'
+            )
+        })
+    {
+        return false;
+    }
     let lower = t.to_ascii_lowercase();
-    remote_url_out_of_scope(t)
-        || lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("ssh://")
-        || lower.starts_with("git://")
-        || lower.starts_with("git@")
-        || (lower.contains("://") && !lower.starts_with("file://"))
+    if lower.starts_with("file://") {
+        return file_url_is_local_host(t);
+    }
+    if lower.contains("://") || lower.starts_with("git@") {
+        return false;
+    }
+    if looks_like_unc(t) {
+        return false;
+    }
+    if is_windows_drive_path(t) {
+        return !path_has_dot_segment(t);
+    }
+    if t.contains('@') {
+        return false;
+    }
+    if t.contains(':') {
+        return false;
+    }
+    if t == "."
+        || t == ".."
+        || t.starts_with("./")
+        || t.starts_with(".\\")
+        || t.starts_with("../")
+        || t.starts_with("..\\")
+    {
+        return false;
+    }
+    t.starts_with('/') && !path_has_dot_segment(t)
+}
+
+fn looks_like_unc(t: &str) -> bool {
+    t.starts_with(r"\\") || t.starts_with("//")
+}
+
+fn is_windows_drive_path(t: &str) -> bool {
+    let mut chars = t.chars();
+    let Some(letter) = chars.next() else {
+        return false;
+    };
+    if !letter.is_ascii_alphabetic() {
+        return false;
+    }
+    if chars.next() != Some(':') {
+        return false;
+    }
+    matches!(chars.next(), Some('\\') | Some('/'))
+}
+
+fn path_has_dot_segment(t: &str) -> bool {
+    t.split(['/', '\\']).any(|part| part == "." || part == "..")
+}
+
+/// `file://` empty-host (`file:///…`) or `file://localhost/…` only.
+fn file_url_is_local_host(url: &str) -> bool {
+    let Some(scheme_end) = url.find("://") else {
+        return false;
+    };
+    let rest = &url[scheme_end + 3..];
+    let (host, path) = if rest.starts_with('/') {
+        ("", rest)
+    } else {
+        match rest.find('/') {
+            Some(i) => (&rest[..i], &rest[i..]),
+            None => return false,
+        }
+    };
+    let host_l = host.to_ascii_lowercase();
+    if !host_l.is_empty() && host_l != "localhost" {
+        return false;
+    }
+    if !path.starts_with('/') || path.starts_with("//") {
+        return false;
+    }
+    !path_has_dot_segment(path)
+}
+
+/// Submodule URLs that are not on the local allowlist.
+pub(crate) fn submodule_url_out_of_scope(value: &str) -> bool {
+    !submodule_url_is_local(value)
 }
 
 /// Submodule paths that would become flags or escape the worktree.
@@ -836,5 +928,52 @@ mod redact_unit {
         let s = redact_credentials("err https://u:p@host/r.git done");
         assert!(!s.contains("u:p@"));
         assert!(s.contains("***:***@host"));
+    }
+}
+
+#[cfg(test)]
+mod submodule_url_local_unit {
+    use super::*;
+
+    #[test]
+    fn allows_absolute_unix_drive_and_localhost_file_urls() {
+        for ok in [
+            "/tmp/mod.git",
+            "C:/src/mod.git",
+            r"D:\src\mod.git",
+            "file:///tmp/mod.git",
+            "file:///C:/src/mod.git",
+            "file://localhost/tmp/mod.git",
+            "file://localhost/C:/src/mod.git",
+        ] {
+            assert!(submodule_url_is_local(ok), "expected local: {ok}");
+        }
+    }
+
+    #[test]
+    fn rejects_scp_network_relative_unc_and_file_hosts() {
+        for bad in [
+            "user@host:path",
+            "github.com:org/repo.git",
+            "git@github.com:org/repo.git",
+            "https://example.invalid/mod.git",
+            "http://example.invalid/mod.git",
+            "ssh://git@example.invalid/mod.git",
+            "git://example.invalid/mod.git",
+            "file://example.invalid/mod.git",
+            "file://host/tmp/mod.git",
+            "./mod",
+            "../mod",
+            "vendor/mod",
+            "//server/share/mod.git",
+            r"\\server\share\mod.git",
+            "file:////server/share/mod.git",
+            "file:////?/C:/mod.git",
+        ] {
+            assert!(
+                submodule_url_out_of_scope(bad),
+                "expected out of scope: {bad}"
+            );
+        }
     }
 }
