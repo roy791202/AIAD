@@ -187,6 +187,39 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Submodule URLs must be local (relative or `file://`); never network schemes.
+pub(crate) fn submodule_url_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    remote_url_out_of_scope(t)
+        || lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("ssh://")
+        || lower.starts_with("git://")
+        || lower.starts_with("git@")
+        || (lower.contains("://") && !lower.starts_with("file://"))
+}
+
+/// Submodule paths that would become flags or escape the worktree.
+pub(crate) fn submodule_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains('\\')
+        || t == "."
+        || t == ".."
+        || t.contains("/../")
+        || t.starts_with("../")
+        || t.ends_with("/..")
+        || matches!(
+            lower.as_str(),
+            "--remote" | "--force" | "-f" | "--recursive" | "--" | "--init"
+        )
+}
+
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     t.starts_with('-')
@@ -656,6 +689,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn submodule_update(
+        &self,
+        _repo: &str,
+        _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

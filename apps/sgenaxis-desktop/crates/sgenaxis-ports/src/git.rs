@@ -297,6 +297,12 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Submodule update requires approval (no skip default). Superproject only:
+///   `git submodule update -- <path>` for exactly one pathspec. Never
+///   `--remote` / `--force` / `-f` / nested `--recursive`. Never http(s) /
+///   ssh / git:// fetch. Never push. The recorded submodule URL must already
+///   be a local path or `file://`. Missing paths, option-like names, and
+///   network URLs fail honestly with no gitlink or worktree mutation.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -684,6 +690,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Check out the recorded gitlink SHA for one submodule. Requires approval.
+    /// `git submodule update -- <path>` from the superproject. Exactly one
+    /// pathspec. Never `--remote` / `--force` / `-f` / nested `--recursive`.
+    /// Never http(s) / ssh / git:// fetch. Never push. The submodule URL must
+    /// already be a local path or `file://` (same rule as submodule add).
+    /// Missing paths, option-like names, and network URLs fail honestly.
+    fn submodule_update(
+        &self,
+        repo: &str,
+        path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
