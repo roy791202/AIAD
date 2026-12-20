@@ -1,40 +1,38 @@
 # PD-GIT-SUBMODULE-SYNC-01 — Independent TDD review
 
-**Verdict:** **TDD_PASS**
+**Verdict:** **TDD_PASS** (re-run after high-tier RETURN fix on `93e2032`)
 
-**Date (UTC):** 2026-12-20T15:20:00Z
+The `fca997e` **TDD_PASS** is **superseded**. Merge evidence is this re-run on implementer SHA **`93e2032`**.
+
+**Date (UTC):** 2026-12-20T15:23:00Z
 
 | Role | Identity | Distinct? |
 |------|----------|-----------|
 | **Implementer** | `bc-ab62af4a-8215-5974-a198-a12f768172fb` (`Submodule sync port`, branch `cursor/submodule-sync-port-6f5f`) | — |
 | **Verifier (this agent)** | `bc-35987a03-a861-54b0-b66f-fa761e60f435` (`Sync port TDD`, branch `cursor/sync-port-tdd-8287`) | **Yes — not the implementer; did not write product code or tests** |
 
-PR footer also names `bc-f54c107b-5ef4-4c6b-a8be-941b53eb221c` (dispatch parent, branch `docs/queue-git-submodule-update-deinit-sync`). That id is **not** this verifier. Canonical implementer is the user-supplied `bc-ab62af4a-8215-5974-a198-a12f768172fb`.
-
 **Reviewed PR:** https://github.com/roy791202/AIAD/pull/294 (draft)  
 **Reviewed branch:** `cursor/submodule-sync-port-6f5f`  
-**Reviewed SHA:** `fca997e7f1353298cb9e68fb381272553f82588f` (impl `0037f3f79708c891726bfc43960c1c13f04a384b` + board `prUrl`)  
-**BDD source:** preproduction packet on Story `S-GIT-WRITE-SUBMODULE-SYNC-01` (board `bdd`); **`docs/bdd/PD-GIT-SUBMODULE-SYNC-01.feature` is missing** on the branch (verified anyway per dispatch).
+**Reviewed SHA:** `93e20324309c04841c3d3dceda4bc60f20006324` (`fix(PD-GIT-SUBMODULE-SYNC-01): reject relative UNC and file-host submodule URLs`)  
+**BDD source:** dispatch packet + Story `S-GIT-WRITE-SUBMODULE-SYNC-01` `bdd`; **`docs/bdd/PD-GIT-SUBMODULE-SYNC-01.feature` still missing**.
 
-Implementer READY_FOR_TDD / board `tdd: Green` is **not** used as evidence. This agent independently re-ran the named adapter tests.
+Implementer READY_FOR_TDD / board `tdd: Green` is **not** used as evidence.
 
 **Not done by this verifier:** merge, Done/blue, `approvedBy`, product code, test assertions.
 
-High-tier review is **still required** (new `GitWritePort` method). This report is section A only.
+High-tier must re-review the RETURN fix. This report is section A only.
 
-## Commands (independent re-run)
+## Commands (independent re-run on `93e2032`)
 
 Toolchain: `rustc 1.83.0 (90b35a623 2024-11-26)`, `cargo 1.83.0 (5ffbef321 2024-10-29)`, `git 2.43.0`.  
-Platform: Linux x86_64 only. Cwd: `apps/sgenaxis-desktop` on a worktree of `fca997e`.
-
-Package crate name is `eluslot-adapters` (directory `sgenaxis-adapters`).
+Platform: Linux x86_64. Cwd: `apps/sgenaxis-desktop` worktree at `93e2032`. Crate: `eluslot-adapters`.
 
 | Step | Command | Exit | Notes |
 |------|---------|------|-------|
 | 1 | `cargo test -p eluslot-adapters --lib pd_git_submodule_sync_01 -- --nocapture --test-threads=1` | **0** | **5 passed**, 0 failed, **0 ignored** |
-| 2 | `cargo test -p eluslot-adapters --lib submodule_url_is_local -- --nocapture` | **0** | **1 passed** (`submodule_url_is_local_accepts_path_and_file_rejects_http`) |
+| 2 | `cargo test -p eluslot-adapters --lib submodule_url_is_local -- --nocapture` | **0** | **1 passed** (helper allowlist, including `git@`) |
 
-Log: `reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01-evidence/named-tests-fca997e.txt`.
+Log: `reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01-evidence/named-tests-93e2032.txt`.
 
 Step 1 stdout:
 
@@ -46,78 +44,54 @@ test tests_git02::std_write_temp::pd_git_submodule_sync_01_3_missing_recursive_f
 test tests_git::pd_git_submodule_sync_01_fake_records_only_when_approved_and_local ... ok
 test tests_git::pd_git_submodule_sync_01_gated_blocks_even_when_approved ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 236 filtered out; finished in 0.27s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 236 filtered out; finished in 0.28s
 ```
 
-No `#[ignore]` / skip / only on these tests. Filter matched `pd_git_submodule_sync_01` (covers `_01_1` / `_01_2` / `_01_3` plus fake/gated).
+No `#[ignore]` / skip / only on these tests.
 
-## Packet vs tests (assertions not weakened)
+## RETURN-fix rejects (`93e2032`)
 
-BDD verified from dispatch + Story card (no `.feature` file):
+High-tier RETURN required: `../`, `./`, `file://hostname`, UNC, plus previous `https` / `http` / `git@`.
 
-| Scenario | Packet Then | Tests (this run) | Result |
-|----------|-------------|------------------|--------|
-| **PD-GIT-SUBMODULE-SYNC-01-1** Denied approval does not sync; config URL unchanged | `PermissionDenied`; `.git/config` submodule URL unchanged | Std `pd_git_submodule_sync_01_1_denied_approval_keeps_config_url`: denied → `PortError::PermissionDenied`; `submodule.vendor.url` and `.gitmodules` URL unchanged vs pre-call snapshot. Fake: denied leaves `last_submodule_sync` none and config still `/tmp/sub-b.git`. | **PASS** |
-| **PD-GIT-SUBMODULE-SYNC-01-2** Approved: `.git/config` submodule.url matches `.gitmodules`; no fetch | config URL == `.gitmodules`; no fetch | Std `pd_git_submodule_sync_01_2_approved_copies_gitmodules_url_without_fetch`: after granted, config URL equals gitmodules URL; vendor `HEAD` unchanged; `.git/modules/vendor` `for-each-ref` unchanged; parent + module `FETCH_HEAD` bytes unchanged. Fake: config becomes `/tmp/sub-a.git`; `last_fetch` none; `push_count` 0. | **PASS** |
-| **PD-GIT-SUBMODULE-SYNC-01-3** Missing path, `--recursive`, `-f`, or http(s) URL fail honestly | fail without config mutation | Std `pd_git_submodule_sync_01_3_missing_recursive_force_and_http_url_fail`: `ghost`, `--recursive`, `-f`, `""` each `expect_err` and config snapshot unchanged; `https://` then `http://` gitmodules URLs `expect_err`, config still the local snapshot. Fake: `""`, `"   "`, `--recursive`, `-f`, `--force`, `ghost`, and https gitmodules URL all fail; config stays `/tmp/sub-b.git`. | **PASS** |
+| Reject | Where asserted | Independent result |
+|--------|----------------|--------------------|
+| `../other.git` | helper `!submodule_url_is_local`; std `pd_git_submodule_sync_01_3` `bad_url` loop + config snapshot unchanged | **PASS** |
+| `./other.git` | helper; std `01_3` loop + config unchanged | **PASS** |
+| `file://hostname/path` | helper; std `01_3` loop + config unchanged | **PASS** |
+| UNC `//host/share/repo.git` | helper; std `01_3` loop + config unchanged | **PASS** |
+| `https://example.invalid/…` | helper; std `01_3` loop + config unchanged; fake https gitmodules `expect_err` | **PASS** |
+| `http://example.invalid/…` | helper; std `01_3` loop + config unchanged | **PASS** |
+| `git@example.invalid:r.git` | helper `assert!(!submodule_url_is_local("git@example.invalid:r.git"))`; `require_local_submodule_url` uses that predicate before `git submodule sync` | **PASS** (helper; not in std `01_3` URL loop) |
 
-Gated adapter: `pd_git_submodule_sync_01_gated_blocks_even_when_approved` still `PermissionDenied` with `GIT_WRITE_GATED_MSG` even when granted.
+Allow (still required): `/tmp/a.git`, `C:/abs/repo.git`, `C:\abs\repo.git`, `file:///tmp/a.git`, `file://localhost/tmp/a.git` — helper asserts true.
 
-## Integrity checks
+Std `01_3` still also rejects missing path / `--recursive` / `-f` / empty without mutating config.
 
-| Check | Result |
-|-------|--------|
-| No skip / `#[ignore]` / only on named tests | **PASS** (0 ignored in cargo output; no ignore attributes on these fns) |
-| Assertions vs packet | **PASS** — denied mutation, granted URL copy, no fetch, honest fail for ghost/`--recursive`/`-f`/http(s) |
-| Hardcoded success | **PASS** — `StdGitWrite::submodule_sync` runs `git submodule sync -- <path>` after local-URL check; `FakeGitWrite` copies seeded gitmodules URL into config (not `Ok(())` unconditionally); gated always denies |
-| `.feature` edited | **PASS** (no `.feature` diff vs `main`; file never present) |
-| Product/tests edited by this verifier | **PASS** (none) |
-| Layering | **PASS** — `eluslot-ports` Cargo.toml has empty `[dependencies]`; only adapters implement the new method (`FakeGitWrite`, `StdGitWrite`, `GatedGitWrite`) |
+## Packet vs tests (`93e2032`)
 
-## RED evidence
+| Scenario | Result |
+|----------|--------|
+| **PD-GIT-SUBMODULE-SYNC-01-1** Denied; config URL unchanged | **PASS** |
+| **PD-GIT-SUBMODULE-SYNC-01-2** Approved copies `.gitmodules` URL; no fetch | **PASS** |
+| **PD-GIT-SUBMODULE-SYNC-01-3** Missing / `--recursive` / `-f` / non-local URLs fail honestly | **PASS** (now includes `../` `./` `file://hostname` UNC plus https/http) |
 
-Implementer notes cite local `reports/dispatch-pd/PD-GIT-SUBMODULE-SYNC-01.md` (gitignored; **not** in PR #294). This verifier **did not** replay RED on a stub tree.
+## Test inventory (`93e2032`)
 
-| Item | Status |
+| Test | Result |
 |------|--------|
-| RED log in git / this workspace | **NOT RUN** — evidence file not present here; cannot independently date RED vs GREEN |
-| GREEN | Independently replayed: 5/5 named tests PASS |
+| `pd_git_submodule_sync_01_1_denied_approval_keeps_config_url` | **PASS** |
+| `pd_git_submodule_sync_01_2_approved_copies_gitmodules_url_without_fetch` | **PASS** |
+| `pd_git_submodule_sync_01_3_missing_recursive_force_and_http_url_fail` | **PASS** |
+| `pd_git_submodule_sync_01_fake_records_only_when_approved_and_local` | **PASS** |
+| `pd_git_submodule_sync_01_gated_blocks_even_when_approved` | **PASS** |
+| `submodule_url_is_local_accepts_path_and_file_rejects_http` | **PASS** |
+| UI / E2E | **NOT RUN** (Port/adapter only) |
+| Windows / macOS | **NOT RUN** (Linux only) |
 
-Not used as a fail: tests assert observable git config / FETCH_HEAD / PermissionDenied, not a constant `Ok(())`. Missing gitignored RED is recorded, not forged.
+## History (not merge evidence)
 
-## UI / other platforms
-
-Interface is Port/adapter (`GitWritePort.submodule_sync`). No Git workbench UI, Tauri command, or screenshot steps in this task.
-
-| Step | Result | Reason |
-|------|--------|--------|
-| Git workbench UI (denied / granted / error) | **NOT RUN** | No UI surface in this slice; dispatch: Port/adapter only |
-| Screenshots / recording | **NOT RUN** | No UI steps to operate |
-| src-tauri IPC allowlist for submodule sync | **NOT RUN** | Out of this task; no new command in the PR |
-| Windows adapter re-run | **NOT RUN** | This environment is Linux only |
-| macOS adapter re-run | **NOT RUN** | This environment is Linux only |
-
-`NOT RUN` is not PASS.
-
-## Test inventory
-
-| Crate | Test | Result |
-|-------|------|--------|
-| `eluslot-adapters` | `tests_git02::std_write_temp::pd_git_submodule_sync_01_1_denied_approval_keeps_config_url` | **PASS** |
-| `eluslot-adapters` | `tests_git02::std_write_temp::pd_git_submodule_sync_01_2_approved_copies_gitmodules_url_without_fetch` | **PASS** |
-| `eluslot-adapters` | `tests_git02::std_write_temp::pd_git_submodule_sync_01_3_missing_recursive_force_and_http_url_fail` | **PASS** |
-| `eluslot-adapters` | `tests_git::pd_git_submodule_sync_01_fake_records_only_when_approved_and_local` | **PASS** |
-| `eluslot-adapters` | `tests_git::pd_git_submodule_sync_01_gated_blocks_even_when_approved` | **PASS** |
-| `eluslot-adapters` | `tests_git::submodule_url_is_local_accepts_path_and_file_rejects_http` | **PASS** (helper; not a scenario id) |
-| UI / E2E | — | **NOT RUN** |
-
-## Gaps (do not block this TDD_PASS)
-
-1. **`docs/bdd/PD-GIT-SUBMODULE-SYNC-01.feature` missing** — scenarios verified from dispatch + board Story `bdd`. High-tier / preproduction may add the file.
-2. **RED evidence file not in git** — typical for `reports/`; not independently replayed.
-3. **New Port method** — independent high-tier review is required before merge (`roles-and-gates.md`).
-4. **Linux-only re-run**.
-5. **No UI** — UI steps **NOT RUN**.
+- 2026-12-20T15:20Z: `fca997e` TDD_PASS (5/5). High-tier later RETURN: local URL allowlist incomplete.
+- 2026-12-20T15:23Z: this re-run on `93e2032` → **TDD_PASS**.
 
 ## Integrity (actions)
 
