@@ -81,6 +81,10 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Sparse-checkout add: `git sparse-checkout add -- <dir>` (exactly one
+//!   cone directory). Existing patterns remain (does not replace like `set`).
+//!   Never `--stdin` / `--force` / `-f` / `--no-cone` / `--skip-checks`.
+//!   Never fetch / clone / push. Empty / `-flag` / `..` fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1333,6 +1337,22 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn sparse_checkout_add(
+        &self,
+        repo: &str,
+        dir: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let cone = dir.trim();
+        crate::git_write::require_sparse_checkout_dir(cone)?;
+        // Exactly one cone directory: `git sparse-checkout add -- <dir>`.
+        // Never `set` (replace). Never `--stdin` / `--force` / `-f` /
+        // `--no-cone` / `--skip-checks`. `--` stops option parse.
+        self.run(repo, &["sparse-checkout", "add", "--", cone])?;
         Ok(())
     }
 }

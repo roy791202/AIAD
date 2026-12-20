@@ -1579,6 +1579,71 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_sparse_add_01_1_denied_records_no_argv() {
+    let w = FakeGitWrite::new();
+    w.seed_sparse_checkout("/r", ["docs"]);
+
+    let denied = w.sparse_checkout_add("/r", "crates", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_sparse_checkout_add_argv("/r").is_none());
+    assert_eq!(
+        w.sparse_checkout_patterns_of("/r"),
+        vec!["docs".to_string()]
+    );
+}
+
+#[test]
+fn pd_git_sparse_add_01_2_approved_appends_cone_and_records_argv() {
+    let w = FakeGitWrite::new();
+    w.seed_sparse_checkout("/r", ["docs"]);
+
+    w.sparse_checkout_add("/r", "crates", GitWriteApproval::granted())
+        .expect("approved sparse-checkout add");
+
+    assert_eq!(
+        w.sparse_checkout_patterns_of("/r"),
+        vec!["docs".to_string(), "crates".to_string()]
+    );
+    assert_eq!(
+        w.last_sparse_checkout_add_argv("/r"),
+        Some(vec![
+            "sparse-checkout".into(),
+            "add".into(),
+            "--".into(),
+            "crates".into(),
+        ])
+    );
+    let argv = w.last_sparse_checkout_add_argv("/r").unwrap();
+    assert!(!argv.iter().any(|a| a == "set" || a == "--stdin" || a == "--force" || a == "-f"));
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_sparse_add_01_3_empty_stdin_force_parent_fail_with_no_mutation() {
+    let w = FakeGitWrite::new();
+    w.seed_sparse_checkout("/r", ["docs"]);
+
+    for bad in ["", "   ", "--stdin", "-f", "--force", "--no-cone", "--skip-checks", "..", "a/../b"]
+    {
+        let err = w.sparse_checkout_add("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.last_sparse_checkout_add_argv("/r").is_none());
+    assert_eq!(
+        w.sparse_checkout_patterns_of("/r"),
+        vec!["docs".to_string()]
+    );
+}
+
+#[test]
+fn pd_git_sparse_add_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.sparse_checkout_add("/any", "crates", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

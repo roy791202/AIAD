@@ -3567,6 +3567,101 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_cone_sparse_repo_with_docs() -> PathBuf {
+        let work = unique_temp("sparse-add");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::create_dir_all(work.join("docs")).unwrap();
+        fs::create_dir_all(work.join("crates")).unwrap();
+        fs::write(work.join("docs/readme.md"), "docs\n").unwrap();
+        fs::write(work.join("crates/lib.rs"), "crates\n").unwrap();
+        fs::write(work.join("a.txt"), "root\n").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "seed"]);
+        git(&work, &["sparse-checkout", "init", "--cone"]);
+        git(&work, &["sparse-checkout", "set", "--", "docs"]);
+        work
+    }
+
+    fn sparse_checkout_text(repo: &Path) -> String {
+        fs::read_to_string(repo.join(".git/info/sparse-checkout")).unwrap_or_default()
+    }
+
+    #[test]
+    fn pd_git_sparse_add_01_1_denied_approval_does_not_add_cone() {
+        let work = make_cone_sparse_repo_with_docs();
+        let repo = work.to_str().unwrap();
+        let before = sparse_checkout_text(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .sparse_checkout_add(repo, "crates", GitWriteApproval::denied())
+            .expect_err("denied add must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(sparse_checkout_text(&work), before);
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn pd_git_sparse_add_01_2_approved_appends_crates_docs_stays() {
+        let work = make_cone_sparse_repo_with_docs();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["remote", "-v"]);
+        let before = sparse_checkout_text(&work);
+        assert!(
+            before.lines().any(|line| line.contains("docs")),
+            "fixture must list docs: {before:?}"
+        );
+
+        w.sparse_checkout_add(repo, "crates", GitWriteApproval::granted())
+            .expect("approved add");
+
+        let listed = sparse_checkout_text(&work);
+        assert!(
+            listed.lines().any(|line| line.contains("docs")),
+            "docs must remain after add: {listed:?}"
+        );
+        assert!(
+            listed.lines().any(|line| line.contains("crates")),
+            "crates must be appended: {listed:?}"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(
+            git_stdout(&work, &["remote", "-v"]),
+            remotes_before,
+            "no push"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(!listed.to_ascii_lowercase().contains("--stdin"));
+        assert!(!listed.to_ascii_lowercase().contains("--force"));
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn pd_git_sparse_add_01_3_empty_option_like_and_parent_fail_without_mutation() {
+        let work = make_cone_sparse_repo_with_docs();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = sparse_checkout_text(&work);
+
+        for bad in ["", "   ", "--stdin", "-f", "--force", "--no-cone", "--skip-checks", ".."] {
+            w.sparse_checkout_add(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                sparse_checkout_text(&work),
+                before,
+                "sparse-checkout rewritten for {bad:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&work);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
