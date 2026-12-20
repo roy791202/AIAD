@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T14:30:00+08:00",
+  "updatedAt": "2026-12-20T16:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -32735,16 +32735,18 @@
       "level": "Task",
       "title": "Designer HOST 存檔持久化：gridSize/formSize/guides/properties 依 C1 保存契約（R-M03）",
       "parentId": "PRODUCT-UIDESIGNER-VANILLA-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T15:00:00+08:00",
+      "updatedAt": "2026-12-20T16:00:00+08:00",
       "startedAt": "2026-12-20T14:00:00+08:00",
+      "completedAt": "2026-12-20T16:00:00+08:00",
+      "approvedBy": "Owner（2026-12-20 session 指示結案；獨立驗收 TDD_PASS）",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 3,
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/285",
       "notes": [
         {
@@ -32766,6 +32768,11 @@
           "at": "2026-12-20T15:00:00+08:00",
           "by": "verifier (Claude Sonnet 5.5, 獨立驗收 session；非實作者)",
           "text": "TDD_PASS（獨立驗收，head 85e77d87）：自 packet 自行推導重測——cargo test -p eluslot-host 全綠（phase1_design_roundtrip 40/40）；packet 24 案例＋12 correction recipes 皆有對應且通過；自寫探針（已刪除、未提交）以 packet typed-output-base.json 重算 R01–R03（16777215/16777216 OK、16777217 → DESIGN_CODEC_RESOURCE_LIMIT::output_bytes）、數值接受／拒絕矩陣（meta/guides/props 三處）、unknown/duplicate/null/型別拒絕與 RFC6901 pointer、五欄位 0/false/空 保留與缺席省略、35 種文法案例與 serde_json 接受集完全一致（無回退）、深/寬輸入不爆 stack、優先序（format/version→unknown→numeric→product_pass）皆符合。未新增 HostError variant；公開簽名不變；僅動 uidesign_doc.rs＋新測試＋board。已知非缺陷：src-tauri command 路徑仍走純 serde（H2，packet 劃出範圍外）；JSON 文法錯誤訊息文字改變但前綴 '.sgendesign JSON parse error:' 與 HostError::Settings 保留；CI rust-windows 當時仍 pending，未驗。未合併 PR（由 Owner 合）。"
+        },
+        {
+          "at": "2026-12-20T16:00:00+08:00",
+          "by": "Owner（指示結案；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示結案 DEC-6）",
+          "text": "Owner 結案：PR #285 已 squash 合併（24637ce0）落地 main，四項 CI 全綠、獨立驗收 --locked 再次 TDD_PASS、Codex P2 數值守門缺陷已修並 resolve 該 thread。In Review → Done、Green → Blue、ci Pending → Green、tdd 維持 Green。"
         }
       ],
       "history": [
@@ -32796,6 +32803,13 @@
           "to": "In Review",
           "by": "verifier (Claude Sonnet 5.5, 獨立驗收 session；非實作者)",
           "note": "獨立 TDD 驗收 PASS，tdd None → Green；待 Owner 合併 PR。"
+        },
+        {
+          "at": "2026-12-20T16:00:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（指示結案；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示結案 DEC-6）",
+          "note": "Owner 指示結案 DEC-6：PR #285 合併、CI 全綠、獨立 TDD_PASS。In Review → Done（藍燈、ci Green）。"
         }
       ]
     },
