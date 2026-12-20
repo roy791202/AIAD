@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T02:12:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -26814,6 +26814,303 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SPARSE-ADD-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式追加 cone 目錄，以免 set 覆寫既有稀疏路徑",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SPARSE-ADD-01-1",
+          "title": "Denied approval does not add a cone directory",
+          "status": "None",
+          "given": "cone sparse-checkout on",
+          "when": "sparse_checkout_add denied",
+          "then": "sparse-checkout file unchanged"
+        },
+        {
+          "id": "PD-GIT-SPARSE-ADD-01-2",
+          "title": "Approved sparse_checkout_add appends one cone directory",
+          "status": "None",
+          "given": "cone sparse-checkout on for docs",
+          "when": "sparse_checkout_add granted crates",
+          "then": "docs and crates listed; no fetch"
+        },
+        {
+          "id": "PD-GIT-SPARSE-ADD-01-3",
+          "title": "Empty, option-like, and .. pathspecs fail honestly",
+          "status": "None",
+          "given": "cone sparse-checkout on",
+          "when": "--stdin -f or ..",
+          "then": "fail without mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T18:09Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-SPARSE-REAPPLY-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式重套 sparse 規則，以免誤 --force 還原整樹",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-SPARSE-REAPPLY-01-1",
+          "title": "Denied approval does not reapply sparse patterns",
+          "status": "None",
+          "given": "cone sparse-checkout on",
+          "when": "sparse_checkout_reapply denied",
+          "then": "HEAD and worktree unchanged"
+        },
+        {
+          "id": "PD-GIT-SPARSE-REAPPLY-01-2",
+          "title": "Approved sparse_checkout_reapply reapplies cone patterns",
+          "status": "None",
+          "given": "cone sparse-checkout on",
+          "when": "sparse_checkout_reapply granted",
+          "then": "reapply runs; no fetch or --force"
+        },
+        {
+          "id": "PD-GIT-SPARSE-REAPPLY-01-3",
+          "title": "--force and option-like extras fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "--force or -f",
+          "then": "fail without extra checkout flags"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T18:09Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FETCH-TAGS-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式抓遠端 tags，以免 --force 改寫既有標籤",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-1",
+          "title": "Denied approval does not fetch tags",
+          "status": "None",
+          "given": "repo with origin",
+          "when": "fetch_tags denied",
+          "then": "no FETCH_HEAD; no new tags"
+        },
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-2",
+          "title": "Approved fetch_tags updates tags without force",
+          "status": "None",
+          "given": "origin has a new tag",
+          "when": "fetch_tags granted",
+          "then": "git fetch --tags; no rewrite; no prune-tags"
+        },
+        {
+          "id": "PD-GIT-FETCH-TAGS-01-3",
+          "title": "Unknown remotes and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "missing remote or --force",
+          "then": "fail without creating remotes"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-20T18:09Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SPARSE-ADD-01",
+      "level": "Task",
+      "title": "GIT：審核式 git sparse-checkout add（單一 cone 目錄，不覆寫 set）",
+      "parentId": "S-GIT-WRITE-SPARSE-ADD-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SPARSE-ADD-01-1",
+        "PD-GIT-SPARSE-ADD-01-2",
+        "PD-GIT-SPARSE-ADD-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SPARSE-ADD-01.md. Command: git sparse-checkout add -- <dir>. Exactly one cone directory pathspec. Never set (replace), --stdin, --force, -f, --no-cone, --skip-checks, .., fetch, push. Empty/option-like paths fail honestly. Distinct from sparse_checkout_set. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-SPARSE-REAPPLY-01",
+      "level": "Task",
+      "title": "GIT：審核式 git sparse-checkout reapply（不 --force／不 disable）",
+      "parentId": "S-GIT-WRITE-SPARSE-REAPPLY-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-SPARSE-REAPPLY-01-1",
+        "PD-GIT-SPARSE-REAPPLY-01-2",
+        "PD-GIT-SPARSE-REAPPLY-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-SPARSE-REAPPLY-01.md. Command: git sparse-checkout reapply. Never --force, -f, disable, init, set, add, fetch, clone, push, reset --hard. Option-like repo paths fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FETCH-TAGS-01",
+      "level": "Task",
+      "title": "GIT：審核式 git fetch --tags（不 --force／不 --prune-tags）",
+      "parentId": "S-GIT-WRITE-FETCH-TAGS-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-21T02:12:00+08:00",
+      "updatedAt": "2026-12-21T02:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FETCH-TAGS-01-1",
+        "PD-GIT-FETCH-TAGS-01-2",
+        "PD-GIT-FETCH-TAGS-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-FETCH-TAGS-01.md. Command: git fetch --tags -- <remote>. Empty remote defaults to origin. Never --force, --force-with-lease, +refspec, --update-head-ok, --prune, --prune-tags, --all, --mirror, pull, merge, rebase, checkout, push. Distinct from fetch and fetch_prune. Unknown remotes fail honestly (do not create). Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-21T02:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     },
