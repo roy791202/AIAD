@@ -623,6 +623,8 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved sparse-checkout disable (true even on no-op).
+    last_sparse_checkout_disable: HashMap<String, bool>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -866,6 +868,14 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Whether an approved sparse-checkout disable ran for `repo`.
+    pub fn last_sparse_checkout_disable(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_sparse_checkout_disable
+            .get(&Self::key(repo))
+            .copied()
     }
 
     /// Number of approved `init_repo` calls recorded for `dir`.
@@ -2472,6 +2482,27 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn sparse_checkout_disable(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let repo = repo.trim();
+        crate::git_write::require_sparse_disable_repo(repo)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_sparse_checkout_disable
+            .insert(Self::key(repo), true);
         Ok(())
     }
 }

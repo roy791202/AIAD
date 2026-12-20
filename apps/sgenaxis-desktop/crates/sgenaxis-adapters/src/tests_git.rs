@@ -1579,6 +1579,35 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_sparse_disable_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.sparse_checkout_disable("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_sparse_checkout_disable("/r").is_none());
+
+    for bad in ["--force", "-f", "", "   ", "a\nb"] {
+        let err = w.sparse_checkout_disable(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.last_sparse_checkout_disable("/r").is_none());
+    assert!(w.last_sparse_checkout_disable("--force").is_none());
+    assert!(w.last_sparse_checkout_disable("-f").is_none());
+
+    w.sparse_checkout_disable("/r", GitWriteApproval::granted())
+        .expect("approved sparse-checkout disable");
+    assert_eq!(w.last_sparse_checkout_disable("/r"), Some(true));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_sparse_disable_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.sparse_checkout_disable("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

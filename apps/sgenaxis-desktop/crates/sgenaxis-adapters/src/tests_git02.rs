@@ -3567,6 +3567,100 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_cone_sparse_worktree() -> PathBuf {
+        let work = unique_temp("sparse-disable");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::create_dir_all(work.join("docs")).unwrap();
+        fs::create_dir_all(work.join("src")).unwrap();
+        fs::write(work.join("docs/a.txt"), "docs\n").unwrap();
+        fs::write(work.join("src/a.txt"), "src\n").unwrap();
+        git(&work, &["add", "."]);
+        git(&work, &["commit", "-m", "seed"]);
+        // Port init may not be on main; enable cone via raw git.
+        git(&work, &["sparse-checkout", "init", "--cone"]);
+        git(&work, &["sparse-checkout", "set", "--", "docs"]);
+        assert_eq!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            "true"
+        );
+        work
+    }
+
+    // PD-GIT-SPARSE-DISABLE-01-1
+    #[test]
+    fn pd_git_sparse_disable_01_1_denied_approval_keeps_sparse_checkout() {
+        let work = make_cone_sparse_worktree();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .sparse_checkout_disable(repo, GitWriteApproval::denied())
+            .expect_err("denied disable must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            "true"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    // PD-GIT-SPARSE-DISABLE-01-2
+    #[test]
+    fn pd_git_sparse_disable_01_2_approved_disables_without_fetch_force_or_reset_hard() {
+        let work = make_cone_sparse_worktree();
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["remote"]);
+        let w = StdGitWrite::new();
+        w.sparse_checkout_disable(repo, GitWriteApproval::granted())
+            .expect("approved disable");
+        assert_eq!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            "false"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["remote"]), remotes_before);
+        assert!(
+            !work.join(".git").join("FETCH_HEAD").exists(),
+            "disable must not fetch"
+        );
+        let reflog = git_stdout(&work, &["reflog"]);
+        assert!(
+            !reflog.to_ascii_lowercase().contains("reset --hard"),
+            "disable must not reset --hard: {reflog}"
+        );
+        assert!(
+            work.join("src").join("a.txt").exists(),
+            "full worktree should be restored without clone"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    // PD-GIT-SPARSE-DISABLE-01-3
+    #[test]
+    fn pd_git_sparse_disable_01_3_force_and_option_like_fail_without_extra_checkout_flags() {
+        let work = make_cone_sparse_worktree();
+        let sparse_before = git_stdout(&work, &["config", "--get", "core.sparseCheckout"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let w = StdGitWrite::new();
+        for bad in ["--force", "-f"] {
+            w.sparse_checkout_disable(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+        }
+        assert_eq!(
+            git_stdout(&work, &["config", "--get", "core.sparseCheckout"]),
+            sparse_before
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        let reflog = git_stdout(&work, &["reflog"]);
+        assert!(
+            !reflog.to_ascii_lowercase().contains("reset --hard"),
+            "no extra checkout flags: {reflog}"
+        );
+        let _ = fs::remove_dir_all(&work);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
