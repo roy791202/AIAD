@@ -157,7 +157,7 @@ function Test-Board($d) {
   $scm = @{}; foreach ($it in $items) { if ((IsObj $it) -and (IsArr (Get-V $it 'bdd'))) { foreach ($s in $it['bdd']) { if ((IsObj $s) -and (Get-V $s 'id')) { $scm[[string]$s['id']] = $s['status'] } } } }
   foreach ($it in $items) {
     if (-not (IsObj $it) -or (Get-V $it 'level') -cne 'Task' -or -not (IsArr (Get-V $it 'scenarioIds'))) { continue }
-    foreach ($s in $it['scenarioIds']) { if (-not $scm.ContainsKey([string]$s)) { $e.Add("$($it['id']): scenarioIds $s 不存在") } elseif ($it['tdd'] -ceq 'Green' -and $scm[[string]$s] -cne 'Green') { $e.Add("$($it['id']): TDD Green 但涵蓋的情境 $s 不是 Green") } }
+    foreach ($s in $it['scenarioIds']) { if (-not $scm.ContainsKey([string]$s)) { $e.Add("$($it['id']): scenarioIds $s 不存在") } elseif ($it['tdd'] -ceq 'Green' -and $scm[[string]$s] -cnotin 'Red','Green') { $e.Add("$($it['id']): TDD Green 但涵蓋的情境 $s 尚未寫測試（需 Red 或 Green；情境 Green 由獨立驗收／Story 驗收確認）") } }
   }
   $ds = @($items | Where-Object { (IsObj $_) -and (Get-V $_ 'level') -ceq 'Deployment' -and (IsStr (Get-V $_ 'version') 40) -and $_['version'] -cmatch $script:SEMVER })
   $seen = @{}
