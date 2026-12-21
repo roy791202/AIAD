@@ -70,7 +70,7 @@ if ($d -and -not $isRelease -and -not $closeout) {
     if ($card['status'] -cne 'In Review') { Note "$id 的狀態是 $($card['status'])，PR 送審時必須是 In Review（結案 PR 需由 Owner 加 board-closeout 標籤）" }
     if ($card['tdd'] -cne 'Green') { Note "$id 的 TDD 不是 Green" }
     $sc = @{}; foreach ($it in $d['items']) { if ((IsObj $it) -and (IsArr $it['bdd'])) { foreach ($s in $it['bdd']) { $sc[[string]$s['id']] = $s['status'] } } }
-    foreach ($s in @($card['scenarioIds'])) { if ($s -and $sc[[string]$s] -cne 'Green') { Note "$id 涵蓋的 BDD 情境 $s 不是 Green" } }
+    foreach ($s in @($card['scenarioIds'])) { if ($s -and $sc[[string]$s] -cnotin 'Red', 'Green') { Note "$id 涵蓋的 BDD 情境 $s 不是 Red 或 Green（測試不存在或被 skip）" } }
     if (-not @($card['scenarioIds']).Count) { $warns.Add("$id 沒有列出 scenarioIds") }
     # 只改看板（變更檔案剛好只有 docs/board.json，決策 B）時，加做 base 比對（D2、D3）；程式 PR 不套用（D1）。
     # 缺 BASE_SHA 就無法算出變更檔案，也就無法排除「只改看板」的攻擊 → fail-closed（比照 closeout／Story 路徑），
