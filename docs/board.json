@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-21T16:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33985,6 +33985,29 @@
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
         }
+      ]
+    },
+    {
+      "id": "PD-BASELINE-GAP-DOC-01",
+      "level": "Task",
+      "title": "DOC：現況 vs Baseline v1.0 落差分析與演進 roadmap",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #313 送審；無自動化測試適用。",
+      "createdAt": "2026-12-21T16:30:00+08:00",
+      "updatedAt": "2026-12-21T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "scenarioIds": [],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/313",
+      "notes": [
+        { "at": "2026-12-21T16:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/BASELINE_GAP_ANALYSIS.md（現況 vs AIAD Software Factory Baseline v1.0 落差分析＋演進 roadmap）。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #313 為準。scenarioIds 空。Owner 裁決已記於文件 §4/§5/§6。" }
+      ],
+      "history": [
+        { "at": "2026-12-21T16:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #313，讓 guard 能映射" }
       ]
     }
   ],
