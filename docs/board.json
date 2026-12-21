@@ -33857,14 +33857,16 @@
       "level": "Task",
       "title": "T12 NotifierPort Telegram adapter＋fake",
       "parentId": "S-ALERT-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-21T09:00:00+08:00",
+      "updatedAt": "2026-12-21T09:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/307",
       "estimate": {
         "hours": 2
       },
@@ -33878,6 +33880,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "沿用既有 plugin_telegram 通道；純文字、無按鈕；token/祕密不入訊息；失敗回錯誤而非 panic。無新 BDD 情境。"
+        },
+        {
+          "at": "2026-12-21T09:00:00+08:00",
+          "by": "dev-agent",
+          "text": "實作：src/adapters/telegram.rs（TelegramNotifier<C: TelegramChannel> 實作 NotifierPort；RecordingNotifier fake，fail_next 測降級）。RED：tests/telegram_adapter.rs 對缺項編譯失敗（unresolved import）；GREEN：10 條通過（純文字原樣送出、失敗回 Unavailable/Rejected 不 panic、錯誤文字遮蔽 token、含祕密訊息拒送、空訊息拒送），clippy 無警告，layering 3 條仍綠。設計：不新增依賴（Cargo.toml 未改）；實際 plugin_telegram 傳輸以 TelegramChannel trait 注入，由上層/host 接線（本卡不含具體傳輸）。workspace 有 30 條既有失敗（sgenaxis-adapters phase1_file_commit），與本工單無關。"
         }
       ],
       "history": [
@@ -33887,6 +33894,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-21T09:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T12 完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

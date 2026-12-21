@@ -2,3 +2,4 @@
 //! Concrete adapters are added by later tasks.
 
 pub mod github;
+pub mod telegram;
