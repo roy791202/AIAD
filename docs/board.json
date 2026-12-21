@@ -33552,14 +33552,16 @@
       "level": "Task",
       "title": "T05 GitHubStatusPort adapter＋fake",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-21T01:27:07+08:00",
+      "updatedAt": "2026-12-21T01:27:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/308",
       "estimate": {
         "hours": 3
       },
@@ -33573,6 +33575,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "token 只從環境變數；不可用時回 unavailable 而非 panic。無新 BDD 情境，以 adapter 單元測試覆蓋。"
+        },
+        {
+          "at": "2026-12-21T01:27:07+08:00",
+          "by": "dev-agent",
+          "text": "T05 完成：RED→GREEN。ports 的 GitHubStatusPort 回傳型別 String 不足以表達 PR/CI/main 合併後/擁有者，補 CiState{None,Running,Green,Red}＋GitHubStatus{pr_number,pr_merged,ci,main_ci_after_merge,branch_owner}，ci_status 回 Result<GitHubStatus,PortError>（僅此 Port，無他 Port 變動）。adapters/github.rs：GhCliGitHub（gh CLI，經 GhRunner 注入；token 只讀 GH_TOKEN/GITHUB_TOKEN 並以子行程環境傳入、不進 argv，所有錯誤訊息遮蔽 token）；無 token/gh 失敗/壞 JSON → Unavailable，不 panic；FakeGitHub（Running/None/MainRedAfterMerge/Unavailable）公開供 T07/T10 重用。crate Cargo.toml 加 serde_json（Cargo.lock 隨之更新）。RED：8 條斷言失敗（樁回 Unavailable）；GREEN：tests/github_adapter.rs 11 條通過、crate 全測試通過、clippy 無警告。workspace cargo test 另有既有 30 條失敗（eluslot-adapters phase1_file_commit：FIXTURE_SETUP missing helper），與本工單無關。"
         }
       ],
       "history": [
@@ -33582,6 +33589,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-21T01:27:07+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T05 GitHubStatusPort adapter＋fake 完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
