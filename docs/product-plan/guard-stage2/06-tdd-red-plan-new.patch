@@ -1,0 +1,206 @@
+diff --git a/tests/test_ai_dev_guard_planning.py b/tests/test_ai_dev_guard_planning.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ai_dev_guard_planning.py
+@@ -0,0 +1,201 @@
++"""S-GUARD-PLAN-01 — planning PRs: docs and brand-new unstarted cards, no In Review Task needed."""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++import pytest
++
++from test_ai_dev_guard_closeout import (  # noqa: F401  (repo is a fixture)
++    T0, T1, T2, TASK, _base_board, _card, _commit, _copy, _deployment, _git, _head, _out,
++    _rebase_fixture, _run_guard, repo,
++)
++
++LANE = "規劃 PR："
++NO_CARD = "PR 沒有對應的 Task 卡片"
++NEW = "PD-N-01"
++
++
++def _new(level: str = "Task", card_id: str = NEW, **kw: object) -> dict:
++    card = {
++        "id": card_id, "level": level, "title": f"{level} {card_id}", "parentId": "PD-E-01",
++        "status": "Backlog", "light": "Gray", "createdAt": T2, "updatedAt": T2, "tdd": "None", "ci": "None",
++        "notes": [{"at": T2, "by": "high-tier", "text": "preproduction"}],
++        "history": [{"at": T2, "from": "(new)", "to": kw.get("status", "Backlog"), "by": "high-tier"}],
++    }
++    if level == "Story":
++        card["bdd"] = [{"id": f"{card_id}-1", "title": "scenario", "status": "None"}]
++    card.update(kw)
++    return card
++
++
++def _add(*cards: dict) -> dict:
++    board = _base_board()
++    board["items"] += cards
++    board["updatedAt"] = T2
++    return board
++
++
++def _write(repo: Path, rel: str, text: str = "x\n") -> None:
++    p = repo / rel
++    p.parent.mkdir(parents=True, exist_ok=True)
++    p.write_text(text, encoding="utf-8")
++
++
++def _run(repo: Path, title: str = "docs: preproduction", labels: str = "", **kw: object):
++    return _run_guard(repo, title=title, labels=labels, ref="docs/preproduction", **kw)
++
++
++def _assert_pass(p) -> None:
++    assert p.returncode == 0, _out(p)
++    assert LANE in _out(p)
++
++
++def _assert_fail(p, message: str) -> None:
++    assert p.returncode == 1, _out(p)
++    assert message in _out(p)
++    assert LANE not in _out(p)
++
++
++@pytest.mark.parametrize("rel", ["docs/plan/01-requirements.md", "docs/規劃/需求.md", "docs/plan/06-tdd-red.patch"])
++def test_s_guard_plan_01_1_docs_only_pr_passes(repo: Path, rel: str) -> None:
++    _write(repo, rel)
++    _commit(repo, "head")
++    _assert_pass(_run(repo))
++
++
++@pytest.mark.parametrize("card", [
++    _new(), _new(status="Todo"), _new(tdd="Red"), _new("Story"), _new("Epic", parentId=None),
++    _new(light="Red", lightReason="待決策：門檻數值"),
++], ids=["backlog", "todo", "tdd-red", "story", "epic", "decision"])
++def test_s_guard_plan_01_2_new_unstarted_card_passes(repo: Path, card: dict) -> None:
++    _write(repo, "docs/plan/07-tasks.md")
++    _head(repo, _add(card))
++    _assert_pass(_run(repo))
++
++
++@pytest.mark.parametrize(("card", "reason"), [
++    (_new(status="In Progress", light="Green"), "status 必須是 Backlog／Todo（目前 In Progress）"),
++    (_new(light="Green"), "light 必須是 Gray，或 Red 且 lightReason 以「待決策：」開頭"),
++    (_new(light="Red", lightReason="blocked"), "light 必須是 Gray，或 Red 且 lightReason 以「待決策：」開頭"),
++    (_new(tdd="Green"), "tdd 必須是 None／Red"),
++    (_new("Story", bdd=[{"id": "S-N-1", "title": "s", "status": "Green"}]), "BDD 情境 S-N-1 不可預先標成 Green"),
++    (_new(ci="Green"), "ci 必須是 None"),
++    (_new(approvedBy="Owner"), "不可填 approvedBy"),
++    (_new(prUrl="https://github.com/example/repo/pull/9"), "不可填 prUrl"),
++    (_new(startedAt=T2), "不可填 startedAt"),
++    (_new(completedAt=T2), "不可填 completedAt"),
++], ids=["in-progress", "light-green", "red-not-decision", "tdd-green", "bdd-green", "ci-green",
++        "approved", "pr-url", "started", "completed"])
++def test_s_guard_plan_01_3_new_card_claiming_progress_fails(repo: Path, card: dict, reason: str) -> None:
++    _head(repo, _add(card))
++    _assert_fail(_run(repo), f"{NEW}: 規劃 PR 新增的卡片 {reason}")
++
++
++@pytest.mark.parametrize("rel", [
++    "apps/app/main.rs", ".agents/skills/ai-dev-pipeline/SKILL.md", "docs/tool.ps1", "docs/build_plan.py", "README.md",
++])
++def test_s_guard_plan_01_4_other_files_are_not_planning(repo: Path, rel: str) -> None:
++    _write(repo, "docs/plan/a.md")
++    _write(repo, rel)
++    _commit(repo, "head")
++    _assert_fail(_run(repo), NO_CARD)
++
++
++def test_s_guard_plan_01_4_moving_product_file_into_docs_is_not_planning(repo: Path) -> None:
++    _write(repo, "apps/app/main.txt", "line\n" * 20)
++    _commit(repo, "base2")
++    (repo / "docs/plan").mkdir()
++    _git(repo, "mv", "apps/app/main.txt", "docs/plan/main.txt")
++    _commit(repo, "head")
++    _assert_fail(_run(repo), NO_CARD)
++
++
++def test_s_guard_plan_01_5_feature_without_spec_label_fails(repo: Path) -> None:
++    _write(repo, "docs/bdd/S-N.feature", "Feature: x\n")
++    _commit(repo, "head")
++    p = _run(repo)
++    assert p.returncode == 1, _out(p)
++    assert "需要核准者加上 spec-change 標籤" in _out(p)
++    assert NO_CARD not in _out(p)
++
++
++def test_s_guard_plan_01_5_feature_with_spec_label_passes(repo: Path) -> None:
++    _write(repo, "docs/bdd/S-N.feature", "Feature: x\n")
++    _commit(repo, "head")
++    _assert_pass(_run(repo, labels="spec-change"))
++
++
++def test_s_guard_plan_01_6_planned_deployment_needs_no_changelog(repo: Path) -> None:
++    _head(repo, _add(_deployment("PD-D-09", "PD-E-01")))
++    p = _run(repo)
++    _assert_pass(p)
++    assert "CHANGELOG" not in _out(p)
++
++
++def test_s_guard_plan_01_6_started_deployment_fails(repo: Path) -> None:
++    _head(repo, _add(_deployment("PD-D-09", "PD-E-01", "Deploying")))
++    p = _run(repo)
++    _assert_fail(p, "PD-D-09: 規劃 PR 新增的卡片 status 必須是 Planned（目前 Deploying）")
++    assert "必須更新 CHANGELOG.md" in _out(p)
++
++
++@pytest.mark.parametrize("status", ["In Progress", "In Review", "Done"])
++def test_s_guard_plan_01_7_started_card_is_untouchable(repo: Path, status: str) -> None:
++    base = _base_board()
++    card = _card(base, TASK)
++    if status == "In Progress":
++        card.update(status=status, tdd="Red")
++    elif status == "Done":
++        card.update(status=status, light="Blue", ci="Green", completedAt=T1)
++    _rebase_fixture(repo, base)
++    head = _copy(base)
++    _card(head, TASK)["notes"].append({"at": T2, "by": "high-tier", "text": "note"})
++    _head(repo, head)
++    _assert_fail(_run(repo), f"{TASK}: 規劃 PR 只可修改 Backlog／Todo 的卡片（base 是 {status}）")
++
++
++def test_s_guard_plan_01_7_deleting_card_fails(repo: Path) -> None:
++    board = _add(_new())
++    board["items"] = [c for c in board["items"] if c["id"] != TASK]
++    _head(repo, board)
++    _assert_fail(_run(repo), f"{TASK}: 規劃 PR 不可刪除卡片")
++
++
++def test_s_guard_plan_01_7_case_twin_does_not_hide_deletion(repo: Path) -> None:
++    board = _add(_new(card_id=TASK.lower()))
++    board["items"] = [c for c in board["items"] if c["id"] != TASK]
++    _head(repo, board)
++    _assert_fail(_run(repo), f"{TASK}: 規劃 PR 不可刪除卡片")
++
++
++def test_s_guard_plan_01_7_top_level_change_fails(repo: Path) -> None:
++    board = _add(_new())
++    board["project"] = "other"
++    _head(repo, board)
++    _assert_fail(_run(repo), "規劃 PR 不可修改看板最上層欄位：project")
++
++
++def test_s_guard_plan_01_8_board_without_card_change_is_not_planning(repo: Path) -> None:
++    board = _base_board()
++    board["updatedAt"] = T2
++    _head(repo, board)
++    _assert_fail(_run(repo), NO_CARD)
++
++
++@pytest.mark.parametrize("base_sha", ["", "0" * 40], ids=["missing", "unknown"])
++def test_s_guard_plan_01_8_unreadable_base_fails_closed(repo: Path, base_sha: str) -> None:
++    _head(repo, _add(_new()))
++    _assert_fail(_run(repo, base_sha=base_sha), NO_CARD)
++
++
++@pytest.mark.parametrize("level", ["Task", "Story"])
++def test_s_guard_plan_01_9_title_may_name_the_new_card(repo: Path, level: str) -> None:
++    _head(repo, _add(_new(level)))
++    _assert_pass(_run(repo, title=f"chore(board): preproduction [{NEW}]"))
++
++
++def test_s_guard_plan_01_9_code_pr_of_unstarted_task_still_fails(repo: Path) -> None:
++    _write(repo, "apps/app/main.rs")
++    _head(repo, _add(_new()))
++    _assert_fail(_run(repo, title=f"feat: work ({NEW})"), f"{NEW} 的狀態是 Backlog，PR 送審時必須是 In Review")
