@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-21T16:30:00+08:00",
+  "updatedAt": "2026-12-22T10:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34008,6 +34008,29 @@
       ],
       "history": [
         { "at": "2026-12-21T16:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #313，讓 guard 能映射" }
+      ]
+    },
+    {
+      "id": "PD-PROP-LIGHTSOUT-GUARD-01",
+      "level": "Task",
+      "title": "DOC：關燈化 guard-change 設計提案（獨立權威＋罕見化）",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #314 送審；無自動化測試適用。",
+      "createdAt": "2026-12-22T10:30:00+08:00",
+      "updatedAt": "2026-12-22T10:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "scenarioIds": [],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/314",
+      "notes": [
+        { "at": "2026-12-22T10:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/proposals/DESIGN-lights-out-guard-change.md（關燈化 guard-change 設計提案：不拆承重牆＝產線不得自改護欄；槓桿 A 罕見化、槓桿 B 權威外部化具韌性、C0–C3 分級）。取代舊 RULE-CHANGE-guard-merge-authority.md 草稿。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #314 為準。scenarioIds 空。提案 draft、不自動生效，每項採用各自走預製期。" }
+      ],
+      "history": [
+        { "at": "2026-12-22T10:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #314，讓 guard 能映射" }
       ]
     },
     {
