@@ -35265,59 +35265,6 @@
           "note": "預製期建立；灰燈待派，不自動開工。"
         }
       ]
-    },
-    {
-      "id": "DEP-DA-STAGING-RC1",
-      "level": "Deployment",
-      "title": "P2.0 Delegated Authority Staging RC（v0.1.0-rc.1，惰性落地、fake-only、不開真實能力）",
-      "parentId": "EPIC-P2-DELAUTH",
-      "status": "Planned",
-      "light": "Gray",
-      "version": "v0.1.0-rc.1",
-      "releaseType": "RC",
-      "environment": "Staging",
-      "strategy": "FeatureFlag",
-      "includes": [
-        "S-DA-01",
-        "S-DA-02",
-        "S-DA-03",
-        "S-DA-04",
-        "S-DA-05",
-        "S-DA-06",
-        "S-DA-07"
-      ],
-      "featureFlags": [
-        "pr_merge_policy.enabled",
-        "authority_registry.autonomous_enabled",
-        "engine.mode=audit_only"
-      ],
-      "healthChecks": "None",
-      "rollbackPlan": "預設即惰性（flags off、registry 空、fake-only），本就無真實世界副作用可回。需要時 git revert crate 變更（不 force push、不改 main 歷史）。因 fake-only，回滾後至多清掉記憶體/檔案稽核紀錄，無殘留真實合併/發布。",
-      "createdAt": "2026-12-23T10:30:00+08:00",
-      "updatedAt": "2026-12-23T10:30:00+08:00",
-      "owner": "AIAD",
-      "role": "high-tier",
-      "notes": [
-        {
-          "at": "2026-12-23T10:30:00+08:00",
-          "by": "high-tier",
-          "text": "預製期（步驟 9）建立的 Planned Deployment 卡。階段 1 Staging RC：對 fake 證據夾具跑完整 evaluate→execute→audit，pr.merge 仍 off、registry 空、executor fake。規格見 docs/product-plan/delegated-authority/08-release-plan.md。"
-        },
-        {
-          "at": "2026-12-23T10:30:00+08:00",
-          "by": "high-tier",
-          "text": "本卡不開任何真實能力：executor fake-only 為結構保證（型別＋分層＋源碼掃描），非旗標。真實 GitHub/registry 能力＝P3，另案、另 Deployment、須 Owner 於 Prod 關卡核准。Prod 卡刻意不預建（approvedBy 不預填，避免造假）。"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-23T10:30:00+08:00",
-          "from": "(new)",
-          "to": "Planned",
-          "by": "high-tier",
-          "note": "預製期建立發布規劃；Planned，未部署。"
-        }
-      ]
     }
   ],
   "migration": {
