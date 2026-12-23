@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-22T10:30:00+08:00",
+  "updatedAt": "2026-12-24T00:01:21+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34031,6 +34031,563 @@
       ],
       "history": [
         { "at": "2026-12-22T10:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #314，讓 guard 能映射" }
+      ]
+    },
+    {
+      "id": "S-GUARD-PROT-01",
+      "level": "Story",
+      "title": "S-GUARD-PROT-01 護欄 PR 有自己的通道，且保護檔變更一定被認出",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PROT-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PROT-01-1",
+          "title": "有 guard-change 標籤的純護欄 PR 不需要 Task 卡片",
+          "given": "PR 只改了保護檔、護欄測試和 docs/ 文件；PR 有 guard-change 標籤，標題與分支都沒有卡片 ID",
+          "when": "guard 執行",
+          "then": "guard 通過，並顯示這是護欄 PR",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-2",
+          "title": "沒有 guard-change 標籤就不通過",
+          "given": "PR 改了保護檔，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出需要 guard-change 標籤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-3",
+          "title": "護欄 PR 不可夾帶其他變更",
+          "given": "有 guard-change 標籤的 PR 改了保護檔，另改了 <檔案>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出 <檔案>",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-4",
+          "title": "把保護檔搬到別處仍需要標籤",
+          "given": "PR 把 .githooks/pre-commit 搬到 docs/ 下，內容不變；PR 對應到送審中的 Task，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出原路徑 .githooks/pre-commit",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-5",
+          "title": "非 ASCII 檔名的保護檔仍需要標籤",
+          "given": "PR 新增 .githooks/檢查.ps1，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出 .githooks/檢查.ps1",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-6",
+          "title": "只有標籤、沒有保護檔變更時，不走護欄通道",
+          "given": "PR 有 guard-change 標籤，但只改了產品程式，也沒有對應卡片",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出沒有對應的 Task 卡片",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-PLAN-01",
+      "level": "Story",
+      "title": "S-GUARD-PLAN-01 規劃 PR 可以新增文件與未開工的卡片",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PLAN-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PLAN-01-1",
+          "title": "只改規劃文件的 PR 通過",
+          "given": "PR 只改了 docs/ 下允許的文件，沒有對應卡片",
+          "when": "guard 執行",
+          "then": "guard 通過，並顯示這是規劃 PR",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-2",
+          "title": "新增未開工的卡片通過",
+          "given": "PR 新增一張 <卡片>",
+          "when": "guard 執行",
+          "then": "guard 通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-3",
+          "title": "新卡不可宣稱已有進度或已核准",
+          "given": "PR 新增一張 <違規內容> 的卡片",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出卡片 ID 與違規欄位",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-4",
+          "title": "含有規劃文件以外的變更就不是規劃 PR",
+          "given": "沒有對應卡片的 PR 除了規劃文件，還 <其他變更>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出沒有對應的 Task 卡片",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-5",
+          "title": "新增 BDD 情境仍需要核准標籤",
+          "given": "規劃 PR 新增了 .feature 檔",
+          "when": "guard 執行",
+          "then": "沒有 spec-change 標籤時失敗，有標籤時通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-6",
+          "title": "規劃中的佈署卡不要求 CHANGELOG",
+          "given": "規劃 PR 新增一張佈署卡",
+          "when": "guard 執行",
+          "then": "佈署卡為 Planned 時通過，且不要求更新 CHANGELOG；佈署卡已開始佈署時失敗，並要求更新 CHANGELOG",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-7",
+          "title": "規劃 PR 不可動到既有進度",
+          "given": "規劃 PR <變更>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出被動到的卡片或欄位",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-8",
+          "title": "無法判斷或沒有實質變更時不放行",
+          "given": "沒有對應卡片的 PR，且 <情況>",
+          "when": "guard 執行",
+          "then": "guard 失敗",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-9",
+          "title": "標題可以寫出正在規劃的卡片 ID，但不能藉此夾帶程式",
+          "given": "PR 標題含有本 PR 新增的 Backlog 卡片 ID",
+          "when": "guard 執行",
+          "then": "只有規劃內容時通過；含有產品程式時失敗，並指出卡片必須是 In Review",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-PLAN-02",
+      "level": "Story",
+      "title": "S-GUARD-PLAN-02 規劃 PR 可以修訂尚未開工的卡片",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PLAN-02.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PLAN-02-1",
+          "title": "修訂 Backlog 或 Todo 的卡片通過",
+          "given": "base 看板上有一張未開工的卡片",
+          "when": "規劃 PR <修訂> 且 guard 執行",
+          "then": "guard 通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-02-2",
+          "title": "修訂不可宣稱進度、核准或改寫紀錄",
+          "given": "base 看板上有一張未開工的卡片",
+          "when": "規劃 PR <違規修訂> 且 guard 執行",
+          "then": "guard 失敗，並指出卡片 ID 與違規欄位",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-LABEL-01",
+      "level": "Story",
+      "title": "S-GUARD-LABEL-01 guard 依 PR 當下的標籤判斷",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-LABEL-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-LABEL-01-1",
+          "title": "讀取 PR 目前的標籤",
+          "given": "PR 目前有 spec-change 和 bug 標籤",
+          "when": "讀取標籤",
+          "then": "得到這兩個標籤；PR 沒有標籤時得到空值且不算錯誤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-2",
+          "title": "讀不到標籤時不放行",
+          "given": "<情況>",
+          "when": "讀取標籤",
+          "then": "讀取失敗，且不輸出任何標籤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-3",
+          "title": "標籤名稱不能偽裝成另一個標籤",
+          "given": "PR 有一個名為 \"bug,guard-change\" 的標籤",
+          "when": "讀取標籤",
+          "then": "讀取失敗，不會被當成 guard-change",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-4",
+          "title": "CI 使用即時標籤，且只有讀取權限",
+          "given": "AI Dev Guard 的 workflow",
+          "when": "檢查設定",
+          "then": "它不使用觸發事件附帶的標籤；token 只有讀取權限",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-REQ-01",
+      "level": "Story",
+      "title": "S-GUARD-REQ-01 guard 成為合併到 main 的必要檢查",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-REQ-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-REQ-01-1",
+          "title": "版本化的規則包含 guard 並保留階段 1 的保護",
+          "given": "docs/ci/main-ruleset.stage2.json",
+          "when": "與階段 1 的規則比對",
+          "then": "必要檢查是 guard、tests、lint + test subset、rust-windows；其他保護不變，略過名單是空的",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-REQ-01-2",
+          "title": "套用後紅燈被擋、綠燈放行",
+          "given": "Owner 已把規則更新到 GitHub",
+          "when": "以只讀方式查看 PR 的合併狀態",
+          "then": "guard 紅燈的 PR 不可合併；四項檢查全綠且沒有衝突的 PR 可以合併",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "PD-GUARD-PROT-LANE-01",
+      "level": "Task",
+      "title": "guard：變更檔案清單與護欄通道",
+      "parentId": "S-GUARD-PROT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-prot.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。前置：PR #311 由 Owner 決定合併或關閉後才可派工。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-GUARD-PROT-01-1",
+        "S-GUARD-PROT-01-2",
+        "S-GUARD-PROT-01-3",
+        "S-GUARD-PROT-01-4",
+        "S-GUARD-PROT-01-5",
+        "S-GUARD-PROT-01-6"
+      ]
+    },
+    {
+      "id": "PD-GUARD-PLAN-NEW-01",
+      "level": "Task",
+      "title": "guard：規劃通道（文件與新卡）",
+      "parentId": "S-GUARD-PLAN-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-plan-new.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PROT-LANE-01。既有卡的修改在本卡一律拒絕。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-GUARD-PLAN-01-1",
+        "S-GUARD-PLAN-01-2",
+        "S-GUARD-PLAN-01-3",
+        "S-GUARD-PLAN-01-4",
+        "S-GUARD-PLAN-01-5",
+        "S-GUARD-PLAN-01-6",
+        "S-GUARD-PLAN-01-7",
+        "S-GUARD-PLAN-01-8",
+        "S-GUARD-PLAN-01-9"
+      ]
+    },
+    {
+      "id": "PD-GUARD-PLAN-EDIT-01",
+      "level": "Task",
+      "title": "guard：規劃通道（修訂未開工的卡）",
+      "parentId": "S-GUARD-PLAN-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-plan-edit.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PLAN-NEW-01。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-GUARD-PLAN-02-1",
+        "S-GUARD-PLAN-02-2"
+      ]
+    },
+    {
+      "id": "PD-GUARD-LABEL-LIVE-01",
+      "level": "Task",
+      "title": "guard：改讀 PR 即時標籤",
+      "parentId": "S-GUARD-LABEL-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-label.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PROT-LANE-01。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-GUARD-LABEL-01-1",
+        "S-GUARD-LABEL-01-2",
+        "S-GUARD-LABEL-01-3",
+        "S-GUARD-LABEL-01-4"
+      ]
+    },
+    {
+      "id": "PD-GUARD-REQUIRED-01",
+      "level": "Task",
+      "title": "main 規則：guard 設為必要檢查",
+      "parentId": "S-GUARD-REQ-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-required.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PLAN-NEW-01、PD-GUARD-PLAN-EDIT-01、PD-GUARD-LABEL-LIVE-01。GitHub 規則由 Owner 親自套用。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-GUARD-REQ-01-1",
+        "S-GUARD-REQ-01-2"
       ]
     }
   ],

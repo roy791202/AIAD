@@ -1,0 +1,73 @@
+diff --git a/tests/test_ai_dev_guard_labels.py b/tests/test_ai_dev_guard_labels.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ai_dev_guard_labels.py
+@@ -0,0 +1,68 @@
++"""S-GUARD-LABEL-01 — the guard uses the labels the PR has now, not those in the event payload."""
++
++from __future__ import annotations
++
++import os
++import re
++import subprocess
++from pathlib import Path
++
++import pytest
++
++from test_ai_dev_guard_closeout import PWSH, ROOT
++
++SCRIPT = ROOT / ".github/ai-dev-guard/get-pr-labels.ps1"
++WORKFLOW = ROOT / ".github/workflows/ai-dev-guard.yml"
++
++
++def _labels(tmp_path: Path, fake_gh: str, number: str = "7") -> tuple[subprocess.CompletedProcess, Path]:
++    """Run the script with a fake ``gh`` first on PATH; it logs its arguments to calls.txt."""
++    assert SCRIPT.is_file(), "get-pr-labels.ps1 is not implemented"
++    calls = tmp_path / "calls.txt"
++    (tmp_path / "gh.ps1").write_text(f"Add-Content -LiteralPath '{calls}' -Value ($args -join ' ')\n{fake_gh}\n", encoding="utf-8")
++    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPOSITORY": "example/repo", "PR_NUMBER": number}
++    p = subprocess.run([PWSH, "-NoProfile", "-File", str(SCRIPT)], env=env, capture_output=True, text=True, encoding="utf-8")
++    return p, calls
++
++
++def test_s_guard_label_01_1_returns_current_labels(tmp_path: Path) -> None:
++    p, calls = _labels(tmp_path, "'spec-change'; 'bug'; exit 0")
++    assert p.returncode == 0, p.stderr
++    assert p.stdout.strip() == "spec-change,bug"
++    assert "repos/example/repo/issues/7/labels" in calls.read_text(encoding="utf-8")
++
++
++def test_s_guard_label_01_1_no_labels_is_not_an_error(tmp_path: Path) -> None:
++    p, _ = _labels(tmp_path, "exit 0")
++    assert p.returncode == 0, p.stderr
++    assert p.stdout.strip() == ""
++
++
++def test_s_guard_label_01_2_api_failure_fails_closed(tmp_path: Path) -> None:
++    p, _ = _labels(tmp_path, "'guard-change'; exit 1")
++    assert p.returncode != 0
++    assert "guard-change" not in p.stdout
++
++
++@pytest.mark.parametrize("number", ["", "abc", "7/../8"])
++def test_s_guard_label_01_2_invalid_pr_number_is_rejected(tmp_path: Path, number: str) -> None:
++    p, calls = _labels(tmp_path, "exit 0", number)
++    assert p.returncode != 0
++    assert not calls.exists()
++
++
++def test_s_guard_label_01_3_label_with_comma_cannot_forge_another(tmp_path: Path) -> None:
++    p, _ = _labels(tmp_path, "'bug,guard-change'; exit 0")
++    assert p.returncode != 0
++    assert "guard-change" not in p.stdout
++
++
++def test_s_guard_label_01_4_workflow_reads_live_labels_with_read_only_token() -> None:
++    text = WORKFLOW.read_text(encoding="utf-8")
++    assert "pull_request.labels" not in text
++    assert "get-pr-labels.ps1" in text
++    assert re.search(r"^\s+pull-requests: read$", text, re.M)
++    assert re.search(r"^\s+GH_TOKEN: \$\{\{ github\.token \}\}$", text, re.M)
++    assert re.search(r"^\s+PR_NUMBER: \$\{\{ github\.event\.pull_request\.number \}\}$", text, re.M)
++    assert "write" not in re.findall(r"^\s+[a-z-]+: (read|write|none)$", text, re.M)
++    assert "pull_request_target" not in text
