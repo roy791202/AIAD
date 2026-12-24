@@ -67,6 +67,10 @@
 ## 8. 前置／範圍外
 
 - **前置**：**P2 的 13 張 PD-DA 實作工單完成並獨立驗證**（P3 的真實 adapter 要替換 P2 實作後的 fake；#315 合併只讓 P3 預製產物可落地，不等於可開工）；P3 全工單完成且**獨立驗證**（verifier≠developer）；真實憑證與 test repo 就緒；每階段 Owner 核准。
+- **開 `pr_merge_policy.enabled` 之前必備（含階段 1 的 test repo；缺一就維持 off）**：
+  - **撤銷要有 Owner 證明**，並留稽核（P3 的 03 §12）。
+  - **卡住的操作看得見**：定期查 `in_flight()`，超過期限通知 Owner，並有人工結案步驟（P2 的 03 §3.4）。期限由 Owner 定，本輪不自填。
+  - 已向 Owner 說明殘餘風險：送出前最後一次讀取之後，PR 的 base 仍可能被改（P3 的 03 §3）。
 - **範圍外**：`asset.publish` 真實化、A5 autonomous、`v1.0.0`、對外使用者放量。
 
 ## 9. 交付與下一步
