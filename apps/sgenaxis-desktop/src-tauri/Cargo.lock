@@ -901,104 +901,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
-name = "eluslot-adapters"
-version = "0.1.0"
-dependencies = [
- "eluslot-ports",
- "eluslot-spec",
- "roxmltree",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "eluslot-core"
-version = "0.1.0"
-
-[[package]]
-name = "eluslot-desktop"
-version = "0.1.0"
-dependencies = [
- "eluslot-adapters",
- "eluslot-core",
- "eluslot-evid",
- "eluslot-exec",
- "eluslot-guard",
- "eluslot-host",
- "eluslot-listen",
- "eluslot-ports",
- "eluslot-spec",
- "eluslot-work",
- "proc-macro2",
- "rfd",
- "serde",
- "serde_json",
- "syn 2.0.119",
- "tauri",
- "tauri-build",
- "uuid",
-]
-
-[[package]]
-name = "eluslot-evid"
-version = "0.1.0"
-
-[[package]]
-name = "eluslot-exec"
-version = "0.1.0"
-dependencies = [
- "eluslot-ports",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "eluslot-guard"
-version = "0.1.0"
-
-[[package]]
-name = "eluslot-host"
-version = "0.1.0"
-dependencies = [
- "eluslot-adapters",
- "eluslot-exec",
- "eluslot-guard",
- "eluslot-ports",
- "eluslot-spec",
- "eluslot-work",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "eluslot-listen"
-version = "0.1.0"
-dependencies = [
- "eluslot-core",
- "eluslot-exec",
- "notify",
-]
-
-[[package]]
-name = "eluslot-ports"
-version = "0.1.0"
-
-[[package]]
-name = "eluslot-spec"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "eluslot-work"
-version = "0.1.0"
-dependencies = [
- "eluslot-ports",
-]
-
-[[package]]
 name = "embed-resource"
 version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3363,6 +3265,104 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "170fb83ab34de17dc69aa7c67482b22218ddb85da56546f9bd6b929e32a05930"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "eluslot-adapters"
+version = "0.1.0"
+dependencies = [
+ "roxmltree",
+ "eluslot-ports",
+ "eluslot-spec",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "eluslot-core"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-desktop"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "rfd",
+ "serde",
+ "serde_json",
+ "eluslot-adapters",
+ "eluslot-core",
+ "eluslot-evid",
+ "eluslot-exec",
+ "eluslot-guard",
+ "eluslot-host",
+ "eluslot-listen",
+ "eluslot-ports",
+ "eluslot-spec",
+ "eluslot-work",
+ "syn 2.0.119",
+ "tauri",
+ "tauri-build",
+ "uuid",
+]
+
+[[package]]
+name = "eluslot-evid"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-exec"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "eluslot-ports",
+]
+
+[[package]]
+name = "eluslot-guard"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-host"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "eluslot-adapters",
+ "eluslot-exec",
+ "eluslot-guard",
+ "eluslot-ports",
+ "eluslot-spec",
+ "eluslot-work",
+]
+
+[[package]]
+name = "eluslot-listen"
+version = "0.1.0"
+dependencies = [
+ "notify",
+ "eluslot-core",
+ "eluslot-exec",
+]
+
+[[package]]
+name = "eluslot-ports"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-spec"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "eluslot-work"
+version = "0.1.0"
+dependencies = [
+ "eluslot-ports",
 ]
 
 [[package]]
