@@ -28,8 +28,7 @@ use std::sync::Mutex;
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use serde::{Deserialize, Serialize};
 use eluslot_adapters::{
-    fetch_name_out_of_scope, fetch_refspec_out_of_scope, summarize_worktree, GitWorkbenchSummary,
-    FETCH_REFSPEC_OUT_OF_SCOPE_MSG,
+    fetch_name_out_of_scope, fetch_refspec_refusal, summarize_worktree, GitWorkbenchSummary,
 };
 use eluslot_core::{TaskRecord, Zone};
 use eluslot_exec::{
@@ -3631,8 +3630,8 @@ fn perform_git_write_fetch(
     reject_remote_scope(name, None)?;
     let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
     if let Some(s) = spec {
-        if fetch_refspec_out_of_scope(name, s) {
-            return Err(FETCH_REFSPEC_OUT_OF_SCOPE_MSG.into());
+        if let Some(refusal) = fetch_refspec_refusal(name, s) {
+            return Err(refusal.into());
         }
     }
     if !approved {
@@ -6294,6 +6293,12 @@ mod git_ui_tests {
             ("x:", false),
             ("x:refs/remotes/origin/x:refs/heads/x", false),
             ("+x:refs/remotes/origin/x", false),
+            ("refs/heads/\u{529f}\u{80fd}:refs/remotes/origin/\u{529f}\u{80fd}", true),
+            ("feat(x)", true),
+            ("a&b:refs/remotes/origin/a&b", true),
+            ("a..b", false),
+            ("x:refs/remotes/origin/a@{b", false),
+            ("x:refs/remotes/origin/\u{200b}x", false),
         ] {
             let w = FakeGitWrite::new();
             w.add_remote(
@@ -6308,6 +6313,9 @@ mod git_ui_tests {
             assert_eq!(w.last_fetch("/r").is_some(), accepted, "{spec:?}");
             let port = w.fetch("/r", "origin", Some(spec), GitWriteApproval::granted());
             assert_eq!(port.is_ok(), accepted, "adapter {spec:?}");
+            if let (Err(host), Err(port)) = (host, port) {
+                assert!(port.to_string().contains(&host), "{host} / {port}");
+            }
         }
         let w = FakeGitWrite::new();
         perform_git_write_pull_ff_only(&w, "/r", "origin", Some("+main"), true)

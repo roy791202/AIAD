@@ -188,68 +188,83 @@ pub fn fetch_name_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Refusal shared by every caller of [`fetch_refspec_out_of_scope`].
-pub const FETCH_REFSPEC_OUT_OF_SCOPE_MSG: &str =
+const FETCH_REFSPEC_OUT_OF_SCOPE_MSG: &str =
     "fetch refspec is out of scope: only refs/remotes/<same remote>/ may be written (no force, prune, or options)";
+const FETCH_REFSPEC_NAME_MSG: &str =
+    "fetch refspec has a part that is not a valid ref name (see git check-ref-format; hidden characters are refused too)";
 
-/// Allow-list for a caller-supplied fetch refspec. Shared with the desktop host.
+/// Why a caller-supplied fetch refspec is refused, or `None` when it is fine.
+/// Shared with the desktop host.
 ///
 /// Accepted: `<src>`, or `<src>:refs/remotes/<remote>/<name>`, with at most one
-/// `*` on each side. Characters are ASCII only, so look-alikes cannot hide in an
-/// approval prompt; branches with other names still arrive with a plain fetch.
-pub fn fetch_refspec_out_of_scope(remote: &str, spec: &str) -> bool {
-    !fetch_mapping_in_scope(remote, spec, |c| c.is_ascii_alphanumeric())
-}
-
-/// Same rule for a `remote.<name>.fetch` value from the user's git config.
-/// Force (`+`) is normal there, `^src` only excludes refs, and branch names may
-/// use any letters.
-pub(crate) fn configured_fetch_refspec_out_of_scope(remote: &str, spec: &str) -> bool {
-    if let Some(excluded) = spec.strip_prefix('^') {
-        return excluded.contains(':');
+/// `*` on each side. The prefix must match exactly, so look-alikes cannot leave
+/// the namespace whatever characters the rest of the name uses.
+pub fn fetch_refspec_refusal(remote: &str, spec: &str) -> Option<&'static str> {
+    if spec.starts_with(['+', '-']) {
+        return Some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG);
     }
-    let spec = spec.strip_prefix('+').unwrap_or(spec);
-    !fetch_mapping_in_scope(remote, spec, char::is_alphanumeric)
+    fetch_mapping_refusal(remote, spec)
 }
 
-fn fetch_mapping_in_scope(remote: &str, spec: &str, is_word: fn(char) -> bool) -> bool {
+/// Same rule for a `remote.<name>.fetch` value from the user's git config, where
+/// force (`+`) is normal and `^src` only excludes refs.
+pub(crate) fn configured_fetch_refspec_refusal(remote: &str, spec: &str) -> Option<&'static str> {
+    if let Some(excluded) = spec.strip_prefix('^') {
+        return excluded
+            .contains(':')
+            .then_some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG);
+    }
+    fetch_mapping_refusal(remote, spec.strip_prefix('+').unwrap_or(spec))
+}
+
+fn fetch_mapping_refusal(remote: &str, spec: &str) -> Option<&'static str> {
     let (src, dst) = match spec.split_once(':') {
         Some((src, dst)) => (src, Some(dst)),
         None => (spec, None),
     };
-    if !ref_pattern_is_plain(src, is_word) {
-        return false;
+    if !is_ref_pattern(src) {
+        return Some(FETCH_REFSPEC_NAME_MSG);
     }
     let Some(dst) = dst else {
-        return !src.contains('*');
+        return src.contains('*').then_some(FETCH_REFSPEC_NAME_MSG);
     };
-    let Some(name) = dst
+    let name = dst
         .strip_prefix("refs/remotes/")
         .and_then(|rest| rest.strip_prefix(remote))
         .and_then(|rest| rest.strip_prefix('/'))
-    else {
-        return false;
-    };
-    // `<remote>/HEAD` is a symbolic ref: writing it moves another ref.
-    ref_pattern_is_plain(name, is_word)
-        && !name.eq_ignore_ascii_case("HEAD")
-        && src.contains('*') == name.contains('*')
+        // `<remote>/HEAD` is a symbolic ref: writing it moves another ref.
+        .filter(|name| !name.eq_ignore_ascii_case("HEAD"));
+    match name {
+        None => Some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG),
+        Some(name) if is_ref_pattern(name) && src.contains('*') == name.contains('*') => None,
+        Some(_) => Some(FETCH_REFSPEC_NAME_MSG),
+    }
 }
 
-/// A ref name, or a pattern with one `*`, built only from allowed characters.
-fn ref_pattern_is_plain(value: &str, is_word: fn(char) -> bool) -> bool {
-    !value.starts_with(['-', '+'])
+/// The `git check-ref-format` rules, with one `*` allowed. Also refuses a leading
+/// `-` and [`hides_text`] characters, which git would accept.
+fn is_ref_pattern(value: &str) -> bool {
+    !value.starts_with('-')
+        && !value.ends_with('.')
+        && !value.contains("..")
+        && !value.contains("@{")
         && value.matches('*').count() <= 1
-        && value
+        && !value
             .chars()
-            .all(|c| is_word(c) || "/._-+@#=%,*".contains(c))
-        && value.split('/').all(|part| {
-            !part.is_empty()
-                && !part.starts_with('.')
-                && !part.ends_with('.')
-                && !part.ends_with(".lock")
-                && !part.contains("..")
-        })
+            .any(|c| c.is_control() || "~^:?[\\".contains(c) || hides_text(c))
+        && value
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
+/// White space, invisible or direction-changing characters, and the full-width
+/// colon: they make a refspec read differently from what git does with it.
+/// Zero-width joiners stay legal because emoji and some scripts need them.
+fn hides_text(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c,
+            '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}'
+            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{ff1a}')
 }
 
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
