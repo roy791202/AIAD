@@ -1,0 +1,512 @@
+//! The registry, identity, certification and clock fakes.
+//!
+//! S-DA-02-6 also says that a matching request evaluates to DENIED. That half needs the
+//! evaluator; here the registry only has to have no grant to offer.
+mod support;
+
+use eluslot_authority::adapters::certification_fake::FakeCertification;
+use eluslot_authority::adapters::clock_fixed::FixedClock;
+use eluslot_authority::adapters::identity_mock::MockIdentity;
+use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
+use eluslot_authority::core::contracts::*;
+use eluslot_authority::ports::*;
+use std::sync::{Arc, Barrier, Mutex};
+use std::thread;
+use support::qualified_merge_snapshot;
+
+const FORGED: &str = "ghp_forged_approval";
+
+fn request() -> AuthorityRequest {
+    qualified_merge_snapshot().request
+}
+
+/// A grant that matches [`request`], from an issuer and approval that [`identity`] knows.
+fn grant(grant_id: &str, version: u64) -> Grant {
+    Grant {
+        grant_id: grant_id.into(),
+        version,
+        ..qualified_merge_snapshot().grant.unwrap()
+    }
+}
+
+fn identity() -> Arc<MockIdentity> {
+    let known = MockIdentity::default()
+        .with_issuer("owner")
+        .with_approval("owner", "approval-1");
+    Arc::new(known)
+}
+
+fn registry() -> InMemoryRegistry {
+    InMemoryRegistry::new(identity())
+}
+
+fn registry_with(grants: impl IntoIterator<Item = Grant>) -> InMemoryRegistry {
+    let mut registry = registry();
+    for grant in grants {
+        registry.register_verified(grant).unwrap();
+    }
+    registry
+}
+
+fn is_rejected<T>(result: Result<T, PortError>) -> bool {
+    matches!(result, Err(PortError::Rejected(_)))
+}
+
+fn is_unavailable<T>(result: Result<T, PortError>) -> bool {
+    matches!(result, Err(PortError::Unavailable(_)))
+}
+
+fn revoked(grant: Grant) -> Grant {
+    Grant {
+        status: GrantStatus::Revoked,
+        ..grant
+    }
+}
+
+// --- Registry: who gets in -----------------------------------------------------------
+
+#[test]
+fn s_da_02_6_registry_starts_empty() {
+    assert_eq!(registry().grant(&request()), Ok(None));
+}
+
+#[test]
+fn s_da_02_6_verified_grant_is_registered_unchanged() {
+    let registry = registry_with([grant("G1", 1)]);
+    assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 1))));
+}
+
+#[test]
+fn s_da_02_6_forged_approval_no_grant() {
+    let forged_approval = Grant {
+        approval_ref: FORGED.into(),
+        ..grant("G1", 1)
+    };
+    let unknown_issuer = Grant {
+        issuer: "mallory".into(),
+        ..grant("G1", 1)
+    };
+    // One of the two verified is not enough, whichever it is.
+    let identity = MockIdentity::default()
+        .with_issuer("owner")
+        .with_approval("mallory", "approval-1");
+    let mut registry = InMemoryRegistry::new(Arc::new(identity));
+    for grant in [forged_approval, unknown_issuer] {
+        assert!(is_rejected(registry.register_verified(grant)));
+        assert_eq!(registry.grant(&request()), Ok(None));
+    }
+}
+
+#[test]
+fn s_da_02_6_unavailable_identity_registers_nothing() {
+    let identity = identity();
+    let mut registry = InMemoryRegistry::new(identity.clone());
+    identity.set_unavailable(true);
+    assert!(is_rejected(registry.register_verified(grant("G1", 1))));
+    assert_eq!(registry.grant(&request()), Ok(None));
+    // The refusal used up no version.
+    identity.set_unavailable(false);
+    assert_eq!(registry.register_verified(grant("G1", 1)), Ok(()));
+}
+
+#[test]
+fn s_da_02_6_issuer_cannot_be_the_subject() {
+    let mut registry = registry();
+    let own = Grant {
+        subject: "owner".into(),
+        ..grant("G1", 1)
+    };
+    assert!(is_rejected(registry.register_verified(own)));
+    let mut request = request();
+    request.subject = "owner".into();
+    assert_eq!(registry.grant(&request), Ok(None));
+}
+
+#[test]
+fn s_da_02_6_wildcard_in_any_field_is_rejected() {
+    type Field = fn(&mut Grant) -> &mut String;
+    let fields: [(&str, Field); 11] = [
+        ("grant_id", |g| &mut g.grant_id),
+        ("issuer", |g| &mut g.issuer),
+        ("subject", |g| &mut g.subject),
+        ("action", |g| &mut g.action),
+        ("resource", |g| &mut g.resource),
+        ("target", |g| &mut g.target),
+        ("approval_ref", |g| &mut g.approval_ref),
+        ("valid_from", |g| &mut g.valid_from),
+        ("expires_at", |g| &mut g.expires_at),
+        ("loop_fingerprint", |g| &mut g.loop_fingerprint),
+        ("policy_digest", |g| &mut g.policy_digest),
+    ];
+    for (name, field) in fields {
+        for text in ["*", "example/*", "*x", "a*b"] {
+            let mut wild = grant("G1", 1);
+            *field(&mut wild) = text.into();
+            // Verified, so that only the wildcard can be the reason.
+            let identity = MockIdentity::default()
+                .with_issuer(&wild.issuer)
+                .with_approval(&wild.issuer, &wild.approval_ref);
+            let mut registry = InMemoryRegistry::new(Arc::new(identity));
+            assert!(
+                is_rejected(registry.register_verified(wild)),
+                "{name}: {text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn s_da_02_6_errors_never_carry_grant_content() {
+    let sample = Grant {
+        approval_ref: FORGED.into(),
+        ..grant("secret-grant", 1)
+    };
+    let identity = Arc::new(
+        MockIdentity::default()
+            .with_issuer("owner")
+            .with_approval("owner", FORGED),
+    );
+    let mut registry = InMemoryRegistry::new(identity.clone());
+    registry.register_verified(sample.clone()).unwrap();
+    let mut errors = vec![
+        registry.register_verified(sample.clone()).unwrap_err(),
+        registry.revoke("secret-other").unwrap_err(),
+    ];
+    let next = Grant {
+        version: 2,
+        ..sample.clone()
+    };
+    for broken in [
+        Grant {
+            subject: "owner".into(),
+            ..next.clone()
+        },
+        Grant {
+            resource: "secret/*".into(),
+            ..next.clone()
+        },
+        Grant {
+            approval_ref: "secret-approval".into(),
+            ..next.clone()
+        },
+    ] {
+        errors.push(registry.register_verified(broken).unwrap_err());
+    }
+    identity.set_unavailable(true);
+    errors.push(identity.verify(&sample).unwrap_err());
+    errors.push(registry.register_verified(next.clone()).unwrap_err());
+    registry.set_unavailable(true);
+    errors.push(registry.register_verified(next).unwrap_err());
+    errors.push(registry.revoke("secret-grant").unwrap_err());
+    errors.push(registry.grant(&request()).unwrap_err());
+    for error in errors {
+        let text = format!("{error} {error:?}");
+        for content in [FORGED, "secret", "owner", "agent-x", "example/repo"] {
+            assert!(!text.contains(content), "{text}");
+        }
+    }
+}
+
+// --- Registry: versions --------------------------------------------------------------
+
+#[test]
+fn s_da_02_6_version_must_exceed_every_registered_one() {
+    let other_target = |version| Grant {
+        target: "release".into(),
+        ..grant("G1", version)
+    };
+    let other_id = |version| grant("G2", version);
+    let other_subject = |version| Grant {
+        subject: "agent-y".into(),
+        ..grant("G2", version)
+    };
+    let same = |version| grant("G1", version);
+    let next: [(&str, &dyn Fn(u64) -> Grant); 4] = [
+        ("same grant", &same),
+        ("same grant_id, other target", &other_target),
+        ("other grant_id, same target", &other_id),
+        ("other grant_id and subject, same target", &other_subject),
+    ];
+    for (name, next) in next {
+        for revoke in [false, true] {
+            let mut registry = registry_with([grant("G1", 5)]);
+            if revoke {
+                registry.revoke("G1").unwrap();
+            }
+            for version in [0, 1, 4, 5] {
+                assert!(
+                    is_rejected(registry.register_verified(next(version))),
+                    "{name}, revoked {revoke}: {version}"
+                );
+            }
+            assert_eq!(
+                registry.register_verified(next(6)),
+                Ok(()),
+                "{name}, revoked {revoke}"
+            );
+        }
+    }
+}
+
+#[test]
+fn s_da_02_6_version_is_compared_with_the_largest_of_both_histories() {
+    let elsewhere = |grant_id, version| Grant {
+        target: "release".into(),
+        ..grant(grant_id, version)
+    };
+    // G1 reached 3 on another target; this target reached 7 through G2.
+    let mut registry = registry_with([elsewhere("G1", 3), grant("G2", 7)]);
+    assert!(is_rejected(registry.register_verified(grant("G1", 4))));
+    assert!(is_rejected(registry.register_verified(grant("G1", 7))));
+    assert_eq!(registry.register_verified(grant("G1", 8)), Ok(()));
+    // And the other way round: the grant_id is ahead of the target.
+    assert!(is_rejected(registry.register_verified(elsewhere("G1", 8))));
+    assert_eq!(registry.register_verified(elsewhere("G1", 9)), Ok(()));
+}
+
+#[test]
+fn s_da_02_6_version_is_unique_per_target() {
+    for revoke in [false, true] {
+        let mut registry = registry_with([grant("G1", 1)]);
+        if revoke {
+            registry.revoke("G1").unwrap();
+        }
+        let other_subject = Grant {
+            subject: "agent-y".into(),
+            ..grant("G3", 1)
+        };
+        assert!(is_rejected(registry.register_verified(grant("G2", 1))));
+        assert!(is_rejected(registry.register_verified(other_subject)));
+        assert_eq!(registry.register_verified(grant("G2", 2)), Ok(()));
+        // Any of the three makes it another target with its own versions.
+        for (grant_id, field, text) in [
+            ("G4", 0, "asset.publish"),
+            ("G5", 1, "example/other"),
+            ("G6", 2, "release"),
+        ] {
+            let mut elsewhere = grant(grant_id, 1);
+            let fields = [
+                &mut elsewhere.action,
+                &mut elsewhere.resource,
+                &mut elsewhere.target,
+            ];
+            *fields.into_iter().nth(field).unwrap() = text.into();
+            assert_eq!(registry.register_verified(elsewhere), Ok(()), "{text}");
+        }
+    }
+}
+
+#[test]
+fn s_da_02_6_concurrent_registrations_never_share_a_version() {
+    const THREADS: u64 = 16;
+    let registry = Arc::new(Mutex::new(registry()));
+    let start = Arc::new(Barrier::new(THREADS as usize));
+    let workers: Vec<_> = (0..THREADS)
+        .map(|n| {
+            let (registry, start) = (registry.clone(), start.clone());
+            thread::spawn(move || {
+                start.wait();
+                let attempt = |version| {
+                    let grant = grant(&format!("G{n}"), version);
+                    let result = registry.lock().unwrap().register_verified(grant);
+                    result.is_ok().then_some(version)
+                };
+                (1..=20).filter_map(attempt).collect::<Vec<u64>>()
+            })
+        })
+        .collect();
+    let mut accepted: Vec<u64> = workers
+        .into_iter()
+        .flat_map(|w| w.join().unwrap())
+        .collect();
+    accepted.sort_unstable();
+    let registered = accepted.len();
+    accepted.dedup();
+    assert_eq!(accepted.len(), registered, "a version was accepted twice");
+    assert_eq!(accepted.last(), Some(&20));
+}
+
+// --- Registry: lookup and revocation -------------------------------------------------
+
+#[test]
+fn s_da_02_6_lookup_needs_all_four_fields() {
+    let registry = registry_with([grant("G1", 1)]);
+    type Change = fn(&mut AuthorityRequest);
+    let changes: [(&str, Change); 4] = [
+        ("subject", |r| r.subject = "agent-y".into()),
+        ("action", |r| {
+            r.action = Action::Forbidden(ForbiddenAction::SelfGrant)
+        }),
+        ("resource", |r| r.resource = "example/repo2".into()),
+        ("target", |r| r.target = "*".into()),
+    ];
+    for (name, change) in changes {
+        let mut request = request();
+        change(&mut request);
+        assert_eq!(registry.grant(&request), Ok(None), "{name}");
+    }
+}
+
+#[test]
+fn s_da_02_6_revoking_changes_only_the_status() {
+    let other = Grant {
+        subject: "agent-y".into(),
+        ..grant("G2", 2)
+    };
+    let mut registry = registry_with([grant("G1", 1), other.clone()]);
+    assert_eq!(registry.revoke("G1"), Ok(()));
+    let expected = revoked(grant("G1", 1));
+    assert_eq!(registry.grant(&request()), Ok(Some(expected.clone())));
+    // Once more changes nothing, and other grants are left alone.
+    assert_eq!(registry.revoke("G1"), Ok(()));
+    assert_eq!(registry.grant(&request()), Ok(Some(expected)));
+    let mut others = request();
+    others.subject = "agent-y".into();
+    assert_eq!(registry.grant(&others), Ok(Some(other)));
+}
+
+#[test]
+fn s_da_02_6_revoking_covers_every_version_of_the_grant() {
+    let moved = Grant {
+        target: "release".into(),
+        ..grant("G1", 2)
+    };
+    let mut registry = registry_with([grant("G1", 1), moved.clone()]);
+    registry.revoke("G1").unwrap();
+    let mut elsewhere = request();
+    elsewhere.target = "release".into();
+    assert_eq!(
+        registry.grant(&request()),
+        Ok(Some(revoked(grant("G1", 1))))
+    );
+    assert_eq!(registry.grant(&elsewhere), Ok(Some(revoked(moved))));
+}
+
+#[test]
+fn s_da_02_6_registry_never_revives_or_falls_back() {
+    let identity = identity();
+    let mut registry = InMemoryRegistry::new(identity.clone());
+    registry.register_verified(grant("G1", 1)).unwrap();
+    registry.register_verified(grant("G2", 2)).unwrap();
+    assert_eq!(registry.grant(&request()), Ok(Some(grant("G2", 2))));
+    registry.revoke("G2").unwrap();
+    let latest = Ok(Some(revoked(grant("G2", 2))));
+    // G1 is still active, but it is not the latest.
+    assert_eq!(registry.grant(&request()), latest);
+
+    let wildcard = Grant {
+        resource: "example/*".into(),
+        ..grant("G2", 3)
+    };
+    for refused in [grant("G2", 2), grant("G2", 1), grant("G3", 2), wildcard] {
+        assert!(is_rejected(registry.register_verified(refused)));
+        assert_eq!(registry.grant(&request()), latest);
+    }
+    identity.set_unavailable(true);
+    assert!(is_rejected(registry.register_verified(grant("G2", 3))));
+    assert_eq!(registry.grant(&request()), latest);
+
+    // A newer verified version is a new grant, not a revival.
+    identity.set_unavailable(false);
+    registry.register_verified(grant("G2", 3)).unwrap();
+    assert_eq!(registry.grant(&request()), Ok(Some(grant("G2", 3))));
+}
+
+#[test]
+fn s_da_02_6_unavailable_registry_answers_and_changes_nothing() {
+    let mut registry = registry_with([grant("G1", 1)]);
+    registry.set_unavailable(true);
+    assert!(is_unavailable(registry.grant(&request())));
+    assert!(is_unavailable(registry.register_verified(grant("G1", 2))));
+    assert!(is_unavailable(registry.revoke("G1")));
+    registry.set_unavailable(false);
+    assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 1))));
+}
+
+// --- Identity, certification, clock --------------------------------------------------
+
+#[test]
+fn s_da_02_6_identity_verifies_only_its_fixtures() {
+    let identity = MockIdentity::default()
+        .with_issuer("owner")
+        .with_issuer("deputy")
+        .with_approval("owner", "approval-1")
+        .with_approval("mallory", "approval-2");
+    for (issuer, approval_ref, verified_issuer, verified_approval) in [
+        ("owner", "approval-1", true, true),
+        ("owner", FORGED, true, false),
+        ("owner", "", true, false),
+        ("deputy", "approval-1", true, false),
+        ("mallory", "approval-2", false, true),
+        ("mallory", "approval-1", false, false),
+        ("Owner", "approval-1", false, false),
+    ] {
+        let grant = Grant {
+            issuer: issuer.into(),
+            approval_ref: approval_ref.into(),
+            ..grant("G1", 1)
+        };
+        let expected = IdentityStatus {
+            verified_issuer,
+            verified_approval,
+        };
+        assert_eq!(
+            identity.verify(&grant),
+            Ok(expected),
+            "{issuer} {approval_ref}"
+        );
+        let nothing = IdentityStatus {
+            verified_issuer: false,
+            verified_approval: false,
+        };
+        assert_eq!(MockIdentity::default().verify(&grant), Ok(nothing));
+        identity.set_unavailable(true);
+        assert!(is_unavailable(identity.verify(&grant)));
+        identity.set_unavailable(false);
+        assert_eq!(identity.verify(&grant), Ok(expected));
+    }
+}
+
+#[test]
+fn s_da_02_7_certification_reports_each_fact_separately() {
+    for (valid, fingerprint, digest) in [
+        (true, true, true),
+        (false, true, true),
+        (true, false, true),
+        (true, true, false),
+    ] {
+        let status = CertificationStatus {
+            valid_certificate: valid,
+            loop_fingerprint_match: fingerprint,
+            policy_digest_match: digest,
+        };
+        let certification = FakeCertification::new(status);
+        assert_eq!(certification.certification(&grant("G1", 1)), Ok(status));
+    }
+}
+
+#[test]
+fn s_da_02_13_certification_and_clock_can_be_unavailable() {
+    let status = qualified_merge_snapshot().certification.unwrap();
+    let certification = FakeCertification::new(status);
+    certification.set_unavailable(true);
+    assert!(is_unavailable(certification.certification(&grant("G1", 1))));
+    certification.set_unavailable(false);
+    assert_eq!(certification.certification(&grant("G1", 1)), Ok(status));
+
+    let clock = FixedClock::new("2026-12-15T00:00:00Z");
+    clock.set_unavailable(true);
+    assert!(is_unavailable(clock.now_utc()));
+    clock.set_unavailable(false);
+    assert_eq!(clock.now_utc(), Ok("2026-12-15T00:00:00Z".to_owned()));
+}
+
+#[test]
+fn s_da_02_4_clock_returns_the_injected_time() {
+    // An unreadable time has to reach the evaluator as it is.
+    for now in ["2026-12-15T00:00:00Z", "2026-12-15T08:00:00+08:00", ""] {
+        let clock = FixedClock::new(now);
+        assert_eq!(clock.now_utc(), Ok(now.to_owned()));
+        assert_eq!(clock.now_utc(), Ok(now.to_owned()));
+    }
+}

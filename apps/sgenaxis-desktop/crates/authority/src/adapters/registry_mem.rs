@@ -1,0 +1,116 @@
+//! In-memory registry of grants. Starts empty; only a verified grant gets in.
+use crate::core::contracts::{AuthorityRequest, Grant, GrantStatus};
+use crate::ports::{IdentityPort, PortError, RegistryPort};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+/// Not `Clone`: a copy could register a version that the original already has. Changes
+/// take `&mut self`, so the checks and the registration cannot interleave.
+pub struct InMemoryRegistry {
+    identity: Arc<dyn IdentityPort + Send + Sync>,
+    /// In order of registration. Nothing is ever removed.
+    grants: Vec<Grant>,
+    unavailable: AtomicBool,
+}
+
+impl InMemoryRegistry {
+    pub fn new(identity: Arc<dyn IdentityPort + Send + Sync>) -> Self {
+        Self {
+            identity,
+            grants: Vec::new(),
+            unavailable: AtomicBool::new(false),
+        }
+    }
+
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.unavailable.store(unavailable, Ordering::SeqCst);
+    }
+
+    fn ensure_available(&self) -> Result<(), PortError> {
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(PortError::Unavailable("registry".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+/// Every text field, so that no part of a grant can carry a wildcard.
+fn has_wildcard(grant: &Grant) -> bool {
+    let fields = [
+        &grant.grant_id,
+        &grant.issuer,
+        &grant.subject,
+        &grant.action,
+        &grant.resource,
+        &grant.target,
+        &grant.approval_ref,
+        &grant.valid_from,
+        &grant.expires_at,
+        &grant.loop_fingerprint,
+        &grant.policy_digest,
+    ];
+    fields.into_iter().any(|text| text.contains('*'))
+}
+
+/// Whether two grants must not share a version: an operation key names neither the
+/// subject nor the grant, so the version has to tell the grants of a target apart.
+fn share_versions(a: &Grant, b: &Grant) -> bool {
+    a.grant_id == b.grant_id
+        || (a.action == b.action && a.resource == b.resource && a.target == b.target)
+}
+
+/// The text is fixed: it never repeats what the grant or another port said.
+fn rejected(reason: &str) -> PortError {
+    PortError::Rejected(reason.to_owned())
+}
+
+impl RegistryPort for InMemoryRegistry {
+    fn grant(&self, request: &AuthorityRequest) -> Result<Option<Grant>, PortError> {
+        self.ensure_available()?;
+        let latest = self.grants.iter().rev().find(|g| {
+            g.subject == request.subject
+                && g.action == request.action.as_str()
+                && g.resource == request.resource
+                && g.target == request.target
+        });
+        Ok(latest.cloned())
+    }
+
+    fn register_verified(&mut self, grant: Grant) -> Result<(), PortError> {
+        self.ensure_available()?;
+        if grant.issuer == grant.subject {
+            return Err(rejected("issuer and subject are the same"));
+        }
+        if has_wildcard(&grant) {
+            return Err(rejected("wildcards are not supported"));
+        }
+        let related = self.grants.iter().filter(|g| share_versions(g, &grant));
+        let largest = related.map(|g| g.version).max().unwrap_or(0);
+        if grant.version <= largest {
+            return Err(rejected("version is not newer"));
+        }
+        // An identity service that cannot answer has verified nothing.
+        match self.identity.verify(&grant) {
+            Ok(status) if status.verified_issuer && status.verified_approval => {
+                self.grants.push(grant);
+                Ok(())
+            }
+            _ => Err(rejected("issuer or approval is not verified")),
+        }
+    }
+
+    /// Covers every version registered under this ID.
+    fn revoke(&mut self, grant_id: &str) -> Result<(), PortError> {
+        self.ensure_available()?;
+        let mut known = false;
+        for grant in self.grants.iter_mut().filter(|g| g.grant_id == grant_id) {
+            grant.status = GrantStatus::Revoked;
+            known = true;
+        }
+        if known {
+            Ok(())
+        } else {
+            Err(rejected("no such grant"))
+        }
+    }
+}
