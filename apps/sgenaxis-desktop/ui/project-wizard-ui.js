@@ -122,17 +122,17 @@
     const dialog = document.createElement("dialog");
     dialog.id = "project-wizard-dialog";
     dialog.setAttribute("aria-label", "新專案精靈");
-    dialog.style.cssText = "min-width:420px;max-width:92vw;padding:20px;border:1px solid var(--line,#777);border-radius:12px";
+    dialog.className = "arch-import-preview-dialog"; // shared dialog look; the rest is in styles.css
     dialog.innerHTML =
       '<form method="dialog">' +
-      '<h2 data-wiz="title" style="margin-top:0"></h2>' +
+      '<h2 data-wiz="title"></h2>' +
       '<div data-wiz="fields"></div>' +
-      '<pre data-wiz="preview" style="white-space:pre-wrap;background:var(--panel,#1b1b1b);padding:10px;border-radius:8px;display:none"></pre>' +
-      '<p role="status" aria-live="polite" data-wiz="status" style="min-height:1.4em;color:var(--accent,#8cf)"></p>' +
-      '<menu style="display:flex;gap:8px;justify-content:flex-end;border:0;padding:0;margin:0">' +
-      '<button type="button" data-wiz="cancel">取消建立</button>' +
-      '<button type="button" data-wiz="back">上一步</button>' +
-      '<button type="button" data-wiz="next">下一步</button>' +
+      '<pre data-wiz="preview" class="project-wizard-preview" style="display:none"></pre>' +
+      '<p role="status" aria-live="polite" data-wiz="status" class="project-wizard-status"></p>' +
+      '<menu class="project-wizard-actions">' +
+      '<button type="button" class="tool-btn" data-wiz="cancel">取消建立</button>' +
+      '<button type="button" class="tool-btn" data-wiz="back">上一步</button>' +
+      '<button type="button" class="tool-btn primary" data-wiz="next">下一步</button>' +
       "</menu>" +
       "</form>";
     document.body.appendChild(dialog);
@@ -166,15 +166,14 @@
       fieldsHost.innerHTML = "";
       for (const f of step.fields) {
         const row = document.createElement("label");
-        row.style.cssText = "display:flex;flex-direction:column;margin:10px 0;gap:4px";
+        row.className = "project-wizard-field";
         row.textContent = f.label;
         let el;
         if (f.type === "textarea") {
           el = document.createElement("textarea");
           el.rows = 3;
         } else if (f.type === "checkbox") {
-          row.style.flexDirection = "row";
-          row.style.alignItems = "center";
+          row.className += " is-checkbox";
           el = document.createElement("input");
           el.type = "checkbox";
           el.checked = !!collected[f.name];

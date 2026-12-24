@@ -1631,6 +1631,85 @@ html.is-uidesign-standalone #toast-root {
   background: rgba(0, 0, 0, 0.62);
 }
 
+/* New-project wizard: shares .arch-import-preview-dialog and .tool-btn. Settings rewrites
+   --accent at run time, so readable text and focus rings use the fixed blue tokens here. */
+#project-wizard-dialog {
+  width: min(520px, calc(100vw - 32px));
+  margin: auto;
+  overflow: auto;
+}
+
+#project-wizard-dialog .project-wizard-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0;
+  color: var(--text-secondary);
+}
+
+#project-wizard-dialog .project-wizard-field.is-checkbox {
+  flex-direction: row;
+  align-items: center;
+}
+
+#project-wizard-dialog input,
+#project-wizard-dialog textarea {
+  padding: 6px 8px;
+  color: var(--text-primary);
+  background: var(--bg-window);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+#project-wizard-dialog textarea {
+  resize: vertical;
+}
+
+#project-wizard-dialog input:focus-visible,
+#project-wizard-dialog textarea:focus-visible,
+#project-wizard-dialog button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+#project-wizard-dialog .project-wizard-preview {
+  margin: 10px 0;
+  padding: 10px;
+  color: var(--text-primary);
+  background: var(--bg-window);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font: 13px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#project-wizard-dialog .project-wizard-status {
+  min-height: 1.4em;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+#project-wizard-dialog .project-wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+#project-wizard-dialog .tool-btn.primary,
+#project-wizard-dialog .tool-btn.primary:hover {
+  background: var(--color-blue);
+  border-color: var(--color-blue);
+}
+
+#project-wizard-dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .arch-import-preview-head h2,
 .arch-import-preview-file h3 {
   margin: 0 0 8px;
