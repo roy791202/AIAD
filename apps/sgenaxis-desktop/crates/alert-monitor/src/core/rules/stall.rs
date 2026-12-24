@@ -63,7 +63,10 @@ mod tests {
     }
 
     fn snap(cards: Vec<WatchedCard>) -> SignalSnapshot {
-        SignalSnapshot { cards }
+        SignalSnapshot {
+            cards,
+            ..Default::default()
+        }
     }
 
     fn light_of(v: &Verdict) -> (&str, Light, &str) {
