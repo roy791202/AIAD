@@ -1,4 +1,4 @@
-//! Domain types. Schema validation is added by PD-DA-CONTRACTS-01.
+//! Domain types, and the rules a grant or an audit event read from outside must meet.
 //!
 //! # What the types refuse
 //!
@@ -169,6 +169,8 @@
 //! }
 //! ```
 
+use std::ops::Range;
+
 /// Operation a subject asks for. PD-DA-ASSET-CONTRACTS-01 adds `AssetPublish`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -277,6 +279,19 @@ pub enum Decision {
     Reconcile(Rationale),
 }
 
+impl Decision {
+    /// The schema's name of the decision, and the rationale.
+    fn parts(&self) -> (&'static str, &Rationale) {
+        match self {
+            Decision::Allowed(r) => ("ALLOWED", r),
+            Decision::Denied(r) => ("DENIED", r),
+            Decision::Wait(r) => ("WAIT", r),
+            Decision::Blocked(r) => ("BLOCKED", r),
+            Decision::Reconcile(r) => ("RECONCILE", r),
+        }
+    }
+}
+
 /// Identity of one operation; equal keys mean the same operation. The text is private,
 /// so a key can only come from [`OperationKey::for_request`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -287,10 +302,32 @@ impl OperationKey {
         &self.0
     }
 
-    /// The one way to build a key, shared by audit and execution.
-    pub fn for_request(_request: &AuthorityRequest) -> OperationKey {
-        unimplemented!("PD-DA-CONTRACTS-01")
+    /// The one way to build a key, shared by audit and execution. The subject is left
+    /// out: the same operation asked for by someone else is still the same operation.
+    pub fn for_request(request: &AuthorityRequest) -> OperationKey {
+        let pr_number = request.pr_number.map(|n| n.to_string());
+        let head_sha = request.head_sha.as_deref();
+        let asset = request.asset.as_ref();
+        let details = match request.action {
+            Action::PrMerge => vec![pr_number.as_deref(), head_sha],
+            // Never carried out, but audited: keep everything that tells two apart.
+            Action::Forbidden(_) => vec![
+                pr_number.as_deref(),
+                head_sha,
+                asset.map(|a| a.version.as_str()),
+                asset.map(|a| a.digest.as_str()),
+            ],
+        };
+        let common = [request.action.as_str(), &request.resource, &request.target];
+        let segments = common.into_iter().map(Some).chain(details);
+        OperationKey(segments.map(key_segment).collect())
     }
+}
+
+/// `length:content`, so that content holding a separator cannot imitate two segments;
+/// `-` is a missing value, which differs from an empty one.
+fn key_segment(content: Option<&str>) -> String {
+    content.map_or_else(|| "-".to_owned(), |c| format!("{}:{c}", c.len()))
 }
 
 /// Refusal by `execute` or `reconcile`. It has no `Allowed`, so refusing can never let
@@ -560,5 +597,358 @@ impl RequestSnapshot {
     /// "everything passed".
     pub fn required_evidence(&self) -> Vec<RequiredEvidence> {
         unimplemented!("PD-DA-EVAL-CORE-01")
+    }
+}
+
+/// A parsed JSON value, independent of any JSON library. A number that is not an integer
+/// or does not fit `i64` becomes `Other`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldValue {
+    Null,
+    Bool(bool),
+    Integer(i64),
+    Text(String),
+    List(Vec<FieldValue>),
+    Object(Vec<(String, FieldValue)>),
+    Other,
+}
+
+/// Why a contract was refused. Carries the field name only: the value may be a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContractError {
+    Missing(String),
+    Unknown(String),
+    Duplicate(String),
+    Invalid(String),
+}
+
+/// Stands in for the time of an audit event when the clock gave none.
+pub const AUDIT_TIME_PLACEHOLDER: &str = "1970-01-01T00:00:00Z";
+/// Stands in for the policy digest and loop fingerprint when the policy gave none.
+pub const AUDIT_DIGEST_PLACEHOLDER: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
+/// What the epoch time starts with, whatever fraction of a second follows.
+const EPOCH_SECOND: &str = "1970-01-01T00:00:00";
+
+const GRANT_FIELDS: [&str; 14] = [
+    "grant_id",
+    "issuer",
+    "subject",
+    "action",
+    "resource",
+    "target",
+    "approval_ref",
+    "version",
+    "mode",
+    "status",
+    "valid_from",
+    "expires_at",
+    "loop_fingerprint",
+    "policy_digest",
+];
+
+const AUDIT_FIELDS: [&str; 16] = [
+    "decision_id",
+    "subject",
+    "action",
+    "resource",
+    "target",
+    "reason",
+    "operation_key",
+    "time",
+    "decision",
+    "grant_id",
+    "grant_version",
+    "evidence_refs",
+    "head_sha",
+    "policy_digest",
+    "loop_fingerprint",
+    "external_operation_id",
+];
+
+fn invalid(name: &str) -> ContractError {
+    ContractError::Invalid(name.to_owned())
+}
+
+fn require(holds: bool, name: &str) -> Result<(), ContractError> {
+    holds.then_some(()).ok_or_else(|| invalid(name))
+}
+
+/// `^[a-f0-9]{64}$`
+fn is_hash(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// RFC 3339 in UTC, written with `Z`: `YYYY-MM-DDThh:mm:ss[.fraction]Z`.
+fn is_utc_time(text: &str) -> bool {
+    let Some(text) = text.strip_suffix('Z') else {
+        return false;
+    };
+    let (Some(seconds), Some(fraction)) = (text.get(..19), text.get(19..)) else {
+        return false;
+    };
+    let has_shape = seconds.bytes().enumerate().all(|(i, b)| match i {
+        4 | 7 => b == b'-',
+        10 => b == b'T',
+        13 | 16 => b == b':',
+        _ => b.is_ascii_digit(),
+    });
+    let has_fraction = fraction
+        .strip_prefix('.')
+        .is_some_and(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()));
+    if !has_shape || !(fraction.is_empty() || has_fraction) {
+        return false;
+    }
+    let number = |digits: Range<usize>| {
+        let digits = seconds.as_bytes()[digits].iter();
+        digits.fold(0, |n, b| n * 10 + u32::from(b - b'0'))
+    };
+    let (hour, minute, second) = (number(11..13), number(14..16), number(17..19));
+    let leap_second = (hour, minute, second) == (23, 59, 60);
+    (1..=days_in_month(number(0..4), number(5..7))).contains(&number(8..10))
+        && hour <= 23
+        && minute <= 59
+        && (second <= 59 || leap_second)
+}
+
+/// Fields of one contract, none of them unknown or repeated.
+struct FieldSet<'a>(&'a [(String, FieldValue)]);
+
+impl<'a> FieldSet<'a> {
+    fn new(
+        fields: &'a [(String, FieldValue)],
+        expected: &[&str],
+    ) -> Result<FieldSet<'a>, ContractError> {
+        for (i, (name, _)) in fields.iter().enumerate() {
+            if !expected.contains(&name.as_str()) {
+                return Err(ContractError::Unknown(name.clone()));
+            }
+            if fields[..i].iter().any(|(earlier, _)| earlier == name) {
+                return Err(ContractError::Duplicate(name.clone()));
+            }
+        }
+        Ok(FieldSet(fields))
+    }
+
+    fn value(&self, name: &str) -> Result<&'a FieldValue, ContractError> {
+        let field = self.0.iter().find(|(found, _)| found == name);
+        field
+            .map(|(_, value)| value)
+            .ok_or_else(|| ContractError::Missing(name.to_owned()))
+    }
+
+    fn optional_text(&self, name: &str) -> Result<Option<String>, ContractError> {
+        match self.value(name)? {
+            FieldValue::Null => Ok(None),
+            FieldValue::Text(text) => Ok(Some(text.clone())),
+            _ => Err(invalid(name)),
+        }
+    }
+
+    /// Text that passes `rule`.
+    fn text_where(&self, name: &str, rule: fn(&str) -> bool) -> Result<String, ContractError> {
+        let text = self.optional_text(name)?;
+        text.filter(|t| rule(t)).ok_or_else(|| invalid(name))
+    }
+
+    fn text(&self, name: &str) -> Result<String, ContractError> {
+        self.text_where(name, |t| !t.is_empty())
+    }
+
+    fn texts(&self, name: &str) -> Result<Vec<String>, ContractError> {
+        let FieldValue::List(items) = self.value(name)? else {
+            return Err(invalid(name));
+        };
+        let texts = items.iter().map(|item| match item {
+            FieldValue::Text(text) => Ok(text.clone()),
+            _ => Err(invalid(name)),
+        });
+        texts.collect()
+    }
+
+    fn optional_version(&self, name: &str) -> Result<Option<u64>, ContractError> {
+        match self.value(name)? {
+            FieldValue::Null => Ok(None),
+            FieldValue::Integer(n) => u64::try_from(*n).map(Some).map_err(|_| invalid(name)),
+            _ => Err(invalid(name)),
+        }
+    }
+
+    fn mode(&self) -> Result<GrantMode, ContractError> {
+        match self.text("mode")?.as_str() {
+            "A3" => Ok(GrantMode::A3),
+            "A4" => Ok(GrantMode::A4),
+            "A5" => Ok(GrantMode::A5),
+            _ => Err(invalid("mode")),
+        }
+    }
+
+    fn status(&self) -> Result<GrantStatus, ContractError> {
+        match self.text("status")?.as_str() {
+            "draft" => Ok(GrantStatus::Draft),
+            "active" => Ok(GrantStatus::Active),
+            "revoked" => Ok(GrantStatus::Revoked),
+            _ => Err(invalid("status")),
+        }
+    }
+
+    fn decision(&self) -> Result<Decision, ContractError> {
+        let rationale = Rationale {
+            reason: self.text("reason")?,
+            evidence_refs: self.texts("evidence_refs")?,
+        };
+        match self.text("decision")?.as_str() {
+            "ALLOWED" => Ok(Decision::Allowed(rationale)),
+            "DENIED" => Ok(Decision::Denied(rationale)),
+            "WAIT" => Ok(Decision::Wait(rationale)),
+            "BLOCKED" => Ok(Decision::Blocked(rationale)),
+            "RECONCILE" => Ok(Decision::Reconcile(rationale)),
+            _ => Err(invalid("decision")),
+        }
+    }
+}
+
+impl Grant {
+    /// Reads the fields of `authority.schema.json`. A valid grant is still not an
+    /// authorization.
+    pub fn from_fields(fields: &[(String, FieldValue)]) -> Result<Grant, ContractError> {
+        let set = FieldSet::new(fields, &GRANT_FIELDS)?;
+        let version = set.optional_version("version")?.filter(|v| *v >= 1);
+        Ok(Grant {
+            grant_id: set.text("grant_id")?,
+            issuer: set.text("issuer")?,
+            subject: set.text("subject")?,
+            action: set.text("action")?,
+            resource: set.text("resource")?,
+            target: set.text("target")?,
+            approval_ref: set.text("approval_ref")?,
+            version: version.ok_or_else(|| invalid("version"))?,
+            mode: set.mode()?,
+            status: set.status()?,
+            valid_from: set.text_where("valid_from", is_utc_time)?,
+            expires_at: set.text_where("expires_at", is_utc_time)?,
+            loop_fingerprint: set.text_where("loop_fingerprint", is_hash)?,
+            policy_digest: set.text_where("policy_digest", is_hash)?,
+        })
+    }
+}
+
+impl AuditEvent {
+    /// Reads the fields of `authority_audit.schema.json`, with the checks of
+    /// [`AuditEvent::validate`].
+    pub fn from_fields(fields: &[(String, FieldValue)]) -> Result<AuditEvent, ContractError> {
+        let set = FieldSet::new(fields, &AUDIT_FIELDS)?;
+        let event = AuditEvent {
+            decision_id: set.text("decision_id")?,
+            subject: set.text("subject")?,
+            action: set.text("action")?,
+            resource: set.text("resource")?,
+            target: set.text("target")?,
+            decision: set.decision()?,
+            operation_key: OperationKey(set.text("operation_key")?),
+            time: set.text("time")?,
+            grant_id: set.optional_text("grant_id")?,
+            grant_version: set.optional_version("grant_version")?,
+            head_sha: set.optional_text("head_sha")?,
+            policy_digest: set.text("policy_digest")?,
+            loop_fingerprint: set.text("loop_fingerprint")?,
+            external_operation_id: set.optional_text("external_operation_id")?,
+        };
+        event.validate()?;
+        Ok(event)
+    }
+
+    /// The fields of `authority_audit.schema.json`; [`AuditEvent::from_fields`] reads them
+    /// back.
+    pub fn to_fields(&self) -> Vec<(String, FieldValue)> {
+        let text = |t: &str| FieldValue::Text(t.to_owned());
+        let optional = |t: &Option<String>| t.as_deref().map_or(FieldValue::Null, text);
+        let (decision, rationale) = self.decision.parts();
+        let refs = rationale.evidence_refs.iter().map(|r| text(r));
+        // `validate` refuses a version that does not fit.
+        let version = self.grant_version.map_or(FieldValue::Null, |v| {
+            i64::try_from(v).map_or(FieldValue::Other, FieldValue::Integer)
+        });
+        let fields = [
+            ("decision_id", text(&self.decision_id)),
+            ("subject", text(&self.subject)),
+            ("action", text(&self.action)),
+            ("resource", text(&self.resource)),
+            ("target", text(&self.target)),
+            ("reason", text(&rationale.reason)),
+            ("operation_key", text(self.operation_key.as_str())),
+            ("time", text(&self.time)),
+            ("decision", text(decision)),
+            ("grant_id", optional(&self.grant_id)),
+            ("grant_version", version),
+            ("evidence_refs", FieldValue::List(refs.collect())),
+            ("head_sha", optional(&self.head_sha)),
+            ("policy_digest", text(&self.policy_digest)),
+            ("loop_fingerprint", text(&self.loop_fingerprint)),
+            (
+                "external_operation_id",
+                optional(&self.external_operation_id),
+            ),
+        ];
+        fields.map(|(name, v)| (name.to_owned(), v)).to_vec()
+    }
+
+    /// Must pass before the event is written.
+    pub fn validate(&self) -> Result<(), ContractError> {
+        let (_, rationale) = self.decision.parts();
+        for (name, text) in [
+            ("decision_id", self.decision_id.as_str()),
+            ("subject", &self.subject),
+            ("action", &self.action),
+            ("resource", &self.resource),
+            ("target", &self.target),
+            ("reason", &rationale.reason),
+            ("operation_key", self.operation_key.as_str()),
+        ] {
+            require(!text.is_empty(), name)?;
+        }
+        require(is_utc_time(&self.time), "time")?;
+        require(is_hash(&self.policy_digest), "policy_digest")?;
+        require(is_hash(&self.loop_fingerprint), "loop_fingerprint")?;
+        let version_fits = self
+            .grant_version
+            .map_or(true, |v| i64::try_from(v).is_ok());
+        require(version_fits, "grant_version")?;
+        let refs_filled = rationale.evidence_refs.iter().all(|r| !r.is_empty());
+        require(refs_filled, "evidence_refs")?;
+        self.validate_missing_evidence()
+    }
+
+    /// A placeholder needs its `missing:*` entry and a refusal; missing evidence of any
+    /// kind never goes with `ALLOWED`.
+    fn validate_missing_evidence(&self) -> Result<(), ContractError> {
+        let (_, rationale) = self.decision.parts();
+        let refs = &rationale.evidence_refs;
+        let no_time = self.time.starts_with(EPOCH_SECOND);
+        let no_policy = [&self.policy_digest, &self.loop_fingerprint]
+            .iter()
+            .any(|hash| *hash == AUDIT_DIGEST_PLACEHOLDER);
+        for (is_placeholder, needed) in [(no_time, "missing:clock"), (no_policy, "missing:policy")]
+        {
+            let listed = refs.iter().any(|r| r == needed);
+            require(!is_placeholder || listed, "evidence_refs")?;
+        }
+        let refused = matches!(self.decision, Decision::Denied(_) | Decision::Blocked(_));
+        require(refused || !(no_time || no_policy), "decision")?;
+        let allowed = matches!(self.decision, Decision::Allowed(_));
+        let any_missing = refs.iter().any(|r| r.starts_with("missing:"));
+        require(!(allowed && any_missing), "evidence_refs")
     }
 }
