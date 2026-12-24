@@ -153,7 +153,8 @@ struct Fetched {
 
 /// Windows keeps names that differ only in case in one file or folder. Git then
 /// keeps the one or the other, often without an error, so what it announced is
-/// compared with what is there.
+/// compared with what is there. Of names that differ only in the case of letters
+/// beyond ASCII, git 2.56 keeps none and fails, which is [`ScanError::NotStored`].
 fn fetch(git: &Git) -> Result<Fetched, ScanError> {
     let mut expected = stored(git)?;
     let done = match git.run(&FETCH_BRANCHES) {

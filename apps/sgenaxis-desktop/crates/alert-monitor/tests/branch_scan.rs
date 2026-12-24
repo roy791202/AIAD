@@ -542,7 +542,6 @@ fn should_always_leave_out_the_same_branches_that_differ_only_in_case() {
     let two = Some("PD-DEMO-02");
     let rows = [
         [("PD-DEMO-02", two), ("pd-demo-02", two)],
-        [("dé/É", None), ("dé/é", None)],
         [("Main", None), ("main", None)],
     ];
     // Git would otherwise not write the full names.
@@ -560,6 +559,29 @@ fn should_always_leave_out_the_same_branches_that_differ_only_in_case() {
             let expected = branch(NAME, first, at, Some("PD-DEMO-01"));
             assert_eq!(found.branches, [expected], "{row:?}");
             assert_eq!(found.skipped, row.map(|(n, t)| skipped(n, t)));
+        }
+    }
+}
+
+/// Git itself compares only ASCII letters without case. With others 2.53 keeps one of
+/// the two, 2.56 none at all; that must never look like a complete list.
+#[test]
+fn should_never_silently_choose_between_names_in_other_letters() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    let odd = ["dé/É", "dé/é"];
+    r.set_github(&[(NAME, &a)]);
+    r.scan().unwrap();
+    for (first, second) in [(&a, &b), (&a, &b), (&b, &b), (&b, &a)] {
+        r.set_github(&[(NAME, &a), (odd[0], first), (odd[1], second)]);
+        match r.scan() {
+            Ok(found) => {
+                assert_eq!(found.branches, [branch(NAME, &a, OLD, Some("PD-DEMO-01"))]);
+                let skipped: Vec<&str> = found.skipped.iter().map(|s| s.name.as_str()).collect();
+                assert_eq!(skipped, odd);
+            }
+            Err(ScanError::NotStored(name)) => assert!(odd.contains(&&*name), "{name}"),
+            Err(other) => panic!("{other:?}"),
         }
     }
 }
@@ -596,7 +618,8 @@ fn should_know_the_real_names_of_branches_whose_folders_differ_in_case() {
     }
 }
 
-/// Git leaves the old commit of a branch it cannot update, here because of a lock.
+/// Git cannot update a branch, here because of a lock. 2.53 leaves its old commit and
+/// updates the others, 2.56 updates none.
 #[test]
 fn should_not_use_an_old_commit_of_a_branch_that_moved() {
     let r = Repo::new();
@@ -606,10 +629,14 @@ fn should_not_use_an_old_commit_of_a_branch_that_moved() {
     let lock = format!("work/.git/refs/alert-monitor/heads/{NAME}.lock");
     fs::write(r.dir(&lock), "").unwrap();
     r.set_github(&[(NAME, &b), ("other", &b)]);
-    let found = r.scan().unwrap();
-    assert_eq!(found.branches, [branch("other", &b, NEW, None)]);
-    assert_eq!(found.skipped.len(), 1);
-    assert_eq!(found.skipped[0].name, NAME);
+    match r.scan() {
+        Ok(found) => {
+            assert_eq!(found.branches, [branch("other", &b, NEW, None)]);
+            assert_eq!(found.skipped.len(), 1);
+            assert_eq!(found.skipped[0].name, NAME);
+        }
+        Err(why) => assert_eq!(why, ScanError::NotStored(NAME.into())),
+    }
     fs::remove_file(r.dir(&lock)).unwrap();
     assert_eq!(r.branches().len(), 2);
 }
