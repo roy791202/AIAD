@@ -16,7 +16,7 @@ pub enum DiffScopeVerdict {
 
 /// Folders and files that decide what the required checks and the hooks do, or what the AI
 /// agents are told, wherever they are.
-const PROTECTED_NAMES: [&str; 31] = [
+const PROTECTED_NAMES: [&str; 38] = [
     // guard, workflows, hooks, AI hooks and reviewers
     ".github",
     ".githooks",
@@ -26,8 +26,15 @@ const PROTECTED_NAMES: [&str; 31] = [
     "CODEOWNERS",
     // rules for the AI agents, and where they are generated from
     "AGENTS.md",
+    "AGENTS.override.md",
     "CLAUDE.md",
+    "CLAUDE.local.md",
+    "GEMINI.md",
     ".agents",
+    ".clinerules",
+    ".windsurf",
+    ".windsurfrules",
+    ".cursorrules",
     // settings of git
     ".gitattributes",
     ".gitmodules",
@@ -61,7 +68,7 @@ const PROTECTED_NAMES: [&str; 31] = [
 /// what the checks start or import. They are listed whole, since a new file can matter as
 /// much as a changed one. `tests/diff_scope.rs` follows the references from the workflows
 /// and hooks.
-const PROTECTED_PATHS: [&str; 16] = [
+const PROTECTED_PATHS: [&str; 17] = [
     "*.feature",
     "scripts/",
     "tests/",
@@ -70,6 +77,8 @@ const PROTECTED_PATHS: [&str; 16] = [
     "tools/validate-board.ps1",
     // the authority rules themselves
     "apps/sgenaxis-desktop/crates/authority/",
+    // the snapshot of the rules for the AI agents
+    "AI_INSTRUCTIONS/",
     // imported or started by those tests and scripts
     "sgenaxis/",
     "packaging/windows/wix/",
