@@ -649,6 +649,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → last approved archive `(treeish, dest)`.
+    last_archive: HashMap<String, (String, String)>,
+    /// repo → dest paths recorded by approved archive (duplicate dest fails).
+    archived_dests: HashMap<String, Vec<String>>,
     next_hash: u64,
 }
 
@@ -1054,6 +1058,37 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// Last approved archive for `repo` as `(treeish, dest)`.
+    pub fn last_archive(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_archive.get(&Self::key(repo)).cloned()
+    }
+
+    /// Dest paths Fake recorded for approved archives of `repo`.
+    pub fn archived_dests(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.archived_dests
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn record_archive(&self, repo: &str, treeish: &str, dest: &str) -> Result<(), PortError> {
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let dests = st.archived_dests.entry(key.clone()).or_default();
+        if dests.iter().any(|existing| existing == dest) {
+            return Err(PortError::AlreadyExists(dest.into()));
+        }
+        dests.push(dest.to_string());
+        st.last_archive
+            .insert(key, (treeish.to_string(), dest.to_string()));
+        Ok(())
     }
 }
 
@@ -2473,6 +2508,24 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn archive(
+        &self,
+        repo: &str,
+        treeish: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let treeish = treeish.trim();
+        let dest = dest.trim();
+        crate::git_write::require_archive_args(treeish, dest)?;
+        self.record_archive(repo, treeish, dest)
     }
 }
 

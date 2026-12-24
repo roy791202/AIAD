@@ -276,6 +276,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Archive requires approval (no skip default). Local tar only:
+///   `git archive --format=tar --output=<dest> -- <tree-ish>`. Dest is one
+///   relative path inside the repo and must not already exist. Never zip,
+///   `--remote`, `--exec`, or overwrite. Missing oid, existing dest, and
+///   option-like dest/oid (including dest containing `.git`) fail honestly.
+///   Never clone / fetch / push. HEAD, worktree, and index stay unchanged
+///   aside from the new dest file.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +691,22 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Write a tar archive of `treeish` to a new relative `dest`. Requires approval.
+    /// `git archive --format=tar --output=<dest> -- <tree-ish>`.
+    /// `dest` is one relative path inside the repo; it must not already exist,
+    /// must not contain a `.git` component or `..`, and must not look like a
+    /// flag. Never `--format=zip` / `--remote` / `--exec`. Never overwrite.
+    /// Never clone / fetch / push. Missing tree-ish and option-like dest/oid
+    /// fail honestly with no create/overwrite. HEAD, worktree, and index stay
+    /// unchanged aside from the new dest file.
+    fn archive(
+        &self,
+        repo: &str,
+        treeish: &str,
+        dest: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

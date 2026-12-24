@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Archive: `git archive --format=tar --output=<dest> -- <tree-ish>`.
+//!   Dest is one new relative path inside the repo. Never zip / `--remote` /
+//!   `--exec` / overwrite. Missing oid and option-like dest/oid fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -90,7 +93,7 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
@@ -396,12 +399,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -432,6 +430,75 @@ impl StdGitWrite {
         }
         Ok(())
     }
+
+    fn write_tar_archive(&self, repo: &str, treeish: &str, dest: &str) -> Result<(), PortError> {
+        let dest_path = Path::new(repo).join(dest);
+        require_fresh_dest_inside_repo(repo, dest, &dest_path)?;
+        let output = format!("--output={dest}");
+        // Tar only. Never `--format=zip` / `--remote` / `--exec`. `--` stops flags.
+        let result = self.run(repo, &["archive", "--format=tar", &output, "--", treeish]);
+        if result.is_err() && dest_path.symlink_metadata().is_ok() {
+            let _ = fs::remove_file(&dest_path);
+        }
+        result.map(|_| ())
+    }
+}
+
+/// Any directory entry counts as existing, including a dangling dest symlink.
+fn dest_lexists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+fn require_fresh_dest_inside_repo(
+    repo: &str,
+    dest: &str,
+    dest_path: &Path,
+) -> Result<(), PortError> {
+    if dest_lexists(dest_path) {
+        return Err(PortError::AlreadyExists(dest.into()));
+    }
+    let repo_canon = fs::canonicalize(repo)
+        .map_err(|e| PortError::InvalidPath(format!("cannot resolve git repo: {e}")))?;
+    let resolved = resolve_archive_dest(&repo_canon, dest)?;
+    if resolved == repo_canon || !resolved.starts_with(&repo_canon) {
+        return Err(PortError::InvalidPath(
+            "archive dest must stay inside the repo".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Follow parent symlinks; never follow the dest leaf. Missing parents stay lexical.
+fn resolve_archive_dest(repo_canon: &Path, dest: &str) -> Result<PathBuf, PortError> {
+    let mut cur = repo_canon.to_path_buf();
+    let mut parts = dest.split('/').filter(|part| !part.is_empty()).peekable();
+    while let Some(part) = parts.next() {
+        cur.push(part);
+        if parts.peek().is_none() {
+            break;
+        }
+        cur = resolve_archive_parent(&cur, repo_canon)?;
+    }
+    Ok(cur)
+}
+
+fn resolve_archive_parent(path: &Path, repo_canon: &Path) -> Result<PathBuf, PortError> {
+    if !dest_lexists(path) {
+        if !path.starts_with(repo_canon) {
+            return Err(PortError::InvalidPath(
+                "archive dest must stay inside the repo".into(),
+            ));
+        }
+        return Ok(path.to_path_buf());
+    }
+    let canon = fs::canonicalize(path)
+        .map_err(|_| PortError::InvalidPath("archive dest parent cannot be resolved".into()))?;
+    if !canon.starts_with(repo_canon) {
+        return Err(PortError::InvalidPath(
+            "archive dest must stay inside the repo".into(),
+        ));
+    }
+    Ok(canon)
 }
 
 /// `stash@{N}` only — never flags (`-q`, `--index`) or other stash verbs.
@@ -1334,6 +1401,20 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn archive(
+        &self,
+        repo: &str,
+        treeish: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let treeish = treeish.trim();
+        let dest = dest.trim();
+        crate::git_write::require_archive_args(treeish, dest)?;
+        self.write_tar_archive(repo, treeish, dest)
     }
 }
 

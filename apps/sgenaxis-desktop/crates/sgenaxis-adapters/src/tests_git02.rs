@@ -1214,7 +1214,12 @@ mod std_write_temp {
         let before = remote_names(repo);
 
         let err = w
-            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .add_remote(
+                repo,
+                "upstream",
+                &slash_url(&bare),
+                GitWriteApproval::denied(),
+            )
             .expect_err("denied add must fail");
         assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
         assert_eq!(remote_names(repo), before);
@@ -1243,7 +1248,10 @@ mod std_write_temp {
         assert!(listed.contains(&url), "{listed}");
         let git_dir = work.join(".git");
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
-        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        assert!(
+            !git_dir.join("refs/remotes/upstream").exists(),
+            "no tracking refs"
+        );
         let bare_refs_after = Command::new("git")
             .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
             .output()
@@ -1283,8 +1291,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         let before = remote_names(repo);
 
         let err = w
@@ -1302,8 +1315,13 @@ mod std_write_temp {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
         let w = StdGitWrite::new();
-        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
-            .expect("seed upstream");
+        w.add_remote(
+            repo,
+            "upstream",
+            &slash_url(&bare),
+            GitWriteApproval::granted(),
+        )
+        .expect("seed upstream");
         // A stale origin tracking ref: a prune would delete it.
         git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
         let bare_refs_before = Command::new("git")
@@ -1322,7 +1340,13 @@ mod std_write_temp {
         assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -1404,11 +1428,20 @@ mod std_write_temp {
         let listed = remote_list(repo);
         assert!(listed.contains("origin"), "{listed}");
         assert!(listed.contains(&new_url), "{listed}");
-        assert!(!listed.contains(&slash_url(&bare)), "old url still listed: {listed}");
+        assert!(
+            !listed.contains(&slash_url(&bare)),
+            "old url still listed: {listed}"
+        );
         assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
         assert!(
             Command::new("git")
-                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .args([
+                    "-C",
+                    repo,
+                    "rev-parse",
+                    "--verify",
+                    "refs/remotes/origin/stale"
+                ])
                 .output()
                 .unwrap()
                 .status
@@ -3569,4 +3602,199 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn worktree_diff(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "diff"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn cached_diff(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "diff", "--cached"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn is_nonempty_tar(path: &Path) -> bool {
+        let Ok(bytes) = fs::read(path) else {
+            return false;
+        };
+        bytes.len() >= 512 && bytes.get(257..262) == Some(b"ustar")
+    }
+
+    #[test]
+    fn pd_git_archive_01_1_denied_approval_creates_no_dest() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let dest = work.join("out.tar");
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .archive(repo, "HEAD", "out.tar", GitWriteApproval::denied())
+            .expect_err("denied archive must fail");
+        assert!(
+            matches!(err, PortError::PermissionDenied(_)),
+            "denied archive must be permission denied, got {err:?}"
+        );
+        assert!(!dest.exists(), "denied archive must not create dest");
+        assert_eq!(head_of(repo), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_archive_01_2_granted_writes_tar_without_mutating_head() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "dirty-keep\n").unwrap();
+        let head_before = head_of(repo);
+        let diff_before = worktree_diff(repo);
+        let cached_before = cached_diff(repo);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        let w = StdGitWrite::new();
+
+        w.archive(repo, "HEAD", "out.tar", GitWriteApproval::granted())
+            .expect("approved archive");
+
+        let dest = work.join("out.tar");
+        assert!(dest.exists(), "granted archive must write dest");
+        assert!(is_nonempty_tar(&dest), "dest must be a non-empty tar");
+        let bytes = fs::read(&dest).unwrap();
+        assert_ne!(&bytes[..2.min(bytes.len())], b"PK", "never --format=zip");
+        assert_eq!(head_of(repo), head_before, "HEAD must not move");
+        assert_eq!(
+            worktree_diff(repo),
+            diff_before,
+            "tracked worktree unchanged"
+        );
+        assert_eq!(cached_diff(repo), cached_before, "index unchanged");
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            "dirty-keep\n"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_archive_01_3_missing_oid_existing_dest_option_like_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let keep = work.join("keep.tar");
+        fs::write(&keep, b"PRESERVE\n").unwrap();
+        let head_before = head_of(repo);
+        let cached_before = cached_diff(repo);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        let w = StdGitWrite::new();
+        let cases = [
+            ("not-a-real-ref-zzzz", "missing.tar"),
+            ("HEAD", "keep.tar"),
+            ("-o", "flag-treeish.tar"),
+            ("--remote", "remote-treeish.tar"),
+            ("HEAD", "-o"),
+            ("HEAD", "--remote"),
+            ("HEAD", ".git/out.tar"),
+            ("HEAD", "out.git.tar"),
+            ("HEAD", "../escape.tar"),
+            ("HEAD", "C:/Windows/Temp/sgx-out.tar"),
+            ("HEAD", "C:out.tar"),
+        ];
+        for (treeish, dest) in cases {
+            w.archive(repo, treeish, dest, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for treeish={treeish:?} dest={dest:?}"));
+            assert_eq!(
+                fs::read(&keep).unwrap(),
+                b"PRESERVE\n",
+                "existing dest overwritten for treeish={treeish:?} dest={dest:?}"
+            );
+            assert!(
+                !work.join(dest).exists() || dest == "keep.tar" || dest == ".git/out.tar",
+                "must not create dest {dest:?}"
+            );
+            if dest != "keep.tar" && dest != ".git/out.tar" {
+                assert!(
+                    !work.join(dest).exists(),
+                    "failed archive must not create {dest}"
+                );
+            }
+            if dest == ".git/out.tar" {
+                assert!(
+                    !work.join(".git").join("out.tar").exists(),
+                    "must not write inside .git"
+                );
+            }
+        }
+        #[cfg(unix)]
+        {
+            refuse_dangling_dest_symlink(&w, &work, repo);
+            refuse_parent_symlink_escape(&w, &work, repo);
+        }
+        assert_eq!(head_of(repo), head_before);
+        assert_eq!(cached_diff(repo), cached_before);
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+        assert!(!work.parent().unwrap().join("escape.tar").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    fn refuse_dangling_dest_symlink(w: &StdGitWrite, work: &Path, repo: &str) {
+        let dest = work.join("dangle.tar");
+        make_symlink(Path::new("sgx-missing-archive-target"), &dest);
+        w.archive(repo, "HEAD", "dangle.tar", GitWriteApproval::granted())
+            .expect_err("dangling dest symlink must fail as existing");
+        let meta = fs::symlink_metadata(&dest).expect("dangling dest must remain");
+        assert!(
+            meta.file_type().is_symlink(),
+            "must not replace dangling dest"
+        );
+        assert!(
+            fs::metadata(&dest).is_err(),
+            "must not write through dangling dest"
+        );
+    }
+
+    #[cfg(unix)]
+    fn refuse_parent_symlink_escape(w: &StdGitWrite, work: &Path, repo: &str) {
+        let outside = work.parent().unwrap().join("outside-archive");
+        fs::create_dir_all(&outside).unwrap();
+        make_symlink(&outside, &work.join("leak"));
+        w.archive(repo, "HEAD", "leak/out.tar", GitWriteApproval::granted())
+            .expect_err("parent symlink out of repo must fail");
+        assert!(
+            !outside.join("out.tar").exists(),
+            "must not write through parent symlink"
+        );
+    }
+
+    #[cfg(unix)]
+    fn make_symlink(target: &Path, link: &Path) {
+        std::os::unix::fs::symlink(target, link).expect("symlink");
+    }
 }
