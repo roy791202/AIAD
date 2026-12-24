@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T14:57:04+08:00",
+  "updatedAt": "2026-12-24T15:37:10+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34310,7 +34310,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:57:04+08:00",
+      "updatedAt": "2026-12-24T15:37:10+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34349,7 +34349,7 @@
           "given": "the monitor is on with a usable baseline",
           "when": "the program is launched once",
           "then": "exactly one tick is attempted and the program ends by itself",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-5",
@@ -34357,7 +34357,7 @@
           "given": "the switch \"alert_monitor.enabled\" is <switch>",
           "when": "the program is launched",
           "then": "the board is neither read nor written",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-6",
@@ -34365,7 +34365,7 @@
           "given": "<problem>",
           "when": "the program is launched",
           "then": "the program names the setting that is wrong and exits with code 1",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-7",
@@ -34494,6 +34494,11 @@
           "at": "2026-12-24T14:57:04+08:00",
           "by": "dev-agent",
           "text": "情境 06-1～06-3 標 Red：PD-ALERT-BASELINE-01 的測試已存在（tests/baseline.rs），尚未獨立驗收。06-1：s_alert_06_1_enable_records_baseline_once、s_alert_06_1_enable_interrupted_stays_off、s_alert_06_1_enable_refuses_unusable_config、s_alert_06_1_reenable_takes_new_baseline_and_says_so；06-2：s_alert_06_2_only_cards_since_baseline、s_alert_06_2_monitor_own_write_is_not_an_update、s_alert_06_2_unreadable_updated_at_is_skipped；06-3：s_alert_06_3_unusable_baseline_stops。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T15:37:10+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-4～06-6 標 Red：PD-ALERT-RUNNER-01 的測試已存在（tests/runner.rs），尚未獨立驗收。06-4：s_alert_06_4_one_tick_then_exit_code、s_alert_06_4_failure_wins_over_degraded、s_alert_06_4_last_run_is_overwritten；06-5：s_alert_06_5_off_touches_nothing、s_alert_06_5_off_ignores_other_settings；06-6：s_alert_06_6_unusable_settings_exit_1、s_alert_06_6_unusable_arguments_exit_1、s_alert_06_6_working_directory_is_not_used。其他情境未動。"
         }
       ],
       "history": [
@@ -34578,14 +34583,16 @@
       "level": "Task",
       "title": "T16 執行檔：設定位置、跑一次 tick、exit code",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T15:14:40+08:00",
+      "updatedAt": "2026-12-24T15:37:10+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/332",
       "estimate": {
         "hours": 4
       },
@@ -34614,6 +34621,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T15:37:10+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。執行檔 alert-monitor：tick、enable、disable、--help；檔案位置固定在 --root 之下，token 只讀 ALERT_MONITOR_GH_TOKEN，last-run.json 分手動與排程兩格。RED：空殼時 runner 17 條中 16 條失敗；GREEN：eluslot-alert-monitor 全過，release 執行檔實跑 exit 0／1／2／3。允許清單外：baseline.rs 與 tests/baseline.rs，重複的 enabledAt 視為不可用（#330 驗收低度項）。注意：T19 合併前，enable 之後執行 tick 會真的寫看板；--help 與 enable 的輸出都有警告。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -34623,6 +34635,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T15:37:10+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
