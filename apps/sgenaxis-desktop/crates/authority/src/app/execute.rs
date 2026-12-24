@@ -1,7 +1,15 @@
-//! Preflight and hand-over to the fake executor. Implemented by PD-DA-EXECUTE-APP-01.
-use super::evaluate::EvaluatePorts;
-use crate::core::contracts::{AuthorityRequest, Decision, ExecutorOutcome, Refusal};
-use crate::ports::{IdempotencyStorePort, MergeExecutorPort, PublishExecutorPort};
+//! Preflight, and handing the operation over to the executor once.
+use super::evaluate::{append_audit, collect_snapshot, EvaluatePorts};
+use crate::core::contracts::{
+    is_clear_text, Action, AuditEvent, AuthorityRequest, Authorization, AuthorizedOperation,
+    Decision, ExecutorOutcome, GateState, OperationKey, Rationale, Refusal, RemoteState,
+    RequestSnapshot,
+};
+use crate::core::evaluator::authorize;
+use crate::ports::{
+    AuditStorePort, IdempotencyStorePort, MergeExecutorPort, MergeReceipt, OperationRecord,
+    OperationState, PortError, PublishExecutorPort,
+};
 
 pub struct ExecutePorts<'a> {
     pub evidence: EvaluatePorts<'a>,
@@ -14,9 +22,231 @@ pub struct ExecutePorts<'a> {
 /// `decision` only says that execution was asked for: anyone can build one, so the
 /// evidence is read and judged again. `Err` means this call had no effect.
 pub fn execute(
-    _ports: &mut ExecutePorts<'_>,
-    _request: &AuthorityRequest,
-    _decision: &Decision,
+    ports: &mut ExecutePorts<'_>,
+    request: &AuthorityRequest,
+    decision: &Decision,
 ) -> Result<ExecutorOutcome, Refusal> {
-    unimplemented!("PD-DA-EXECUTE-APP-01")
+    match decision {
+        Decision::Allowed(_) => {}
+        Decision::Denied(why) => return Err(Refusal::Denied(why.clone())),
+        Decision::Wait(why) => return Err(Refusal::Wait(why.clone())),
+        Decision::Blocked(why) => return Err(Refusal::Blocked(why.clone())),
+        Decision::Reconcile(_) => return Ok(ExecutorOutcome::Reconcile),
+    }
+    // A mixed request goes on to `authorize`, which refuses it.
+    if !is_mixed(request) {
+        let key = OperationKey::for_request(request);
+        match ports.idempotency.state(&key) {
+            Ok(None) => {}
+            Ok(Some(record)) => return Ok(replayed(record)),
+            Err(_) => return Err(store_failed()),
+        }
+    }
+
+    let before = collect_snapshot(&ports.evidence, request);
+    let (operation, why) = match authorize(&before) {
+        Authorization::Authorized {
+            operation,
+            rationale,
+        } => (operation, rationale),
+        Authorization::Refused(refusal) => return Err(refuse(ports, &before, refusal)),
+        Authorization::NeedsReconcile(why) => {
+            // The outcome is the same whether or not it could be recorded.
+            let _ = append_audit(
+                &mut ports.evidence,
+                &before,
+                &Decision::Reconcile(why),
+                None,
+            );
+            return Ok(ExecutorOutcome::Reconcile);
+        }
+    };
+    let token = match operation {
+        AuthorizedOperation::Merge(token) => token,
+        AuthorizedOperation::Publish(token) => {
+            // PD-DA-PUBLISH-FAKE-01 connects it.
+            drop(token);
+            let refusal = blocked(
+                "no publish executor is connected",
+                "missing:publish_executor",
+            );
+            return Err(refuse(ports, &before, refusal));
+        }
+    };
+
+    if append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None).is_err() {
+        return Err(blocked(
+            "the audit record could not be written",
+            "missing:audit",
+        ));
+    }
+    let (key, version) = (token.operation_key().clone(), token.grant_version());
+    match ports.idempotency.reserve(&key, version) {
+        Ok(None) => {}
+        Ok(Some(record)) => return Ok(replayed(record)),
+        Err(_) => return Err(store_failed()),
+    }
+
+    let receipt = match ports.merge.apply_merge(token) {
+        Ok(receipt) => receipt,
+        Err(PortError::Rejected(_)) => {
+            // If this fails the record stays in flight, for the Owner to look at.
+            let _ = ports.idempotency.release(&key, version);
+            let refusal = blocked("the executor refused the merge", "executor:rejected");
+            return Err(refuse(ports, &before, refusal));
+        }
+        Err(PortError::Unavailable(_)) => {
+            let after = collect_snapshot(&ports.evidence, request);
+            let why = rationale(
+                "no answer from the executor; needs reconciling",
+                &[remote_ref(&after)],
+            );
+            let _ = append_audit(&mut ports.evidence, &after, &Decision::Reconcile(why), None);
+            return Ok(ExecutorOutcome::Reconcile);
+        }
+    };
+
+    let after = collect_snapshot(&ports.evidence, request);
+    let outcome = if can_be_final(&ports.evidence, &after) {
+        judge(&before, &after, &receipt)
+    } else {
+        ExecutorOutcome::Reconcile
+    };
+    let id = Some(receipt.external_operation_id.as_str()).filter(|id| is_clear_text(id));
+    let decision = result_decision(outcome, &after);
+    let is_recorded = append_audit(&mut ports.evidence, &after, &decision, id).is_ok();
+    let is_settled = outcome != ExecutorOutcome::Reconcile
+        && is_recorded
+        && ports.idempotency.complete(&key, version, outcome).is_ok();
+    Ok(if is_settled {
+        outcome
+    } else {
+        ExecutorOutcome::Reconcile
+    })
+}
+
+/// Whether the request fills in fields of another action. Its key leaves them out, so it
+/// would find the record of an operation that it does not match.
+fn is_mixed(request: &AuthorityRequest) -> bool {
+    match request.action {
+        Action::PrMerge => request.asset.is_some(),
+        Action::AssetPublish => request.pr_number.is_some() || request.head_sha.is_some(),
+        _ => false,
+    }
+}
+
+/// The answer to an operation that is already on record.
+fn replayed(record: OperationRecord) -> ExecutorOutcome {
+    match record.state {
+        OperationState::Completed(ExecutorOutcome::CompleteAndTrigger) => {
+            ExecutorOutcome::NoDuplicateEffect
+        }
+        OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate) => {
+            ExecutorOutcome::BlockDownstreamAndEscalate
+        }
+        // The other outcomes are never a result to keep, so they settle nothing.
+        OperationState::Completed(_) | OperationState::InFlight => ExecutorOutcome::Reconcile,
+    }
+}
+
+/// What came of a merge that the executor says it made. Anything unclear is `Reconcile`.
+fn judge(
+    before: &RequestSnapshot,
+    after: &RequestSnapshot,
+    receipt: &MergeReceipt,
+) -> ExecutorOutcome {
+    let request = &after.request;
+    let Some(platform) = &after.platform else {
+        return ExecutorOutcome::Reconcile;
+    };
+    let is_applied = matches!(&platform.remote,
+        RemoteState::Applied { result_ref, target, .. }
+            if *result_ref == receipt.merge_sha && *target == receipt.target);
+    let is_ours = is_applied
+        && receipt.target == request.target
+        && platform.head_sha == request.head_sha
+        && is_clear_text(&receipt.merge_sha)
+        && is_clear_text(&receipt.external_operation_id);
+    match platform.post_merge {
+        GateState::Failed if is_ours => ExecutorOutcome::BlockDownstreamAndEscalate,
+        // As in `reconcile`: a grant revoked or issued anew since then settles nothing.
+        GateState::Passed if is_ours && after.grant == before.grant => {
+            ExecutorOutcome::CompleteAndTrigger
+        }
+        _ => ExecutorOutcome::Reconcile,
+    }
+}
+
+/// Whether the snapshot has a real time and policy to record. `append_audit` knows: it
+/// refuses an `ALLOWED` with a placeholder.
+fn can_be_final(ports: &EvaluatePorts<'_>, snapshot: &RequestSnapshot) -> bool {
+    let trial = &mut EvaluatePorts {
+        audit: &mut Trial,
+        ..*ports
+    };
+    let sample = Decision::Allowed(rationale("trial", &["trial"]));
+    append_audit(trial, snapshot, &sample, None).is_ok()
+}
+
+/// Takes events and keeps none.
+struct Trial;
+
+impl AuditStorePort for Trial {
+    fn next_decision_id(&mut self) -> Result<String, PortError> {
+        Ok("trial".to_owned())
+    }
+    fn append(&mut self, _: &AuditEvent) -> Result<(), PortError> {
+        Ok(())
+    }
+}
+
+/// How the audit format says it.
+fn result_decision(outcome: ExecutorOutcome, after: &RequestSnapshot) -> Decision {
+    let post_merge = match after.platform.as_ref().map(|p| p.post_merge) {
+        Some(GateState::Passed) => "post_merge:passed",
+        Some(GateState::Failed) => "post_merge:failed",
+        Some(GateState::Pending) => "post_merge:pending",
+        _ => "post_merge:unknown",
+    };
+    let because = |reason| rationale(reason, &[remote_ref(after), post_merge]);
+    match outcome {
+        ExecutorOutcome::CompleteAndTrigger => {
+            Decision::Allowed(because("COMPLETE_AND_TRIGGER: merged and checked"))
+        }
+        ExecutorOutcome::BlockDownstreamAndEscalate => Decision::Blocked(because(
+            "BLOCK_DOWNSTREAM_AND_ESCALATE: the check after the merge failed",
+        )),
+        _ => Decision::Reconcile(because("the result is not certain; needs reconciling")),
+    }
+}
+
+fn remote_ref(snapshot: &RequestSnapshot) -> &'static str {
+    match snapshot.platform.as_ref().map(|p| &p.remote) {
+        Some(RemoteState::Applied { .. }) => "remote:applied",
+        Some(RemoteState::NotApplied) => "remote:not_applied",
+        Some(RemoteState::Unknown) => "remote:unknown",
+        None => "missing:platform",
+    }
+}
+
+/// Records the refusal and hands it back. It stands even if it could not be recorded.
+fn refuse(ports: &mut ExecutePorts<'_>, snapshot: &RequestSnapshot, refusal: Refusal) -> Refusal {
+    let decision = Decision::from(refusal.clone());
+    let _ = append_audit(&mut ports.evidence, snapshot, &decision, None);
+    refusal
+}
+
+fn store_failed() -> Refusal {
+    blocked("the operation record is unavailable", "missing:idempotency")
+}
+
+fn blocked(reason: &str, evidence_ref: &str) -> Refusal {
+    Refusal::Blocked(rationale(reason, &[evidence_ref]))
+}
+
+fn rationale(reason: &str, evidence_refs: &[&str]) -> Rationale {
+    Rationale {
+        reason: reason.to_owned(),
+        evidence_refs: evidence_refs.iter().map(|r| (*r).to_owned()).collect(),
+    }
 }
