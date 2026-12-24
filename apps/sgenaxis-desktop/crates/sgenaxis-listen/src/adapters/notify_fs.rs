@@ -130,6 +130,10 @@ mod win {
                 running: true,
             })
         }
+
+        fn discard_pending(&self) {
+            while self.rx.try_recv().is_ok() {}
+        }
     }
 
     impl FsNotifySource for WinFsNotify {
@@ -142,10 +146,11 @@ mod win {
         }
 
         fn drain(&mut self) -> Vec<SourceEvent> {
-            let mut out = Vec::new();
-            if !self.running && self.watcher.is_none() {
-                // Still drain any leftover channel noise once stopped.
+            if !self.running {
+                self.discard_pending();
+                return Vec::new();
             }
+            let mut out = Vec::new();
             loop {
                 match self.rx.try_recv() {
                     Ok(Ok(event)) => {
@@ -166,13 +171,17 @@ mod win {
             out
         }
 
+        /// `notify` only passes the request on to its own thread, so the OS watch may
+        /// still be open for a moment when this returns, and changes made in that moment
+        /// may still arrive here. `drain` throws them away; `watch` starts with a queue
+        /// of its own.
         fn stop(&mut self) {
             if let Some(mut w) = self.watcher.take() {
                 let _ = w.unwatch(&self.root);
             }
             self.running = false;
             // Drop any pending events so stop is a hard cut for new observation.
-            while let Ok(_) = self.rx.try_recv() {}
+            self.discard_pending();
         }
     }
 
@@ -216,6 +225,102 @@ mod win {
 
     fn path_to_string(path: &Path) -> String {
         path.to_string_lossy().replace('\\', "/")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::fs;
+        use std::sync::mpsc::Sender;
+        use std::time::{Duration, Instant};
+
+        use notify::event::CreateKind;
+
+        use super::*;
+
+        struct Root(PathBuf);
+
+        impl Root {
+            fn new(name: &str) -> Self {
+                let dir = format!("eluslot-fs-stop-{name}-{}", std::process::id());
+                let dir = std::env::temp_dir().join(dir);
+                let _ = fs::remove_dir_all(&dir);
+                fs::create_dir(&dir).expect("temp root");
+                Self(dir)
+            }
+        }
+
+        impl Drop for Root {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        /// Puts the test in the place of the watch thread of `notify`, which goes on
+        /// for a moment after `stop` has returned.
+        fn as_watch_thread(watcher: &mut WinFsNotify) -> Sender<notify::Result<Event>> {
+            let (tx, rx) = mpsc::channel();
+            watcher.rx = rx;
+            tx
+        }
+
+        fn created(watcher: &WinFsNotify, name: &str) -> notify::Result<Event> {
+            let kind = EventKind::Create(CreateKind::Any);
+            Ok(Event::new(kind).add_path(watcher.root.join(name)))
+        }
+
+        #[test]
+        fn test_should_drain_nothing_when_an_event_arrives_after_stop() {
+            let root = Root::new("late");
+            let mut watcher = WinFsNotify::watch(&root.0).expect("watch");
+            let thread = as_watch_thread(&mut watcher);
+            thread.send(created(&watcher, "running")).unwrap();
+            assert_eq!(watcher.drain().len(), 1, "a running watch passes it on");
+
+            thread.send(created(&watcher, "before-stop")).unwrap();
+            watcher.stop();
+            for name in ["late-1", "late-2"] {
+                let _ = thread.send(created(&watcher, name));
+                assert_eq!(watcher.drain(), Vec::new(), "{name}");
+                assert!(!watcher.is_running());
+            }
+        }
+
+        #[test]
+        fn test_should_stay_stopped_when_stop_is_called_again() {
+            let root = Root::new("again");
+            let mut watcher = WinFsNotify::watch(&root.0).expect("watch");
+            let thread = as_watch_thread(&mut watcher);
+            for name in ["first", "second", "third"] {
+                watcher.stop();
+                let _ = thread.send(created(&watcher, name));
+                assert!(!watcher.is_running(), "{name}");
+                assert_eq!(watcher.drain(), Vec::new(), "{name}");
+            }
+        }
+
+        #[test]
+        fn test_should_see_only_new_changes_when_watching_again_after_stop() {
+            let root = Root::new("rewatch");
+            let mut old = WinFsNotify::watch(&root.0).expect("watch");
+            let thread = as_watch_thread(&mut old);
+            old.stop();
+
+            let mut new = WinFsNotify::watch(&root.0).expect("watch again");
+            assert!(new.is_running());
+            let _ = thread.send(created(&old, "left-over"));
+            fs::write(root.0.join("fresh"), b"x").expect("write");
+
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut seen = Vec::new();
+            let is = |e: &SourceEvent, name: &str| format!("{e:?}").contains(name);
+            while !seen.iter().any(|e| is(e, "fresh")) {
+                assert!(Instant::now() < deadline, "no event for the file: {seen:?}");
+                seen.extend(new.drain());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(!seen.iter().any(|e| is(e, "left-over")), "{seen:?}");
+            assert_eq!(old.drain(), Vec::new(), "the stopped one stays silent");
+        }
     }
 }
 
