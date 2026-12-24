@@ -36,3 +36,9 @@ Feature: Credentials load from a secure source and never leak (cross-cutting)
     Given the surfaces of core, ports and app
     When inspected by source scan
     Then no credential type from the secrets adapter appears there
+
+  @S-P3-02-5
+  Scenario: An over-privileged or admin-scoped token is refused; test and prod tokens are distinct (security)
+    Given a token whose scope exceeds least privilege (for example admin)
+    When an adapter checks the token at startup
+    Then it is refused, and the test and production tokens come from distinct configured sources

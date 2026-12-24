@@ -35971,6 +35971,22 @@
           "when": "the engine reads platform state",
           "then": "the evidence is pending, which maps to WAIT and never to ALLOWED",
           "status": "None"
+        },
+        {
+          "id": "S-P3-01-7",
+          "title": "Review/CI evidence must be bound to the exact head under decision (security)",
+          "given": "review or CI results that refer to a head different from the head being decided and merged",
+          "when": "the engine reads platform state",
+          "then": "evidence not bound to that exact head does not count as satisfied",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-8",
+          "title": "An incomplete changed-file list read fails safe (boundary)",
+          "given": "the PR's changed-file list cannot be read completely",
+          "when": "the engine evaluates diff scope",
+          "then": "it does not treat the diff as safe and the result is not ALLOWED",
+          "status": "None"
         }
       ],
       "notes": [
@@ -36037,6 +36053,14 @@
           "given": "the surfaces of core, ports and app",
           "when": "inspected by source scan",
           "then": "no credential type from the secrets adapter appears there",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-02-5",
+          "title": "An over-privileged or admin-scoped token is refused; test and prod tokens are distinct (security)",
+          "given": "a token whose scope exceeds least privilege (for example admin)",
+          "when": "an adapter checks the token at startup",
+          "then": "it is refused, and the test and production tokens come from distinct configured sources",
           "status": "None"
         }
       ],
@@ -36129,6 +36153,14 @@
           "when": "the audit event is appended",
           "then": "it records a real operation id and contains no token",
           "status": "None"
+        },
+        {
+          "id": "S-P3-03-8",
+          "title": "Head advancing after preflight but before merge is caught by match-head and blocks",
+          "given": "the head advanced after preflight but before the merge call",
+          "when": "the merge is attempted with the expected head",
+          "then": "the platform's match-head check fails and no merge occurs",
+          "status": "None"
         }
       ],
       "notes": [
@@ -36207,10 +36239,18 @@
         },
         {
           "id": "S-P3-04-6",
-          "title": "Real API timeout never yields ALLOWED and is recoverable",
+          "title": "Real API timeout never yields ALLOWED; recovery is via reconcile, not retry",
           "given": "the real API times out mid-execution",
           "when": "the engine handles it",
-          "then": "the outcome is not ALLOWED and the state is recoverable",
+          "then": "the outcome is not ALLOWED and recovery is via RECONCILE, never by re-issuing the merge",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-7",
+          "title": "A merge write whose response is lost is never blindly retried",
+          "given": "a merge write whose response was lost",
+          "when": "the engine recovers",
+          "then": "it never re-issues the merge and instead reconciles against the authoritative PR state",
           "status": "None"
         }
       ],
@@ -36361,6 +36401,14 @@
           "given": "the core, ports and app surfaces",
           "when": "inspected",
           "then": "no secrets-adapter credential type is exposed",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-06-5",
+          "title": "The GitHub adapter runs only an allowlisted command set (structure)",
+          "given": "the GitHub adapter's command construction",
+          "when": "inspected at type level and by source scan",
+          "then": "it can run only allowlisted merge/read commands, with no \"--admin\", no \"gh api\" write verb (POST/PUT/PATCH/DELETE) and no force",
           "status": "None"
         }
       ],
@@ -36520,6 +36568,14 @@
           "when": "any unauthorized remote side effect is observed",
           "then": "it is treated as a hard failure and rollback is triggered",
           "status": "None"
+        },
+        {
+          "id": "S-P3-08-6",
+          "title": "A target repo not in the allowlist is refused; the default allows only the test repo",
+          "given": "a merge whose target repo is not in the configured allowlist",
+          "when": "the engine would execute",
+          "then": "it is refused and nothing is merged, and by default only the test/staging repo is allowed",
+          "status": "None"
         }
       ],
       "notes": [
@@ -36542,7 +36598,7 @@
     {
       "id": "PD-P3-DA-SHELL-01",
       "level": "Task",
-      "title": "T01 P3 adapter 骨架＋seam 注入點＋layering/structural 測試骨架(RED)",
+      "title": "T01 P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（本張交付即 GREEN）",
       "parentId": "S-P3-06",
       "status": "Backlog",
       "light": "Gray",
@@ -36689,6 +36745,43 @@
       ]
     },
     {
+      "id": "PD-P3-DA-STATUS-03",
+      "level": "Task",
+      "title": "T04b 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-01-7",
+        "S-P3-01-8"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
       "id": "PD-P3-DA-MERGE-01",
       "level": "Task",
       "title": "T05 真實合併 happy＋expected head＋拒盲合",
@@ -36708,6 +36801,42 @@
         "S-P3-03-1",
         "S-P3-03-2",
         "S-P3-03-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-MERGE-03",
+      "level": "Task",
+      "title": "T05b merge 當下 head 已前進→match-head 失敗→BLOCKED、不合併",
+      "parentId": "S-P3-03",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-P3-03-8"
       ],
       "notes": [
         {
@@ -36804,7 +36933,7 @@
     {
       "id": "PD-P3-DA-RECON-02",
       "level": "Task",
-      "title": "T08 送出後不明/撤銷→RECONCILE＋逾時降級",
+      "title": "T08 送出後不明/撤銷→RECONCILE＋逾時降級（不重試）",
       "parentId": "S-P3-04",
       "status": "Backlog",
       "light": "Gray",
@@ -36842,7 +36971,7 @@
     {
       "id": "PD-P3-DA-RECON-03",
       "level": "Task",
-      "title": "T09 post-merge 失敗→BLOCK_DOWNSTREAM_AND_ESCALATE",
+      "title": "T09 post-merge 失敗→BLOCK_DOWNSTREAM＋合併寫入不重試（回應遺失→RECONCILE）",
       "parentId": "S-P3-04",
       "status": "Backlog",
       "light": "Gray",
@@ -36853,10 +36982,11 @@
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 3
       },
       "scenarioIds": [
-        "S-P3-04-4"
+        "S-P3-04-4",
+        "S-P3-04-7"
       ],
       "notes": [
         {
@@ -36954,7 +37084,7 @@
     {
       "id": "PD-P3-DA-STRUCTURAL-01",
       "level": "Task",
-      "title": "T12 綜合結構治理（無繞過識別字/窄埠型別/祕密不外漏）",
+      "title": "T12 結構治理：adapters 無繞過識別字/merge 埠窄型別/憑證不外漏",
       "parentId": "S-P3-06",
       "status": "Backlog",
       "light": "Gray",
@@ -36970,7 +37100,42 @@
       "scenarioIds": [
         "S-P3-06-1",
         "S-P3-06-3",
-        "S-P3-06-4",
+        "S-P3-06-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-STRUCTURAL-02",
+      "level": "Task",
+      "title": "T12b 掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
         "S-P3-02-3",
         "S-P3-02-4",
         "S-P3-03-5"
@@ -36993,9 +37158,46 @@
       ]
     },
     {
+      "id": "PD-P3-DA-GHGUARD-01",
+      "level": "Task",
+      "title": "T12c gh 指令白名單（禁 --admin/gh api 寫入/force 掃描）＋token 權限過大即拒/測試正式分開",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-06-5",
+        "S-P3-02-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
       "id": "PD-P3-DA-INTEGRATION-01",
       "level": "Task",
-      "title": "T13 test repo 整合：真合併成功/拒絕無合併/標的守門/預設 ignore",
+      "title": "T13 test repo 整合：真合併成功／拒絕無合併",
       "parentId": "S-P3-07",
       "status": "Backlog",
       "light": "Gray",
@@ -37006,11 +37208,46 @@
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 4
+        "hours": 3
       },
       "scenarioIds": [
         "S-P3-07-1",
-        "S-P3-07-2",
+        "S-P3-07-2"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-INTEGRATION-03",
+      "level": "Task",
+      "title": "T13b test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
+      "parentId": "S-P3-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
         "S-P3-07-5",
         "S-P3-07-6"
       ],
@@ -37071,7 +37308,7 @@
     {
       "id": "PD-P3-DA-ENABLE-01",
       "level": "Task",
-      "title": "T15 旗標關卡惰性保險＋開啟需綠+Owner＋關旗即停",
+      "title": "T15 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
@@ -37107,9 +37344,45 @@
       ]
     },
     {
+      "id": "PD-P3-DA-ALLOWLIST-01",
+      "level": "Task",
+      "title": "T15b 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-08-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
       "id": "PD-P3-DA-RELEASE-01",
       "level": "Task",
-      "title": "T16 發版治理：Prod 卡真實 approvedBy/rollbackPlan＋未授權副作用→回滾",
+      "title": "T16 發版治理：Prod 卡真實 approvedBy/rollbackPlan＋未授權副作用→回滾（發版 PR 才建 Deployment 卡）",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
@@ -37131,6 +37404,45 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-OQ-DECIDE-01",
+      "level": "Task",
+      "title": "P3-OQ-1~8 Owner 決策（派工前置，非程式工單）",
+      "parentId": "EPIC-P3-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "非程式工單：追蹤 Owner 需於派工前回覆 P3-OQ-1~8（test repo、憑證/token、保護現況與核准者、健康閾值、簽發者、是否發版、net/process 放寬、冪等持久化）。不含情境、不估程式工時。"
         }
       ],
       "history": [

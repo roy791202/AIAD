@@ -42,3 +42,9 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     Given the health metrics after enablement
     When any unauthorized remote side effect is observed
     Then it is treated as a hard failure and rollback is triggered
+
+  @S-P3-08-6
+  Scenario: A target repo not in the allowlist is refused; the default allows only the test repo
+    Given a merge whose target repo is not in the configured allowlist
+    When the engine would execute
+    Then it is refused and nothing is merged, and by default only the test/staging repo is allowed

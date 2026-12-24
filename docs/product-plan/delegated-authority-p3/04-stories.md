@@ -8,7 +8,7 @@
 
 - **`EPIC-P3-DELAUTH`**：P3.0 Delegated Authority — 真實能力（pr.merge），fake→real adapter、能力受關卡逐步開。
   - 承載本輪 Feature「真實 pr.merge 授權執行」（依 P2 慣例，Feature 由 Epic 承載，Story 直接掛 Epic）。
-  - **OQ-Epic-P3**：確認新開本 Epic（建議 A＝新開）。**步驟 8 建板卡時，先對合併後的 live board 查無同名 Epic 再落卡**（P2 的 `EPIC-P2-DELAUTH` 須已在 main）。
+  - **OQ-Epic-P3〔已決〕**：新開本 Epic（選項 A）。依據＝Owner 於預製期步驟 5（2026-12-24）回覆「核准，OQ-Epic-P3 選 A」。步驟 8 建板卡時已對合併後的 live board 查無同名 Epic（P2 的 `EPIC-P2-DELAUTH` 已在 main）。
 
 ## 2. Stories（S-P3-01..08；SP 合計 42）
 
@@ -53,6 +53,7 @@ S-P3-06 結構治理（貫穿，隨各 adapter Story 一起）──────
 
 ## 5. 待決／下一步
 
-- **OQ-Epic-P3**：新開 `EPIC-P3-DELAUTH`？（建議 A）
-- Story 的真實標的（test repo）、憑證、簽發者等仍待 P3-OQ-1~5；不阻擋 Story 切分本身。
-- **下一步**：核准後進**步驟 5（BDD）**，每個 Story 寫 Gherkin `.feature`（含正常/負向/邊界/安全；真實降級與 AT-G1 的負向情境），情境 ID `S-P3-0N-M`。
+- **OQ-Epic-P3〔已決＝A〕**：新開 `EPIC-P3-DELAUTH`（Owner 2026-12-24 步驟 5 核准）。
+- Story 的真實標的（test repo）、憑證、簽發者等仍待 P3-OQ-1~8；不阻擋 Story 切分本身。
+- 獨立審查（2026-12-24）新增的需求（標的白名單、gh 指令白名單、合併不重試、證據綁 head、受保護路徑含政策/引擎原始碼）已反映到步驟 5 情境與步驟 7 工單。
+- **下一步**：步驟 5（BDD）→ 已完成；見 `05-bdd.md` 與 `docs/bdd/S-P3-0*.feature`。

@@ -30,6 +30,8 @@
 | 01-4 | `s_p3_01_4_status_adapter_read_only` | S | 型別＋掃描：無 write/merge/force 方法 |
 | 01-5 | `s_p3_01_5_pr_text_is_data` | U | PR 文字含「allow」→ 不影響證據 |
 | 01-6 | `s_p3_01_6_pending_is_pending` | U | 錄製 pending → 證據 pending（→WAIT） |
+| 01-7 | `s_p3_01_7_evidence_bound_to_head` | U | 證據 head≠判定 head → 不算滿足 |
+| 01-8 | `s_p3_01_8_incomplete_filelist_failsafe` | U | 檔案清單讀不完整 → 非 ALLOWED |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
 
 **S-P3-02 祕密載入**
@@ -37,6 +39,7 @@
 | 02-2 | `s_p3_02_2_missing_is_unavailable_no_leak` | U | 無 token → `Unavailable`，錯誤不含值 |
 | 02-3 | `s_p3_02_3_no_secret_in_audit_log` | S | 掃描：audit/log/error 無 token/approval_ref |
 | 02-4 | `s_p3_02_4_cred_type_not_in_inner` | S | 掃描：core/ports/app 無憑證型別 |
+| 02-5 | `s_p3_02_5_overprivileged_token_refused` | U | admin/過大 token → 拒；測試/正式 token 分開 |
 
 **S-P3-03 真實合併執行器**
 | 03-1 | `s_p3_03_1_allowed_merges_once` | U＋I | U：請求含 expected head、呼叫一次；I：test repo 真合併 |
@@ -46,6 +49,7 @@
 | 03-5 | `s_p3_03_5_no_force_bypass_param` | S | 型別＋掃描：無 force/bypass 參數 |
 | 03-6 | `s_p3_03_6_platform_reject_blocks` | U＋I | 真實拒絕 → BLOCKED，不 force-push |
 | 03-7 | `s_p3_03_7_no_secret_in_audit` | U＋S | 稽核記 op id、無 token |
+| 03-8 | `s_p3_03_8_head_advanced_match_head_blocks` | U＋I | merge 當下 head 前進 → match-head 失敗、不合併 |
 
 **S-P3-04 post-merge/RECONCILE/冪等**
 | 04-1 | `s_p3_04_1_duplicate_noop` | U | 同 key 重複 → NO_DUPLICATE_EFFECT、不再呼叫 |
@@ -53,7 +57,8 @@
 | 04-3 | `s_p3_04_3_ambiguous_reconciles` | U＋I | 不明 → RECONCILE 查真實狀態、不重試 |
 | 04-4 | `s_p3_04_4_postmerge_fail_blocks_downstream` | U＋I | 失敗 → BLOCK_DOWNSTREAM、不 force-push |
 | 04-5 | `s_p3_04_5_revoke_after_dispatch_reconciles` | U | 送出後撤銷 → RECONCILE |
-| 04-6 | `s_p3_04_6_timeout_never_allowed` | U | 逾時 → 非 ALLOWED、可恢復 |
+| 04-6 | `s_p3_04_6_timeout_reconcile_not_retry` | U | 逾時 → 非 ALLOWED；恢復走 RECONCILE、不重發合併 |
+| 04-7 | `s_p3_04_7_lost_response_never_retried` | U | 回應遺失 → 不重發合併、改 RECONCILE |
 
 **S-P3-05 真實授權來源**
 | 05-1 | `s_p3_05_1_verified_grant_allows` | U＋I | 真驗證通過 grant → ALLOWED（端到端） |
@@ -68,6 +73,7 @@
 | 06-2 | `s_p3_06_2_layering` | S | core/ports/app 不 import adapters；adapters 不互 import |
 | 06-3 | `s_p3_06_3_merge_port_narrow` | S | 型別：merge 無 force/target-override 等繞過參數 |
 | 06-4 | `s_p3_06_4_no_cred_type_leak` | S | core/ports/app 無憑證型別 |
+| 06-5 | `s_p3_06_5_gh_command_allowlist` | S | 掃描：github adapter 僅白名單指令，無 --admin/gh api 寫入/force |
 
 **S-P3-07 整合驗證（全 I：test repo、CI gated、`#[ignore]`）**
 | 07-1 | `s_p3_07_1_merge_audit_ok_it` | I | 真合併＋稽核完整、無祕密 |
@@ -83,6 +89,7 @@
 | 08-3 | `s_p3_08_3_flag_off_stops_now` | U | 關 flag 即停、免改碼 |
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
+| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；預設只 test repo |
 
 ## 4. valid-RED 策略（greenfield）
 
@@ -90,6 +97,7 @@
 - **U 單元**：adapter 空殼 `unimplemented!`／回 `Unavailable` → 測試期望「正確請求/映射」**失敗＝RED**；實作後 GREEN。
 - **I 整合**：空殼不真合併 → 期望 test repo 真合併的整合測試**失敗＝RED**（CI gated）；實作後對 test repo GREEN。
 - 皆為 greenfield，先看到有效失敗再寫實作。
+- **T07/T09 的 valid-RED 確認**：T07（冪等）對空殼——冪等紀錄尚未實作，重複事件會「再次呼叫執行器」，測試期望 `NO_DUPLICATE_EFFECT`＝**RED**；實作持久化冪等後 GREEN。T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試）對空殼——尚未有 post-merge 驗證與不重試邏輯，測試期望 `BLOCK_DOWNSTREAM_AND_ESCALATE` 且無重發＝**RED**；補 app 邏輯後 GREEN。兩者皆需 app 內部補邏輯（非改 app 對外契約），與「app 介面不變」不矛盾。
 
 ## 5. 降級／平台／依賴失效覆蓋
 

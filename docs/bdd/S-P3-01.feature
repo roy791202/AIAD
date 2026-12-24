@@ -48,3 +48,15 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given a real PR whose required checks are still pending
     When the engine reads platform state
     Then the evidence is pending, which maps to WAIT and never to ALLOWED
+
+  @S-P3-01-7
+  Scenario: Review/CI evidence must be bound to the exact head under decision (security)
+    Given review or CI results that refer to a head different from the head being decided and merged
+    When the engine reads platform state
+    Then evidence not bound to that exact head does not count as satisfied
+
+  @S-P3-01-8
+  Scenario: An incomplete changed-file list read fails safe (boundary)
+    Given the PR's changed-file list cannot be read completely
+    When the engine evaluates diff scope
+    Then it does not treat the diff as safe and the result is not ALLOWED

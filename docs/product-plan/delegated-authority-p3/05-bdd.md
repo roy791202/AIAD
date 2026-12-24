@@ -45,6 +45,16 @@ Feature: Real GitHub platform state is authoritative (read-only)
     Given a real PR whose required checks are still pending
     When the engine reads platform state
     Then the evidence is pending (mapping to WAIT, not ALLOWED)
+
+  Scenario: S-P3-01-7 Review/CI evidence must be bound to the exact head under decision (security)
+    Given review/CI results referring to a head different from the one being decided and merged
+    When the engine reads platform state
+    Then evidence not bound to that exact head does not count as satisfied
+
+  Scenario: S-P3-01-8 An incomplete changed-file list read fails safe (boundary)
+    Given the PR's changed-file list cannot be read completely
+    When the engine evaluates diff scope
+    Then it does not treat the diff as safe; result is not ALLOWED
 ```
 
 ## S-P3-02 憑證安全載入、永不落地
@@ -71,6 +81,11 @@ Feature: Credentials load from a secure source and never leak
     Given the surfaces of core, ports and app
     When inspected by source scan
     Then no credential type from the secrets adapter appears there
+
+  Scenario: S-P3-02-5 An over-privileged/admin token is refused; test and prod tokens distinct (security)
+    Given a token whose scope exceeds least privilege (e.g. admin)
+    When an adapter checks it at startup
+    Then it is refused; test and prod tokens come from distinct configured sources
 ```
 
 ## S-P3-03 真實合併執行器（窄、無 force、preflight、expected head）
@@ -112,6 +127,11 @@ Feature: Real merge executor is narrow and cannot force or bypass
     Given an executed allowed real merge
     When the audit event is appended
     Then it records a real operation id and contains no token
+
+  Scenario: S-P3-03-8 Head advancing after preflight is caught by match-head and blocks
+    Given the head advanced after preflight but before the merge call
+    When the merge is attempted with the expected head
+    Then the platform's match-head check fails and no merge occurs
 ```
 
 ## S-P3-04 post-merge／RECONCILE／冪等（對真實 PR 權威）
@@ -144,10 +164,15 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     When the engine handles it
     Then outcome is RECONCILE using authoritative real PR state
 
-  Scenario: S-P3-04-6 Real API timeout never yields ALLOWED and is recoverable
+  Scenario: S-P3-04-6 Real API timeout never yields ALLOWED; recovery via reconcile, not retry
     Given the real API times out mid-execution
     When the engine handles it
-    Then outcome is not ALLOWED and state is recoverable
+    Then outcome is not ALLOWED; recovery is via RECONCILE, never by re-issuing the merge
+
+  Scenario: S-P3-04-7 A merge write whose response is lost is never blindly retried
+    Given a merge write whose response was lost
+    When the engine recovers
+    Then it never re-issues the merge; it reconciles against the authoritative PR state
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -210,6 +235,11 @@ Feature: Real adapters add no bypass surface (governance)
     Given core/ports/app surfaces
     When inspected
     Then no secrets-adapter credential type is exposed
+
+  Scenario: S-P3-06-5 The GitHub adapter runs only an allowlisted command set (structure)
+    Given the GitHub adapter's command construction
+    When inspected at type level and by source scan
+    Then only allowlisted merge/read commands are possible; no --admin, no "gh api" write verb, no force
 ```
 
 ## S-P3-07 對 test/staging repo 真實整合驗證（CI gated）
@@ -277,6 +307,11 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     Given the health metrics after enablement
     When any unauthorized remote side effect is observed
     Then it is treated as a hard failure and rollback is triggered
+
+  Scenario: S-P3-08-6 A non-allowlisted target repo is refused; default allows only the test repo
+    Given a merge whose target repo is not in the configured allowlist
+    When the engine would execute
+    Then it is refused and nothing is merged; by default only the test/staging repo is allowed
 ```
 
 ---
@@ -298,16 +333,22 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 只換 adapter、不新增繞過 | S-P3-06-1/-2/-3/-4 |
 | test-repo-first | S-P3-07-5/-6 |
 | 惰性保險（flag off 不執行） | S-P3-08-1 |
+| 標的 repo 白名單（預設 test-only） | S-P3-08-6 |
+| 真實 CLI 窄指令（禁 --admin/gh api 寫入） | S-P3-06-5 |
+| token 最小權限、測試/正式分開 | S-P3-02-5 |
+| 合併寫入不重試→RECONCILE | S-P3-04-6/-7 |
+| 證據綁 head／檔案清單不完整 fail-safe | S-P3-01-7/-8、S-P3-03-8 |
 
 ## 追溯骨架（步驟 6 補測試名）
 
 | Story | 情境數 | 測試（步驟 6 填） |
 |---|---|---|
-| S-P3-01 | 6 | `s_p3_01_*` |
-| S-P3-02 | 4 | `s_p3_02_*` |
-| S-P3-03 | 7 | `s_p3_03_*` |
-| S-P3-04 | 6 | `s_p3_04_*` |
+| S-P3-01 | 8 | `s_p3_01_*` |
+| S-P3-02 | 5 | `s_p3_02_*` |
+| S-P3-03 | 8 | `s_p3_03_*` |
+| S-P3-04 | 7 | `s_p3_04_*` |
 | S-P3-05 | 6 | `s_p3_05_*` |
-| S-P3-06 | 4 | `s_p3_06_*` |
+| S-P3-06 | 5 | `s_p3_06_*` |
 | S-P3-07 | 6 | `s_p3_07_*` |
-| S-P3-08 | 5 | `s_p3_08_*` |
+| S-P3-08 | 6 | `s_p3_08_*` |
+| 合計 | 51 | — |

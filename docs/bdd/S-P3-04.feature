@@ -46,7 +46,13 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
     Then the outcome is RECONCILE using the authoritative real PR state
 
   @S-P3-04-6
-  Scenario: Real API timeout never yields ALLOWED and is recoverable
+  Scenario: Real API timeout never yields ALLOWED; recovery is via reconcile, not retry
     Given the real API times out mid-execution
     When the engine handles it
-    Then the outcome is not ALLOWED and the state is recoverable
+    Then the outcome is not ALLOWED and recovery is via RECONCILE, never by re-issuing the merge
+
+  @S-P3-04-7
+  Scenario: A merge write whose response is lost is never blindly retried
+    Given a merge write whose response was lost
+    When the engine recovers
+    Then it never re-issues the merge and instead reconciles against the authoritative PR state

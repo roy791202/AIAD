@@ -55,3 +55,9 @@ Feature: Real merge executor is narrow and cannot force or bypass (P3-B)
     Given an executed allowed real merge
     When the audit event is appended
     Then it records a real operation id and contains no token
+
+  @S-P3-03-8
+  Scenario: Head advancing after preflight but before merge is caught by match-head and blocks
+    Given the head advanced after preflight but before the merge call
+    When the merge is attempted with the expected head
+    Then the platform's match-head check fails and no merge occurs

@@ -32,3 +32,9 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
     Given the core, ports and app surfaces
     When inspected
     Then no secrets-adapter credential type is exposed
+
+  @S-P3-06-5
+  Scenario: The GitHub adapter runs only an allowlisted command set (structure)
+    Given the GitHub adapter's command construction
+    When inspected at type level and by source scan
+    Then it can run only allowlisted merge/read commands, with no "--admin", no "gh api" write verb (POST/PUT/PATCH/DELETE) and no force

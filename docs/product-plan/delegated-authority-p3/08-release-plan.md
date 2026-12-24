@@ -56,19 +56,20 @@
 3. **真實合併不可回溯**：已合併的 PR 是真的，回滾**不能** un-merge；只能**停止未來執行**＋對已發生的 post-merge 失敗走 **BLOCK_DOWNSTREAM_AND_ESCALATE**＋人工處置（例如開 revert PR 另案）。**永不 force-push**。
 4. Deployment 卡填 `rollbackPlan`（＋ `rollbackRef`）。
 
-## 7. Deployment 卡（步驟 8，待 #315 合併才落板）
+## 7. Deployment 卡（刻意不在本預製 PR 建）
 
-- **建 1 張 Planned**：`DEP-P3-DA-STAGING-RC1`（`v0.2.0-rc.1`、RC、Staging、strategy `Canary`/`FeatureFlag`、`includes` S-P3-01..08、灰燈、填 `rollbackPlan`）。
-- **Prod 卡刻意不預建**（同 P2 治理）：`environment=Prod` 須填真實 `approvedBy`（Owner、非開發代理）＋`rollbackPlan`；且 **P3 的 Prod 卡是本產品第一張「真開能力」的 Prod 部署**，必由 Owner 於 Prod 關卡親自核准建卡。
-- （步驟 8 建卡仍需 #315 已合併，P2 的 `EPIC-P2-DELAUTH` 在 main。）
+- **Staging RC 卡也不在本 PR 預建**。原因＝治理關卡：guard 的 CHANGELOG 規則在偵測到 Deployment 卡變更（`$deployChanged`）時會要求本 PR 一併改 CHANGELOG／升版，這對一個「只落地預製產物、未發版」的 PR 不適當（P2 已踩過此坑，#315 最終移除了 Deployment 卡）。
+- 因此本輪**不建任何 Deployment 卡**；待實作完成、真要發 `v0.2.0-rc.1` 時，於發版 PR（T16）再建：
+  - `DEP-P3-DA-STAGING-RC1`（`v0.2.0-rc.1`、RC、Staging、strategy `Canary`/`FeatureFlag`、`includes` S-P3-01..08、填 `rollbackPlan`）。
+  - **Prod 卡**：`environment=Prod` 須填真實 `approvedBy`（Owner、非開發代理）＋`rollbackPlan`；P3 的 Prod 卡是本產品第一張「真開能力」的 Prod 部署，必由 Owner 於 Prod 關卡親自核准建卡。
 
 ## 8. 前置／範圍外
 
-- **前置**：#315 合併；P3 全工單完成且**獨立驗證**（verifier≠developer）；真實憑證與 test repo 就緒；每階段 Owner 核准。
+- **前置**：**P2 的 13 張 PD-DA 實作工單完成並獨立驗證**（P3 的真實 adapter 要替換 P2 實作後的 fake；#315 合併只讓 P3 預製產物可落地，不等於可開工）；P3 全工單完成且**獨立驗證**（verifier≠developer）；真實憑證與 test repo 就緒；每階段 Owner 核准。
 - **範圍外**：`asset.publish` 真實化、A5 autonomous、`v1.0.0`、對外使用者放量。
 
 ## 9. 交付與下一步
 
-- **交付**：本發布規劃；Planned Deployment 卡待步驟 8（#315 合併後）落板。
-- **P3 預製現況**：步驟 1–7＋9 草稿完成（暫定）；**步驟 8（看板卡）待 #315 合併**。
-- **下一步需 Owner**：① 合併 #315（P2 預製）；合併後我 ② 把 P3 草稿正式落地到 `docs/product-plan/delegated-authority-p3/` 與 `docs/bdd/S-P3-*.feature`、③ 做步驟 8 看板卡、④ 開 P3 預製審查 PR。真實能力永遠不在預製期開。
+- **交付**：本發布規劃；本輪**不建 Deployment 卡**（見 §7，避免觸發 CHANGELOG 關卡），待發版 PR 再建。
+- **P3 預製現況**：步驟 1–8 已落地為 PR（docs 01–08、`docs/bdd/S-P3-*.feature`、board.json 追加 EPIC-P3-DELAUTH＋Story＋Task），停在待 Owner 審查。
+- **下一步需 Owner**：① 審查並合併本 PR；② 回覆 P3-OQ-1~8；③ 待 **P2 實作完成** 後才派工 P3 實作。真實能力永遠不在預製期開。
