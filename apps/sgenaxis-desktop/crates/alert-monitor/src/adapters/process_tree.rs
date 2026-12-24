@@ -7,6 +7,7 @@ pub(crate) use imp::{prepare, ProcessTree};
 mod imp {
     use std::io;
     use std::os::windows::io::AsRawHandle;
+    use std::os::windows::process::CommandExt;
     use std::process::{Child, Command};
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
@@ -14,10 +15,15 @@ mod imp {
         SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
+    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
     pub(crate) struct ProcessTree(HANDLE);
 
-    pub(crate) fn prepare(_cmd: &mut Command) {}
+    /// Without this a console program started by a program without a console, like
+    /// `alert-monitor-task`, would open a window.
+    pub(crate) fn prepare(cmd: &mut Command) {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
 
     impl ProcessTree {
         /// Call right after spawning: processes started later join the job.

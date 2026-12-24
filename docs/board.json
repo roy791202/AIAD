@@ -34776,7 +34776,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T18:45:05+08:00",
+      "updatedAt": "2026-12-24T18:51:27+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34863,7 +34863,7 @@
           "given": "the configuration is usable and no schedule is installed",
           "when": "the Owner installs the schedule with an interval",
           "then": "one Windows task runs the program for this project folder at that interval",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-11",
@@ -34871,7 +34871,7 @@
           "given": "the schedule is <before>",
           "when": "the Owner runs <action> as a dry run",
           "then": "what would be done is shown, without any token",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-12",
@@ -34879,7 +34879,7 @@
           "given": "the monitor schedule and another Windows task are installed",
           "when": "the Owner removes the monitor schedule",
           "then": "the status says the schedule is not installed",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-13",
@@ -34980,6 +34980,11 @@
           "at": "2026-12-24T18:45:05+08:00",
           "by": "dev-agent",
           "text": "情境 06-16～06-18 標 Red：PD-ALERT-TELEGRAM-SEND-01 的測試已存在（tests/telegram_send.rs），尚未獨立驗收。06-16：s_alert_06_16_*（2 條）；06-17：s_alert_06_17_*（4 條）；06-18：s_alert_06_18_*（5 條，另有 telegram_send.rs 內 1 條單元測試）。S-9 要真的 bot，未測。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-10～06-12 標 Red：PD-ALERT-SCHEDULE-01 的測試已存在（tests/schedule.rs 與 src/adapters/schedule.rs），尚未獨立驗收。06-10：s_alert_06_10_install_registers_one_task、s_alert_06_10_definition_escapes_and_has_no_token、s_alert_06_10_other_root_or_bad_interval_refused、s_alert_06_10_unreadable_task_is_not_overwritten、s_alert_06_10_interval_bounds、s_alert_06_10_install_needs_settings_and_program、s_alert_06_10_unusable_arguments_exit_1、s_alert_06_10_status_uses_scheduled_run、s_alert_06_10_status_shows_everything_and_writes_nothing、s_alert_06_10_status_asks_to_reinstall、s_alert_06_10_task_program_has_no_console_window、s_alert_06_10_values_reach_the_scheduler_unchanged、s_alert_06_10_failed_install_leaves_nothing_behind、s_alert_06_10_powershell_is_started_with_fixed_text_only、s_alert_06_10_hanging_powershell_is_ended_with_its_children、s_alert_06_10_children_open_no_window；06-11：s_alert_06_11_dry_run_changes_nothing；06-12：s_alert_06_12_remove_only_own_task、s_alert_06_12_absent_is_not_denied、s_alert_06_12_error_codes_not_texts_decide、s_alert_06_12_unusable_answers_are_reported。其他情境未動。"
         }
       ],
       "history": [
@@ -35198,14 +35203,16 @@
       "level": "Task",
       "title": "T18 Windows 排程安裝／移除／狀態＋dry-run",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T18:27:27+08:00",
+      "updatedAt": "2026-12-24T18:51:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/347",
       "estimate": {
         "hours": 6
       },
@@ -35234,6 +35241,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。新增 schedule install／remove（都可 --dry-run）／status 與不開視窗的 alert-monitor-task.exe。測試只用記憶體內的工作清單或假的 COM 物件；沒有建立、修改、刪除或查詢任何真的 Windows 排程，也沒有啟用監控。RED：空殼時 24 條全部失敗；GREEN：24 條全過。未驗證（留給 06 §8 S-1～S-8）：Windows 是否接受工作定義、拒絕存取的實際代碼、排程環境有沒有 token、有沒有視窗跳出、專案路徑含 $(Arg0) 或 %名稱% 時會不會被工作排程器代換。規格沒寫：remove 後留下空的 \\EluSlot 資料夾。"
         }
       ],
       "history": [
@@ -35243,6 +35255,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
