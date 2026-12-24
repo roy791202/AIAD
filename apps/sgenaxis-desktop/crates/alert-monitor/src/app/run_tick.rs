@@ -1,9 +1,11 @@
 //! run-tick: read cards → read PR/CI for the stale ones → judge (core) → stage
 //! Yellow/Red through the narrow port → commit once → record monitor state.
-//! A card already at that light (or Red) is not touched.
+//! Whether a verdict still changes a card is `converge`'s call alone. It needs only
+//! the light on the board, so a restart or a lost monitor state repeats nothing.
 //!
 //! A failed or impossible PR read is always entered as `PrCi::Unavailable`: a
 //! missing entry would make the core judge that card on its age alone.
+use crate::core::rules::converge::{converge, Convergence};
 use crate::core::snapshot::{CardStatus, PrCi, SignalSnapshot, Thresholds, WatchedCard};
 use crate::core::verdict::{Light, Verdict};
 use crate::core::{judge, TickVerdicts};
@@ -36,6 +38,8 @@ pub struct CardIssue {
 /// Result of one tick.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickOutcome {
+    /// Judgements of this tick. A card that was already Red is never among them:
+    /// nothing could change it, so GitHub is not asked and it is not judged.
     pub verdicts: TickVerdicts,
     /// Watched cards left unjudged for a reason of their own (e.g. unreadable
     /// `updatedAt` or PR), or because the query budget ran out.
@@ -360,11 +364,13 @@ fn attempt(
             });
             continue;
         };
+        if is_settled(card) {
+            continue;
+        }
         // A future `updatedAt` counts as age 0.
         let age_minutes = u64::try_from(now.saturating_sub(updated)).unwrap_or(0) / 60;
         let limits = thresholds.thresholds(status);
-        // Only a card that could still change needs GitHub.
-        if age_minutes >= limits.warn_minutes && card.light != "Red" {
+        if age_minutes >= limits.warn_minutes {
             let signal = reads
                 .signal(github, clock, card.pr_url.as_deref())
                 .unwrap_or_else(|why| {
@@ -433,6 +439,20 @@ fn attempt(
     (out, report.conflict)
 }
 
+/// The card's light as the core knows it; `None` for anything but Yellow or Red.
+fn current_light(card: &CardView) -> Option<Light> {
+    match card.light.as_str() {
+        "Yellow" => Some(Light::Yellow),
+        "Red" => Some(Light::Red),
+        _ => None,
+    }
+}
+
+/// Not even the most severe verdict would change this card.
+fn is_settled(card: &CardView) -> bool {
+    converge(current_light(card), Light::Red) == Convergence::Unchanged
+}
+
 fn apply_light(
     write: &mut dyn BoardWritePort,
     cards: &[CardView],
@@ -440,17 +460,15 @@ fn apply_light(
     light: Light,
     reason: &str,
 ) -> Result<(), PortError> {
+    // Judged per card object, so duplicate ids still reach the adapter's check.
+    let unchanged = |c: &CardView| converge(current_light(c), light) == Convergence::Unchanged;
+    if cards.iter().filter(|c| c.id == card_id).all(unchanged) {
+        return Ok(());
+    }
     let light = match light {
         Light::Yellow => WritableLight::Yellow,
         Light::Red => WritableLight::Red,
     };
-    // Same colour or a downgrade: leave the card, and whoever's reason, alone.
-    let settled =
-        |c: &CardView| c.light == "Red" || (light == WritableLight::Yellow && c.light == "Yellow");
-    // Judged per card object, so duplicate ids still reach the adapter's check.
-    if cards.iter().filter(|c| c.id == card_id).all(settled) {
-        return Ok(());
-    }
     write.set_light(card_id, light, reason)?;
     write.append_note(card_id, reason)?;
     write.append_history(card_id, reason)
