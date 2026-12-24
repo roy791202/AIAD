@@ -239,7 +239,8 @@ impl<R: GhRunner> GhCliGitHub<R> {
     }
 }
 
-/// Failures that affect every pull request, matched in lower case.
+/// Failures that affect every pull request, matched in lower case. Server errors
+/// (HTTP 5xx) are recognised by [`is_server_error`].
 const OUTAGE_SIGNS: [&str; 24] = [
     "gh could not be",
     "gh timed out",
@@ -249,10 +250,6 @@ const OUTAGE_SIGNS: [&str; 24] = [
     "http 401",
     "http 403",
     "http 429",
-    "http 500",
-    "http 502",
-    "http 503",
-    "http 504",
     "rate limit",
     "resource not accessible",
     "could not resolve to a repository",
@@ -265,7 +262,29 @@ const OUTAGE_SIGNS: [&str; 24] = [
     "network is unreachable",
     "i/o timeout",
     "tls handshake",
+    "forcibly closed",
+    "unexpected eof",
+    "x509",
+    "context deadline exceeded",
 ];
+
+/// Whether `lower` reports an HTTP status from 500 to 599, in either wording of `gh`.
+fn is_server_error(lower: &str) -> bool {
+    ["http ", "status code: "].iter().any(|before| {
+        lower.split(before).skip(1).any(|rest| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            digits == 3 && rest.starts_with('5')
+        })
+    })
+}
+
+/// Whether a failed `gh` call says that GitHub as a whole cannot be read.
+fn is_outage(stderr: &str) -> bool {
+    // An address may carry any repository name or number, so it is no evidence.
+    let words = stderr.split_whitespace().filter(|w| !w.contains("://"));
+    let lower = words.collect::<Vec<_>>().join(" ").to_lowercase();
+    OUTAGE_SIGNS.iter().any(|sign| lower.contains(sign)) || is_server_error(&lower)
+}
 
 /// What the item says about its check; `None` when that is not clear.
 fn known_item_state(item: &Value) -> Option<CiState> {
@@ -423,12 +442,9 @@ impl<R: GhRunner> GhCliGitHub<R> {
         if stderr.contains("Could not resolve to a PullRequest") {
             return PortError::Rejected("pull request not found".into());
         }
-        let lower = stderr.to_lowercase();
         let scrubbed = self.unavailable(&format!("gh failed: {stderr}"));
         match scrubbed {
-            PortError::Unavailable(m) if !OUTAGE_SIGNS.iter().any(|s| lower.contains(s)) => {
-                PortError::Unclassified(m)
-            }
+            PortError::Unavailable(m) if !is_outage(stderr) => PortError::Unclassified(m),
             other => other,
         }
     }

@@ -1,7 +1,10 @@
 //! PD-ALERT-GITHUB-01 adapter unit tests (no network: `gh` is replaced by a stub runner).
-use eluslot_alert_monitor::adapters::github::{FakeGitHub, FakeScenario, GhCliGitHub, GhRunner};
+use eluslot_alert_monitor::adapters::github::{
+    FakeGitHub, FakeScenario, GhCliGitHub, GhRunner, ProcessGhRunner,
+};
 use eluslot_alert_monitor::ports::{CiState, GitHubStatusPort, PortError};
 use std::cell::RefCell;
+use std::time::{Duration, Instant};
 
 const TOKEN: &str = "ghp_SECRETTOKEN1234567890";
 
@@ -417,4 +420,110 @@ fn should_tell_an_outage_from_a_failure_it_cannot_classify() {
     let odd = failing(&format!("something went sideways {TOKEN}"));
     assert!(matches!(odd, PortError::Unclassified(_)), "{odd}");
     assert!(!format!("{odd} {odd:?}").contains(TOKEN));
+}
+
+fn failure_of(message: &str) -> PortError {
+    repo_adapter(StubGh::new(Err(message), Ok("[]")))
+        .pr_status(42)
+        .expect_err(message)
+}
+
+#[test]
+fn should_recognise_broken_connections_and_server_errors_as_an_outage() {
+    let api = "https://api.github.com/graphql";
+    let mut outages = vec![
+        format!(
+            "Post \"{api}\": read tcp 10.0.0.2:5000->140.82.0.1:443: wsarecv: An existing \
+             connection was forcibly closed by the remote host."
+        ),
+        format!("Post \"{api}\": unexpected EOF"),
+        format!(
+            "Post \"{api}\": tls: failed to verify certificate: x509: certificate signed by \
+             unknown authority"
+        ),
+        format!("Post \"{api}\": context deadline exceeded (Client.Timeout exceeded)"),
+        "HTTP 520".to_string(),
+        "non-200 OK status code: 520  body: \"\"".to_string(),
+    ];
+    outages.extend([500, 501, 502, 503, 504, 520, 599].map(|n| format!("HTTP {n}: odd ({api})")));
+    for outage in outages {
+        let err = failure_of(&outage);
+        assert!(matches!(err, PortError::Unavailable(_)), "{outage}: {err}");
+    }
+}
+
+/// Neither a 404 nor digits or names inside its address speak for GitHub as a whole.
+#[test]
+fn should_not_take_one_missing_pr_for_an_outage() {
+    for single in [
+        "HTTP 404: Not Found (https://api.github.com/repos/owner/name/pulls/42)",
+        "HTTP 404: Not Found (https://api.github.com/repos/owner/name/pulls/520)",
+        "HTTP 404: Not Found (https://api.github.com/repos/owner/x509-authentication/pulls/42)",
+        "HTTP 422: Unprocessable (https://api.github.com/repos/owner/x509/pulls/500)",
+        "HTTP 5: odd",
+        "HTTP 5000: odd",
+    ] {
+        let err = failure_of(single);
+        assert!(matches!(err, PortError::Unclassified(_)), "{single}: {err}");
+    }
+    let err = failure_of("GraphQL: Could not resolve to a PullRequest with the number of 520.");
+    assert!(matches!(err, PortError::Rejected(_)), "{err}");
+}
+
+#[test]
+fn should_hand_the_remaining_time_to_the_runner() {
+    struct Limited(RefCell<Vec<Duration>>);
+    impl GhRunner for Limited {
+        fn run(&self, _: &[&str], _: &str) -> Result<String, String> {
+            panic!("called without a limit")
+        }
+        fn run_within(&self, _: &[&str], _: &str, limit: Duration) -> Result<String, String> {
+            self.0.borrow_mut().push(limit);
+            Err("gh timed out".into())
+        }
+    }
+    let runner = Limited(RefCell::default());
+    let gh = GhCliGitHub::new(runner, Some(TOKEN.into())).with_repo("owner/name");
+    let left = Duration::from_secs(7);
+    assert!(gh.pr_status_within(42, left).is_err());
+    assert_eq!(*gh.runner().0.borrow(), vec![left]);
+}
+
+const HANG: &str = "ALERT_FAKE_GH_HANGS";
+
+/// Not a check of its own: a copy of this test binary plays a `gh` that hangs.
+#[test]
+fn fake_gh_that_hangs() {
+    if std::env::var_os(HANG).is_some_and(|dir| {
+        std::env::current_exe().is_ok_and(|exe| exe.starts_with(std::path::Path::new(&dir)))
+    }) {
+        std::thread::sleep(Duration::from_secs(10));
+    }
+}
+
+#[test]
+fn should_end_a_real_gh_process_at_the_remaining_time() {
+    let dir = std::env::temp_dir().join(format!("alert-fake-gh-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let gh = dir.join(format!("gh{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(std::env::current_exe().unwrap(), &gh).unwrap();
+    // First on PATH; no other test in this binary starts a process.
+    let old = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = std::iter::once(dir.clone()).chain(std::env::split_paths(&old));
+    std::env::set_var("PATH", std::env::join_paths(dirs).unwrap());
+    std::env::set_var(HANG, &dir);
+
+    let start = Instant::now();
+    let args = ["--exact", "fake_gh_that_hangs"];
+    let result = ProcessGhRunner.run_within(&args, TOKEN, Duration::from_millis(500));
+    let took = start.elapsed();
+    // The ended process may hold its file for a moment.
+    for _ in 0..50 {
+        if std::fs::remove_dir_all(&dir).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(result, Err("gh timed out".to_string()));
+    assert!(took < Duration::from_secs(5), "{took:?}");
 }
