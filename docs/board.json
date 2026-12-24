@@ -36565,7 +36565,17 @@
           "given": "a grant or audit JSON that is malformed (missing field / bad pattern / extra prop / token)",
           "when": "the engine validates it against its schema",
           "then": "validation fails; the artifact is not accepted",
-          "status": "None"
+          "tests": [
+            "tests/contracts.rs::s_da_01_3_contract_validation_rejects_malformed",
+            "tests/contracts.rs::s_da_01_3_duplicate_fields_are_rejected",
+            "tests/contracts.rs::s_da_01_3_wrong_types_and_values_are_rejected",
+            "tests/contracts.rs::s_da_01_3_hashes_are_64_lowercase_hex_digits",
+            "tests/contracts.rs::s_da_01_3_times_are_rfc_3339_in_utc",
+            "tests/contracts.rs::s_da_01_3_valid_grant_is_read_field_by_field",
+            "tests/contracts.rs::s_da_01_3_audit_fields_round_trip",
+            "tests/contracts.rs::s_da_01_3_errors_never_carry_a_value"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-01-4",
@@ -37242,14 +37252,16 @@
       "level": "Task",
       "title": "T02 core/contracts 型別＋grant/audit schema 驗證",
       "parentId": "S-DA-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T15:50:59+08:00",
+      "updatedAt": "2026-12-24T17:04:32+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/334",
       "estimate": {
         "hours": 3
       },
@@ -37266,6 +37278,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "Grant/AuditEvent 型別＋對 authority.schema.json／authority_audit.schema.json 的驗證（additionalProperties:false、fingerprint/digest ^[a-f0-9]{64}$、必填、無 token 欄）。"
+        },
+        {
+          "at": "2026-12-24T16:11:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先補 T01 掃描缺口：憑證與 OperationKey 的 pub 欄位、mut 存取、多出的建構處；9 種改法逐一寫進真實檔案，掃描都失敗，還原後全過。本體 RED：API 為 unimplemented 時 tests/contracts.rs 12 條全失敗；GREEN：12 條全過。未啟用任何真實能力。規格疑點見 PR #334。"
+        },
+        {
+          "at": "2026-12-24T17:04:32+08:00",
+          "by": "dev-agent",
+          "text": "依 1cce3e5f 驗收 FAIL 修正，重新送驗。(A) 憑證掃描由禁止樣式改為允許清單（tests/surface.rs 的 PINNED／USAGES），上一則 note 所述的掃描已被取代；漏網寫法與原 9 種改法逐一寫進真實檔案，都有測試失敗，已還原。T11 改憑證建構處時須同步改清單。(B) ALLOWED 的 evidence_refs 不分大小寫不得以 missing 開頭，且不得含控制或不可見字元。做不到的事見 PR #334。未啟用任何真實能力。"
         }
       ],
       "history": [
@@ -37275,6 +37297,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T16:11:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #334；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T17:04:32+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "修正驗收退回的兩項；READY_FOR_TDD，待獨立驗證代理重新驗收。"
         }
       ]
     },
