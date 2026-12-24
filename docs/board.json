@@ -25929,7 +25929,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-24T12:14:14+08:00",
-      "updatedAt": "2026-12-24T12:14:14+08:00",
+      "updatedAt": "2026-12-24T12:37:24+08:00",
       "startedAt": "2026-12-24T12:14:14+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/323",
       "owner": "AIAD",
@@ -26013,6 +26013,11 @@
           "at": "2026-12-24T12:14:14+08:00",
           "by": "dev-agent",
           "text": "待使用者確認（目前維持原行為，停用預覽）：MissingBinding、StaleOwner、預覽本身已關閉、只有請求的 expected_revision 錯誤而預覽仍是最新版、身分紀錄格式錯誤的 DependencyNotReady。"
+        },
+        {
+          "at": "2026-12-24T12:37:24+08:00",
+          "by": "dev-agent",
+          "text": "使用者追加決定：請求的 expected_revision 不符但預覽仍是最新版時，只回 StaleRevision，預覽不變；預覽已落後於 capture 或 delivery 階段才發現版本改變，仍停用。另補驗收指出的案例缺口（多種錯誤同時出現、consumer 其他值、回傳狀態不與輸入共用物件）。RED：前一版模型 VRC-30、31 失敗；GREEN：212/212，32 個改壞的模型都被抓到。MissingBinding、StaleOwner、預覽已關閉、身分紀錄損壞維持原設計，使用者未另作決定；上一則備註的待確認清單以此為準。"
         }
       ],
       "history": [

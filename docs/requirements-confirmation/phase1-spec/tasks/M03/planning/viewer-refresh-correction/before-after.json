@@ -7,9 +7,10 @@
       "preview_state_unchanged": [
         "UnauthorizedCaller: every path (untrusted caller, other consumer or window, at capture or delivery)",
         "PreviewClosed caused by a preview_session that is retired or does not match, while the current preview is not closed",
-        "InvalidRequest: every path"
+        "InvalidRequest: every path",
+        "StaleRevision when the request expected_revision is wrong but the preview revision equals the captured owner revision"
       ],
-      "preview_disabled": "every other unsuccessful response, as before, including StaleRevision, dependency and codec errors"
+      "preview_disabled": "every other unsuccessful response, as before, including StaleRevision when the preview is behind the captured revision or the change is found at delivery, dependency and codec errors"
     },
     "response": "unchanged: same error code and details",
     "status": "OWNER_DECIDED_2026-12-24"
@@ -24,14 +25,13 @@
   {
     "pointer": "/effective_spec/viewer/refresh/failure/not_covered_by_decision",
     "before": "preview disabled",
-    "after": "preview disabled (sealed behavior kept, not decided here)",
+    "after": "preview disabled (sealed design kept)",
     "cases": [
       "MissingBinding",
       "StaleOwner",
       "PreviewClosed when the preview itself is closed",
-      "StaleRevision when only the request revision is wrong and the preview is still current",
       "DependencyNotReady from a malformed identity record, which is reported before the caller is checked"
     ],
-    "status": "PENDING_OWNER"
+    "status": "SEALED_DESIGN_KEPT_NO_SEPARATE_OWNER_DECISION"
   }
 ]

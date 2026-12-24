@@ -124,5 +124,103 @@
     "old": "if mock['kind']=='Number' and ",
     "new": "if False and ",
     "caught_by": "VR-086/active"
+  },
+  {
+    "name": "check document before consumer at capture",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "new": "for key,code in [('document','MissingBinding'),('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "caught_by": "VRC-34"
+  },
+  {
+    "name": "check document before window at capture",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "new": "for key,code in [('consumer','UnauthorizedCaller'),('document','MissingBinding'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "caught_by": "VRC-35"
+  },
+  {
+    "name": "check document before consumer at delivery",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "new": "for key,code in [('document','MissingBinding'),('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "caught_by": "VRC-36"
+  },
+  {
+    "name": "check document before window at delivery",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "new": "for key,code in [('consumer','UnauthorizedCaller'),('document','MissingBinding'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "caught_by": "VRC-37"
+  },
+  {
+    "name": "check request format before caller trust",
+    "target": "original",
+    "old": "if not p['trusted_local']:",
+    "new": "if valid_request(r) and not p['trusted_local']:",
+    "caught_by": "VRC-38"
+  },
+  {
+    "name": "compare identity ignoring case at capture",
+    "target": "original",
+    "old": "if cap[key]!=s[key]",
+    "new": "if cap[key].lower()!=s[key].lower()",
+    "caught_by": "VRC-39"
+  },
+  {
+    "name": "compare identity by prefix at capture",
+    "target": "original",
+    "old": "if cap[key]!=s[key]",
+    "new": "if not cap[key].startswith(s[key])",
+    "caught_by": "VRC-39"
+  },
+  {
+    "name": "compare identity ignoring case at delivery",
+    "target": "original",
+    "old": "if d[key]!=cap[key]",
+    "new": "if d[key].lower()!=cap[key].lower()",
+    "caught_by": "VRC-40"
+  },
+  {
+    "name": "compare identity by prefix at delivery",
+    "target": "original",
+    "old": "if d[key]!=cap[key]",
+    "new": "if not d[key].startswith(cap[key])",
+    "caught_by": "VRC-40"
+  },
+  {
+    "name": "return the input state object itself",
+    "target": "correction",
+    "old": "after = copy.deepcopy(case['before'])",
+    "new": "after = case['before']",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "return a shallow copy of the input state",
+    "target": "correction",
+    "old": "after = copy.deepcopy(case['before'])",
+    "new": "after = dict(case['before'])",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "drop the still-current preview rule",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return False",
+    "caught_by": "VRC-30"
+  },
+  {
+    "name": "ignore that the preview is behind the owner",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return case['request']['expected_revision'] != captured",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "ignore a revision change found at delivery",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return before['revision'] == captured",
+    "caught_by": "VRC-32"
   }
 ]

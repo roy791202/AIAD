@@ -699,7 +699,6 @@
       "id": "VRC-23",
       "title": "MissingBinding keeps the sealed behavior: document",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "steps": [
         {
           "set": [
@@ -715,13 +714,13 @@
             "calls": "resolve"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-24",
       "title": "MissingBinding keeps the sealed behavior: session",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "steps": [
         {
           "set": [
@@ -737,13 +736,13 @@
             "calls": "delivery"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-25",
       "title": "StaleOwner keeps the sealed behavior",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "steps": [
         {
           "set": [
@@ -759,13 +758,13 @@
             "calls": "resolve"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-26",
       "title": "closed preview keeps the sealed behavior",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "before": {
         "closed": true
       },
@@ -779,13 +778,13 @@
             "calls": "resolve"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-27",
       "title": "closed preview with an unrelated handle keeps the sealed behavior",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "before": {
         "closed": true
       },
@@ -804,13 +803,13 @@
             "calls": "resolve"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-28",
       "title": "preview observed closed at capture keeps the sealed behavior",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "steps": [
         {
           "set": [
@@ -826,13 +825,13 @@
             "calls": "resolve"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-29",
       "title": "preview observed closed at delivery keeps the sealed behavior",
       "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
       "steps": [
         {
           "set": [
@@ -848,13 +847,13 @@
             "calls": "delivery"
           }
         }
-      ]
+      ],
+      "basis": "sealed design kept; no separate Owner decision"
     },
     {
       "id": "VRC-30",
-      "title": "wrong expected_revision while the preview is still current keeps the sealed behavior",
-      "original_model": "GREEN",
-      "owner_confirmation": "PENDING",
+      "title": "wrong expected_revision leaves a preview that is still current unchanged",
+      "original_model": "RED",
       "before": {
         "revision": "9007199254740993"
       },
@@ -872,8 +871,347 @@
               "expected": "7",
               "observed": "9007199254740993"
             },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-31",
+      "title": "wrong expected_revision after a successful refresh leaves the new preview unchanged",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "replaced",
+            "calls": "replace"
+          }
+        },
+        {
+          "set": [
+            [
+              "/request/preview_session",
+              "22222222-2222-4222-8222-222222222222"
+            ],
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-32",
+      "title": "revision change found at delivery still disables a preview that matched at capture",
+      "original_model": "GREEN",
+      "before": {
+        "revision": "9007199254740993"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/revision",
+              "9007199254740994"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "9007199254740993",
+              "observed": "9007199254740994"
+            },
+            "state": "disabled",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-33",
+      "title": "wrong expected_revision still disables a preview that is behind the owner",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "9007199254740994"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "9007199254740994",
+              "observed": "9007199254740993"
+            },
             "state": "disabled",
             "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-34",
+      "title": "consumer and document both differ at capture: caller is reported first",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "native-B"
+            ],
+            [
+              "/provider/capture/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-35",
+      "title": "window and document both differ at capture: caller is reported first",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/window",
+              "viewer-instance-B"
+            ],
+            [
+              "/provider/capture/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-36",
+      "title": "consumer and document both differ at delivery: caller is reported first",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "native-B"
+            ],
+            [
+              "/provider/delivery/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-37",
+      "title": "window and document both differ at delivery: caller is reported first",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/window",
+              "viewer-instance-B"
+            ],
+            [
+              "/provider/delivery/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-38",
+      "title": "malformed request from an untrusted caller: caller is reported first",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/trusted_local",
+              false
+            ],
+            [
+              "/request",
+              null
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-39",
+      "title": "any other consumer name is unauthorized at capture, including near matches",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "native-a"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "native-A2"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "native-"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "x"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-40",
+      "title": "any other consumer name is unauthorized at delivery, including near matches",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "native-a"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "native-A2"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "native-"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "x"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
           }
         }
       ]

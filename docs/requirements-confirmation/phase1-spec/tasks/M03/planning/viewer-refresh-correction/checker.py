@@ -107,6 +107,13 @@ def expected_state(kind, before, provider):
     return after
 
 
+def containers(value):
+    if isinstance(value, (dict, list)):
+        yield id(value)
+        for child in (value.values() if isinstance(value, dict) else value):
+            yield from containers(child)
+
+
 def compare(run, case, result, state, calls):
     """Return the names of everything that differs, details included."""
     snapshot = copy.deepcopy(case)
@@ -122,6 +129,8 @@ def compare(run, case, result, state, calls):
         problems.append('response schema')
     if case != snapshot:
         problems.append('input mutated')
+    if set(containers(case)) & set(containers([got, after])):
+        problems.append('output shares objects with input')
     return problems, after
 
 

@@ -15,19 +15,22 @@
 | `UnauthorizedCaller`（所有路徑，含其他 consumer 或 window） | 完全不變 |
 | `PreviewClosed`，因為 `preview_session` 過期或不相符，且目前預覽未關閉 | 完全不變 |
 | `InvalidRequest`（所有路徑） | 完全不變 |
-| `StaleRevision`、資料來源或相依失效、codec 錯誤 | 停用（同原包） |
+| `StaleRevision`，因為請求的 `expected_revision` 不符，但預覽的 revision 與 capture 觀察到的相同 | 完全不變 |
+| `StaleRevision`，因為預覽的 revision 已落後於 capture，或 delivery 階段才發現版本改變 | 停用（同原包） |
+| 資料來源或相依失效、codec 錯誤 | 停用（同原包） |
 
 所有情況的錯誤碼與 details 都和原包相同。「完全不變」也表示原本已停用的預覽不會因此恢復。
 
-## 待使用者確認
+## 維持原設計的情況
 
-以下情況決定中沒有提到，本包維持原行為（停用預覽），案例標為 `owner_confirmation: PENDING`（第 5 項由原包案例涵蓋）：
+以下情況維持原設計（停用預覽），使用者未另作決定：
 
 1. `MissingBinding`（文件或 session 不符）。
 2. `StaleOwner`（generation 不符）。
 3. 預覽本身已關閉時的 `PreviewClosed`。
-4. 只有請求帶的 `expected_revision` 錯誤、預覽其實仍是最新版時的 `StaleRevision`。
-5. 身分紀錄格式錯誤時的 `DependencyNotReady`：這項檢查早於呼叫者檢查，所以當時還不知道呼叫者是誰。
+4. 身分紀錄格式錯誤時的 `DependencyNotReady`。這項檢查早於呼叫者檢查，所以當時還不知道呼叫者是誰。
+
+前三項的新案例標有 `basis`，第 4 項由原包案例涵蓋。
 
 ## 檔案
 
@@ -52,6 +55,8 @@
 - 原包 86 個案例一開始就是已停用的預覽，看不出「不變」和「停用」的差別。本包讓每個案例再從可操作的預覽跑一次。
 - 錯誤 details 逐欄比對，並用改壞的模型證明比對有效。
 - 重複 node id 分成 `mock_state` 與 `capabilities` 兩個獨立案例。原包案例會先被另一條規則擋下，所以拿掉重複檢查也不會被發現。
+
+- 多種錯誤同時出現時的回報順序，以及回傳的狀態不可與輸入共用物件，都有案例與對應的改壞模型。
 
 ## 未驗證
 

@@ -10,8 +10,13 @@ def keeps_preview(case, code):
     """True when a failed refresh says nothing about the current preview, so it must not touch it."""
     if code in ('UnauthorizedCaller', 'InvalidRequest'):
         return True
-    # A retired or unrelated handle. A preview that is itself closed keeps the sealed behavior.
     before = case['before']
+    if code == 'StaleRevision':
+        # Only the request is wrong: rejected at capture while the preview is at the owner's revision.
+        # A change first seen at delivery has a request that matches capture, so it still disables.
+        captured = case['provider']['capture']['revision']
+        return case['request']['expected_revision'] != captured and before['revision'] == captured
+    # A retired or unrelated handle. A preview that is itself closed keeps the sealed behavior.
     return code == 'PreviewClosed' and not before['closed'] and case['request']['preview_session'] != before['preview_session']
 
 
