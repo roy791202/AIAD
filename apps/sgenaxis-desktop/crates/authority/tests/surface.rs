@@ -761,8 +761,7 @@ const SEALED: [&str; 4] = [
 ];
 
 /// Code that must exist exactly once, word for word. It holds every method of a token or
-/// key and every place that builds one. PD-DA-ASSET-CONTRACTS-01 will change
-/// `for_request` and `for_allowed_request` here.
+/// key and every place that builds one.
 const PINNED: &[(&str, &str)] = &[
     (
         "core/contracts.rs",
@@ -789,6 +788,10 @@ impl OperationKey {
         let asset = request.asset.as_ref();
         let details = match request.action {
             Action::PrMerge => vec![pr_number.as_deref(), head_sha],
+            Action::AssetPublish => vec![
+                asset.map(|a| a.version.as_str()),
+                asset.map(|a| a.digest.as_str()),
+            ],
             Action::Forbidden(_) => vec![
                 pr_number.as_deref(),
                 head_sha,
@@ -908,6 +911,14 @@ impl AuthorizedOperation {
                 pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
+            })),
+            Action::AssetPublish => Some(Self::Publish(AuthorizedPublish {
+                operation_key: OperationKey::for_request(request),
+                grant_version,
+                asset_id: filled(&request.resource)?,
+                channel: filled(&request.target)?,
+                version: filled(&request.asset.as_ref()?.version)?,
+                digest: filled(&request.asset.as_ref()?.digest)?,
             })),
             _ => None,
         }
