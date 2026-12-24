@@ -34758,7 +34758,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34874,6 +34874,11 @@
           "at": "2026-12-24T16:40:00+08:00",
           "by": "high-tier",
           "text": "複審後修訂：看板過期時改用 origin/main 唯讀判讀（T24，exit 6）。待使用者決定：OQ-R10 分支中就停住的卡抓不到、OQ-R11 唯讀判讀時是否推 Telegram（07 §8.2）。"
+        },
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "OQ-R10 使用者 2026-12-24 同意補工單，見 S-ALERT-08。仍待決定：OQ-R7、OQ-R11（07 §8.2）。"
         }
       ],
       "history": [
@@ -35066,6 +35071,309 @@
       "history": [
         {
           "at": "2026-12-24T16:40:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-08",
+      "level": "Story",
+      "title": "S-ALERT-08 開發中途停住會被發現（工單分支與開著的 PR）",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 8
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-08-1",
+          "title": "Work is seen wherever it was committed",
+          "given": "the last commit for \"PD-DEMO-01\" is <where>",
+          "when": "the branches are read",
+          "then": "the branch is listed for \"PD-DEMO-01\" with the time of that commit",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-2",
+          "title": "A branch belongs to a Task only when that is certain",
+          "given": "a branch named <branch> and <pr>",
+          "when": "the branches are read",
+          "then": "it belongs to <task>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-3",
+          "title": "Reading branches changes nobody's work",
+          "given": "several worktrees with uncommitted changes and staged changes",
+          "when": "the branches are read",
+          "then": "every branch, commit, staged change and file is unchanged",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-4",
+          "title": "Finished work is not reported",
+          "given": "a branch for \"PD-DEMO-01\" whose last activity is far past every threshold",
+          "when": "the program is launched",
+          "then": "nothing is reported for \"PD-DEMO-01\"",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-5",
+          "title": "Without GitHub nothing is decided about branches",
+          "given": "a branch for \"PD-DEMO-01\" that has an open pull request",
+          "when": "the program is launched",
+          "then": "no branch is reported as stalled or as having no pull request",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-6",
+          "title": "The latest sign of activity counts",
+          "given": "a branch for \"PD-DEMO-01\" with an open pull request",
+          "when": "the program is launched",
+          "then": "the time without activity is <idle>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-7",
+          "title": "Thresholds follow the stage of the work",
+          "given": "a branch for \"PD-DEMO-01\" with <pr> and no activity for <minutes> minutes",
+          "when": "the program is launched",
+          "then": "the result for \"PD-DEMO-01\" is <result>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-8",
+          "title": "Stalled branches are shown beside the board, not on it",
+          "given": "a stalled branch for \"PD-DEMO-01\"",
+          "when": "the program is launched",
+          "then": "the result file lists the Task, the branch, the pull request if any, the time without activity and the light",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-9",
+          "title": "Branches are watched while the local board is out of date",
+          "given": "the local board is behind main",
+          "when": "the program is launched",
+          "then": "the branch is still judged against the board on main",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-10",
+          "title": "One stall gives one Telegram",
+          "given": "write mode with Telegram on",
+          "when": "the program is launched three times",
+          "then": "one message is sent, naming the Task, the branch, the time without activity and the pull request if any",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-11",
+          "title": "No Telegram when it is not due",
+          "given": "the branch for \"PD-DEMO-01\" is <state>",
+          "when": "the program is launched",
+          "then": "no message is sent for it",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-08-12",
+          "title": "A failed message is tried again",
+          "given": "a message for \"PD-DEMO-01\" is due and Telegram cannot be reached",
+          "when": "the program is launched",
+          "then": "the event is not recorded as sent and the run is reported as degraded",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "使用者 2026-12-24 同意（OQ-R10）。設計見 03 §3.5。結果寫檔並推 Telegram，不在看板亮燈。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BRANCH-SCAN-01",
+      "level": "Task",
+      "title": "T25 讀工單分支並對應 Task",
+      "parentId": "S-ALERT-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-ALERT-08-1",
+        "S-ALERT-08-2",
+        "S-ALERT-08-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-BOARD-GUARD-01（T21）。"
+        },
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "只讀，不 checkout；對不到唯一工單的只記錄。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BRANCH-PR-01",
+      "level": "Task",
+      "title": "T26 PR 狀態、活動時間與排除規則",
+      "parentId": "S-ALERT-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-ALERT-08-4",
+        "S-ALERT-08-5",
+        "S-ALERT-08-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-BRANCH-SCAN-01（T25）。"
+        },
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "已合併以 GitHub 的 PR 狀態為準。讀不到 GitHub 時不下結論。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BRANCH-STALL-01",
+      "level": "Task",
+      "title": "T27 判讀停住的分支並寫結果檔",
+      "parentId": "S-ALERT-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-08-7",
+        "S-ALERT-08-8",
+        "S-ALERT-08-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-STALE-READ-01（T24）、PD-ALERT-BRANCH-PR-01（T26）。"
+        },
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "切到 write 之前必備，建議觀察期就納入。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BRANCH-NOTIFY-01",
+      "level": "Task",
+      "title": "T28 停住的分支推 Telegram",
+      "parentId": "S-ALERT-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-08-10",
+        "S-ALERT-08-11",
+        "S-ALERT-08-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-ESCALATE-RUNTICK-01（T13）、PD-ALERT-BRANCH-STALL-01（T27）。"
+        },
+        {
+          "at": "2026-12-24T18:00:00+08:00",
+          "by": "high-tier",
+          "text": "同一次停滯只推一則。打開 telegram_escalate 之前必備。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:00:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",

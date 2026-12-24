@@ -220,6 +220,31 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | 07-11 | `s_alert_07_11_result_names_what_was_judged` | 執行檔＋git | feature 表的 5 列；`main` 的看板另試空檔、沒有 `items` | exit、判讀對象、降級欄位如表；最近成功時間只有第一列前進 |
 | 07-12 | `s_alert_07_12_red_start_carries_over` | 整合（git） | 如情境；另加 `observe` 模式、`main` 上該卡已更新 | 03:00；`observe` 不寫 `marks.json`；已更新時用新的時間 |
 
+## 6.3 S-ALERT-08（開發中途停住）
+
+沿用 §6.2 的 `GitFixture`（加第二個 worktree）與假的 `GhRunner`（可設定 PR 清單、分頁、錯誤、逾時，並記錄請求）。時鐘固定。
+
+| 情境 | 測試 | 層級 | 設定 | 斷言 |
+|---|---|---|---|---|
+| 08-1 | `s_alert_08_1_seen_wherever_committed` | 整合（git） | feature 表的 4 列；另加本機較新 | 時間等於該 commit 的 committer 時間；同名分支只列一次 |
+| 08-1 | `s_alert_08_1_branch_without_commits` | 整合（git） | 剛建立的本機分支；同工單另有有 commit 的分支；同工單有 PR | 第一種用 reflog 時間；後兩種不採用；只在遠端且沒有自己 commit 的不列 |
+| 08-2 | `s_alert_08_2_task_of_branch` | 單元（core） | feature 表的 7 列；另加大小寫混用、ID 在結尾、短 ID 包在長 ID 裡、空看板、PR 標題有兩個 ID、關閉的 PR 標題 | 如表；包含時取較長的；關閉的 PR 標題不採用 |
+| 08-2 | `s_alert_08_2_real_branch_names` | 單元（core） | 03 §3.5 列出的各種實際分支名（固定清單） | 與 03 §3.5 的結論相同 |
+| 08-3 | `s_alert_08_3_nothing_changes` | 整合（git） | 兩個 worktree 都有未提交與已暫存的修改；遠端刪了一個分支、多了一個分支 | `snapshot` 只差 `refs/remotes/origin/*`；已刪的分支不算在遠端，但它的 ref 還在 |
+| 08-3 | `s_alert_08_3_allow_list_additions` | 單元 | 新增的 3 個指令；`reflog expire`、`reflog delete`、`fetch --prune` | 前者允許，後者拒絕 |
+| 08-4 | `s_alert_08_4_finished_work` | 整合（假 GhRunner） | feature 表的 6 列；另加合併的 PR 早於基準、關閉後另開新分支、`main` 狀態 In Review／QA／Blocked | 前面都不報；另開的新分支照判 |
+| 08-5 | `s_alert_08_5_github_unreadable` | 整合 | 整體失敗、第 2 頁失敗、逾時、沒有 token、預算用完、單一 `head=` 查詢失敗 | 前五種全部不下結論、結果檔保留並註明未更新；最後一種只有該工單不下結論；都 exit 3 |
+| 08-5 | `s_alert_08_5_no_candidates_no_token` | 整合 | 沒有候選分支、沒有 token | 不查 GitHub，exit 0 |
+| 08-6 | `s_alert_08_6_latest_activity` | 整合 | feature 表的 4 列；另加 CI 剛結束、commit 時間晚於現在 | 如表；CI 剛結束時從最後看到在跑的時間算；晚於現在的列入記錄、不判 |
+| 08-7 | `s_alert_08_7_thresholds` | 行程內 | feature 表的 8 列；另用自訂門檻 | 如表；改設定就跟著變 |
+| 08-8 | `s_alert_08_8_result_not_on_board` | 執行檔＋git | Yellow、Red、正常、未對應各一；PR 標題含指令文字與假 token | 看板逐 byte 不變；結果檔欄位如 03 §3.5，不含 PR 標題；`last-run.json` 與狀態的張數正確；exit 0 |
+| 08-8 | `s_alert_08_8_result_is_bounded` | 行程內 | 正常後移除；工單消失；結果檔損壞；300 個未對應分支 | 只留目前的；損壞時重寫；未對應最多列 100 個並記總數 |
+| 08-9 | `s_alert_08_9_out_of_date_board` | 執行檔＋git | 看板過期；只在 `main` 新看板上有的工單；另一列不在 `main` 分支 | exit 6 且照判；exit 5 時不判 |
+| 08-10 | `s_alert_08_10_one_message_per_stall` | 行程內 | 跑 3 次；新活動後再停 | 1 則；共 2 則；內容欄位如 03 §3.5，不含 PR 標題 |
+| 08-10 | `s_alert_08_10_pr_opened_later` | 行程內 | 沒有 PR 時已推送，之後開 PR 又停住 | 開 PR 是新活動，另推一則 |
+| 08-11 | `s_alert_08_11_not_due` | 行程內 | feature 表的 5 列 | 推送 0，`marks.json` 不變 |
+| 08-12 | `s_alert_08_12_failure_is_retried` | 行程內 | 推送失敗一次；另一列推送成功但 `marks.json` 存不進去 | exit 3，下次再推；exit 2，停止這次其餘推送 |
+
 ## 7. 分層依賴檢查、平台與降級覆蓋
 
 - **分層依賴檢查**：`s_alert_layering_core_does_not_import_adapters`——以編譯邊界（crate/模組可見性）或一個檢查測試保證 `core/` 不引用 `adapters/`、`ports/` 只定義契約。對應 skill「內層不得引用外層」。
@@ -242,7 +267,7 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | U-8 | 05-1/05-2 | 連跑數次 tick，其中一次讓 GitHub 不可用 | Owner 能看出 monitor 上次成功 tick 時間、以及該次為 degraded（依 D-1-form） |
 | U-9 | 01-5/03-6/05-3 | 觀察整個過程 | monitor 從未把任何卡設 🔵/Done、未改 status、未寫 approvedBy |
 
-**S-ALERT-06／07 的實測（S-1～S-12）**：在使用者指定的 Windows 機器上，對測試用資料夾做，不可用真的看板。需要使用者先同意在這台機器建立排程；做完一定要執行 S-8。S-2 另外確認：以非系統管理員身分可安裝、`schedule status` 在非英文 Windows 上正確、用電池時會觸發；若環境允許，再查一個無權限的工作，確認回報「拒絕存取」而非「未安裝」。
+**S-ALERT-06／07 的實測（S-1～S-13）**：在使用者指定的 Windows 機器上，對測試用資料夾做，不可用真的看板。需要使用者先同意在這台機器建立排程；做完一定要執行 S-8。S-2 另外確認：以非系統管理員身分可安裝、`schedule status` 在非英文 Windows 上正確、用電池時會觸發；若環境允許，再查一個無權限的工作，確認回報「拒絕存取」而非「未安裝」。
 
 | 步驟 | 對應情境 | 操作 | 預期 |
 |---|---|---|---|
@@ -258,6 +283,7 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | S-10 | 07-1～07-3、07-10 | 在測試用的 clone 安裝排程：正常跑一次；推一個改了看板的 commit 到測試 `origin`；切到別的分支；斷網 | 依序 0、0x6（過期，且有唯讀判讀結果）、0x5（分支）、0x2；排程環境下沒有登入視窗；`git status` 只多了看板 |
 | S-11 | 07-7～07-9 | 同一個 clone：有燈時先 `git pull --ff-only`，再 dry run、還原、pull，等觸發 | 第一次 pull 被拒絕；之後成功；燈重新出現 |
 | S-12 | 07-2 | 測試用 clone 登記到看板伺服器：先用預設啟動，再依 09 §4.1 的設定啟動，各設一次燈 | 預設時產生一個 commit，下一次 exit 5；照設定時沒有 commit |
+| S-13 | 08-1、08-4、08-8 | 在主要工作目錄以 `observe` 跑一次，對照 `git branch -a` 與 GitHub 的 PR 頁 | 每個停住的工單都說得出原因；已合併的分支沒有出現；`git status` 與各 worktree 不變 |
 
 ## 9. 有效 RED 策略（greenfield Rust）
 
@@ -285,6 +311,10 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | S-ALERT-07 | 07-4、07-5、07-6 | §6.2 `s_alert_07_4_*`～`07_6_*` | T22 PD-ALERT-MARKS-01 |
 | S-ALERT-07 | 07-7、07-8、07-9 | §6.2 `s_alert_07_7_*`～`07_9_*`；§8 S-11 | T23 PD-ALERT-BOARD-RESTORE-01 |
 | S-ALERT-07 | 07-10、07-11、07-12 | §6.2 `s_alert_07_10_*`～`07_12_*`；§8 S-10 | T24 PD-ALERT-STALE-READ-01 |
+| S-ALERT-08 | 08-1、08-2、08-3 | §6.3 `s_alert_08_1_*`～`08_3_*`；§8 S-13 | T25 PD-ALERT-BRANCH-SCAN-01 |
+| S-ALERT-08 | 08-4、08-5、08-6 | §6.3 `s_alert_08_4_*`～`08_6_*`；§8 S-13 | T26 PD-ALERT-BRANCH-PR-01 |
+| S-ALERT-08 | 08-7、08-8、08-9 | §6.3 `s_alert_08_7_*`～`08_9_*`；§8 S-13 | T27 PD-ALERT-BRANCH-STALL-01 |
+| S-ALERT-08 | 08-10、08-11、08-12 | §6.3 `s_alert_08_10_*`～`08_12_*` | T28 PD-ALERT-BRANCH-NOTIFY-01 |
 
 ## 11. 本步驟交付與下一步
 

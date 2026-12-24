@@ -117,6 +117,7 @@
 | `tools/board/runtime/alert-monitor/state.json` | MonitorState（T07） | tick |
 | `tools/board/runtime/alert-monitor/marks.json` | MonitorState 中不可遺失的事實（§3.4） | `enable` 建立；tick |
 | `tools/board/runtime/alert-monitor/main-board.json`、`main-observed.json` | 看板過期時從 `origin/main` 取出的看板，與唯讀判讀的結果（§3.4） | tick |
+| `tools/board/runtime/alert-monitor/branches.json` | 停住的工單分支與未對應的分支（§3.5）；損壞時重寫 | tick |
 | `tools/board/runtime/alert-monitor/backups/` | 還原前的看板備份 | 只有 `board restore` |
 | `tools/board/runtime/alert-monitor/last-run.json` | 排程與手動各一格：時間、exit code、固定文字原因、判讀對象（本地／`main` 唯讀／沒有判讀）、是否降級、token 變數當時有沒有設定；各自覆寫，不累積 | 持有鎖的 tick（關閉時與 exit 4 不寫） |
 | `tools/board/runtime/alert-monitor/monitor.lock` | 單一執行的鎖 | tick |
@@ -134,7 +135,7 @@
 | 0 | tick 完成；或總開關關閉，什麼都沒做 |
 | 1 | 參數、設定或基準不可用，要使用者處理；看板未讀寫 |
 | 2 | tick 失敗（例如看板讀不到、寫不進去），下次再試 |
-| 3 | tick 完成但降級：有卡需要查 GitHub，但讀不到（含沒有設定 token）。沒有卡需要查時，沒有 token 仍是 0 |
+| 3 | tick 完成但降級：有卡或工單分支需要查 GitHub，但讀不到（含沒有設定 token）。沒有卡需要查時，沒有 token 仍是 0 |
 | 4 | 已有另一個 monitor 在執行，這次直接退出 |
 | 5 | 工作目錄不適合判讀：不在 `main`、有未推送的 commit、或 merge／rebase 未完成（§3.4）；要使用者處理，沒有判讀、看板未寫入 |
 | 6 | 本地看板過期：未寫本地看板，已改用 `origin/main` 的看板唯讀判讀（T24；T24 合併前是「沒有判讀」）。要使用者更新工作目錄 |
@@ -219,7 +220,58 @@
 
 **限制**：本專案的卡片狀態隨 PR 一起合併，所以 `main` 上看不到開發中的進度。monitor 抓得到「合併後沒人驗收、沒結案」，抓不到「正在別的分支開發、還沒合併的卡停住」。
 
-這直接影響 01 的情境 1：卡片改成 In Progress 的 commit 通常在功能分支上，合併時已經是 In Review 之後的狀態。2026-12-24 查 `main` 最近 60 版看板：已離開 Backlog 的 9 張 PD-ALERT 工單，沒有一張在 `main` 上出現過 In Progress。`main` 上另有 296 張 In Progress 的 Task，是早期留下的舊卡，啟用後沒有更新就由基準排除。所以**「session 死了、卡停在 In Progress」這個最主要的情境大半抓不到**。唯讀判讀 `origin/main` 也有同樣的限制。Rust 核心的判讀規則沒有錯，缺的是資料來源。怎麼補由使用者決定（07 §8.2 OQ-R10），目前沒有工單。
+這直接影響 01 的情境 1：卡片改成 In Progress 的 commit 通常在功能分支上，合併時已經是 In Review 之後的狀態。2026-12-24 查 `main` 最近 60 版看板：已離開 Backlog 的 9 張 PD-ALERT 工單，沒有一張在 `main` 上出現過 In Progress。`main` 上另有 296 張 In Progress 的 Task，是早期留下的舊卡，啟用後沒有更新就由基準排除。所以**「session 死了、卡停在 In Progress」這個最主要的情境大半抓不到**。唯讀判讀 `origin/main` 也有同樣的限制。Rust 核心的判讀規則沒有錯，缺的是資料來源。補法見 §3.5（使用者 2026-12-24 同意）。
+
+### 3.5 開發中途停住：看工單分支與開著的 PR（S-ALERT-08，2026-12-24 補）
+
+**看什麼**（T25、T26）：同一個 repo 的所有 worktree 共用 ref，所以在主要工作目錄就看得到每個 worktree 已 commit、還沒推送的工作。
+
+| 來源 | 怎麼讀 | 說明 |
+|---|---|---|
+| 本機與遠端分支 | `for-each-ref`（`--no-merged=origin/main`，取尖端的 committer 時間） | 只看有自己 commit 的分支；同名時取較新的 |
+| 遠端分支是否還在 | `ls-remote --heads origin` | fetch 不加 `--prune`（不替使用者刪 ref），所以要另外排除已刪的遠端分支 |
+| 還沒有 commit 的本機分支 | `reflog show -n 1`，取分支最後一次移動的時間 | 只在這張工單沒有 PR、也沒有其他有 commit 的分支時採用，才看得到「派工後還沒 commit 就停了」 |
+| PR | `gh api …/pulls?state=all&sort=updated`，讀到早於基準為止；沒對到 PR 的候選分支再以 `head=` 各查一次 | 經既有的 `GhRunner`；共用 `github_tick_budget_seconds` |
+
+fetch 範圍由 `main` 擴大為 `+refs/heads/*:refs/remotes/origin/*`，與本 repo 的預設設定相同，其他旗標不變。先單獨更新 `main`（§3.4），這一步失敗只影響分支判讀。允許清單增加 `for-each-ref`、`ls-remote --heads`、`reflog show`；`reflog` 的 `expire`／`delete` 仍拒絕。不 checkout、不需要心跳、不改開發代理的流程。
+
+**分支對應工單**：
+
+1. 用分支名。不分大小寫找出 `main` 看板上的 Task ID，前後必須是開頭、結尾或非英數字元；一個 ID 包在另一個較長的 ID 裡時取較長的。
+2. 分支名找不到時，用它**開著的 PR 標題**，規則相同。
+3. 剛好一個才算對到。兩個來源各自唯一但不同，或任一來源有兩個以上，都算對不到。
+4. 對不到就只記進結果檔的「未對應」清單，不判燈、不推送。
+
+2026-12-24 用本 repo 的 494 個分支名、458 張 Task 與 327 個 PR 實際跑過：
+
+- 分支名唯一對到 116 個，對到兩個以上 0 個。`feature/pd-alert-…`、`claude/pd-alert-…-<hash>`、`claude/accept-pd-…`、`docs/PD-…`、`review/PD-…` 都能對到；`worktree-agent-<hash>`、`claude/<隨機名>`、`cursor/…`、`pr-<n>-verify` 對不到。
+- PR 標題能多補一些（PR #150 之後的 177 個，分支名對到 32 個、加上標題 79 個），兩者矛盾 0 個。
+- **不用 commit 標題**：最近 5 天沒有 PR 的分支中，只靠它才對到的全是驗證用的複本，工單早已合併，只會增加誤報。
+- 工單還沒進 `main` 看板的分支對不到。例如目前開著的 `feature/PD-GIT-SPARSE-*`，它們的卡片只在分支上。先合併規劃 PR 再開工就沒有這個問題。
+
+**以工單為單位判讀**：同一張工單的所有分支與開著的 PR 合在一起，活動時間取最近的一個。CI 在跑算「現在」；`branches.json` 會記住最後一次看到 CI 在跑的時間，CI 結束後不會退回很久以前的 commit 時間。
+
+**不判的情況**：
+
+- 分支的 PR 已合併或關閉。本 repo 用 squash merge，合併後的分支在 git 看來仍是「未合併」，所以只以 GitHub 的 PR 狀態為準。
+- 同一張工單已有合併的 PR，且沒有開著的 PR：之後由看板判讀，驗收用的分支不會誤報。
+- `main` 看板上的狀態不是 Backlog、Todo、In Progress；或是 In Progress 且 `updatedAt` 不早於基準（看板判讀已涵蓋，不重複）。
+- 最後活動早於啟用基準；時間讀不懂或晚於現在（列入記錄）。
+- 讀不到 GitHub、沒有 token、或時間預算用完：無法分辨有沒有 PR，**全部分支都不下結論**，保留上次結果並註明「未更新」，這次算降級（exit 3；看板過期時仍是 6，另記降級）。
+
+**試算**（2026-12-24，用臨時腳本對本 repo 套用以上規則，不含 CI 狀態）：基準設在 5 天前時，對到工單且需要判的有 3 張。T08（有 PR）與 `PD-DA-SHELL-01`（剛派工、還沒 commit）正常；`PD-ALERT-GUARD-CHECK-01`（T04）是 Red：commit 只在本機、沒有 PR、三天多沒有動作。已合併工單留下的分支與驗收用分支都沒有誤報。另有 29 個未對應的分支。
+
+**門檻**：沒有 PR 用 `in_progress`（120／240），有開著的 PR 用 `review_qa`（240／720），含邊界，都來自既有設定，沒有新的設定鍵。沿用 `classify_stall`。
+
+**呈現：不在看板亮燈**，寫進 `tools/board/runtime/alert-monitor/branches.json`，`last-run.json` 與 `schedule status` 顯示停住的張數，Red 由 Telegram 通知。理由：
+
+1. 這些卡在 `main` 上多半是 Backlog／Todo。monitor 不可改狀態，「還沒開始」的卡亮紅燈會誤導人，也看不出是哪個分支。
+2. 亮燈會在工作目錄留下未提交的變更，每次更新都要先還原；這類停滯正好最常發生在 `main` 一直前進的時候。
+3. 看板過期時（夜間）本來就不能寫本地看板，結果檔與 Telegram 仍然有效。
+
+**通知**（T28）：Red 持續達到 T13 的 `escalate_after_red_minutes`（60）後推一則。Red 起始＝最後活動＋severe，可以重算，不必另存；事件鍵＝工單＋最後活動時間，推送成功後記進 `marks.json`。不套用 T11 的「無可重試位置」：那個規則把還能 rebase 的 PR 視為可重試，開著的 PR 停住就永遠不會通知。訊息只放工單 ID、分支名、PR 編號與分鐘數，不放 PR 標題或卡片文字。`observe` 模式只寫結果檔。
+
+**仍看不到**：還沒 commit 的修改（所以長時間不 commit 的工作會被當成停住）；detached HEAD 的 worktree；別台機器上沒推送的 commit。等使用者自己合併的 PR 超過 12 小時也會是 Red。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 

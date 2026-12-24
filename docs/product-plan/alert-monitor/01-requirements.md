@@ -35,7 +35,7 @@ EluSlot 的開發產線（INTAKE → DISPATCH → BUILD → TEST → REVIEW → 
 
 - **使用者**：用 EluSlot 管理本機 AI 開發產線的 Owner（單人、桌面環境、Windows）。
 - **情境 1（停滯偵測）**：某張 Task 卡進了 In Progress，但負責的 session 已不活著、且卡片 `updatedAt` 超過門檻沒更新 → monitor 把卡設 🔴／🟡、寫 `lightReason` 與一則 `by:monitor` 的 `notes`，Owner 打開看板就看得到。
-  - **實際涵蓋範圍（2026-12-24 補）**：monitor 讀的是主要工作目錄在 `main` 上的看板，而卡片的 In Progress 通常只存在功能分支、合併後才進 `main`。所以本情境目前**大半抓不到**，主要抓得到的是合併後沒人驗收或沒結案的卡。見 03 §3.4「限制」；怎麼補待使用者決定（07 §8.2 OQ-R10）。
+  - **實際涵蓋範圍（2026-12-24 補）**：monitor 讀的是主要工作目錄在 `main` 上的看板，而卡片的 In Progress 通常只存在功能分支、合併後才進 `main`。所以只看看板時本情境**大半抓不到**，主要抓得到的是合併後沒人驗收或沒結案的卡。使用者 2026-12-24 同意補 S-ALERT-08：另外看工單分支與開著的 PR。這類停滯寫進結果檔並推 Telegram，**不在看板亮燈**（理由見 03 §3.5）。
 - **情境 2（GATE 後漏網 / gate-red）**：PR 合併進 main 後，main 的 CI 轉紅（或 guard 事後被判為漏網）→ monitor 亮燈並開（或點亮）一張 🔴 的 FIX 卡，指回擁有該分支的人。
 - **情境 3（escalate）**：某個 🔴 狀態被判定為「無可重試位置」（對到流程圖右下的「失敗結束」，不是還能自動重跑的暫時性失敗）→ monitor 推一則 Telegram 告警給 Owner。
 - **情境 4（降級／安靜）**：GitHub 讀不到（token 失效、離線、rate limit）時，monitor 不誤判、不亂設燈，留下可追的記事，下一個 tick 自動恢復。

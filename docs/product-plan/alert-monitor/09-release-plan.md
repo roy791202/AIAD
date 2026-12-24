@@ -44,7 +44,7 @@
 
 ### 4.1 安裝與啟用（S-ALERT-06；都由使用者決定並執行）
 
-合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；T21 也已實作並通過驗收（S-10、S-12）。切到 `write` 另需 T22、T23、T24（S-11）。要開 Telegram，另需 T13、T20 與 S-9。
+合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；T21 也已實作並通過驗收（S-10、S-12）。切到 `write` 另需 T22～T27（S-11、S-13）；建議 T25～T27 在觀察期就納入，一起確認有沒有誤報。要開 Telegram，另需 T13、T20、T28 與 S-9。
 
 0. **主要工作目錄的要求**（03 §3.4）：
    - 保持在 `main`，沒有未推送的 commit。開發都在其他 worktree 做。
@@ -55,7 +55,8 @@
 2. 照範例建立 `<根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉、`mode` 為 `observe`。
 3. 在 Windows「編輯您的帳戶的環境變數」設定 `ALERT_MONITOR_GH_TOKEN`（只讀、只限這個 repo）。不要用命令列設定，會留在指令歷史。這個值以明文存在使用者的登錄檔，同一帳號的程式都讀得到。
 4. `schedule install … --dry-run` 看過內容，再正式安裝（預設每 15 分鐘）。此時開關還關著，確認有觸發且結果為 0。
-5. 執行 `enable`，以 `observe` 跑一段時間（建議至少 3 個工作天）。看 `observed.json`：會被標的卡是否真的停住，且沒有基準之前的舊卡。
+5. 執行 `enable`，以 `observe` 跑一段時間（建議至少 3 個工作天）。看 `observed.json`（看板過期時是 `main-observed.json`）：會被標的卡是否真的停住，且沒有基準之前的舊卡。再看 `branches.json`：停住的工單是否屬實，「未對應」清單裡有沒有該對到的分支。
+   - 要讓分支對得到工單：分支名或 PR 標題含完整的 Task ID，而且卡片已在 `main` 的看板上。
 6. **使用者確認結果後**，才把 `mode` 改成 `write`。觀察期已停住的卡會在下一次執行一起被標記。
 7. FIX 卡與 Telegram 依 §4 的階段另外打開，一次一個。
 
@@ -79,6 +80,7 @@
 
 - **排程存活**：`last-success-tick` 新鮮度（S-ALERT-05）；超過預期 tick 間隔沒有成功 tick ＝不健康。
 - **執行結果**（S-ALERT-06）：`schedule status` 或工作排程器的上次結果。1＝設定或基準要處理，2＝失敗，3＝降級，4＝上一次還沒結束，5＝工作目錄不適合，6＝看板過期、只做唯讀判讀；連續 3 次是 1～5 就視為不健康。6 不算停擺，但持續超過 1 個工作天就要更新工作目錄。
+- **開發中途停住**（S-ALERT-08）：`schedule status` 的停住張數；「未對應」清單持續變多，表示分支命名沒有帶 Task ID，這些工作等於沒人看。
 - **舊卡不變**：啟用後，`updatedAt` 早於基準的卡被 monitor 改動的張數必須是 0；不是 0 就立即關閉。
 - **tick 成功率 / 降級率**：GitHub／Telegram `unavailable` 次數與比例（S-02-5、S-04-5）；持續降級＝不健康。
 - **誤報率**：monitor 設燈後被人工翻回／證實非停滯的比例（observe 階段先量化）。
@@ -94,7 +96,7 @@
 
 ## 7. Deployment 卡（看板）
 
-- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..06、07、灰燈、Planned）。
+- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..08、灰燈、Planned）。
 - **Prod 卡（`DEP-ALERT-PROD-010`，`v0.1.0`/Minor/Prod）刻意先不建板卡**：看板驗證器要求 `environment=Prod` 的 Deployment 卡**必填 `approvedBy`（高階模型或使用者，且不可是開發代理）與 `rollbackPlan`**。Prod 核准此刻**尚不存在**，不應預先填一個 `approvedBy`。因此 Prod 卡列為 **Prod 關卡交付物**：Owner 在 Prod 關卡核准時，由高階模型／Owner 建卡並填入真實 `approvedBy` 與 `rollbackPlan`（內容見 §6）。這是對治理「approvedBy 不可造假、不可由開發代理填」的遵守，不是遺漏。
 
 ## 8. 範圍外／前置未決
