@@ -9,6 +9,7 @@ use crate::adapters::git_guard::{
 };
 use crate::core::rules::branch_task::{drop_unstarted, task_of_branch, Branch, MainTask};
 use serde_json::Value;
+use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchScan {
@@ -17,19 +18,40 @@ pub struct BranchScan {
     /// Every branch with commits that `main` does not have, and those without that
     /// may still say something about their Task (see [`drop_unstarted`]).
     pub branches: Vec<Branch>,
+    /// Branches of GitHub this computer cannot keep next to the others. What is known
+    /// about them may be wrong or missing, so nothing can be said about their Tasks.
+    pub skipped: Vec<Skipped>,
+    /// Task cards of `main` that lack a field; their id or, without one, their place.
+    pub unusable_cards: Vec<String>,
+}
+
+/// A branch of GitHub that was left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub name: String,
+    /// The Task its name alone points to.
+    pub task: Option<String>,
 }
 
 /// Nothing can be said about any branch, not even those on this computer. This is
 /// never the same as "there are no branches".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScanError {
     /// The branches on GitHub could not be fetched.
     NotFetched,
+    /// Git could not keep this branch of GitHub and therefore fetched none.
+    NotStored(String),
     FetchTimedOut,
     /// `docs/board.json` of `main` is missing or damaged.
     BoardUnusable,
     /// Git could not read what is on this computer.
     NotRead,
+}
+
+impl fmt::Display for ScanError {
+    fn fmt(&self, _f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Ok(())
+    }
 }
 
 /// Fetch the branches of GitHub and read all of them. Call it after
@@ -61,7 +83,12 @@ pub fn scan(git: &Git) -> Result<BranchScan, ScanError> {
     for idle in branches.iter_mut().filter(|b| !b.has_commits) {
         idle.at = last_moved(git, &idle.name)?;
     }
-    Ok(BranchScan { tasks, branches })
+    Ok(BranchScan {
+        tasks,
+        branches,
+        skipped: Vec::new(),
+        unusable_cards: Vec::new(),
+    })
 }
 
 /// What git prints if it succeeds.

@@ -350,6 +350,26 @@ fn s_alert_07_1_observe_checks_too() {
 // ---- 07-2 ----
 
 /// Two commits that change one line differently, the second on branch `side`.
+/// `git replace` shows another commit in place of the last one.
+#[test]
+fn should_not_be_deceived_by_a_replaced_commit() {
+    let r = Repo::new("write");
+    r.push_new_board();
+    let work = r.work();
+    git(&work, &["fetch", "-q"]);
+    git(&work, &["replace", "HEAD", "origin/main"]);
+    let id = |object: &str| git(&work, &["rev-parse", object]);
+    assert_eq!(
+        id("HEAD:docs/board.json"),
+        id("origin/main:docs/board.json"),
+        "the trap works"
+    );
+    let before = r.board();
+    let (code, text) = r.launch();
+    assert_eq!(code, 6, "{text}");
+    r.assert_not_judged(&before, "out of date");
+}
+
 fn two_sides(r: &Repo) {
     let w = r.work();
     git(&w, &["switch", "-q", "-c", "side"]);

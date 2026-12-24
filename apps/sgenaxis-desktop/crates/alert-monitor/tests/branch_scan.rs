@@ -4,7 +4,7 @@
 #![cfg(windows)]
 mod common;
 use common::git;
-use eluslot_alert_monitor::adapters::git_branches::{scan, BranchScan, ScanError};
+use eluslot_alert_monitor::adapters::git_branches::{scan, BranchScan, ScanError, Skipped};
 use eluslot_alert_monitor::adapters::git_guard::{is_allowed, Git, GitError};
 use eluslot_alert_monitor::core::rules::branch_task::{
     drop_unstarted, task_of_branch, Branch, MainTask, PullTitle,
@@ -376,18 +376,72 @@ fn should_read_the_tasks_of_main_and_not_of_the_working_folder() {
 #[test]
 fn should_report_a_board_of_main_that_cannot_be_used() {
     let r = Repo::new();
-    let mut task = item("PD-DEMO-01", "Task", "Todo");
-    let mut bad = vec!["".to_string(), "{".into(), "[]".into(), "{}".into()];
-    for key in ["id", "status", "updatedAt"] {
-        let was = task[key].take();
-        bad.push(json!({ "items": [task] }).to_string());
-        task[key] = was;
-    }
-    for text in bad {
-        r.push_board_text(&text);
+    for text in ["", "{", "[]", "{}", r#"{"items":{}}"#] {
+        r.push_board_text(text);
         let _ = r.git().check();
         assert_eq!(scan(&r.git()), Err(ScanError::BoardUnusable), "{text}");
     }
+}
+
+/// One damaged card says nothing about the others.
+#[test]
+fn should_leave_out_only_the_cards_of_main_that_lack_a_field() {
+    let r = Repo::new();
+    let lacks = |id: &str, key: &str| {
+        let mut card = item(id, "Task", "Todo");
+        card[key].take();
+        card
+    };
+    let good = item("PD-DEMO-01", "Task", "Todo");
+    r.push_board(&json!({ "items": [
+        lacks("PD-DEMO-01-FIX", "status"),
+        good,
+        lacks("PD-DEMO-02", "updatedAt"),
+        lacks("PD-DEMO-03", "id"),
+        lacks("PD-DEMO-04", "level"),
+        item("S-DEMO", "Story", "Backlog"),
+        7,
+    ] }));
+    // The name means the damaged card, not the one whose id is the beginning.
+    r.commit("other", "feature/pd-demo-01-fix", OLD);
+    r.push("other", "feature/pd-demo-01-fix");
+    let _ = r.git().check();
+    let found = scan(&r.git()).expect("a scan");
+    let ids: Vec<&str> = found.tasks.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["PD-DEMO-01"]);
+    let left_out = [
+        "PD-DEMO-01-FIX",
+        "PD-DEMO-02",
+        "item 4",
+        "PD-DEMO-04",
+        "item 7",
+    ];
+    assert_eq!(found.unusable_cards, left_out);
+    assert_eq!(found.branches[0].task.as_deref(), Some("PD-DEMO-01-FIX"));
+}
+
+/// What `git replace` put in place of a commit or a file is not what is on GitHub.
+#[test]
+fn should_not_be_deceived_by_replaced_objects() {
+    let r = Repo::new();
+    let work = r.dir("work");
+    let tip = r.commit("work", NAME, OLD);
+    let newer = r.commit("work", "scratch", NEW);
+    git(&work, &["branch", "-q", "-D", "scratch"]);
+    git(&work, &["replace", &tip, &newer]);
+    let board = git(&work, &["rev-parse", "origin/main:docs/board.json"]);
+    fs::write(work.join("fake.json"), r#"{"items":[]}"#).unwrap();
+    let fake = git(&work, &["hash-object", "-w", "fake.json"]);
+    git(&work, &["replace", &board, &fake]);
+    // The trap works.
+    let shown = git(&work, &["log", "-1", "--format=%ct", NAME]);
+    assert_eq!(shown, NEW.to_string());
+    assert_eq!(git(&work, &["cat-file", "blob", &board]), r#"{"items":[]}"#);
+
+    let found = r.scan().unwrap();
+    assert_eq!(found.tasks.len(), 2);
+    let expected = branch(NAME, &tip, OLD, Some("PD-DEMO-01"));
+    assert_eq!(found.branches, [expected]);
 }
 
 // ---- when GitHub cannot be read ----
@@ -408,6 +462,158 @@ fn should_tell_no_branches_from_branches_that_could_not_be_fetched() {
     git(&r.dir("work"), &["config", "remote.origin.url", &url]);
     let short = r.git().within(Duration::from_secs(3));
     assert_eq!(scan(&short), Err(ScanError::FetchTimedOut));
+}
+
+/// "Could not be read" is never "there is nothing".
+#[test]
+fn should_report_what_git_could_not_read() {
+    let r = Repo::new();
+    let work = r.dir("work");
+    git(&work, &["branch", NAME]);
+    r.git().check().unwrap();
+    // Git refuses to show a reflog with this setting, but does everything else.
+    git(&work, &["config", "diff.algorithm", "no-such"]);
+    assert_eq!(scan(&r.git()), Err(ScanError::NotRead));
+    git(&work, &["config", "--unset", "diff.algorithm"]);
+    assert_eq!(scan(&r.git()).unwrap().branches.len(), 1);
+    // Nothing to compare the branches with.
+    git(&work, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    assert_eq!(scan(&r.git()), Err(ScanError::NotRead));
+}
+
+// ---- names this computer cannot keep ----
+
+impl Repo {
+    /// Give GitHub exactly these branches next to `main`. Written by hand: Windows
+    /// cannot keep them one file each.
+    fn set_github(&self, branches: &[(&str, &str)]) {
+        let origin = self.dir("origin.git");
+        let main = git(&origin, &["rev-parse", "main"]);
+        let mut lines = vec![format!("{main} refs/heads/main")];
+        lines.extend(
+            branches
+                .iter()
+                .map(|(n, id)| format!("{id} refs/heads/{n}")),
+        );
+        lines.sort_by(|a, b| a[41..].cmp(&b[41..]));
+        let text = lines.join("\n");
+        let head = "# pack-refs with: peeled fully-peeled sorted ";
+        fs::write(origin.join("packed-refs"), format!("{head}\n{text}\n")).unwrap();
+        let _ = fs::remove_dir_all(origin.join("refs/heads"));
+        fs::create_dir(origin.join("refs/heads")).unwrap();
+    }
+    /// Two commits that GitHub has, none of them in `main`.
+    fn two_commits(&self) -> [String; 2] {
+        let ids = [OLD, NEW].map(|at| self.commit("other", "source", at));
+        self.push("other", "source");
+        ids
+    }
+}
+
+#[test]
+fn should_name_the_branch_that_git_cannot_keep() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    let long = "l".repeat(300);
+    let deep = format!("{0}/{0}", "m".repeat(200));
+    for name in ["a|b", "it's\"x\"", "y<z", "aux", "x./y", &long, &deep] {
+        r.set_github(&[(NAME, &a), (name, &b)]);
+        for _ in 0..2 {
+            let why = r.scan().expect_err(name);
+            assert_eq!(why, ScanError::NotStored(name.into()));
+            let text = why.to_string();
+            assert!(text.contains(name), "{text}");
+            assert!(!text.contains("alert scan"), "{text}");
+        }
+    }
+    r.set_github(&[(NAME, &a)]);
+    let expected = branch(NAME, &a, OLD, Some("PD-DEMO-01"));
+    assert_eq!(r.branches(), [expected]);
+}
+
+#[test]
+fn should_always_leave_out_the_same_branches_that_differ_only_in_case() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    let skipped = |name: &str, task: Option<&str>| Skipped {
+        name: name.into(),
+        task: task.map(String::from),
+    };
+    let two = Some("PD-DEMO-02");
+    let rows = [
+        [("PD-DEMO-02", two), ("pd-demo-02", two)],
+        [("dé/É", None), ("dé/é", None)],
+        [("Main", None), ("main", None)],
+    ];
+    // Git would otherwise not write the full names.
+    git(&r.dir("work"), &["config", "fetch.output", "compact"]);
+    for row in rows {
+        r.set_github(&[(NAME, &a)]);
+        r.scan().unwrap();
+        // They move, and one comes before the other.
+        for (first, second) in [(&a, &b), (&a, &b), (&a, &b), (&b, &b), (&b, &a)] {
+            let names = [(NAME, &**first), (row[0].0, first), (row[1].0, second)];
+            let names = names.into_iter().filter(|(n, _)| *n != "main");
+            r.set_github(&names.collect::<Vec<_>>());
+            let found = r.scan().unwrap();
+            let at = if first == &a { OLD } else { NEW };
+            let expected = branch(NAME, first, at, Some("PD-DEMO-01"));
+            assert_eq!(found.branches, [expected], "{row:?}");
+            assert_eq!(found.skipped, row.map(|(n, t)| skipped(n, t)));
+        }
+    }
+}
+
+/// A branch and a folder of the same name but for the case.
+#[test]
+fn should_leave_out_a_branch_that_is_a_folder_of_others() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    r.set_github(&[("Demo", &a), ("demo/x", &b), (NAME, &a)]);
+    for _ in 0..3 {
+        let found = r.scan().unwrap();
+        let names: Vec<&str> = found.branches.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!(names, ["demo/x", NAME]);
+        let skipped: Vec<&str> = found.skipped.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(skipped, ["Demo"]);
+    }
+}
+
+/// Windows keeps `Dir/a` and `dir/b` in one folder, so git shows `Dir/b`.
+#[test]
+fn should_know_the_real_names_of_branches_whose_folders_differ_in_case() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    for (id, at) in [(&b, NEW), (&b, NEW), (&a, OLD), (&a, OLD)] {
+        r.set_github(&[("Dir/a", &a), ("dir/b", id)]);
+        let found = r.scan().unwrap();
+        let expected = [
+            branch("Dir/a", &a, OLD, None),
+            branch("dir/b", id, at, None),
+        ];
+        assert_eq!(found.branches, expected);
+        assert_eq!(found.skipped, []);
+    }
+}
+
+/// Git gives the same exit code when something is missing on this computer.
+#[test]
+fn should_take_no_other_failure_for_names_that_differ_in_case() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    r.set_github(&[("Demo", &a), ("demo", &b)]);
+    assert_eq!(r.scan().unwrap().skipped.len(), 2);
+    // A branch whose commit is gone.
+    let broken = r.dir("work").join(".git/refs/heads/broken");
+    fs::write(&broken, "1".repeat(40)).unwrap();
+    assert_eq!(scan(&r.git()), Err(ScanError::NotFetched));
+    fs::remove_file(broken).unwrap();
+    assert_eq!(r.scan().unwrap().skipped.len(), 2);
+    // Git cannot remove what is gone on GitHub.
+    let lock = r.dir("work/.git/refs/alert-monitor/heads/demo.lock");
+    fs::write(&lock, "").unwrap();
+    r.set_github(&[(NAME, &a)]);
+    assert!(scan(&r.git()).is_err());
 }
 
 // ---- 08-3 ----
