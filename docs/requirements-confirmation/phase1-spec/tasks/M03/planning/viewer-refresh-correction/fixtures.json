@@ -1215,6 +1215,225 @@
           }
         }
       ]
+    },
+    {
+      "id": "VRC-41",
+      "title": "empty consumer at capture is a malformed identity record and still disables",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              ""
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-42",
+      "title": "empty consumer at delivery is a malformed identity record and still disables",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              ""
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-43",
+      "title": "wrong expected_revision still disables a preview newer than the captured revision",
+      "original_model": "GREEN",
+      "before": {
+        "revision": "9007199254740994"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "disabled",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-44",
+      "title": "expected_revision newer than the owner leaves a still-current preview unchanged",
+      "original_model": "RED",
+      "before": {
+        "revision": "9007199254740993"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "9007199254740994"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "9007199254740994",
+              "observed": "9007199254740993"
+            },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-45",
+      "title": "wrong expected_revision with a different delivery revision: preview equal to capture stays unchanged",
+      "original_model": "RED",
+      "before": {
+        "revision": "9007199254740993"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "7"
+            ],
+            [
+              "/provider/delivery/revision",
+              "9007199254740994"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-46",
+      "title": "wrong expected_revision with a different delivery revision: preview equal only to delivery is disabled",
+      "original_model": "GREEN",
+      "before": {
+        "revision": "9007199254740994"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "7"
+            ],
+            [
+              "/provider/delivery/revision",
+              "9007199254740994"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "disabled",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-47",
+      "title": "wrong expected_revision does not re-enable a disabled preview at the current revision",
+      "original_model": "GREEN",
+      "before": {
+        "revision": "9007199254740993",
+        "stale": true,
+        "can_act": false
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VRC-48",
+      "title": "wrong expected_revision leaves every flag as it was, even stale=false with can_act=false",
+      "original_model": "RED",
+      "before": {
+        "revision": "9007199254740993",
+        "can_act": false
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "StaleRevision",
+            "details": {
+              "expected": "7",
+              "observed": "9007199254740993"
+            },
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
     }
   ],
   "sealed_replay": {

@@ -222,5 +222,61 @@
     "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
     "new": "return before['revision'] == captured",
     "caught_by": "VRC-32"
+  },
+  {
+    "name": "keep the preview when the consumer is empty at capture",
+    "target": "correction",
+    "old": "    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "new": "    if case['provider']['capture']['consumer'] == '':\n        return True\n    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "caught_by": "VRC-41"
+  },
+  {
+    "name": "keep the preview when the consumer is empty at delivery",
+    "target": "correction",
+    "old": "    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "new": "    if case['provider']['delivery']['consumer'] == '':\n        return True\n    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "caught_by": "VRC-42"
+  },
+  {
+    "name": "read the captured revision from delivery",
+    "target": "correction",
+    "old": "captured = case['provider']['capture']['revision']",
+    "new": "captured = case['provider']['delivery']['revision']",
+    "caught_by": "VRC-45"
+  },
+  {
+    "name": "compare the preview with the delivery revision",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "before['revision'] == case['provider']['delivery']['revision']",
+    "caught_by": "VRC-46"
+  },
+  {
+    "name": "treat a newer preview as current",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "int(before['revision']) >= int(captured)",
+    "caught_by": "VRC-43"
+  },
+  {
+    "name": "keep only when the request is older",
+    "target": "correction",
+    "old": "case['request']['expected_revision'] != captured",
+    "new": "int(case['request']['expected_revision']) < int(captured)",
+    "caught_by": "VRC-44"
+  },
+  {
+    "name": "keep only when can_act is true",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "before['can_act'] and before['revision'] == captured",
+    "caught_by": "VRC-48"
+  },
+  {
+    "name": "re-enable a disabled preview on StaleRevision",
+    "target": "correction",
+    "old": "        after = copy.deepcopy(case['before'])\n",
+    "new": "        after = copy.deepcopy(case['before'])\n        if result['error']['code'] == 'StaleRevision':\n            after.update(stale=False, can_act=True)\n",
+    "caught_by": "VRC-47"
   }
 ]
