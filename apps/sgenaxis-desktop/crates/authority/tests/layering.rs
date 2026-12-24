@@ -83,13 +83,28 @@ fn layering_violations(file: &str, tokens: &[Token]) -> Vec<String> {
         hits.push(format!("{file}: declares more than modules"));
     }
     for (i, token) in tokens.iter().enumerate() {
+        // Rust skips some invisible characters, so they could split what is checked here.
+        let invisible =
+            token.kind == Kind::Punct && !token.text.chars().all(|c| c.is_ascii_graphic());
+        if invisible {
+            hits.push(format!(
+                "{file}:{}: {}",
+                token.line,
+                token.text.escape_unicode()
+            ));
+        }
         if token.kind != Kind::Ident {
             continue;
         }
         let next = tokens.get(i + 1);
-        // Code from elsewhere, or built by a macro, cannot be read here.
-        let hidden_source = token.is("macro_rules")
-            || (token.is("include") && next.is_some_and(|t| t.is("!")))
+        // Code from elsewhere, or built by a macro, cannot be read here. An alias would
+        // hide the `!`, so the names alone are refused.
+        let hidden_source = ["macro_rules", "include", "include_str", "include_bytes"]
+            .iter()
+            .any(|name| token.is(name))
+            // Neither is an import, and both look like one.
+            || token.is("r#use")
+            || (token.is("use") && next.is_some_and(|t| t.is("<")))
             || (token.is("path")
                 && next.is_some_and(|t| t.is("="))
                 && tokens.get(i + 2).is_some_and(|t| t.kind == Kind::Literal));
@@ -165,6 +180,14 @@ fn should_catch_layering_violations_in_any_spelling() {
         ("adapters/a.rs", "use std::{self as s};"),
         ("adapters/a.rs", "use std::*;"),
         ("adapters/a.rs", "include!(\"../x.rs\");"),
+        ("core/a.rs", "pub(crate) use std::include as inc;"),
+        ("core/a.rs", "use core::{include_str as text};"),
+        ("app/a.rs", "std::include_bytes!(\"x\");"),
+        ("core/a.rs", "struct S { pub r#use: u8 }"),
+        ("core/a.rs", "fn f<T>(t: T) -> impl Sized + use<T> { t }"),
+        ("core/a.rs", "key.\u{200e}0.push_str(x);"),
+        ("core/a.rs", "let a =\u{2028}1;"),
+        ("core/a.rs", "\u{feff}fn f() {}"),
         ("adapters/a.rs", "#[path = \"../x.rs\"] mod x;"),
         (
             "adapters/a.rs",
@@ -198,6 +221,11 @@ fn should_not_report_harmless_code_as_layering_violation() {
         ("adapters/mod.rs", "//! doc\npub mod x;\npub mod y;"),
         ("lib.rs", "//! doc\n#![forbid(unsafe_code)]\npub mod core;"),
         ("adapters/a.rs", "use std::fs; use serde_json::json;"),
+        (
+            "core/a.rs",
+            "// \u{200e}\nlet s = \"\u{202e}\"; struct S { r#type: u8 }",
+        ),
+        ("core/a.rs", "let included = 1; // include!(x)"),
     ] {
         let hits = layering_violations(file, &tokenize(code));
         assert!(hits.is_empty(), "false alarm: {hits:?}");
