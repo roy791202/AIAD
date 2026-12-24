@@ -85,7 +85,20 @@ fn literal(chars: &[char], i: usize) -> Option<(usize, usize, usize)> {
     Some((start, end, end + 1 + hashes))
 }
 
-/// Rust tokens without comments; `r#name` becomes `name`.
+/// A raw identifier spelled like one of these is a plain name, not the keyword.
+const KEYWORDS: [&str; 17] = [
+    "as", "const", "enum", "extern", "fn", "for", "impl", "in", "mod", "mut", "pub", "static",
+    "struct", "trait", "type", "use", "where",
+];
+
+/// Whether `r#…` starts here and has to keep its prefix.
+fn is_raw_keyword(rest: &[char]) -> bool {
+    let name: String = rest[2..].iter().take_while(|c| is_word(**c)).collect();
+    KEYWORDS.contains(&name.as_str())
+}
+
+/// Rust tokens without comments; `r#name` becomes `name`, but `r#use` stays as it is. Only
+/// plain spaces and line breaks are dropped: any other blank becomes a token.
 pub fn tokenize(source: &str) -> Vec<Token> {
     let chars: Vec<char> = source.chars().collect();
     let (mut tokens, mut i, mut line) = (Vec::new(), 0, 1);
@@ -102,12 +115,20 @@ pub fn tokenize(source: &str) -> Vec<Token> {
             i = end;
         } else if rest.starts_with(&['r', '#']) && rest.get(2).is_some_and(|c| is_word(*c)) {
             i += 2;
+            if is_raw_keyword(rest) {
+                i += rest[2..].iter().take_while(|c| is_word(**c)).count();
+                found = Some((Kind::Ident, start, i));
+            }
         } else if is_word(chars[i]) {
             i += rest.iter().take_while(|c| is_word(**c)).count();
             found = Some((Kind::Ident, start, i));
         } else {
             i += 1;
-            found = (!chars[start].is_whitespace()).then_some((Kind::Punct, start, i));
+            found = (![' ', '\t', '\r', '\n'].contains(&chars[start])).then_some((
+                Kind::Punct,
+                start,
+                i,
+            ));
         }
         if let Some((kind, from, to)) = found {
             let text = chars[from..to].iter().collect();
