@@ -35534,6 +35534,52 @@
       ]
     },
     {
+      "id": "PD-ALERT-TELEGRAM-TESTS-01",
+      "level": "Task",
+      "title": "Telegram 傳輸測試：忙碌時不誤報，並補驗收缺口",
+      "parentId": "S-ALERT-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T01:03:20+08:00",
+      "startedAt": "2026-12-25T01:03:20+08:00",
+      "updatedAt": "2026-12-25T01:34:24+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/357",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-ALERT-06-17",
+        "S-ALERT-06-18"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T01:34:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 tests/telegram_send.rs，產品未動。監看命令列時略過 Windows 還讀不到內容的行程，始終讀不到就失敗；另修正連接埠被別的測試拿走、16 個 curl 同時跑超過時限。補上：不用別處的 curl、不完整的 SystemRoot、200 以外的 2xx、來自環境變數的 token。產品未改，故以 5 種產品變異確認抓得到，已還原。14 份同時跑 8 輪，112 次全過。見 PR #357。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T01:03:20+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T01:34:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #357；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "S-ALERT-07",
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",
