@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
@@ -7,7 +8,13 @@ use std::time::Duration;
 fn main() {
     let mode = std::env::args().nth(1).unwrap_or_default();
     if mode == "hold_pipe_child" {
-        thread::sleep(Duration::from_millis(350));
+        // Until the test lets go; the limit only keeps a failed test from leaving this.
+        for _ in 0..6000 {
+            if !Path::new("hold-pipe").exists() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         return;
     }
     let _ = OpenOptions::new()
@@ -40,6 +47,16 @@ fn main() {
         if line.contains("\"method\":\"initialize\"") {
             if mode == "hang_init" {
                 continue; // no response; exit on client stdin close
+            }
+            if mode == "hold_pipe" {
+                std::fs::write("hold-pipe", "").unwrap();
+                Command::new(std::env::current_exe().unwrap())
+                    .arg("hold_pipe_child")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::inherit())
+                    .stderr(Stdio::inherit())
+                    .spawn()
+                    .unwrap();
             }
             let id = if mode == "wrong_id" { 99 } else { 1 };
             let version = if mode == "wrong_version" {
@@ -131,14 +148,6 @@ fn main() {
             };
             write_response(&mut stdout, &response, mode == "fragmented");
         }
-    }
-    if mode == "hold_pipe" {
-        let _ = Command::new(std::env::current_exe().unwrap())
-            .arg("hold_pipe_child")
-            .stdin(Stdio::null())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .spawn();
     }
 }
 

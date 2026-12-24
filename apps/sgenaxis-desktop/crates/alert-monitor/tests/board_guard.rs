@@ -703,16 +703,19 @@ fn s_alert_07_3_branch_change_stops_writes() {
 }
 
 /// The address uses ssh, so git starts a program of ours that writes down what git
-/// hands on and how git itself was started.
+/// hands on and how git itself was started. Git calls it twice: with `-G`, to learn
+/// which ssh it is, and then to connect. Only the second call is written down: the list
+/// of programs takes seconds, and twice that under load outlasts the limit of the fetch.
 #[test]
 fn s_alert_07_3_git_gets_no_token() {
     let r = Repo::new("write");
     let seen = r.0.join("seen");
     fs::create_dir(&seen).unwrap();
-    let script = "env > env.tmp\n\
-        powershell.exe -NoProfile -Command \"Get-CimInstance Win32_Process | \
-        Where-Object Name -eq 'git.exe' | ForEach-Object CommandLine\" > lines.txt\n\
-        mv env.tmp env.txt\nexit 1\n";
+    // Written under other names first, so that what is there is complete.
+    let script = "[ \"$1\" = -G ] && exit 1\nenv > env.tmp\n\
+        powershell.exe -NoProfile -Command \"Get-CimInstance Win32_Process \
+        -Filter 'Name=\\\"git.exe\\\"' | ForEach-Object CommandLine\" > lines.tmp 2> error.txt\n\
+        mv lines.tmp lines.txt\nmv env.tmp env.txt\nexit 1\n";
     let dump = seen.join("dump.sh");
     let here = seen.to_str().unwrap().replace('\\', "/");
     fs::write(&dump, format!("cd '{here}'\n{script}")).unwrap();
@@ -731,7 +734,13 @@ fn s_alert_07_3_git_gets_no_token() {
             .env("GIT_OPTIONAL_LOCKS", "1"),
     );
     assert_eq!(code, 2, "{text}");
-    let env = fs::read_to_string(seen.join("env.txt")).expect("git asked our program");
+    let read =
+        |name: &str| fs::read(seen.join(name)).map(|b| String::from_utf8_lossy(&b).into_owned());
+    let error = read("error.txt");
+    let env = read("env.txt").unwrap_or_else(|_| {
+        let reason = r.last_run()["reason"].clone();
+        panic!("our program did not finish: {reason}, {error:?}")
+    });
     for set in [
         "GIT_OPTIONAL_LOCKS=0",
         "GIT_TERMINAL_PROMPT=0",
@@ -739,8 +748,15 @@ fn s_alert_07_3_git_gets_no_token() {
     ] {
         assert!(env.lines().any(|l| l == set), "{set}");
     }
-    let lines = String::from_utf8_lossy(&fs::read(seen.join("lines.txt")).unwrap()).into_owned();
-    assert!(lines.contains("--no-write-fetch-head"), "{lines}");
+    let lines = read("lines.txt").unwrap();
+    // The fetch of this test, not that of another one running at the same time.
+    let work = r.work();
+    let ours = work.to_str().unwrap().rsplit(' ').next().unwrap();
+    let is_our_fetch = |l: &str| l.contains(ours) && l.contains("--no-write-fetch-head");
+    assert!(
+        lines.lines().any(is_our_fetch),
+        "{ours}: {lines:?} {error:?}"
+    );
     for text in [env, lines, text] {
         assert!(!text.contains("SECRET") && !text.contains("ALERT_MONITOR_TELEGRAM"));
     }
