@@ -33247,20 +33247,28 @@
       "level": "Task",
       "title": "方案數值補進規格 D05：1/1、4/2、8/4 寫入規格（R-M02）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:43:00+08:00",
+      "updatedAt": "2026-12-24T17:43:12+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/341",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-7 裁定衍生（補規格）：方案數值 1/1、4/2、8/4 目前只在程式與測試，補進規格 D05。純文件變更。"
+        },
+        {
+          "at": "2026-12-24T17:43:12+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-7 將方案數值（每批 Task／並行）保守 1／1、平衡 4／2、效率優先 8／4 寫入規格 D05，與 preset() 一致。注意：phase1-spec/index.html 的 SHA-256 被 112 個檔案記錄（含 PD-P1 工單封包），合併後這些紀錄會過期；沒有 CI 會檢查，是否重新綁定請 Owner 決定。"
         }
       ],
       "history": [
@@ -33270,6 +33278,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:43:12+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
