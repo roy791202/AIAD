@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — BDD（預製期步驟 5）
 
 > **層級：[L0 行為／驗收]**。每個 Story 的 Gherkin 情境（Given/When/Then），情境 ID `S-P3-0N-M`，含正常/負向/邊界/安全。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補。
 > 合併後拆成 `docs/bdd/S-P3-01.feature … S-P3-08.feature`。承接 [步驟 4 Stories]。只寫可觀察行為，不寫實作。
 
 ## 涵蓋原則
@@ -55,6 +55,11 @@ Feature: Real GitHub platform state is authoritative (read-only)
     Given the PR's changed-file list cannot be read completely
     When the engine evaluates diff scope
     Then it does not treat the diff as safe; result is not ALLOWED
+
+  Scenario: S-P3-01-9 On rename/move the read adapter really reports the old path (feeds diff_scope)
+    Given a real PR whose diff renames/moves a file from an old path to a new path
+    When the read adapter reports the changed files
+    Then it reports both the new and the original old path, so diff_scope can match a protected old path
 ```
 
 ## S-P3-02 憑證安全載入、永不落地
@@ -133,10 +138,10 @@ Feature: Real merge executor is narrow and cannot force or bypass
     When the merge is attempted with the expected head
     Then the platform's match-head check fails and no merge occurs
 
-  Scenario: S-P3-03-9 Protected-path diff is DENIED even with a grant; unreadable list also DENIES (security)
-    Given a diff touching an auth-policy/registry-config/engine-source protected path, even with a valid grant
-    When the engine evaluates it against the externally supplied protected-path list
-    Then DENIED, executor never called; a missing/unreadable list also yields DENIED (not ALLOWED)
+  Scenario: S-P3-03-9 Protected-path diffs DENIED even with grant — incl. renamed old paths and the config files; unreadable list DENIES (security)
+    Given a diff that, even with a valid grant, touches an auth-policy/registry-config/engine-source protected path, OR renames/moves a file away from a protected old path, OR edits the protected-path list file or repo-allowlist config itself
+    When the engine evaluates against the protected-path list read from a trusted base (never the PR's own version), using old paths from the read adapter
+    Then DENIED, executor never called, the renamed old path is matched by its old path, and a missing/unreadable list also yields DENIED (not ALLOWED)
 ```
 
 ## S-P3-04 post-merge／RECONCILE／冪等（對真實 PR 權威）
@@ -179,10 +184,10 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     When the engine recovers
     Then it never re-issues the merge; it reconciles against the authoritative PR state
 
-  Scenario: S-P3-04-8 In-flight operation record survives a process restart (persistence pending OQ-8)
+  Scenario: S-P3-04-8 In-flight operation record survives a process restart (OQ-8 decided = file-based via a port)
     Given an operation was dispatched and the process restarted before the response was recorded
     When the engine starts again and sees the same operation key
-    Then no duplicate merge is issued; the in-flight record is reconciled (persistence backend decided by P3-OQ-8)
+    Then no duplicate merge is issued; the in-flight record is reconciled (test-phase file-based store behind a port, per OQ-8)
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -286,6 +291,21 @@ Feature: Real integration against a test/staging repo (CI gated)
     Given the integration test suite
     When a normal local test run executes
     Then the integration tests are skipped unless explicitly enabled in CI
+
+  Scenario: S-P3-07-7 The test repo's real protection rejects the merge; engine blocks without force
+    Given a test-repo PR the real ruleset/branch protection will reject
+    When the engine runs end to end
+    Then BLOCKED, no merge, no force-push
+
+  Scenario: S-P3-07-8 Head really advancing at merge time fails real match-head, no merge
+    Given a test-repo PR whose head advances between preflight and the real merge
+    When the engine merges with the expected head
+    Then the real match-head check fails and no merge occurs
+
+  Scenario: S-P3-07-9 A real merge whose post-merge validation fails blocks downstream and escalates
+    Given a test-repo PR really merged but whose post-merge validation then fails
+    When the engine handles it
+    Then BLOCK_DOWNSTREAM_AND_ESCALATE, downstream not released, no force-push
 ```
 
 ## S-P3-08 能力解鎖、健康指標與 v0.2.0 發版
@@ -318,10 +338,10 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When any unauthorized remote side effect is observed
     Then it is treated as a hard failure and rollback is triggered
 
-  Scenario: S-P3-08-6 A non-allowlisted target repo is refused; default allows only the test repo
-    Given a merge whose target repo is not in the configured allowlist
+  Scenario: S-P3-08-6 A non-allowlisted target repo is refused; allowlist read from trusted base; default test-only
+    Given a merge whose target repo is not in the configured allowlist, read from a trusted base (never the PR's own version)
     When the engine would execute
-    Then it is refused and nothing is merged; by default only the test/staging repo is allowed
+    Then it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed
 ```
 
 ---
@@ -343,24 +363,26 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 只換 adapter、不新增繞過 | S-P3-06-1/-2/-3/-4 |
 | test-repo-first | S-P3-07-5/-6 |
 | 惰性保險（flag off 不執行） | S-P3-08-1 |
-| 標的 repo 白名單（預設 test-only） | S-P3-08-6 |
+| 標的 repo 白名單（預設 test-only、從可信 base 讀、PR 不可自改放寬） | S-P3-08-6 |
+| 改名/搬移時讀取 adapter 回報舊路徑（餵 diff_scope） | S-P3-01-9 |
 | 真實 CLI 窄指令（禁 --admin/gh api 寫入） | S-P3-06-5 |
 | token 最小權限、測試/正式分開 | S-P3-02-5 |
 | 合併寫入不重試→RECONCILE | S-P3-04-6/-7 |
 | 證據綁 head／檔案清單不完整 fail-safe | S-P3-01-7/-8、S-P3-03-8 |
-| 受保護路徑可測（含政策/引擎原始碼、清單讀不到→DENIED） | S-P3-03-9 |
-| 冪等紀錄跨程序重啟（持久化依 OQ-8） | S-P3-04-8 |
+| 受保護路徑可測（含政策/引擎原始碼、改名舊路徑、清單檔自我保護、從可信 base 讀、清單讀不到→DENIED） | S-P3-03-9 |
+| 真實整合：平台拒絕／match-head 失敗／post-merge 失敗 | S-P3-07-7/-8/-9 |
+| 冪等紀錄跨程序重啟（OQ-8 已決＝檔案式過 port） | S-P3-04-8 |
 
 ## 追溯骨架（步驟 6 補測試名）
 
 | Story | 情境數 | 測試（步驟 6 填） |
 |---|---|---|
-| S-P3-01 | 8 | `s_p3_01_*` |
+| S-P3-01 | 9 | `s_p3_01_*` |
 | S-P3-02 | 5 | `s_p3_02_*` |
 | S-P3-03 | 9 | `s_p3_03_*` |
 | S-P3-04 | 8 | `s_p3_04_*` |
 | S-P3-05 | 6 | `s_p3_05_*` |
 | S-P3-06 | 5 | `s_p3_06_*` |
-| S-P3-07 | 6 | `s_p3_07_*` |
+| S-P3-07 | 9 | `s_p3_07_*` |
 | S-P3-08 | 6 | `s_p3_08_*` |
-| 合計 | 53 | — |
+| 合計 | 57 | — |

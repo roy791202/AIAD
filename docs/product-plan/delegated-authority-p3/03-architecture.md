@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 架構骨架（預製期步驟 3）
 
 > **層級：[L1 架構]**（模組邊界、分層、Ports↔Adapters、依賴圖、跨層資料流、目錄；不含 L2 完整方法簽名與 L3 實作）。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補。
 > 承接 [01-requirements.md](01-requirements.md)／[02-ui-ux.md](02-ui-ux.md)，並**沿用 P2 的 ports 與不變量設計**（詳見 `docs/product-plan/delegated-authority/03-architecture.md`）。**前置**：P2 本身尚未實作（13 張 PD-DA 卡在 Backlog），P3 的真實 adapter 要替換的是「P2 實作後的 fake adapter」；故 P3 開工前置＝P2 實作完成（見 01 §9）。
 
 ## 1. 架構選型：沿用 P2 的六角（Ports & Adapters）＋洋蔥，P3 只加 adapter
@@ -27,10 +27,9 @@ crates/authority/
 ```
 
 - **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**、不得 import app。
-- **分層規則的窄幅放寬（與 P2 的明確矛盾，待 Owner 定——P3-OQ-7）**：P2 的 `layering.rs`（如 `s_da_layering_adapters_no_net_or_process`）**禁止任何 adapter 使用 net/process**，因為 P2 的 adapter 全是 fake。P3 的真實 GitHub adapter 必須跑 `gh`／連網，與此規則直接衝突。**不可默默沿用「不鬆動」**。建議的窄放寬（擇一，Owner 定）：
-  - (a) 僅 `adapters/github` 允許 process（跑 `gh`），其餘 adapter 仍禁 net/process；或
-  - (b) 全 adapter 仍禁直接 net/process，一律經注入的 `CommandRunner`/`HttpClient` seam（實際 I/O 收斂在少數受審查的 seam 實作），分層測試改為「只允許 seam 類型」。
-  - 兩案都維持「繞過面不可表達」與「可離線單元測試」；差別在放寬的面積。
+- **分層規則的窄幅放寬（與 P2 的明確矛盾——P3-OQ-7，Owner 2026-12-24 已決＝選 b）**：P2 的 `layering.rs`（如 `s_da_layering_adapters_no_net_or_process`）**禁止任何 adapter 使用 net/process**（P2 adapter 全 fake）；P3 的真實 GitHub adapter 必須跑 `gh`／連網。
+  - **決議（b）**：全 adapter 仍**禁直接 net/process**，一律經注入的 `CommandRunner`／`HttpClient` seam（實際 I/O 收斂在少數受審查的 seam 實作）；分層測試改為「只允許 seam 類型使用 process/net，其餘 adapter 與 core/ports/app 一律禁」。
+  - （未採的 (a)＝「僅 `adapters/github` 整個模組放寬」，面積較大故不取。）b 維持「繞過面不可表達」與「可離線單元測試」，面積最小。
 - **祕密載入（secrets）**：屬基礎設施，注入到 github/registry 等 adapter 的建構；`core/ports/app` **看不到**憑證型別。
 
 ## 3. Ports ↔ 真實 Adapter 對應（本輪 pr.merge 子集，依 Q5）
@@ -43,7 +42,7 @@ crates/authority/
 | `IdentityPort` | Mock | **真實簽發者/核准驗證** | P3-C |
 | `CertificationPort` | Fake | **真實憑證/指紋/摘要驗證** | P3-C |
 | `AuditStorePort` | File JSONL | 沿用（append-only；可續用 P2 檔案實作） | — |
-| `IdempotencyStorePort` | InMemory/File | 沿用或升級（持久化後端待 P3-OQ-8） | — |
+| `IdempotencyStorePort` | InMemory/File | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換） | — |
 | `ClockPort` | Fixed/System | SystemClock | — |
 | `PublishExecutorPort` | FakePublish | **延後（P3-D，不在本輪）** | — |
 
@@ -59,7 +58,7 @@ crates/authority/
 - **證據綁 head**：PlatformStatus 回報的 review/CI/保護狀態綁定 head；app 在 preflight 與 merge 皆核對 expected head（INV-P3-14）。
 - **RECONCILE**：送出後不明/遺失時，app 經 PlatformStatus 查真實 PR 權威狀態；**不重試合併寫入**。
 - **post-merge**：app 在真實合併後做 post-merge 驗證；失敗→BLOCK_DOWNSTREAM_AND_ESCALATE。
-- **operation key／冪等／preflight**：沿用 P2 app 邏輯，底層換真實 adapter；冪等持久化後端待 P3-OQ-8。
+- **operation key／冪等／preflight**：沿用 P2 app 邏輯，底層換真實 adapter；冪等持久化後端＝**檔案式、過 port**（OQ-8 已決，test 期；跨重啟保證 S-P3-04-8）。
 
 ## 5. 依賴圖（層級、方向、必要耦合理由）
 
@@ -104,7 +103,7 @@ crates/authority/
       identity/ mod.rs   certification/ mod.rs        ← 真實驗證
       secrets/  mod.rs                                ← 憑證載入（env/祕密管理）
   tests/
-    layering.rs（擴充：adapters/secrets 仍不得被內層 import；net/process 放寬見 P3-OQ-7）
+    layering.rs（擴充：adapters/secrets 仍不得被內層 import；net/process 只經注入 seam，OQ-7 已決＝b）
     structural.rs（擴充：adapter 無 force/bypass/self_grant 識別字；github 無 --admin/gh-api 寫入；merge 埠窄；憑證型別不外漏）
     github_integration.rs（對 test/staging repo；預設 ignore，CI gated）
 ```
@@ -136,11 +135,11 @@ crates/authority/
 |---|---|---|---|
 | 架構 | 沿用六角+洋蔥、只加 adapter | 新 crate／core 直呼 GitHub／改 ports 加 force | 不分裂 ports/不變量；不違反分層；不開繞過面 |
 | GitHub 存取 | `gh` adapter＋指令白名單（建議） | octocrab/reqwest；無白名單的 gh | 與 ALERT 一致、低相依；白名單擋 `--admin`/`gh api` 寫入 |
-| 分層 net/process | 窄放寬（僅 github 或僅 seam，P3-OQ-7） | 全面放寬／默默沿用「不鬆動」 | 面積最小、可離線測、繞過面仍不可表達 |
+| 分層 net/process | **只經注入 seam（P3-OQ-7 已決＝b）** | 僅 github 整模組放寬／全面放寬／默默沿用「不鬆動」 | 面積最小、可離線測、繞過面仍不可表達 |
 | 祕密 | env→祕密管理、最小權限、測試/正式分開 | 入庫/寫 log/過大 token | INV-P3-7/-12 |
 | 合併 | squash merge＋match-head、不重試 | merge queue；回應遺失即重試 | 對齊慣例；不重複合併（INV-P3-13） |
 
 ## 12. 待決（給 Owner/團隊）＋下一步
 
-- 對應步驟 1 的 **P3-OQ-1~8**（test repo、憑證來源/權限/測試正式分開、保護現況與核准者、健康閾值、真實 grant 簽發者、是否連 v0.2.0 發版、net/process 放寬方式、冪等持久化後端）仍需定；其中 **GitHub 存取方式（gh vs API）**、**net/process 放寬**、**祕密來源** 直接影響 adapter 技術選型。
+- 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**專用拋棄式 private repo**。唯 **OQ-4 誤報率數值** 仍為 Prod 前待補。GitHub 存取採 `gh`（經 CommandRunner seam）。
 - **下一步**：進步驟 4（Epic→Feature→Story）→ 已完成；見 `04-stories.md`。

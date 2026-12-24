@@ -35971,7 +35971,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35986,6 +35986,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "OQ-Epic-P3：Owner 核准新開本 Epic（選項 A）承載 P3。涵蓋 S-P3-01..08。只做 pr.merge（Q5）；asset.publish(P3-D) 延後。前提：#315（P2）已合併於 main；P3 沿用 P2 凍結 ports 與不變量。P3-OQ-1~8 待決。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36006,7 +36011,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36078,6 +36083,14 @@
           "when": "the engine evaluates diff scope",
           "then": "it does not treat the diff as safe and the result is not ALLOWED",
           "status": "None"
+        },
+        {
+          "id": "S-P3-01-9",
+          "title": "On a rename/move the read adapter really reports the old path (feeds diff_scope)",
+          "given": "a real PR whose diff renames or moves a file from an old path to a new path",
+          "when": "the read adapter reports the changed files",
+          "then": "it reports both the new path and the original old path, so diff_scope can match a protected old path",
+          "status": "None"
         }
       ],
       "notes": [
@@ -36085,6 +36098,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36105,7 +36123,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36160,6 +36178,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36180,7 +36203,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36255,10 +36278,10 @@
         },
         {
           "id": "S-P3-03-9",
-          "title": "A diff touching a protected path is DENIED even with a grant, and an unreadable path list also DENIES (security)",
-          "given": "a diff that touches an authorization-policy, registry-config or engine-source path under the protected list, even with a valid grant",
-          "when": "the engine evaluates it against the externally supplied protected-path list",
-          "then": "the result is DENIED, the merge executor is never called, and a missing or unreadable path list also yields DENIED (not ALLOWED)",
+          "title": "Protected-path diffs are DENIED even with a grant — including renamed old paths and the config files themselves; unreadable list DENIES (security)",
+          "given": "a diff that, even with a valid grant, either touches an authorization-policy / registry-config / engine-source protected path, or renames/moves a file away from a protected old path, or edits the protected-path list file or the repo-allowlist config itself",
+          "when": "the engine evaluates it against the protected-path list read from a trusted base (never the PR's own version), using old paths supplied by the read adapter",
+          "then": "the result is DENIED, the merge executor is never called, the renamed old path is matched by its old path, and a missing or unreadable list also yields DENIED (not ALLOWED)",
           "status": "None"
         }
       ],
@@ -36267,6 +36290,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36287,7 +36315,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36354,10 +36382,10 @@
         },
         {
           "id": "S-P3-04-8",
-          "title": "An in-flight operation record survives a process restart (idempotency; persistence pending OQ-8)",
+          "title": "An in-flight operation record survives a process restart (idempotency; OQ-8 decided = file-based via a port)",
           "given": "an operation was dispatched and the process restarted before the response was recorded",
           "when": "the engine starts again and sees the same operation key",
-          "then": "it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (the record's persistence backend is decided by P3-OQ-8)",
+          "then": "it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)",
           "status": "None"
         }
       ],
@@ -36366,6 +36394,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36386,7 +36419,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36449,6 +36482,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36469,7 +36507,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36524,6 +36562,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36544,7 +36587,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36600,6 +36643,30 @@
           "when": "a normal local test run executes",
           "then": "the integration tests are skipped unless explicitly enabled in CI",
           "status": "None"
+        },
+        {
+          "id": "S-P3-07-7",
+          "title": "The real test repo's protection really rejects the merge and the engine blocks without force",
+          "given": "a test-repo PR that the repo's real ruleset/branch protection will reject",
+          "when": "the engine runs end to end against the test repo",
+          "then": "the outcome is BLOCKED, no merge occurs and no force-push is attempted",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-07-8",
+          "title": "The head really advancing at merge time makes the real match-head check fail with no merge",
+          "given": "a test-repo PR whose head advances between preflight and the real merge call",
+          "when": "the engine merges with the expected head",
+          "then": "the real match-head check fails and no merge occurs on the test repo",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-07-9",
+          "title": "A real merge whose post-merge validation fails blocks downstream and escalates",
+          "given": "a test-repo PR that is really merged but whose post-merge validation then fails",
+          "when": "the engine handles the post-merge result",
+          "then": "it is BLOCK_DOWNSTREAM_AND_ESCALATE, downstream is not released and no force-push occurs",
+          "status": "None"
         }
       ],
       "notes": [
@@ -36607,6 +36674,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36627,7 +36699,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36678,10 +36750,10 @@
         },
         {
           "id": "S-P3-08-6",
-          "title": "A target repo not in the allowlist is refused; the default allows only the test repo",
-          "given": "a merge whose target repo is not in the configured allowlist",
+          "title": "A target repo not in the allowlist is refused; the allowlist is read from a trusted base; default is test-only",
+          "given": "a merge whose target repo is not in the configured allowlist, where the allowlist is read from a trusted base (never the PR's own version)",
           "when": "the engine would execute",
-          "then": "it is refused and nothing is merged, and by default only the test/staging repo is allowed",
+          "then": "it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed",
           "status": "None"
         }
       ],
@@ -36690,6 +36762,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36710,7 +36787,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36726,6 +36803,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36746,7 +36828,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36763,6 +36845,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36783,7 +36870,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36801,6 +36888,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36821,7 +36913,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36839,6 +36931,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36854,12 +36951,12 @@
     {
       "id": "PD-P3-DA-STATUS-03",
       "level": "Task",
-      "title": "T04b 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED",
+      "title": "T04b 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋改名/搬移回報新舊兩路徑給 diff_scope（含專屬測試 01-9）",
       "parentId": "S-P3-01",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36869,13 +36966,19 @@
       },
       "scenarioIds": [
         "S-P3-01-7",
-        "S-P3-01-8"
+        "S-P3-01-8",
+        "S-P3-01-9"
       ],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36896,7 +36999,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36914,6 +37017,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36934,7 +37042,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36950,6 +37058,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -36970,7 +37083,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -36988,6 +37101,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37008,7 +37126,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37024,6 +37142,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37039,12 +37162,12 @@
     {
       "id": "PD-P3-DA-RECON-01",
       "level": "Task",
-      "title": "T07 冪等（同 key no-op）＋不同 head 新 operation＋跨程序重啟 in-flight（持久化依 OQ-8）",
+      "title": "T07 冪等（同 key no-op）＋不同 head 新 operation＋跨程序重啟 in-flight（OQ-8 已決：test 期檔案式、過 port）",
       "parentId": "S-P3-04",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37062,6 +37185,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37082,7 +37210,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37100,6 +37228,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37120,7 +37253,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37137,6 +37270,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37157,7 +37295,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37175,6 +37313,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37195,7 +37338,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37213,6 +37356,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37233,7 +37381,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37251,6 +37399,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37271,7 +37424,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37289,6 +37442,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37309,7 +37467,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37326,6 +37484,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37346,7 +37509,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37363,6 +37526,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37383,7 +37551,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37400,6 +37568,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37420,7 +37593,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37431,6 +37604,49 @@
       "scenarioIds": [
         "S-P3-07-3",
         "S-P3-07-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-INTEGRATION-04",
+      "level": "Task",
+      "title": "T14b test repo 整合（真實驗證）：真實平台拒絕→BLOCKED／head 前進→match-head 失敗／真合併後 post-merge 失敗→BLOCK_DOWNSTREAM",
+      "parentId": "S-P3-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-07-7",
+        "S-P3-07-8",
+        "S-P3-07-9"
       ],
       "notes": [
         {
@@ -37457,7 +37673,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37475,6 +37691,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37490,12 +37711,12 @@
     {
       "id": "PD-P3-DA-ALLOWLIST-01",
       "level": "Task",
-      "title": "T15b 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）",
+      "title": "T15b 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）＋白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）＝本張實作",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37511,6 +37732,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37531,7 +37757,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -37548,6 +37774,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
@@ -37568,7 +37799,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-24T12:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -37587,6 +37818,11 @@
           "at": "2026-12-24T10:00:00+08:00",
           "by": "high-tier",
           "text": "非程式工單：追蹤 Owner 需於派工前回覆 P3-OQ-1~8（test repo、憑證/token、保護現況與核准者、健康閾值、簽發者、是否發版、net/process 放寬、冪等持久化）。不含情境、不估程式工時。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
         }
       ],
       "history": [
