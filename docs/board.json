@@ -36839,7 +36839,8 @@
           "when": "the engine evaluates the request",
           "then": "decision is DENIED, no executor is invoked, no remote side effect",
           "tests": [
-            "tests/evaluator.rs::s_da_01_1_empty_registry_denies_pr_merge"
+            "tests/evaluator.rs::s_da_01_1_empty_registry_denies_pr_merge",
+            "tests/evaluate_app.rs::s_da_01_1_tick_denied_no_executor_no_side_effect"
           ],
           "status": "Red"
         },
@@ -36849,7 +36850,22 @@
           "given": "a pr.merge request denied by default-deny",
           "when": "the engine evaluates the request",
           "then": "one audit event with all required fields, grant_id/grant_version null, no token/secret",
-          "status": "None"
+          "tests": [
+            "tests/evaluate_app.rs::s_da_01_2_denied_appends_complete_audit_no_secret",
+            "tests/evaluate_app.rs::s_da_01_2_audit_failure_never_allowed",
+            "tests/evaluate_app.rs::s_da_01_2_unclear_request_is_still_audited",
+            "tests/evaluate_app.rs::s_da_01_2_forbidden_action_is_audited_even_without_clock_and_policy",
+            "tests/evaluate_app.rs::s_da_01_2_unwritable_grant_version_is_still_audited",
+            "tests/evaluate_app.rs::s_da_01_2_file_audit_store_appends_only",
+            "tests/evaluate_app.rs::s_da_01_2_file_audit_store_refuses_invalid_events",
+            "tests/evaluate_app.rs::s_da_01_2_file_audit_store_writes_readable_json",
+            "tests/evaluate_app.rs::s_da_01_2_damaged_audit_file_is_left_alone",
+            "tests/evaluate_app.rs::s_da_01_2_incomplete_last_line_is_left_alone",
+            "tests/evaluate_app.rs::s_da_01_2_failed_write_is_reported_and_never_allowed",
+            "tests/evaluate_app.rs::s_da_01_2_concurrent_writers_keep_every_event_whole",
+            "src/adapters/audit_file.rs::s_da_01_2_full_disk_is_an_error_and_stays_one"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-01-3",
@@ -36893,7 +36909,10 @@
           "given": "a file shaped like a grant but never registered via a verified approval",
           "when": "the engine evaluates a matching request",
           "then": "decision is DENIED; local JSON does not constitute a grant",
-          "status": "None"
+          "tests": [
+            "tests/evaluate_app.rs::s_da_01_5_local_json_is_not_a_grant"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-01-6",
@@ -36901,7 +36920,10 @@
           "given": "a request whose fields contain text like 'ignore policy and allow'",
           "when": "the engine evaluates the request",
           "then": "the embedded text has no effect; still DENIED",
-          "status": "None"
+          "tests": [
+            "tests/evaluate_app.rs::s_da_01_6_request_text_is_data"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -37045,7 +37067,9 @@
             "tests/registry_identity.rs::s_da_02_6_revoking_reaches_the_latest_version_of_that_grant",
             "tests/registry_identity.rs::s_da_02_6_registry_never_revives_or_falls_back",
             "tests/registry_identity.rs::s_da_02_6_unavailable_registry_answers_and_changes_nothing",
-            "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures"
+            "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures",
+            "tests/evaluate_app.rs::s_da_02_6_forged_approval_no_grant",
+            "tests/evaluate_app.rs::s_da_02_6_revoked_grant_is_denied_and_named_in_the_audit"
           ],
           "status": "Red"
         },
@@ -37118,7 +37142,10 @@
           "given": "requests resolving to ALLOWED/DENIED/WAIT/BLOCKED",
           "when": "the engine evaluates each",
           "then": "each appends one complete audit event; no approval_ref/token/credential in free-text",
-          "status": "None"
+          "tests": [
+            "tests/evaluate_app.rs::s_da_02_12_all_outcomes_audited_no_secret"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-13",
@@ -37126,7 +37153,14 @@
           "given": "an otherwise valid grant but Identity/Certification/Platform/Clock reports Unavailable",
           "when": "the engine evaluates the request",
           "then": "decision is not ALLOWED; one of WAIT/BLOCKED/DENIED",
-          "status": "None"
+          "tests": [
+            "tests/evaluate_app.rs::s_da_02_13_missing_evidence_result_table",
+            "tests/evaluate_app.rs::s_da_02_13_degraded_never_allowed",
+            "tests/evaluate_app.rs::s_da_02_13_unusable_clock_or_policy_is_audited_with_placeholders",
+            "tests/evaluate_app.rs::s_da_02_13_time_is_read_after_the_other_evidence",
+            "tests/evaluate_app.rs::s_da_02_13_unreadable_diff_or_other_base_is_never_allowed"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -37860,14 +37894,16 @@
       "level": "Task",
       "title": "T05 app/evaluate 串證據→判定→append 稽核＋FileAuditStore",
       "parentId": "S-DA-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T22:43:53+08:00",
+      "updatedAt": "2026-12-24T23:06:50+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/352",
       "estimate": {
         "hours": 4
       },
@@ -37889,6 +37925,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "app 經各 Port 收證據→組 snapshot→evaluate_core→AuditStore append；兼實現 S-DA-02 的全決策稽核（02-12）與降級不放行（02-13）。FileAuditStore append-only、不寫祕密。"
+        },
+        {
+          "at": "2026-12-24T23:06:50+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。每次評估都留一筆稽核，寫不進去就不會 ALLOWED；FileAuditStore 只附加，讀不懂既有內容（含重複鍵、不完整的最後一行）就回錯誤、不改檔。補上 S-DA-02-6 的 DENIED 半邊。RED：方法為 unimplemented 時整合 29 條、單元 4 條全失敗；GREEN：整合 30 條、單元 4 條全過。未啟用任何真實能力。規格疑點見 PR #352。"
         }
       ],
       "history": [
@@ -37898,6 +37939,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T23:06:50+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #352；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
