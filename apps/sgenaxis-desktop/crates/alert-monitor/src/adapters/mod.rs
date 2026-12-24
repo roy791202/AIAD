@@ -2,6 +2,7 @@
 //! Concrete adapters are added by later tasks.
 
 pub mod baseline;
+mod board_restore;
 pub mod boardjson;
 pub mod clock;
 pub mod config;

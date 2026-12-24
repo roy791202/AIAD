@@ -5,6 +5,7 @@
 //! GitHub token is read from [`TOKEN_VAR`] only and handed to the GitHub adapter;
 //! no argument, message or file carries it.
 use crate::adapters::baseline::{disable, enable, Baseline, Enabled, SinceBaseline};
+use crate::adapters::board_restore;
 use crate::adapters::boardjson::BoardJsonFile;
 use crate::adapters::clock::SystemClock;
 use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
@@ -288,6 +289,9 @@ pub fn run<O: Outside>(
             program: outside.program(),
         };
         return schedule::run(&args[1..], &machine, out, err);
+    }
+    if args.first().is_some_and(|a| a == "board") && !wants_help(args) {
+        return board_restore::run(&args[1..], outside, out, err);
     }
     // Nobody may be reading the output; that changes nothing about the run.
     let (command, root) = match parse(args) {
