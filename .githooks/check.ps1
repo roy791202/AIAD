@@ -21,16 +21,16 @@ if ($Mode -eq 'commit-msg') {
   $files = @((G @('diff', '--cached', '--name-only', '--diff-filter=ACMR')) -split "`n" | Where-Object { $_ })
   foreach ($f in $files) {
     if ([IO.Path]::GetFileName($f) -ieq 'board.json') {
-      $txt = G @('show', ":$f")
+      $txt = G @('show', '--no-textconv', ":$f")
       try { $d = Read-BoardJson $txt; foreach ($x in @(Test-Board $d)) { $errs.Add("${f}：$x") }
-            $old = $null; $ot = G @('show', "HEAD:$f"); if ($ot) { $old = Read-BoardJson $ot; foreach ($x in @(Test-BoardBookkeeping $old $d)) { $errs.Add("${f}：$x") } } }
+            $old = $null; $ot = G @('show', '--no-textconv', "HEAD:$f"); if ($ot) { $old = Read-BoardJson $ot; foreach ($x in @(Test-BoardBookkeeping $old $d)) { $errs.Add("${f}：$x") } } }
       catch { $errs.Add("${f}：無法解析（$($_.Exception.Message)）") }
     }
     if ($f -match '\.feature$') { $warns.Add("$f：修改了 BDD 情境，PR 需要 spec-change 標籤並由核准者審查") }
   }
   # 新增的行：不可新增 skip / only / ignore；非測試 Rust 的 unwrap 只警告
   $cur = ''; $n = 0
-  foreach ($l in ((G @('diff', '--cached', '-U0', '--no-color')) -split "`n")) {
+  foreach ($l in ((G @('diff', '--cached', '-U0', '--no-color', '--text', '--no-ext-diff', '--no-textconv')) -split "`n")) {
     if ($l -match '^\+\+\+ b/(.+)$') { $cur = $Matches[1]; continue }
     if ($l -notmatch '^\+' -or $l -match '^\+\+\+') { continue }
     if ($cur -match '\.(md|mdc|txt|html?|rst|adoc)$') { continue }   # 文件裡的範例文字不算測試
@@ -49,9 +49,9 @@ if ($Mode -eq 'commit-msg') {
   # 版本同步：Cargo.toml / package.json / tauri.conf.json
   if ($files | Where-Object { $_ -match '(^|/)(Cargo\.toml|package\.json|tauri\.conf\.json)$' }) {
     $v = [ordered]@{}
-    foreach ($c in 'src-tauri/Cargo.toml', 'Cargo.toml') { $t = G @('show', ":$c"); if ($t -and $t -match '(?ms)^\[package\][^\[]*?^version\s*=\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
-    $t = G @('show', ':package.json'); if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v['package.json'] = $Matches[1] }
-    foreach ($c in 'src-tauri/tauri.conf.json', 'tauri.conf.json') { $t = G @('show', ":$c"); if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
+    foreach ($c in 'src-tauri/Cargo.toml', 'Cargo.toml') { $t = G @('show', '--no-textconv', ":$c"); if ($t -and $t -match '(?ms)^\[package\][^\[]*?^version\s*=\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
+    $t = G @('show', '--no-textconv', ':package.json'); if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v['package.json'] = $Matches[1] }
+    foreach ($c in 'src-tauri/tauri.conf.json', 'tauri.conf.json') { $t = G @('show', '--no-textconv', ":$c"); if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
     if (@($v.Values | Select-Object -Unique).Count -gt 1) { $errs.Add('版本號不一致：' + (($v.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '、')) }
   }
 }
