@@ -45,7 +45,7 @@ fn platform() -> PlatformStatus {
         security: passed(),
         protection: passed(),
         no_conflicts: passed(),
-        diff_paths: Some(vec!["src/lib.rs".into()]),
+        diff_paths: Some(vec!["apps/shop/src/lib.rs".into()]),
         post_merge: GateState::Pending,
         remote: RemoteState::NotApplied,
         asset: None,

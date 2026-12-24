@@ -12,6 +12,11 @@ pub enum DiffScopeVerdict {
     GateWeakening {
         path: String,
     },
+    /// No protected path, but not all of the diff lies in the product folders. `path` is the
+    /// first entry that does not, as it was given.
+    OutsideProductFolders {
+        path: String,
+    },
 }
 
 /// Folders and files that decide what the required checks and the hooks do, or what the AI

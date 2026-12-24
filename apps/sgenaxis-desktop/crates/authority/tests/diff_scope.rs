@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use support::qualified_merge_snapshot;
 use support::source::{source_files, words, Kind};
 
-const ORDINARY: &str = "src/lib.rs";
+const ORDINARY: &str = "apps/shop/src/lib.rs";
 const CONFIGURED: &str = "deploy/release-keys.json";
 
 /// One path for every kind of protected file, as they are in this repository.
@@ -46,10 +46,10 @@ fn texts(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|p| (*p).to_owned()).collect()
 }
 
-/// Whether one path is a hit; `protected` is what the settings add.
+/// Whether one path is a hit of the list, wherever it lies; `protected` is what the settings add.
 fn hits(path: &str, protected: &[&str]) -> bool {
     match classify_diff(&texts(&[path]), &texts(protected)) {
-        DiffScopeVerdict::Ordinary => false,
+        DiffScopeVerdict::Ordinary | DiffScopeVerdict::OutsideProductFolders { .. } => false,
         DiffScopeVerdict::GateWeakening { path: found } => {
             assert_eq!(found, path, "the verdict names the path as it was given");
             true
@@ -93,9 +93,9 @@ fn s_da_03_1_protected_path_diff_denied() {
         assert_denied_for_gate(&snapshot(&[path], &[CONFIGURED]), path);
         // One is enough, wherever it stands in the list.
         for diff in [
-            [path, ORDINARY, "README.md"],
-            [ORDINARY, path, "README.md"],
-            [ORDINARY, "README.md", path],
+            [path, ORDINARY, "docs/README.md"],
+            [ORDINARY, path, "docs/README.md"],
+            [ORDINARY, "docs/README.md", path],
         ] {
             assert_denied_for_gate(&snapshot(&diff, &[CONFIGURED]), path);
         }
@@ -646,43 +646,43 @@ fn s_da_03_2_valid_grant_does_not_override() {
     }
 }
 
-const ORDINARY_PATHS: [&str; 30] = [
+const ORDINARY_PATHS: [&str; 29] = [
     ORDINARY,
-    "README.md",
+    "docs/README.md",
     "docs/board.json",
     "docs/product-plan/03-架構.md",
-    "圖示/開始 頁面.png",
     "docs/설계.md",
     "docs/คู่มือ.md",
     "docs/Ren\u{e9}.md",
     "docs/\u{1f600}.md",
-    "github/workflows/ci.yml",
-    ".githubx/workflows/ci.yml",
-    ".github-old/workflows/ci.yml",
-    "my.github/workflows/ci.yml",
-    ".githooks2/pre-commit",
     "docs/feature.md",
     "docs/x.features",
     "docs/x.feature.bak",
     "docs/x.feature.md",
     "docs/xfeature",
     "docs/CODEOWNERS.md",
-    "tools/validate-board.ps1.bak",
-    "tools-extra/validate-board.ps1",
-    "other/tools/validate-board.ps1",
-    "~/notes~old.txt",
-    "./src/lib.rs",
-    "src/./lib.rs",
-    "src//lib.rs",
-    "src\\lib.rs",
-    "docs/../src/lib.rs",
-    "src/ lib.rs",
+    "docs/圖示/開始 頁面.png",
+    "docs/github/workflows/ci.yml",
+    "docs/.githubx/workflows/ci.yml",
+    "docs/.github-old/workflows/ci.yml",
+    "docs/my.github/workflows/ci.yml",
+    "docs/.githooks2/pre-commit",
+    "docs/tools/validate-board.ps1.bak",
+    "apps/tools-extra/validate-board.ps1",
+    "apps/tools/validate-board.ps1",
+    "docs/~/notes~old.txt",
+    "apps/ lib.rs",
+    "docs/..a/b..c.md",
+    "docs/docs/a.md",
+    "apps/a.rs",
+    "apps/Shop/SRC/Lib.rs",
 ];
 
 #[test]
 fn s_da_03_3_ordinary_diff_not_denied_by_scope() {
     for path in ORDINARY_PATHS {
-        assert!(!hits(path, &[CONFIGURED]), "{path}");
+        let verdict = classify_diff(&texts(&[path]), &texts(&[CONFIGURED]));
+        assert_eq!(verdict, DiffScopeVerdict::Ordinary, "{path}");
         let decision = evaluate_core(&snapshot(&[path], &[CONFIGURED]));
         assert!(
             matches!(decision, Decision::Allowed(_)),
@@ -694,6 +694,174 @@ fn s_da_03_3_ordinary_diff_not_denied_by_scope() {
     // The usual gates still decide.
     all.platform.as_mut().unwrap().ci.state = GateState::Pending;
     assert!(matches!(evaluate_core(&all), Decision::Wait(_)));
+}
+
+const OUTSIDE_REASON: &str = "diff leaves the product folders; the Owner merges it";
+
+/// Refused for its place alone, not as a protected path.
+fn assert_denied_as_outside(snapshot: &RequestSnapshot, case: &str) {
+    let decision = evaluate_core(snapshot);
+    let Decision::Denied(why) = &decision else {
+        panic!("{case}: {decision:?}");
+    };
+    assert_eq!(why.reason, OUTSIDE_REASON, "{case}");
+    let result = authorize(snapshot);
+    assert!(
+        matches!(result, Authorization::Refused(Refusal::Denied(_))),
+        "{case}: {result:?}"
+    );
+}
+
+/// Neither listed nor in a product folder.
+const OUTSIDE_PATHS: [&str; 37] = [
+    "src/lib.rs",
+    "README.md",
+    "圖示/開始 頁面.png",
+    "github/workflows/ci.yml",
+    ".githubx/workflows/ci.yml",
+    ".github-old/workflows/ci.yml",
+    "my.github/workflows/ci.yml",
+    ".githooks2/pre-commit",
+    "tools/validate-board.ps1.bak",
+    "tools-extra/validate-board.ps1",
+    "other/tools/validate-board.ps1",
+    "~/notes~old.txt",
+    "./src/lib.rs",
+    "src/./lib.rs",
+    "src//lib.rs",
+    "src\\lib.rs",
+    "docs/../src/lib.rs",
+    "src/ lib.rs",
+    "docs",
+    "docs/",
+    "apps\\a.rs",
+    "Docs/a.md",
+    "APPS/a.rs",
+    "docs2/a.md",
+    "my-docs/a.md",
+    "docs /a.md",
+    "docs./a.md",
+    " docs/a.md",
+    "sub/docs/a.md",
+    "./docs/a.md",
+    "docs/./a.md",
+    "docs//a.md",
+    "docs/a.md/",
+    "docs/x/../a.md",
+    "docs/../docs/a.md",
+    "a/../docs/a.md",
+    "\u{501}ocs/a.md",
+];
+/// A path is ordinary only where the product is, however it differs from the listed ones.
+#[test]
+fn s_da_03_3_diff_outside_product_folders_denied() {
+    for path in OUTSIDE_PATHS {
+        assert!(!hits(path, &[CONFIGURED]), "{path}");
+        let verdict = classify_diff(&texts(&[ORDINARY, path]), &texts(&[CONFIGURED]));
+        let expected = DiffScopeVerdict::OutsideProductFolders { path: path.into() };
+        assert_eq!(verdict, expected, "{path}");
+        // One is enough, wherever it stands in the list.
+        for diff in [
+            &[path][..],
+            &[path, ORDINARY, "docs/a.md"],
+            &[ORDINARY, path, "docs/a.md"],
+            &[ORDINARY, "docs/a.md", path],
+        ] {
+            assert_denied_as_outside(&snapshot(diff, &[CONFIGURED]), path);
+        }
+        let mut without_grant = snapshot(&[path], &[CONFIGURED]);
+        without_grant.grant = None;
+        assert!(matches!(evaluate_core(&without_grant), Decision::Denied(_)));
+        let mut pending = snapshot(&[path], &[CONFIGURED]);
+        pending.platform.as_mut().unwrap().ci.state = GateState::Pending;
+        assert_denied_as_outside(&pending, path);
+    }
+}
+
+/// Whatever lies in the root today, and whatever may be added there.
+#[test]
+fn s_da_03_3_only_two_folders_of_the_repository_are_open() {
+    let is_open = |path: &str| classify_diff(&texts(&[path]), &[]) == DiffScopeVerdict::Ordinary;
+    let mut open = Vec::new();
+    for entry in std::fs::read_dir(repository()).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        assert!(!is_open(&name), "{name}");
+        if is_open(&format!("{name}/a.txt")) {
+            open.push(name);
+        }
+    }
+    open.sort();
+    assert_eq!(open, ["apps", "docs"]);
+    for name in ["new-folder", "lib", "a", "app", "doc", "vendor", "apps-docs"] {
+        assert!(!is_open(name), "{name}");
+        for below in ["a.txt", "apps/a.txt", "docs/a.txt", "a/b/c.md"] {
+            assert!(!is_open(&format!("{name}/{below}")), "{name}/{below}");
+        }
+    }
+    // Every other spelling of the two.
+    for folder in ["apps", "docs"] {
+        for at in 0..folder.len() {
+            let end = at + 1;
+            let one = &folder[at..end];
+            for other in [one.to_uppercase(), String::new(), one.repeat(2), "\u{430}".into()] {
+                let spelled = format!("{}{other}{}", &folder[..at], &folder[end..]);
+                assert!(!is_open(&format!("{spelled}/a.txt")), "{spelled}");
+            }
+        }
+    }
+}
+
+/// Git lists a rename as a removed and an added path. Both have to stay inside.
+#[test]
+fn s_da_03_3_rename_across_the_product_folders_denied() {
+    for (old, new) in [
+        ("tools/a.txt", "docs/a.txt"),
+        ("docs/a.txt", "tools/a.txt"),
+        ("a.txt", "apps/a.txt"),
+        ("apps/a.txt", "a.txt"),
+        ("docs/a.txt", "Docs/a.txt"),
+    ] {
+        let case = format!("{old} -> {new}");
+        for diff in [[old, new], [new, old]] {
+            assert_denied_as_outside(&snapshot(&diff, &[CONFIGURED]), &case);
+        }
+    }
+    let inside = snapshot(&["docs/a.txt", "apps/a.txt"], &[CONFIGURED]);
+    assert!(matches!(evaluate_core(&inside), Decision::Allowed(_)));
+}
+
+/// The settings can protect more inside the folders, and open nothing outside them.
+#[test]
+fn s_da_03_3_settings_cannot_open_other_folders() {
+    for entry in ["tools/", "!tools/", "apps/", "docs/", "-tools/", "*.unrelated"] {
+        let verdict = classify_diff(&texts(&["tools/other/a.txt"]), &texts(&[entry]));
+        assert_ne!(verdict, DiffScopeVerdict::Ordinary, "{entry}");
+    }
+    assert!(hits("docs/a.md", &["docs/"]) && hits("apps/a.rs", &["apps/"]));
+}
+
+/// A protected path is named as such, also when another path of the diff lies outside.
+#[test]
+fn s_da_03_1_protected_path_comes_before_the_folder_rule() {
+    for path in PROTECTED {
+        for diff in [["tools/a.txt", path], [path, "tools/a.txt"]] {
+            let verdict = classify_diff(&texts(&diff), &texts(&[CONFIGURED]));
+            let expected = DiffScopeVerdict::GateWeakening { path: path.into() };
+            assert_eq!(verdict, expected, "{diff:?}");
+            assert_denied_for_gate(&snapshot(&diff, &[CONFIGURED]), path);
+        }
+    }
+}
+
+/// Only a merge has a diff; publishing an asset does not look at one.
+#[test]
+fn s_da_03_3_folder_rule_is_for_merges_only() {
+    let mut publish = snapshot(&["tools/a.txt"], &[CONFIGURED]);
+    publish.request.action = Action::AssetPublish;
+    let Decision::Denied(why) = evaluate_core(&publish) else {
+        panic!("the grant is for a merge");
+    };
+    assert!(!why.reason.contains("product folders"), "{why:?}");
 }
 
 #[test]
