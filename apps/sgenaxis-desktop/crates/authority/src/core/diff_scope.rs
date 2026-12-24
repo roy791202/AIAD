@@ -93,6 +93,10 @@ const PROTECTED_PATHS: [&str; 17] = [
     "*.cmd",
 ];
 
+/// Folders with such names belong to installed Python packages. All they hold counts, at any
+/// depth.
+const FOLDER_ENDINGS: [&str; 2] = [".dist-info", ".egg-info"];
+
 /// The checks run Python in the root of the repository, so its modules and packages count
 /// as part of them.
 const ROOT_MODULE_ENDINGS: [&str; 3] = [".py", ".pyw", ".so"];
@@ -106,6 +110,8 @@ enum Rule {
     Name(String),
     /// Every file whose name ends like this.
     Ending(String),
+    /// Every file or folder whose name ends like this, with all it holds, at any depth.
+    AnyEnding(String),
     /// Every such file in the root of the repository.
     RootEnding(String),
     /// A file with this name, whatever its extension, in a folder of the root.
@@ -136,7 +142,9 @@ fn read_rules(protected: &[String]) -> Option<Vec<Rule>> {
     let modules = ROOT_MODULE_ENDINGS.into_iter();
     let modules = modules.map(|ending| read_name(ending).map(Rule::RootEnding));
     let package = std::iter::once(read_name(PACKAGE_FILE).map(Rule::RootPackage));
-    let built_in = names.chain(modules).chain(package);
+    let folders = FOLDER_ENDINGS.into_iter();
+    let folders = folders.map(|ending| read_name(ending).map(Rule::AnyEnding));
+    let built_in = names.chain(modules).chain(package).chain(folders);
     built_in.chain(paths.map(read_entry)).collect()
 }
 
@@ -159,6 +167,7 @@ fn covers(rule: &Rule, parts: &[String]) -> bool {
         Rule::Path(protected) => protected.iter().zip(parts).all(|(a, b)| is_same(a, b)),
         Rule::Name(protected) => parts.contains(protected),
         Rule::Ending(ending) => parts.last().is_some_and(|name| name.ends_with(ending)),
+        Rule::AnyEnding(ending) => parts.iter().any(|name| name.ends_with(ending)),
         Rule::RootEnding(ending) => matches!(parts, [name] if name.ends_with(ending)),
         Rule::RootPackage(stem) => {
             matches!(parts, [_, name] if name.split('.').next() == Some(stem))
