@@ -33728,14 +33728,16 @@
       "level": "Task",
       "title": "T09 monitor-core gate-red 判讀＋負責人推斷",
       "parentId": "S-ALERT-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T09:18:06+08:00",
+      "updatedAt": "2026-12-24T09:18:06+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/318",
       "estimate": {
         "hours": 3
       },
@@ -33754,6 +33756,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "負責人推斷用 LESSONS 邊界清單；不確定留空並標記。"
+        },
+        {
+          "at": "2026-12-24T09:18:06+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：空規則下 s_alert_03_1／03_3／03_5 三條單元測試斷言失敗；GREEN：3/3 通過。tdd 欄維持 None：guard 要求 tdd=Green 時情境皆為 Green，情境狀態未由開發代理更動（另見 #311）。接線另最小觸及 core/mod.rs、rules/mod.rs、snapshot.rs、verdict.rs。"
         }
       ],
       "history": [
@@ -33763,6 +33770,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T09:18:06+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #318；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
