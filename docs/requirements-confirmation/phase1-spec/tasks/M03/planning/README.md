@@ -2,7 +2,7 @@
 
 這個資料夾的多數子資料夾已封存，內容不再修改，其中有些規則後來被取代。
 
-**讀預覽（Viewer）的 refresh 或 close 規則前，先看 [`superseded-rules.json`](superseded-rules.json)**：它列出每一條舊規則出現的檔案與行號，以及現在以哪個修正包為準。
+**讀預覽（Viewer）的 refresh 或 close 規則前，先看 [`superseded-rules.json`](superseded-rules.json)**：它列出每一條舊規則出現的檔案與句子，以及現在以哪個修正包為準。
 
 目前有效的修正包：
 

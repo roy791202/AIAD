@@ -130,10 +130,23 @@
     "supersedes": "../command-integration-correction/composition-gaps.json#/0 (ordering only)",
     "before": "not defined",
     "after": {
-      "close_first": "once close has started every refresh is refused; no refresh result, success or failure, touches the preview",
+      "close_first": "once close has started every refresh is refused",
       "refresh_first": "close closes the updated preview"
     },
     "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order/fault_while_closing",
+    "before": "not defined",
+    "after": {
+      "rule": "a refresh that finds a problem in the preview itself (any reason that disables the preview without a close) does not change it while the close is running; the fault is recorded",
+      "closed": "the record goes away with the preview",
+      "refused": "certainly not closed, Busy included: the preview is disabled at once",
+      "unknown": "stays CloseUncertain and the record is kept, also when a later close is refused",
+      "wrong_request": "never recorded"
+    },
+    "status": "主控代理 2026-12-25 決定",
+    "derived_from": "(b)「預覽身分紀錄損壞就停用」與 (d)「以關閉為準」同時成立的唯一做法：延後套用，不丟掉結果"
   },
   {
     "pointer": "/effective_spec/viewer/refresh_close_order/details",
@@ -144,16 +157,16 @@
         "derived_from": "H2 refresh 規則與 refresh 原包"
       },
       {
-        "rule": "the refusal code is PreviewClosed; a request that is itself unauthorized, malformed or mismatched keeps its own error, and the preview is untouched",
+        "rule": "the refusal code is PreviewClosed; a request that is itself unauthorized, malformed or mismatched keeps its own error, and nothing is recorded",
         "derived_from": "refresh 的錯誤碼清單沒有 Busy，不新增錯誤碼；請求的問題照舊回報"
-      },
-      {
-        "rule": "a damaged record seen by a refresh after close began is reported but does not disable; the next request finds it again",
-        "derived_from": "「關閉開始後，refresh 不論成敗都不改預覽」優先於 (b)"
       },
       {
         "rule": "after a refused close the preview accepts a new refresh, unless an earlier close outcome is still unknown; the interrupted refresh stays refused",
         "derived_from": "以關閉為準；CloseUncertain 須由使用者再按關閉結束"
+      },
+      {
+        "rule": "a refresh refused at the start only looked at the capture, so only faults visible there are recorded; the codec and the delivery check never ran",
+        "derived_from": "拒絕發生在讀取快照之前，之後的步驟沒有執行，也就沒有查到"
       }
     ],
     "status": "依定案推導"

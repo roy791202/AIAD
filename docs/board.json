@@ -26093,7 +26093,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-24T23:04:33+08:00",
-      "updatedAt": "2026-12-25T01:17:07+08:00",
+      "updatedAt": "2026-12-25T02:47:39+08:00",
       "startedAt": "2026-12-24T23:04:33+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/354",
       "owner": "AIAD",
@@ -26173,9 +26173,9 @@
           "title": "關閉與 refresh 同時發生以關閉為準",
           "given": "同一個預覽同時有關閉與 refresh",
           "when": "關閉先開始，或 refresh 先成功提交",
-          "then": "關閉先開始則 refresh 一律拒絕，不論成敗都不改預覽；refresh 先提交則以新識別碼關閉更新後的預覽",
+          "then": "關閉先開始則 refresh 一律拒絕；期間查到的預覽失效先記下，關閉被拒時立即停用，關閉成功則隨預覽清除。refresh 先提交則以新識別碼關閉更新後的預覽",
           "tests": [
-            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-13..25, VCO-01..07, VCO-12..17, VCS-02..09"
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-13..28, VCO-01..07, VCO-12..17, VCO-20..26, VCS-02..09, VCJ-01..10, ALL-ORDER, ALL-JOINED"
           ],
           "status": "Red"
         },
@@ -26216,6 +26216,11 @@
           "at": "2026-12-25T01:17:07+08:00",
           "by": "dev-agent",
           "text": "更新前一則的待決事項：OQ-3 已由主控代理決定（每個綁定保留最多 4 筆，視窗關閉即清除）；OQ-4 列為依賴 VIS-D1～D5 的已知限制；使用者 2026-12-25 決定 OQ-1、OQ-2（由主控代理轉達）。OQ-1：介面立即送出關閉，只有因 refresh 剛換掉識別碼而被拒時，才用新識別碼自動再送一次。OQ-2：關閉失敗的回應附上預覽目前狀態，欄位格式另開工單。"
+        },
+        {
+          "at": "2026-12-25T02:47:39+08:00",
+          "by": "dev-agent",
+          "text": "第二次獨立驗收 FAIL（b5d22f3f）已修正：關閉期間查到的預覽失效改為先記下、關閉結束時依結果套用（主控代理 2026-12-25 決定），取代先前「refresh 不論成敗都不改預覽」的寫法；以窮舉事件順序檢查不變量；取代索引改比對句子內容，範圍限 M03 預覽相關資料夾。GREEN：618/618，112 個改壞的模型都被抓到。待重新獨立驗證。"
         }
       ],
       "history": [

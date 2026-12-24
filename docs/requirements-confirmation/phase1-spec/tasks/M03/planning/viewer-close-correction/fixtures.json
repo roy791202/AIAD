@@ -1582,7 +1582,7 @@
     },
     {
       "id": "VCR-14",
-      "title": "close started first: refused before the revision is compared",
+      "title": "close started first: the preview is behind the owner's revision, recorded",
       "original_model": "RED",
       "steps": [
         {
@@ -1599,7 +1599,7 @@
           "expect": {
             "code": "PreviewClosed",
             "details": {},
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "resolve"
           }
         }
@@ -1607,7 +1607,7 @@
     },
     {
       "id": "VCR-15",
-      "title": "close started first: refused before the owner is asked",
+      "title": "close started first: the owner is not ready, recorded",
       "original_model": "RED",
       "steps": [
         {
@@ -1624,7 +1624,7 @@
           "expect": {
             "code": "PreviewClosed",
             "details": {},
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "resolve"
           }
         }
@@ -1632,7 +1632,7 @@
     },
     {
       "id": "VCR-16",
-      "title": "close started first: refused before the codec runs",
+      "title": "close started first: refused before the codec runs, so nothing is found",
       "original_model": "RED",
       "steps": [
         {
@@ -1682,7 +1682,7 @@
     },
     {
       "id": "VCR-18",
-      "title": "close started first: a damaged observation is reported but does not touch the preview",
+      "title": "close started first: a damaged observation is reported and recorded",
       "original_model": "RED",
       "steps": [
         {
@@ -1701,7 +1701,7 @@
             "details": {
               "dependency": "M01_NATIVE_IDENTITY"
             },
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "none"
           }
         }
@@ -1730,7 +1730,7 @@
     },
     {
       "id": "VCR-20",
-      "title": "close started while refreshing: a codec failure is refused too and does not touch the preview",
+      "title": "close started while refreshing: a codec failure is refused and recorded, the preview is not touched yet",
       "original_model": "RED",
       "steps": [
         {
@@ -1747,7 +1747,7 @@
           "expect": {
             "code": "PreviewClosed",
             "details": {},
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "snapshot"
           }
         }
@@ -1755,7 +1755,7 @@
     },
     {
       "id": "VCR-21",
-      "title": "close started while refreshing: a binding change found at delivery does not touch the preview",
+      "title": "close started while refreshing: a binding change found at delivery is recorded",
       "original_model": "RED",
       "steps": [
         {
@@ -1772,7 +1772,7 @@
           "expect": {
             "code": "PreviewClosed",
             "details": {},
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "delivery"
           }
         }
@@ -1780,8 +1780,87 @@
     },
     {
       "id": "VCR-22",
-      "title": "close started while refreshing: a stale revision does not touch the preview",
+      "title": "close started while refreshing: the preview is behind the owner's revision, recorded",
       "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "recorded",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-23",
+      "title": "close started while refreshing: a preview reported closed keeps its own error, recorded",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/provider/capture/closed",
+              true
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "recorded",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-24",
+      "title": "close started while refreshing: the preview's own damaged record is reported and recorded",
+      "original_model": "RED",
+      "before": {
+        "generation": "01"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "recorded",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-25",
+      "title": "close started while refreshing: only the request has an old revision, nothing recorded",
+      "original_model": "RED",
+      "before": {
+        "revision": "9007199254740993"
+      },
       "steps": [
         {
           "set": [
@@ -1804,19 +1883,22 @@
       ]
     },
     {
-      "id": "VCR-23",
-      "title": "close started while refreshing: a preview reported closed keeps its own error, state untouched",
+      "id": "VCR-26",
+      "title": "close started first: only the request has an old revision, nothing recorded",
       "original_model": "RED",
+      "before": {
+        "revision": "9007199254740993"
+      },
       "steps": [
         {
           "set": [
             [
               "/closing",
-              "before_commit"
+              "started"
             ],
             [
-              "/provider/capture/closed",
-              true
+              "/request/expected_revision",
+              "7"
             ]
           ],
           "expect": {
@@ -1829,34 +1911,8 @@
       ]
     },
     {
-      "id": "VCR-24",
-      "title": "close started while refreshing: the preview's own damaged record is reported, state untouched",
-      "original_model": "RED",
-      "before": {
-        "generation": "01"
-      },
-      "steps": [
-        {
-          "set": [
-            [
-              "/closing",
-              "before_commit"
-            ]
-          ],
-          "expect": {
-            "code": "DependencyNotReady",
-            "details": {
-              "dependency": "M01_NATIVE_IDENTITY"
-            },
-            "state": "unchanged",
-            "calls": "none"
-          }
-        }
-      ]
-    },
-    {
-      "id": "VCR-25",
-      "title": "a refresh fails after close began, close is then refused as Busy: the preview was never disabled and refresh works",
+      "id": "VCR-27",
+      "title": "a wrong request keeps a fault that was recorded before",
       "original_model": "RED",
       "steps": [
         {
@@ -1873,12 +1929,16 @@
           "expect": {
             "code": "PreviewClosed",
             "details": {},
-            "state": "unchanged",
+            "state": "recorded",
             "calls": "snapshot"
           }
         },
         {
           "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
             [
               "/request",
               []
@@ -1893,14 +1953,29 @@
             "state": "unchanged",
             "calls": "none"
           }
-        },
+        }
+      ]
+    },
+    {
+      "id": "VCR-28",
+      "title": "the preview is already closed: nothing is recorded",
+      "original_model": "RED",
+      "before": {
+        "closed": true
+      },
+      "steps": [
         {
-          "set": [],
+          "set": [
+            [
+              "/closing",
+              "started"
+            ]
+          ],
           "expect": {
-            "code": "OK",
+            "code": "PreviewClosed",
             "details": {},
-            "state": "replaced",
-            "calls": "replace"
+            "state": "unchanged",
+            "calls": "resolve"
           }
         }
       ]
@@ -1923,7 +1998,8 @@
     "phase": "Active",
     "refreshing": false,
     "slots": 4,
-    "usable": true,
+    "can_act": true,
+    "pending": false,
     "uncertain": false
   },
   "order_cases": [
@@ -1957,7 +2033,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -1991,7 +2068,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2025,7 +2103,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2054,7 +2133,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2083,7 +2163,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2122,7 +2203,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2166,7 +2248,8 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2195,7 +2278,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2224,7 +2308,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2253,7 +2338,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2280,7 +2366,8 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 0,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2299,7 +2386,8 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2329,13 +2417,14 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     },
     {
       "id": "VCO-14",
-      "title": "a running refresh fails after close began, close is refused as Busy: the preview is still usable",
+      "title": "a running refresh finds a fault after close began, close is refused as Busy: disabled, and a valid refresh restores it",
       "events": [
         [
           "refresh_start",
@@ -2348,9 +2437,9 @@
           "OK"
         ],
         [
-          "refresh_fail",
-          null,
-          "PreviewClosed"
+          "refresh_fault",
+          "A",
+          "Deferred"
         ],
         [
           "close_end",
@@ -2373,13 +2462,14 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     },
     {
       "id": "VCO-15",
-      "title": "the same, without another refresh: active and usable",
+      "title": "the same, without another refresh: active but disabled",
       "events": [
         [
           "refresh_start",
@@ -2392,9 +2482,9 @@
           "OK"
         ],
         [
-          "refresh_fail",
-          null,
-          "PreviewClosed"
+          "refresh_fault",
+          "A",
+          "Deferred"
         ],
         [
           "close_end",
@@ -2407,7 +2497,8 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2421,8 +2512,8 @@
           "OK"
         ],
         [
-          "refresh_fail",
-          null,
+          "refresh_fault",
+          "A",
           "OK"
         ]
       ],
@@ -2431,7 +2522,8 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": false,
+        "can_act": false,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2445,8 +2537,8 @@
           "OK"
         ],
         [
-          "refresh_fail",
-          null,
+          "refresh_fault",
+          "A",
           "OK"
         ],
         [
@@ -2465,7 +2557,8 @@
         "phase": "Active",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     },
@@ -2504,7 +2597,8 @@
         "phase": "CloseUncertain",
         "refreshing": false,
         "slots": 4,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
         "uncertain": true
       }
     },
@@ -2553,7 +2647,228 @@
         "phase": "Closed",
         "refreshing": false,
         "slots": 3,
-        "usable": true,
+        "can_act": false,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-20",
+      "title": "a refresh that starts while closing finds a fault: recorded, applied when the close is refused",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "refresh_fault",
+          "A",
+          "Deferred"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": false,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-21",
+      "title": "a fault found while closing is gone with the closed preview",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fault",
+          "A",
+          "Deferred"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3,
+        "can_act": false,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-22",
+      "title": "a fault found while closing stays recorded when the outcome is unknown, also after a refused second close",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fault",
+          "A",
+          "Deferred"
+        ],
+        [
+          "close_end",
+          "unknown",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "CloseUncertain",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": false,
+        "pending": true,
+        "uncertain": true
+      }
+    },
+    {
+      "id": "VCO-23",
+      "title": "only a wrong request while closing: nothing is recorded, the preview stays usable",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_error",
+          null,
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": true,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-24",
+      "title": "the close is refused because the preview's binding is gone: disabled",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused_fault",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": false,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-25",
+      "title": "a close result without a running close changes nothing",
+      "events": [
+        [
+          "close_end",
+          "closed",
+          "NotClosing"
+        ],
+        [
+          "close_end",
+          "unknown",
+          "NotClosing"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": true,
+        "pending": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-26",
+      "title": "a late fault of a handle that was replaced since does not disable the new preview",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "OK"
+        ],
+        [
+          "refresh_fault",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "B",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "can_act": true,
+        "pending": false,
         "uncertain": false
       }
     }
@@ -2985,7 +3300,8 @@
           "phase": "Closed",
           "refreshing": false,
           "slots": 3,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3016,7 +3332,8 @@
           "phase": "Closed",
           "refreshing": false,
           "slots": 3,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3056,7 +3373,8 @@
           "phase": "Closed",
           "refreshing": false,
           "slots": 3,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3100,7 +3418,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": true,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3153,7 +3472,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": true,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3197,7 +3517,8 @@
           "phase": "CloseUncertain",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": true
         }
       }
@@ -3227,7 +3548,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": true,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3266,7 +3588,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": true,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3283,8 +3606,8 @@
               "A"
             ],
             [
-              "refresh_fail",
-              null
+              "refresh_fault",
+              "A"
             ]
           ],
           "answer": "closed"
@@ -3305,7 +3628,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": false,
+          "can_act": false,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3335,7 +3659,8 @@
           "phase": "Active",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": true,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3365,7 +3690,8 @@
           "phase": "Closed",
           "refreshing": false,
           "slots": 3,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": false
         }
       }
@@ -3395,10 +3721,401 @@
           "phase": "CloseUncertain",
           "refreshing": false,
           "slots": 4,
-          "usable": true,
+          "can_act": false,
+          "pending": false,
           "uncertain": true
         }
       }
+    }
+  ],
+  "joined_cases": [
+    {
+      "id": "VCJ-01",
+      "title": "codec failure while closing, then Busy: disabled at once",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh fails in the codec",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            false,
+            false
+          ]
+        ],
+        [
+          "refresh ok",
+          [
+            "Active",
+            true,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-02",
+      "title": "damaged record seen while closing, then Busy: disabled at once",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "refresh sees a damaged record",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-03",
+      "title": "preview behind the owner's revision while closing, then Busy: disabled at once",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh sees the preview is behind",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-04",
+      "title": "fault while closing, then closed: closing again and refreshing do not bring it back",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh fails in the codec",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: closed",
+          [
+            "Closed",
+            false,
+            false
+          ]
+        ],
+        [
+          "close starts",
+          [
+            "Closed",
+            false,
+            false
+          ]
+        ],
+        [
+          "refresh ok",
+          [
+            "Closed",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-05",
+      "title": "fault while closing, then the response is lost: closed, nothing pending",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh fails in the codec",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: closed, response lost",
+          [
+            "Closed",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-06",
+      "title": "fault while closing, then unknown, then Busy: still uncertain and still recorded; closing ends it",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh fails in the codec",
+          [
+            "Closing",
+            true,
+            true
+          ]
+        ],
+        [
+          "close ends: outcome unknown",
+          [
+            "CloseUncertain",
+            false,
+            true
+          ]
+        ],
+        [
+          "close starts",
+          [
+            "Closing",
+            false,
+            true
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "CloseUncertain",
+            false,
+            true
+          ]
+        ],
+        [
+          "close starts",
+          [
+            "Closing",
+            false,
+            true
+          ]
+        ],
+        [
+          "close ends: closed",
+          [
+            "Closed",
+            false,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-07",
+      "title": "fault found while the outcome is unknown: recorded",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "close ends: outcome unknown",
+          [
+            "CloseUncertain",
+            false,
+            false
+          ]
+        ],
+        [
+          "refresh sees a damaged record",
+          [
+            "CloseUncertain",
+            false,
+            true
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-08",
+      "title": "only wrong requests while closing, then Busy: still usable",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "refresh by an untrusted caller",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh with a malformed request",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "refresh for another generation",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh asks for an old revision",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            true,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-09",
+      "title": "a refresh that would have succeeded while closing, then Busy: still usable",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "running refresh ok",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "refresh ok",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            true,
+            false
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "VCJ-10",
+      "title": "a refresh refused at the start never reaches the codec, so nothing is recorded",
+      "events": [
+        [
+          "close starts",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "refresh fails in the codec",
+          [
+            "Closing",
+            true,
+            false
+          ]
+        ],
+        [
+          "close ends: refused as Busy",
+          [
+            "Active",
+            true,
+            false
+          ]
+        ]
+      ]
     }
   ]
 }

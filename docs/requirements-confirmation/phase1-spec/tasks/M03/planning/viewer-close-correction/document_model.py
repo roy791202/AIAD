@@ -2,7 +2,8 @@
 
 Document model, not product code. Responses, precedence and call order come from the sealed
 models; only what the decisions change is written here. A problem with the request only returns
-an error; a problem with the preview itself disables it.
+an error; a problem with the preview itself disables it. While the preview is closing, such a problem is
+recorded and applied when the close has ended (settle).
 """
 import copy
 
@@ -15,12 +16,23 @@ def error(code, details=None):
 
 
 def close(sealed, case, valid_request, valid_error):
+    """case['before'] is the state when the close ends; it may hold `pending_disable`, a fault that a
+    refresh found while the preview was closing."""
     before, provider = case['before'], case['provider']
     shown = case.get('ui_before') or ('Closed' if not before['preview_active'] else 'PreviewStale' if before['stale'] else 'PreviewActive')
 
-    def answer(response, calls, disable=False):
+    def apply_pending(state, outcome):
+        disable, left = settle(before.get('pending_disable', False), outcome, shown == 'CloseUncertain')
+        state.pop('pending_disable', None)
+        if left:
+            state['pending_disable'] = True
+        return disable
+
+    def answer(response, calls, disable=False, ended=None):
         state = copy.deepcopy(before)
         ui = shown
+        if ended:
+            disable = apply_pending(state, ended) or disable
         if disable and before['preview_active']:
             state['stale'] = True
             ui = 'CloseUncertain' if shown == 'CloseUncertain' else 'PreviewStale'
@@ -33,6 +45,8 @@ def close(sealed, case, valid_request, valid_error):
 
     out = sealed.close(case, valid_request, valid_error)
     out['state']['slots'] = max(0, out['state']['slots'])
+    if not out['state']['preview_active']:
+        apply_pending(out['state'], 'closed')
     if out['delivered']:
         return out
     response, calls = out['response'], out['calls']
@@ -43,7 +57,7 @@ def close(sealed, case, valid_request, valid_error):
         if type(outcome) is dict and valid_error(outcome) and response['error'] == outcome:
             # A typed refusal: not closed. The request already matched the preview, so an identity
             # refusal means the preview's own binding is gone.
-            return answer(response, calls, disable=code in ('PreviewClosed', 'StaleOwner', 'MissingBinding'))
+            return answer(response, calls, disable=code in ('PreviewClosed', 'StaleOwner', 'MissingBinding'), ended='refused')
         return out  # may have run, outcome not known to the UI: CloseUncertain, as sealed
 
     if calls == ['native.caller.observe']:
@@ -68,43 +82,62 @@ def close(sealed, case, valid_request, valid_error):
     return answer(response, calls)  # (a) and every other failure before the provider was asked
 
 
-def refresh(sealed, prior_refresh, case, valid_request, valid_projection, valid_error):
-    """Adds decisions (a), (b), (d) to ../viewer-refresh-correction/document_model.py.
+def refresh(sealed, prior, case, valid_request, valid_projection, valid_error):
+    """Adds decisions (a), (b), (d) to ../viewer-refresh-correction/document_model.py (`prior`).
 
     case['closing'] is absent, 'started' (close began first, or its outcome is still unknown) or
-    'before_commit' (close began while this refresh was running). Once close has begun, no refresh
-    result touches the preview, whether it succeeded or failed.
+    'before_commit' (close began while this refresh was running). Once close has begun the preview
+    is not changed; a problem found in the preview itself is recorded for settle().
     """
     before, closing = case['before'], case.get('closing')
     if not sealed.identity({k: before[k] for k in REFRESH_RECORD}):
-        after = copy.deepcopy(before)
-        if not closing:
-            after.update(stale=True, can_act=False)
-        return error('DependencyNotReady', {'dependency': 'M01_NATIVE_IDENTITY'}), after, []
+        result, calls, fault = error('DependencyNotReady', {'dependency': 'M01_NATIVE_IDENTITY'}), [], True
+    else:
+        result, after, calls = prior.refresh(sealed.refresh, case, valid_request, valid_projection, valid_error)
+        if result['ok'] and not closing:
+            return result, after, calls
+        code = None if result['ok'] else result['error']['code']
+        # (a) Seen at capture: the request is wrong, the preview is not.
+        mismatch = len(calls) == 1 and code in ('MissingBinding', 'StaleOwner') and not case['provider']['capture']['closed']
+        fault = not result['ok'] and not mismatch and not prior.keeps_preview(case, code)
+        if closing and (len(calls) > 1 or code in ('StaleRevision', 'DependencyNotReady') and calls):
+            # The request was fine, so the refusal is that the preview is closing.
+            result = error('PreviewClosed')
+            if closing == 'started':  # refused before anything after the capture was looked at
+                fault, calls = fault and len(calls) == 1, calls[:1]
+            else:
+                calls = [c for c in calls if c != 'preview.atomic.replace']
+    state = copy.deepcopy(before)
+    if fault and not closing:
+        state.update(stale=True, can_act=False)
+    elif fault and not before['closed']:
+        state['pending_disable'] = True
+    return result, state, calls
 
-    result, after, calls = prior_refresh(sealed.refresh, case, valid_request, valid_projection, valid_error)
-    code = None if result['ok'] else result['error']['code']
-    admitted = len(calls) > 1 or (len(calls) == 1 and code in ('StaleRevision', 'DependencyNotReady'))
-    if closing and admitted:
-        done = calls[:1] if closing == 'started' else [c for c in calls if c != 'preview.atomic.replace']
-        return error('PreviewClosed'), copy.deepcopy(before), done
-    if closing:
-        return result, copy.deepcopy(before), calls  # not admitted: the caller's own error
-    if len(calls) == 1 and code in ('MissingBinding', 'StaleOwner') and not case['provider']['capture']['closed']:
-        after = copy.deepcopy(before)  # (a) seen at capture: the request is wrong, the preview is not
-    return result, after, calls
+
+def settle(pending, outcome, uncertain):
+    """The one rule for a fault found while closing. Returns (disable now, still pending).
+
+    outcome: 'closed', 'refused' (certainly not closed) or 'unknown'; uncertain: an earlier close
+    outcome is still unknown, so a refusal of this attempt does not prove that the preview is there.
+    """
+    if outcome == 'closed':
+        return False, False
+    if outcome == 'refused' and not uncertain:
+        return pending, False
+    return False, pending
 
 
 def order(state, event):
     """Decision (d): one preview, events in the order the host commits them.
 
-    state: handle, phase (Active, Closing, CloseUncertain, Closed), refreshing, slots,
-    usable (a failed refresh clears it), uncertain (an earlier close outcome is still unknown).
+    state: handle, phase (Active, Closing, CloseUncertain, Closed), refreshing, slots, can_act,
+    pending (a fault found while closing), uncertain (an earlier close outcome is still unknown).
     The handle changes only when a refresh commits.
     """
     kind, value = event
     s = copy.deepcopy(state)
-    if kind in ('refresh_start', 'close_start') and value != s['handle']:
+    if kind in ('refresh_start', 'refresh_fault', 'close_start') and value != s['handle']:
         return 'PreviewClosed', s
     if kind == 'refresh_start':
         if s['phase'] != 'Active':
@@ -113,11 +146,17 @@ def order(state, event):
     elif kind == 'refresh_commit':
         if not s['refreshing']:
             return 'PreviewClosed', s
-        s.update(refreshing=False, handle=value, usable=True)
-    elif kind == 'refresh_fail':  # a failure that would disable the preview
-        if not s['refreshing']:
+        s.update(refreshing=False, handle=value, can_act=True)
+    elif kind == 'refresh_error':  # the request was wrong
+        s['refreshing'] = False
+    elif kind == 'refresh_fault':  # the preview itself is wrong, found by a running or a refused refresh
+        if s['phase'] == 'Closed':
             return 'PreviewClosed', s
-        s.update(refreshing=False, usable=False)
+        s['refreshing'] = False
+        if s['phase'] != 'Active':
+            s['pending'] = True
+            return 'Deferred', s
+        s['can_act'] = False
     elif kind == 'close_start':
         if s['phase'] == 'Closed':
             return 'AlreadyClosed', s
@@ -125,14 +164,23 @@ def order(state, event):
             return 'Busy', s
         s.update(phase='Closing', refreshing=False)  # a running refresh can no longer commit
     elif kind == 'close_end':
+        if s['phase'] != 'Closing':
+            return 'NotClosing', s
         if value in ('closed', 'response_lost'):
-            s.update(phase='Closed', uncertain=False, slots=max(0, s['slots'] - 1))
+            outcome = 'closed'
+            s.update(phase='Closed', uncertain=False, can_act=False, slots=max(0, s['slots'] - 1))
         elif value == 'unknown':
-            s.update(phase='CloseUncertain', uncertain=True)
-        elif value == 'refused':  # this attempt closed nothing; an earlier unknown outcome stays unknown
+            outcome = 'unknown'
+            s.update(phase='CloseUncertain', uncertain=True, can_act=False)
+        elif value in ('refused', 'refused_fault'):  # this attempt closed nothing; an earlier unknown stays unknown
+            outcome = 'refused'
             s['phase'] = 'CloseUncertain' if s['uncertain'] else 'Active'
+            s['pending'] = s['pending'] or value == 'refused_fault'
         else:
             raise ValueError(value)
+        disable, s['pending'] = settle(s['pending'], outcome, s['uncertain'])
+        if disable:
+            s['can_act'] = False
     else:
         raise ValueError(kind)
     return 'OK', s
@@ -163,7 +211,7 @@ def remember(memory, event):
 
 
 RESENDS = 1  # the only automatic resend that is allowed
-ANSWERS = {'closed': 'Closed', 'refused': 'Busy', 'response_lost': 'ResponseLost', 'unknown': 'ResultUnknown'}
+ANSWERS = {'closed': 'Closed', 'refused': 'Busy', 'refused_fault': 'StaleOwner', 'response_lost': 'ResponseLost', 'unknown': 'ResultUnknown'}
 
 
 def click(state, shown, attempts):
