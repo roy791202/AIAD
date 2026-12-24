@@ -631,15 +631,16 @@ def test_should_not_follow_a_link_out_of_the_temporary_folder(repo: Path, tmp_pa
 # ---- 8: other ways to write the same path ----
 
 
-def edit(root: Path, name: str, tool: str = "Edit") -> str:
+def edit(root: Path, name: str, tool: str = "Edit", shell: str = SHELL) -> str:
     key = "notebook_path" if tool == "NotebookEdit" else "file_path"
     data = {"tool_name": tool, "tool_input": {key: name}, "cwd": str(root)}
-    code, out = run_hook(root, "PreToolUse", data)
+    code, out = run_hook(root, "PreToolUse", data, shell=shell)
     assert code == 0
     return out.get("hookSpecificOutput", {}).get("permissionDecision", "none")
 
 
-def test_should_know_a_protected_file_by_any_of_its_names(repo: Path) -> None:
+@pytest.mark.parametrize("shell", SHELLS)
+def test_should_know_a_protected_file_by_any_of_its_names(repo: Path, shell: str) -> None:
     base = repo.as_posix()
     names = [
         f"{base}/./.githooks/check.ps1",
@@ -658,8 +659,8 @@ def test_should_know_a_protected_file_by_any_of_its_names(repo: Path) -> None:
         )
         # Without short names on this drive this is the long name once more.
         names.append(done.stdout.decode("utf-8-sig").strip() + "\\config.json")
-    assert {n: edit(repo, n) for n in names} == dict.fromkeys(names, "deny")
-    assert edit(repo, f"{base}/.githooks/../src/a.py") == "none"
+    assert {n: edit(repo, n, shell=shell) for n in names} == dict.fromkeys(names, "deny")
+    assert edit(repo, f"{base}/.githooks/../src/a.py", shell=shell) == "none"
 
 
 def test_should_check_notebooks_as_well(repo: Path) -> None:

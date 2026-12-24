@@ -301,16 +301,6 @@ function Read-HereBodies($st) {
 
 # ---- 路徑 ----
 $OnWindows = $IsWindows -ne $false
-function Get-LongPath([string]$full) {   # 展開 8.3 短檔名；不存在的部分照舊
-  if (-not $OnWindows -or $full -notmatch '~\d') { return $full }
-  if (-not ('AiHook.Native' -as [type])) { Add-Type -Namespace AiHook -Name Native -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetLongPathNameW(string s, System.Text.StringBuilder l, uint n);' }
-  $head = $full; $tail = ''
-  while ($head) {
-    $b = [Text.StringBuilder]::new(4096); if ([AiHook.Native]::GetLongPathNameW($head, $b, 4096)) { return $b.ToString().TrimEnd('\') + $tail }
-    $tail = '\' + [IO.Path]::GetFileName($head) + $tail; $head = [IO.Path]::GetDirectoryName($head)
-  }
-  return $full
-}
 function Resolve-Full([string]$p, [string]$dir) {   # 同一個檔案的各種寫法都變成同一個絕對路徑；看不懂就丟例外
   if ($OnWindows) {
     $p = $p -replace '^[\\/]{2}[?.][\\/]', '' -replace '^/([A-Za-z])(?=/|$)', '$1:/' -replace '^/tmp(?=/|$)', ([IO.Path]::GetTempPath().TrimEnd('\') -replace '\$', '$$$$')
@@ -319,7 +309,7 @@ function Resolve-Full([string]$p, [string]$dir) {   # 同一個檔案的各種�
   }
   if (-not [IO.Path]::IsPathRooted($p)) { $p = Join-Path $dir $p }
   $full = [IO.Path]::GetFullPath($p); if ($full.Length -gt 3) { $full = $full.TrimEnd('\', '/') }
-  return Get-LongPath $full
+  return $full   # Windows 上 GetFullPath 也會展開 8.3 短檔名
 }
 function Get-Name([string]$p) { try { return (Resolve-Full $p $script:Cwd) -replace '\\', '/' } catch { return $p -replace '\\', '/' } }
 function Test-Inside([string]$p, [string]$folder) { $c = if ($OnWindows) { 'OrdinalIgnoreCase' } else { 'Ordinal' }; return ($p + [IO.Path]::DirectorySeparatorChar).StartsWith($folder.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]$c) }
