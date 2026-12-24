@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T17:24:00+08:00",
+  "updatedAt": "2026-12-24T18:45:05+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33170,20 +33170,28 @@
       "level": "Task",
       "title": "規格圓角改三階：ui-spec 圓角由 4px 改為三階 3/5/8px，對齊實作（R-UI-14）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:40:58+08:00",
+      "updatedAt": "2026-12-24T17:41:14+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/339",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-2 裁定衍生（改規格）：ui-spec 單一 4px 改為三階 3/5/8px，對齊 styles.css 既有分層。純文件變更。"
+        },
+        {
+          "at": "2026-12-24T17:41:14+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-2 將 ui-spec tokens.radius_px 由 4 改為 sm 3／md 5／lg 8，與 styles.css 一致；index.html 與產生器 build_ui_design.py 同步。verify_ui_design.py 通過。styles.css 另有寫死的 4／6／10px，屬 UIP-B2-03 已知現況，未改程式。"
         }
       ],
       "history": [
@@ -33193,6 +33201,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:41:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
@@ -33201,20 +33216,28 @@
       "level": "Task",
       "title": "規格訂數值上限 2^53−1：模組/UI 規格明訂上限，對齊 UI 實作（R-M02）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:42:14+08:00",
+      "updatedAt": "2026-12-24T17:42:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/340",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-5 裁定衍生（改規格）：規格明訂數值上限 2^53−1（9007199254740991）。UI 實作已以 Number.MAX_SAFE_INTEGER 一致，本卡補齊規格文字。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-5 在 ui-spec UI-12 設定頁明訂偏好數值上限 9007199254740991（2^53−1，含）；index.html 與產生器同步。上限由設定畫面檢查；Rust 偏好格式仍是 u64（較寬，Owner 於 UIP-B1-05 接受），規格已如實寫明。"
         }
       ],
       "history": [
@@ -33224,6 +33247,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
@@ -33232,20 +33262,28 @@
       "level": "Task",
       "title": "方案數值補進規格 D05：1/1、4/2、8/4 寫入規格（R-M02）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:43:00+08:00",
+      "updatedAt": "2026-12-24T17:43:12+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/341",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-7 裁定衍生（補規格）：方案數值 1/1、4/2、8/4 目前只在程式與測試，補進規格 D05。純文件變更。"
+        },
+        {
+          "at": "2026-12-24T17:43:12+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-7 將方案數值（每批 Task／並行）保守 1／1、平衡 4／2、效率優先 8／4 寫入規格 D05，與 preset() 一致。注意：phase1-spec/index.html 的 SHA-256 被 112 個檔案記錄（含 PD-P1 工單封包），合併後這些紀錄會過期；沒有 CI 會檢查，是否重新綁定請 Owner 決定。"
         }
       ],
       "history": [
@@ -33255,6 +33293,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:43:12+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
@@ -35333,7 +35378,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35348,7 +35393,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-2",
@@ -35356,7 +35401,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run exits with code 5 and names the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-3",
@@ -35364,7 +35409,7 @@
           "given": "files with uncommitted changes, staged changes and other branches",
           "when": "the program is launched and marks a card",
           "then": "branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-4",
@@ -35459,6 +35504,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納，見 07 §4.1。OQ-R7、OQ-R11 到第三批啟用前才需要決定。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-1～07-3 標 Red：PD-ALERT-BOARD-GUARD-01 的測試已存在（tests/board_guard.rs），尚未獨立驗收。07-1：s_alert_07_1_only_current_board_is_judged、s_alert_07_1_fetch_failure_is_not_current、s_alert_07_1_fetch_that_takes_too_long_is_ended、s_alert_07_1_observe_checks_too；07-2：s_alert_07_2_not_a_plain_main、s_alert_07_2_no_repository_at_all；07-3：s_alert_07_3_git_state_unchanged、s_alert_07_3_git_allow_list、s_alert_07_3_branch_change_stops_writes、s_alert_07_3_git_gets_no_token。其他情境未動。"
         }
       ],
       "history": [
@@ -35476,14 +35526,16 @@
       "level": "Task",
       "title": "T21 執行前檢查工作目錄：看板過期、分支、不動 git",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T17:51:35+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/346",
       "estimate": {
         "hours": 5
       },
@@ -35512,6 +35564,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。每次 tick（observe 也是）先檢查工作目錄：不是單純的 main 回 exit 5，看板過期回 exit 6，main 抓不到或 git 無法判斷回 exit 2，都不判讀、不寫看板；寫入前再確認一次分支與 HEAD。git 只在 git_guard.rs 一處啟動，只限允許清單。observe 的 exit 2 分清看板讀不到與 observed.json 不能用（#337 驗收低度項）。允許清單外的改動（協調者同意，斷言未動、未刪案例）：新增 tests/common/mod.rs 建暫存 git 目錄；tests/runner.rs、tests/unattended.rs、tests/observe.rs 各加 mod common 與一次呼叫，因為暫存專案不是 git 目錄時一律 exit 5。RED：關掉檢查時 17 條中 13 條失敗；GREEN：17 條全過。沒有啟用監控，也沒有安裝排程；本卡獨立驗收且 09 §4.1 第一批前置完成前，不可對真的看板啟用。"
         }
       ],
       "history": [
@@ -35521,6 +35578,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

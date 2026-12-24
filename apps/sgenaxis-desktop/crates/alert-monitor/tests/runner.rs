@@ -1,6 +1,7 @@
 //! T16 (PD-ALERT-RUNNER-01): the program, its file locations and its exit codes.
 //! Every test has its own temporary project folder; no real board, settings folder
 //! or GitHub is used.
+mod common;
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
 use eluslot_alert_monitor::adapters::clock::{utc_rfc3339, SystemClock};
 use eluslot_alert_monitor::adapters::github::{GhCliGitHub, GhRunner};
@@ -38,6 +39,7 @@ impl Project {
         ));
         fs::create_dir_all(dir.join("docs")).unwrap();
         fs::create_dir_all(dir.join("tools/board/runtime/alert-monitor")).unwrap();
+        common::plain_main(&dir);
         Self(dir)
     }
     /// `config`, a baseline at `T1` and one card long past the severe threshold.

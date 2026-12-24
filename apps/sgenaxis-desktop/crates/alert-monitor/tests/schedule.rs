@@ -19,6 +19,8 @@ use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod common;
+
 const NOW: &str = "2027-01-05T09:00:00Z";
 const TOKEN: &str = "ghp_SECRETTOKEN1234567890";
 const OTHER: &str = r"\Someone\Else";
@@ -343,6 +345,50 @@ fn s_alert_06_10_definition_escapes_and_has_no_token() {
         assert!(said.contains("The monitor is off"), "{said}");
         assert_eq!(m.schedule(&["remove"], None).0, 0);
     }
+}
+
+/// What the schedule starts checks the project folder first, like `tick` by hand.
+#[test]
+fn s_alert_06_10_scheduled_run_checks_the_folder_first() {
+    let folder = Folder::new();
+    let (root, m) = (folder.project("project"), Machine::new(&folder));
+    settings(&root, 120, true);
+    let files = Files::under(&root);
+    fs::write(&files.baseline, "{\"enabledAt\":\"2026-01-05T09:00:00Z\"}").unwrap();
+    let board = json!({ "version": 1, "project": "p", "updatedAt": NOW, "items": [{
+        "id": "T-1", "level": "Task", "title": "t", "status": "In Progress", "light": "Green",
+        "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-05T10:00:00Z"
+    }] });
+    fs::write(&files.board, board.to_string()).unwrap();
+    assert_eq!(m.install(&root, "15").0, 0);
+    let line = &read_xml(&folder, &m.definition(), &["Arguments"])[0];
+    let start = || {
+        common::isolate();
+        let done = Command::new(env!("CARGO_BIN_EXE_alert-monitor-task"))
+            .raw_arg(line)
+            .env_remove(TOKEN_VAR)
+            // The temporary folder may itself lie in somebody's git folder.
+            .env("GIT_CEILING_DIRECTORIES", &folder.0)
+            .output()
+            .unwrap();
+        let runs: Value = serde_json::from_slice(&fs::read(&files.last_run).unwrap()).unwrap();
+        (done.status.code(), runs["scheduled"].clone())
+    };
+    let (code, run) = start();
+    assert_eq!((code, &run["judged"]), (Some(5), &json!("none")), "{run}");
+    assert!(!files.observed.exists());
+
+    common::plain_main(&root);
+    let (code, run) = start();
+    assert_eq!((code, &run["judged"]), (Some(0), &json!("local")), "{run}");
+    let observed = fs::read_to_string(&files.observed).unwrap();
+    assert!(observed.contains("T-1"), "{observed}");
+
+    common::git(&root, &["switch", "-q", "-c", "other"]);
+    let (code, run) = start();
+    assert_eq!((code, &run["judged"]), (Some(5), &json!("none")), "{run}");
+    assert_eq!(fs::read_to_string(&files.observed).unwrap(), observed);
+    assert_eq!(fs::read_to_string(&files.board).unwrap(), board.to_string());
 }
 
 #[test]
