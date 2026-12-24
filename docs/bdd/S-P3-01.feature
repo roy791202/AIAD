@@ -60,3 +60,9 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given the PR's changed-file list cannot be read completely
     When the engine evaluates diff scope
     Then it does not treat the diff as safe and the result is not ALLOWED
+
+  @S-P3-01-9
+  Scenario: On a rename/move the read adapter really reports the old path (feeds diff_scope)
+    Given a real PR whose diff renames or moves a file from an old path to a new path
+    When the read adapter reports the changed files
+    Then it reports both the new path and the original old path, so diff_scope can match a protected old path
