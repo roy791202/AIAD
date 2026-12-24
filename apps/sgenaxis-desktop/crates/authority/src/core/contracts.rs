@@ -680,6 +680,24 @@ fn is_hash(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Control characters, and those that show as nothing or as an unusual space.
+fn is_invisible(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// What an `ALLOWED` event may refer to: visible text that does not say `missing` in any
+/// letter case. The spec names only `missing:<name>`, so nothing more is asked for.
+fn names_present_evidence(evidence_ref: &str) -> bool {
+    let text = evidence_ref.trim().to_lowercase();
+    !text.is_empty() && !text.starts_with("missing") && !evidence_ref.contains(is_invisible)
+}
+
 fn days_in_month(year: u32, month: u32) -> u32 {
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     match month {
@@ -724,7 +742,9 @@ fn is_utc_time(text: &str) -> bool {
 }
 
 /// Fields of one contract, none of them unknown or repeated.
-struct FieldSet<'a>(&'a [(String, FieldValue)]);
+struct FieldSet<'a> {
+    fields: &'a [(String, FieldValue)],
+}
 
 impl<'a> FieldSet<'a> {
     fn new(
@@ -739,11 +759,11 @@ impl<'a> FieldSet<'a> {
                 return Err(ContractError::Duplicate(name.clone()));
             }
         }
-        Ok(FieldSet(fields))
+        Ok(FieldSet { fields })
     }
 
     fn value(&self, name: &str) -> Result<&'a FieldValue, ContractError> {
-        let field = self.0.iter().find(|(found, _)| found == name);
+        let field = self.fields.iter().find(|(found, _)| found == name);
         field
             .map(|(_, value)| value)
             .ok_or_else(|| ContractError::Missing(name.to_owned()))
@@ -948,7 +968,7 @@ impl AuditEvent {
         let refused = matches!(self.decision, Decision::Denied(_) | Decision::Blocked(_));
         require(refused || !(no_time || no_policy), "decision")?;
         let allowed = matches!(self.decision, Decision::Allowed(_));
-        let any_missing = refs.iter().any(|r| r.starts_with("missing:"));
-        require(!(allowed && any_missing), "evidence_refs")
+        let all_present = refs.iter().all(|r| names_present_evidence(r));
+        require(!allowed || all_present, "evidence_refs")
     }
 }

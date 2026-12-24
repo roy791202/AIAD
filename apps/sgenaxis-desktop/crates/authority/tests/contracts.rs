@@ -435,6 +435,52 @@ fn s_da_01_2_allowed_with_missing_evidence_rejected() {
     assert!(is_accepted(&event(Decision::Allowed, &["ci"])));
 }
 
+/// The spec only fixes `missing:<name>`. Any other spelling of it must not slip through,
+/// and neither may characters that a reader of the audit cannot see.
+#[test]
+fn s_da_01_2_allowed_refuses_disguised_missing_evidence() {
+    for disguised in [
+        "MISSING:ci",
+        "Missing:clock",
+        " missing:ci",
+        "missing:ci ",
+        "missing :ci",
+        "missing",
+        "missing\u{ff1a}ci",
+        "\tmissing:x",
+        "\u{feff}missing:ci",
+        "\u{a0}missing:ci",
+        "\u{3000}missing:ci",
+        "mis\u{200b}sing:ci",
+        "mis\u{ad}sing:ci",
+        "\u{202e}ic:gnissim",
+        "ci\u{0}",
+        "ci\nmissing:x",
+        "ci\u{85}",
+        "ci\u{2028}x",
+        "ci\u{fe0f}",
+        "ci\u{e0041}",
+        " ",
+    ] {
+        let refused = event(Decision::Allowed, &["ci", disguised]);
+        assert_eq!(
+            refused.validate().err(),
+            invalid("evidence_refs"),
+            "{disguised:?}"
+        );
+        assert!(!is_accepted(&refused));
+    }
+    for plain in [
+        "ci",
+        "review: passed by 2",
+        "head:1111",
+        "證據:通過",
+        "not missing",
+    ] {
+        assert!(is_accepted(&event(Decision::Allowed, &[plain])), "{plain}");
+    }
+}
+
 #[test]
 fn s_da_01_2_validate_checks_every_field_of_a_built_event() {
     let changes: [(&str, Change); 11] = [
