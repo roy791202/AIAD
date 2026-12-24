@@ -713,7 +713,7 @@ fn assert_denied_as_outside(snapshot: &RequestSnapshot, case: &str) {
 }
 
 /// Neither listed nor in a product folder.
-const OUTSIDE_PATHS: [&str; 37] = [
+const OUTSIDE_PATHS: [&str; 39] = [
     "src/lib.rs",
     "README.md",
     "圖示/開始 頁面.png",
@@ -735,6 +735,8 @@ const OUTSIDE_PATHS: [&str; 37] = [
     "docs",
     "docs/",
     "apps\\a.rs",
+    "docs/a\\b.md",
+    "docs/a\\..\\..\\b.md",
     "Docs/a.md",
     "APPS/a.rs",
     "docs2/a.md",
@@ -776,6 +778,10 @@ fn s_da_03_3_diff_outside_product_folders_denied() {
         pending.platform.as_mut().unwrap().ci.state = GateState::Pending;
         assert_denied_as_outside(&pending, path);
     }
+    // The first one is named.
+    let verdict = classify_diff(&texts(&[ORDINARY, "tools/b.txt", "tools/a.txt"]), &[]);
+    let path = "tools/b.txt".to_owned();
+    assert_eq!(verdict, DiffScopeVerdict::OutsideProductFolders { path });
 }
 
 /// Whatever lies in the root today, and whatever may be added there.
