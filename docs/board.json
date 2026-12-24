@@ -36024,7 +36024,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T23:50:44+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36087,7 +36087,7 @@
           "given": "a branch for \"PD-DEMO-01\" with <pr> and no activity for <minutes> minutes",
           "when": "the program is launched",
           "then": "the result for \"PD-DEMO-01\" is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-8",
@@ -36095,7 +36095,7 @@
           "given": "a stalled branch for \"PD-DEMO-01\"",
           "when": "the program is launched",
           "then": "the result file lists the Task, the branch, the pull request if any, the time without activity and the light",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-9",
@@ -36103,7 +36103,7 @@
           "given": "the local board is behind main",
           "when": "the program is launched",
           "then": "the branch is still judged against the board on main",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-10",
@@ -36291,14 +36291,16 @@
       "level": "Task",
       "title": "T27 判讀停住的分支並寫結果檔",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-25T02:48:08+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/366",
       "estimate": {
         "hours": 3
       },
@@ -36322,6 +36324,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。相依改為 PD-ALERT-SCHEDULE-01（T18）、PD-ALERT-BRANCH-PR-01（T26）；不再相依 T24。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。看板判讀之後依 classify_stall 與既有門檻判讀停住的分支，寫 branches.json；讀不到時保留上次結果並註明時間與原因。last-run.json 與 schedule status 顯示件數。不寫看板、不推通知、不開卡。依協調者裁示，獨立 commit 改 tests/common/mod.rs、tests/observe.rs、tests/board_guard.rs：每次檢查會多一份 refs/alert-monitor/heads/ 與 branches.json，其他 ref 仍逐一斷言不變。同一 PR 補 T26 的兩個測試缺口（git_branches.rs、tests/branch_scan.rs）。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -36331,6 +36338,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
