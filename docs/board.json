@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T17:24:00+08:00",
+  "updatedAt": "2026-12-24T18:45:05+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33216,20 +33216,28 @@
       "level": "Task",
       "title": "規格訂數值上限 2^53−1：模組/UI 規格明訂上限，對齊 UI 實作（R-M02）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:42:14+08:00",
+      "updatedAt": "2026-12-24T17:42:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/340",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-5 裁定衍生（改規格）：規格明訂數值上限 2^53−1（9007199254740991）。UI 實作已以 Number.MAX_SAFE_INTEGER 一致，本卡補齊規格文字。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-5 在 ui-spec UI-12 設定頁明訂偏好數值上限 9007199254740991（2^53−1，含）；index.html 與產生器同步。上限由設定畫面檢查；Rust 偏好格式仍是 u64（較寬，Owner 於 UIP-B1-05 接受），規格已如實寫明。"
         }
       ],
       "history": [
@@ -33239,6 +33247,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
@@ -34761,7 +34776,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T17:22:48+08:00",
+      "updatedAt": "2026-12-24T18:51:27+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34848,7 +34863,7 @@
           "given": "the configuration is usable and no schedule is installed",
           "when": "the Owner installs the schedule with an interval",
           "then": "one Windows task runs the program for this project folder at that interval",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-11",
@@ -34856,7 +34871,7 @@
           "given": "the schedule is <before>",
           "when": "the Owner runs <action> as a dry run",
           "then": "what would be done is shown, without any token",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-12",
@@ -34864,7 +34879,7 @@
           "given": "the monitor schedule and another Windows task are installed",
           "when": "the Owner removes the monitor schedule",
           "then": "the status says the schedule is not installed",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-13",
@@ -34896,7 +34911,7 @@
           "given": "the bot token and the chat are set in the environment",
           "when": "one message with markup characters and non-ASCII text is sent",
           "then": "the Telegram service receives exactly one request for that chat",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-17",
@@ -34904,7 +34919,7 @@
           "given": "the Telegram service <behaviour>",
           "when": "a message is sent",
           "then": "the failure is reported within the time limit and the program does not crash",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-18",
@@ -34912,7 +34927,7 @@
           "given": "the bot token and the chat are set only in the environment",
           "when": "sending succeeds, fails or times out",
           "then": "neither appears in output, monitor files, board text or any started program's command line",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -34960,6 +34975,16 @@
           "at": "2026-12-24T17:22:48+08:00",
           "by": "dev-agent",
           "text": "情境 06-13～06-15 標 Red：PD-ALERT-OBSERVE-01 的測試已存在（tests/observe.rs），尚未獨立驗收。06-13：s_alert_06_13_observe_writes_nothing；06-14：s_alert_06_14_one_entry_per_stall、s_alert_06_14_damaged_record_is_reported；06-15：s_alert_06_15_write_is_explicit。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-16～06-18 標 Red：PD-ALERT-TELEGRAM-SEND-01 的測試已存在（tests/telegram_send.rs），尚未獨立驗收。06-16：s_alert_06_16_*（2 條）；06-17：s_alert_06_17_*（4 條）；06-18：s_alert_06_18_*（5 條，另有 telegram_send.rs 內 1 條單元測試）。S-9 要真的 bot，未測。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-10～06-12 標 Red：PD-ALERT-SCHEDULE-01 的測試已存在（tests/schedule.rs 與 src/adapters/schedule.rs），尚未獨立驗收。06-10：s_alert_06_10_install_registers_one_task、s_alert_06_10_definition_escapes_and_has_no_token、s_alert_06_10_other_root_or_bad_interval_refused、s_alert_06_10_unreadable_task_is_not_overwritten、s_alert_06_10_interval_bounds、s_alert_06_10_install_needs_settings_and_program、s_alert_06_10_unusable_arguments_exit_1、s_alert_06_10_status_uses_scheduled_run、s_alert_06_10_status_shows_everything_and_writes_nothing、s_alert_06_10_status_asks_to_reinstall、s_alert_06_10_task_program_has_no_console_window、s_alert_06_10_values_reach_the_scheduler_unchanged、s_alert_06_10_failed_install_leaves_nothing_behind、s_alert_06_10_powershell_is_started_with_fixed_text_only、s_alert_06_10_hanging_powershell_is_ended_with_its_children、s_alert_06_10_children_open_no_window；06-11：s_alert_06_11_dry_run_changes_nothing；06-12：s_alert_06_12_remove_only_own_task、s_alert_06_12_absent_is_not_denied、s_alert_06_12_error_codes_not_texts_decide、s_alert_06_12_unusable_answers_are_reported。其他情境未動。"
         }
       ],
       "history": [
@@ -35178,14 +35203,16 @@
       "level": "Task",
       "title": "T18 Windows 排程安裝／移除／狀態＋dry-run",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T18:27:27+08:00",
+      "updatedAt": "2026-12-24T18:51:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/347",
       "estimate": {
         "hours": 6
       },
@@ -35214,6 +35241,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。新增 schedule install／remove（都可 --dry-run）／status 與不開視窗的 alert-monitor-task.exe。測試只用記憶體內的工作清單或假的 COM 物件；沒有建立、修改、刪除或查詢任何真的 Windows 排程，也沒有啟用監控。RED：空殼時 24 條全部失敗；GREEN：24 條全過。未驗證（留給 06 §8 S-1～S-8）：Windows 是否接受工作定義、拒絕存取的實際代碼、排程環境有沒有 token、有沒有視窗跳出、專案路徑含 $(Arg0) 或 %名稱% 時會不會被工作排程器代換。規格沒寫：remove 後留下空的 \\EluSlot 資料夾。"
         }
       ],
       "history": [
@@ -35223,6 +35255,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:51:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -35293,14 +35332,16 @@
       "level": "Task",
       "title": "T20 真的 Telegram 傳輸",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T18:27:14+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/345",
       "estimate": {
         "hours": 3
       },
@@ -35324,6 +35365,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。用 System32 的 curl.exe 送純文字；網址、token、chat、訊息只從 stdin 傳入，curl 以空環境啟動（不讀 .curlrc、不用 proxy）；正式位址寫死且限 https；10 秒總時限；不重試、不跟隨重新導向。RED：空殼時 11 條全失敗；GREEN：11 條全過，另 1 條單元測試。尚未接到 run_tick（T13）；沒有連過 Telegram、沒有建立 bot、沒有讀取 token。規格疑點（4096 的計算、proxy）見 PR #345。"
         }
       ],
       "history": [
@@ -35333,6 +35379,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #345；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -35344,7 +35397,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35359,7 +35412,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-2",
@@ -35367,7 +35420,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run exits with code 5 and names the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-3",
@@ -35375,7 +35428,7 @@
           "given": "files with uncommitted changes, staged changes and other branches",
           "when": "the program is launched and marks a card",
           "then": "branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-4",
@@ -35470,6 +35523,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納，見 07 §4.1。OQ-R7、OQ-R11 到第三批啟用前才需要決定。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-1～07-3 標 Red：PD-ALERT-BOARD-GUARD-01 的測試已存在（tests/board_guard.rs），尚未獨立驗收。07-1：s_alert_07_1_only_current_board_is_judged、s_alert_07_1_fetch_failure_is_not_current、s_alert_07_1_fetch_that_takes_too_long_is_ended、s_alert_07_1_observe_checks_too；07-2：s_alert_07_2_not_a_plain_main、s_alert_07_2_no_repository_at_all；07-3：s_alert_07_3_git_state_unchanged、s_alert_07_3_git_allow_list、s_alert_07_3_branch_change_stops_writes、s_alert_07_3_git_gets_no_token。其他情境未動。"
         }
       ],
       "history": [
@@ -35487,14 +35545,16 @@
       "level": "Task",
       "title": "T21 執行前檢查工作目錄：看板過期、分支、不動 git",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T17:51:35+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/346",
       "estimate": {
         "hours": 5
       },
@@ -35523,6 +35583,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。每次 tick（observe 也是）先檢查工作目錄：不是單純的 main 回 exit 5，看板過期回 exit 6，main 抓不到或 git 無法判斷回 exit 2，都不判讀、不寫看板；寫入前再確認一次分支與 HEAD。git 只在 git_guard.rs 一處啟動，只限允許清單。observe 的 exit 2 分清看板讀不到與 observed.json 不能用（#337 驗收低度項）。允許清單外的改動（協調者同意，斷言未動、未刪案例）：新增 tests/common/mod.rs 建暫存 git 目錄；tests/runner.rs、tests/unattended.rs、tests/observe.rs 各加 mod common 與一次呼叫，因為暫存專案不是 git 目錄時一律 exit 5。RED：關掉檢查時 17 條中 13 條失敗；GREEN：17 條全過。沒有啟用監控，也沒有安裝排程；本卡獨立驗收且 09 §4.1 第一批前置完成前，不可對真的看板啟用。"
         }
       ],
       "history": [
@@ -35532,6 +35597,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -36701,7 +36773,10 @@
           "given": "a pr.merge request and an empty registry (the P2 default)",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED, no executor is invoked, no remote side effect",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_01_1_empty_registry_denies_pr_merge"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-01-2",
@@ -36809,7 +36884,25 @@
           "given": "an active verified A4 grant with valid certificate and all matches/gates passing",
           "when": "the engine evaluates the request",
           "then": "decision is ALLOWED (decision only; execution is S-DA-04)",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_1_valid_a4_all_gates_allowed",
+            "tests/evaluator.rs::s_da_02_1_mode_other_than_a4_denied",
+            "tests/evaluator.rs::s_da_02_1_every_denying_condition_alone_denies",
+            "tests/evaluator.rs::s_da_02_1_policy_off_or_missing_denied",
+            "tests/evaluator.rs::s_da_02_1_each_gate_is_mandatory",
+            "tests/evaluator.rs::s_da_02_1_required_evidence_of_pr_merge",
+            "tests/evaluator.rs::s_da_02_1_action_without_required_evidence_blocked",
+            "tests/evaluator.rs::s_da_02_1_authorize_only_when_allowed_and_not_applied",
+            "tests/evaluator.rs::s_da_02_1_authorize_needs_a_pull_request_number",
+            "tests/evaluator.rs::s_da_02_1_every_grant_field_is_mandatory",
+            "tests/evaluator.rs::s_da_02_1_hidden_characters_in_a_grant_field_denied",
+            "tests/evaluator.rs::s_da_02_1_hidden_characters_in_a_request_field_denied",
+            "tests/evaluator.rs::s_da_02_1_clear_text_is_visible_throughout",
+            "tests/evaluator.rs::s_da_02_1_unusable_diff_list_denied",
+            "tests/evaluator.rs::s_da_02_1_allowed_lists_all_its_evidence",
+            "src/core/evaluator.rs::s_da_02_1_empty_evidence_list_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-2",
@@ -36817,7 +36910,10 @@
           "given": "an otherwise valid grant whose subject/action/resource/target does not exactly match",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; reason names the mismatched field",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_2_single_field_mismatch_denied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-3",
@@ -36825,7 +36921,11 @@
           "given": "a grant whose resource is 'example/*' or target is '*'",
           "when": "the engine evaluates a specific request",
           "then": "decision is DENIED; the wildcard matches nothing",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_3_wildcard_not_honoured",
+            "tests/evaluator.rs::s_da_02_3_wildcard_anywhere_in_a_field_denied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-4",
@@ -36833,7 +36933,13 @@
           "given": "a grant whose expires_at is past or valid_from is future relative to now",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_4_expired_or_not_yet_valid_denied",
+            "tests/evaluator.rs::s_da_02_4_fractions_of_a_second_are_compared_as_time",
+            "tests/evaluator.rs::s_da_02_4_empty_or_reversed_window_is_never_valid",
+            "tests/evaluator.rs::s_da_02_4_impossible_times_are_not_compared"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-5",
@@ -36841,7 +36947,10 @@
           "given": "a grant whose status is revoked",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; reason states the grant is revoked",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_5_revoked_denied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-6",
@@ -36878,7 +36987,11 @@
           "given": "an otherwise valid grant but invalid certificate or non-matching loop_fingerprint/policy_digest",
           "when": "the engine evaluates the request",
           "then": "decision is BLOCKED",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_7_every_blocking_condition_alone_blocks",
+            "tests/evaluator.rs::s_da_02_7_grant_differs_from_running_policy_blocked"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-8",
@@ -36886,7 +36999,10 @@
           "given": "an otherwise valid grant but CI/checks still pending",
           "when": "the engine evaluates the request",
           "then": "decision is WAIT; no executor is invoked",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_8_pending_gate_alone_waits"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-9",
@@ -36894,7 +37010,10 @@
           "given": "an otherwise valid grant but independent review has not passed",
           "when": "the engine evaluates the request",
           "then": "decision is BLOCKED",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_9_unfinished_review_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-10",
@@ -36902,7 +37021,15 @@
           "given": "review/check evidence bound to a head while current head differs",
           "when": "the engine evaluates the request",
           "then": "prior evidence is invalidated; decision is BLOCKED",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_10_each_gate_bound_to_request_head",
+            "tests/evaluator.rs::s_da_02_10_blank_or_unknown_head_blocked_even_when_all_agree",
+            "tests/evaluator.rs::s_da_02_10_actual_base_must_match_target",
+            "tests/evaluator.rs::s_da_02_10_unknown_heads_are_listed_as_missing",
+            "tests/evaluator.rs::s_da_02_10_hidden_characters_in_the_head_blocked",
+            "tests/evaluator.rs::s_da_02_10_base_branch_is_compared_exactly"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-11",
@@ -36910,7 +37037,12 @@
           "given": "a request shaped as self_grant or self_modify_authority",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; no port method can grant self, modify authority, bypass or force-push",
-          "status": "None"
+          "tests": [
+            "tests/evaluator.rs::s_da_02_11_forbidden_shape_denied",
+            "tests/evaluator.rs::s_da_02_11_all_forbidden_actions_denied_with_grant",
+            "tests/evaluator.rs::s_da_02_11_issuer_equal_to_subject_in_another_spelling_denied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-12",
@@ -37492,14 +37624,16 @@
       "level": "Task",
       "title": "T03 core/evaluator 純判定（default-deny/exact/mandatory/有效期/forbidden/五值）",
       "parentId": "S-DA-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:39:25+08:00",
+      "updatedAt": "2026-12-24T20:13:22+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/342",
       "estimate": {
         "hours": 5
       },
@@ -37526,6 +37660,21 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "純函式 evaluate_core(snapshot)->Decision。兼實現 S-DA-01 的 default-deny core（01-1）與 S-DA-02 的完整判定。零 I/O，可純單元測試。"
+        },
+        {
+          "at": "2026-12-24T17:44:56+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先補掃描漏洞（include 別名、r#use／use<T>、不可見字元，並收窄 &OperationKey 條目），獨立 commit。本體 RED：evaluate_core 未實作時 tests/evaluator.rs 28 條全失敗；GREEN：全過，另補 1 條不合法時間的測試，共 29 條。憑證欄位改為拒絕只有空白的內容，PINNED 同步更新；authorize 未改。未啟用任何真實能力。效期邊界相等時規格沒寫，目前採 valid_from <= now < expires_at，見 PR #342。"
+        },
+        {
+          "at": "2026-12-24T18:32:24+08:00",
+          "by": "dev-agent",
+          "text": "依 37cfe71e 驗收 FAIL 修正，重新送驗。grant 六個文字欄與請求的 subject／resource／target 空白或含不可見字元、version 不在 1..=i64 上限，一律 DENIED（先前會發出憑證）；pr_number 為 0 比照缺值；變更清單為空或含空白路徑 DENIED；issuer 與 subject 換寫法仍視為同一個；未知的 head 列入 missing。補驗收指出的 4 個測試缺口。RED：改實作前分兩輪共 13 條次失敗；GREEN：41 條全過。空白與不可見字元的判斷為 contracts 的 is_clear_text，供 registry 共用。PINNED 改兩行（pr_number、filled）。效期定案為 valid_from <= now < expires_at。未啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T20:13:22+08:00",
+          "by": "dev-agent",
+          "text": "依 40553f8f 複驗 FAIL 修正，重新送驗。不可見字元改以 Unicode 18.0.0 的 Default_Ignorable_Code_Point 為準，補上漏掉的 U+1BCA0–1BCA3、U+1D173–1D17A。tests/evaluator.rs 另抄官方範圍，逐碼位掃完整個 Unicode 範圍，不引用產品常數。RED：3 條失敗，逐碼位測試正好列出漏掉的 12 個；GREEN：46 條全過。另補 head 必須原樣比對的測試。新增測試名：s_da_02_1_exactly_the_listed_characters_are_refused、s_da_02_1_no_token_for_an_approval_that_cannot_be_seen、s_da_02_1_names_in_other_scripts_allowed、s_da_02_10_heads_are_compared_exactly、s_da_02_11_issuer_equal_to_subject_but_for_hidden_characters_denied。已知限制見 PR #342。未啟用任何真實能力。"
         }
       ],
       "history": [
@@ -37535,6 +37684,27 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T17:44:56+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #342；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T18:32:24+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "修正驗收退回的項目；READY_FOR_TDD，待獨立驗證代理重新驗收。"
+        },
+        {
+          "at": "2026-12-24T20:13:22+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "修正複驗退回的一項；READY_FOR_TDD，待獨立驗證代理重新驗收。"
         }
       ]
     },

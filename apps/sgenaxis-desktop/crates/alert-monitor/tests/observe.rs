@@ -1,6 +1,7 @@
 //! T19 (PD-ALERT-OBSERVE-01): observe mode records what would be marked and marks
 //! nothing. Only temporary project folders are used; GitHub is never asked.
 #![cfg(windows)]
+mod common;
 use eluslot_alert_monitor::adapters::baseline::disable;
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
 use eluslot_alert_monitor::adapters::config::ConfigFile;
@@ -36,6 +37,7 @@ impl Project {
         ));
         fs::create_dir_all(dir.join("docs")).unwrap();
         fs::create_dir_all(dir.join("tools/board/runtime/alert-monitor")).unwrap();
+        common::plain_main(&dir);
         let p = Self(dir);
         p.write_config(mode);
         let baseline = json!({ "enabledAt": BASELINE });
