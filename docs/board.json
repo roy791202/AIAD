@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T12:50:38+08:00",
+  "updatedAt": "2026-12-24T13:47:22+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33162,7 +33162,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T12:24:24+08:00",
+      "updatedAt": "2026-12-24T13:47:22+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33217,7 +33217,7 @@
           "given": "card \"T-1\" was already set to \"Red\" by the monitor on a previous tick for the same stall",
           "when": "a monitor tick runs again with the same signals",
           "then": "card \"T-1\" light stays \"Red\" and is not rewritten",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-7",
@@ -33225,7 +33225,7 @@
           "given": "card \"T-1\" was \"Yellow\" by the monitor on the previous tick",
           "when": "its signals cross the severe threshold on this tick",
           "then": "card \"T-1\" light moves to \"Red\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-8",
@@ -33259,6 +33259,11 @@
           "at": "2026-12-24T12:24:24+08:00",
           "by": "dev-agent",
           "text": "情境 02-5、02-8、02-9 標 Red：PD-ALERT-RUNTICK-M2-01 的整合測試已存在，尚未獨立驗收。02-6／02-7 未動。"
+        },
+        {
+          "at": "2026-12-24T13:47:22+08:00",
+          "by": "dev-agent",
+          "text": "情境 02-6、02-7 標 Red：PD-ALERT-CONVERGE-01 的整合測試 s_alert_02_6_persisting_stall_noted_once、s_alert_02_7_cross_level_single_new_note（tests/runtick_converge.rs）已存在，尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -33930,14 +33935,16 @@
       "level": "Task",
       "title": "T08 run-tick 冪等／收斂（同停滯不重複）",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T13:47:22+08:00",
+      "updatedAt": "2026-12-24T13:47:22+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/327",
       "estimate": {
         "hours": 2
       },
@@ -33950,6 +33957,16 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-24T13:47:22+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。run_tick 改為只呼叫 core converge() 判斷是否寫入；已是 Red 的卡不查 GitHub、不判讀，也不列入 TickOutcome.verdicts。RED：4 條斷言失敗（runtick_converge 2、github_adapter 2）；02-6／02-7 的測試在舊程式上即通過（舊碼自有同一套判斷），改以破壞 converge() 確認會失敗。GREEN：eluslot-alert-monitor 全過。"
+        },
+        {
+          "at": "2026-12-24T13:47:22+08:00",
+          "by": "dev-agent",
+          "text": "07-tasks T08 允許清單外的改動，路徑相對 apps/sgenaxis-desktop/crates/alert-monitor：src/adapters/github.rs（整體故障辨識補連線中斷、憑證、逾時與 HTTP 5xx，比對時忽略網址）；tests/github_adapter.rs（上述辨識與真實 runner 剩餘時限的測試）。理由：#324 驗收留下的兩個低度項併入本卡。"
         }
       ],
       "history": [
@@ -33959,6 +33976,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T13:47:22+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
