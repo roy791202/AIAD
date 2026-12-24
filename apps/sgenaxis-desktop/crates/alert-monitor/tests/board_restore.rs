@@ -603,6 +603,35 @@ fn should_put_back_marks_that_were_made_again_at_the_same_time() {
     assert_eq!(r.backups().len(), 2);
 }
 
+/// Two boards put back within one second.
+#[test]
+fn should_never_write_over_a_backup() {
+    let r = Repo::new();
+    let mut marked = Vec::new();
+    for now in [AT_3, AT_5] {
+        r.tick_at(now);
+        marked.push(r.board());
+        let code = r.with_fake(&["board", "restore"], &Fake::at(AT_9), &mut Vec::new());
+        assert_eq!(code, 0);
+    }
+    let mut kept = r.backups();
+    kept.sort();
+    marked.sort();
+    assert_eq!(kept, marked);
+}
+
+/// Git may keep its notes about the files in a second file.
+#[test]
+fn should_keep_the_line_ends_if_git_noted_no_size() {
+    let r = Repo::with("true", &board_text(items()));
+    let main = r.board();
+    r.git(&["update-index", "--split-index"]);
+    r.tick_at(AT_3);
+    r.restored();
+    assert_eq!(r.board(), main);
+    assert_eq!(r.git(&["status", "--porcelain"]), "");
+}
+
 /// The board server commits by itself (03 §3.4). What is committed stays.
 #[test]
 fn should_leave_marks_that_are_committed() {

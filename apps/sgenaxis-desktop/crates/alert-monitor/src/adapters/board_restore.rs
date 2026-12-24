@@ -411,11 +411,7 @@ fn with_marks<'a>(before: &Value, card: &Value, written: &'a [Mark]) -> (Value, 
         new.into_iter()
             .any(|e| e["by"] == "monitor" && e["at"] == at)
     };
-    let is_here = |m: &Mark| {
-        has_entry("history", &m.at)
-            || has_entry("notes", &m.at)
-            || (card["updatedAt"] == m.at && before["updatedAt"] != m.at)
-    };
+    let is_here = |m: &Mark| has_entry("history", &m.at) || has_entry("notes", &m.at);
     let mut expected = before.clone();
     let mut marks: Vec<&Mark> = Vec::new();
     if !before.is_object() {
