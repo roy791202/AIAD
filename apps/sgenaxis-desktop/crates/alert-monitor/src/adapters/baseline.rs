@@ -17,6 +17,10 @@ fn unusable(problem: &str) -> PortError {
     PortError::Rejected(format!("baseline is {problem}"))
 }
 
+fn compact(json: &str) -> String {
+    json.split_whitespace().collect()
+}
+
 fn epoch_now(clock: &dyn ClockPort) -> Result<(String, i64), PortError> {
     let now = clock.now_rfc3339();
     let epoch = parse_rfc3339(&now)
@@ -41,7 +45,9 @@ impl Baseline {
         let enabled_at = serde_json::from_str::<Value>(&text)
             .ok()
             .and_then(|v| v.get("enabledAt")?.as_str().map(String::from))
-            .ok_or_else(|| unusable("not readable: no enabledAt text"))?;
+            // Exactly the shape `enable` writes: a repeated key would hide a second time.
+            .filter(|at| compact(&text) == compact(&json!({ "enabledAt": at }).to_string()))
+            .ok_or_else(|| unusable("not readable: expected one enabledAt text"))?;
         let epoch = parse_rfc3339(&enabled_at).ok_or_else(|| unusable("not a time with offset"))?;
         if epoch > now {
             return Err(unusable("later than now"));
