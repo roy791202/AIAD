@@ -5,6 +5,7 @@ pub mod baseline;
 pub mod boardjson;
 pub mod clock;
 pub mod config;
+pub mod git_guard;
 pub mod github;
 pub mod instance_lock;
 pub mod observe;
