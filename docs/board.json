@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T14:57:04+08:00",
+  "updatedAt": "2026-12-24T16:05:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27246,6 +27246,59 @@
       ],
       "completedAt": "2026-12-19T12:45:00+08:00",
       "approvedBy": "roy791202 (Owner)"
+    },
+    {
+      "id": "PD-GIT-FETCH-HARDEN-01",
+      "level": "Task",
+      "title": "GIT：審核式 fetch 只寫 refs/remotes/<同一 remote>/（修正目的端檢查漏洞）",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-24T15:20:00+08:00",
+      "updatedAt": "2026-12-24T16:05:00+08:00",
+      "startedAt": "2026-12-24T15:20:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/333",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "notes": [
+        {
+          "at": "2026-12-24T15:20:00+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 同意開這張卡。範圍：fetch 的 src:dst 目的端以允許清單檢查；使用者設定的 remote.<name>.fetch 越界時拒絕；host 與 adapter 共用同一份檢查。不改 .feature，不關閉舊 PR #184、#185、#186。"
+        },
+        {
+          "at": "2026-12-24T15:20:00+08:00",
+          "by": "dev-agent",
+          "text": "掛在 Epic PRODUCT-DEV-20261023：main 上沒有 fetch 的 Story，其他 Git 寫入 Story 都屬於這個 Epic；掛到別的 Story 會混淆它的驗收情境。沒有對應的 BDD 情境，所以不填 scenarioIds。"
+        },
+        {
+          "at": "2026-12-24T16:05:00+08:00",
+          "by": "dev-agent",
+          "text": "漏洞已用暫存 repo 證實：核准後 x:refs/heads/x 會建立本機分支；mirror 設定下會移動並刪除本機分支。開發者自測通過，不算驗收；READY_FOR_TDD，待獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T15:20:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡；開始實作。"
+        },
+        {
+          "at": "2026-12-24T16:05:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #333 已開；READY_FOR_TDD。"
+        }
+      ]
     },
     {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
