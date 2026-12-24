@@ -36783,12 +36783,14 @@
             "tests/registry_identity.rs::s_da_02_6_wildcard_in_any_field_is_rejected",
             "tests/registry_identity.rs::s_da_02_6_errors_never_carry_grant_content",
             "tests/registry_identity.rs::s_da_02_6_version_must_exceed_every_registered_one",
-            "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_both_histories",
+            "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_the_target",
+            "tests/registry_identity.rs::s_da_02_6_grant_id_keeps_its_scope",
+            "tests/registry_identity.rs::s_da_02_6_grant_registered_as_revoked_stays_revoked",
             "tests/registry_identity.rs::s_da_02_6_version_is_unique_per_target",
             "tests/registry_identity.rs::s_da_02_6_concurrent_registrations_never_share_a_version",
             "tests/registry_identity.rs::s_da_02_6_lookup_needs_all_four_fields",
             "tests/registry_identity.rs::s_da_02_6_revoking_changes_only_the_status",
-            "tests/registry_identity.rs::s_da_02_6_revoking_covers_every_version_of_the_grant",
+            "tests/registry_identity.rs::s_da_02_6_revoking_reaches_the_latest_version_of_that_grant",
             "tests/registry_identity.rs::s_da_02_6_registry_never_revives_or_falls_back",
             "tests/registry_identity.rs::s_da_02_6_unavailable_registry_answers_and_changes_nothing",
             "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures"
@@ -37470,7 +37472,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T17:37:49+08:00",
-      "updatedAt": "2026-12-24T17:40:38+08:00",
+      "updatedAt": "2026-12-24T17:59:23+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37497,6 +37499,11 @@
           "at": "2026-12-24T17:40:38+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。RED：方法為 unimplemented 時 tests/registry_identity.rs 20 條全失敗；GREEN：20 條全過；逐一改壞 registry 的 10 條規則都有測試失敗，已還原。S-DA-02-6 只驗到 registry 不收偽造批准，「相符請求 DENIED」要等 evaluator，情境標 Red。未啟用任何真實能力。規格疑點見 PR #338。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "by": "dev-agent",
+          "text": "送驗前補強：同一 grant_id 已登記過（含已撤銷）時，新版本的 subject、action、resource、target 必須與先前相同，否則 Rejected；要換範圍就用新的 grant_id。規格未寫，管理者採較嚴做法，P3 真實 registry 應沿用。RED：新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 22 條全過。S-DA-02-6 的 DENIED 半邊由 T05 認領；approval 未綁定 grant 內容，列為 P3 啟用前必辦。"
         }
       ],
       "history": [
@@ -37513,6 +37520,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #338；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "送驗前補強登記規則；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
