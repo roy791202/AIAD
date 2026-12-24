@@ -25922,6 +25922,132 @@
       ]
     },
     {
+      "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01",
+      "level": "Task",
+      "title": "M03｜修正 viewer-refresh：無關的 refresh 失敗不停用現有預覽",
+      "parentId": "S-M03-VIEWER-REFRESH-REVIEW-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T12:14:14+08:00",
+      "updatedAt": "2026-12-24T13:04:38+08:00",
+      "startedAt": "2026-12-24T12:14:14+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/323",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-1",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-2",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-3",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-4",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-5",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-6"
+      ],
+      "bdd": [
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-1",
+          "title": "未授權呼叫者不影響現有預覽",
+          "given": "目前預覽可操作",
+          "when": "未授權呼叫者（含其他 consumer 或 window）送出 refresh",
+          "then": "回 UnauthorizedCaller，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-01..05, VRC-17..18, VRC-34..40"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-2",
+          "title": "過期或不相符的識別碼不影響現有預覽",
+          "given": "refresh 已成功，新預覽可操作",
+          "when": "重送舊的或不相符的 preview_session",
+          "then": "回 PreviewClosed，新預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-06..07"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-3",
+          "title": "格式錯誤的請求不影響現有預覽",
+          "given": "目前預覽可操作",
+          "when": "送出格式錯誤的 refresh 請求",
+          "then": "回 InvalidRequest 與原 details，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-08..14"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-4",
+          "title": "真正的失效仍停用預覽",
+          "given": "目前預覽可操作",
+          "when": "refresh 遇到 StaleRevision（只限預覽已落後，或 delivery 階段才發現版本改變）、相依失效、codec 錯誤，或其他維持原設計的失敗",
+          "then": "回原錯誤碼與 details，預覽標為 stale 且不可操作",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-15..16, VRC-19..20, VRC-23..29, VRC-32..33, VRC-41..43, VRC-46"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-5",
+          "title": "重複的 node id 會被拒絕",
+          "given": "投影的 mock_state 或 capabilities 有重複 node id",
+          "when": "送出 refresh",
+          "then": "回 DependencyNotReady（C1_CODEC），不替換預覽",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-21..22"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-6",
+          "title": "只有請求版本不符時不影響仍是最新版的預覽",
+          "given": "目前預覽的 revision 與 capture 觀察到的相同",
+          "when": "送出 expected_revision 不符的 refresh",
+          "then": "回 StaleRevision 與原 details，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-30..31, VRC-44..45, VRC-47..48"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 決定：未授權呼叫者、過期或不相符的識別碼（預覽未關閉時）、格式錯誤的請求，只回原錯誤，現有預覽不變。只新增 docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/，原包不變，沒有產品程式。RED：原模型 202 項中 39 項失敗，都只差在預覽狀態；GREEN：修正模型 202/202，18 個改壞的模型都被抓到。READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "by": "dev-agent",
+          "text": "待使用者確認（目前維持原行為，停用預覽）：MissingBinding、StaleOwner、預覽本身已關閉、只有請求的 expected_revision 錯誤而預覽仍是最新版、身分紀錄格式錯誤的 DependencyNotReady。"
+        },
+        {
+          "at": "2026-12-24T12:37:24+08:00",
+          "by": "dev-agent",
+          "text": "使用者追加決定：請求的 expected_revision 不符但預覽仍是最新版時，只回 StaleRevision，預覽不變；預覽已落後於 capture 或 delivery 階段才發現版本改變，仍停用。另補驗收指出的案例缺口（多種錯誤同時出現、consumer 其他值、回傳狀態不與輸入共用物件）。RED：前一版模型 VRC-30、31 失敗；GREEN：212/212，32 個改壞的模型都被抓到。MissingBinding、StaleOwner、預覽已關閉、身分紀錄損壞維持原設計，使用者未另作決定；上一則備註的待確認清單以此為準。"
+        },
+        {
+          "at": "2026-12-24T13:04:38+08:00",
+          "by": "dev-agent",
+          "text": "複驗 FAIL（27a03d0b）修正，模型不變：情境 -4 的 StaleRevision 改為只限預覽已落後或 delivery 階段才發現版本改變；新增情境 -6（只有請求版本不符）；VRC-01～48 全部列入對應情境。補 VRC-41～48 與 8 個改壞的模型，這些模型在舊案例下全部未被抓到，補案例後 40/40 抓到，220/220 通過。待重新獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "建立修正包工單並完成 RED→GREEN；READY_FOR_TDD。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M03-VIEWER-CLOSE-REVIEW-01",
       "level": "Task",
       "title": "M03｜獨立複驗 viewer-close-review",

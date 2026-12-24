@@ -1,0 +1,282 @@
+[
+  {
+    "name": "drop UnauthorizedCaller rule",
+    "target": "correction",
+    "old": "('UnauthorizedCaller', 'InvalidRequest')",
+    "new": "('InvalidRequest',)",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "drop InvalidRequest rule",
+    "target": "correction",
+    "old": "('UnauthorizedCaller', 'InvalidRequest')",
+    "new": "('UnauthorizedCaller',)",
+    "caught_by": "VRC-08"
+  },
+  {
+    "name": "drop stale handle rule",
+    "target": "correction",
+    "old": "return code == 'PreviewClosed' and",
+    "new": "return False and",
+    "caught_by": "VRC-07"
+  },
+  {
+    "name": "overcorrect StaleRevision",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'StaleRevision')",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "overcorrect MissingBinding",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'MissingBinding')",
+    "caught_by": "VRC-23"
+  },
+  {
+    "name": "overcorrect StaleOwner",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'StaleOwner')",
+    "caught_by": "VRC-25"
+  },
+  {
+    "name": "overcorrect DependencyNotReady",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'DependencyNotReady')",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "overcorrect CodecRejected",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'CodecRejected')",
+    "caught_by": "VRC-20"
+  },
+  {
+    "name": "ignore that the preview is closed",
+    "target": "correction",
+    "old": "not before['closed'] and ",
+    "new": "",
+    "caught_by": "VRC-27"
+  },
+  {
+    "name": "ignore whether the handle matches",
+    "target": "correction",
+    "old": " and case['request']['preview_session'] != before['preview_session']",
+    "new": "",
+    "caught_by": "VRC-28"
+  },
+  {
+    "name": "allow repeated mock_state node id",
+    "target": "original",
+    "old": "len(set(ids))!=len(ids) or ",
+    "new": "",
+    "caught_by": "VRC-21"
+  },
+  {
+    "name": "allow repeated capability node id",
+    "target": "original",
+    "old": "len(set(caps))!=len(caps) or ",
+    "new": "",
+    "caught_by": "VRC-22"
+  },
+  {
+    "name": "swap StaleRevision details",
+    "target": "original",
+    "old": "{'expected':r['expected_revision'],'observed':cap['revision']}",
+    "new": "{'expected':cap['revision'],'observed':r['expected_revision']}",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "wrong dependency name in details",
+    "target": "original",
+    "old": "{'dependency':'M04_OWNER_INTEGRATION'}",
+    "new": "{'dependency':'C1_CODEC'}",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "drop provider error details",
+    "target": "original",
+    "old": "copy.deepcopy(o['details'])",
+    "new": "{}",
+    "caught_by": "VRC-20"
+  },
+  {
+    "name": "ignore ready=false",
+    "target": "original",
+    "old": "if not p['ready']:",
+    "new": "if False:",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "ignore capability kind mismatch",
+    "target": "original",
+    "old": "if n['allowed_actions']!=[kinds[mock['kind']]]:",
+    "new": "if False:",
+    "caught_by": "VR-085/active"
+  },
+  {
+    "name": "accept NaN number text",
+    "target": "original",
+    "old": "if mock['kind']=='Number' and ",
+    "new": "if False and ",
+    "caught_by": "VR-086/active"
+  },
+  {
+    "name": "check document before consumer at capture",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "new": "for key,code in [('document','MissingBinding'),('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "caught_by": "VRC-34"
+  },
+  {
+    "name": "check document before window at capture",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "new": "for key,code in [('consumer','UnauthorizedCaller'),('document','MissingBinding'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if cap[key]!=s[key]",
+    "caught_by": "VRC-35"
+  },
+  {
+    "name": "check document before consumer at delivery",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "new": "for key,code in [('document','MissingBinding'),('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "caught_by": "VRC-36"
+  },
+  {
+    "name": "check document before window at delivery",
+    "target": "original",
+    "old": "for key,code in [('consumer','UnauthorizedCaller'),('window','UnauthorizedCaller'),('document','MissingBinding'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "new": "for key,code in [('consumer','UnauthorizedCaller'),('document','MissingBinding'),('window','UnauthorizedCaller'),('session','MissingBinding'),('generation','StaleOwner')]:\n        if d[key]!=cap[key]",
+    "caught_by": "VRC-37"
+  },
+  {
+    "name": "check request format before caller trust",
+    "target": "original",
+    "old": "if not p['trusted_local']:",
+    "new": "if valid_request(r) and not p['trusted_local']:",
+    "caught_by": "VRC-38"
+  },
+  {
+    "name": "compare identity ignoring case at capture",
+    "target": "original",
+    "old": "if cap[key]!=s[key]",
+    "new": "if cap[key].lower()!=s[key].lower()",
+    "caught_by": "VRC-39"
+  },
+  {
+    "name": "compare identity by prefix at capture",
+    "target": "original",
+    "old": "if cap[key]!=s[key]",
+    "new": "if not cap[key].startswith(s[key])",
+    "caught_by": "VRC-39"
+  },
+  {
+    "name": "compare identity ignoring case at delivery",
+    "target": "original",
+    "old": "if d[key]!=cap[key]",
+    "new": "if d[key].lower()!=cap[key].lower()",
+    "caught_by": "VRC-40"
+  },
+  {
+    "name": "compare identity by prefix at delivery",
+    "target": "original",
+    "old": "if d[key]!=cap[key]",
+    "new": "if not d[key].startswith(cap[key])",
+    "caught_by": "VRC-40"
+  },
+  {
+    "name": "return the input state object itself",
+    "target": "correction",
+    "old": "after = copy.deepcopy(case['before'])",
+    "new": "after = case['before']",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "return a shallow copy of the input state",
+    "target": "correction",
+    "old": "after = copy.deepcopy(case['before'])",
+    "new": "after = dict(case['before'])",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "drop the still-current preview rule",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return False",
+    "caught_by": "VRC-30"
+  },
+  {
+    "name": "ignore that the preview is behind the owner",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return case['request']['expected_revision'] != captured",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "ignore a revision change found at delivery",
+    "target": "correction",
+    "old": "return case['request']['expected_revision'] != captured and before['revision'] == captured",
+    "new": "return before['revision'] == captured",
+    "caught_by": "VRC-32"
+  },
+  {
+    "name": "keep the preview when the consumer is empty at capture",
+    "target": "correction",
+    "old": "    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "new": "    if case['provider']['capture']['consumer'] == '':\n        return True\n    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "caught_by": "VRC-41"
+  },
+  {
+    "name": "keep the preview when the consumer is empty at delivery",
+    "target": "correction",
+    "old": "    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "new": "    if case['provider']['delivery']['consumer'] == '':\n        return True\n    if code in ('UnauthorizedCaller', 'InvalidRequest'):",
+    "caught_by": "VRC-42"
+  },
+  {
+    "name": "read the captured revision from delivery",
+    "target": "correction",
+    "old": "captured = case['provider']['capture']['revision']",
+    "new": "captured = case['provider']['delivery']['revision']",
+    "caught_by": "VRC-45"
+  },
+  {
+    "name": "compare the preview with the delivery revision",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "before['revision'] == case['provider']['delivery']['revision']",
+    "caught_by": "VRC-46"
+  },
+  {
+    "name": "treat a newer preview as current",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "int(before['revision']) >= int(captured)",
+    "caught_by": "VRC-43"
+  },
+  {
+    "name": "keep only when the request is older",
+    "target": "correction",
+    "old": "case['request']['expected_revision'] != captured",
+    "new": "int(case['request']['expected_revision']) < int(captured)",
+    "caught_by": "VRC-44"
+  },
+  {
+    "name": "keep only when can_act is true",
+    "target": "correction",
+    "old": "before['revision'] == captured",
+    "new": "before['can_act'] and before['revision'] == captured",
+    "caught_by": "VRC-48"
+  },
+  {
+    "name": "re-enable a disabled preview on StaleRevision",
+    "target": "correction",
+    "old": "        after = copy.deepcopy(case['before'])\n",
+    "new": "        after = copy.deepcopy(case['before'])\n        if result['error']['code'] == 'StaleRevision':\n            after.update(stale=False, can_act=True)\n",
+    "caught_by": "VRC-47"
+  }
+]
