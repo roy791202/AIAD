@@ -30,4 +30,6 @@ jobs:
         run: pip install "pytest==9.1.1"
 
       - name: Run PR gate (lint + unit subset)
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
         run: python -I scripts/pd_ci_pr_gate.py
