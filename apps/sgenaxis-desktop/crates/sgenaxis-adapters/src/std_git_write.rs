@@ -81,6 +81,9 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Rebase: `git rebase -- <upstream>` onto a local branch name only.
+//!   Never `-i` / `--interactive` / `--onto` / `--autosquash` / `--force` /
+//!   `--force-with-lease`. Never push / fetch. Conflicts fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -294,6 +297,23 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_rebase_upstream(name: &str) -> Result<(), PortError> {
+        if name.trim().is_empty() {
+            return Err(PortError::Other("empty rebase upstream".into()));
+        }
+        if name.contains('\n') || name.contains('\0') {
+            return Err(PortError::Other(
+                "rebase upstream must be a single line".into(),
+            ));
+        }
+        if crate::git_write::rebase_upstream_out_of_scope(name) {
+            return Err(PortError::Other(
+                "interactive/onto/force/remote rebase writes are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
         if refspec.trim().is_empty() {
             return Ok(());
@@ -396,12 +416,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1333,6 +1348,36 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn rebase(
+        &self,
+        repo: &str,
+        upstream: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = upstream.trim();
+        Self::require_rebase_upstream(name)?;
+        let remotes = self.run(repo, &["remote"])?;
+        if remotes.lines().any(|line| line.trim() == name) {
+            return Err(PortError::Other(
+                "interactive/onto/force/remote rebase writes are out of scope".into(),
+            ));
+        }
+        let local = format!("refs/heads/{name}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &local])
+            .is_err()
+        {
+            return Err(PortError::Git(format!("No such local branch: '{name}'")));
+        }
+        // Non-interactive replay only: `git rebase -- <local-branch>`.
+        // `--` stops option parse. Never `-i` / `--onto` / `--autosquash` /
+        // `--force`. Never push / fetch. Never `--skip` / `--continue` /
+        // `--abort` on conflict — Git's failure is the honest result.
+        self.run(repo, &["rebase", "--", name])?;
         Ok(())
     }
 }

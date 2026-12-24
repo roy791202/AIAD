@@ -35,12 +35,13 @@ use eluslot_exec::{
 };
 use eluslot_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
-    load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
+    load_scene_text, perform_git_push_tag, perform_git_rebase, perform_git_rename_branch,
+    perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
-    GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
+    GitRebaseResult, GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
     GitUnstageFileResult,
     GitUnsetUpstreamResult,
@@ -59,7 +60,8 @@ use crate::dto::{
     GitTagDto, GitWorkbenchDto, GitWriteBranchCreateArgs, GitWriteBranchDeleteArgs,
     GitWriteBranchRenameArgs, GitWriteCommitArgs, GitWriteConflictOpArgs, GitWriteConflictSaveArgs,
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
-    GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
+    GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRebaseArgs, GitWriteRemoteAddArgs,
+    GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
     GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
     GitWriteStashPushArgs, GitWriteUnstageFileArgs,
@@ -454,6 +456,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_fetch",
         "git_write_fetch_prune",
         "git_write_pull_ff_only",
+        "git_write_rebase",
         "git_write_conflict_save",
         "git_write_conflict_continue",
         "git_write_conflict_abort",
@@ -3834,6 +3837,85 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+fn git_rebase_result_dto(r: GitRebaseResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn rebase_upstream_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    branch_out_of_scope(t)
+        || t.contains('/')
+        || matches!(
+            lower.as_str(),
+            "-i" | "--interactive"
+                | "--onto"
+                | "--autosquash"
+                | "--force"
+                | "--force-with-lease"
+                | "--skip"
+                | "--continue"
+                | "--abort"
+        )
+}
+
+fn perform_git_write_rebase(
+    write: &dyn GitWritePort,
+    repo: &str,
+    upstream: &str,
+    approved: bool,
+    occupying_run: Option<&str>,
+) -> Result<GitWriteResultDto, String> {
+    let name = upstream.trim();
+    if rebase_upstream_out_of_scope(name) {
+        return Err("interactive/onto/force/remote rebase writes are out of scope".into());
+    }
+    Ok(git_rebase_result_dto(perform_git_rebase(
+        write,
+        repo,
+        name,
+        approved,
+        occupying_run,
+    )))
+}
+
+/// Approval-gated `git rebase -- local-branch`. Never `-i` / `--onto` / push / fetch.
+/// Occupying workspace Run/lease refuses before GitWritePort.
+#[tauri::command]
+pub fn git_write_rebase(
+    app: State<'_, AppState>,
+    state: State<'_, HostState>,
+    args: GitWriteRebaseArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_rebase").map_err(|e| e.to_string())?;
+    let occupying = {
+        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        dispatch.occupying_run_for_git_switch()
+    };
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "rebase".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_rebase(
+        root.git_write(),
+        &repo,
+        &args.upstream,
+        args.approved,
+        occupying.as_deref(),
+    )
+}
+
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
@@ -6447,6 +6529,39 @@ mod git_ui_tests {
             .message
             .to_ascii_lowercase()
             .contains("no such remote"));
+    }
+
+    #[test]
+    fn pd_git_rebase_01_command_denied_option_like_and_granted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_rebase"));
+        assert!(!is_allowed("git_rebase"));
+
+        let w = FakeGitWrite::new();
+        w.create_branch("/r", "main", GitWriteApproval::granted())
+            .unwrap();
+
+        let denied = perform_git_write_rebase(&w, "/r", "main", false, None).unwrap();
+        assert!(!denied.ok);
+        assert!(w.last_rebase("/r").is_none());
+
+        let onto = perform_git_write_rebase(&w, "/r", "--onto", true, None).unwrap_err();
+        assert!(onto.contains("out of scope"));
+        let interactive = perform_git_write_rebase(&w, "/r", "-i", true, None).unwrap_err();
+        assert!(interactive.contains("out of scope"));
+        assert!(w.last_rebase("/r").is_none());
+
+        let occupying = perform_git_write_rebase(&w, "/r", "main", true, Some("run-9")).unwrap();
+        assert!(!occupying.ok);
+        assert!(occupying.message.contains("run-9"));
+        assert!(w.last_rebase("/r").is_none());
+
+        let ok = perform_git_write_rebase(&w, "/r", "main", true, None).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "rebase");
+        assert_eq!(w.last_rebase("/r").as_deref(), Some("main"));
+        assert_eq!(w.push_count("/r"), 0);
+        assert!(w.last_fetch("/r").is_none());
     }
 
     #[test]

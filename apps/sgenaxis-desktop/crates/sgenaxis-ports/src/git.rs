@@ -276,6 +276,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Rebase requires approval (no skip default). Non-interactive only:
+///   `git rebase -- <upstream>` where `upstream` is a **local branch name**.
+///   Never `-i` / `--interactive` / `--onto` / `--autosquash` / `--force` /
+///   `--force-with-lease`. Never push. Never fetch. Never a remote name or
+///   remote-tracking ref. Missing upstream, dirty overwrites Git would lose,
+///   and option-like names fail honestly with no rewrite. Conflicts surface
+///   as Git errors; never auto `--skip` / `--continue` / `--abort`.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +691,21 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Replay the current branch onto a local upstream. Requires approval.
+    /// `git rebase -- <upstream>` (non-interactive). `upstream` is a local
+    /// branch name, never a remote and never an option.
+    /// Never `-i` / `--interactive` / `--onto` / `--autosquash` / `--force` /
+    /// `--force-with-lease`. Never push. Never fetch.
+    /// Missing upstream, dirty overwrites, and option-like names fail
+    /// honestly. Conflicts fail honestly (no `--skip` / `--continue` /
+    /// `--abort` from this method).
+    fn rebase(
+        &self,
+        repo: &str,
+        upstream: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

@@ -790,6 +790,17 @@ pub struct GitWriteFetchPruneArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git rebase -- local-branch`. Never -i/--onto/push/fetch.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteRebaseArgs {
+    pub repo: Option<String>,
+    /// Local branch name to replay onto. Never flags (`-i`, `--onto`, `--force`).
+    #[serde(default)]
+    pub upstream: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git pull --ff-only -- remote [branch]`. Never rebase/no-ff/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWritePullFfOnlyArgs {

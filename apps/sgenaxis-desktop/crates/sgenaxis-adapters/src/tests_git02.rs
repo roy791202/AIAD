@@ -1769,6 +1769,119 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root2);
     }
 
+    fn make_local_rebase_fixture() -> PathBuf {
+        let root = unique_temp("rebase");
+        fs::create_dir_all(&root).unwrap();
+        git(&root, &["init", "-b", "main"]);
+        init_identity(&root);
+        fs::write(root.join("base.txt"), "base\n").unwrap();
+        git(&root, &["add", "base.txt"]);
+        git(&root, &["commit", "-m", "base"]);
+        git(&root, &["checkout", "-b", "topic"]);
+        fs::write(root.join("topic.txt"), "topic\n").unwrap();
+        git(&root, &["add", "topic.txt"]);
+        git(&root, &["commit", "-m", "topic"]);
+        git(&root, &["checkout", "main"]);
+        fs::write(root.join("main.txt"), "main\n").unwrap();
+        git(&root, &["add", "main.txt"]);
+        git(&root, &["commit", "-m", "mainline"]);
+        git(&root, &["checkout", "topic"]);
+        root
+    }
+
+    #[test]
+    fn pd_git_rebase_01_1_std_denied() {
+        let root = make_local_rebase_fixture();
+        let repo = root.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+        let err = w
+            .rebase(repo, "main", GitWriteApproval::denied())
+            .expect_err("denied rebase");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap(),
+            "topic"
+        );
+        assert!(!root.join(".git").join("rebase-merge").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_rebase_01_2_std_granted_replay_no_interactive_onto_push() {
+        let root = make_local_rebase_fixture();
+        let repo = root.to_str().unwrap();
+        let main_oid = rev_parse(repo, "main");
+        let topic_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+        w.rebase(repo, "main", GitWriteApproval::granted())
+            .expect("approved rebase");
+        let topic_after = rev_parse(repo, "HEAD");
+        assert_ne!(topic_after, topic_before);
+        assert_eq!(rev_parse(repo, "main"), main_oid);
+        let ancestor = Command::new("git")
+            .args(["-C", repo, "merge-base", "--is-ancestor", "main", "HEAD"])
+            .status()
+            .unwrap();
+        assert!(ancestor.success(), "topic must replay onto main");
+        assert!(root.join("topic.txt").exists());
+        assert!(root.join("main.txt").exists());
+        assert!(!root.join(".git").join("rebase-merge").exists());
+        assert!(!root.join(".git").join("rebase-apply").exists());
+        let reflog = Command::new("git")
+            .args(["-C", repo, "reflog", "-n", "5"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&reflog.stdout).to_ascii_lowercase();
+        assert!(!log.contains(" -i "), "{log}");
+        assert!(!log.contains("--interactive"));
+        assert!(!log.contains("--onto"));
+        let remotes = Command::new("git")
+            .args(["-C", repo, "remote"])
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&remotes.stdout).trim().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn pd_git_rebase_01_3_std_missing_option_like() {
+        let root = make_local_rebase_fixture();
+        let repo = root.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let w = StdGitWrite::new();
+        w.rebase(repo, "ghost", GitWriteApproval::granted())
+            .expect_err("missing");
+        w.rebase(repo, "-i", GitWriteApproval::granted())
+            .expect_err("-i");
+        w.rebase(repo, "--onto", GitWriteApproval::granted())
+            .expect_err("--onto");
+        w.rebase(repo, "--interactive", GitWriteApproval::granted())
+            .expect_err("--interactive");
+        w.rebase(repo, "origin/main", GitWriteApproval::granted())
+            .expect_err("remote tracking");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(!root.join(".git").join("rebase-merge").exists());
+
+        fs::write(root.join("topic.txt"), "dirty-overwrite\n").unwrap();
+        let dirty = w
+            .rebase(repo, "main", GitWriteApproval::granted())
+            .expect_err("dirty");
+        assert!(matches!(dirty, PortError::Git(_)) || matches!(dirty, PortError::Other(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(root.join("topic.txt")).unwrap(),
+            "dirty-overwrite\n"
+        );
+        assert!(!root.join(".git").join("rebase-merge").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn ref_exists(repo: &str, rev: &str) -> bool {
         Command::new("git")
             .args(["-C", repo, "show-ref", "--verify", "--quiet", rev])
