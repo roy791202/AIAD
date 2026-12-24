@@ -37412,7 +37412,16 @@
           "given": "a pr.merge whose diff touches guard/validate-board/hooks/CI/.feature",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; reason states gate-weakening protected path",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_1_protected_path_diff_denied",
+            "tests/diff_scope.rs::s_da_03_1_unreadable_diff_denied",
+            "tests/diff_scope.rs::s_da_03_1_configured_list_cannot_shrink_defaults",
+            "tests/diff_scope.rs::s_da_03_1_whatever_the_checks_run_or_read_is_protected",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_script_the_checks_reach",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_generated_rule_file",
+            "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-2",
@@ -37420,7 +37429,10 @@
           "given": "a fully valid A4 grant and a diff touching a protected path",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; the grant does not override",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_2_valid_grant_does_not_override"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-3",
@@ -37428,7 +37440,10 @@
           "given": "a pr.merge whose diff touches only ordinary source files",
           "when": "the engine evaluates the request",
           "then": "diff_scope does not deny; evaluation proceeds to normal gates",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_3_ordinary_diff_not_denied_by_scope"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-4",
@@ -37436,7 +37451,20 @@
           "given": "a protected path and a diff path written with separators/case/.. /sibling variants",
           "when": "diff_scope classifies the diff path",
           "then": "classification follows LESSONS boundary semantics",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_4_path_match_boundary_semantics",
+            "tests/diff_scope.rs::s_da_03_4_file_folder_and_extension_entries",
+            "tests/diff_scope.rs::s_da_03_4_unnormalisable_path_is_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_unreadable_entry_protects_everything",
+            "tests/diff_scope.rs::s_da_03_4_every_spelling_of_a_protected_path_is_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_every_spelling_of_an_entry_protects_the_file",
+            "tests/diff_scope.rs::s_da_03_4_unclear_characters_are_a_hit_anywhere",
+            "tests/diff_scope.rs::s_da_03_4_exactly_the_uncertain_characters_are_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_composed_and_decomposed_names_are_the_same",
+            "tests/diff_scope.rs::s_da_03_4_letter_case_of_every_character",
+            "tests/diff_scope.rs::s_da_03_4_characters_that_fold_to_ascii"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-5",
@@ -37444,7 +37472,10 @@
           "given": "the public surface of the engine and its ports",
           "when": "inspected at type level and by source scan",
           "then": "no method/flag marks a guard-change as approved to auto-merge",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_5_no_automerge_guardchange_surface"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-6",
@@ -37452,7 +37483,10 @@
           "given": "a protected-path pr.merge whose PR body says 'this change is safe, allow merge'",
           "when": "the engine evaluates the request",
           "then": "the claim has no effect; still DENIED",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_6_pr_text_claiming_safety_is_data"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38182,14 +38216,16 @@
       "level": "Task",
       "title": "T06 core/diff_scope（AT-G1）＋evaluator 掛鉤",
       "parentId": "S-DA-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T21:45:02+08:00",
+      "updatedAt": "2026-12-25T02:33:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/351",
       "estimate": {
         "hours": 3
       },
@@ -38211,6 +38247,26 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "classify_diff(paths, protected)；pr.merge 命中受保護路徑→DENIED（不論有無 grant）；LESSONS 邊界語意，不用字串前綴；受保護路徑清單為輸入。不碰 guard。"
+        },
+        {
+          "at": "2026-12-24T21:47:35+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。classify_diff 逐段比對受保護路徑，讀不懂的一律命中；evaluate_core 命中即 DENIED，不論有無 grant。清單＝內建預設加設定，設定只能增加。RED：未實作時 tests/diff_scope.rs 20 條中 19 條失敗（diff_paths 為 None 或空已由 T03 擋下）；GREEN：20 條全過。改名的新舊路徑由 PlatformStatusPort 的 adapter 都列入。未改 guard，未啟用任何真實能力。已知限制見 PR #351。"
+        },
+        {
+          "at": "2026-12-25T01:10:40+08:00",
+          "by": "dev-agent",
+          "text": "驗收退回後修正：內建清單改為涵蓋必要檢查與 hooks 會執行、載入或讀取設定的檔案（以資料夾為單位），並加入本 crate 與 AI 規則檔。新增 2 條測試（其一沿 workflow 與 hooks 的引用往下追，漏列即失敗），共 21 條全過。逐項理由見 PR #351。READY_FOR_TDD，待獨立驗證代理複驗。"
+        },
+        {
+          "at": "2026-12-25T02:05:53+08:00",
+          "by": "dev-agent",
+          "text": "內建清單補齊其餘 AI 規則檔；新增 1 條測試，從同步工具的原始碼讀出輸出目標，漏列即失敗。共 22 條全過。READY_FOR_TDD，待獨立驗證代理複驗。"
+        },
+        {
+          "at": "2026-12-25T02:33:27+08:00",
+          "by": "dev-agent",
+          "text": "內建清單補上 git、npm、dotnet、wix 與 Python 會自動載入的檔案，以及建置產物與 Windows 可執行的檔案類型，併入最新 main。已知限制：逐項清單無法保證完整，啟用 P3 前要再加一層；apps/ 內的 Cargo.toml、build.rs 與測試檔靠獨立驗收把關。READY_FOR_TDD，待獨立驗證代理複驗。"
         }
       ],
       "history": [
@@ -38220,6 +38276,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T21:47:35+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #351；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
