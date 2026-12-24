@@ -19,23 +19,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LINT = ROOT / "scripts" / "pd_ci_lint.py"
 SKILLS_SYNC = ROOT / "tools" / "skills" / "sync_skills.py"
-SKILLS_TEST = "tests/test_skills_sync.py"
 
 # Fixed PR test subset (unit; no cargo / no elevated MSI).
 # Keep in sync with docs/CI-PR-GATE.md and .github/workflows/pr-gate.yml.
-PR_TEST_SUBSET = (
-    "tests/test_board_rules.py",
-    "tests/test_board_files.py",
-    "tests/test_stats.py",
-    "tests/test_schedule.py",
-    "tests/test_dispatcher.py",
+PR_TEST_SUBSET = {
+    "tests/test_board_rules.py": 12,
+    "tests/test_board_files.py": 20,
+    "tests/test_stats.py": 3,
+    "tests/test_schedule.py": 11,
+    "tests/test_dispatcher.py": 34,
     # PD-CI-GUARD-CLOSEOUT-01: AI Dev Guard behaviour (needs pwsh; built into ubuntu-latest).
-    "tests/test_ai_dev_guard_closeout.py",
+    "tests/test_ai_dev_guard_closeout.py": 93,
     # PD-CI-GUARD-HARDEN-01: the three validate-board.ps1 copies stay byte-identical.
-    "tests/test_validate_board_copies.py",
+    "tests/test_validate_board_copies.py": 2,
     # PD-GUARD-HARDEN-01: the checks do not depend on settings or same-named files in the PR.
-    "tests/test_guard_isolated_checks.py",
-)
+    "tests/test_guard_isolated_checks.py": 83,
+}
+SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 
 # Isolated: Python and pytest themselves are loaded without looking into the repository,
 # which is added only afterwards, for the tests.
@@ -79,13 +79,13 @@ def main() -> int:
     # PD-CI-SKILLS-GATE-01: AI-dev skills generated copies in sync + skills tests.
     # --check covers tracked targets only (gitignored .claude/skills is skipped),
     # so CI needs no local generation step.
-    if not SKILLS_SYNC.is_file() or not (ROOT / SKILLS_TEST).is_file():
-        print(f"FAIL: missing {SKILLS_SYNC} or {SKILLS_TEST}", file=sys.stderr)
+    if not SKILLS_SYNC.is_file() or not all((ROOT / p).is_file() for p in SKILLS_TEST):
+        print(f"FAIL: missing {SKILLS_SYNC} or {', '.join(SKILLS_TEST)}", file=sys.stderr)
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
     skills_steps = (
         ([*PYTHON, "-X", "utf8", str(SKILLS_SYNC), "--check"], "skills-sync-check"),
-        ([*PYTHON, "-X", "utf8", *PYTEST, SKILLS_TEST, "-q", "--tb=short"], "skills-test"),
+        ([*PYTHON, "-X", "utf8", *PYTEST, *SKILLS_TEST, "-q", "--tb=short"], "skills-test"),
     )
     for skills_cmd, label in skills_steps:
         if _run(skills_cmd, label) != 0:
