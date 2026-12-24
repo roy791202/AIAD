@@ -34105,6 +34105,314 @@
       ]
     },
     {
+      "id": "S-ALERT-06",
+      "level": "Story",
+      "title": "S-ALERT-06 執行檔與 Windows 排程（預設關閉、單一執行、不動舊卡）",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-06-1",
+          "title": "Turning the monitor on records the baseline time",
+          "given": "the monitor is off and has no baseline",
+          "when": "the Owner turns the monitor on at \"2027-01-05T09:00:00Z\"",
+          "then": "the monitor is on and its baseline is \"2027-01-05T09:00:00Z\"",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-2",
+          "title": "Only cards updated since the baseline are judged (boundary)",
+          "given": "the baseline is \"2027-01-05T09:00:00Z\"",
+          "when": "a monitor tick runs",
+          "then": "the card is <result>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-3",
+          "title": "Without a usable baseline nothing is judged",
+          "given": "the monitor is on and its baseline is <problem>",
+          "when": "a monitor tick is attempted",
+          "then": "it stops and reports that the baseline is <problem>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-4",
+          "title": "One launch runs one tick, ends, and tells how it went",
+          "given": "the monitor is on with a usable baseline",
+          "when": "the program is launched once",
+          "then": "exactly one tick is attempted and the program ends by itself",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-5",
+          "title": "While switched off the program does nothing",
+          "given": "the switch \"alert_monitor.enabled\" is <switch>",
+          "when": "the program is launched",
+          "then": "the board is neither read nor written",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-6",
+          "title": "Unusable settings stop the run before the board is touched",
+          "given": "<problem>",
+          "when": "the program is launched",
+          "then": "the program names the setting that is wrong and exits with code 1",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-7",
+          "title": "A second run leaves while another one is working",
+          "given": "one run of the monitor is still working on this project folder",
+          "when": "the program is launched again for the same folder",
+          "then": "the second run exits with code 4 without waiting",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-8",
+          "title": "A run that was killed does not block the next one",
+          "given": "a run of the monitor was ended by force while it was working",
+          "when": "the program is launched again",
+          "then": "it runs a tick normally without any manual clean-up",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-9",
+          "title": "The GitHub token never leaves the environment (security)",
+          "given": "the GitHub token is set only in the environment of the account that runs the monitor",
+          "when": "the program runs, whether GitHub answers, refuses the token or is unreachable",
+          "then": "the token appears in no output, last-run record, monitor file or board text",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-10",
+          "title": "Installing the schedule registers exactly one task",
+          "given": "the configuration is usable and no schedule is installed",
+          "when": "the Owner installs the schedule with an interval",
+          "then": "one Windows task runs the program for this project folder at that interval",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-11",
+          "title": "A dry run shows the change without making it",
+          "given": "the schedule is <before>",
+          "when": "the Owner runs <action> as a dry run",
+          "then": "what would be done is shown, without any token",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-12",
+          "title": "Removing the schedule takes away only the monitor's own task",
+          "given": "the monitor schedule and another Windows task are installed",
+          "when": "the Owner removes the monitor schedule",
+          "then": "the status says the schedule is not installed",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "T01–T14 沒有把監控接成可執行的程式，也沒有排程；使用者 2026-12-24 同意補這張 Story。規格見 docs/product-plan/alert-monitor/（03 §3.3、06 §6.1、07 T15–T18、09 §4.1）。未派工、未完成。"
+        },
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "待決（都不擋派工，決定前的做法與建議見 07 §8）：OQ-R1 再次啟用時的基準；OQ-R2 監看哪一份工作目錄；OQ-R3 observe 模式沒有工單；OQ-R4 間隔與登出後是否執行；OQ-R5 token 變數名；OQ-R6 Telegram 傳輸沒有工單。安裝排程與啟用由使用者決定並執行。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BASELINE-01",
+      "level": "Task",
+      "title": "T15 總開關＋啟用基準（只判啟用後有更新的卡）",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-06-1",
+        "S-ALERT-06-2",
+        "S-ALERT-06-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03 §3.3、06 §6.1、07 T15–T18、09 §4.1）。未派工、未完成。相依：PD-ALERT-RUNTICK-M2-01（T07）。"
+        },
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "基準放在獨立檔案，遺失或損壞就停止，不可當成全部處理。core／app／ports 不改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-RUNNER-01",
+      "level": "Task",
+      "title": "T16 執行檔：設定位置、跑一次 tick、exit code",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-ALERT-06-4",
+        "S-ALERT-06-5",
+        "S-ALERT-06-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03 §3.3、06 §6.1、07 T15–T18、09 §4.1）。未派工、未完成。相依：PD-ALERT-BASELINE-01（T15）。"
+        },
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "檔案位置一律相對於 --root（必填、絕對路徑）。關閉時不讀寫看板、不連外。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-SINGLE-RUN-01",
+      "level": "Task",
+      "title": "T17 單一執行鎖＋token 不外洩",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-06-7",
+        "S-ALERT-06-8",
+        "S-ALERT-06-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03 §3.3、06 §6.1、07 T15–T18、09 §4.1）。未派工、未完成。相依：PD-ALERT-RUNNER-01（T16）。"
+        },
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "鎖由作業系統持有，行程被強制中止時自動放開；不靠 PID 或逾時。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-SCHEDULE-01",
+      "level": "Task",
+      "title": "T18 Windows 排程安裝／移除／狀態＋dry-run",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-ALERT-06-10",
+        "S-ALERT-06-11",
+        "S-ALERT-06-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03 §3.3、06 §6.1、07 T15–T18、09 §4.1）。未派工、未完成。相依：PD-ALERT-SINGLE-RUN-01（T17）。"
+        },
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "by": "high-tier",
+          "text": "測試不可建立真的排程，開發代理不安裝、不啟用。真排程實測（06 §8 S-1～S-8）由獨立驗證代理在使用者同意後執行，做完移除。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
       "id": "PD-BASELINE-GAP-DOC-01",
       "level": "Task",
       "title": "DOC：現況 vs Baseline v1.0 落差分析與演進 roadmap",

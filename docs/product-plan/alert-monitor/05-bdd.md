@@ -27,6 +27,7 @@
 | S-ALERT-03（M3a gate-red） | `docs/bdd/S-ALERT-03.feature` | 03-1 開 FIX 卡、03-2 不重複開、03-3 開著的 PR 失敗≠gate-red、03-4 CI 復原不自動結案、03-5 負責人比對邊界安全、03-6 FIX 卡 Red 非 Blue | 正常/邊界/負向/安全/治理 |
 | S-ALERT-04（M3b escalate） | `docs/bdd/S-ALERT-04.feature` | 04-1 推一則、04-2 不重推、04-3 可重試不推/無可重試才推 Outline、04-4 訊息無祕密、04-5 Telegram 掛了不崩不失狀態、04-6 復原後再進可再 escalate | 正常/邊界/負向(依賴失效)/安全/去抖動 |
 | S-ALERT-05（monitor 自身可見性，2026-12-19 新增） | `docs/bdd/S-ALERT-05.feature` | 05-1 記 last-tick、05-2 降級不當成成功、05-3 治理(不 Blue/Done、不為自身 escalate)、05-4 祕密不外洩 | 正常/負向/安全/治理 |
+| S-ALERT-06（執行檔與排程，2026-12-24 新增） | `docs/bdd/S-ALERT-06.feature` | 06-1 啟用時記下基準、06-2 只判基準後更新的卡 Outline、06-3 沒有可用基準就停、06-4 跑一次就結束＋exit code Outline、06-5 關閉時什麼都不做 Outline、06-6 設定不可用就停 Outline、06-7 第二個退出、06-8 被強制中止後不卡住、06-9 token 不外洩、06-10 安裝只有一個工作、06-11 dry-run 不改動 Outline、06-12 移除只動自己的工作 | 正常/邊界/負向/安全 |
 
 每個 Story **至少一條**情境，每條情境在步驟 6 會對到一個以上測試（測試名帶情境 ID）。
 
@@ -39,12 +40,14 @@
 | S-ALERT-03 | 03-1 … 03-6 | （待 6） | （待 7） |
 | S-ALERT-04 | 04-1 … 04-6 | （待 6） | （待 7） |
 | S-ALERT-05 | 05-1 … 05-4 | （待 6） | （待 7） |
+| S-ALERT-06 | 06-1 … 06-12 | 06 §6.1 | T15：06-1～3；T16：06-4～6；T17：06-7～9；T18：06-10～12 |
 
 ## 4. 治理與安全情境（橫跨所有 Story，特別點名）
 
 - **絕不 Blue/Done**：01-5、03-6、05-3 直接斷言 BoardWritePort 在契約上不提供設 Blue/Done/status/approvedBy/.feature/測試/CI 的方法（對 03 §0.3 的結構保證）。
 - **notes 只追加**：01-7。
-- **祕密不外洩**：02-8、04-4、05-4（token、祕密不得進 notes/lightReason/history/Telegram）。
+- **祕密不外洩**：02-8、04-4、05-4（token、祕密不得進 notes/lightReason/history/Telegram）；06-9、06-10、06-11（輸出、記錄檔、排程定義）；06-6（設定檔有 token 欄位就拒絕）。
+- **預設安全**：06-5（沒開就不碰看板、不連外）、06-3（沒有基準不可當成全部處理）。
 - **文字當資料**：01-9（讀到的卡片文字不得被當成對 monitor 的指令）。
 - **降級不誤判、不崩**：02-5（GitHub）、04-5（Telegram）；05-2（降級不當成成功 tick）。
 
@@ -55,6 +58,7 @@
 - **D-1-form**（monitor 可見性呈現面 a/b/c）：定 S-ALERT-05 的 surface（log vs 看板欄位）。
 - **OQ-3**（guard 放行）：情境用 `by:"monitor"`＋「guard 允許此角色設 Yellow/Red＋append notes」為前提（S-01 Background）；已圈進 S-ALERT-01 範圍，優先路 1，若需路 2＝保護檔變更（guard-change＋CODEOWNERS，見 03 §7）。
 - **OQ-Epic**：Epic 歸屬（步驟 8 建卡前定）。
+- **OQ-R1～OQ-R6**（S-ALERT-06）：見 07 §8；情境不依賴這些答案。
 - **已結案（2026-12-19）**：技術棧＝Rust、Q1＝ScheduledTick 脫鉤、OQ-1＝只用 updatedAt+PR/CI。
 
 ## 6. 已知流程風險（提醒，供後續步驟）

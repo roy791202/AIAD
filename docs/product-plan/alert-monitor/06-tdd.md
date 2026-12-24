@@ -127,6 +127,52 @@
 | 05-3 | `s_alert_05_3_liveness_never_blue_no_false_alert` | 整合 | 記自身 last-tick/degrade | 只寫自身 liveness（MonitorState）；不設 Blue/Done、不開 FIX 卡、不推 Telegram |
 | 05-4 | `s_alert_05_4_liveness_text_no_secret` | 整合 | degraded reason 來自帶 token 的 GitHub 錯誤 | 記錄的 reason 不含 token/祕密 |
 
+## 6.1 S-ALERT-06（執行檔與排程，2026-12-24 新增）
+
+本節的測試都不需要真的 Windows 排程，也不連 GitHub。時間、GitHub、工作排程器都由 fake 注入：
+
+| fixture | 用途 |
+|---|---|
+| `temp_root()` | 暫存專案根目錄，含 `docs/board.json` 與 `tools/board/runtime/alert-monitor/`；測試前後逐 byte 比對看板 |
+| `CountingBoard` | 包住 BoardRead／BoardWrite，記錄讀寫次數 |
+| `FakeGitHub`（T05） | 用 `queries()` 斷言問了幾次 |
+| `FakeTaskScheduler` | 記憶體內的工作清單，實作與真的 `schtasks` 相同的介面（建立、刪除、查詢），並記錄每次呼叫 |
+| `TOKEN` | 固定的假 token 字串，在所有輸出與檔案中搜尋 |
+
+「執行檔」表示以 `CARGO_BIN_EXE_alert-monitor` 啟動真的行程並檢查 exit code；「行程內」表示呼叫同一個進入函式並注入 fake。
+
+| 情境 | 測試 | 層級 | 設定 | 斷言 |
+|---|---|---|---|---|
+| 06-1 | `s_alert_06_1_enable_records_baseline_once` | 整合（檔案） | 關閉、無基準；T1 啟用，T2 再啟用一次 | 開關為 true、基準＝T1，第二次後仍＝T1；設定其他欄位的值不變；看板逐 byte 相同 |
+| 06-1 | `s_alert_06_1_enable_interrupted_stays_off` | 整合（檔案） | 設定檔寫入失敗 | 回錯誤；開關仍關閉 |
+| 06-1 | `s_alert_06_1_enable_refuses_unusable_config` | 整合（檔案） | 缺一個門檻 | 回錯誤並指出欄位；基準與設定都沒寫 |
+| 06-2 | `s_alert_06_2_only_cards_since_baseline` | 整合（run_tick ╳ 過濾層） | feature 表的 5 列，各一張逾 severe 的卡 | 早於基準：該卡逐 byte 不變、`FakeGitHub.queries()` 不含它的 PR；等於或晚於：Red |
+| 06-2 | `s_alert_06_2_monitor_own_write_is_not_an_update` | 整合 | 進展早於基準、monitor 自己的寫入晚於基準 | 該卡不變 |
+| 06-2 | `s_alert_06_2_unreadable_updated_at_is_skipped` | 整合 | `updatedAt` 不是時間 | 列在 `skipped`；該卡不變 |
+| 06-3 | `s_alert_06_3_unusable_baseline_stops` | 整合 | feature 表的 4 列；另加空檔、`null`、時間沒有時區 | 回錯誤並指出基準的問題；寫入 0 次；基準檔逐 byte 不變，原本沒有就仍沒有 |
+| 06-4 | `s_alert_06_4_one_tick_then_exit_code` | 執行檔 | ①卡都是新的 ②有逾時且帶 PR 的卡、環境沒有 token ③看板不存在 | 自己結束；exit 0／3／2；`last-run.json` 有時間、同一個 code、非空原因 |
+| 06-4 | `s_alert_06_4_failure_wins_over_degraded` | 行程內 | GitHub 不可用且寫入失敗 | exit 2 |
+| 06-4 | `s_alert_06_4_last_run_is_overwritten` | 行程內 | 連跑兩次 | 只有一筆，內容是第二次 |
+| 06-5 | `s_alert_06_5_off_touches_nothing` | 行程內 | 開關：缺、false、開後再 disable；看板有逾時卡 | 讀 0、寫 0、GitHub 0 次；exit 0；沒有新增或改動任何檔案 |
+| 06-5 | `s_alert_06_5_off_ignores_other_settings` | 執行檔 | 關閉且門檻缺漏 | exit 0，輸出說明關閉 |
+| 06-6 | `s_alert_06_6_unusable_settings_exit_1` | 執行檔 | feature 表的 9 列；另加 `--root` 指向不存在的資料夾 | exit 1；錯誤文字含欄位或參數名；看板逐 byte 不變；token 欄位那列不印出值 |
+| 06-6 | `s_alert_06_6_working_directory_is_not_used` | 執行檔 | 在另一個有看板與設定的資料夾啟動，`--root` 指向本專案 | 只用 `--root` 的那一組；另一個資料夾不變 |
+| 06-7 | `s_alert_06_7_second_run_exits_4` | 執行檔 | 測試行程先持有鎖，再啟動執行檔 | 立即 exit 4；看板與 `last-run.json` 不變；放開後再啟動回 0 |
+| 06-7 | `s_alert_06_7_other_root_is_independent` | 執行檔 | 另一個根目錄的鎖被持有 | exit 0 |
+| 06-8 | `s_alert_06_8_killed_run_does_not_block` | 整合（兩個行程） | 子行程取得鎖後被強制中止，鎖檔留在磁碟上，它啟動的孫行程仍活著 | 下一次啟動 exit 0，不需刪檔 |
+| 06-9 | `s_alert_06_9_token_never_leaves_environment` | 行程內 | token＝`TOKEN`；GitHub 成功、回錯誤且錯誤文字含 token、不可用 | stdout、stderr、資料夾內所有檔案、看板都不含 `TOKEN` |
+| 06-9 | `s_alert_06_9_missing_token_is_degraded` | 執行檔 | 環境沒有 token、有逾時且帶 PR 的卡 | exit 3；輸出與 `last-run.json` 指出缺的變數名 |
+| 06-10 | `s_alert_06_10_install_registers_one_task` | 行程內 | FakeTaskScheduler；裝兩次、間隔不同 | 工作 1 個，間隔是新的；命令是絕對路徑的程式＋`tick --root <絕對路徑>`；`InteractiveToken`、一般權限、`IgnoreNew`、時限＝預算＋5 分鐘 |
+| 06-10 | `s_alert_06_10_definition_escapes_and_has_no_token` | 單元 | 根目錄含空格、`&`、非 ASCII；環境有 `TOKEN` | 定義可被 XML 解析、還原後路徑相同、不含 `TOKEN` |
+| 06-10 | `s_alert_06_10_other_root_or_bad_interval_refused` | 行程內 | 已為 A 安裝，改裝 B；間隔 0、4、61、非整數、缺 | exit 1；原工作不變 |
+| 06-10 | `s_alert_06_10_interval_bounds` | 行程內 | 間隔 5、6、59、60 | 接受 |
+| 06-11 | `s_alert_06_11_dry_run_changes_nothing` | 行程內 | feature 表的 3 列 | 建立與刪除呼叫 0 次；工作清單不變；輸出含將要做的事、不含 `TOKEN`；exit 0 |
+| 06-12 | `s_alert_06_12_remove_only_own_task` | 行程內 | 另有一個別的工作；移除兩次 | 只刪自己的；狀態為未安裝；第二次 exit 0；設定、基準、看板逐 byte 不變 |
+| 06-12 | `s_alert_06_12_scheduler_error_is_reported` | 行程內 | 工作排程器拒絕存取 | exit 2，不說成功 |
+
+- **非 RED 的保護性測試**：既有的分層檢查（§7）必須仍 Green；`core/`、`app/`、`ports/` 沒有改動。
+- **有效 RED**：先放可編譯的函式簽章（回固定錯誤）與只回 exit 2 的 `main`，再寫測試，失敗要落在斷言上。
+
 ## 7. 分層依賴檢查、平台與降級覆蓋
 
 - **分層依賴檢查**：`s_alert_layering_core_does_not_import_adapters`——以編譯邊界（crate/模組可見性）或一個檢查測試保證 `core/` 不引用 `adapters/`、`ports/` 只定義契約。對應 skill「內層不得引用外層」。
@@ -149,6 +195,19 @@
 | U-8 | 05-1/05-2 | 連跑數次 tick，其中一次讓 GitHub 不可用 | Owner 能看出 monitor 上次成功 tick 時間、以及該次為 degraded（依 D-1-form） |
 | U-9 | 01-5/03-6/05-3 | 觀察整個過程 | monitor 從未把任何卡設 🔵/Done、未改 status、未寫 approvedBy |
 
+**S-ALERT-06 的真排程實測（S-1～S-8）**：在使用者指定的 Windows 機器上，對測試用資料夾做，不可用真的看板。需要使用者先同意在這台機器建立排程；做完一定要執行 S-8。
+
+| 步驟 | 對應情境 | 操作 | 預期 |
+|---|---|---|---|
+| S-1 | 06-11 | 準備含看板副本的測試資料夾，照範例建立設定；執行 `schedule install … --every-minutes 5 --dry-run` | 顯示將建立的工作；工作排程器裡沒有 `\EluSlot\AlertMonitor` |
+| S-2 | 06-10、06-5 | 保持關閉，去掉 `--dry-run` 再執行；等一次觸發 | 有一個工作，上次結果 0x0；看板檔沒變；沒有視窗跳出 |
+| S-3 | 06-1、06-2 | `enable`，等一次觸發 | 看板副本的舊卡一張都沒變；`last-run.json` 時間更新 |
+| S-4 | 06-4 | 把一張 In Progress 卡的 `updatedAt` 改成基準之後，測試設定的門檻調到 1／2 分鐘，等觸發 | 只有這張變燈 |
+| S-5 | 06-9 | 不設 token，讓 S-4 的卡帶 `prUrl`，等觸發；再於使用者環境變數設只讀 token，等觸發 | 先是 0x3，之後 0x0；匯出工作定義並搜尋資料夾，找不到 token |
+| S-6 | 06-7、06-8 | 執行中另開一個 `tick`；再於執行中從工作管理員結束行程，等下次觸發 | 第二個 exit 4；被中止後下次正常 |
+| S-7 | 06-10 | 鎖定畫面等一次觸發 | 有執行 |
+| S-8 | 06-12 | `schedule remove`，`schedule status`，並移除測試用 token | 顯示未安裝；工作排程器裡沒有該工作，其他工作不變 |
+
 ## 9. 有效 RED 策略（greenfield Rust）
 
 - 空殼（S-01 Task ①）建立後，各 Port 以 trait 定義、各規則函式先 `unimplemented!()` 或回「空 verdict」。
@@ -165,6 +224,10 @@
 | S-ALERT-03 | 03-1..03-6 | §4 | ⑧gate-red＋FIX 卡＋owner 推斷 |
 | S-ALERT-04 | 04-1..04-6 | §5 | ⑨escalate＋Notifier/Telegram＋去抖動 |
 | S-ALERT-05 | 05-1..05-4 | §6 | ⑩last-tick/降級狀態＋呈現(D-1-form) |
+| S-ALERT-06 | 06-1、06-2、06-3 | §6.1 `s_alert_06_1_*`～`06_3_*` | T15 PD-ALERT-BASELINE-01 |
+| S-ALERT-06 | 06-4、06-5、06-6 | §6.1 `s_alert_06_4_*`～`06_6_*` | T16 PD-ALERT-RUNNER-01 |
+| S-ALERT-06 | 06-7、06-8、06-9 | §6.1 `s_alert_06_7_*`～`06_9_*` | T17 PD-ALERT-SINGLE-RUN-01 |
+| S-ALERT-06 | 06-10、06-11、06-12 | §6.1 `s_alert_06_10_*`～`06_12_*`；§8 S-1～S-8 | T18 PD-ALERT-SCHEDULE-01 |
 
 ## 11. 本步驟交付與下一步
 

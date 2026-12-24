@@ -95,6 +95,52 @@
 | **ConfigFileAdapter** | ThresholdConfigPort | 讀門檻設定檔（位置/格式待 Q2 連帶定） |
 | **MonitorStateAdapter** | MonitorStatePort | 預設從 `board.json` 的 notes 推；若 D-1 選「看板可見」才可能加 top-level 欄位 |
 
+### 3.3 執行檔、檔案位置與排程（S-ALERT-06，2026-12-24 補）
+
+**執行檔**：`eluslot-alert-monitor` crate 內的 `alert-monitor`，是 driving adapter 的進入點，只負責解析參數與接線。跑一次 tick 就結束，不常駐、沒有 UI。
+
+| 指令 | 作用 |
+|---|---|
+| `alert-monitor tick --root <專案根目錄>` | 跑一次 tick（排程呼叫的就是這個） |
+| `alert-monitor enable --root …`／`disable --root …` | 開／關總開關；`enable` 同時記下啟用基準 |
+| `alert-monitor schedule install --root … --every-minutes N [--dry-run]` | 安裝排程（N 為 5～60 的整數，必填） |
+| `alert-monitor schedule remove [--dry-run]`／`schedule status` | 移除排程／查狀態 |
+
+**檔案位置**：全部相對於 `--root`。`--root` 必填且必須是絕對路徑；不使用目前工作目錄（排程啟動時的工作目錄不是專案），也不把絕對路徑存回設定檔（LESSONS 2026-12-03）。
+
+| 檔案（相對於 `--root`） | 內容 | 誰寫 |
+|---|---|---|
+| `docs/board.json` | 看板 | 只經 BoardWritePort |
+| `tools/board/runtime/alert-monitor/config.json` | 設定，形狀見 `alert-monitor.example.json` | 使用者；`enable`／`disable` 只改 `alert_monitor.enabled` |
+| `tools/board/runtime/alert-monitor/baseline.json` | 啟用基準時間 | 只有 `enable` |
+| `tools/board/runtime/alert-monitor/state.json` | MonitorState（T07） | tick |
+| `tools/board/runtime/alert-monitor/last-run.json` | 最近一次執行的時間、exit code、固定文字原因；每次覆寫，不累積 | tick（關閉時與 exit 4 不寫） |
+| `tools/board/runtime/alert-monitor/monitor.lock` | 單一執行的鎖 | tick |
+
+- `tools/board/runtime/` 已在 `.gitignore`，不會進版控。不用 `.sgenaxis/`：產品的「建立專案」會自己建立那個資料夾。
+- 基準不放進 `state.json`：T07 的 `StateFile` 遇到損壞內容會從空白重寫，基準會跟著不見。
+- 換一個專案根目錄就是另一組設定、基準與狀態，不會互相讀到。`git clean -fdX` 會刪掉整組，下一次執行會以 exit 1 停下，不會當成重新啟用。
+
+**一次 `tick` 的順序**：檢查參數 → 讀總開關（關閉就結束，exit 0，不驗其他設定、不碰看板、不連外）→ 驗設定 → 取得鎖 → 讀基準 → 跑 tick → 寫 `last-run.json`。
+
+| exit code | 意思 |
+|---|---|
+| 0 | tick 完成；或總開關關閉，什麼都沒做 |
+| 1 | 參數、設定或基準不可用，要使用者處理；看板未讀寫 |
+| 2 | tick 失敗（例如看板讀不到、寫不進去），下次再試 |
+| 3 | tick 完成但降級（GitHub 讀不到，含沒有 token） |
+| 4 | 已有另一個 monitor 在執行，這次直接退出 |
+
+同時符合 2 與 3 時回 2。被略過的單張卡（`skipped`）不改變 exit code，只記張數。
+
+**啟用基準**：`enable` 先寫 `baseline.json` 再打開開關，中途中斷時開關仍是關的。以包在 BoardReadPort 外的一層過濾實作，`updatedAt` 早於基準的卡不交給 run-tick，所以 T08、T10、T13 之後加的判讀也一樣看不到舊卡，`run_tick` 不必改。比較的是 BoardReadPort 回報的進展時間（monitor 自己寫燈造成的 `updatedAt` 不算更新）；剛好等於基準的要處理。`updatedAt` 讀不懂的卡照舊由 run-tick 列入 `skipped`。基準遺失、讀不懂、或晚於現在，一律停止並回 exit 1，絕不視為「沒有基準＝全部處理」。
+
+**單一執行**：以作業系統持有的獨占檔案鎖實作（檔案存在不代表被鎖住），行程結束或被強制中止時由系統放開，不靠 PID 或逾時猜測。非 Windows 平台本批不支援，回 exit 2。
+
+**排程**：Windows 工作排程器，工作名稱固定 `\EluSlot\AlertMonitor`，以目前使用者執行（`InteractiveToken`、一般權限、不存密碼），所以**登出或關機時不跑，鎖定畫面時會跑**。錯過的時間點開機後補跑一次；同一工作不重疊啟動；執行時限＝`github_tick_budget_seconds` 加 5 分鐘；定時執行不跳出視窗。
+
+**token**：只從環境變數 `GH_TOKEN`（其次 `GITHUB_TOKEN`）讀。排程以使用者身分執行，會拿到該使用者的「使用者環境變數」，所以由使用者自己在 Windows「編輯您的帳戶的環境變數」設定；設好後若 `schedule status` 仍顯示未設定，登出再登入。工作定義裡沒有欄位放 token，程式也不提供用參數傳 token 的方式。建議用只讀、只限這個 repo 的 fine-grained token。
+
 ## 4. 依賴圖（由外往內，內層不引用外層）
 
 ```
