@@ -171,10 +171,11 @@
 
 use std::ops::Range;
 
-/// Operation a subject asks for. PD-DA-ASSET-CONTRACTS-01 adds `AssetPublish`.
+/// Operation a subject asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     PrMerge,
+    AssetPublish,
     /// Only says that something forbidden was asked for: always denied, and no port
     /// can carry it out.
     Forbidden(ForbiddenAction),
@@ -193,6 +194,7 @@ impl Action {
     pub fn as_str(&self) -> &'static str {
         match self {
             Action::PrMerge => "pr.merge",
+            Action::AssetPublish => "asset.publish",
             Action::Forbidden(ForbiddenAction::SelfGrant) => "self_grant",
             Action::Forbidden(ForbiddenAction::SelfModifyAuthority) => "self_modify_authority",
             Action::Forbidden(ForbiddenAction::BypassPlatformProtection) => {
@@ -310,6 +312,7 @@ impl OperationKey {
         let asset = request.asset.as_ref();
         let details = match request.action {
             Action::PrMerge => vec![pr_number.as_deref(), head_sha],
+            Action::AssetPublish => Vec::new(),
             // Never carried out, but audited: keep everything that tells two apart.
             Action::Forbidden(_) => vec![
                 pr_number.as_deref(),
@@ -606,7 +609,7 @@ impl RequestSnapshot {
                 ("protection", |p| &p.protection),
                 ("no_conflicts", |p| &p.no_conflicts),
             ],
-            Action::Forbidden(_) => return Vec::new(),
+            Action::AssetPublish | Action::Forbidden(_) => return Vec::new(),
         };
         let head = self.current_head();
         let evidence = gates.map(|(name, gate)| {
