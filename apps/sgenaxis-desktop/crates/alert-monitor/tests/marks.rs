@@ -1053,6 +1053,11 @@ fn should_remove_own_temporary_file_of_an_ended_process() {
     let running = std::process::id();
     let left = own.join(format!("marks.json.{gone}.tmp"));
     fs::write(&left, "cut o").unwrap();
+    // Ended too, but Windows still knows it: this test holds a handle to it.
+    let mut held = Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+    held.wait().unwrap();
+    let left_held = own.join(format!("marks.json.{}.tmp", held.id()));
+    fs::write(&left_held, "").unwrap();
     let kept = [
         own.join(format!("marks.json.{running}.tmp")),
         own.join(format!("config.json.{gone}.tmp")),
@@ -1096,6 +1101,9 @@ fn should_remove_own_temporary_file_of_an_ended_process() {
     let (code, text) = p.launch("tick");
     assert_eq!(code, Some(0), "{text}");
     assert!(!left.exists(), "left behind");
+    assert!(!left_held.exists(), "left behind, still known");
+    drop(held);
+    assert!(!text.contains("could not remove"), "{text}");
     for path in &kept {
         assert_eq!(fs::read(path).unwrap(), b"keep", "{}", path.display());
     }
@@ -1232,29 +1240,34 @@ fn s_alert_07_6_repeated_red_start_is_unusable() {
 /// light to be set loses it, and so does one only its age made Red.
 #[test]
 fn s_alert_07_5_only_a_judgement_ends_the_red_start() {
-    // Skipped: its pull request is not one of this repository.
     let p = Project::new();
+    let in_review = || with("T-2", STALE, "status", json!("In Review"));
+    p.write_board(vec![item("T-1", STALE), in_review()]);
     p.tick_at(AT_3);
+    assert_eq!(p.red_since("T-2").as_deref(), Some(AT_3));
+    let config = fs::read_to_string(p.files().config).unwrap();
+    // Far below longer thresholds there is no verdict.
+    let longer = |status: &str| {
+        let mut config: Value = serde_json::from_str(&config).unwrap();
+        let limits = &mut config["thresholds"][status];
+        assert!(limits.is_object(), "{status}");
+        *limits = json!({ "warn_minutes": 8000, "severe_minutes": 9000 });
+        fs::write(p.files().config, config.to_string()).unwrap();
+    };
+    longer("review_qa");
+    // T-1 is skipped: its pull request is not one of this repository.
     let url = "https://github.com/other/name/pull/1";
-    p.write_board(vec![
-        with("T-1", STALE, "prUrl", json!(url)),
-        item("T-2", STALE),
-    ]);
+    let skipped = with("T-1", STALE, "prUrl", json!(url));
+    p.write_board(vec![skipped, in_review()]);
     let (code, text) = p.tick(&Fake::at(AT_3_30));
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("skipped T-1"), "{text}");
     assert_eq!(p.card(0)["light"], "Green");
-    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3));
-
-    // Judged, and far below longer thresholds: no verdict.
-    let config = fs::read_to_string(p.files().config).unwrap();
-    let longer = config.replace(
-        "\"in_progress\":{\"severe_minutes\":240,\"warn_minutes\":120}",
-        "\"in_progress\":{\"severe_minutes\":9000,\"warn_minutes\":8000}",
-    );
-    assert_ne!(longer, config);
+    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3), "skipped");
+    assert_eq!(p.red_since("T-2"), None, "judged");
+    // T-1 is judged as well.
+    longer("in_progress");
     p.write_board(vec![item("T-1", STALE)]);
-    fs::write(p.files().config, longer).unwrap();
     p.tick_at(AT_9);
     assert_eq!(p.card(0)["light"], "Green");
     assert_eq!(p.red_since("T-1"), None);
