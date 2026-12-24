@@ -35390,6 +35390,52 @@
       ]
     },
     {
+      "id": "PD-ALERT-SCHEDULE-HARDEN-01",
+      "level": "Task",
+      "title": "T18 後續：拒絕含變數的路徑、顯示已停用的排程、工作定義順序",
+      "parentId": "S-ALERT-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T21:10:41+08:00",
+      "startedAt": "2026-12-24T21:10:41+08:00",
+      "updatedAt": "2026-12-24T21:14:29+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/349",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-06-10",
+        "S-ALERT-06-11"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T21:14:29+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PD-ALERT-SCHEDULE-01（#347）的後續，須在真機測試前完成。1) 專案或程式路徑含 $( 或 % 時，schedule install（含 --dry-run）回 exit 1，不查工作排程器。2) schedule status 分辨已停用；重新安裝會恢復啟用，並在輸出說明；常見結果碼附說明。3) 工作定義的 TimeTrigger 依官方 schema 排序。RED：5 條失敗；GREEN：全過。沒有建立、修改、刪除或查詢任何真的 Windows 排程。未驗證：Windows 是否接受工作定義、使用者停用後實際回報的內容。03 §3.3 建議補的文字列在 PR，規格檔未改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T21:10:41+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-24T21:14:29+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "S-ALERT-07",
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",

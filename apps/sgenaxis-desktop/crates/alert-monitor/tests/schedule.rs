@@ -25,8 +25,8 @@ const NOW: &str = "2027-01-05T09:00:00Z";
 const TOKEN: &str = "ghp_SECRETTOKEN1234567890";
 const OTHER: &str = r"\Someone\Else";
 const NEVER_RAN: u32 = 0x41303;
-/// Everything PowerShell, XML or a command line could trip over.
-const ODD: &str = "it's $(calc) `n & 專案 {0} ;%";
+/// What PowerShell, XML or a command line could trip over. `$(` and `%` are refused.
+const ODD: &str = "it's $calc (x) `n & 專案 {0} ;$";
 
 // ---- project folders ----
 
@@ -134,6 +134,7 @@ impl TaskScheduler for FakeTaskScheduler {
         let found = Found {
             definition: definition.into(),
             last_result: NEVER_RAN,
+            enabled: true,
         };
         tasks.list.insert(task.into(), found);
         Ok(())
@@ -170,6 +171,7 @@ impl Machine {
         let other = Found {
             definition: "<Task/>".into(),
             last_result: 0,
+            enabled: true,
         };
         tasks.0.borrow_mut().list.insert(OTHER.into(), other);
         Self {
@@ -209,6 +211,16 @@ impl Machine {
     }
     fn names(&self) -> Vec<String> {
         self.tasks.0.borrow().list.keys().cloned().collect()
+    }
+    /// What the user can do in the Task Scheduler.
+    fn disable(&self) {
+        self.tasks
+            .0
+            .borrow_mut()
+            .list
+            .get_mut(TASK)
+            .unwrap()
+            .enabled = false;
     }
     fn refuse(&self, why: Option<Problem>) {
         self.tasks.0.borrow_mut().refuse = why;
@@ -457,6 +469,7 @@ fn s_alert_06_10_unreadable_task_is_not_overwritten() {
         let found = Found {
             definition: bad.clone(),
             last_result: 0,
+            enabled: true,
         };
         m.tasks.0.borrow_mut().list.insert(TASK.into(), found);
         let (code, text) = m.install(&root, "15");
@@ -553,7 +566,259 @@ fn s_alert_06_10_unusable_arguments_exit_1() {
     assert!(m.changes().is_empty());
 }
 
+/// Windows replaces `$(Arg0)` and may replace `%NAME%` when it starts the task, so the
+/// run would get another path than the one shown.
+#[test]
+fn s_alert_06_10_paths_with_variables_are_refused() {
+    let folder = Folder::new();
+    let plain = folder.project("project");
+    let refuse = |m: &Machine, root: &Path, part: &str| {
+        // The Task Scheduler is not even asked: that would give exit 2.
+        m.refuse(Some(Problem::Denied));
+        for args in [&["install"][..], &["install", "--dry-run"]] {
+            let (code, text) = m.schedule(args, Some(root));
+            assert_eq!(code, 1, "{root:?}: {text}");
+            for word in [part, "$(", "%", "replace", "rename"] {
+                assert!(text.to_lowercase().contains(word), "{word}: {text}");
+            }
+        }
+        assert!(m.changes().is_empty());
+        m.refuse(None);
+    };
+    let m = Machine::new(&folder);
+    for name in ["$(Arg0)", "a $(x", "100%", "%TEMP%", "a%b"] {
+        refuse(&m, &folder.project(name), "project folder");
+        let mut m = Machine::new(&folder);
+        let bin = folder.0.join(format!("bin {name}"));
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join(PROGRAM), "").unwrap();
+        m.program = bin.join("alert-monitor.exe");
+        refuse(&m, &plain, "program folder");
+    }
+    // Neither character alone starts a variable.
+    for name in ["$", "a$b", "(x)", "$ (x)", "$[x]"] {
+        assert_eq!(m.install(&folder.project(name), "15").0, 0, "{name}");
+        assert_eq!(m.schedule(&["remove"], None).0, 0);
+    }
+}
+
+/// Child elements in the order of the official schema, `sequence` where the order
+/// counts and `all` where it does not:
+/// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema>
+/// (`taskType`, `triggerBaseType`, `timeTriggerType`, `repetitionType`, `principalType`,
+/// `settingsType`, `execType`). Only what is listed there may be used.
+const SCHEMA: [(&str, &str, &[&str]); 9] = [
+    (
+        "Task",
+        "all",
+        &[
+            "RegistrationInfo",
+            "Triggers",
+            "Settings",
+            "Data",
+            "Principals",
+            "Actions",
+        ],
+    ),
+    ("Triggers", "sequence", &["TimeTrigger"]),
+    (
+        "TimeTrigger",
+        "sequence",
+        &[
+            "Enabled",
+            "StartBoundary",
+            "EndBoundary",
+            "Repetition",
+            "ExecutionTimeLimit",
+            "RandomDelay",
+        ],
+    ),
+    (
+        "Repetition",
+        "all",
+        &["Interval", "Duration", "StopAtDurationEnd"],
+    ),
+    ("Principals", "sequence", &["Principal"]),
+    (
+        "Principal",
+        "all",
+        &[
+            "UserId",
+            "LogonType",
+            "GroupId",
+            "DisplayName",
+            "RunLevel",
+            "ProcessTokenSidType",
+            "RequiredPrivileges",
+        ],
+    ),
+    (
+        "Settings",
+        "all",
+        &[
+            "AllowStartOnDemand",
+            "RestartOnFailure",
+            "MultipleInstancesPolicy",
+            "DisallowStartIfOnBatteries",
+            "StopIfGoingOnBatteries",
+            "AllowHardTerminate",
+            "StartWhenAvailable",
+            "NetworkProfileName",
+            "RunOnlyIfNetworkAvailable",
+            "WakeToRun",
+            "Enabled",
+            "Hidden",
+            "DeleteExpiredTaskAfter",
+            "IdleSettings",
+            "NetworkSettings",
+            "ExecutionTimeLimit",
+            "Priority",
+            "RunOnlyIfIdle",
+            "UseUnifiedSchedulingEngine",
+            "DisallowStartOnRemoteAppSession",
+        ],
+    ),
+    ("Actions", "sequence", &["Exec"]),
+    ("Exec", "all", &["Command", "Arguments", "WorkingDirectory"]),
+];
+
+#[test]
+fn s_alert_06_10_definition_follows_the_schema_order() {
+    let folder = Folder::new();
+    let (root, m) = (folder.project("project"), Machine::new(&folder));
+    m.install(&root, "15");
+    // The definition holds no comments, no empty elements and no `<` inside texts.
+    let xml = m.definition();
+    let (mut open, mut children) = (Vec::new(), BTreeMap::<&str, Vec<&str>>::new());
+    for tag in xml.split('<').skip(1) {
+        let name = tag.split([' ', '>']).next().unwrap();
+        if let Some(name) = name.strip_prefix('/') {
+            assert_eq!(open.pop(), Some(name));
+            continue;
+        }
+        if let Some(parent) = open.last() {
+            children.entry(parent).or_default().push(name);
+        }
+        open.push(name);
+    }
+    assert!(open.is_empty());
+    assert_eq!(children.len(), SCHEMA.len(), "{children:?}");
+    for (parent, kind, known) in SCHEMA {
+        let place = |name: &&str| {
+            let place = known.iter().position(|k| k == name);
+            place.unwrap_or_else(|| panic!("{name} is not allowed in {parent}"))
+        };
+        let places: Vec<usize> = children[parent].iter().map(place).collect();
+        let mut wanted = places.clone();
+        wanted.sort_unstable();
+        wanted.dedup();
+        assert_eq!(places.len(), wanted.len(), "{parent} repeats an element");
+        if kind == "sequence" {
+            assert_eq!(places, wanted, "{parent}: {:?}", children[parent]);
+        }
+    }
+}
+
 // ---- status ----
+
+#[test]
+fn s_alert_06_10_disabled_is_not_just_installed() {
+    let folder = Folder::new();
+    let (root, m) = (folder.project("project"), Machine::new(&folder));
+    m.install(&root, "15");
+    let schedule = |m: &Machine| m.status().lines().next().unwrap().to_string();
+    assert!(!m.status().contains("disabled"), "{}", m.status());
+
+    m.disable();
+    let line = schedule(&m);
+    for part in ["installed, but disabled", TASK, "schedule install"] {
+        assert!(line.contains(part), "{part}: {line}");
+    }
+    let before = m.definition();
+    let (code, text) = m.schedule(&["install", "--dry-run"], Some(&root));
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("is disabled") && text.contains("would enable it again"),
+        "{text}"
+    );
+    assert_eq!(m.definition(), before);
+    assert!(schedule(&m).contains("disabled"));
+
+    let (code, text) = m.install(&root, "15");
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("was disabled") && text.contains("enabled again"),
+        "{text}"
+    );
+    assert!(!schedule(&m).contains("disabled"));
+    let (_, text) = m.install(&root, "15");
+    assert!(!text.contains("disabled"), "{text}");
+
+    // The user can also switch off only the trigger; the task as a whole stays enabled.
+    for (trigger, disabled) in [
+        ("<Enabled>false</Enabled>", true),
+        ("<Enabled> 0 </Enabled>", true),
+        ("<Enabled>true</Enabled>", false),
+    ] {
+        let start = "<StartBoundary>";
+        let changed = before.replace(start, &format!("{trigger}{start}"));
+        assert_ne!(changed, before);
+        m.tasks
+            .0
+            .borrow_mut()
+            .list
+            .get_mut(TASK)
+            .unwrap()
+            .definition = changed;
+        assert_eq!(schedule(&m).contains("disabled"), disabled, "{trigger}");
+        let (_, text) = m.schedule(&["install", "--dry-run"], Some(&root));
+        assert_eq!(
+            text.contains("would enable it again"),
+            disabled,
+            "{trigger}: {text}"
+        );
+    }
+
+    // Also when nothing else can be read.
+    m.tasks
+        .0
+        .borrow_mut()
+        .list
+        .get_mut(TASK)
+        .unwrap()
+        .definition = "<Task/>".into();
+    m.disable();
+    assert!(m.status().contains("disabled"), "{}", m.status());
+}
+
+/// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-error-and-success-constants>
+#[test]
+fn s_alert_06_10_result_codes_are_explained() {
+    let folder = Folder::new();
+    let (root, m) = (folder.project("project"), Machine::new(&folder));
+    m.install(&root, "15");
+    for (code, line) in [
+        (0, "Last result: 0x0"),
+        (6, "Last result: 0x6"),
+        (0x41301, "Last result: 0x41301, running now"),
+        (0x41302, "Last result: 0x41302, the task is disabled"),
+        (0x41303, "Last result: 0x41303, has not run yet"),
+        (
+            0x41306,
+            "Last result: 0x41306, the last run was ended before it was done",
+        ),
+    ] {
+        m.tasks
+            .0
+            .borrow_mut()
+            .list
+            .get_mut(TASK)
+            .unwrap()
+            .last_result = code;
+        let text = m.status();
+        assert!(text.lines().any(|l| l == line), "{line}: {text}");
+    }
+}
 
 #[test]
 fn s_alert_06_10_status_uses_scheduled_run() {
@@ -673,6 +938,7 @@ fn s_alert_06_10_status_asks_to_reinstall() {
         let found = Found {
             definition: m.definition().replace("PT421S", limit),
             last_result: 0,
+            enabled: true,
         };
         let changed = Machine::new(&folder);
         changed.tasks.0.borrow_mut().list.insert(TASK.into(), found);
