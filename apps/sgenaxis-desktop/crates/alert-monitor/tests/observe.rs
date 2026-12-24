@@ -42,6 +42,7 @@ impl Project {
         p.write_config(mode);
         let baseline = json!({ "enabledAt": BASELINE });
         fs::write(p.files().baseline, baseline.to_string()).unwrap();
+        common::empty_marks(&p.files().marks);
         p
     }
     fn files(&self) -> Files {
@@ -220,9 +221,9 @@ impl Outside for Fake {
         }
         InstanceLock::acquire(path)
     }
-    fn board(&self, path: &Path) -> GuardedBoard {
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> GuardedBoard {
         GuardedBoard {
-            inner: BoardJsonFile::new(path, self.clock()),
+            inner: BoardJsonFile::new(path, clock),
             touched: self.touched.clone(),
         }
     }

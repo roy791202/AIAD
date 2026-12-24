@@ -47,6 +47,7 @@ impl Project {
         let p = Self::empty();
         fs::write(p.files().config, config).unwrap();
         fs::write(p.files().baseline, json!({ "enabledAt": T1 }).to_string()).unwrap();
+        common::empty_marks(&p.files().marks);
         p.write_board(vec![item("T-1", STALE, None)]);
         p
     }
@@ -252,9 +253,9 @@ impl Outside for Fake {
         self.counts.tokens.set(self.counts.tokens.get() + 1);
         self.token.map(String::from)
     }
-    fn board(&self, path: &Path) -> CountingBoard {
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> CountingBoard {
         CountingBoard {
-            inner: BoardJsonFile::new(path, self.clock()),
+            inner: BoardJsonFile::new(path, clock),
             counts: self.counts.clone(),
             broken: self.broken_board,
         }

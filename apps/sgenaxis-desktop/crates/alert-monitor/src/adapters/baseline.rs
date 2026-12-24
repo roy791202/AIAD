@@ -59,6 +59,12 @@ impl Baseline {
     pub fn enabled_at(&self) -> &str {
         &self.enabled_at
     }
+
+    /// Whether a card with this time of progress is watched. A time that cannot be read
+    /// is; the tick reports such a card as skipped.
+    pub fn covers(&self, progress_at: &str) -> bool {
+        parse_rfc3339(progress_at).map_or(true, |t| t >= self.epoch)
+    }
 }
 
 /// Hides cards without progress since the baseline, so no judgement sees them.
@@ -77,7 +83,7 @@ impl<B: BoardReadPort> SinceBaseline<B> {
 impl<B: BoardReadPort> BoardReadPort for SinceBaseline<B> {
     fn cards(&self) -> Result<Vec<CardView>, PortError> {
         let mut cards = self.inner.cards()?;
-        cards.retain(|c| parse_rfc3339(&c.updated_at).map_or(true, |t| t >= self.baseline.epoch));
+        cards.retain(|c| self.baseline.covers(&c.updated_at));
         Ok(cards)
     }
 }
@@ -91,6 +97,8 @@ pub enum Enabled {
     Again,
     /// Already on with a usable baseline; nothing was written.
     Unchanged,
+    /// Already on with a usable baseline; only the missing `marks.json` was made.
+    MemoryStarted,
     /// Already on, but the baseline was unusable; a new one was recorded.
     BaselineReplaced,
 }
@@ -104,6 +112,11 @@ impl fmt::Display for Enabled {
                  are no longer followed until they are updated again."
             }
             Enabled::Unchanged => "The monitor was already on. Its baseline is unchanged.",
+            Enabled::MemoryStarted => {
+                "The monitor was already on. Its baseline is unchanged. There was no \
+                 marks.json; an empty one was made. For cards that are red now, the time \
+                 counts from the next check that writes to the board."
+            }
             Enabled::BaselineReplaced => {
                 "The monitor was on without a usable baseline; a new one was recorded. Cards \
                  that stalled before now are no longer followed until they are updated again."

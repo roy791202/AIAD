@@ -50,6 +50,7 @@ impl Folder {
         fs::create_dir_all(files.board.parent().unwrap()).unwrap();
         fs::write(&files.board, "{ \"items\": [] }").unwrap();
         fs::write(&files.baseline, json!({ "enabledAt": NOW }).to_string()).unwrap();
+        common::empty_marks(&files.marks);
         settings(&root, 120, false);
         root
     }
@@ -235,7 +236,7 @@ impl Outside for Machine {
     fn token(&self) -> Option<String> {
         self.token.clone()
     }
-    fn board(&self, _: &Path) -> BoardJsonFile {
+    fn board(&self, _: &Path, _: Rc<dyn ClockPort>) -> BoardJsonFile {
         unreachable!("a schedule command has no business with the board")
     }
     fn github(&self, _: &str, _: Option<String>) -> FakeGitHub {
@@ -602,6 +603,41 @@ fn s_alert_06_10_paths_with_variables_are_refused() {
     }
 }
 
+/// The schema allows 260 characters for the program (`pathType`).
+#[test]
+fn s_alert_06_10_too_long_program_path_is_refused() {
+    let folder = Folder::new();
+    let root = folder.project("project");
+    for (length, code) in [(260, 0), (261, 1), (300, 1)] {
+        let mut m = Machine::new(&folder);
+        let mut bin = folder.0.join("long");
+        let missing = |bin: &Path| {
+            let path = bin.join(PROGRAM).to_str().unwrap().encode_utf16().count();
+            length - path
+        };
+        while missing(&bin) > 100 {
+            bin.push("d".repeat(50));
+        }
+        bin.push("e".repeat(missing(&bin) - 1));
+        assert_eq!(missing(&bin), 0);
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(bin.join(PROGRAM), "").unwrap();
+        m.program = bin.join("alert-monitor.exe");
+        if code == 1 {
+            // The Task Scheduler is not even asked: that would give exit 2.
+            m.refuse(Some(Problem::Denied));
+        }
+        for args in [&["install", "--dry-run"][..], &["install"]] {
+            let (ended, text) = m.schedule(args, Some(&root));
+            assert_eq!(ended, code, "{length}: {text}");
+            for word in ["program", "260", "Nothing was changed", "install again"] {
+                assert!(code == 0 || text.contains(word), "{word}: {text}");
+            }
+        }
+        assert_eq!(m.changes().is_empty(), code == 1, "{length}");
+    }
+}
+
 /// Child elements in the order of the official schema, `sequence` where the order
 /// counts and `all` where it does not:
 /// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema>
@@ -759,10 +795,25 @@ fn s_alert_06_10_disabled_is_not_just_installed() {
         ("<Enabled>false</Enabled>", true),
         ("<Enabled> 0 </Enabled>", true),
         ("<Enabled>true</Enabled>", false),
+        // Windows may add an id to the trigger.
+        ("id <Enabled>false</Enabled>", true),
+        ("id <Enabled>true</Enabled>", false),
+        // Not the trigger's.
+        ("before <Enabled>false</Enabled>", false),
+        ("after <Enabled>false</Enabled>", false),
     ] {
-        let start = "<StartBoundary>";
-        let changed = before.replace(start, &format!("{trigger}{start}"));
-        assert_ne!(changed, before);
+        let (start, open, close) = ("<StartBoundary>", "<TimeTrigger>", "</TimeTrigger>");
+        let (place, inner) = trigger.split_once(' ').unwrap_or(("", trigger));
+        let changed = match place {
+            "id" => before
+                .replace(open, "<TimeTrigger id=\"T1\">")
+                .replace(start, &format!("{inner}{start}")),
+            "before" => before.replace(open, &format!("{inner}{open}")),
+            "after" => before.replace(close, &format!("{close}{inner}")),
+            _ => before.replace(start, &format!("{trigger}{start}")),
+        };
+        assert!(changed.contains(inner), "{changed}");
+        assert_eq!(changed.contains("id=\"T1\""), place == "id");
         m.tasks
             .0
             .borrow_mut()
@@ -1101,7 +1152,7 @@ fn should_never_reach_the_real_scheduler_by_default() {
         fn token(&self) -> Option<String> {
             None
         }
-        fn board(&self, _: &Path) -> BoardJsonFile {
+        fn board(&self, _: &Path, _: Rc<dyn ClockPort>) -> BoardJsonFile {
             unreachable!()
         }
         fn github(&self, _: &str, _: Option<String>) -> FakeGitHub {

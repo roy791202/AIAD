@@ -11,6 +11,7 @@ use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
 use crate::adapters::git_guard::{Git, GuardedWrite};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
 use crate::adapters::instance_lock::{InstanceLock, LockError};
+use crate::adapters::marks::{MarkedBoard, Memory, WriteClock};
 use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
@@ -45,7 +46,7 @@ Usage:
 Commands:
   tick     Run one check. Does nothing while the monitor is off.
   enable   Turn the monitor on and record the time. Only cards updated since
-           then are checked.
+           then are checked. Makes marks.json if there is none.
   disable  Turn the monitor off. The recorded time is kept.
   schedule install
            Let Windows run tick at an interval, as the current user and only
@@ -84,6 +85,8 @@ Files, below the project folder:
   docs/board.json                                  the board
   tools/board/runtime/alert-monitor/config.json    settings, written by you
   tools/board/runtime/alert-monitor/baseline.json  the time recorded by enable
+  tools/board/runtime/alert-monitor/marks.json     since when cards are red and what
+                                                   tick wrote; made by enable; keep it
   tools/board/runtime/alert-monitor/state.json     last successful check
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
@@ -95,9 +98,9 @@ Environment:
 
 Exit codes:
   0  done, or the monitor is off
-  1  the arguments, the settings or the recorded time are not usable
+  1  the arguments, the settings, the recorded time or marks.json are not usable
   2  the check failed, for example the board cannot be read or written, or
-     observed.json is damaged, or main on GitHub cannot be read; or the
+     marks.json cannot be written, or observed.json is damaged, or main on GitHub cannot be read; or the
      schedule could not be read or changed
   3  done, but GitHub was needed and could not be read
   4  another tick is still working on this project; nothing was done
@@ -130,7 +133,8 @@ pub trait Outside {
     fn git(&self, root: &Path) -> Git {
         Git::new(root)
     }
-    fn board(&self, path: &Path) -> Self::Board;
+    /// The board at `path`; what it writes gets its time from `clock`.
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
     /// The Task Scheduler. Only the real machine has one.
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
@@ -157,8 +161,8 @@ impl Outside for System {
     fn token_unusable(&self) -> bool {
         std::env::var_os(TOKEN_VAR).is_some_and(|t| !t.is_empty()) && self.token().is_none()
     }
-    fn board(&self, path: &Path) -> BoardJsonFile {
-        BoardJsonFile::new(path, self.clock())
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> BoardJsonFile {
+        BoardJsonFile::new(path, clock)
     }
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub {
         GhCliGitHub::new(ProcessGhRunner, token).with_repo(repo)
@@ -180,6 +184,7 @@ pub struct Files {
     pub board: PathBuf,
     pub config: PathBuf,
     pub baseline: PathBuf,
+    pub marks: PathBuf,
     pub state: PathBuf,
     pub last_run: PathBuf,
     pub lock: PathBuf,
@@ -194,6 +199,7 @@ impl Files {
             board: root.join("docs/board.json"),
             config: own.join("config.json"),
             baseline: own.join("baseline.json"),
+            marks: own.join("marks.json"),
             state: own.join("state.json"),
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
@@ -323,8 +329,9 @@ pub fn run<O: Outside>(
     }
 }
 
-/// [`enable`], refused when settings and baseline are one file: writing the
-/// baseline would then destroy the settings.
+/// [`enable`], after making an empty `marks.json` if there is none; an existing one is
+/// kept, and an unusable one refused. Refused as well when settings and baseline are one
+/// file: writing the baseline would then destroy the settings.
 pub fn turn_on(files: &Files, clock: &dyn ClockPort) -> Result<Enabled, PortError> {
     let real = |p: &Path| fs::canonicalize(p).ok();
     if real(&files.config).is_some_and(|c| real(&files.baseline) == Some(c)) {
@@ -332,7 +339,14 @@ pub fn turn_on(files: &Files, clock: &dyn ClockPort) -> Result<Enabled, PortErro
             "the settings and the baseline must be two different files".into(),
         ));
     }
-    enable(&files.config, &files.baseline, clock)
+    // Before the switch opens: without a usable memory nothing would run.
+    ConfigFile::load(&files.config)?;
+    let is_new = Memory::create(&files.marks)?;
+    let done = enable(&files.config, &files.baseline, clock)?;
+    Ok(match done {
+        Enabled::Unchanged if is_new => Enabled::MemoryStarted,
+        done => done,
+    })
 }
 
 /// What is known about the token; never the token itself.
@@ -432,13 +446,22 @@ fn tick<O: Outside>(
         .and_then(|config| {
             let baseline = Baseline::load(&files.baseline, &*outside.clock())
                 .map_err(|e| (e, "the baseline is not usable"))?;
-            Ok((config, baseline))
+            // Before the project folder is checked: what an interrupted run wrote is
+            // noted also when this one may not judge. Observing changes nothing here.
+            let mut memory =
+                Memory::load(&files.marks).map_err(|e| (e, "marks.json is not usable"))?;
+            if config.mode() == Mode::Write {
+                memory
+                    .recover(&files.board)
+                    .map_err(|e| (e, "an interrupted write could not be finished"))?;
+            }
+            Ok((config, baseline, memory))
         })
-        .and_then(|(config, baseline)| {
+        .and_then(|(config, baseline, memory)| {
             check_board(
                 files,
                 &config,
-                baseline,
+                (baseline, memory),
                 (token, token_state),
                 outside,
                 out,
@@ -483,7 +506,7 @@ fn tick<O: Outside>(
 fn check_board<O: Outside>(
     files: &Files,
     config: &ConfigFile,
-    baseline: Baseline,
+    (baseline, memory): (Baseline, Memory),
     (token, token_state): (Option<String>, TokenState),
     outside: &O,
     out: &mut dyn Write,
@@ -501,7 +524,6 @@ fn check_board<O: Outside>(
             });
         }
     };
-    let board = outside.board(&files.board);
     let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(
             read,
@@ -520,6 +542,7 @@ fn check_board<O: Outside>(
                 "Observing: the board is not changed. Cards that would be marked are listed in \
                  observed.json."
             );
+            let board = outside.board(&files.board, outside.clock());
             let observed = ObservedBoard::new(board, &files.observed, outside.clock());
             let mut write = GuardedWrite::new(observed.clone(), &git, head);
             let outcome = tick(&SinceBaseline::new(observed, baseline), &mut write)?;
@@ -531,9 +554,20 @@ fn check_board<O: Outside>(
             (outcome, write.stopped, failed)
         }
         Mode::Write => {
+            let clock = Rc::new(WriteClock::new(outside.clock()));
+            let board = outside.board(&files.board, clock.clone());
+            let board = MarkedBoard::new(board, &files.board, clock, memory);
+            // The guard comes first: once it stops, `marks.json` is not written either.
             let mut write = GuardedWrite::new(board.clone(), &git, head);
-            let outcome = tick(&SinceBaseline::new(board, baseline), &mut write)?;
-            let failed = if write.write_failed {
+            let read = SinceBaseline::new(board.clone(), baseline.clone());
+            let mut outcome = tick(&read, &mut write)?;
+            if outcome.failure.is_none() {
+                let now = outside.clock().now_rfc3339();
+                outcome.failure = board.review(&outcome, &baseline, &now).err();
+            }
+            let failed = if board.is_not_saved() {
+                "marks.json could not be written"
+            } else if write.write_failed {
                 "the board could not be written"
             } else {
                 NOT_CHECKED

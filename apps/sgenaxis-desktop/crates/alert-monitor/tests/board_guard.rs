@@ -74,6 +74,7 @@ impl Repo {
         fs::write(files.config, config.to_string()).unwrap();
         let baseline = json!({ "enabledAt": BASELINE }).to_string();
         fs::write(files.baseline, baseline).unwrap();
+        common::empty_marks(&files.marks);
         fs::write(files.state, LAST_SUCCESS).unwrap();
         r
     }
@@ -220,8 +221,8 @@ impl Outside for Fake {
     fn git(&self, root: &Path) -> Git {
         Git::new(root).within(self.limit)
     }
-    fn board(&self, path: &Path) -> Board {
-        Board(BoardJsonFile::new(path, self.clock()), self.event.clone())
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Board {
+        Board(BoardJsonFile::new(path, clock), self.event.clone())
     }
     fn github(&self, repo: &str, _token: Option<String>) -> FakeGitHub {
         FakeGitHub::new().with_repo(repo)
@@ -469,6 +470,7 @@ fn should_refuse_a_linked_working_folder_on_another_branch() {
     fs::create_dir_all(own.config.parent().unwrap()).unwrap();
     fs::copy(r.files().config, &own.config).unwrap();
     fs::copy(r.files().baseline, &own.baseline).unwrap();
+    common::empty_marks(&own.marks);
     let (code, text) = r.finish(&mut r.command(&linked));
     assert_eq!(code, 5, "{text}");
     assert!(text.contains("another branch"), "{text}");
