@@ -6,6 +6,10 @@ edition = "2021"
 rust-version = "1.77.2"
 license = "MIT OR Apache-2.0"
 
+[[bin]]
+name = "alert-monitor"
+path = "src/main.rs"
+
 [dependencies]
 # Core and ports stay dependency-free; adapters (later tasks) add I/O deps.
 serde_json = "1"

@@ -545,6 +545,15 @@ fn s_alert_06_3_unusable_baseline_stops() {
         (Some("null".to_string()), "not readable"),
         (Some("{}".to_string()), "not readable"),
         (Some(r#"{"enabledAt":5}"#.to_string()), "not readable"),
+        // Two times are no time, however the second key is spelled.
+        (
+            Some(format!(r#"{{"enabledAt":"{T2}","enabledAt":"{T1}"}}"#)),
+            "not readable",
+        ),
+        (
+            Some(format!(r#"{{"\u0065nabledAt":"{T2}","enabledAt":"{T1}"}}"#)),
+            "not readable",
+        ),
         (at("soon"), "not a time with offset"),
         (at(""), "not a time with offset"),
         (at("2027-01-05T09:00:00"), "not a time with offset"),
