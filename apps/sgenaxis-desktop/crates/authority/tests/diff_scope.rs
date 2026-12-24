@@ -157,33 +157,287 @@ fn files_below(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The defaults follow the repository: the files that enforce the rules, and every script
-/// that they or the workflows start. A new one has to be added to the defaults.
+/// Files that the checks start, import or read as settings, by kind. Many do not exist:
+/// adding one counts as much as changing one.
+const PART_OF_THE_CHECKS: [(&str, &[&str]); 13] = [
+    (
+        "git settings",
+        &[".gitattributes", "sub/dir/.gitattributes", ".gitmodules"],
+    ),
+    (
+        "a new file in a folder that the checks use",
+        &[
+            "scripts/a.py",
+            "scripts/a/__init__.py",
+            "scripts/a.txt",
+            "tools/skills/a.py",
+            "tools/board/a.py",
+            "tests/a.py",
+        ],
+    ),
+    (
+        "a module or package in the root",
+        &[
+            "a.py",
+            "a.pyw",
+            "a.so",
+            "a.cpython-312-x86_64-linux-gnu.so",
+            "a/__init__.py",
+            "a/__init__.pyc",
+            "a/__init__.cpython-312-x86_64-linux-gnu.so",
+        ],
+    ),
+    (
+        "a script or a test of a required check",
+        &[
+            "scripts/pd_new_check.py",
+            "tools/skills/sync_skills.py",
+            "tools/board/release_report.py",
+            "tests/test_added_test_disables.py",
+            "tests/test_new_file.py",
+            "tests/fixtures/rust-baseline/acceptance.json",
+        ],
+    ),
+    (
+        "code that those tests and scripts load",
+        &[
+            "sgenaxis/core/board.py",
+            "packaging/windows/wix/refresh_manifest_hashes.py",
+        ],
+    ),
+    (
+        "pytest settings and hooks",
+        &[
+            "conftest.py",
+            "tests/conftest.py",
+            "apps/conftest.py",
+            "pytest.ini",
+            ".pytest.ini",
+            "pytest.toml",
+            ".pytest.toml",
+            "pyproject.toml",
+            "setup.cfg",
+            "tox.ini",
+        ],
+    ),
+    (
+        "what Python loads by itself",
+        &[
+            "sitecustomize.py",
+            "lib/sitecustomize.py",
+            "lib/usercustomize.py",
+            "lib/x.pth",
+            "lib/x.pyc",
+            "lib/x.cp312-win_amd64.pyd",
+            "lib/__pycache__/x.cpython-312.opt",
+        ],
+    ),
+    (
+        "cargo and rustup",
+        &[
+            ".cargo/config.toml",
+            ".cargo/config",
+            "apps/sgenaxis-desktop/.cargo/config.toml",
+            "rust-toolchain",
+            "rust-toolchain.toml",
+            "apps/sgenaxis-desktop/rust-toolchain.toml",
+        ],
+    ),
+    (
+        "npm",
+        &[
+            "apps/sgenaxis-desktop/package.json",
+            "apps/sgenaxis-desktop/package-lock.json",
+            "apps/sgenaxis-desktop/npm-shrinkwrap.json",
+            "apps/sgenaxis-desktop/.npmrc",
+            "apps/sgenaxis-desktop/ui/package.json",
+        ],
+    ),
+    (
+        "dotnet tool install",
+        &["nuget.config", "NuGet.Config", "global.json"],
+    ),
+    (
+        "programs",
+        &[
+            "a.exe",
+            "a.com",
+            "apps/sgenaxis-desktop/a.bat",
+            "apps/sgenaxis-desktop/a.cmd",
+        ],
+    ),
+    (
+        "the authority rules themselves",
+        &[
+            "apps/sgenaxis-desktop/crates/authority/src/core/diff_scope.rs",
+            "apps/sgenaxis-desktop/crates/authority/src/core/evaluator.rs",
+            "apps/sgenaxis-desktop/crates/authority/tests/surface.rs",
+            "apps/sgenaxis-desktop/crates/authority/Cargo.toml",
+        ],
+    ),
+    (
+        "rules for the AI agents",
+        &[
+            "AGENTS.md",
+            "apps/AGENTS.md",
+            "CLAUDE.md",
+            "docs/a/CLAUDE.md",
+            ".agents/skills/ai-dev-pipeline/SKILL.md",
+            "apps/.agents/a.md",
+        ],
+    ),
+];
+
 #[test]
-fn s_da_03_1_defaults_cover_what_enforces_the_rules_here() {
-    let root = repository();
-    let mut scripts = Vec::new();
-    for dir in [".github", ".githooks", ".ai-hooks"] {
-        for file in files_below(&root.join(dir)) {
-            let path = file
-                .strip_prefix(&root)
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .to_owned();
-            assert!(hits(&path, &[]), "{path}");
-            let text = std::fs::read_to_string(&file).unwrap();
-            let is_word = |c: char| c.is_ascii_alphanumeric() || "_-./\\".contains(c);
-            scripts.extend(
-                text.split(|c| !is_word(c))
-                    .filter(|word| word.starts_with("scripts/") && word.contains('.'))
-                    .map(str::to_owned),
-            );
+fn s_da_03_1_whatever_the_checks_run_or_read_is_protected() {
+    for (how, paths) in PART_OF_THE_CHECKS {
+        for path in paths {
+            assert_denied_for_gate(&snapshot(&[path], &[CONFIGURED]), &format!("{how}: {path}"));
+            for spelled in [
+                path.to_uppercase(),
+                path.replace('/', "\\"),
+                format!("./{path}"),
+            ] {
+                assert!(hits(&spelled, &[]), "{how}: {spelled}");
+            }
         }
     }
-    assert!(scripts.len() >= 5, "{scripts:?}");
-    for script in scripts {
-        assert!(hits(&script, &[]), "{script}");
+    // Files like them that do nothing to the checks. The first four are changed by ordinary
+    // work, so they stay open although a build runs or reads them.
+    for path in [
+        "apps/sgenaxis-desktop/Cargo.toml",
+        "apps/sgenaxis-desktop/Cargo.lock",
+        "apps/sgenaxis-desktop/src-tauri/build.rs",
+        "apps/sgenaxis-desktop/ui/app.test.cjs",
+        ".gitignore",
+        "requirements.txt",
+        "docs/board.json",
+        "docs/gitattributes",
+        "docs/example.py",
+        "docs/a/__init__.py",
+        "docs/__init__x.py",
+        "docs/scripts/a.sh",
+        "docs/tests/a.md",
+        "apps/sgenaxis-desktop/crates/alert-monitor/tests/a.rs",
+        "py",
+        "a.pyx",
+        "sgenaxis-notes.md",
+        "tools/other/a.py",
+        "packaging/readme.md",
+        "docs/a.exe.md",
+        "docs/AGENTS.md.txt",
+        "docs/agents/a.md",
+        "apps/sgenaxis-desktop/crates/authority-notes/a.md",
+    ] {
+        assert!(!hits(path, &[]), "{path}");
+    }
+}
+
+/// The text of `path`, if it is a script or settings file of the repository.
+fn script_text(path: &str) -> Option<String> {
+    const SCRIPTS: [&str; 8] = [".py", ".ps1", ".psm1", ".sh", ".cmd", ".bat", ".js", ".cjs"];
+    let is_script = SCRIPTS.iter().any(|ending| path.ends_with(ending));
+    let file = repository().join(path);
+    (is_script && file.is_file()).then(|| {
+        let bytes = std::fs::read(&file).unwrap();
+        String::from_utf8_lossy(&bytes).into_owned()
+    })
+}
+
+/// Every script that `text`, found in the folder `home`, names or imports.
+fn references(text: &str, home: &str) -> Vec<String> {
+    /// Folders that the checks put on the path of Python, or start scripts in.
+    const FOLDERS: [&str; 6] = [
+        "",
+        "scripts",
+        "tests",
+        "tools/board",
+        "tools/skills",
+        "packaging/windows/wix",
+    ];
+    // `"tools" / "board"` and `tools\board` are the same folder as `tools/board`.
+    let text = text.replace("\" / \"", "/").replace('\\', "/");
+    let is_word = |c: char| c.is_ascii_alphanumeric() || "_-./".contains(c);
+    let named = text
+        .split(|c| !is_word(c))
+        .filter(|word| word.contains('.'));
+    let mut names: Vec<String> = named
+        .map(|word| {
+            word.trim_start_matches("./")
+                .trim_end_matches('.')
+                .to_owned()
+        })
+        .collect();
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        let (Some("import" | "from"), Some(module)) = (words.next(), words.next()) else {
+            continue;
+        };
+        let module = module.trim_end_matches(',');
+        let path = module.replace('.', "/");
+        names.extend([format!("{path}.py"), format!("{path}/__init__.py")]);
+        // `from a.b import c` may load `a/b/c.py`.
+        if words.next() == Some("import") {
+            let imported = words.map(|name| name.trim_matches([',', '(', ')']));
+            names.extend(imported.map(|name| format!("{path}/{name}.py")));
+        }
+    }
+    let homes = FOLDERS.iter().copied().chain([home]);
+    homes
+        .flat_map(|folder| {
+            names.iter().map(move |name| {
+                let path = format!("{folder}/{name}");
+                path.trim_start_matches('/').to_owned()
+            })
+        })
+        .collect()
+}
+
+/// Follows the references from the workflows and hooks through every script they reach.
+/// A script that the defaults miss fails the test, however far down it is.
+#[test]
+fn s_da_03_1_defaults_cover_every_script_the_checks_reach() {
+    let root = repository();
+    let mut waiting = Vec::new();
+    for dir in [".github", ".githooks", ".ai-hooks"] {
+        for file in files_below(&root.join(dir)) {
+            let path = file.strip_prefix(&root).unwrap().to_str().unwrap();
+            let path = path.replace('\\', "/");
+            assert!(hits(&path, &[]), "{path}");
+            let text = String::from_utf8_lossy(&std::fs::read(&file).unwrap()).into_owned();
+            waiting.push((path, text));
+        }
+    }
+    let mut reached: Vec<String> = Vec::new();
+    while let Some((file, text)) = waiting.pop() {
+        let home = file.rsplit_once('/').map_or("", |(folder, _)| folder);
+        for path in references(&text, home) {
+            // The product under test: ordinary work changes it.
+            if path.starts_with("apps/") || reached.contains(&path) {
+                continue;
+            }
+            if let Some(text) = script_text(&path) {
+                assert!(hits(&path, &[]), "{path}, which {file} refers to");
+                waiting.push((path.clone(), text));
+                reached.push(path);
+            }
+        }
+    }
+    // Direct, through another script, by a joined path, and by an import.
+    for expected in [
+        "scripts/check_added_test_disables.py",
+        "scripts/pd_ci_lint.py",
+        "tools/skills/sync_skills.py",
+        "tests/test_board_rules.py",
+        "tests/test_rust_baseline_gate.py",
+        "tools/board/release_report.py",
+        "sgenaxis/core/board.py",
+        "packaging/windows/wix/refresh_manifest_hashes.py",
+    ] {
+        assert!(
+            reached.iter().any(|p| p == expected),
+            "{expected} was not reached"
+        );
     }
     for path in PROTECTED {
         // The scenario names `tools/validate-board.ps1`; git ignores the other two.
