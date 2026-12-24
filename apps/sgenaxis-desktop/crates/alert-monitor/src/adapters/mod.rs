@@ -10,6 +10,7 @@ pub mod instance_lock;
 pub mod observe;
 mod process_tree;
 pub mod runner;
+pub mod schedule;
 pub mod state;
 pub mod telegram;
 pub mod tick_scheduled;
