@@ -478,6 +478,43 @@ fn s_alert_08_4_work_that_is_judged() {
     }
 }
 
+/// A branch that had several pull requests: the last one decides.
+#[test]
+fn should_compare_a_branch_with_its_last_pull_request() {
+    let mine = [branch(NAME, 3, 700)];
+    let pulls = [
+        pull(9, "closed", NAME, &sha(2), 850),
+        pull(7, "merged", NAME, &sha(1), 800),
+    ];
+    let mut world = World::new(&mine, &pulls).status("In Review", 100);
+    world.known.contains = vec![(sha(3), sha(1))];
+    assert_eq!(whys(&world.found()), [(ONE, Why::HeadDiverged)]);
+    world.known.contains.push((sha(3), sha(2)));
+    assert_eq!(judged(&world.found()), [(ONE, 700, false)]);
+    // It is also over if it is what an earlier one had.
+    world.known.contains = vec![(sha(1), sha(3))];
+    assert_eq!(whys(&world.found()), [(ONE, Why::Finished)]);
+}
+
+/// So many others moved that the list ends before the old ones of the Task.
+#[test]
+fn should_ask_for_old_pull_requests_that_the_list_does_not_reach() {
+    let others = (100..200).map(|n| pull(n, "closed", "x", &sha(n), BASELINE + 1));
+    let with = |old: Value| others.clone().chain([old]).collect::<Vec<_>>();
+    // Another branch of the Task moved, the merged one did not.
+    let both = [
+        branch(NAME, 1, 2500),
+        branch("claude/accept-pd-demo-01", 2, 800),
+    ];
+    let world = World::new(&both, &with(pull(7, "merged", NAME, &sha(1), 2400)));
+    assert_eq!(whys(&world.found()), [(ONE, Why::Merged)]);
+    // Only its checks moved.
+    let mut world = World::new(&both[..1], &with(pull(7, "open", NAME, &sha(1), 2400)));
+    assert_eq!(whys(&world.found()), [(ONE, Why::BeforeBaseline)]);
+    world.ci_last_seen = BTreeMap::from([(ONE.into(), NOW - 45 * 60)]);
+    assert_eq!(judged(&world.found()), [(ONE, 45, true)]);
+}
+
 /// Git at a chosen committer time.
 fn git_at(dir: &Path, minutes: i64, args: &[&str]) {
     common::isolate();
@@ -1056,6 +1093,22 @@ fn should_not_ask_about_a_repository_that_is_none() {
         assert!(matches!(answer, Err(PortError::Unavailable(_))), "{repo}");
     }
     assert_eq!(world.gh.calls.borrow().len(), 0);
+}
+
+#[test]
+fn should_not_repeat_what_github_said() {
+    for answer in [
+        Err(format!("HTTP 401 {TOKEN}")),
+        Ok(format!("<html>{TOKEN}")),
+    ] {
+        let world = World::new(&[], &[]).fails(move |_| Some(answer.clone()));
+        let pulls = GhPulls::new(&world.gh, Some(TOKEN.into()), REPO);
+        let why = pulls.pulls(None, 1, Duration::from_secs(9)).unwrap_err();
+        let why = format!("{why:?} {why}");
+        for word in ["401", "html", TOKEN] {
+            assert!(!why.contains(word), "{why}");
+        }
+    }
 }
 
 #[test]

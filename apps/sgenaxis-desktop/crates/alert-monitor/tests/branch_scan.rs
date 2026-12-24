@@ -596,6 +596,24 @@ fn should_know_the_real_names_of_branches_whose_folders_differ_in_case() {
     }
 }
 
+/// Git leaves the old commit of a branch it cannot update, here because of a lock.
+#[test]
+fn should_not_use_an_old_commit_of_a_branch_that_moved() {
+    let r = Repo::new();
+    let [a, b] = r.two_commits();
+    r.set_github(&[(NAME, &a), ("other", &a)]);
+    assert_eq!(r.branches().len(), 2);
+    let lock = format!("work/.git/refs/alert-monitor/heads/{NAME}.lock");
+    fs::write(r.dir(&lock), "").unwrap();
+    r.set_github(&[(NAME, &b), ("other", &b)]);
+    let found = r.scan().unwrap();
+    assert_eq!(found.branches, [branch("other", &b, NEW, None)]);
+    assert_eq!(found.skipped.len(), 1);
+    assert_eq!(found.skipped[0].name, NAME);
+    fs::remove_file(r.dir(&lock)).unwrap();
+    assert_eq!(r.branches().len(), 2);
+}
+
 /// Git gives the same exit code when something is missing on this computer.
 #[test]
 fn should_take_no_other_failure_for_names_that_differ_in_case() {
@@ -607,8 +625,14 @@ fn should_take_no_other_failure_for_names_that_differ_in_case() {
     let broken = r.dir("work").join(".git/refs/heads/broken");
     fs::write(&broken, "1".repeat(40)).unwrap();
     assert_eq!(scan(&r.git()), Err(ScanError::NotFetched));
-    fs::remove_file(broken).unwrap();
+    fs::remove_file(&broken).unwrap();
     assert_eq!(r.scan().unwrap().skipped.len(), 2);
+    // Both are kept once git has put the first into its list of packed ones.
+    git(&r.dir("work"), &["pack-refs", "--all"]);
+    assert_eq!(r.scan().unwrap().skipped.len(), 2);
+    fs::write(&broken, "1".repeat(40)).unwrap();
+    assert_eq!(scan(&r.git()), Err(ScanError::NotFetched));
+    fs::remove_file(&broken).unwrap();
     // Git cannot remove what is gone on GitHub.
     let lock = r.dir("work/.git/refs/alert-monitor/heads/demo.lock");
     fs::write(&lock, "").unwrap();
