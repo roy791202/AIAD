@@ -105,7 +105,7 @@ fn settings(enabled: Value) -> Value {
     json!({
         "repo": REPO,
         "github_tick_budget_seconds": 120,
-        "alert_monitor": { "enabled": enabled },
+        "alert_monitor": { "enabled": enabled, "mode": "write" },
         "thresholds": {
             "in_progress": { "warn_minutes": 120, "severe_minutes": 240 },
             "review_qa": { "warn_minutes": 240, "severe_minutes": 720 }
@@ -489,7 +489,7 @@ fn s_alert_06_6_unusable_settings_exit_1() {
             "github_token",
         ),
         (
-            change(&|v| v["alert_monitor"]["mode"] = json!("observe")),
+            change(&|v| v["alert_monitor"]["mode"] = json!("Write")),
             "alert_monitor.mode",
         ),
     ];

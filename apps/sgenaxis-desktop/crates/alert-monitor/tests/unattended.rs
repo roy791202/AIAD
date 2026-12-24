@@ -125,7 +125,7 @@ fn settings() -> Value {
     json!({
         "repo": REPO,
         "github_tick_budget_seconds": 120,
-        "alert_monitor": { "enabled": true },
+        "alert_monitor": { "enabled": true, "mode": "write" },
         "thresholds": {
             "in_progress": { "warn_minutes": 120, "severe_minutes": 240 },
             "review_qa": { "warn_minutes": 240, "severe_minutes": 720 }

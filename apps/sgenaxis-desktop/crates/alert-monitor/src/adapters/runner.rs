@@ -7,9 +7,10 @@
 use crate::adapters::baseline::{disable, enable, Baseline, Enabled, SinceBaseline};
 use crate::adapters::boardjson::BoardJsonFile;
 use crate::adapters::clock::SystemClock;
-use crate::adapters::config::{read_switch, replace_file, ConfigFile};
+use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
 use crate::adapters::instance_lock::{InstanceLock, LockError};
+use crate::adapters::observe::ObservedBoard;
 use crate::adapters::state::StateFile;
 use crate::adapters::tick_scheduled::ScheduledTick;
 use crate::ports::{BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError};
@@ -47,9 +48,14 @@ Options:
   --scheduled      Only for tick: record this run as started by the schedule.
   -h, --help       Show this help.
 
-WARNING: this version has no observe-only mode. Once the monitor is on, tick
-WRITES yellow and red lights, notes and history to docs/board.json. Do not turn
-it on for a real board unless you want that.
+Mode, the setting alert_monitor.mode in config.json:
+  \"observe\"  The default. The board is not changed; the cards that would be
+             marked are listed in observed.json.
+  \"write\"    tick WRITES yellow and red lights, notes and history to
+             docs/board.json.
+
+WARNING: Do not use it on a real board yet, in either mode. This version does
+not check first whether the project folder is on main and up to date.
 
 Files, below the project folder:
   docs/board.json                                  the board
@@ -58,6 +64,7 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/state.json     last successful check
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
+  tools/board/runtime/alert-monitor/observed.json  cards that would be marked
 
 Environment:
   ALERT_MONITOR_GH_TOKEN  Read-only GitHub token. Needed only when a stale card
@@ -66,10 +73,15 @@ Environment:
 Exit codes:
   0  done, or the monitor is off
   1  the arguments, the settings or the recorded time are not usable
-  2  the check failed, for example the board cannot be read or written
+  2  the check failed, for example the board cannot be read or written, or
+     observed.json is damaged
   3  done, but GitHub was needed and could not be read
   4  another tick is still working on this project; nothing was done
 ";
+
+/// Until the working folder is checked before each run (PD-ALERT-BOARD-GUARD-01).
+const NOT_YET: &str = "WARNING: Do not use it on a real board yet, in either mode. This version \
+     does not check first whether the project folder is on main and up to date.";
 
 /// What the program needs from the machine it runs on.
 pub trait Outside {
@@ -82,6 +94,10 @@ pub trait Outside {
     /// [`TOKEN_VAR`] is set, but to something that cannot be a token.
     fn token_unusable(&self) -> bool {
         false
+    }
+    /// Take the lock of the project folder.
+    fn lock(&self, path: &Path) -> Result<InstanceLock, LockError> {
+        InstanceLock::acquire(path)
     }
     fn board(&self, path: &Path) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
@@ -124,6 +140,7 @@ pub struct Files {
     pub state: PathBuf,
     pub last_run: PathBuf,
     pub lock: PathBuf,
+    pub observed: PathBuf,
 }
 
 impl Files {
@@ -136,6 +153,7 @@ impl Files {
             state: own.join("state.json"),
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
+            observed: own.join("observed.json"),
         }
     }
 }
@@ -219,11 +237,16 @@ pub fn run<O: Outside>(
             return DONE;
         }
         Command::Tick { scheduled } => return tick(&files, scheduled, outside, out, err),
-        Command::Enable => turn_on(&files, &*outside.clock()).map(|done| {
-            format!(
-                "{done}\nWARNING: from now on, tick writes lights and notes to docs/board.json. \
-                 This version has no observe-only mode."
-            )
+        Command::Enable => ConfigFile::load(&files.config).and_then(|config| {
+            let done = turn_on(&files, &*outside.clock())?;
+            let effect = match config.mode() {
+                Mode::Observe => {
+                    "Mode observe: tick does not change docs/board.json. Cards that would be \
+                     marked are listed in observed.json."
+                }
+                Mode::Write => "Mode write: tick WRITES lights and notes to docs/board.json.",
+            };
+            Ok(format!("{done}\n{effect}\n{NOT_YET}"))
         }),
         Command::Disable => disable(&files.config).map(|()| "The monitor is off.".into()),
     };
@@ -293,14 +316,15 @@ fn tick<O: Outside>(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    const OFF: &str = "The monitor is off. Nothing was checked.";
     let switch = read_switch(&files.config);
     if switch == Ok(false) {
-        let _ = writeln!(out, "The monitor is off. Nothing was checked.");
+        let _ = writeln!(out, "{OFF}");
         return DONE;
     }
     // Held until this function returns, after the last run is recorded. Without it
     // nothing is read or written.
-    let _lock = match InstanceLock::acquire(&files.lock) {
+    let _lock = match outside.lock(&files.lock) {
         Ok(lock) => lock,
         Err(LockError::Busy) => {
             let _ = writeln!(
@@ -322,6 +346,12 @@ fn tick<O: Outside>(
             return FAILED;
         }
     };
+    // It may have been turned off between the first look and the lock.
+    let switch = read_switch(&files.config);
+    if switch == Ok(false) {
+        let _ = writeln!(out, "{OFF}");
+        return DONE;
+    }
     let token = outside.token();
     let token_state = if token.is_some() {
         TokenState::Set
@@ -344,8 +374,16 @@ fn tick<O: Outside>(
             Ok((config, baseline))
         })
         .and_then(|(config, baseline)| {
-            check_board(files, &config, baseline, (token, token_state), outside, err)
-                .map_err(|e| (e, "the check could not start"))
+            check_board(
+                files,
+                &config,
+                baseline,
+                (token, token_state),
+                outside,
+                out,
+                err,
+            )
+            .map_err(|e| (e, "the check could not start"))
         })
         .unwrap_or_else(|(e, reason)| {
             let _ = writeln!(err, "alert-monitor: {}", message(&e));
@@ -387,18 +425,41 @@ fn check_board<O: Outside>(
     baseline: Baseline,
     (token, token_state): (Option<String>, TokenState),
     outside: &O,
+    out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
     let board = outside.board(&files.board);
-    let mut write = board.clone();
-    let outcome = ScheduledTick::new().run(
-        &SinceBaseline::new(board, baseline),
-        &mut write,
-        &*outside.clock(),
-        config,
-        &outside.github(config.repo(), token),
-        &mut StateFile::new(&files.state),
-    )?;
+    let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
+        ScheduledTick::new().run(
+            read,
+            write,
+            &*outside.clock(),
+            config,
+            &outside.github(config.repo(), token),
+            &mut StateFile::new(&files.state),
+        )
+    };
+    let (outcome, board_failed) = match config.mode() {
+        Mode::Observe => {
+            let _ = writeln!(
+                out,
+                "Observing: the board is not changed. Cards that would be marked are listed in \
+                 observed.json."
+            );
+            let observed = ObservedBoard::new(board, &files.observed, outside.clock());
+            let mut write = observed.clone();
+            let outcome = tick(&SinceBaseline::new(observed, baseline), &mut write)?;
+            (
+                outcome,
+                "the board could not be checked, or observed.json could not be updated",
+            )
+        }
+        Mode::Write => {
+            let mut write = board.clone();
+            let outcome = tick(&SinceBaseline::new(board, baseline), &mut write)?;
+            (outcome, "the board could not be checked or written")
+        }
+    };
     // Card ids come from the board: no control characters may reach a terminal.
     let mut say = |line: String| {
         let _ = writeln!(err, "{}", line.escape_debug());
@@ -419,9 +480,9 @@ fn check_board<O: Outside>(
         say(format!("degraded: {why}. {}", token_state.github_unread()));
     }
     let (code, reason) = if outcome.failure.is_some() {
-        (FAILED, "the board could not be checked or written")
+        (FAILED, board_failed)
     } else if !outcome.errors.is_empty() {
-        (FAILED, "some cards could not be written")
+        (FAILED, "some cards could not be written or recorded")
     } else if outcome.degraded.is_some() {
         (DEGRADED, token_state.github_unread())
     } else {

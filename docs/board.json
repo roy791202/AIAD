@@ -33170,20 +33170,28 @@
       "level": "Task",
       "title": "規格圓角改三階：ui-spec 圓角由 4px 改為三階 3/5/8px，對齊實作（R-UI-14）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:40:58+08:00",
+      "updatedAt": "2026-12-24T17:41:14+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/339",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-2 裁定衍生（改規格）：ui-spec 單一 4px 改為三階 3/5/8px，對齊 styles.css 既有分層。純文件變更。"
+        },
+        {
+          "at": "2026-12-24T17:41:14+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-2 將 ui-spec tokens.radius_px 由 4 改為 sm 3／md 5／lg 8，與 styles.css 一致；index.html 與產生器 build_ui_design.py 同步。verify_ui_design.py 通過。styles.css 另有寫死的 4／6／10px，屬 UIP-B2-03 已知現況，未改程式。"
         }
       ],
       "history": [
@@ -33193,6 +33201,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:41:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
@@ -33396,6 +33411,51 @@
         },
         {
           "at": "2026-12-24T15:28:49+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UI-WIZARD-DIALOG-FIX-01",
+      "level": "Task",
+      "title": "新專案精靈對話框外觀修正：文字對比、置中、深色樣式",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T16:42:14+08:00",
+      "startedAt": "2026-12-24T16:42:14+08:00",
+      "updatedAt": "2026-12-24T17:05:51+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/336",
+      "notes": [
+        {
+          "at": "2026-12-24T16:42:14+08:00",
+          "by": "dev-agent",
+          "text": "建卡：使用者 2026-12-24 同意開卡（由主控代理轉達）。來源：PD-UIALIGN-WIZARD-NAMES-01（PR #331）驗收時發現的既有問題：第 6 步摘要對比 1.22:1、狀態文字 2.19:1、對話框貼左上角且為白底。只改外觀。"
+        },
+        {
+          "at": "2026-12-24T17:05:51+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。沿用 .arch-import-preview-dialog 與 .tool-btn，用 styles.css 既有變數；流程、文字、欄位、內部 key 不變。RED：4 條斷言失敗；GREEN：project-wizard-dialog.test.cjs 4/4、ui 全部 105 過。實測摘要 16.56:1、狀態 8.18:1、最低 4.54:1（主按鈕）。原生 Tauri 視窗未驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T16:42:14+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡。"
+        },
+        {
+          "at": "2026-12-24T17:05:51+08:00",
           "from": "Backlog",
           "to": "In Review",
           "by": "dev-agent",
@@ -34701,7 +34761,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T16:29:25+08:00",
+      "updatedAt": "2026-12-24T17:22:48+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34812,7 +34872,7 @@
           "given": "the monitor is on in observe mode",
           "when": "the program is launched",
           "then": "the observation record lists the card, the light it would get and the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-14",
@@ -34820,7 +34880,7 @@
           "given": "observe mode, and a card already listed as Yellow for the same stall",
           "when": "the program runs again with the same signals",
           "then": "the card is still listed once, with a later last-seen time",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-15",
@@ -34828,7 +34888,7 @@
           "given": "the monitor is on and the mode is <mode>",
           "when": "the program is launched",
           "then": "the result is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-16",
@@ -34895,6 +34955,11 @@
           "at": "2026-12-24T16:29:25+08:00",
           "by": "dev-agent",
           "text": "情境 06-7～06-9 標 Red：PD-ALERT-SINGLE-RUN-01 的測試已存在（tests/unattended.rs），尚未獨立驗收。06-7：s_alert_06_7_second_run_exits_4、s_alert_06_7_first_run_finishes_normally、s_alert_06_7_other_root_is_independent、s_alert_06_7_bad_settings_keep_running_record；06-8：s_alert_06_8_killed_run_does_not_block、s_alert_06_8_killed_program_does_not_block；06-9：s_alert_06_9_token_never_leaves_environment、s_alert_06_9_missing_token_matters_only_when_needed。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T17:22:48+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-13～06-15 標 Red：PD-ALERT-OBSERVE-01 的測試已存在（tests/observe.rs），尚未獨立驗收。06-13：s_alert_06_13_observe_writes_nothing；06-14：s_alert_06_14_one_entry_per_stall、s_alert_06_14_damaged_record_is_reported；06-15：s_alert_06_15_write_is_explicit。其他情境未動。"
         }
       ],
       "history": [
@@ -35166,14 +35231,16 @@
       "level": "Task",
       "title": "T19 觀察模式：只判不寫",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T17:01:41+08:00",
+      "updatedAt": "2026-12-24T17:22:48+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/337",
       "estimate": {
         "hours": 3
       },
@@ -35197,6 +35264,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T17:22:48+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。沒寫 mode 或 observe：不改看板，會被標的卡記到 observed.json；只有 write 會標記，其他值 exit 1。取得鎖後再讀一次開關，已關閉就結束且不寫檔（#335 驗收低度項）。允許清單外改了兩個測試檔（協調者同意，斷言未動、未刪案例）：tests/runner.rs 的 settings() 加 mode=write，不合法 mode 的案例由 observe 改為 Write（仍 exit 1）；tests/unattended.rs 的 settings() 加 mode=write，否則 06-9 不再驗到寫進看板的記事與歷史。RED：空殼時 15 條中 14 條失敗；GREEN：15 條全過。沒有啟用監控，也沒有安裝排程；T21 合併前不可對真的看板啟用，observe 也不行。"
         }
       ],
       "history": [
@@ -35206,6 +35278,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T17:22:48+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
