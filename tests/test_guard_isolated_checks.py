@@ -38,10 +38,10 @@ def _pr(repo: Path, files: dict[str, str], labels: str = "") -> str:
     return f"{p.returncode}\n{closeout._out(p)}"
 
 
-def _check(repo: Path, *args: str) -> subprocess.CompletedProcess:
+def _check(repo: Path, *args: str, folder: str = ".") -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-I", str(repo / CHECK), *args],
-        cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        cwd=repo / folder, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
 
 
@@ -78,8 +78,10 @@ def test_should_find_a_disabled_test_whatever_lies_next_to_the_check(repo: Path,
 @pytest.mark.parametrize("key", ["diff.external", "diff.other.command", "diff.other.textconv"])
 def test_should_ignore_diff_programs_of_the_git_settings(repo: Path, key: str, staged: bool) -> None:
     closeout._git(repo, "config", key, "echo")
-    (repo / ".gitattributes").write_text("*.py diff=other\n", encoding="utf-8")
+    (repo / ".gitattributes").write_text("* diff=other\n", encoding="utf-8")
     (repo / "tests").mkdir()
+    (repo / "tests/test_new.py").write_text(ENABLED, encoding="utf-8", newline="\n")
+    closeout._commit(repo, "base2")
     (repo / "tests/test_new.py").write_text(DISABLED, encoding="utf-8", newline="\n")
     if staged:
         closeout._git(repo, "add", "-A")
@@ -99,8 +101,11 @@ def test_should_run_the_check_isolated_with_its_own_imports(repo: Path) -> None:
 def test_should_read_the_source_as_it_is_stored(repo: Path) -> None:
     """Only the way the source is shown is configured here, not the differences."""
     (repo / ".git" / "info").mkdir(exist_ok=True)
-    (repo / ".git/info/attributes").write_text("*.py diff=other\n", encoding="utf-8")
-    closeout._git(repo, "config", "diff.other.textconv", "echo")
+    (repo / ".git/info/attributes").write_text("* diff=other\n", encoding="utf-8")
+    closeout._git(repo, "config", "diff.other.textconv", "true")
+    (repo / "tests").mkdir(exist_ok=True)
+    (repo / "tests/test_new.py").write_text(ENABLED, encoding="utf-8", newline="\n")
+    closeout._commit(repo, "base2")
     said = _pr(repo, {"tests/test_new.py": DISABLED})
     assert said.startswith("1\n") and f"tests/test_new.py:4: {FOUND}" in said, said
 
@@ -120,6 +125,7 @@ JS_CALL = "it.{}('x', run);".format("skip")
     ("tests/test_ff.py", f"import pytest\nx = 'a\x0cb'\n\n{MARK}\n{'#' * 60}\ndef test_a(): pass\n", 4),
     ("tests/test_sep.py", f"import pytest\nx = 'a\u2028b'\n\n{MARK}\n{'#' * 60}\ndef test_a(): pass\n", 4),
     ("tests/a.test.js", f"// a\u2028{JS_CALL}\n", 2),
+    ("tests/test_nul.py", f"import pytest\n# a\0b\n{MARK}\ndef test_a(): pass\n", 3),
     # Added lines that look like the header of a file.
     ("tests/case.js", f"let a = 1, b = 1;\n++ b/other.js\n{JS_CALL}\n", 3),
     ("tests/case2.js", f"let b = 1;\n++ a;\n@@ -1 +900 @@\n{JS_CALL}\n", 4),
@@ -127,11 +133,15 @@ JS_CALL = "it.{}('x', run);".format("skip")
 def test_should_find_the_line_whatever_the_name_or_the_text(repo: Path, name: str, text: str, line: int) -> None:
     path = repo / name
     path.parent.mkdir(exist_ok=True)
+    path.write_text("", encoding="utf-8")
+    closeout._commit(repo, "base2")
     path.write_text(text, encoding="utf-8", newline="")
     closeout._commit(repo, "head")
-    p = _check(repo, "--base", "HEAD~1")
-    assert p.returncode == 1, p.stdout + p.stderr
-    assert p.stdout.endswith(f":{line}: {FOUND}\n") and p.stdout.count("\n") == 1, p.stdout
+    # The file was changed in the last commit, and is new in the last two.
+    for base in ("HEAD~1", "HEAD~2"):
+        p = _check(repo, "--base", base)
+        assert p.returncode == 1, p.stdout + p.stderr
+        assert p.stdout.endswith(f":{line}: {FOUND}\n") and p.stdout.count("\n") == 1, p.stdout
 
 
 @pytest.mark.parametrize("staged", [False, True])
@@ -140,6 +150,7 @@ def test_should_find_the_line_whatever_the_name_or_the_text(repo: Path, name: st
     ("diff.mnemonicPrefix", "true"),
     ("diff.interHunkContext", "50"),
     ("diff.relative", "true"),
+    ("diff.external", "true"),
     ("color.ui", "always"),
 ])
 def test_should_find_only_what_was_added_whatever_the_git_settings(
@@ -156,11 +167,22 @@ def test_should_find_only_what_was_added_whatever_the_git_settings(
         closeout._git(repo, "add", "-A")
         if not staged:
             closeout._git(repo, *closeout.GIT_ID, "commit", "-q", "-m", "head")
-        p = _check(repo, *(() if staged else ("--base", "HEAD~1")))
+        p = _check(repo, *(() if staged else ("--base", "HEAD~1")), folder="docs")
         assert re.findall(r":(\d+): ", p.stdout) == expected, p.stdout + p.stderr
         assert p.returncode == int(bool(expected))
         if not staged:
             closeout._git(repo, "reset", "-q", "--hard", "HEAD~1")
+
+
+def test_should_check_a_link_that_becomes_a_file(repo: Path) -> None:
+    link = closeout._git(repo, "rev-parse", "HEAD:docs/board.json")
+    closeout._git(repo, "update-index", "--add", "--cacheinfo", f"120000,{link},test_case.py")
+    closeout._git(repo, *closeout.GIT_ID, "commit", "-q", "-m", "base2")
+    (repo / "test_case.py").write_text(DISABLED, encoding="utf-8", newline="\n")
+    source = closeout._git(repo, "hash-object", "-w", "test_case.py")
+    closeout._git(repo, "update-index", "--cacheinfo", f"100644,{source},test_case.py")
+    p = _check(repo)
+    assert p.returncode == 1 and f"test_case.py:4: {FOUND}" in p.stdout, p.stdout + p.stderr
 
 
 # --- the PR gate ----------------------------------------------------------------------------------
@@ -332,6 +354,12 @@ def test_should_ask_for_the_label_when_a_protected_file_goes_or_moves(
     said = _pr(repo, {new: text} if new else {})
     protected = old if old.startswith("scripts/") else new
     assert said.startswith("1\n") and NEEDS_LABEL in said and protected in said, said
+
+
+def test_should_fail_when_the_changed_files_are_unknown(repo: Path) -> None:
+    closeout._commit(repo, "head")
+    p = closeout._run_guard(repo, title=f"feat: work ({closeout.TASK})", labels="", base_sha="1" * 40)
+    assert p.returncode == 1 and "無法算出 PR 的變更檔案" in closeout._out(p), closeout._out(p)
 
 
 @pytest.mark.parametrize("path", [

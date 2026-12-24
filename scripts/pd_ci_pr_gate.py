@@ -12,8 +12,12 @@ Usage (from repo root)::
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ElementTree
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +26,8 @@ SKILLS_SYNC = ROOT / "tools" / "skills" / "sync_skills.py"
 
 # Fixed PR test subset (unit; no cargo / no elevated MSI).
 # Keep in sync with docs/CI-PR-GATE.md and .github/workflows/pr-gate.yml.
+# The number is how many tests the file has at least; with fewer the gate fails. New
+# tests need no change here; raise the number now and then. Lower it only with a reason.
 PR_TEST_SUBSET = {
     "tests/test_board_rules.py": 12,
     "tests/test_board_files.py": 20,
@@ -33,26 +39,66 @@ PR_TEST_SUBSET = {
     # PD-CI-GUARD-HARDEN-01: the three validate-board.ps1 copies stay byte-identical.
     "tests/test_validate_board_copies.py": 2,
     # PD-GUARD-HARDEN-01: the checks do not depend on settings or same-named files in the PR.
-    "tests/test_guard_isolated_checks.py": 83,
+    "tests/test_guard_isolated_checks.py": 88,
 }
 SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 
-# Isolated: Python and pytest themselves are loaded without looking into the repository,
-# which is added only afterwards, for the tests.
+# Isolated: Python and pytest are loaded without looking into the repository.
 PYTHON = (sys.executable, "-I")
-PYTEST = ("-m", "pytest", "-o", "pythonpath=.")
+
+
+def _environment() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTEST_")}
+    env.setdefault("PYTHONUNBUFFERED", "1")
+    # No plugin is needed; one that is has to be named with -p in _run_tests.
+    env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+    return env
 
 
 def _run(cmd: list[str], label: str) -> int:
     print(f"PD-CI-01 {label}:", " ".join(cmd), flush=True)
-    env = os.environ.copy()
-    env.setdefault("PYTHONUNBUFFERED", "1")
-    proc = subprocess.run(cmd, cwd=str(ROOT), env=env, check=False)
+    proc = subprocess.run(cmd, cwd=str(ROOT), env=_environment(), check=False)
     if proc.returncode != 0:
         print(f"PD-CI-01 {label} FAIL (exit {proc.returncode})", file=sys.stderr, flush=True)
         return 1
     print(f"PD-CI-01 {label} PASS", flush=True)
     return 0
+
+
+def _too_few(tests: dict[str, int], report: Path) -> list[str]:
+    """What is missing in the report of a run that says it passed."""
+    try:
+        cases = list(ElementTree.parse(report).iter("testcase"))
+    except (OSError, ElementTree.ParseError):
+        return ["the run left no complete report"]
+    # `tests.test_x` or `tests.test_x.TestClass`
+    counts = Counter(".".join(case.get("classname", "").split(".")[:2]) for case in cases)
+    found = {name: counts[name.removesuffix(".py").replace("/", ".")] for name in tests}
+    return [
+        f"{name}: {found[name]} tests, expected at least {least}"
+        for name, least in tests.items()
+        if found[name] < least
+    ]
+
+
+def _run_tests(tests: dict[str, int], label: str, *python_options: str) -> int:
+    """Run ``tests`` with the settings given here and no others."""
+    with tempfile.TemporaryDirectory() as folder:
+        settings, report = Path(folder) / "pytest.ini", Path(folder) / "report.xml"
+        settings.write_text("[pytest]\n", encoding="utf-8")
+        cmd = [
+            *PYTHON, *python_options, "-m", "pytest",
+            "-c", str(settings), "--rootdir", str(ROOT), "--noconftest",
+            # Only now is the repository added, for what the tests import.
+            "-o", f"pythonpath={shlex.quote(ROOT.as_posix())}",
+            f"--junitxml={report}", *tests, "-q", "--tb=short",
+        ]
+        if _run(cmd, label) != 0:
+            return 1
+        missing = _too_few(tests, report)
+    for line in missing:
+        print(f"PD-CI-01 {label} FAIL: {line}", file=sys.stderr, flush=True)
+    return int(bool(missing))
 
 
 def main() -> int:
@@ -71,8 +117,7 @@ def main() -> int:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
-    cmd = [*PYTHON, *PYTEST, *PR_TEST_SUBSET, "-q", "--tb=short"]
-    if _run(cmd, "test-subset") != 0:
+    if _run_tests(PR_TEST_SUBSET, "test-subset") != 0:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
@@ -83,14 +128,13 @@ def main() -> int:
         print(f"FAIL: missing {SKILLS_SYNC} or {', '.join(SKILLS_TEST)}", file=sys.stderr)
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
-    skills_steps = (
-        ([*PYTHON, "-X", "utf8", str(SKILLS_SYNC), "--check"], "skills-sync-check"),
-        ([*PYTHON, "-X", "utf8", *PYTEST, *SKILLS_TEST, "-q", "--tb=short"], "skills-test"),
-    )
-    for skills_cmd, label in skills_steps:
-        if _run(skills_cmd, label) != 0:
-            print("PD-CI-01 PR gate FAIL", file=sys.stderr)
-            return 1
+    check = [*PYTHON, "-X", "utf8", str(SKILLS_SYNC), "--check"]
+    if (
+        _run(check, "skills-sync-check") != 0
+        or _run_tests(SKILLS_TEST, "skills-test", "-X", "utf8") != 0
+    ):
+        print("PD-CI-01 PR gate FAIL", file=sys.stderr)
+        return 1
 
     print("PD-CI-01 PR gate PASS")
     return 0

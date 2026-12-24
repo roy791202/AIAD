@@ -24,10 +24,10 @@ for _name in ("FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END"):
 
 
 def _python_code(source: str) -> str:
-    lines = source.splitlines(keepends=True)
+    # The tokenizer counts line feeds only.
     offsets = [0]
-    for line in lines:
-        offsets.append(offsets[-1] + len(line))
+    for line in source.split("\n"):
+        offsets.append(offsets[-1] + len(line) + 1)
     chars = list(source)
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
         if token.type not in _PYTHON_MASKED_TOKENS:
@@ -249,29 +249,58 @@ def disabled_lines(path: str, source: str) -> set[int]:
     return found
 
 
-def _git(*args: str) -> str:
-    return subprocess.check_output(
-        ["git", "-c", "core.quotepath=false", *args], encoding="utf-8", errors="strict"
-    )
+SUPPORTED = (".py", ".rs", ".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs")
 
 
-def added_lines(diff: str) -> dict[str, set[int]]:
-    changed: dict[str, set[int]] = {}
-    path = ""
-    line = 0
-    for text in diff.splitlines():
-        if text.startswith("+++ b/"):
-            path = text[6:]
-            changed.setdefault(path, set())
-        elif text.startswith("@@"):
-            line = int(re.search(r"\+(\d+)", text).group(1))
-        elif text.startswith("+") and not text.startswith("+++"):
-            if path:
-                changed[path].add(line)
-            line += 1
-        elif text.startswith(" "):
-            line += 1
-    return changed
+def _git(*args: str) -> bytes:
+    return subprocess.check_output(["git", *args])
+
+
+def changed_files(base: str | None) -> list[tuple[str, str, str]]:
+    """Old and new content id and the name of every file that is there after the change."""
+    between = [f"{base}...HEAD"] if base else ["--cached"]
+    raw = _git("diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-relative",
+               "--diff-filter=ACMRT", *between, "--")
+    fields = raw.split(b"\0")
+    found = []
+    for about, name in zip(fields[::2], fields[1::2]):
+        _, mode, old, new, _ = about.decode("ascii").split()
+        if mode.startswith("100"):  # A regular file, neither a link nor another repository.
+            found.append((old, new, name.decode("utf-8", errors="backslashreplace")))
+    return found
+
+
+def added_lines(old: str, new: str) -> list[range]:
+    """Line numbers of ``new`` that ``old`` does not have; a line ends with a line feed.
+
+    Contents are compared, not files, so nothing that is set for a name matters.
+    """
+    if not old.strip("0"):
+        return [range(1, sys.maxsize)]
+    diff = _git("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative",
+                "-U0", "--inter-hunk-context=0", old, new)
+    # Lines of the contents never begin with "@": they follow "+", "-" or "\\".
+    headers = re.finditer(rb"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE)
+    found = []
+    for header in headers:
+        start, count = int(header[1]), int(header[2] or 1)
+        found.append(range(start, start + count))
+    return found
+
+
+def source_lines(path: str, content: bytes) -> tuple[str, list[int]]:
+    """The source with a line feed after every line, and by line the number git gives it.
+
+    Python and JavaScript end lines at more characters than git does.
+    """
+    source = content.decode("utf-8").lstrip("\ufeff")
+    ends = "\r\n|\r|\n"
+    if Path(path).suffix.lower() not in (".py", ".rs"):
+        ends += "|\u2028|\u2029"
+    numbers = [1]
+    for end in re.finditer(ends, source):
+        numbers.append(numbers[-1] + end.group().endswith("\n"))
+    return re.sub(ends, "\n", source), numbers
 
 
 # A test may carry an author-vouched, auditable exemption on the exact line
@@ -286,25 +315,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base")
     args = parser.parse_args()
-    revision = "HEAD" if args.base else ""
-    diff_args = [f"{args.base}...HEAD"] if args.base else ["--cached"]
-    supported = (".py", ".rs", ".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs")
-    # Neither attributes in the repository nor diff programs in the git settings decide
-    # what is shown here.
-    diff = _git("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
-                "-U0", "--no-color", "--diff-filter=ACMR", *diff_args,
-                "--", *(f":(icase)*{suffix}" for suffix in supported))
+    sys.stdout.reconfigure(errors="backslashreplace")
     failures = []
-    for path, additions in added_lines(diff).items():
-        if Path(path).suffix.lower() not in supported:
+    for old, new, path in changed_files(args.base):
+        if Path(path).suffix.lower() not in SUPPORTED:
             continue
-        source = _git("show", "--no-textconv", f"{revision}:{path}").lstrip("\ufeff")
-        source_lines = source.splitlines()
-        for line in sorted(disabled_lines(path, source) & additions):
-            raw = source_lines[line - 1] if 0 <= line - 1 < len(source_lines) else ""
-            if _ALLOW_MARKER in raw:
+        added = added_lines(old, new)
+        if not added:
+            continue
+        source, numbers = source_lines(path, _git("cat-file", "blob", new))
+        texts = source.split("\n")
+        shown = path if path.isprintable() else ascii(path)
+        for line in sorted(disabled_lines(path, source)):
+            if not any(numbers[line - 1] in part for part in added):
                 continue
-            failures.append(f"{path}:{line}: executable test disable added")
+            if _ALLOW_MARKER in texts[line - 1]:
+                continue
+            failures.append(f"{shown}:{line}: executable test disable added")
     for failure in failures:
         print(failure)
     return int(bool(failures))
