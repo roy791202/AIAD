@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1333,6 +1328,46 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn clone_repo(
+        &self,
+        url: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let (url, dest) = crate::git_write::require_clone_inputs(url, dest)?;
+        self.run_clone(url, dest)
+    }
+}
+
+impl StdGitWrite {
+    fn run_clone(&self, url: &str, dest: &str) -> Result<(), PortError> {
+        let home = std::env::temp_dir().join("sgenaxis-hermetic-git-home");
+        fs::create_dir_all(&home).map_err(|e| PortError::Io(e.to_string()))?;
+        let global = home.join("gitconfig");
+        if !global.exists() {
+            fs::write(&global, "").map_err(|e| PortError::Io(e.to_string()))?;
+        }
+        let args = ["clone", "--progress", "--", url, dest];
+        let output = Command::new(&self.program)
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", &global)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", &home)
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let code = output.status.code().unwrap_or(-1);
+            return Err(git_error_redacted(
+                &format!("git {:?} exit {code}", args),
+                &stderr,
+            ));
+        }
         Ok(())
     }
 }

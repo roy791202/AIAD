@@ -187,6 +187,105 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
         )
 }
 
+fn clone_flag_token(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "--bare"
+            | "--mirror"
+            | "--recurse-submodules"
+            | "--force"
+            | "-f"
+            | "-q"
+            | "--quiet"
+            | "--progress"
+            | "--template"
+            | "--origin"
+            | "-o"
+            | "--branch"
+            | "-b"
+            | "--depth"
+            | "--shallow-submodules"
+    )
+}
+
+fn url_has_userinfo(value: &str) -> bool {
+    let t = value.trim();
+    if let Some((_, rest)) = t.split_once("://") {
+        let host = rest.split('/').next().unwrap_or("");
+        return host.contains('@');
+    }
+    false
+}
+
+/// Clone URLs that embed credentials, become flags, or widen the clone.
+pub(crate) fn clone_url_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.starts_with('-') || clone_flag_token(t) || url_has_userinfo(t) || remote_url_out_of_scope(t)
+}
+
+/// Dest paths that would become flags or clone into cwd.
+pub(crate) fn clone_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t.starts_with('-')
+        || clone_flag_token(t)
+        || t.contains('\0')
+        || t.contains('\n')
+}
+
+/// Trim + refuse empty url/dest (InvalidPath), flags, userinfo, occupied dest.
+pub(crate) fn require_clone_inputs<'a>(
+    url: &'a str,
+    dest: &'a str,
+) -> Result<(&'a str, &'a str), PortError> {
+    let url = url.trim();
+    let dest = dest.trim();
+    if dest.is_empty() {
+        return Err(PortError::InvalidPath("empty clone dest".into()));
+    }
+    if url.is_empty() {
+        return Err(PortError::InvalidPath("empty clone url".into()));
+    }
+    if clone_url_out_of_scope(url) {
+        return Err(PortError::Other(
+            "bare/mirror/userinfo/force clone writes are out of scope".into(),
+        ));
+    }
+    if clone_dest_out_of_scope(dest) {
+        return Err(PortError::Other(
+            "bare/quiet/cwd clone dests are out of scope".into(),
+        ));
+    }
+    if let Some(reason) = clone_dest_refused(dest) {
+        return Err(PortError::AlreadyExists(reason.into()));
+    }
+    Ok((url, dest))
+}
+
+/// Dest that already exists as a git repo or a non-empty path (no overwrite).
+pub(crate) fn clone_dest_refused(dest: &str) -> Option<&'static str> {
+    let path = std::path::Path::new(dest);
+    if path.join(".git").exists() {
+        return Some("dest already a git repo");
+    }
+    if path.is_file() {
+        return Some("occupied dest");
+    }
+    if path.is_dir() {
+        match std::fs::read_dir(path) {
+            Ok(mut entries) => {
+                if entries.next().is_some() {
+                    return Some("occupied dest");
+                }
+            }
+            Err(_) => return Some("occupied dest"),
+        }
+    }
+    None
+}
+
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     t.starts_with('-')
@@ -656,6 +755,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn clone_repo(
+        &self,
+        _url: &str,
+        _dest: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
