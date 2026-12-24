@@ -5,6 +5,7 @@
 //! what it prints: it reports thousands of cards, the pipe fills up and it stops
 //! there, holding the lock, until the test reads on.
 #![cfg(windows)]
+mod common;
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
 use eluslot_alert_monitor::adapters::clock::SystemClock;
 use eluslot_alert_monitor::adapters::github::{GhCliGitHub, GhRunner};
@@ -40,6 +41,7 @@ impl Project {
         ));
         fs::create_dir_all(dir.join("docs")).unwrap();
         fs::create_dir_all(dir.join("tools/board/runtime/alert-monitor")).unwrap();
+        common::plain_main(&dir);
         let p = Self(dir);
         p.write_config(&settings());
         let baseline = json!({ "enabledAt": BASELINE });

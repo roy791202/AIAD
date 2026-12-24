@@ -899,13 +899,13 @@ impl AuthorizedOperation {
         request: &AuthorityRequest,
         grant_version: u64,
     ) -> Option<Self> {
-        let filled = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        let filled = |text: &str| is_clear_text(text).then(|| text.to_owned());
         match request.action {
             Action::PrMerge => Some(Self::Merge(AuthorizedMerge {
                 operation_key: OperationKey::for_request(request),
                 grant_version,
                 repository: filled(&request.resource)?,
-                pr_number: request.pr_number?,
+                pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
             })),
@@ -1019,8 +1019,10 @@ pub fn authorize(snapshot: &RequestSnapshot) -> Authorization {
 /// None of them applies to `core/contracts.rs`, the only file that can reach the fields.
 const USAGES: &[(&str, &str)] = &[
     ("", "OperationKey::for_request("),
-    ("", "&OperationKey,"),
-    ("", "&OperationKey)"),
+    // Methods only: `fn(&OperationKey)` is a type that others could take the key's type from.
+    ("", "&self, operation_key: &OperationKey)"),
+    ("", "&mut self, operation_key: &OperationKey,"),
+    ("", "&mut self, operation_key: &OperationKey)"),
     // PD-DA-EXECUTOR-FAKE-01 and PD-DA-PUBLISH-FAKE-01
     (
         "adapters/",
@@ -1054,10 +1056,14 @@ fn occurrences(tokens: &[Token], code: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
-/// Names a `use` brings in under their own name.
+/// Names a `use` item brings in under their own name.
 fn imported(tokens: &[Token]) -> Vec<Range<usize>> {
+    let starts_item = |i: usize| {
+        let after = [";", "{", "}", "]", ")", "pub"];
+        i == 0 || after.iter().any(|t| tokens[i - 1].is(t))
+    };
     let mut found = Vec::new();
-    for start in (0..tokens.len()).filter(|i| tokens[*i].is("use")) {
+    for start in (0..tokens.len()).filter(|i| tokens[*i].is("use") && starts_item(*i)) {
         let end = (start..tokens.len()).find(|i| tokens[*i].is(";"));
         for i in start..end.unwrap_or(start) {
             if [",", "}", ";"].iter().any(|t| tokens[i + 1].is(t)) {
@@ -1105,6 +1111,8 @@ fn may_tamper(tokens: &[Token], i: usize) -> bool {
     ["use", "extern", "mod", "mut"].iter().any(|t| token.is(t))
         || token.text.ends_with("_mut")
         || (field && (token.is("0") || assigned))
+        // `K { 0: text }` builds a key, whatever `K` is called
+        || (token.is("0") && is(Some(i + 1), ":"))
         || (declared && RESERVED.iter().any(|t| token.is(t)))
 }
 
@@ -1153,6 +1161,12 @@ fn s_da_structural_token_and_key_uses_are_listed() {
     assert_caught(
         unlisted_uses,
         &[
+            ("core/x.rs", "struct M { r#use: u8 } impl I for M { type Item = AuthorizedMerge; }"),
+            ("core/x.rs", "fn f<T>(t: T) -> impl Sized + use<T> { t } impl I for M { type Item = AuthorizedMerge; }"),
+            ("core/x.rs", "type F = fn(&OperationKey);"),
+            ("core/x.rs", "type F = fn(operation_key: &OperationKey);"),
+            ("core/x.rs", "type K = <(&OperationKey) as Deref>::Target;"),
+            ("core/contracts.rs", "fn forge(t: String) -> K { K { 0: t } }"),
             ("core/contracts.rs", "type T = self::AuthorizedMerge; impl T { fn point_at(&mut self, t: String) { self.target = t; } }"),
             ("core/contracts.rs", "type T = crate::core::contracts::AuthorizedMerge;"),
             ("core/contracts.rs", "type T = (AuthorizedMerge);"),

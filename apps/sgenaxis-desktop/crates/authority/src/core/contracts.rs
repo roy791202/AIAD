@@ -422,18 +422,18 @@ pub enum AuthorizedOperation {
 
 impl AuthorizedOperation {
     /// The only place that builds a token; only `core::evaluator::authorize` may call it.
-    /// `None` when a needed field is missing or empty, or the action has no operation.
+    /// `None` when a needed field is missing or unclear, or the action has no operation.
     pub(in crate::core) fn for_allowed_request(
         request: &AuthorityRequest,
         grant_version: u64,
     ) -> Option<Self> {
-        let filled = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        let filled = |text: &str| is_clear_text(text).then(|| text.to_owned());
         match request.action {
             Action::PrMerge => Some(Self::Merge(AuthorizedMerge {
                 operation_key: OperationKey::for_request(request),
                 grant_version,
                 repository: filled(&request.resource)?,
-                pr_number: request.pr_number?,
+                pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
             })),
@@ -596,8 +596,45 @@ impl RequestSnapshot {
     /// Evidence the request's action needs. An empty list means "not defined", never
     /// "everything passed".
     pub fn required_evidence(&self) -> Vec<RequiredEvidence> {
-        unimplemented!("PD-DA-EVAL-CORE-01")
+        type Gate = fn(&PlatformStatus) -> &GateEvidence;
+        let gates: [(&'static str, Gate); 6] = match self.request.action {
+            Action::PrMerge => [
+                ("ci", |p| &p.ci),
+                ("acceptance", |p| &p.acceptance),
+                ("review", |p| &p.review),
+                ("security", |p| &p.security),
+                ("protection", |p| &p.protection),
+                ("no_conflicts", |p| &p.no_conflicts),
+            ],
+            Action::Forbidden(_) => return Vec::new(),
+        };
+        let head = self.current_head();
+        let evidence = gates.map(|(name, gate)| {
+            let found = self.platform.as_ref().map(gate);
+            let bound_to = found.and_then(|e| known_head(&e.head_sha));
+            RequiredEvidence {
+                name,
+                // A result for no known head is no result.
+                state: found
+                    .filter(|_| bound_to.is_some())
+                    .map_or(GateState::Unknown, |e| e.state),
+                revision_matches: head.is_some() && bound_to == head,
+            }
+        });
+        evidence.to_vec()
     }
+
+    /// The requested head, if it says something and is what the platform has now.
+    fn current_head(&self) -> Option<&str> {
+        let requested = known_head(&self.request.head_sha)?;
+        let current = known_head(&self.platform.as_ref()?.head_sha)?;
+        (requested == current).then_some(requested)
+    }
+}
+
+/// The head, unless it is absent, blank or holds invisible characters.
+pub(in crate::core) fn known_head(head: &Option<String>) -> Option<&str> {
+    head.as_deref().filter(|text| is_clear_text(text))
 }
 
 /// A parsed JSON value, independent of any JSON library. A number that is not an integer
@@ -676,11 +713,14 @@ fn require(holds: bool, name: &str) -> Result<(), ContractError> {
 }
 
 /// `^[a-f0-9]{64}$`
-fn is_hash(text: &str) -> bool {
+pub(in crate::core) fn is_hash(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Control characters, and those that show as nothing or as an unusual space.
+/// Control characters, unusual spaces, and what shows as nothing: every code point with
+/// `Default_Ignorable_Code_Point` in Unicode 18.0.0, plus the blank braille pattern
+/// (U+2800) and the annotation marks (U+FFF9 to U+FFFB). Check the list against
+/// `DerivedCoreProperties.txt` when moving to another version.
 fn is_invisible(c: char) -> bool {
     c.is_control()
         || (c.is_whitespace() && c != ' ')
@@ -688,7 +728,27 @@ fn is_invisible(c: char) -> bool {
             '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
             | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
-            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+            | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// Whether nothing in the text can be seen.
+pub(in crate::core) fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c.is_whitespace() || is_invisible(c))
+}
+
+/// Whether the text says something and holds no control or invisible character anywhere.
+/// The one rule for names that are compared or recorded: a hidden character would make two
+/// of them only look alike.
+pub fn is_clear_text(text: &str) -> bool {
+    !is_blank(text) && !text.contains(is_invisible)
+}
+
+/// A name without what the eye cannot tell apart: outer blanks, invisible characters and
+/// letter case.
+pub(in crate::core) fn plain_name(text: &str) -> String {
+    let visible: String = text.chars().filter(|c| !is_invisible(*c)).collect();
+    visible.trim().to_lowercase()
 }
 
 /// What an `ALLOWED` event may refer to: visible text that does not say `missing` in any
@@ -739,6 +799,16 @@ fn is_utc_time(text: &str) -> bool {
         && hour <= 23
         && minute <= 59
         && (second <= 59 || leap_second)
+}
+
+/// A time in a form that sorts by time: the seconds, then the fraction without closing
+/// zeros. `None` when it cannot be read or is the audit placeholder.
+pub(in crate::core) fn utc_instant(text: &str) -> Option<(&str, &str)> {
+    if !is_utc_time(text) || text.starts_with(EPOCH_SECOND) {
+        return None;
+    }
+    let (seconds, fraction) = text.strip_suffix('Z')?.split_at(EPOCH_SECOND.len());
+    Some((seconds, fraction.trim_end_matches(['0', '.'])))
 }
 
 /// Fields of one contract, none of them unknown or repeated.

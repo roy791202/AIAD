@@ -8,9 +8,11 @@ use crate::adapters::baseline::{disable, enable, Baseline, Enabled, SinceBaselin
 use crate::adapters::boardjson::BoardJsonFile;
 use crate::adapters::clock::SystemClock;
 use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
+use crate::adapters::git_guard::{Git, GuardedWrite};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
 use crate::adapters::instance_lock::{InstanceLock, LockError};
 use crate::adapters::observe::ObservedBoard;
+use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
 use crate::adapters::tick_scheduled::ScheduledTick;
 use crate::ports::{BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError};
@@ -23,9 +25,9 @@ use std::rc::Rc;
 
 pub const TOKEN_VAR: &str = "ALERT_MONITOR_GH_TOKEN";
 
-const DONE: u8 = 0;
-const UNUSABLE: u8 = 1;
-const FAILED: u8 = 2;
+pub(super) const DONE: u8 = 0;
+pub(super) const UNUSABLE: u8 = 1;
+pub(super) const FAILED: u8 = 2;
 const DEGRADED: u8 = 3;
 const BUSY: u8 = 4;
 
@@ -36,17 +38,33 @@ Usage:
   alert-monitor tick    --root <folder> [--scheduled]
   alert-monitor enable  --root <folder>
   alert-monitor disable --root <folder>
+  alert-monitor schedule install --root <folder> [--every-minutes <n>] [--dry-run]
+  alert-monitor schedule remove [--dry-run]
+  alert-monitor schedule status
 
 Commands:
   tick     Run one check. Does nothing while the monitor is off.
   enable   Turn the monitor on and record the time. Only cards updated since
            then are checked.
   disable  Turn the monitor off. The recorded time is kept.
+  schedule install
+           Let Windows run tick at an interval, as the current user and only
+           while signed in. Installing again changes the interval. There is one
+           schedule; remove it before installing it for another folder.
+           alert-monitor-task.exe must be in the same folder as this program.
+  schedule remove
+           Remove the schedule. Settings and recorded times are kept.
+  schedule status
+           Show the schedule and how the last runs went. Changes nothing.
 
 Options:
-  --root <folder>  Project folder, as an absolute path. Required.
-  --scheduled      Only for tick: record this run as started by the schedule.
-  -h, --help       Show this help.
+  --root <folder>      Project folder, as an absolute path. Required, except for
+                       schedule remove and schedule status.
+  --scheduled          Only for tick: record this run as started by the schedule.
+  --every-minutes <n>  Only for schedule install: 5 to 60. Without it, 15.
+  --dry-run            Only for schedule install and remove: show what would be
+                       done and change nothing.
+  -h, --help           Show this help.
 
 Mode, the setting alert_monitor.mode in config.json:
   \"observe\"  The default. The board is not changed; the cards that would be
@@ -54,8 +72,13 @@ Mode, the setting alert_monitor.mode in config.json:
   \"write\"    tick WRITES yellow and red lights, notes and history to
              docs/board.json.
 
-WARNING: Do not use it on a real board yet, in either mode. This version does
-not check first whether the project folder is on main and up to date.
+Before each check, tick runs git fetch for main and reads the state of the
+project folder. It judges nothing unless main is checked out there without
+commits of its own, and the board is the one of main on GitHub. It never
+commits, switches branches or updates the folder.
+
+WARNING: Do not use it on a real board yet, in either mode. The steps before
+that are in docs/product-plan/alert-monitor/09-release-plan.md.
 
 Files, below the project folder:
   docs/board.json                                  the board
@@ -74,14 +97,19 @@ Exit codes:
   0  done, or the monitor is off
   1  the arguments, the settings or the recorded time are not usable
   2  the check failed, for example the board cannot be read or written, or
-     observed.json is damaged
+     observed.json is damaged, or main on GitHub cannot be read; or the
+     schedule could not be read or changed
   3  done, but GitHub was needed and could not be read
   4  another tick is still working on this project; nothing was done
+  5  the project folder is not fit: main is not checked out, has a commit that
+     is not on GitHub, or a merge or rebase is not finished; the output says
+     what to do
+  6  the board is out of date: run git pull --ff-only in the project folder
 ";
 
-/// Until the working folder is checked before each run (PD-ALERT-BOARD-GUARD-01).
-const NOT_YET: &str = "WARNING: Do not use it on a real board yet, in either mode. This version \
-     does not check first whether the project folder is on main and up to date.";
+/// Until the Owner starts the first batch of the release plan (09 §4.1).
+const NOT_YET: &str = "WARNING: Do not use it on a real board yet, in either mode. The steps \
+     before that are in docs/product-plan/alert-monitor/09-release-plan.md.";
 
 /// What the program needs from the machine it runs on.
 pub trait Outside {
@@ -99,8 +127,19 @@ pub trait Outside {
     fn lock(&self, path: &Path) -> Result<InstanceLock, LockError> {
         InstanceLock::acquire(path)
     }
+    fn git(&self, root: &Path) -> Git {
+        Git::new(root)
+    }
     fn board(&self, path: &Path) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
+    /// The Task Scheduler. Only the real machine has one.
+    fn scheduler(&self) -> Box<dyn TaskScheduler> {
+        Box::new(NoScheduler)
+    }
+    /// Path of the running program.
+    fn program(&self) -> Option<PathBuf> {
+        std::env::current_exe().ok()
+    }
 }
 
 /// The real machine.
@@ -124,6 +163,9 @@ impl Outside for System {
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub {
         GhCliGitHub::new(ProcessGhRunner, token).with_repo(repo)
     }
+    fn scheduler(&self) -> Box<dyn TaskScheduler> {
+        Box::new(WindowsTaskScheduler::new())
+    }
 }
 
 /// Visible ASCII only; anything else cannot be sent in a request header.
@@ -134,6 +176,7 @@ fn is_token(text: &str) -> bool {
 /// Where everything is, below the project folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Files {
+    pub root: PathBuf,
     pub board: PathBuf,
     pub config: PathBuf,
     pub baseline: PathBuf,
@@ -147,6 +190,7 @@ impl Files {
     pub fn under(root: &Path) -> Self {
         let own = root.join("tools/board/runtime/alert-monitor");
         Self {
+            root: root.to_path_buf(),
             board: root.join("docs/board.json"),
             config: own.join("config.json"),
             baseline: own.join("baseline.json"),
@@ -166,10 +210,14 @@ enum Command {
     Disable,
 }
 
+fn wants_help(args: &[OsString]) -> bool {
+    args.iter().any(|a| a == "--help" || a == "-h")
+}
+
 /// The command and its project folder. Errors name the option and never repeat
 /// what was typed: it could be a token.
 fn parse(args: &[OsString]) -> Result<(Command, PathBuf), &'static str> {
-    if args.iter().any(|a| a == "--help" || a == "-h") {
+    if wants_help(args) {
         return Ok((Command::Help, PathBuf::new()));
     }
     let mut args = args.iter();
@@ -177,7 +225,7 @@ fn parse(args: &[OsString]) -> Result<(Command, PathBuf), &'static str> {
         Some("tick") => Command::Tick { scheduled: false },
         Some("enable") => Command::Enable,
         Some("disable") => Command::Disable,
-        _ => return Err("the command must be tick, enable or disable"),
+        _ => return Err("the command must be tick, enable, disable or schedule"),
     };
     let mut root: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
@@ -191,6 +239,11 @@ fn parse(args: &[OsString]) -> Result<(Command, PathBuf), &'static str> {
             _ => return Err("only --root <folder> and --scheduled can follow the command"),
         }
     }
+    Ok((command, project_folder(root)?))
+}
+
+/// The folder given with `--root`, if it can be used.
+pub(super) fn project_folder(root: Option<PathBuf>) -> Result<PathBuf, &'static str> {
     let root = root.ok_or("--root <folder> is missing")?;
     if !root.is_absolute() {
         return Err("--root must be an absolute path");
@@ -198,10 +251,10 @@ fn parse(args: &[OsString]) -> Result<(Command, PathBuf), &'static str> {
     if !root.is_dir() {
         return Err("--root is not an existing folder");
     }
-    Ok((command, root))
+    Ok(root)
 }
 
-fn message(e: &PortError) -> &str {
+pub(super) fn message(e: &PortError) -> &str {
     match e {
         PortError::Unavailable(m) | PortError::Rejected(m) | PortError::Unclassified(m) => m,
     }
@@ -222,6 +275,14 @@ pub fn run<O: Outside>(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    if args.first().is_some_and(|a| a == "schedule") && !wants_help(args) {
+        let machine = schedule::Machine {
+            scheduler: &*outside.scheduler(),
+            clock: &*outside.clock(),
+            program: outside.program(),
+        };
+        return schedule::run(&args[1..], &machine, out, err);
+    }
     // Nobody may be reading the output; that changes nothing about the run.
     let (command, root) = match parse(args) {
         Ok(parsed) => parsed,
@@ -428,6 +489,18 @@ fn check_board<O: Outside>(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
+    let git = outside.git(&files.root);
+    let head = match git.check() {
+        Ok(head) => head,
+        Err(why) => {
+            let _ = writeln!(err, "alert-monitor: {}. {}", why.reason, why.advice);
+            return Ok(Report {
+                code: why.code,
+                reason: why.reason,
+                ..Report::default()
+            });
+        }
+    };
     let board = outside.board(&files.board);
     let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(
@@ -439,7 +512,8 @@ fn check_board<O: Outside>(
             &mut StateFile::new(&files.state),
         )
     };
-    let (outcome, board_failed) = match config.mode() {
+    const NOT_CHECKED: &str = "the board could not be checked";
+    let (outcome, stopped, failed) = match config.mode() {
         Mode::Observe => {
             let _ = writeln!(
                 out,
@@ -447,17 +521,24 @@ fn check_board<O: Outside>(
                  observed.json."
             );
             let observed = ObservedBoard::new(board, &files.observed, outside.clock());
-            let mut write = observed.clone();
+            let mut write = GuardedWrite::new(observed.clone(), &git, head);
             let outcome = tick(&SinceBaseline::new(observed, baseline), &mut write)?;
-            (
-                outcome,
-                "the board could not be checked, or observed.json could not be updated",
-            )
+            let failed = if write.write_failed {
+                "observed.json could not be read or updated"
+            } else {
+                NOT_CHECKED
+            };
+            (outcome, write.stopped, failed)
         }
         Mode::Write => {
-            let mut write = board.clone();
+            let mut write = GuardedWrite::new(board.clone(), &git, head);
             let outcome = tick(&SinceBaseline::new(board, baseline), &mut write)?;
-            (outcome, "the board could not be checked or written")
+            let failed = if write.write_failed {
+                "the board could not be written"
+            } else {
+                NOT_CHECKED
+            };
+            (outcome, write.stopped, failed)
         }
     };
     // Card ids come from the board: no control characters may reach a terminal.
@@ -479,8 +560,11 @@ fn check_board<O: Outside>(
     if let Some(why) = &outcome.degraded {
         say(format!("degraded: {why}. {}", token_state.github_unread()));
     }
-    let (code, reason) = if outcome.failure.is_some() {
-        (FAILED, board_failed)
+    let (code, reason) = if let Some(why) = stopped {
+        say(why.advice.into());
+        (why.code, why.reason)
+    } else if outcome.failure.is_some() {
+        (FAILED, failed)
     } else if !outcome.errors.is_empty() {
         (FAILED, "some cards could not be written or recorded")
     } else if outcome.degraded.is_some() {
