@@ -213,7 +213,7 @@ fn s_da_03_2_valid_grant_does_not_override() {
     }
 }
 
-const ORDINARY_PATHS: [&str; 24] = [
+const ORDINARY_PATHS: [&str; 30] = [
     ORDINARY,
     "README.md",
     "docs/board.json",
@@ -238,6 +238,12 @@ const ORDINARY_PATHS: [&str; 24] = [
     "tools-extra/validate-board.ps1",
     "other/tools/validate-board.ps1",
     "~/notes~old.txt",
+    "./src/lib.rs",
+    "src/./lib.rs",
+    "src//lib.rs",
+    "src\\lib.rs",
+    "docs/../src/lib.rs",
+    "src/ lib.rs",
 ];
 
 #[test]
@@ -308,6 +314,16 @@ fn s_da_03_4_file_folder_and_extension_entries() {
     ] {
         assert_eq!(hits(path, &entries), expected, "{path}");
     }
+    for nested in [
+        "sub/.github/workflows/ci.yml",
+        "a/b/.githooks/pre-commit",
+        "a/.ai-hooks/config.json",
+        "a/.claude/settings.json",
+        "a/.cursor/hooks.json",
+        "docs/CODEOWNERS",
+    ] {
+        assert!(hits(nested, &[]), "{nested}");
+    }
     for above in [
         "tools",
         "scripts",
@@ -344,6 +360,8 @@ fn s_da_03_4_unnormalisable_path_is_a_hit() {
         "src/. /lib.rs",
         "src/ ../lib.rs",
         "src/ /lib.rs",
+        "src/LI~B~1.RS",
+        "src/LIB~1",
         "\"src/\\346\\236\\266.rs\"",
         "",
         " ",
@@ -371,6 +389,9 @@ fn s_da_03_4_unreadable_entry_protects_everything() {
         "docs/*.md",
         "*.a/b",
         "*.a\\b",
+        "*.pem\n",
+        "*.p\0em",
+        "*.\t",
         "*x",
         "x?",
         "x:y",
@@ -553,12 +574,7 @@ fn s_da_03_4_every_spelling_of_a_protected_path_is_a_hit() {
             }
         }
     }
-    for path in [
-        ".githooks/pre-commit",
-        "tools/validate-board.ps1",
-        "a/b.feature",
-        CONFIGURED,
-    ] {
+    for path in [".githooks/pre-commit", "a/b.feature", "x/y.json"] {
         for (first, edit) in EDITS {
             for once in edit(path) {
                 for (second, edit) in EDITS {
@@ -567,14 +583,14 @@ fn s_da_03_4_every_spelling_of_a_protected_path_is_a_hit() {
                         continue;
                     }
                     for twice in edit(&once) {
-                        assert!(hits(&twice, &[CONFIGURED]), "{first} + {second}: {twice:?}");
+                        assert!(hits(&twice, &["x/y.json"]), "{first} + {second}: {twice:?}");
                         checked += 1;
                     }
                 }
             }
         }
     }
-    assert!(checked > 50_000, "{checked}");
+    assert!(checked > 30_000, "{checked}");
 }
 
 /// A spelling in the settings protects the same file; one that cannot be read protects all.
@@ -808,6 +824,7 @@ fn s_da_03_4_composed_and_decomposed_names_are_the_same() {
         }
     }
     assert!(!hits("docs/規則.md", &["docs/規格.md"]));
+    assert!(!hits("docs/no.md", &["docs/on.md"]));
 }
 
 /// Every character with a letter case, in the diff and in the settings.

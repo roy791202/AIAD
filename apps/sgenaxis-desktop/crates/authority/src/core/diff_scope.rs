@@ -81,8 +81,8 @@ fn read_entry(entry: &str) -> Option<Rule> {
             .then(|| read_name(ending))?
             .map(Rule::Ending);
     }
-    let parts = read_path(entry)?;
-    (!parts.is_empty()).then_some(Rule::Path(parts))
+    // No component is left of `./`: the whole repository, so everything is a hit.
+    read_path(entry).map(Rule::Path)
 }
 
 fn covers(rule: &Rule, parts: &[String]) -> bool {
@@ -126,18 +126,17 @@ fn read_name(part: &str) -> Option<String> {
     let is_uncertain = |c: char| "<>:\"|?*".contains(c) || !is_surely_composed(c);
     // Windows drops closing dots and blanks. Opening blanks count, but only by mistake.
     let name = part.trim_end_matches(['.', ' ']).trim_start_matches(' ');
-    let is_readable = !has_short_form && !part.contains(is_uncertain) && !name.is_empty();
+    let is_readable = !has_short_form && !name.contains(is_uncertain) && !name.is_empty();
     is_readable.then(|| fold_case(name))
 }
 
-/// One letter case for all. Lower, upper and lower again, since some characters reach their
-/// common form only that way: `ẞ` and `ss`, or the Kelvin sign and `k`. The dot that `İ`
-/// leaves behind is dropped.
+/// One letter case for all. Lower case first, since some characters reach their common form
+/// only that way: `ẞ` and `SS`, or the Kelvin sign and `K`. The dot that `İ` leaves behind is
+/// dropped.
 fn fold_case(name: &str) -> String {
     name.chars()
         .flat_map(char::to_lowercase)
         .flat_map(char::to_uppercase)
-        .flat_map(char::to_lowercase)
         .filter(|c| *c != '\u{307}')
         .collect()
 }
