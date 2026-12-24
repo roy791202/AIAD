@@ -34286,7 +34286,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34460,6 +34460,11 @@
           "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "使用者 2026-12-24 決定用主要工作目錄（OQ-R2）；專用看板副本不採用。需要的保護見 S-ALERT-07（T21～T23）。啟用前還要決定 OQ-R7～R9（07 §8.2）。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納，見 07 §4.1 與 09 §4.1。"
         }
       ],
       "history": [
@@ -34480,7 +34485,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34508,6 +34513,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "設定檔任何一層出現不認得的鍵都要拒絕（含 T19 之前的 alert_monitor.mode），不可忽略。再次啟用換新基準並提示。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34528,7 +34538,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34556,6 +34566,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "token 只讀 ALERT_MONITOR_GH_TOKEN，由 runner 用既有建構式傳入；github.rs 不改。last-run.json 分排程與手動兩格。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34576,7 +34591,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34604,6 +34619,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "先取鎖再驗設定，只有持有鎖時才寫 last-run.json。沒有 token 只在有卡需要查 GitHub 時才算降級。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34624,7 +34644,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34652,6 +34672,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "改用 Schedule.Service COM 與錯誤代碼，不解析在地化文字；分辨不存在與拒絕存取。預設 15 分鐘，電池兩項明寫 false。token 狀態只看最近一次排程執行的記錄。估計改為 6 小時。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34672,7 +34697,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34695,6 +34720,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "對真的看板啟用前必備。沒寫 mode 就是觀察。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34715,7 +34745,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34738,6 +34768,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "PD-ALERT-ESCALATE-RUNTICK-01（T13）相依本卡。建立 bot、token 與收件對象由使用者處理。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
         }
       ],
       "history": [
@@ -34758,7 +34793,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34879,6 +34914,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "OQ-R10 使用者 2026-12-24 同意補工單，見 S-ALERT-08。仍待決定：OQ-R7、OQ-R11（07 §8.2）。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納，見 07 §4.1。OQ-R7、OQ-R11 到第三批啟用前才需要決定。"
         }
       ],
       "history": [
@@ -34899,7 +34939,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34927,6 +34967,11 @@
           "at": "2026-12-24T16:40:00+08:00",
           "by": "high-tier",
           "text": "看板過期改回 exit 6，其他不適合的狀況是 exit 5。git 呼叫設 GIT_OPTIONAL_LOCKS=0。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
         }
       ],
       "history": [
@@ -34947,7 +34992,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34975,6 +35020,11 @@
           "at": "2026-12-24T16:40:00+08:00",
           "by": "high-tier",
           "text": "先把準備寫入的內容存進 marks.json 再寫看板，完成後標記；中斷後由 tick 與還原指令補回。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
         }
       ],
       "history": [
@@ -34995,7 +35045,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35023,6 +35073,11 @@
           "at": "2026-12-24T16:40:00+08:00",
           "by": "high-tier",
           "text": "換檔前再逐 byte 比對一次，看板或 HEAD 變了就停止。PD-ALERT-FIXCARD-01（T10）也相依本卡。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第三批，在本地看板亮燈時才需要；第一批完成後由使用者決定。"
         }
       ],
       "history": [
@@ -35043,7 +35098,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T16:40:00+08:00",
-      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35066,6 +35121,11 @@
           "at": "2026-12-24T16:40:00+08:00",
           "by": "high-tier",
           "text": "不寫本地看板、不開 FIX 卡、不推 Telegram（是否推送見 OQ-R11）。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第三批，在本地看板亮燈時才需要；第一批完成後由使用者決定。加相依 PD-ALERT-BRANCH-SCAN-01（T25）。"
         }
       ],
       "history": [
@@ -35086,7 +35146,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35170,7 +35230,7 @@
         {
           "id": "S-ALERT-08-10",
           "title": "One stall gives one Telegram",
-          "given": "write mode with Telegram on",
+          "given": "Telegram is on, in observe or write mode",
           "when": "the program is launched three times",
           "then": "one message is sent, naming the Task, the branch, the time without activity and the pull request if any",
           "status": "None"
@@ -35197,6 +35257,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "使用者 2026-12-24 同意（OQ-R10）。設計見 03 §3.5。結果寫檔並推 Telegram，不在看板亮燈。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分支通知不受看板過期或 observe 模式影響。分三批採納，見 07 §4.1。"
         }
       ],
       "history": [
@@ -35217,7 +35282,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35240,6 +35305,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "只讀，不 checkout；對不到唯一工單的只記錄。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。fetch 到專用命名空間 refs/alert-monitor/heads；origin/main 的看板也由本卡取出，PD-ALERT-STALE-READ-01（T24）相依本卡。"
         }
       ],
       "history": [
@@ -35260,7 +35330,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35283,6 +35353,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "已合併以 GitHub 的 PR 狀態為準。讀不到 GitHub 時不下結論。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。比對 PR 的 head SHA，只收本 repo 的 PR。"
         }
       ],
       "history": [
@@ -35303,7 +35378,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35326,6 +35401,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "切到 write 之前必備，建議觀察期就納入。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。相依改為 PD-ALERT-SCHEDULE-01（T18）、PD-ALERT-BRANCH-PR-01（T26）；不再相依 T24。"
         }
       ],
       "history": [
@@ -35346,7 +35426,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T18:00:00+08:00",
+      "updatedAt": "2026-12-24T19:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -35369,6 +35449,11 @@
           "at": "2026-12-24T18:00:00+08:00",
           "by": "high-tier",
           "text": "同一次停滯只推一則。打開 telegram_escalate 之前必備。"
+        },
+        {
+          "at": "2026-12-24T19:00:00+08:00",
+          "by": "high-tier",
+          "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。observe 模式也推。"
         }
       ],
       "history": [

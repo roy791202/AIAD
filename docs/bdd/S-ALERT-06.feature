@@ -176,7 +176,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     And an In Progress card past the severe threshold
     When the program is launched
     Then the observation record lists the card, the light it would get and the reason
-    And no light, note, history entry or card is written, and no Telegram is sent
+    And no light, note, history entry or card is written, and no Telegram about the card is sent
 
   @S-ALERT-06-14
   Scenario: One stall gives one observation, not one per run

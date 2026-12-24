@@ -152,7 +152,7 @@
 
 **token**：只從專用環境變數 `ALERT_MONITOR_GH_TOKEN` 讀，不退回 `GH_TOKEN`／`GITHUB_TOKEN`；由 `runner.rs` 用既有的 `GhCliGitHub::new(runner, token)` 傳入，再由它放進 `gh` 子行程的環境，`github.rs` 不改。用專用變數是因為使用者層級的 `GH_TOKEN` 會讓同一帳號所有終端機的 `gh` 都改用這個只讀 token。排程以使用者身分執行，會拿到該使用者的「使用者環境變數」，所以由使用者自己在 Windows「編輯您的帳戶的環境變數」設定。`schedule status` 顯示的是**最近一次由排程啟動的執行**記下的結果，不看目前終端機的環境（兩者可能不同）；還沒由排程跑過就顯示「未知」。設好後下一次排程執行仍顯示未設定時，登出再登入。工作定義裡沒有欄位放 token，程式也不提供用參數傳 token 的方式。建議用只讀、只限這個 repo 的 fine-grained token。
 
-**觀察模式**（T19）：`alert_monitor.mode` 只接受 `observe`（預設）與 `write`。`observe` 照常讀與判，但把 BoardWritePort 換成只記錄的版本：不寫燈、記事、歷史，不開 FIX 卡、不推 Telegram；結果寫到 `observed.json`，以「卡＋進展時間＋燈」為鍵，每筆記第一次與最近一次看到的時間。切到 `write` 後，觀察期已停住的卡會在下一次執行一起被標記。
+**觀察模式**（T19）：`alert_monitor.mode` 只接受 `observe`（預設）與 `write`。`observe` 照常讀與判，但把 BoardWritePort 換成只記錄的版本：不寫燈、記事、歷史，不開 FIX 卡、不推 Telegram；通知只有分支停滯會推，由 `telegram_escalate.enabled` 決定、預設關閉（§3.5）；看板卡片的結果寫到 `observed.json`，以「卡＋進展時間＋燈」為鍵，每筆記第一次與最近一次看到的時間。切到 `write` 後，觀察期已停住的卡會在下一次執行一起被標記。
 
 **Telegram 傳輸**（T20）：實作 T12 的 `TelegramChannel`，直接呼叫 Bot API。token 與收件對象只從 `ALERT_MONITOR_TELEGRAM_TOKEN`、`ALERT_MONITOR_TELEGRAM_CHAT_ID` 讀。
 
@@ -167,15 +167,15 @@
 3. `HEAD` 是 `origin/main` 或它的祖先。`main` 上有還沒推送的 commit 就停，因為之後無法快轉更新。
 4. `HEAD` 與 `origin/main` 的 `docs/board.json` 是同一個 blob。不同＝看板過期，改走唯讀判讀（見下）。只有其他檔案落後時照常判讀。
 
-第 1、3 項不成立回 exit 5，第 2 項失敗回 exit 2，都不判讀；第 4 項不成立回 exit 6。三種都不寫本地看板、不推送，原因記入 `last-run.json`，也不更新「最近成功」時間。每次寫看板之前再確認一次分支與 `HEAD` 沒變；變了就停止寫入，回 exit 5。這只能縮短、不能完全消除切換分支與寫入之間的空窗。
+第 1、3 項不成立回 exit 5，第 2 項失敗回 exit 2，都不判讀；第 4 項不成立回 exit 6。三種都不寫本地看板、不推看板卡片的通知，原因記入 `last-run.json`，也不更新「最近成功」時間。分支監看（§3.5）在 exit 6 時照常判讀與通知，在 exit 5 與第 2 項失敗時不執行。每次寫看板之前再確認一次分支與 `HEAD` 沒變；變了就停止寫入，回 exit 5。這只能縮短、不能完全消除切換分支與寫入之間的空窗。
 
-**看板過期時的唯讀判讀**（T24）：夜間只要有一次合併，本地看板就過期到早上；若只是停下，等於沒監控。所以把 `origin/main` 那個 commit 的看板取到 `main-board.json`，用同一套基準與規則判讀，結果寫到 `main-observed.json`（格式與 `observed.json` 相同、分開存）。不寫本地看板、不開 FIX 卡、不推 Telegram（是否推送見 07 §8.2 OQ-R11）。
+**看板過期時的唯讀判讀**（T24）：夜間只要有一次合併，本地看板就過期到早上；若只是停下，等於沒監控。所以把 `origin/main` 那個 commit 的看板取到 `main-board.json`，用同一套基準與規則判讀，結果寫到 `main-observed.json`（格式與 `observed.json` 相同、分開存）。不寫本地看板、不開 FIX 卡、**看板卡片的**停滯不推 Telegram（是否推送見 07 §8.2 OQ-R11）；分支的停滯照推（§3.5）。
 
 - `last-run.json` 記「判讀對象＝`main` 唯讀」與 commit；有卡查不到 GitHub 時另記降級，exit 仍是 6。`main` 的看板不可用時回 exit 2。
 - `write` 模式下，Red 起始時間照樣記進 `marks.json`，更新後沿用，不會從早上重新起算。`observe` 模式不記。
 - 不更新「最近成功」時間：本地看板沒有被監看。第 1、3 項不成立時不做唯讀判讀，那是設定錯誤，要處理。
 
-**fetch 由 monitor 執行：可以，採用。** 只做這一種：`git fetch --no-tags --no-write-fetch-head --no-recurse-submodules --no-auto-maintenance origin +refs/heads/main:refs/remotes/origin/main`。
+**fetch 由 monitor 執行：可以，採用。** 更新 `main` 只做這一種（分支另見 §3.5）：`git fetch --no-tags --no-write-fetch-head --no-recurse-submodules --no-auto-maintenance origin +refs/heads/main:refs/remotes/origin/main`。
 
 - 會變的只有 `refs/remotes/origin/main`（含它的 reflog）與新增的 git 物件；工作檔案、暫存區、本地分支、`FETCH_HEAD` 都不動。所有 worktree 共用這個 ref，它們看到的 `origin/main` 也會前進，與任何人執行 fetch 的效果相同。
 - 不用 GitHub API 比對：那會讓每次執行都需要 token，與「沒有卡需要查時不需要 token」衝突。
@@ -228,12 +228,16 @@
 
 | 來源 | 怎麼讀 | 說明 |
 |---|---|---|
-| 本機與遠端分支 | `for-each-ref`（`--no-merged=origin/main`，取尖端的 committer 時間） | 只看有自己 commit 的分支；同名時取較新的 |
-| 遠端分支是否還在 | `ls-remote --heads origin` | fetch 不加 `--prune`（不替使用者刪 ref），所以要另外排除已刪的遠端分支 |
+| 本機分支 | `for-each-ref refs/heads`（`--no-merged=origin/main`，取尖端的 committer 時間） | 只看有自己 commit 的分支 |
+| 遠端分支 | 先 fetch 到專用命名空間（見下），再 `for-each-ref refs/alert-monitor/heads` | 與本機同名時取較新的；GitHub 上已刪的不會出現 |
 | 還沒有 commit 的本機分支 | `reflog show -n 1`，取分支最後一次移動的時間 | 只在這張工單沒有 PR、也沒有其他有 commit 的分支時採用，才看得到「派工後還沒 commit 就停了」 |
 | PR | `gh api …/pulls?state=all&sort=updated`，讀到早於基準為止；沒對到 PR 的候選分支再以 `head=` 各查一次 | 經既有的 `GhRunner`；共用 `github_tick_budget_seconds` |
 
-fetch 範圍由 `main` 擴大為 `+refs/heads/*:refs/remotes/origin/*`，與本 repo 的預設設定相同，其他旗標不變。先單獨更新 `main`（§3.4），這一步失敗只影響分支判讀。允許清單增加 `for-each-ref`、`ls-remote --heads`、`reflog show`；`reflog` 的 `expire`／`delete` 仍拒絕。不 checkout、不需要心跳、不改開發代理的流程。
+**fetch 到專用命名空間**：`git fetch --refmap= --prune --no-tags --no-write-fetch-head --no-recurse-submodules --no-auto-maintenance origin +refs/heads/*:refs/alert-monitor/heads/*`。`--refmap=` 讓它不順便更新 `refs/remotes/origin/*`；`--prune` 只刪 `refs/alert-monitor/heads/` 裡的，所以能反映 GitHub 上已刪的分支，又不動使用者的 ref（2026-12-24 在暫存 repo 確認）。先更新 `main`（§3.4），成功後才做這一步。
+
+**這一步失敗或逾時**（`main` 已更新成功）：與讀不到 GitHub 相同，**全部分支都不下結論**（包括只在本機的），保留上次結果並註明「未更新」、不推送、記降級。看板判讀不受影響。不沿用命名空間裡的舊資料。
+
+允許清單增加上面這一個完整的 fetch、`for-each-ref`、`reflog show`；其他形式的 `--prune` 與 `reflog` 的 `expire`／`delete` 仍拒絕。Task 清單、狀態與 `updatedAt` 由 T25 以 `cat-file` 從 `origin/main` 的看板讀出，不看本地看板，也不需要 T24。不 checkout、不需要心跳、不改開發代理的流程。
 
 **分支對應工單**：
 
@@ -253,11 +257,14 @@ fetch 範圍由 `main` 擴大為 `+refs/heads/*:refs/remotes/origin/*`，與本 
 
 **不判的情況**：
 
-- 分支的 PR 已合併或關閉。本 repo 用 squash merge，合併後的分支在 git 看來仍是「未合併」，所以只以 GitHub 的 PR 狀態為準。
+- 分支的 PR 已合併或關閉，而且分支尖端就是該 PR 的 head SHA，或是它的祖先（本機落後）。本 repo 用 squash merge，合併後的分支在 git 看來仍是「未合併」，所以以 GitHub 的 PR 狀態為準。
+  - 尖端有 head SHA 之後的新 commit：**重新納入**，當成沒有 PR 的分支。以下兩項「已有合併的 PR」與「`main` 上的狀態」不適用於它，Done 除外。
+  - 本機沒有 head SHA 的物件而無法比較：只記錄，不判。
+- PR 只收 head repo 就是本 repo 的；別的 repo（fork）的同名分支不可配對。
 - 同一張工單已有合併的 PR，且沒有開著的 PR：之後由看板判讀，驗收用的分支不會誤報。
 - `main` 看板上的狀態不是 Backlog、Todo、In Progress；或是 In Progress 且 `updatedAt` 不早於基準（看板判讀已涵蓋，不重複）。
 - 最後活動早於啟用基準；時間讀不懂或晚於現在（列入記錄）。
-- 讀不到 GitHub、沒有 token、或時間預算用完：無法分辨有沒有 PR，**全部分支都不下結論**，保留上次結果並註明「未更新」，這次算降級（exit 3；看板過期時仍是 6，另記降級）。
+- 讀不到 GitHub、沒有 token、分支 fetch 失敗、或時間預算用完：無法分辨有沒有 PR，**全部分支都不下結論**，保留上次結果並註明「未更新」、不推送，這次算降級（exit 3；看板過期時仍是 6，另記降級）。
 
 **試算**（2026-12-24，用臨時腳本對本 repo 套用以上規則，不含 CI 狀態）：基準設在 5 天前時，對到工單且需要判的有 3 張。T08（有 PR）與 `PD-DA-SHELL-01`（剛派工、還沒 commit）正常；`PD-ALERT-GUARD-CHECK-01`（T04）是 Red：commit 只在本機、沒有 PR、三天多沒有動作。已合併工單留下的分支與驗收用分支都沒有誤報。另有 29 個未對應的分支。
 
@@ -269,9 +276,14 @@ fetch 範圍由 `main` 擴大為 `+refs/heads/*:refs/remotes/origin/*`，與本 
 2. 亮燈會在工作目錄留下未提交的變更，每次更新都要先還原；這類停滯正好最常發生在 `main` 一直前進的時候。
 3. 看板過期時（夜間）本來就不能寫本地看板，結果檔與 Telegram 仍然有效。
 
-**通知**（T28）：Red 持續達到 T13 的 `escalate_after_red_minutes`（60）後推一則。Red 起始＝最後活動＋severe，可以重算，不必另存；事件鍵＝工單＋最後活動時間，推送成功後記進 `marks.json`。不套用 T11 的「無可重試位置」：那個規則把還能 rebase 的 PR 視為可重試，開著的 PR 停住就永遠不會通知。訊息只放工單 ID、分支名、PR 編號與分鐘數，不放 PR 標題或卡片文字。`observe` 模式只寫結果檔。
+**通知**（T28）：Red 持續達到 T13 的 `escalate_after_red_minutes`（60）後推一則。Red 起始＝最後活動＋severe，可以重算，不必另存；事件鍵＝工單＋最後活動時間，推送成功後記進 `marks.json`。不套用 T11 的「無可重試位置」：那個規則把還能 rebase 的 PR 視為可重試，開著的 PR 停住就永遠不會通知。訊息只放工單 ID、分支名、PR 編號與分鐘數，不放 PR 標題或卡片文字；結尾二選一：
 
-**仍看不到**：還沒 commit 的修改（所以長時間不 commit 的工作會被當成停住）；detached HEAD 的 worktree；別台機器上沒推送的 commit。等使用者自己合併的 PR 超過 12 小時也會是 Red。
+- 「CI 綠，等你合併」：PR 開著、不是草稿、最新 commit 的檢查全部通過。
+- 「沒有動靜」：其他情況。
+
+**分支通知與看板通知分開**：分支通知不寫看板，所以只看 `telegram_escalate.enabled`，`observe` 與 `write` 都會推，本地看板過期時也推。看板卡片的通知（T13）看的是看板上的 Red，只有 `write` 模式、看板沒過期時才會發生。
+
+**仍看不到**：還沒 commit 的修改（所以長時間不 commit 的工作會被當成停住）；detached HEAD 的 worktree；別台機器上沒推送的 commit。等使用者自己合併的 PR 超過 12 小時也會是 Red，通知會寫明是在等合併。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 

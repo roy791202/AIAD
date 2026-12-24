@@ -42,14 +42,14 @@
 | T21 | PD-ALERT-BOARD-GUARD-01 | 執行前檢查：看板過期、分支、不動 git | S-07 | adapter | T17 | 5 h |
 | T22 | PD-ALERT-MARKS-01 | 不可遺失的事實（Red 起始等） | S-07 | adapter | T17 | 4 h |
 | T23 | PD-ALERT-BOARD-RESTORE-01 | 手動還原看板，讓 git 可以更新 | S-07 | adapter | T21,T22 | 4 h |
-| T24 | PD-ALERT-STALE-READ-01 | 看板過期時，唯讀判讀 `origin/main` | S-07 | adapter | T19,T21,T22 | 3 h |
+| T24 | PD-ALERT-STALE-READ-01 | 看板過期時，唯讀判讀 `origin/main` | S-07 | adapter | T19,T21,T22,T25 | 3 h |
 | T25 | PD-ALERT-BRANCH-SCAN-01 | 讀工單分支並對應 Task | S-08 | 領域＋adapter | T21 | 4 h |
 | T26 | PD-ALERT-BRANCH-PR-01 | PR 狀態、活動時間與排除規則 | S-08 | 應用＋adapter | T25 | 4 h |
-| T27 | PD-ALERT-BRANCH-STALL-01 | 判讀停住的分支並寫結果檔 | S-08 | 應用＋adapter | T24,T26 | 3 h |
+| T27 | PD-ALERT-BRANCH-STALL-01 | 判讀停住的分支並寫結果檔 | S-08 | 應用＋adapter | T18,T26 | 3 h |
 | T28 | PD-ALERT-BRANCH-NOTIFY-01 | 停住的分支推 Telegram | S-08 | 應用 | T13,T27 | 2 h |
 
 - 合計約 **90 小時**（T01–T14 39 h、T15–T20 22 h、T21–T24 16 h、T25–T28 13 h，不含 PR 驗收）。
-- 合併順序與並行：T01 先。T01 後可並行 T02、T04、T05、T12。T03 需 T01,T02。M2：T06→T07(需 T03,T05,T06)→T08。M3a：T09→T10。M3b：T11、T13。S-05：T14。S-06：T07→T15→T16→T17→T18，依序做；T17 之後 T18、T19、T21、T22 可並行，都會改 `runner.rs`，後合併者 rebase；T20 只需 T12，隨時可做；T10 等 T22、T23；T13 等 T20、T22；T14 等 T23。S-07：T21、T22→T23；T19、T21、T22→T24。S-08：T21→T25→T26，再加 T24→T27，再加 T13→T28。基準先於執行檔，任何一版執行檔都不會一啟用就標記全部舊卡。
+- 合併順序與並行：T01 先。T01 後可並行 T02、T04、T05、T12。T03 需 T01,T02。M2：T06→T07(需 T03,T05,T06)→T08。M3a：T09→T10。M3b：T11、T13。S-05：T14。S-06：T07→T15→T16→T17→T18，依序做；T17 之後 T18、T19、T21、T22 可並行，都會改 `runner.rs`，後合併者 rebase；T20 只需 T12，隨時可做；T10 等 T22、T23；T13 等 T20、T22；T14 等 T23。S-07：T21、T22→T23；T19、T21、T22、T25→T24。S-08：T21→T25→T26，再加 T18→T27，再加 T13→T28。實際採納順序見 §4.1。基準先於執行檔，任何一版執行檔都不會一啟用就標記全部舊卡。
 - **T15–T18 與 T08、T10、T13、T14**：
   - T08：互不相依，改的檔案不重疊，可並行。正式啟用前要先合併（09 §4.1）。
   - 用主要工作目錄對各張的影響見 §8.1。
@@ -315,7 +315,7 @@
   1. `marks.json`（含格式版本）的嚴格讀寫，內容與「同一次停滯」的規則見 03 §3.4。預留已通報事件與 FIX 卡的欄位，由 T13、T10 填。
   2. 以包在 BoardWritePort 外的一層，在 `commit` 時依 03 §3.4「先記再寫」：存「準備中」→ 寫看板 → 標「已寫入」。寫入時間由交給 `BoardJsonFile` 的時鐘固定，兩邊用同一個值。提供「中斷後補回」的函式，tick 在檢查工作目錄前呼叫，T23 也用同一個。
   3. 用 `TickOutcome` 的判讀結果更新 Red 起始；`run_tick` 不改。
-  4. 觀察模式不改 `marks.json`。
+  4. 觀察模式不改 `marks.json`，只有分支通知的事件鍵（T28）例外。
 - **保護範圍**：`core/`、`app/`、`ports/`、`boardjson.rs`、`state.rs`。
 - **完成定義**：共通＋`--test marks` Green。切到 `write` 之前必須合併。
 - **工時**：4 h
@@ -336,7 +336,7 @@
 - **scenarioIds**：07-10、07-11、07-12
 - **TDD 封包**：06 §6.2、§8 S-10
 - **允許修改**：`src/adapters/stale_read.rs`（新）、`src/adapters/runner.rs`、`src/adapters/observe.rs`（結果檔位置改成參數）、`src/adapters/mod.rs`、`tests/stale_read.rs`（新）
-- **要做的事**：依 03 §3.4「看板過期時的唯讀判讀」。看板經 T21 的同一處 git 以 `cat-file` 取出，再用既有的 `BoardJsonFile` 讀、T19 的記錄版本寫；`run_tick` 不改。`last-run.json` 加判讀對象、commit 與降級欄位。Red 起始經 T22 的函式記下。
+- **要做的事**：依 03 §3.4「看板過期時的唯讀判讀」。看板用 T25 的函式從 `origin/main` 取出，再用既有的 `BoardJsonFile` 讀、T19 的記錄版本寫；`run_tick` 不改。`last-run.json` 加判讀對象、commit 與降級欄位。Red 起始經 T22 的函式記下。
 - **不做**：推 Telegram（等 OQ-R11）、開 FIX 卡、讀其他分支（T25–T27）。
 - **保護範圍**：`core/`、`app/`、`ports/`、`boardjson.rs`。
 - **完成定義**：共通＋`--test stale_read` Green；T21 的測試不退步。切到 `write` 之前必須合併。
@@ -347,7 +347,7 @@
 - **scenarioIds**：08-1、08-2、08-3
 - **TDD 封包**：06 §6.3、§8 S-13
 - **允許修改**：`src/core/rules/branch_task.rs`（新）、`src/core/rules/mod.rs`、`src/adapters/git_branches.rs`（新）、`src/adapters/git_guard.rs`（允許清單與第二次 fetch）、`src/adapters/mod.rs`、`tests/branch_scan.rs`（新）
-- **要做的事**：依 03 §3.5 讀分支、排除已刪的遠端分支、算 commit 時間；對應規則是純函式（輸入分支名、PR 標題、Task ID 清單）。本張先只用分支名，PR 標題由 T26 傳入。
+- **要做的事**：依 03 §3.5 fetch 到 `refs/alert-monitor/heads/`、讀分支、算 commit 時間，並從 `origin/main` 的看板取出 Task 清單、狀態與 `updatedAt`；fetch 失敗要與「沒有分支」分開回報。對應規則是純函式（輸入分支名、PR 標題、Task ID 清單）。本張先只用分支名，PR 標題由 T26 傳入。
 - **保護範圍**：`app/`、`ports/`、`boardjson.rs`、`github.rs`；git 只經 T21 的同一處啟動。
 - **完成定義**：共通＋`--test branch_scan` Green；測試不連外。
 - **工時**：4 h
@@ -357,7 +357,7 @@
 - **scenarioIds**：08-4、08-5、08-6
 - **TDD 封包**：06 §6.3、§8 S-13
 - **允許修改**：`src/app/branch_watch.rs`（新）、`src/app/mod.rs`、`src/ports/mod.rs`（讀分支與 PR 清單的介面）、`src/adapters/github_prs.rs`（新）、`src/adapters/mod.rs`、`tests/branch_pr.rs`（新）
-- **要做的事**：依 03 §3.5 以工單為單位合併活動時間並套用排除規則。PR 清單只發 GET，經既有的 `GhRunner`；CI 是否在跑用既有的 `pr_status_within`。分頁沒讀完就算讀不到，不可只用一部分。
+- **要做的事**：依 03 §3.5 以工單為單位合併活動時間並套用排除規則。PR 清單只發 GET，經既有的 `GhRunner`；CI 狀態用既有的 `pr_status_within`。取用 PR 的 head SHA、head repo 與是否草稿；比對 SHA 用 T21 的 `merge-base`。分頁沒讀完就算讀不到，不可只用一部分。
 - **保護範圍**：`core/`、`run_tick.rs`、`boardjson.rs`、`github.rs`。
 - **完成定義**：共通＋`--test branch_pr` Green；分層檢查不退步。
 - **工時**：4 h
@@ -367,9 +367,9 @@
 - **scenarioIds**：08-7、08-8、08-9
 - **TDD 封包**：06 §6.3、§8 S-13
 - **允許修改**：`src/app/branch_watch.rs`、`src/adapters/branch_results.rs`（新）、`src/adapters/runner.rs`、`src/adapters/schedule.rs`（狀態多顯示張數；檔名以 T18 為準）、`src/adapters/mod.rs`、`tests/branch_stall.rs`（新）
-- **要做的事**：依 03 §3.5 用 `classify_stall` 與既有門檻判讀，寫 `branches.json`。看板判讀之後執行，兩者互不影響；Task 清單一律取自 `origin/main` 的看板。exit 5 或更新 `main` 失敗時不執行。
+- **要做的事**：依 03 §3.5 用 `classify_stall` 與既有門檻判讀，寫 `branches.json`。看板判讀之後執行，兩者互不影響；Task 清單一律用 T25 從 `origin/main` 取出的，不相依 T24。exit 5 或更新 `main` 失敗時不執行。
 - **保護範圍**：`core/`、`run_tick.rs`、`boardjson.rs`。
-- **完成定義**：共通＋`--test branch_stall` Green。切到 `write` 之前必須合併；建議觀察期就納入。
+- **完成定義**：共通＋`--test branch_stall` Green。屬第一批（§4.1）。
 - **工時**：3 h
 
 ### T28 PD-ALERT-BRANCH-NOTIFY-01：停住的分支推 Telegram
@@ -377,10 +377,24 @@
 - **scenarioIds**：08-10、08-11、08-12
 - **TDD 封包**：06 §6.3
 - **允許修改**：`src/app/branch_watch.rs`、`src/adapters/marks.rs`（分支事件鍵）、`src/adapters/runner.rs`、`tests/branch_notify.rs`（新）
-- **要做的事**：依 03 §3.5「通知」。沿用 T13 的旗標 `telegram_escalate.enabled`、`escalate_after_red_minutes`、NotifierPort 與「推成功就先存」的做法；只是事件來源不同，不經 T11。T13 已有 4 個情境，所以另開本張。
+- **要做的事**：依 03 §3.5「通知」。沿用 T13 的旗標 `telegram_escalate.enabled`、`escalate_after_red_minutes`、NotifierPort 與「推成功就先存」的做法；只是事件來源不同，不經 T11，且 `observe` 模式與看板過期時也推。訊息結尾區分「CI 綠，等你合併」與「沒有動靜」。T13 已有 4 個情境，所以另開本張。
 - **保護範圍**：`core/`、`run_tick.rs`、`telegram.rs`、`telegram_send.rs`。
 - **完成定義**：共通＋`--test branch_notify` Green。打開 `telegram_escalate` 之前必須合併。
 - **工時**：2 h
+
+## 4.1 分三批採納
+
+每批都能單獨使用；做完一批再決定下一批。啟用步驟見 09 §4.1。
+
+| 批 | 工單 | 工時 | 使用者能看到什麼 | 啟用條件 |
+|---|---|---|---|---|
+| 一：只觀察，不寫看板 | T15、T16、T17、T18、T19、T21、T25、T26、T27 | 35 h | 每 15 分鐘自動檢查。`schedule status` 顯示停住幾件；`branches.json` 列出停住的分支與 PR；`observed.json` 列出看板上停住的卡。看板不變、沒有通知 | 九張都驗收通過；06 §8 S-1～S-8、S-10、S-13 通過 |
+| 二：通知 | T20、T22、T13、T28 | 12 h | 分支或 PR 停住滿 60 分的 Red，手機收到一則 Telegram，寫明「CI 綠，等你合併」或「沒有動靜」。看板仍不變 | 第一批的結果經使用者確認沒有誤報；S-9 通過；使用者已備好 bot、token 與收件對象 |
+| 三：在本地看板亮燈 | T23、T24、T10、T14 | 12 h | 停住的卡在本地看板亮黃燈或紅燈；`main` 的 CI 轉紅時開 FIX 卡；看板上看得到 monitor 最近成功的時間；看板過期時也會判讀看板上的卡；看板卡片的通知也開始推 | **第一批完成後由使用者決定要不要做**；T08 已合併；OQ-R7、OQ-R11 已決定；S-11、S-12 通過 |
+
+- 前兩批不寫看板，所以不會擋住 `git pull`，也不需要 `board restore`。看板過期時只要 `git pull --ff-only`；過期期間看板上的卡暫時不判（exit 6），分支照判。
+- T13 在第二批提供旗標、`escalate_after_red_minutes` 與推送做法給 T28 用；它自己的看板卡片通知要到第三批切到 `write` 才會發生。
+- T10 的「合併後 `main` 的 CI 轉紅」就算不寫看板也有價值（例如只通知）。這裡只註明，不拆工單；不做第三批時再評估。
 
 ## 5. 切片規則檢查
 
@@ -400,7 +414,7 @@ T15–T28：
 | 情境 1–3 | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ |
 | 改檔約 5 | ✓ 5 | 6* | ✓ 4 | 6* | 7* | ✓ 3 | ✓ 4 | ✓ 5 | ✓ 4 | ✓ 5 | 6* | 6* | 6* | ✓ 4 |
 | 跨層 ≤2 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 2 | ✓ 2 | ✓ 1 |
-| 可獨立合併 | ✓(T07) | ✓(T15) | ✓(T16) | ✓(T17) | ✓(T17) | ✓(T12) | ✓(T17) | ✓(T17) | ✓(T21,T22) | ✓(T19,T21,T22) | ✓(T21) | ✓(T25) | ✓(T24,T26) | ✓(T13,T27) |
+| 可獨立合併 | ✓(T07) | ✓(T15) | ✓(T16) | ✓(T17) | ✓(T17) | ✓(T12) | ✓(T17) | ✓(T17) | ✓(T21,T22) | ✓(T19,T21,T22,T25) | ✓(T21) | ✓(T25) | ✓(T18,T26) | ✓(T13,T27) |
 | 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 `alert_monitor.enabled` 與 `mode` 是運維開關（09 §3），不是為了切片。
@@ -438,7 +452,7 @@ OQ-R2 由使用者決定；其他依協調者指示採用建議。都已寫進�
 | OQ-R5 | token 變數名 | 專用變數 `ALERT_MONITOR_GH_TOKEN`（T16），`github.rs` 不改 |
 | OQ-R6 | 沒有真的 Telegram 傳輸 | 補 T20，T13 相依它；bot、token、收件對象由使用者處理 |
 | OQ-R8 | FIX 卡只在本地看板 | monitor 不代為提交。要處理時由使用者以同一個 ID 走一般的看板 PR；不處理就在本地刪掉，不會再開 |
-| OQ-R9 | 本地看板過期時怎麼辦 | 不寫本地，改用 `origin/main` 的看板唯讀判讀（T24）。使用者方便時執行 `board restore` 與 `git pull --ff-only`，燈才會回到本地看板 |
+| OQ-R9 | 本地看板過期時怎麼辦 | 第一、二批：看板上的卡暫停判讀，分支照判。第三批：不寫本地，改用 `origin/main` 的看板唯讀判讀（T24）。使用者方便時執行 `board restore` 與 `git pull --ff-only`，燈才會回到本地看板 |
 | OQ-R10 | 開發中途停住的卡抓不到 | **使用者 2026-12-24 同意**：另外看工單分支與開著的 PR（03 §3.5，S-ALERT-08，T25–T28）。不在看板亮燈，寫結果檔並推 Telegram |
 
 ### 8.1 用主要工作目錄對既有工單的影響
@@ -454,11 +468,11 @@ OQ-R2 由使用者決定；其他依協調者指示採用建議。都已寫進�
 | T15 | 不用改。`main` 更新後，基準比較的仍是卡片自己的 `updatedAt` |
 | T16、T18、T19 | 規格不用改。`schedule status` 會顯示 exit 5、6 的原因與判讀對象；30 秒的 fetch 在執行時限內 |
 
-### 8.2 啟用前仍要使用者決定
+### 8.2 仍要使用者決定（第三批啟用前；前兩批不需要）
 
 | ID | 問題 | 建議 |
 |---|---|---|
-| OQ-R7 | 看板伺服器會自動 commit monitor 的燈（03 §3.4） | 監控期間把本專案從該伺服器移除，看板改用 EluSlot App 看。另一個做法是以 `-AutoCommit off` 啟動，但該伺服器的其他專案也會失去自動版本歷史 |
+| OQ-R7 | 看板伺服器會自動 commit monitor 的燈（03 §3.4） | 監控期間把本專案從該伺服器移除，看板改用 EluSlot App 看。另一個做法是以 `-AutoCommit off` 啟動，但該伺服器的其他專案也會失去自動版本歷史。前兩批 monitor 不寫看板，不受影響；但伺服器若把使用者自己的看板修改 commit 到本地 `main`，monitor 會以 exit 5 停住 |
 | OQ-R11 | 本地看板過期、只做唯讀判讀時，**看板上的停滯**要不要也推 Telegram。分支與 PR 的停滯（T28）不受影響，一律會推 | **待使用者決定**；決定前不推。建議要推：這時本地看板不會亮燈，合併後沒人驗收的卡要等更新後才看得到。事件鍵與本地相同，更新後不會重推。採用時由 T13 實作，T13 加相依 T24 |
 
 `fix_cards.enabled` 與 `telegram_escalate.enabled` 兩個旗標由 T10、T13 各自加進同一個設定檔與允許清單，預設關閉。

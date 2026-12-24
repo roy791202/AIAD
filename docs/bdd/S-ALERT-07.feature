@@ -18,7 +18,7 @@ Feature: The monitor works safely in the folder the Owner works in
     Given <state>
     When the program is launched
     Then the run <result>
-    And when it did not judge the local board, that board is not written, no message is sent, and the last-run record says why
+    And when it did not judge the local board, that board is not written, no message about its cards is sent, and the last-run record says why
 
     Examples:
       | state                                                  | result                                                 |
@@ -130,7 +130,7 @@ Feature: The monitor works safely in the folder the Owner works in
     And on main an In Progress card is past the severe threshold
     When the program is launched
     Then the card is judged from the board on main and recorded with the light and the reason
-    And the local board is not changed, no FIX card is opened and no message is sent
+    And the local board is not changed, no FIX card is opened and no message about its cards is sent
     And the run exits with code 6 and the last-run record says it judged main, read only, and names the commit
 
   @S-ALERT-07-11

@@ -49,7 +49,7 @@ Feature: Work that stalls before it reaches main is noticed
     Given several worktrees with uncommitted changes and staged changes
     When the branches are read
     Then every branch, commit, staged change and file is unchanged
-    And only the local record of where branches on GitHub are may have moved
+    And only the monitor's own copy of the branch positions on GitHub is updated
     And a branch that no longer exists on GitHub is not counted as being there
 
   # --- T26: pull requests, and what is left out ---
@@ -71,13 +71,18 @@ Feature: Work that stalls before it reaches main is noticed
       | the board already judges this card                                |
 
   @S-ALERT-08-5
-  Scenario: Without GitHub nothing is decided about branches
+  Scenario Outline: Without GitHub nothing is decided about branches
     Given a branch for "PD-DEMO-01" that has an open pull request
-    And GitHub cannot be read
+    And <problem>
     When the program is launched
     Then no branch is reported as stalled or as having no pull request
     And the earlier result is kept and marked as not refreshed
-    And the run is reported as degraded
+    And no message is sent and the run is reported as degraded
+
+    Examples:
+      | problem                                                 |
+      | the pull requests cannot be read                        |
+      | the branches on GitHub cannot be fetched, but main can  |
 
   @S-ALERT-08-6
   Scenario Outline: The latest sign of activity counts
@@ -133,10 +138,12 @@ Feature: Work that stalls before it reaches main is noticed
 
   @S-ALERT-08-10
   Scenario: One stall gives one Telegram
-    Given write mode with Telegram on
+    Given Telegram is on, in observe or write mode
     And the branch for "PD-DEMO-01" has been Red for 60 minutes
     When the program is launched three times
     Then one message is sent, naming the Task, the branch, the time without activity and the pull request if any
+    And it says "CI is green, waiting for you to merge" when that is so, and "no activity" otherwise
+    And it is sent as well while the local board is out of date
     And after new activity and another stall, one more message is sent
 
   @S-ALERT-08-11
@@ -149,7 +156,6 @@ Feature: Work that stalls before it reaches main is noticed
       | state                                       |
       | Yellow                                      |
       | Red for 59 minutes                          |
-      | Red for 60 minutes, in observe mode         |
       | Red for 60 minutes, with Telegram off       |
       | Red in an earlier result, GitHub unreadable |
 

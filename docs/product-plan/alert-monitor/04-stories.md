@@ -120,7 +120,7 @@
 - **Story Point**：8
 - **模組與層級**：core（對應規則）、app（判讀）、ports、adapter（git、GitHub）。設計與限制見 03 §3.5
 - **畫面**：不新增；結果在 `branches.json`、`schedule status` 與 Telegram
-- **相依**：S-ALERT-07 的 T21、T24；通知另需 T13
+- **相依**：S-ALERT-06 的 T18、S-ALERT-07 的 T21；通知另需 T13
 - **範圍外**：在看板亮燈、改卡片狀態、session 心跳、讀未 commit 的修改、自動重派
 
 ## 3. 需求 × Story 對照表
