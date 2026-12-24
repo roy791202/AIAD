@@ -29,7 +29,7 @@
     },
     {
       key: "delivery",
-      title: "2／6 交付目標",
+      title: "2／6 交付環境",
       fields: [
         { name: "deliveryForm", label: "形式（如 desktop）", type: "text" },
         { name: "deliveryPlatform", label: "平台（如 windows）", type: "text" },
@@ -40,12 +40,12 @@
     },
     {
       key: "topology",
-      title: "3／6 專案結構",
+      title: "3／6 運作方式",
       fields: [{ name: "topology", label: "結構（如 single-crate）", type: "text" }],
     },
     {
       key: "requirements",
-      title: "4／6 需求",
+      title: "4／6 工具需求",
       fields: [
         { name: "requirementIntent", label: "需求意圖", type: "text" },
         { name: "requirementAcceptance", label: "驗收標準（每行一項）", type: "textarea" },
@@ -53,7 +53,7 @@
     },
     {
       key: "technology-ui",
-      title: "5／6 技術與 UI",
+      title: "5／6 技術與 UI UX",
       fields: [
         { name: "deliveryHost", label: "宿主（如 tauri）", type: "text" },
         { name: "deliveryHostVersion", label: "宿主版本", type: "text" },
@@ -98,9 +98,9 @@
     const lines = [
       "名稱：" + (view.name || "（未命名）"),
       "目的：" + (view.purpose || "（無）"),
-      "交付目標：" + (view.deliveryCount || 0) + " 個",
-      "結構：" + (view.topology || "（未設定）"),
-      "需求：" + (view.requirementCount || 0) + " 項",
+      "交付環境：" + (view.deliveryCount || 0) + " 個",
+      "運作方式：" + (view.topology || "（未設定）"),
+      "工具需求：" + (view.requirementCount || 0) + " 項",
     ];
     const missing = view.missingGenerationRequirements || [];
     lines.push(
