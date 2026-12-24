@@ -21,10 +21,11 @@
 - **標的白名單**：真實合併標的受白名單限制，預設只含 test/staging repo。
 - **不碰強制機制**：不改 guard/validate-board/hooks/`.github/workflows`/ruleset；整合測試走 `#[ignore]`，**不改 CI workflow 檔**。若本輪確需改 CI 跑整合，該工單標為 **Owner guard-change**（獨立、需 guard-change 標籤＋Owner 審查；repo 現無 CODEOWNERS 檔）。
 - **autonomous 維持 off**；`pr_merge_policy.enabled` 預設 off。
+- **防護先於真實合併**：在 **T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）** 合併前，**任何 Task 不得對真實 repo 發出寫入**；所有真實寫入集中在整合工單 T13/T13b/T14，特徵工單 U 測一律用假 CommandRunner／錄製回應。
 - **分層放寬**：adapter 的 net/process 放寬方式待 P3-OQ-7 定；未定前以注入 seam（CommandRunner/HttpClient）撰寫，保持可離線測與繞過面不可表達。
 - 更新看板卡（status/light/tdd/ci/updatedAt/history），不自設 Done/藍燈（Owner/高階）。
 
-## 工單清單（22 張；估計 ~72h）
+## 工單清單（23 張；估計 ~74h）
 
 | # | ID | 標題 | Story | 層 | 涵蓋情境 | 相依 | h |
 |---|---|---|---|---|---|---|---|
@@ -33,10 +34,11 @@
 | T03 | **PD-P3-DA-STATUS-01** | 真實狀態映射（pass/保護拒絕/pending→證據） | S-P3-01 | adapters | 01-1,01-2,01-6 | T01,T02 | 5 |
 | T04 | **PD-P3-DA-STATUS-02** | 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料 | S-P3-01 | adapters | 01-3,01-4,01-5 | T03 | 3 |
 | T04b | **PD-P3-DA-STATUS-03** | 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED | S-P3-01 | adapters(+app) | 01-7,01-8 | T03 | 3 |
-| T05 | **PD-P3-DA-MERGE-01** | 真實合併 happy＋expected head＋拒盲合 | S-P3-03 | adapters(+app接線) | 03-1,03-2,03-3 | T02,T03 | 5 |
+| T05 | **PD-P3-DA-MERGE-01** | 合併執行器＋expected head＋拒盲合（**U 測用假 CommandRunner，不含任何真實合併；真合併在 T13**） | S-P3-03 | adapters(+app接線) | 03-1,03-2,03-3 | T02,T03 | 5 |
 | T05b | **PD-P3-DA-MERGE-03** | merge 當下 head 已前進→match-head 失敗→BLOCKED、不合併 | S-P3-03 | adapters(+app) | 03-8 | T05 | 2 |
 | T06 | **PD-P3-DA-MERGE-02** | AT-G1 不呼叫＋真實平台拒絕→BLOCKED＋稽核無祕密 | S-P3-03 | adapters(+app) | 03-4,03-6,03-7 | T05 | 4 |
-| T07 | **PD-P3-DA-RECON-01** | 冪等（同 key no-op）＋不同 head 新 operation | S-P3-04 | app | 04-1,04-2 | T05 | 3 |
+| T06b | **PD-P3-DA-PROTECTED-PATHS-01** | 受保護路徑清單（外部傳入 diff_scope 的資料，不改 core 介面）＋測試：政策/登錄/引擎原始碼 repo 根路徑、改名搬移舊路徑、清單讀不到→DENIED | S-P3-03 | 設定/清單資料+tests | 03-9 | T06 | 2 |
+| T07 | **PD-P3-DA-RECON-01** | 冪等（同 key no-op）＋不同 head 新 operation＋**跨程序重啟 in-flight**（持久化後端依 OQ-8） | S-P3-04 | app | 04-1,04-2,04-8 | T05 | 3 |
 | T08 | **PD-P3-DA-RECON-02** | 送出後不明/撤銷→RECONCILE＋逾時降級（不重試） | S-P3-04 | app(+adapters) | 04-3,04-5,04-6 | T06,T07 | 4 |
 | T09 | **PD-P3-DA-RECON-03** | post-merge 失敗→BLOCK_DOWNSTREAM＋**合併寫入不重試**（回應遺失→RECONCILE） | S-P3-04 | app | 04-4,04-7 | T08 | 3 |
 | T10 | **PD-P3-DA-REGISTRY-01** | 真實 registry 登錄/撤銷/default-deny/拒未驗證登錄 | S-P3-05 | adapters | 05-4,05-5,05-6 | T01,T02 | 4 |
@@ -44,7 +46,7 @@
 | T12 | **PD-P3-DA-STRUCTURAL-01** | 結構治理：adapters 無繞過識別字/merge 埠窄型別/憑證不外漏 | S-P3-06 | tests(結構) | 06-1,06-3,06-4 | T05,T10,T11 | 3 |
 | T12b | **PD-P3-DA-STRUCTURAL-02** | 掃描：audit/log/error 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數 | S-P3-06 | tests(結構) | 02-3,02-4,03-5 | T02,T05 | 2 |
 | T12c | **PD-P3-DA-GHGUARD-01** | gh 指令白名單（禁 `--admin`/`gh api` 寫入/force，源碼掃描）＋token 權限過大即拒/測試正式分開 | S-P3-06 | adapters+tests | 06-5,02-5 | T02,T05 | 3 |
-| T13 | **PD-P3-DA-INTEGRATION-01** | test repo 整合：真合併成功／拒絕無合併 | S-P3-07 | tests(整合) | 07-1,07-2 | T06,T09,T11 | 3 |
+| T13 | **PD-P3-DA-INTEGRATION-01** | test repo 整合：真合併成功／拒絕無合併 | S-P3-07 | tests(整合) | 07-1,07-2 | T06,T06b,T09,T11,**T12c,T15,T15b** | 3 |
 | T13b | **PD-P3-DA-INTEGRATION-03** | test repo 整合：標的守門（非正式 repo）／預設 `#[ignore]` gating | S-P3-07 | tests(整合) | 07-5,07-6 | T13,T15b | 2 |
 | T14 | **PD-P3-DA-INTEGRATION-02** | test repo 整合：強制不可用→非 ALLOWED／強制不明→RECONCILE | S-P3-07 | tests(整合) | 07-3,07-4 | T08,T13 | 3 |
 | T15 | **PD-P3-DA-ENABLE-01** | 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停 | S-P3-08 | 設定/app接線+doc | 08-1,08-2,08-3 | T06 | 3 |
@@ -59,12 +61,14 @@
 T01 ─┬─ T02 ─┬─ T03 ─┬─ T04
      │       │       └─ T04b
      │       ├─ T05 ─┬─ T05b
-     │       │       ├─ T06 ─┬─ T07 ─ T08 ─ T09
+     │       │       ├─ T06 ─┬─ T06b
+     │       │       │       ├─ T07 ─ T08 ─ T09
      │       │       │       └─ T15 ─ T15b ─ T16
      │       │       └─ T12b / T12c
      │       └─ T10 ─ T11 ─ T12
-     └───────────────── T13 ─ T13b / T14（整合，需 merge/recon/identity/allowlist 就緒）
+     └── 整合（真實寫入，須待 T12c/T15/T15b 先就緒）： T13 ─ T13b / T14
 ```
+> **真實寫入閘門**：T13/T13b/T14 是唯一對真實 repo 寫入之處，相依於 T06b（受保護路徑清單）、T12c（gh 白名單）、T15（旗標）、T15b（標的白名單）；排在所有真實合併之前。
 
 ## 待決／風險（給 Owner）
 

@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — Epic→Feature→Story（預製期步驟 4）
 
 > **層級：[L0→work 切分]**。把需求/架構拆成 Epic→Feature→Story（流程/Owner 視角、1 Sprint 內完成、估 Story Point）。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~6 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
 > 依 Q5 本輪只做 `pr.merge`（P3-A/B/C/E）；`asset.publish`（P3-D）延後。承接 [步驟 1–3 草稿]。
 
 ## 1. Epic（新開）
@@ -24,7 +24,7 @@
 | **S-P3-08** | 作為 Owner，我要以**旗標關卡＋健康指標逐步開**真實能力，並出 **v0.2.0 發版**（CHANGELOG、Prod Deployment 填真實 approvedBy） | P3-E | 設定/旗標、runbook、發版 | 5 |
 
 - **範圍切分說明**：S-P3-03（合併）與 S-P3-04（合併後/對帳/冪等）分開，確保各自一個 Sprint 內可做完並獨立驗收；S-P3-05 一張 Story 底下再切 registry／identity／certification 三個 Task（步驟 7）。
-- **不變量的驗證歸屬**：default-deny、exact match、no_implicit_grant、forbidden 不可表達、AT-G1——其**判定邏輯已由 P2 core 保證**，P3 不重測純邏輯；P3 的 Story 驗證的是「這些不變量在**接上真實 adapter 後仍端到端成立**」（S-P3-03 拒絕時真實 adapter 不被呼叫、S-P3-06 結構無繞過、S-P3-07 整合情境）。
+- **不變量的驗證歸屬**：default-deny、exact match、no_implicit_grant、forbidden 不可表達、AT-G1——其**判定邏輯由 P2 core 設計並待 P2 實作後落地**（P2 尚未實作，見前置）；P3 不重寫純邏輯，而是驗證「這些不變量在**接上真實 adapter 後仍端到端成立**」（S-P3-03 拒絕時真實 adapter 不被呼叫、S-P3-06 結構無繞過、S-P3-07 整合情境）。
 
 ## 3. 需求 × Story 追溯（摘要）
 

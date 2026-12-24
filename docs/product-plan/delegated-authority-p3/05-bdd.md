@@ -1,12 +1,12 @@
 # AIAD P3.0 Delegated Authority — BDD（預製期步驟 5）
 
 > **層級：[L0 行為／驗收]**。每個 Story 的 Gherkin 情境（Given/When/Then），情境 ID `S-P3-0N-M`，含正常/負向/邊界/安全。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~6 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
 > 合併後拆成 `docs/bdd/S-P3-01.feature … S-P3-08.feature`。承接 [步驟 4 Stories]。只寫可觀察行為，不寫實作。
 
 ## 涵蓋原則
 
-- 純判定邏輯（default-deny/exact/no_implicit_grant/AT-G1/forbidden）**已由 P2 驗證**；P3 情境驗證「接上**真實** adapter 後仍端到端成立」＋真實世界情境（降級/逾時/不明/平台拒絕/祕密）。
+- 純判定邏輯（default-deny/exact/no_implicit_grant/AT-G1/forbidden）由 P2 core 設計、**待 P2 實作後落地**（P2 尚未實作）；P3 情境驗證「接上**真實** adapter 後仍端到端成立」＋真實世界情境（降級/逾時/不明/平台拒絕/祕密）。
 - 真實整合情境對 **test/staging repo**，預設 `#[ignore]`、CI gated（S-P3-07）。
 
 ---
@@ -132,6 +132,11 @@ Feature: Real merge executor is narrow and cannot force or bypass
     Given the head advanced after preflight but before the merge call
     When the merge is attempted with the expected head
     Then the platform's match-head check fails and no merge occurs
+
+  Scenario: S-P3-03-9 Protected-path diff is DENIED even with a grant; unreadable list also DENIES (security)
+    Given a diff touching an auth-policy/registry-config/engine-source protected path, even with a valid grant
+    When the engine evaluates it against the externally supplied protected-path list
+    Then DENIED, executor never called; a missing/unreadable list also yields DENIED (not ALLOWED)
 ```
 
 ## S-P3-04 post-merge／RECONCILE／冪等（對真實 PR 權威）
@@ -173,6 +178,11 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     Given a merge write whose response was lost
     When the engine recovers
     Then it never re-issues the merge; it reconciles against the authoritative PR state
+
+  Scenario: S-P3-04-8 In-flight operation record survives a process restart (persistence pending OQ-8)
+    Given an operation was dispatched and the process restarted before the response was recorded
+    When the engine starts again and sees the same operation key
+    Then no duplicate merge is issued; the in-flight record is reconciled (persistence backend decided by P3-OQ-8)
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -338,6 +348,8 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | token 最小權限、測試/正式分開 | S-P3-02-5 |
 | 合併寫入不重試→RECONCILE | S-P3-04-6/-7 |
 | 證據綁 head／檔案清單不完整 fail-safe | S-P3-01-7/-8、S-P3-03-8 |
+| 受保護路徑可測（含政策/引擎原始碼、清單讀不到→DENIED） | S-P3-03-9 |
+| 冪等紀錄跨程序重啟（持久化依 OQ-8） | S-P3-04-8 |
 
 ## 追溯骨架（步驟 6 補測試名）
 
@@ -345,10 +357,10 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 |---|---|---|
 | S-P3-01 | 8 | `s_p3_01_*` |
 | S-P3-02 | 5 | `s_p3_02_*` |
-| S-P3-03 | 8 | `s_p3_03_*` |
-| S-P3-04 | 7 | `s_p3_04_*` |
+| S-P3-03 | 9 | `s_p3_03_*` |
+| S-P3-04 | 8 | `s_p3_04_*` |
 | S-P3-05 | 6 | `s_p3_05_*` |
 | S-P3-06 | 5 | `s_p3_06_*` |
 | S-P3-07 | 6 | `s_p3_07_*` |
 | S-P3-08 | 6 | `s_p3_08_*` |
-| 合計 | 51 | — |
+| 合計 | 53 | — |

@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — TDD（預製期步驟 6）
 
 > **層級：[L2 介面→L3 測試]**。每情境列測試（名稱帶情境 ID、層級）、fixtures/seams、valid-RED、追溯。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~6 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
 
 ## 1. 測試策略（P3 和 P2 不同）
 
@@ -42,7 +42,7 @@
 | 02-5 | `s_p3_02_5_overprivileged_token_refused` | U | admin/過大 token → 拒；測試/正式 token 分開 |
 
 **S-P3-03 真實合併執行器**
-| 03-1 | `s_p3_03_1_allowed_merges_once` | U＋I | U：請求含 expected head、呼叫一次；I：test repo 真合併 |
+| 03-1 | `s_p3_03_1_allowed_merges_once` | U | 假 CommandRunner：請求含 expected head、只呼叫一次（**不含真實合併**；真合併 I 測試在 T13＝07-1/07-2） |
 | 03-2 | `s_p3_03_2_head_changed_blocks` | U | head 不符 → BLOCKED、不合併 |
 | 03-3 | `s_p3_03_3_requires_expected_head` | U | 無 expected head → 拒絕 |
 | 03-4 | `s_p3_03_4_protected_path_not_called` | U＋I | DENIED 且 executor 未被呼叫 |
@@ -50,6 +50,7 @@
 | 03-6 | `s_p3_03_6_platform_reject_blocks` | U＋I | 真實拒絕 → BLOCKED，不 force-push |
 | 03-7 | `s_p3_03_7_no_secret_in_audit` | U＋S | 稽核記 op id、無 token |
 | 03-8 | `s_p3_03_8_head_advanced_match_head_blocks` | U＋I | merge 當下 head 前進 → match-head 失敗、不合併 |
+| 03-9 | `s_p3_03_9_protected_path_denied_unreadable_list_denied` | U | 受保護路徑（政策/登錄/引擎原始碼）即使有 grant→DENIED、executor 未呼叫；清單缺漏/讀不到→DENIED |
 
 **S-P3-04 post-merge/RECONCILE/冪等**
 | 04-1 | `s_p3_04_1_duplicate_noop` | U | 同 key 重複 → NO_DUPLICATE_EFFECT、不再呼叫 |
@@ -59,6 +60,7 @@
 | 04-5 | `s_p3_04_5_revoke_after_dispatch_reconciles` | U | 送出後撤銷 → RECONCILE |
 | 04-6 | `s_p3_04_6_timeout_reconcile_not_retry` | U | 逾時 → 非 ALLOWED；恢復走 RECONCILE、不重發合併 |
 | 04-7 | `s_p3_04_7_lost_response_never_retried` | U | 回應遺失 → 不重發合併、改 RECONCILE |
+| 04-8 | `s_p3_04_8_inflight_survives_restart` | U | 程序重啟後同 key → 不重發、對帳 in-flight（持久化後端依 OQ-8） |
 
 **S-P3-05 真實授權來源**
 | 05-1 | `s_p3_05_1_verified_grant_allows` | U＋I | 真驗證通過 grant → ALLOWED（端到端） |
@@ -97,7 +99,12 @@
 - **U 單元**：adapter 空殼 `unimplemented!`／回 `Unavailable` → 測試期望「正確請求/映射」**失敗＝RED**；實作後 GREEN。
 - **I 整合**：空殼不真合併 → 期望 test repo 真合併的整合測試**失敗＝RED**（CI gated）；實作後對 test repo GREEN。
 - 皆為 greenfield，先看到有效失敗再寫實作。
-- **T07/T09 的 valid-RED 確認**：T07（冪等）對空殼——冪等紀錄尚未實作，重複事件會「再次呼叫執行器」，測試期望 `NO_DUPLICATE_EFFECT`＝**RED**；實作持久化冪等後 GREEN。T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試）對空殼——尚未有 post-merge 驗證與不重試邏輯，測試期望 `BLOCK_DOWNSTREAM_AND_ESCALATE` 且無重發＝**RED**；補 app 邏輯後 GREEN。兩者皆需 app 內部補邏輯（非改 app 對外契約），與「app 介面不變」不矛盾。
+- **T07/T09 的 valid-RED 確認**：
+  - **T07（冪等 04-1/04-2）**：若 P2 實作後 app 已具同 key no-op 冪等，則 04-1/04-2 在 P3 **屬回歸測試（維持 GREEN）**，驗證接上真實 adapter 後仍成立；不勉強製造 RED。若 P2 尚無此邏輯，則對空殼期望 `NO_DUPLICATE_EFFECT` 失敗＝RED、補邏輯後 GREEN。**不預設冪等以何種後端持久化**（依 OQ-8）。
+  - **T07 新增 04-8（跨程序重啟）**：程序重啟後同 operation key 仍不得重發合併——此為**有效 RED**（空殼無跨重啟紀錄）；其持久化後端（記憶體/檔案/DB）**依 P3-OQ-8 定案後**才決定實作，測試先以注入的紀錄儲存 seam 表達期望。
+  - **T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試 04-4/04-7）**：空殼尚無 post-merge 驗證與不重試邏輯，期望 `BLOCK_DOWNSTREAM_AND_ESCALATE` 且無重發＝**RED**；補 app 邏輯後 GREEN。
+  - 以上 app 內部補邏輯皆**不改 app 對外契約**，與「app 介面不變」不矛盾。
+- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T13b/T14**，它們相依於 T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
 
 ## 5. 降級／平台／依賴失效覆蓋
 

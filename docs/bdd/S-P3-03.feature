@@ -61,3 +61,9 @@ Feature: Real merge executor is narrow and cannot force or bypass (P3-B)
     Given the head advanced after preflight but before the merge call
     When the merge is attempted with the expected head
     Then the platform's match-head check fails and no merge occurs
+
+  @S-P3-03-9
+  Scenario: A diff touching a protected path is DENIED even with a grant, and an unreadable path list also DENIES (security)
+    Given a diff that touches an authorization-policy, registry-config or engine-source path under the protected list, even with a valid grant
+    When the engine evaluates it against the externally supplied protected-path list
+    Then the result is DENIED, the merge executor is never called, and a missing or unreadable path list also yields DENIED (not ALLOWED)

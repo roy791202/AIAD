@@ -87,9 +87,10 @@ crates/authority/
 ## 6. 跨層資料流（每個主要 use case 一條）
 
 - **UC-1 真實合併（happy）**：app.execute 取 ALLOWED 決策 → 檢查標的 repo 在白名單 → 經 PlatformStatus 真讀 head 做 preflight（證據綁 head）→ 組 operation key → 冪等檢查 → MergeExecutor(真實 GitHub) 以 expected head 合併（白名單指令、無 force）→ post-merge 驗證 → COMPLETE_AND_TRIGGER → Audit 記（無祕密）。
-- **UC-2 AT-G1 拒絕**：app.evaluate → core.diff_scope 命中受保護路徑（含政策/登錄設定與引擎原始碼）→ DENIED（不論 grant）→ MergeExecutor **不被呼叫** → Audit 記原因。
-- **UC-3 真實降級**：MergeExecutor/PlatformStatus 回 `Unavailable` → app 不放行（WAIT/BLOCKED）→ **不重試合併** → Audit 記降級。
-- **UC-4 送出後不明/遺失 → RECONCILE**：MergeExecutor 回應不明/遺失 → app 經 PlatformStatus 查真實 PR 權威狀態 → RECONCILE（**不重試合併**、不承諾撤回）→ Audit 記對帳。
+- **UC-2 AT-G1 拒絕**：app.evaluate → core.diff_scope（吃外部傳入的受保護路徑清單，含政策/登錄設定與引擎原始碼 repo 根 `apps/sgenaxis-desktop/crates/authority/`，比對含改名/搬移舊路徑；清單缺漏/讀不到→DENIED）→ 命中即 DENIED（不論 grant）→ MergeExecutor **不被呼叫** → Audit 記原因。
+- **UC-3 真實降級（合併尚未送出）**：MergeExecutor/PlatformStatus 在送出前回 `Unavailable`／逾時 → app **不送出合併**、不放行（WAIT 或 BLOCKED）→ Audit 記降級。此路徑**未發生寫入**，故無需對帳。
+- **UC-4 送出後不明/遺失 → RECONCILE**：合併請求**已送出**後回應不明/遺失 → app 經 PlatformStatus 查真實 PR 權威狀態 → RECONCILE（不承諾撤回）→ Audit 記對帳。
+- **兩者皆不重試合併寫入**：未送出→WAIT/BLOCKED、已送出或不確定→RECONCILE，一律不自動重發合併（INV-P3-13）。
 
 ## 7. 目錄結構（新增檔案；core/ports 介面不動，app 內部補邏輯）
 

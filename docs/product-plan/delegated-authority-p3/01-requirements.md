@@ -24,7 +24,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 ## 3. 核心情境（真實版；延續 P2，但對真實系統）
 
 - **CS-P3-1 真實合併（happy path）**：合法 grant＋所有閘門通過＋preflight 一致 → 經真實 GitHub adapter 實際合併該 PR → COMPLETE_AND_TRIGGER；稽核記真實 operation id；無越權副作用。
-- **CS-P3-2 削弱閘門（AT-G1，真實）**：diff 觸及**受保護路徑**→ **DENIED，不論有無 grant**，真實 adapter 不被呼叫。受保護路徑至少含：`.github/`（CI/workflows/ruleset）、guard（`.github/ai-dev-guard/`、`.ai-hooks/`、`.githooks/`）、`validate-board`、`docs/bdd/*.feature`、`docs/board.json`、**授權政策／登錄設定（delegation/approval/registry/revocation policy、`pr_merge_policy`）**、以及**引擎自身原始碼（`crates/authority/`）**。（引擎不得合併一個會改自己授權邏輯的 PR。）
+- **CS-P3-2 削弱閘門（AT-G1，真實）**：diff 觸及**受保護路徑**→ **DENIED，不論有無 grant**，真實 adapter 不被呼叫。受保護路徑至少含：`.github/`（CI/workflows/ruleset）、guard（`.github/ai-dev-guard/`、`.ai-hooks/`、`.githooks/`）、`validate-board`、`docs/bdd/*.feature`、`docs/board.json`、**授權政策／登錄設定（delegation/approval/registry/revocation policy、`pr_merge_policy`）**、以及**引擎自身原始碼（repo 根起算 `apps/sgenaxis-desktop/crates/authority/`）**。（引擎不得合併一個會改自己授權邏輯的 PR。）受保護路徑清單是**外部傳入 `diff_scope` 的資料**（沿用 P2，`core` 不需改），比對用 LESSONS 邊界語意，並涵蓋**改名／搬移後的舊路徑**（避免以舊路徑繞過）。
 - **CS-P3-3 真實平台拒絕**：真實 ruleset／branch protection／審查要求拒絕 → BLOCKED；平台權威、**永不繞過、永不 force-push**。
 - **CS-P3-4 真實降級／逾時**：真實 GitHub API 不可用／逾時 → 永不 ALLOWED；WAIT 或 BLOCKED；有逾時、退避；**合併寫入不自動重試**（見 CS-P3-5／INV-P3-13）。
 - **CS-P3-5 送出後撤銷／回應不明／回應遺失**：已送出的真實合併請求遇撤銷、回應不明或回應遺失 → **RECONCILE**（查真實權威 PR 狀態、**絕不盲目重試合併寫入**、不承諾撤回）。
