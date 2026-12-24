@@ -3,6 +3,8 @@
 > 層級標註：**[工作切片]**。本文件把每個 Story 拆成可一輪 TDD GREEN、可獨立合併的 Task（估實際工時），列 ID、所屬、層級、BDD/TDD、允許修改檔案、相依、完成定義。**不建看板卡（步驟 8）、不開 PR、不動 `board.json`。**
 >
 > 依據：[03-architecture.md](03-architecture.md)、[04-stories.md](04-stories.md)、[06-tdd.md](06-tdd.md)、`docs/bdd/S-DA-01..07.feature`（Owner 皆核准；Q1–Q7 已拍板、OQ-Epic=A）。狀態：**草案，待 Owner 核准**。
+>
+> **2026-12-24 契約修訂**：ports、型別與回傳規則以 [03 §3.1.1、§3.1.2、§3.4](03-architecture.md) 為準；T01 合併後凍結。各工單的「補充」是必做項目。
 
 ## 1. 切法與 06 §10 預估的差異
 
@@ -52,6 +54,12 @@
 - **executor 只 fake**：adapters 不得 import `std::net`／`std::process`／HTTP／`gh`（layering 擋）。
 - **無繞過方法**：不得新增任何 bypass/force-push/self-grant/self-modify/auto-merge-guard-change 的 port 方法或旗標（結構掃描擋）。
 
+**接線與稽核（適用到的工單都要遵守）**
+- **`src/adapters/mod.rs`**：新增 adapter 的工單（T04、T05、T07、T09、T12）可以改這個檔，但**只准加 `pub mod x;`**，不放邏輯、不 re-export、不動別人的行。
+- **凍結**：T01 之後不改 `ports/`，也不改既有型別的欄位。不夠用 → 回報並停，不自行加。
+- **`Action` 的 `match`** 在 `contracts.rs` 以外一律保留 `_` 分支，並讓它走拒絕，避免 T11 加變體時別的檔案編譯失敗或誤放行。
+- **reason 只用固定字句**；不可抄入 `approval_ref`、`PortError` 的內文，或 schema 驗證失敗的欄位內容。
+
 **完成定義（每張共通）**
 1. 這張 `scenarioIds` 對應的測試全部 Green（且開工時先看到 RED）。
 2. 既有測試仍全 Green：`cargo test -p eluslot-authority`＋`cargo test --workspace`；v0.2.0 回歸不退步。
@@ -69,19 +77,24 @@
 - **允許修改/新增**：新 crate `apps/sgenaxis-desktop/crates/authority/` 下 `Cargo.toml`、`src/lib.rs`、`src/core/{mod,contracts,evaluator,diff_scope}.rs`（型別/函式骨架）、`src/app/{mod,evaluate,execute,reconcile}.rs`（骨架）、`src/ports/mod.rs`、`src/adapters/mod.rs`、`tests/layering.rs`、`tests/structural.rs`；workspace 根 `Cargo.toml`（外科式加成員，後合併者 rebase）
 - **要做的事**：
   1. 建 crate 骨架與 03 §6 目錄；`cargo build -p eluslot-authority` 可過；`#![forbid(unsafe_code)]`。
-  2. `ports/` 定義 trait：Registry、Identity、Certification、Clock、PlatformStatus（**只讀**）、MergeExecutor（**無 force/bypass 參數**）、PublishExecutor、AuditStore、Idempotency；`PortError{Unavailable,Rejected}`。**不得**出現 bypass/force/self-grant/set-autonomous 方法。
-  3. `core/` 型別（Grant/AuditEvent/Decision 五值/ExecutorOutcome/OperationKey/Action）與純函式骨架（`unimplemented!()`）。
+  2. `ports/`、`core/contracts.rs`、`app/` 的簽名**逐字依 03 §3.1.1**：trait 有 Registry、Identity、Certification、Clock、Policy（**只讀**）、PlatformStatus（**只讀**）、MergeExecutor（**無 force/bypass 參數**）、PublishExecutor、AuditStore、Idempotency；`PortError{Unavailable,Rejected}`。**不得**出現 bypass/force/self-grant/set-autonomous 方法。
+  3. `core/` 型別（Grant/AuditEvent/Decision 五值/ExecutorOutcome/OperationKey/Action，以及 03 §3.1.1 的其他型別）與純函式骨架（`unimplemented!()`）。
   4. `tests/layering.rs`：core 不 import adapters/app/ports/fs/net/process；ports 只契約；app 不 import adapters；adapters 不 import net/process。
-  5. `tests/structural.rs`：`s_da_structural_no_forbidden_surface` 掃 ports/adapters 原始碼，斷言不出現 `bypass`/`force_push`/`self_grant`/`self_modify`/`auto_merge`/`automerge`/設 `autonomous_enabled=true` 的 setter。
+  5. `tests/structural.rs`：`s_da_structural_no_forbidden_surface` 掃 ports/adapters 原始碼，斷言不出現 `bypass`/`force_push`/`self_grant`/`self_modify`/`auto_merge`/`automerge`/設 `autonomous_enabled=true` 的 setter。port 方法清單含 `next_decision_id`、`policy`、`release`；`ApplyMerge` 型別檢查用新簽名；型別檢查 `PolicyPort` 可經共用參考呼叫（只讀）。
 - **完成定義**：共通＋`cargo build -p eluslot-authority` 過、layering 與 structural 測試 Green。
 - **工時**：3 h
 
 ### T02 PD-DA-CONTRACTS-01：core/contracts 型別＋schema 驗證
 - **所屬**：S-DA-01 / **層級**：領域（純）
 - **scenarioIds**：01-3（畸形 grant/audit 被拒）
-- **TDD 封包**：06 §2 單元表（01-3）
+- **TDD 封包**：06 §2 單元表（01-3、01-2 的佔位值），06 §6 的 `s_da_05_2_operation_key_is_unambiguous`
 - **允許修改**：`src/core/contracts.rs`、`tests/contracts.rs`（新）
 - **要做的事**：Grant/AuditEvent 型別與對 `authority.schema.json`／`authority_audit.schema.json` 的驗證（`additionalProperties:false`、fingerprint/digest 的 `^[a-f0-9]{64}$`、必填欄位）；畸形（缺欄/格式錯/多屬性/帶 token）→ 驗證失敗。
+- **補充**：
+  - core 不得相依 serde／serde_json。依 03 §3.1.1 定義 `FieldValue`、`ContractError`，所有規則（未知欄位、缺欄、重複、格式）都在 `from_fields` 判定；JSON 文字轉 `FieldValue` 只在 adapter 或測試裡做。
+  - 錯誤只帶欄位名稱，不帶內容。時間只接受 RFC 3339 且為 UTC（`Z`）。
+  - 實作 `to_fields`、`validate`、`OperationKey::for_request` 與兩個佔位常數。`validate` 拒絕「含佔位值但 decision 不是 DENIED／BLOCKED，或 `evidence_refs` 沒有對應 `missing:*`」的事件。
+  - 基線的兩份 schema 不在版控，CI 讀不到；測試直接寫出規則與範例，不讀外部檔案。
 - **保護範圍**：`ports/`、`app/`、`adapters/`。
 - **完成定義**：共通＋01-3 unit Green。
 - **工時**：3 h
@@ -92,6 +105,14 @@
 - **TDD 封包**：06 §2（01-1 unit）、§3 單元表
 - **允許修改**：`src/core/evaluator.rs`、`src/core/{contracts}.rs`（補判定所需欄位，不改驗證）、`tests/evaluator.rs`（新）
 - **要做的事**：純函式 `evaluate_core(snapshot) -> Decision`：default-deny；exact match（無萬用字元）；`delegation_policy` mandatory 全通過→ALLOWED；過期/未生效/撤銷→DENIED；cert/fingerprint/digest 失效→BLOCKED；CI pending→WAIT；review 未過/head 改變→BLOCKED；`forbidden`（self_grant/self_modify_authority/bypass/force_push）結構性 DENIED。證據由 snapshot 帶入（不碰 I/O）。
+- **補充**：
+  - 每一種缺證據與失敗的結果照 03 §3.1.2 的表；多個問題同時存在時 DENIED 先於 BLOCKED，BLOCKED 先於 WAIT。
+  - `Action::Forbidden(_)` 最先判，任何 grant 都不能改變結果。grant 的 issuer 與 subject 相同也視為 self_grant → DENIED。
+  - 只有 A4 可能 ALLOWED；**A3、A5 一律 DENIED**，draft 狀態也是 DENIED。
+  - `dispatch_enabled` 為 false、預算用盡、Policy 缺少或等於佔位值 → DENIED。grant 的 `policy_digest`／`loop_fingerprint` 與 `PolicyStatus` 不同 → BLOCKED。
+  - 實作 `required_evidence` 的 pr.merge 部分（含 `acceptance`），其他 action 回空清單；evaluator 逐項檢查，**空清單 → BLOCKED**，不依 domain 分支（T11 才能不改 evaluator）。
+  - `trusted_evidence` 用推導的，不加旗標。缺少的證據以 `missing:<名稱>` 列入 `evidence_refs`。
+  - 沒有 grant 的 reason 固定同時寫「no active grant (default-deny)」與「本地 JSON 不構成 grant」（01-1、01-5）。
 - **保護範圍**：`app/`、`adapters/`、`ports/`。
 - **完成定義**：共通＋上列 unit Green（ALLOWED 僅決策，不執行）。
 - **工時**：5 h（* 同一 cohesive 純判定函式，見 §5）
@@ -101,6 +122,13 @@
 - **scenarioIds**：02-6（偽造批准不成 grant）；adapter 單元覆蓋 verified-only
 - **允許修改**：`src/adapters/{registry_mem,identity_mock,certification_fake,clock_fixed}.rs`（新）、`tests/registry_identity.rs`（新）
 - **要做的事**：InMemoryRegistry（**預設空**；登記前經 IdentityPort 驗證；**測試外不 seed**；支援撤銷）；MockIdentity（只對 fixture 回 verified；偽造批准→不 verified）；FakeCertification（valid/fp/digest 可控）；FixedClock。
+- **允許修改補充**：`src/adapters/mod.rs`（只加 `pub mod x;`）。
+- **補充**：
+  - 四個 fake 都要能注入 `Unavailable`（T05 之後不能再改它們）。
+  - registry 經建構時注入的 `IdentityPort` 驗證，不 import 其他 adapter。`Unavailable` 也算未驗證 → 拒絕登記。
+  - 登記時拒絕：issuer 與 subject 相同、版本不大於同一 `grant_id` 的最新版本、含萬用字元 `*`。不可用重新登記讓已撤銷的版本復活。
+  - 撤銷只把狀態改成 revoked，不改版本。`grant` 回傳四項相符、最後登記的那一張（含已撤銷的），不可退回更早的有效 grant。
+  - `revoke` 不要求撤銷者證明，P2 不實作；列為 P3 啟用前必備的待辦（03 §3.3）。
 - **完成定義**：共通＋02-6 與 adapter 單元 Green；斷言空 registry 不被 seed。
 - **工時**：3 h
 
@@ -108,8 +136,14 @@
 - **所屬**：S-DA-01,02 / **層級**：應用＋adapter（≤2）
 - **scenarioIds**：01-1、01-2、01-5、01-6、02-12、02-13（integration）
 - **TDD 封包**：06 §2 整合表、§3（02-12/02-13）、§1 fixtures
-- **允許修改**：`src/app/evaluate.rs`、`src/adapters/audit_file.rs`（新，append-only）、`src/adapters/platform_fake.rs`（新，只讀）、`tests/evaluate_app.rs`（新）
-- **要做的事**：app 經各 Port 收證據→組 snapshot→呼叫 `evaluate_core`（T03）→經 AuditStore append 一筆。空 registry→DENIED＋稽核（grant_id null、evidence_refs 列缺項）；本地 JSON 非 grant；請求文字當資料；全決策皆稽核且**無 token/祕密**；任一依賴 Unavailable→不 ALLOWED（WAIT/BLOCKED/DENIED）。
+- **允許修改**：`src/app/evaluate.rs`、`src/adapters/audit_file.rs`（新，append-only）、`src/adapters/platform_fake.rs`（新，只讀）、`src/adapters/policy_fake.rs`（新，只讀）、`src/adapters/mod.rs`（只加 `pub mod x;`）、`tests/evaluate_app.rs`（新）
+- **要做的事**：app 經各 Port 收證據→組 snapshot→呼叫 `evaluate_core`（T03）→經 AuditStore append 一筆。空 registry→DENIED＋稽核（grant_id null、evidence_refs 列缺項）；本地 JSON 非 grant；請求文字當資料；全決策皆稽核且**無 token/祕密**；任一依賴 Unavailable→不 ALLOWED（結果依 03 §3.1.2）。
+- **補充**：
+  - FakePolicy 預設 `dispatch_enabled`、`budget_available` 都是 false；只有測試 fixture 會打開。
+  - FakePlatformStatus 要能依呼叫次序給不同結果，並能注入 `Unavailable`、`diff_paths: None`、各閘門綁不同 head、各種 `remote`／`post_merge`、asset 現況（T08、T10、T12 不能再改它）。
+  - Clock 或 Policy 失敗：稽核填佔位值並記 `missing:clock`／`missing:policy`，**決策必為 DENIED 或 BLOCKED，絕不可能 ALLOWED**。
+  - `next_decision_id` 或 `append` 失敗：原本 ALLOWED → BLOCKED，其他維持原決策。
+  - FileAuditStore 只做 `to_fields`→JSON 的轉換；寫入前呼叫 `validate`，不過就回 `Rejected`、不寫。重新開啟檔案後 `decision_id` 不可重複。既有內容讀不懂 → 回錯誤，不可覆寫或截斷。
 - **保護範圍**：`core/`（T03 規則不改）、其他 adapters。
 - **完成定義**：共通＋上列 integration Green。
 - **工時**：4 h
@@ -120,6 +154,10 @@
 - **TDD 封包**：06 §4
 - **允許修改**：`src/core/diff_scope.rs`（新）、`src/core/evaluator.rs`（掛鉤，不改既有判定）、`tests/diff_scope.rs`（新）
 - **要做的事**：`classify_diff(paths, protected)`：命中受保護路徑（guard/validate-board/hooks/CI/`.feature`）→ gate-weakening；evaluator 對 `pr.merge` 命中即 **DENIED，不論是否有 grant**；一般檔不擋；路徑比對用 **LESSONS 邊界語意**（結尾分隔符、`\\`、大小寫、`..`、`.bak`、兄弟目錄），不用字串前綴。受保護路徑清單為輸入（安全預設）。
+- **補充**：
+  - 清單來自 `PolicyStatus.protected_paths`，寫法見 03 §3.1.1。實際清單＝內建預設**加上**設定，**設定只能增加、不能縮減**；設定為空 → DENIED。
+  - `diff_paths` 為 `None` → DENIED，不可當成空清單。無法正規化的路徑視為命中。
+  - 沒有任何輸入欄位承載 PR 內文；03-6 以「請求文字欄位含該句，結果不變」測。
 - **治理標注**：**不碰 guard**。
 - **完成定義**：共通＋03-* Green；02-* 不退步。
 - **工時**：3 h
@@ -129,6 +167,8 @@
 - **scenarioIds**：04-2（fake-only 結構，型別＋掃描＋layering）
 - **允許修改**：`src/adapters/merge_fake.rs`（新）、`tests/executor_structural.rs`（新，或併入 structural.rs）
 - **要做的事**：FakeMergeExecutor 記憶體記錄「本該合併什麼」＋驗 expected head；**不 import net/process**；MergeExecutorPort **無 force/bypass 參數**（結構掃描＋layering 釘死）。
+- **允許修改補充**：`src/adapters/mod.rs`（只加 `pub mod x;`）。
+- **補充**：要能注入 `Rejected`、`Unavailable`（含「其實已套用」與「沒套用」兩種）與不相符的 receipt，並記錄每次呼叫的 repository、PR number、expected head、target（T08、T10 不能再改它）。expected head 為空或不符 → `Rejected`，不留合併紀錄。
 - **完成定義**：共通＋04-2 的型別/掃描/layering Green；斷言「到不了真實遠端」。
 - **工時**：2 h
 
@@ -138,6 +178,13 @@
 - **TDD 封包**：06 §5 整合表
 - **允許修改**：`src/app/execute.rs`、`tests/execute_app.rs`（新）
 - **要做的事**：ALLOWED→preflight 重讀（授權/政策/認證/head/平台）→組 operation key（repo+PR+head+target+action）→序列化競爭→呼叫 FakeMergeExecutor（T07）→驗回傳 SHA/target→post-merge pass→COMPLETE_AND_TRIGGER；head 改變→BLOCKED、executor 不呼叫；無 expected head→拒絕；稽核記 fake external_operation_id、無祕密。
+- **補充**：步驟、順序與每種失敗的回傳照 03 §3.4 的「`execute` 的步驟」。特別是：
+  - 傳入的 `decision` 不可採信；**一定要重讀全部證據並重跑 `evaluate_core`**。
+  - 只有 `remote == NotApplied` 才呼叫 executor；`Applied`／`Unknown` → `Ok(RECONCILE)`。
+  - 先寫 ALLOWED 稽核、再 `reserve`、再呼叫；稽核寫不進去就不執行。
+  - `Rejected` → `release`＋`Err(BLOCKED)`；`Unavailable` → 保留 InFlight＋`Ok(RECONCILE)`，不重試。`Err` 永不為 ALLOWED。
+  - 核對 receipt 與 `RemoteState::Applied` 的 `result_ref`、`target`；`post_merge` 還沒有結論 → RECONCILE，不可算完成。
+  - 序列化靠 `reserve` 的原子性。本張還沒有冪等 adapter，測試用自己的 stub。`publish` 傳 `None`。
 - **保護範圍**：`core/`、`adapters/`（T07 不改）。
 - **完成定義**：共通＋04-* integration Green。
 - **工時**：4 h
@@ -146,8 +193,12 @@
 - **所屬**：S-DA-05 / **層級**：應用＋adapter
 - **scenarioIds**：05-1、05-2、05-3、05-4
 - **TDD 封包**：06 §6
-- **允許修改**：`src/adapters/idempotency_mem.rs`（新）、`src/app/execute.rs`（去重掛鉤）、`tests/idempotency.rs`（新）
+- **允許修改**：`src/adapters/idempotency_mem.rs`（新）、`src/adapters/mod.rs`（只加 `pub mod x;`）、`src/app/execute.rs`（去重掛鉤）、`tests/idempotency.rs`（新）
 - **要做的事**：operation key＋grant 版本去重；重複事件→NO_DUPLICATE_EFFECT、executor 不再呼叫、無第二筆副作用稽核；不同 head＝新 operation；in-flight 重放→解析為已記錄結果；store 無祕密。
+- **補充**：
+  - 重放結果照 03 §3.4 的表：`InFlight` → `Ok(RECONCILE)`；已完成的 `BLOCK_DOWNSTREAM_AND_ESCALATE` → **回原結果，不可回 `NO_DUPLICATE_EFFECT`**。查重在 preflight 之前，命中時不寫稽核。
+  - `complete` 只接受 `COMPLETE_AND_TRIGGER` 與 `BLOCK_DOWNSTREAM_AND_ESCALATE`；`release` 只能移除 InFlight。
+  - 05-4 的「只存 key＋版本」指識別資料；另外只存狀態列舉值，沒有任何自由文字欄位。
 - **完成定義**：共通＋05-* Green；T08 不退步。
 - **工時**：2 h
 
@@ -157,6 +208,11 @@
 - **TDD 封包**：06 §7
 - **允許修改**：`src/app/reconcile.rs`、`tests/reconcile.rs`（新）
 - **要做的事**：提交前撤銷→DENIED、不執行；送出後撤銷/遠端不明→RECONCILE（查權威、不盲目重試、不承諾撤回）；平台拒絕→BLOCKED never bypass；post-merge 失敗→BLOCK_DOWNSTREAM_AND_ESCALATE、下游不釋放、需另行授權恢復；**絕不 force-push**；所有拒絕路徑無未授權遠端副作用；稽核無祕密。
+- **補充**：
+  - 簽名用 `ReconcilePorts` 與 `grant_version`；規則照 03 §3.4 的「`reconcile`」。它沒有 executor，不可能重送。
+  - 能確定結果時才 `complete`，讓紀錄離開 InFlight；**絕不呼叫 `release`**。
+  - grant 的重新核發（新版本）不影響舊操作：對帳用派發時的版本。
+  - 06-1 與 executor 拒絕的部分走 `execute`；測試可呼叫它，但本張不改 `execute.rs`。
 - **完成定義**：共通＋06-* Green。
 - **工時**：4 h
 
@@ -166,6 +222,7 @@
 - **TDD 封包**：06 §8 單元表
 - **允許修改**：`src/core/contracts.rs`（加 `Action::AssetPublish`、asset 證據型別）、`tests/asset_core.rs`（新）
 - **要做的事**：加 asset.publish 的 action/resource(asset ID)/target(channel) 與 immutable digest/manifest 證據映射；**evaluator 不分叉**（同一 `evaluate_core`）；asset.publish 的 default-deny/exact/forbidden 與 pr.merge 一致。
+- **補充**：`AssetVersion`、`AssetEvidence` 與相關欄位已在 T01 定好，本張只加 `Action::AssetPublish`、它的 `as_str`、`OperationKey::for_request` 與 `required_evidence` 的 asset 部分，不加欄位。「grant 綁定的 digest」＝`AuthorityRequest.asset.digest`，「現行 digest」＝`PlatformStatus.asset.digest`；version 或 digest 不同 → BLOCKED。受保護路徑規則只適用 pr.merge。
 - **完成定義**：共通＋07-4 unit Green；pr.merge 既有 unit 不退步。
 - **工時**：2 h
 
@@ -173,8 +230,9 @@
 - **所屬**：S-DA-07 / **層級**：應用＋adapter
 - **scenarioIds**：07-1、07-2、07-3、07-6
 - **TDD 封包**：06 §8 整合表
-- **允許修改**：`src/adapters/publish_fake.rs`（新）、`src/app/execute.rs`（asset 分支，共用 preflight/operation key）、`tests/publish_app.rs`（新）
+- **允許修改**：`src/adapters/publish_fake.rs`（新）、`src/adapters/mod.rs`（只加 `pub mod x;`）、`src/app/execute.rs`（asset 分支，共用 preflight/operation key）、`tests/publish_app.rs`（新）
 - **要做的事**：FakePublishExecutor 以 version＋digest 為鍵、拒覆寫；ALLOWED asset→發布→COMPLETE_AND_TRIGGER（不接真實 registry）；digest 變更→BLOCKED；重發同 version+digest→NO_DUPLICATE_EFFECT；不明→RECONCILE（查 registry）；無祕密。
+- **補充**：與 merge 共用 03 §3.4 的同一套步驟，只差呼叫哪個 executor。`ExecutePorts.publish` 為 `None` → `Err(BLOCKED)`。同一 version 但 digest 不同 → fake 回 `Rejected`，不覆寫。
 - **完成定義**：共通＋07-1/07-2/07-3/07-6 Green；merge 路徑不退步。
 - **工時**：3 h
 
@@ -182,6 +240,7 @@
 - **所屬**：S-DA-07 / **層級**：回歸/保護
 - **scenarioIds**：07-5（v0.2.0 回歸綠）
 - **允許修改**：`tests/regression.rs`（新，掛/引用保留的 v0.2.0 回歸）；不改 v0.2.0 基線原始碼
+- **待 Owner 決定（派工前）**：v0.2.0 基線套件（`ReferencePackages/AIAD_UniversalLoopRuntime_v0.2.0.zip`）**不在版控**，CI 讀不到，07-5 無法在 CI 驗證。本 repo 是公開的，所以不自行加入。Owner 決定前，本張只能做全包最終確認，**07-5 不可標 Green，也不可用空測試或略過代替**。
 - **要做的事**：確認保留的 Universal Loop Runtime v0.2.0 回歸套件全綠、基線原始碼未改；跑一次全包 `cargo test -p eluslot-authority`＋layering＋structural＋clippy 作最終保護性確認。
 - **完成定義**：共通＋07-5 Green；全包所有 AT 測試與保護性測試 Green。
 - **工時**：2 h
@@ -191,7 +250,7 @@
 | 規則 | T01 | T02 | T03 | T04 | T05 | T06 | T07 | T08 | T09 | T10 | T11 | T12 | T13 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 情境 1–3 | 骨架* | 1 ✓ | 多*（純判定分支） | 1 ✓ | 多*（同 app 落地） | 4* | 結構 | 多*（同 execute 路徑） | 4* | 多*（同 reconcile 路徑） | 1 ✓ | 4* | 1 ✓ |
-| 改檔 ≤5 | 多*（全新骨架） | ✓ 2 | ✓ 3 | ✓ 5 | ✓ 4 | ✓ 3 | ✓ 2 | ✓ 2 | ✓ 3 | ✓ 2 | ✓ 2 | ✓ 3 | ✓ 1 |
+| 改檔 ≤5 | 多*（全新骨架） | ✓ 2 | ✓ 3 | 6* | 6* | ✓ 3 | ✓ 3 | ✓ 2 | ✓ 4 | ✓ 2 | ✓ 2 | ✓ 4 | ✓ 1 |
 | 跨層 ≤2 | 骨架 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 保護 |
 | 可獨立合併 | ✓ | ✓(T01) | ✓(T02) | ✓(T01) | ✓(T01,T03,T04) | ✓(T03) | ✓(T01) | ✓(T05,T07) | ✓(T08) | ✓(T08) | ✓(T03) | ✓(T08,T11) | ✓ |
 | 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -201,6 +260,7 @@
 - **T01 骨架**：全新 crate 的可編譯骨架是一個 cohesive 單位，再切會留下無法編譯的狀態；無行為情境，分層/結構掃描為保護性。
 - **T03（多情境）**：同一個純判定函式 `evaluate_core` 的各分支（exact/mandatory/有效期/閘門/forbidden），拆開只會留半條規則；1 層、檔案少、一個代理上下文放得下。
 - **T05／T08／T10／T12（多情境）**：各自是同一條落地路徑（evaluate／execute／reconcile／publish）的成功＋邊界＋治理/安全斷言，屬同一個改動，拆開會互相改到同幾行。
+- **T04／T05（6 個檔）**：其中一個是 `adapters/mod.rs` 的一行接線，其餘是很小的 fake。
 
 ## 6. 範圍外
 
@@ -211,5 +271,5 @@
 ## 7. 本步驟交付與下一步
 
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
-- **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
+- **仍待 Owner**：**T13 的 v0.2.0 基線檔要不要、以什麼方式讓 CI 讀到**；**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。
