@@ -1,7 +1,8 @@
 //! Monitor configuration file (PD-ALERT-RUNTICK-M2-01): repository and thresholds.
 //! There are no defaults: anything missing, unusable or not supported is reported by
-//! name and never with its value, which could be a misplaced token. The one exception
-//! is the main switch `alert_monitor.enabled`: absent means off.
+//! name and never with its value, which could be a misplaced token. Two settings may be
+//! absent, and then mean the safe choice: `alert_monitor.enabled` (off) and
+//! `alert_monitor.mode` (observe).
 //! See `alert-monitor.example.json` for the shape.
 use crate::core::snapshot::{CardStatus, Thresholds};
 use crate::ports::{PortError, ThresholdConfigPort, MIN_GITHUB_BUDGET_SECONDS};
@@ -82,7 +83,7 @@ fn supported(object: &str) -> Option<&'static [&'static str]> {
             "thresholds",
             "alert_monitor",
         ]),
-        "alert_monitor" => Some(&["enabled"]),
+        "alert_monitor" => Some(&["enabled", "mode"]),
         "thresholds" => Some(&["in_progress", "review_qa"]),
         "thresholds.in_progress" | "thresholds.review_qa" => {
             Some(&["warn_minutes", "severe_minutes"])
@@ -262,8 +263,30 @@ fn pair(root: &Value, group: &str) -> Result<Thresholds, PortError> {
     })
 }
 
+/// What a tick does with its verdicts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Record them; the board is not written.
+    Observe,
+    /// Mark the cards on the board.
+    Write,
+}
+
+/// Only the exact word `write` writes; anything unknown is refused, not guessed.
+fn mode(root: &Value) -> Result<Mode, PortError> {
+    let given = root.get("alert_monitor").and_then(|g| g.get("mode"));
+    match given.map(Value::as_str) {
+        None | Some(Some("observe")) => Ok(Mode::Observe),
+        Some(Some("write")) => Ok(Mode::Write),
+        Some(_) => Err(invalid(
+            "alert_monitor.mode must be \"observe\" or \"write\"",
+        )),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFile {
+    mode: Mode,
     repo: String,
     in_progress: Thresholds,
     review_qa: Thresholds,
@@ -275,6 +298,7 @@ impl ConfigFile {
         let (text, root, open) = read(path)?;
         check_names(&text, open, "")?;
         find_switch(&text, open)?;
+        let mode = mode(&root)?;
         let repo = root
             .get("repo")
             .and_then(Value::as_str)
@@ -291,11 +315,16 @@ impl ConfigFile {
                 ))
             })?;
         Ok(Self {
+            mode,
             github_budget_seconds: budget,
             repo: repo.to_string(),
             in_progress: pair(&root, "in_progress")?,
             review_qa: pair(&root, "review_qa")?,
         })
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     pub fn repo(&self) -> &str {
