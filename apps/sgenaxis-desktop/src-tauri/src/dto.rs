@@ -790,6 +790,27 @@ pub struct GitWriteFetchPruneArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git ls-remote -- remote`. Never fetch/prune/pull/push.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteLsRemoteArgs {
+    pub repo: Option<String>,
+    /// Remote name. Empty and option-like names fail honestly (never `-f` / `--mirror`).
+    #[serde(default)]
+    pub remote: String,
+    /// Must be `true` after UI confirm; `false` → no network / no spawn.
+    pub approved: bool,
+}
+
+/// Result of gated ls-remote: remote ref names only (no fetch).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GitWriteLsRemoteResultDto {
+    pub ok: bool,
+    pub op: String,
+    pub message: String,
+    pub local_preserved: bool,
+    pub refs: Vec<String>,
+}
+
 /// Args for approval-gated `git pull --ff-only -- remote [branch]`. Never rebase/no-ff/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWritePullFfOnlyArgs {

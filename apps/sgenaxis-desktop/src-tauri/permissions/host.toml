@@ -151,6 +151,11 @@ description = "Approval-gated git pull --ff-only -- remote [branch] via GitWrite
 commands.allow = ["git_write_pull_ff_only"]
 
 [[permission]]
+identifier = "allow-git-ls-remote"
+description = "Approval-gated git ls-remote -- remote via GitWritePort (lists remote refs only; never fetch/--prune/pull/push/merge/rebase/checkout/--force/+refspec/--tags/--heads extra flags)"
+commands.allow = ["git_write_ls_remote"]
+
+[[permission]]
 identifier = "allow-git-conflict"
 description = "Approval-gated conflict save/continue/abort/skip via GitWritePort (git add -- path; git merge|rebase|cherry-pick --continue/--abort; git rebase|cherry-pick --skip; never add -A, -X, reset --hard; skip never falls back to continue/abort)"
 commands.allow = [
@@ -229,6 +234,7 @@ permissions = [
   "allow-git-stage-hunk",
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
+  "allow-git-ls-remote",
   "allow-git-conflict",
   "allow-deploy-status",
   "allow-deploy-check",

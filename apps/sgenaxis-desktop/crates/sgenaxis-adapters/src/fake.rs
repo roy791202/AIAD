@@ -623,6 +623,10 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → last approved ls-remote remote name.
+    last_ls_remote: HashMap<String, String>,
+    /// repo → advertised remote refs `(remote, ref names)` listed by ls-remote.
+    advertised_remote_refs: HashMap<String, HashMap<String, Vec<String>>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -935,6 +939,26 @@ impl FakeGitWrite {
     pub fn last_pull_ff_only(&self, repo: &str) -> Option<(String, Option<String>)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_pull_ff_only.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved ls-remote remote for `repo`, if any.
+    pub fn last_ls_remote(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_ls_remote.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed advertised remote refs returned by ls-remote (does not update tracking).
+    pub fn seed_advertised_remote_refs(
+        &self,
+        repo: &str,
+        remote: impl Into<String>,
+        refs: Vec<String>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.advertised_remote_refs
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(remote.into(), refs);
     }
 
     /// Mark `repo` as diverged for pull (local commits block ff-only).
@@ -2473,6 +2497,49 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn ls_remote(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<Vec<String>, PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = remote.trim();
+        if name.is_empty() {
+            return Err(PortError::Other("empty remote name".into()));
+        }
+        if crate::git_write::remote_name_out_of_scope(name) {
+            return Err(PortError::Other(
+                "fetch/force/set-url/push remote writes are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let has_remote = st
+            .remotes
+            .get(&key)
+            .map(|remotes| remotes.iter().any(|(n, _)| n == name))
+            .unwrap_or(false);
+        if !has_remote {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        let names = st
+            .advertised_remote_refs
+            .get(&key)
+            .and_then(|m| m.get(name))
+            .cloned()
+            .unwrap_or_else(|| vec!["HEAD".into(), "refs/heads/main".into()]);
+        st.last_ls_remote.insert(key, name.to_string());
+        Ok(names)
     }
 }
 

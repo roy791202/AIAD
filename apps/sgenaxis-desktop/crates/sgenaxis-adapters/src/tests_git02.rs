@@ -1777,6 +1777,160 @@ mod std_write_temp {
             .unwrap_or(false)
     }
 
+    fn show_refs(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "show-ref"])
+            .output()
+            .expect("git show-ref");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn worktree_snapshot(work: &Path) -> String {
+        fs::read_to_string(work.join("a.txt")).unwrap_or_default()
+    }
+
+    #[test]
+    fn std_write_ls_remote_pd_git_ls_remote_01_denied_does_not_spawn_or_mutate() {
+        // @PD-GIT-LS-REMOTE-01-1
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = show_refs(repo);
+        let tree_before = worktree_snapshot(&work);
+
+        let trap_dir = unique_temp("ls-remote-trap");
+        fs::create_dir_all(&trap_dir).unwrap();
+        let marker = trap_dir.join("spawned");
+        let trap = trap_dir.join("git-trap.sh");
+        fs::write(
+            &trap,
+            format!(
+                "#!/bin/sh\necho spawned > \"{}\"\nexit 99\n",
+                marker.display()
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut p = fs::metadata(&trap).unwrap().permissions();
+            p.set_mode(0o755);
+            fs::set_permissions(&trap, p).unwrap();
+        }
+        let trap_w = StdGitWrite::with_program(trap.to_str().unwrap());
+        trap_w
+            .ls_remote(repo, "origin", GitWriteApproval::denied())
+            .expect_err("denied ls-remote");
+        assert!(
+            !marker.exists(),
+            "denied approval must not spawn git / contact the remote"
+        );
+
+        let w = StdGitWrite::new();
+        let denied = w
+            .ls_remote(repo, "origin", GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(denied, PortError::PermissionDenied(_)));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(show_refs(repo), tracking_before);
+        assert_eq!(worktree_snapshot(&work), tree_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&trap_dir);
+    }
+
+    #[test]
+    fn std_write_ls_remote_pd_git_ls_remote_01_lists_refs_without_fetch() {
+        // @PD-GIT-LS-REMOTE-01-2
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let root = work.parent().unwrap();
+        git(&work, &["tag", "v1"]);
+        git(&work, &["push", "origin", "refs/tags/v1"]);
+        let other = root.join("other");
+        git(
+            root,
+            &["clone", bare.to_str().unwrap(), other.to_str().unwrap()],
+        );
+        init_identity(&other);
+        fs::write(other.join("a.txt"), "v2-remote\n").unwrap();
+        git(&other, &["add", "a.txt"]);
+        git(&other, &["commit", "-m", "remote tip"]);
+        git(&other, &["push", "origin", "main"]);
+
+        let head_before = rev_parse(repo, "HEAD");
+        let tracking_before = rev_parse(repo, "refs/remotes/origin/main");
+        let refs_before = show_refs(repo);
+        let tree_before = worktree_snapshot(&work);
+        let fetch_head = work.join(".git").join("FETCH_HEAD");
+        let fetch_head_before = fs::read(&fetch_head).ok();
+        assert_eq!(tree_before, "v1\n");
+
+        let w = StdGitWrite::new();
+        let names = w
+            .ls_remote(repo, "origin", GitWriteApproval::granted())
+            .expect("approved ls-remote");
+        assert!(
+            names.iter().any(|n| n == "refs/heads/main"),
+            "must list remote branch names: {names:?}"
+        );
+        assert!(
+            names.iter().any(|n| n == "refs/tags/v1"),
+            "must list remote tag names: {names:?}"
+        );
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            rev_parse(repo, "refs/remotes/origin/main"),
+            tracking_before,
+            "ls-remote must not update remote-tracking refs"
+        );
+        assert_eq!(show_refs(repo), refs_before);
+        assert_eq!(worktree_snapshot(&work), tree_before);
+        assert_eq!(
+            fs::read(&fetch_head).ok(),
+            fetch_head_before,
+            "ls-remote must not write FETCH_HEAD"
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn std_write_ls_remote_pd_git_ls_remote_01_unknown_and_option_like_fail() {
+        // @PD-GIT-LS-REMOTE-01-3
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let remotes_before = remote_list(repo);
+        let refs_before = show_refs(repo);
+        let head_before = rev_parse(repo, "HEAD");
+
+        let w = StdGitWrite::new();
+        let missing = w
+            .ls_remote(repo, "ghost", GitWriteApproval::granted())
+            .expect_err("unknown remote");
+        assert!(matches!(missing, PortError::Git(_)));
+        assert!(!matches!(missing, PortError::PermissionDenied(_)));
+        let msg = missing.to_string().to_ascii_lowercase();
+        assert!(
+            msg.contains("no such remote") || msg.contains("ghost"),
+            "missing remote must fail honestly: {missing}"
+        );
+        assert!(!remote_list(repo).contains("ghost"));
+
+        w.ls_remote(repo, "", GitWriteApproval::granted())
+            .expect_err("empty remote");
+        w.ls_remote(repo, "-f", GitWriteApproval::granted())
+            .expect_err("-f");
+        w.ls_remote(repo, "--mirror", GitWriteApproval::granted())
+            .expect_err("--mirror");
+
+        assert_eq!(remote_list(repo), remotes_before);
+        assert_eq!(show_refs(repo), refs_before);
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     #[test]
     fn std_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head() {
         let (work, bare) = make_worktree_with_bare_remote();

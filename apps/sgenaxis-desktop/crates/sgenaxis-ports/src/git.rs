@@ -686,4 +686,18 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// List remote refs without fetching. Requires approval.
+    /// `git ls-remote -- <remote>`. Returns remote ref names (`refs/heads/…`,
+    /// `refs/tags/…`). Never `git fetch`, never `--prune`, never pull / push /
+    /// merge / rebase / checkout. Never `--force` / `+refspec`. Never extra
+    /// `--tags` / `--heads` flags. HEAD, the worktree, and `refs/remotes/`
+    /// stay unchanged. Unknown remotes fail honestly and must not be created.
+    /// Empty and option-like remote names fail honestly with no mutation.
+    fn ls_remote(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<Vec<String>, PortError>;
 }

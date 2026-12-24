@@ -81,6 +81,11 @@
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
 //!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Ls-remote: `git ls-remote -- <remote>`. Returns remote ref names.
+//!   Never fetch / prune / pull / push / merge / rebase / checkout.
+//!   Never `--force` / `+refspec` / extra `--tags` / `--heads`. HEAD,
+//!   worktree, and `refs/remotes/` stay unchanged. Unknown remotes fail
+//!   honestly and are not created.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -306,6 +311,27 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn parse_ls_remote_ref_names(stdout: &str) -> Vec<String> {
+        stdout
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                if line.is_empty() {
+                    return None;
+                }
+                let name = line
+                    .split('\t')
+                    .nth(1)
+                    .or_else(|| line.split_whitespace().nth(1))?;
+                if name.ends_with("^{}") {
+                    None
+                } else {
+                    Some(name.to_string())
+                }
+            })
+            .collect()
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -396,12 +422,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1334,6 +1355,26 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn ls_remote(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<Vec<String>, PortError> {
+        Self::require_approval(approval)?;
+        let name = remote.trim();
+        Self::require_remote_name(name)?;
+        let listed = self.run(repo, &["remote"])?;
+        if !listed.lines().any(|line| line.trim() == name) {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        // List only: `git ls-remote -- <remote>`. `--` stops option parse.
+        // Never fetch / prune / pull / push / merge / rebase / checkout.
+        // Never `--force` / `+refspec` / extra `--tags` / `--heads`.
+        let stdout = self.run(repo, &["ls-remote", "--", name])?;
+        Ok(Self::parse_ls_remote_ref_names(&stdout))
     }
 }
 
