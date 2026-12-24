@@ -33503,7 +33503,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T10:19:22+08:00",
+      "updatedAt": "2026-12-24T11:17:11+08:00",
       "startedAt": "2026-12-24T10:19:22+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/320",
       "owner": "AIAD",
@@ -33535,6 +33535,11 @@
           "at": "2026-12-24T10:19:22+08:00",
           "by": "dev-agent",
           "text": "RED：runtick_m1 以空實作先跑，13 條斷言失敗、3 條保護性通過（01-8、未來時間、Red 不降級）；GREEN：16 條全過，含 validate-board 規則實跑。ThresholdConfigPort 改為依狀態取門檻（經核准）。READY_FOR_TDD，待獨立驗證。待決：monitor 寫燈會更新 updatedAt 而重置停滯年齡，Red 升級時間會延後（見 PR 說明）。"
+        },
+        {
+          "at": "2026-12-24T11:17:11+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL(fd5f97df) 修正：每 tick 一次讀一次寫（BoardWritePort::commit，衝突重算一次）、清殘留暫存檔、同色/降級不寫、history.note 記 progress-at 使停滯計時不被重置、補 mutation 缺口測試。新測試先 RED 10 條再 GREEN；runtick_m1 28/28。真實看板暫存副本 release tick 約 230 ms（351 張）。T04 前置：現行 guard 放行 monitor 寫回，不需改 guard。待重新獨立驗收。"
         }
       ],
       "history": [
