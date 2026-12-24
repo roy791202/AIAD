@@ -3569,4 +3569,99 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn parent_count(repo: &str, oid: &str) -> usize {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-list", "--parents", "-n", "1", oid])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout)
+            .split_whitespace()
+            .count()
+            .saturating_sub(1)
+    }
+
+    #[test]
+    fn pd_git_revert_01_1_denied_std_does_not_mutate() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "v2\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "change"]);
+        let target = head_of(repo);
+        let porcelain_before = porcelain(repo);
+        let w = StdGitWrite::new();
+        let err = w
+            .revert(repo, &target, GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        assert_eq!(head_of(repo), target);
+        assert_eq!(porcelain(repo), porcelain_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_revert_01_2_granted_std_no_commit_inverse_head_unchanged() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("a.txt"), "v2\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "change"]);
+        let target = head_of(repo);
+        let head_before = target.clone();
+        let w = StdGitWrite::new();
+        w.revert(repo, &target, GitWriteApproval::granted())
+            .expect("granted git revert --no-commit");
+        assert_eq!(head_of(repo), head_before, "HEAD must not move");
+        let body = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert_eq!(body, "v1\n", "inverse of v1→v2 must restore v1 in worktree");
+        let st = porcelain(repo);
+        assert!(
+            st.contains("a.txt"),
+            "inverse must land in index/worktree: {st}"
+        );
+        let log = Command::new("git")
+            .args(["-C", repo, "log", "-1", "--pretty=%s"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&log.stdout).trim(),
+            "change",
+            "must not create a revert commit"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_revert_01_3_missing_option_like_and_merge_std() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_main = head_of(repo);
+        git(&work, &["checkout", "-b", "topic"]);
+        fs::write(work.join("b.txt"), "topic\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        git(&work, &["commit", "-m", "topic"]);
+        git(&work, &["checkout", "main"]);
+        fs::write(work.join("c.txt"), "main2\n").unwrap();
+        git(&work, &["add", "c.txt"]);
+        git(&work, &["commit", "-m", "main2"]);
+        git(&work, &["merge", "--no-ff", "topic", "-m", "merge topic"]);
+        let merge_oid = head_of(repo);
+        assert!(parent_count(repo, &merge_oid) >= 2);
+        let porcelain_before = porcelain(repo);
+        let w = StdGitWrite::new();
+        for oid in ["deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", "-n", "--abort"] {
+            w.revert(repo, oid, GitWriteApproval::granted())
+                .expect_err("must fail honestly");
+            assert_eq!(head_of(repo), merge_oid);
+            assert_eq!(porcelain(repo), porcelain_before);
+        }
+        w.revert(repo, &merge_oid, GitWriteApproval::granted())
+            .expect_err("merge without -m");
+        assert_eq!(head_of(repo), merge_oid);
+        assert_eq!(porcelain(repo), porcelain_before);
+        assert_eq!(head_of(repo), merge_oid);
+        let _ = head_main;
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

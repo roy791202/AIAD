@@ -2498,6 +2498,7 @@
       contents: payload.contents,
       patch: payload.patch,
       contentHash: payload.contentHash,
+      oid: payload.oid,
     };
     const box = document.getElementById("git-approve");
     const title = document.getElementById("git-approve-title");
@@ -2570,6 +2571,8 @@
           ? "審核 Fetch prune"
           : op === "pull-ff-only"
           ? "審核 Pull (ff-only)"
+          : op === "revert"
+          ? "審核 Revert"
           : op === "conflict-save"
           ? "審核 Conflict Save"
           : op === "conflict-continue"
@@ -2662,6 +2665,8 @@
           ? "核准後經 git_write_fetch_prune → GitWritePort；執行 git fetch --prune -- remote，只刪過期的遠端追蹤 refs。不加 --prune-tags／--force／+refspec／--update-head-ok／--add／--delete／--push／--mirror，不 pull／merge／rebase。HEAD 與工作區不變。拒絕則無突變。"
           : op === "pull-ff-only"
           ? "核准後經 git_write_pull_ff_only → GitWritePort；執行 git pull --ff-only -- remote [branch]，只允許快轉。不加 --rebase／--no-ff／--force／+refspec。分歧或髒覆寫會誠實失敗並保留本機。拒絕則無突變。"
+          : op === "revert"
+          ? "核准後經 git_write_revert → GitWritePort；執行 git revert --no-commit -- oid，反向結果進工作區與 Index，不移動 HEAD。不加 -m、不加 --continue／--skip／--abort，不 rebase／push／cherry-pick。Merge 提交與選項形 OID 誠實失敗。活動租約先拒絕。拒絕則無突變。"
           : op === "conflict-save"
           ? "核准後經 git_write_conflict_save → GitWritePort；寫入 " +
             (payload.path || "") +
@@ -3685,6 +3690,34 @@
           toast("Pull 失敗（未假裝成功）");
           await cmdGitRefresh();
         }
+      } else if (op === "revert") {
+        const oid = pendingGitWrite.oid || "";
+        if (!oid.trim() || oid.trim().charAt(0) === "-") {
+          hideGitApprove();
+          setGitStatusLine("OID 無效或為選項形名稱，未 revert", true);
+          return;
+        }
+        const dto = await invoke("git_write_revert", {
+          args: { repo: repo, oid: oid.trim(), approved: true },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已準備 revert --no-commit " + oid.trim() + "（HEAD 未移動；請檢視後另行提交）",
+            false
+          );
+          toast("Revert 已準備（未提交）");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "revert 失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（HEAD 與工作區依 Git 真實結果保留）",
+            true
+          );
+          toast("Revert 失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
       } else if (op === "conflict-save") {
         const path = pendingGitWrite.path;
         if (!path) {
@@ -4391,6 +4424,9 @@
           showGitApprove("fetch-prune", {
             remote: remote || (picker && picker.value) || "origin",
           });
+        },
+        revert: function (oid) {
+          showGitApprove("revert", { oid: oid || "" });
         },
         remotePull: function (remote, branch) {
           const picker = document.getElementById("git-ux-remote-picker");
