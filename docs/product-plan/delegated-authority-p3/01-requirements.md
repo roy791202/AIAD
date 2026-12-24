@@ -9,7 +9,7 @@
 P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構上到不了真實遠端）。**P3 的唯一目標：把 P2 判定為 ALLOWED 的動作，透過「真實 adapter」實際執行，並以真實憑證與真實平台保護為權威。**
 
 - **只換最外層 adapter 與能力開關的真實條件**；判定邏輯、ports 介面、不變量**沿用 P2 的設計，不重寫、不鬆動**。
-- **唯一的結構性放寬**：P2 的 adapter 因為全是 fake，分層測試禁止 adapter 使用 net/process；P3 的真實 GitHub adapter 必須能跑 `gh`／連網，因此需要**窄幅放寬「adapter 可用 process/net」**。這是與 P2 的一處明確矛盾，須 Owner 拍板放寬方式（見 §10 P3-OQ-7），不是默默沿用。
+- **唯一的結構性放寬**：P2 的 adapter 因為全是 fake，分層測試禁止 adapter 使用 net/process；P3 的真實 GitHub adapter 必須能跑 `gh`／連網，因此需要**窄幅放寬「adapter 可用 process/net」**。這是與 P2 的一處明確矛盾；**Owner 2026-12-24 已決＝選 b（只經注入 `CommandRunner`／`HttpClient` seam，見 §9／§10 P3-OQ-7）**，不是默默沿用。
 - 本輪依 Q5 **只做 `pr.merge`**（接真實 GitHub）；`asset.publish` 的真實化延後獨立切片。
 - 依 Q1 **先對 test/staging repo 驗證**，再把旗標指向正式 repo。
 

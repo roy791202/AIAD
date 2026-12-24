@@ -34,8 +34,8 @@
 | 0 | Dev | U/S 測試綠、`structural`/`layering` 零違規 | 全綠、結構零違規 |
 | 0.5 | audit-only | `enabled=off`：引擎對 test repo 判定＋稽核但不合併，量化誤報率 | 誤報率可接受 |
 | 1 | **test/staging repo** | `enabled=on`，白名單只含 test repo；真實 evaluate→merge→audit（S-P3-07） | 誤報率低、0 未授權副作用、降級/RECONCILE 正確 |
-| 2 | **Prod repo canary** | 把單一 prod repo 加入白名單，但**窄**：單一 PR 類型/低量/特定 target | 窄範圍穩定、0 未授權副作用、平台零繞過 |
-| 3 | Prod 放量 | 逐步擴大 PR 類型/量 | 每檔健康綠才擴 |
+| 2 | **Prod repo canary** | **前置（OQ-3）：先收緊 main ruleset＋加 CODEOWNERS、Owner 核准**；再把單一 prod repo 加入白名單，但**窄**：單一 PR 類型/低量/特定 target | 窄範圍穩定、0 未授權副作用、平台零繞過 |
+| 3 | Prod 放量 | **放量 5%→50%→100%**，逐步擴大 PR 類型/量，每階段 Owner 確認 | 每階段健康綠才擴 |
 | — | （asset.publish／autonomous：**本輪外**） | — | — |
 
 - 每階段由 §5 指標綠才往下；任一硬指標壞→§6 回滾。策略欄＝`Canary`＋`FeatureFlag`。

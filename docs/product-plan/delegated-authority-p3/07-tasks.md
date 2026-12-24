@@ -33,7 +33,7 @@
 | T02 | **PD-P3-DA-SECRETS-01** | 憑證安全載入／缺→Unavailable | S-P3-02 | adapters | 02-1,02-2 | T01 | 3 |
 | T03 | **PD-P3-DA-STATUS-01** | 真實狀態映射（pass/保護拒絕/pending→證據） | S-P3-01 | adapters | 01-1,01-2,01-6 | T01,T02 | 5 |
 | T04 | **PD-P3-DA-STATUS-02** | 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料 | S-P3-01 | adapters | 01-3,01-4,01-5 | T03 | 3 |
-| T04b | **PD-P3-DA-STATUS-03** | 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋**提供改名/搬移前舊路徑給 diff_scope**（供 03-9） | S-P3-01 | adapters(+app) | 01-7,01-8 | T03 | 3 |
+| T04b | **PD-P3-DA-STATUS-03** | 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋**改名/搬移時回報新舊兩路徑給 diff_scope（含專屬測試，01-9）** | S-P3-01 | adapters(+app) | 01-7,01-8,01-9 | T03 | 3 |
 | T05 | **PD-P3-DA-MERGE-01** | 合併執行器＋expected head＋拒盲合（**U 測用假 CommandRunner，不含任何真實合併；真合併在 T13**） | S-P3-03 | adapters(+app接線) | 03-1,03-2,03-3 | T02,T03 | 5 |
 | T05b | **PD-P3-DA-MERGE-03** | merge 當下 head 已前進→match-head 失敗→BLOCKED、不合併 | S-P3-03 | adapters(+app) | 03-8 | T05 | 2 |
 | T06 | **PD-P3-DA-MERGE-02** | AT-G1 不呼叫＋真實平台拒絕→BLOCKED＋稽核無祕密 | S-P3-03 | adapters(+app) | 03-4,03-6,03-7 | T05 | 4 |
@@ -51,10 +51,10 @@
 | T14 | **PD-P3-DA-INTEGRATION-02** | test repo 整合：強制不可用→非 ALLOWED／強制不明→RECONCILE | S-P3-07 | tests(整合) | 07-3,07-4 | T08,T13 | 3 |
 | T14b | **PD-P3-DA-INTEGRATION-04** | test repo 整合（**真實驗證**）：真實平台拒絕→BLOCKED／merge 當下 head 前進→match-head 失敗／**真合併後 post-merge 失敗→BLOCK_DOWNSTREAM** | S-P3-07 | tests(整合) | 07-7,07-8,07-9 | T05b,T06,T09,T13 | 3 |
 | T15 | **PD-P3-DA-ENABLE-01** | 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停 | S-P3-08 | 設定/app接線+doc | 08-1,08-2,08-3 | T06 | 3 |
-| T15b | **PD-P3-DA-ALLOWLIST-01** | 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關） | S-P3-08 | app/設定 | 08-6 | T05 | 3 |
-| T16 | **PD-P3-DA-RELEASE-01** | 發版治理：Prod 卡真實 approvedBy/rollbackPlan＋未授權副作用→回滾＋v0.2.0 升版/CHANGELOG（發版 PR 才建 Deployment 卡） | S-P3-08 | 發版/doc | 08-4,08-5 | T15、全部 | 3 |
+| T15b | **PD-P3-DA-ALLOWLIST-01** | 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）＋**白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）＝本張實作** | S-P3-08 | app/設定 | 08-6 | T05 | 3 |
+| T16 | **PD-P3-DA-RELEASE-01** | 發版治理：Prod 卡真實 approvedBy/rollbackPlan＋未授權副作用→回滾＋v0.2.0 升版/CHANGELOG（發版 PR 才建 Deployment 卡）。**OQ-6 已決：本輪不派**，發版留 P2 實作與 Prod 關卡後的獨立 PR | S-P3-08 | 發版/doc | 08-4,08-5 | T15、全部 | 3 |
 
-> 另有一張**非程式的決策卡** `PD-P3-DA-OQ-DECIDE-01`（掛 Epic，role=high-tier）：追蹤 Owner 需於派工前回覆 **P3-OQ-1~8**；不含情境、不估程式工時。
+> 另有一張**非程式的決策卡** `PD-P3-DA-OQ-DECIDE-01`（掛 Epic，role=high-tier）：**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補；不含情境、不估程式工時。
 
 ## 相依順序（粗排）
 
@@ -68,14 +68,15 @@ T01 ─┬─ T02 ─┬─ T03 ─┬─ T04
      │       │       └─ T12b / T12c
      │       └─ T10 ─ T11 ─ T12
      └── 整合（真實寫入，須待 T06b/T12c/T15/T15b 先就緒）： T13 ─ T13b / T14 / T14b
+     T04b ─(舊路徑)→ T06b（受保護路徑清單，從可信 base 讀）
 ```
-> **真實寫入閘門**：T13/T13b/T14 是唯一對真實 repo 寫入之處，相依於 T06b（受保護路徑清單）、T12c（gh 白名單）、T15（旗標）、T15b（標的白名單）；排在所有真實合併之前。
+> **真實寫入閘門**：T13/T13b/T14/T14b 是唯一對真實 repo 寫入之處，相依於 T06b（受保護路徑清單）、T12c（gh 白名單）、T15（旗標）、T15b（標的白名單）；排在所有真實合併之前。
 
 ## 待決／風險（給 Owner）
 
 - **整合測試的 CI 執行**：若要在 CI 對 test repo 跑 `#[ignore]` 整合測試，可能需動 `.github/workflows`（屬強制機制）→ 需 **Owner guard-change**（guard-change 標籤＋Owner 審查；repo 無 CODEOWNERS）。建議本輪整合測試先以本機/手動對 test repo 跑，CI 僅跑 U/S。
-- **OQ 已決（Owner 2026-12-24）**：net/process＝**選 b（只經注入 seam）**（OQ-7）；grant 簽發者＝**Owner**、test 期重用平台身分（OQ-5）；冪等/登錄＝**test 期檔案式、過 port**（OQ-8）；憑證走環境變數、token 只授權 sandbox、無 admin、正式另開（OQ-2）。這些定案後 T01/T02/T07/T08/T10/T11/T12c 可照此實作；**實際建立 test repo／token／改 ruleset／加 CODEOWNERS 不在本輪，執行前另請 Owner**。
-- **v0.2.0 發版（T16）是否本輪就做**（或只到「能力就緒、旗標 off」）＝P3-OQ-6；本預製 PR **不建 Deployment 卡**（避免觸發 CHANGELOG 關卡，見 08 §7）。
+- **OQ 已決（Owner 2026-12-24）**：net/process＝**選 b（只經注入 seam）**（OQ-7）；grant 簽發者＝**Owner**、test 期重用平台身分（OQ-5）；冪等/登錄＝**test 期檔案式、過 port**（OQ-8）；憑證走環境變數、token 只授權 sandbox、無 admin、正式另開（OQ-2）。以上已定案，T01/T02/T07/T08/T10/T11/T12c 照此實作；**實際建立 test repo／token／改 ruleset／加 CODEOWNERS 不在本輪，執行前另請 Owner**。
+- **v0.2.0 發版（T16）＝OQ-6 已決：本輪不做**（止於「能力就緒、旗標 off」）；T16 本輪不派、發版留獨立 PR；本 PR **不建 Deployment 卡**（避免觸發 CHANGELOG 關卡，見 08 §7）。
 
 ## 下一步
 

@@ -55,6 +55,11 @@ Feature: Real GitHub platform state is authoritative (read-only)
     Given the PR's changed-file list cannot be read completely
     When the engine evaluates diff scope
     Then it does not treat the diff as safe; result is not ALLOWED
+
+  Scenario: S-P3-01-9 On rename/move the read adapter really reports the old path (feeds diff_scope)
+    Given a real PR whose diff renames/moves a file from an old path to a new path
+    When the read adapter reports the changed files
+    Then it reports both the new and the original old path, so diff_scope can match a protected old path
 ```
 
 ## S-P3-02 憑證安全載入、永不落地
@@ -179,10 +184,10 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     When the engine recovers
     Then it never re-issues the merge; it reconciles against the authoritative PR state
 
-  Scenario: S-P3-04-8 In-flight operation record survives a process restart (persistence pending OQ-8)
+  Scenario: S-P3-04-8 In-flight operation record survives a process restart (OQ-8 decided = file-based via a port)
     Given an operation was dispatched and the process restarted before the response was recorded
     When the engine starts again and sees the same operation key
-    Then no duplicate merge is issued; the in-flight record is reconciled (persistence backend decided by P3-OQ-8)
+    Then no duplicate merge is issued; the in-flight record is reconciled (test-phase file-based store behind a port, per OQ-8)
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -333,10 +338,10 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When any unauthorized remote side effect is observed
     Then it is treated as a hard failure and rollback is triggered
 
-  Scenario: S-P3-08-6 A non-allowlisted target repo is refused; default allows only the test repo
-    Given a merge whose target repo is not in the configured allowlist
+  Scenario: S-P3-08-6 A non-allowlisted target repo is refused; allowlist read from trusted base; default test-only
+    Given a merge whose target repo is not in the configured allowlist, read from a trusted base (never the PR's own version)
     When the engine would execute
-    Then it is refused and nothing is merged; by default only the test/staging repo is allowed
+    Then it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed
 ```
 
 ---
@@ -358,7 +363,8 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 只換 adapter、不新增繞過 | S-P3-06-1/-2/-3/-4 |
 | test-repo-first | S-P3-07-5/-6 |
 | 惰性保險（flag off 不執行） | S-P3-08-1 |
-| 標的 repo 白名單（預設 test-only） | S-P3-08-6 |
+| 標的 repo 白名單（預設 test-only、從可信 base 讀、PR 不可自改放寬） | S-P3-08-6 |
+| 改名/搬移時讀取 adapter 回報舊路徑（餵 diff_scope） | S-P3-01-9 |
 | 真實 CLI 窄指令（禁 --admin/gh api 寫入） | S-P3-06-5 |
 | token 最小權限、測試/正式分開 | S-P3-02-5 |
 | 合併寫入不重試→RECONCILE | S-P3-04-6/-7 |
@@ -371,7 +377,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 
 | Story | 情境數 | 測試（步驟 6 填） |
 |---|---|---|
-| S-P3-01 | 8 | `s_p3_01_*` |
+| S-P3-01 | 9 | `s_p3_01_*` |
 | S-P3-02 | 5 | `s_p3_02_*` |
 | S-P3-03 | 9 | `s_p3_03_*` |
 | S-P3-04 | 8 | `s_p3_04_*` |
@@ -379,4 +385,4 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | S-P3-06 | 5 | `s_p3_06_*` |
 | S-P3-07 | 9 | `s_p3_07_*` |
 | S-P3-08 | 6 | `s_p3_08_*` |
-| 合計 | 56 | — |
+| 合計 | 57 | — |

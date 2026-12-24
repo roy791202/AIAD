@@ -32,6 +32,7 @@
 | 01-6 | `s_p3_01_6_pending_is_pending` | U | 錄製 pending → 證據 pending（→WAIT） |
 | 01-7 | `s_p3_01_7_evidence_bound_to_head` | U | 證據 head≠判定 head → 不算滿足 |
 | 01-8 | `s_p3_01_8_incomplete_filelist_failsafe` | U | 檔案清單讀不完整 → 非 ALLOWED |
+| 01-9 | `s_p3_01_9_reports_renamed_old_path` | U | 改名/搬移時讀取 adapter 回報新舊兩路徑（餵 diff_scope；T04b 實作） |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
 
 **S-P3-02 祕密載入**
@@ -94,7 +95,7 @@
 | 08-3 | `s_p3_08_3_flag_off_stops_now` | U | 關 flag 即停、免改碼 |
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
-| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；預設只 test repo |
+| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15b 實作）**；預設只 test repo |
 
 ## 4. valid-RED 策略（greenfield）
 
@@ -104,10 +105,10 @@
 - 皆為 greenfield，先看到有效失敗再寫實作。
 - **T07/T09 的 valid-RED 確認**：
   - **T07（冪等 04-1/04-2）**：若 P2 實作後 app 已具同 key no-op 冪等，則 04-1/04-2 在 P3 **屬回歸測試（維持 GREEN）**，驗證接上真實 adapter 後仍成立；不勉強製造 RED。若 P2 尚無此邏輯，則對空殼期望 `NO_DUPLICATE_EFFECT` 失敗＝RED、補邏輯後 GREEN。冪等後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟保證見 04-8）。
-  - **T07 新增 04-8（跨程序重啟）**：程序重啟後同 operation key 仍不得重發合併——此為**有效 RED**（空殼無跨重啟紀錄）；其持久化後端（記憶體/檔案/DB）**依 P3-OQ-8 定案後**才決定實作，測試先以注入的紀錄儲存 seam 表達期望。
+  - **T07 新增 04-8（跨程序重啟）**：程序重啟後同 operation key 仍不得重發合併——此為**有效 RED**（空殼無跨重啟紀錄）；持久化後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟成立），測試以注入的紀錄儲存 port 表達期望。
   - **T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試 04-4/04-7）**：空殼尚無 post-merge 驗證與不重試邏輯，期望 `BLOCK_DOWNSTREAM_AND_ESCALATE` 且無重發＝**RED**；補 app 邏輯後 GREEN。
   - 以上 app 內部補邏輯皆**不改 app 對外契約**，與「app 介面不變」不矛盾。
-- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T13b/T14**，它們相依於 T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
+- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T13b/T14/T14b**，它們相依於 T06b（受保護路徑清單）、T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
 
 ## 5. 降級／平台／依賴失效覆蓋
 

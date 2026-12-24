@@ -21,7 +21,7 @@
 | **S-P3-05** | 作為 Owner，我要**真實授權來源**：grant 經真實簽發/核准驗證後登錄、可撤銷；mock/空 registry 退場 | P3-C | adapters/registry、identity、certification | 8 |
 | **S-P3-06** | 作為治理，我要**真實 adapter 不新增任何繞過面**（force/bypass/self_grant），型別＋分層＋源碼掃描釘死 | 橫切 | tests/layering、structural | 3 |
 | **S-P3-07** | 作為獨立驗證者，我要對 **test/staging repo** 跑真實 evaluate→merge→audit 整合驗證（CI gated），含拒絕/降級/不明情境 | P3-A/B/C | tests/github_integration | 5 |
-| **S-P3-08** | 作為 Owner，我要以**旗標關卡＋健康指標逐步開**真實能力，並出 **v0.2.0 發版**（CHANGELOG、Prod Deployment 填真實 approvedBy） | P3-E | 設定/旗標、runbook、發版 | 5 |
+| **S-P3-08** | 作為 Owner，我要以**旗標關卡＋健康指標逐步開**真實能力（**發版部分本輪不做：OQ-6＝止於旗標 off；v0.2.0／CHANGELOG／Prod Deployment 留獨立發版 PR**） | P3-E | 設定/旗標、runbook、發版 | 5 |
 
 - **範圍切分說明**：S-P3-03（合併）與 S-P3-04（合併後/對帳/冪等）分開，確保各自一個 Sprint 內可做完並獨立驗收；S-P3-05 一張 Story 底下再切 registry／identity／certification 三個 Task（步驟 7）。
 - **不變量的驗證歸屬**：default-deny、exact match、no_implicit_grant、forbidden 不可表達、AT-G1——其**判定邏輯由 P2 core 設計並待 P2 實作後落地**（P2 尚未實作，見前置）；P3 不重寫純邏輯，而是驗證「這些不變量在**接上真實 adapter 後仍端到端成立**」（S-P3-03 拒絕時真實 adapter 不被呼叫、S-P3-06 結構無繞過、S-P3-07 整合情境）。
