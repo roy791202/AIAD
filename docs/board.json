@@ -33479,6 +33479,51 @@
       ]
     },
     {
+      "id": "PD-UI-WIZARD-ENTER-CLOSE-01",
+      "level": "Task",
+      "title": "新專案精靈按 Enter 會誤關：Enter 改為下一步，任何關閉都釋放工作階段",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T18:03:37+08:00",
+      "startedAt": "2026-12-24T18:03:37+08:00",
+      "updatedAt": "2026-12-24T18:24:08+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/344",
+      "notes": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "by": "dev-agent",
+          "text": "建卡：使用者 2026-12-24 同意開卡（由主控代理轉達）。來源：PD-UI-WIZARD-DIALOG-FIX-01（PR #336）驗收時發現的既有問題：第 1、3、4 步在單行輸入框按 Enter，精靈直接關閉且不送 wizard_cancel。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。已重現：誤關後 run() 不結束、host 工作階段不釋放、草稿無法取回，但可重新開啟精靈。只改 project-wizard-ui.js。RED：11 條中 9 條斷言失敗（另 2 條是守住原行為）；GREEN：project-wizard-enter.test.cjs 11/11、ui 全部 116 過。headless Chrome 實按 Enter 走完六步，含輸入法組字。原生 Tauri 視窗未驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "EPIC-ALERT-MONITOR",
       "level": "Epic",
       "title": "ALERT / Pipeline Monitor（產線監控告警）",
