@@ -33362,7 +33362,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-24T13:22:13+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33393,7 +33393,7 @@
           "given": "card \"T-1\" is \"Red\" because <condition>",
           "when": "a monitor tick runs",
           "then": "Telegram is <pushed>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-04-4",
@@ -33417,7 +33417,7 @@
           "given": "card \"T-1\" was escalated, then recovered out of Red, then re-entered a no-retry Red state",
           "when": "a monitor tick runs",
           "then": "it may escalate again as a distinct event",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -33425,6 +33425,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-24T13:22:13+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-3/04-6 標 Red：PD-ALERT-ESCALATE-CORE-01 單元測試已存在，尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -34058,14 +34063,16 @@
       "level": "Task",
       "title": "T11 monitor-core 無可重試位置判定",
       "parentId": "S-ALERT-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T13:22:13+08:00",
+      "updatedAt": "2026-12-24T13:22:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/326",
       "estimate": {
         "hours": 2
       },
@@ -34083,6 +34090,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：Q3 無可重試條件集合。"
+        },
+        {
+          "at": "2026-12-24T13:22:13+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：空規則下 4 條單元測試失敗；GREEN：4/4。Q2/Q3 依使用者 2026-12-20 決定（退回≥2／RESLICE_REQUIRED／殭屍推；CI 重跑／可 rebase／首次退回不推；Red 滿 60 分），優先順序由管理者補。T13 需提供欄位見 PR #326。"
         }
       ],
       "history": [
@@ -34092,6 +34104,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T13:22:13+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #326；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
