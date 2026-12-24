@@ -12,4 +12,5 @@ mod process_tree;
 pub mod runner;
 pub mod state;
 pub mod telegram;
+pub mod telegram_send;
 pub mod tick_scheduled;
