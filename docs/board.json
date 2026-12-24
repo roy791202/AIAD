@@ -36958,7 +36958,31 @@
           "given": "an approval_ref that the IdentityPort does not verify",
           "when": "registration or evaluation is attempted with it",
           "then": "the registry does not accept it; matching request DENIED",
-          "status": "None"
+          "tests": [
+            "tests/registry_identity.rs::s_da_02_6_registry_starts_empty",
+            "tests/registry_identity.rs::s_da_02_6_verified_grant_is_registered_unchanged",
+            "tests/registry_identity.rs::s_da_02_6_forged_approval_no_grant",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_identity_registers_nothing",
+            "tests/registry_identity.rs::s_da_02_6_issuer_cannot_be_the_subject",
+            "tests/registry_identity.rs::s_da_02_6_version_has_to_fit_the_audit_format",
+            "tests/registry_identity.rs::s_da_02_6_wildcard_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_unclear_name_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_visible_names_in_any_script_are_accepted",
+            "tests/registry_identity.rs::s_da_02_6_errors_never_carry_grant_content",
+            "tests/registry_identity.rs::s_da_02_6_version_must_exceed_every_registered_one",
+            "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_the_target",
+            "tests/registry_identity.rs::s_da_02_6_grant_id_keeps_its_scope",
+            "tests/registry_identity.rs::s_da_02_6_grant_registered_as_revoked_stays_revoked",
+            "tests/registry_identity.rs::s_da_02_6_version_is_unique_per_target",
+            "tests/registry_identity.rs::s_da_02_6_concurrent_registrations_never_share_a_version",
+            "tests/registry_identity.rs::s_da_02_6_lookup_needs_all_four_fields",
+            "tests/registry_identity.rs::s_da_02_6_revoking_changes_only_the_status",
+            "tests/registry_identity.rs::s_da_02_6_revoking_reaches_the_latest_version_of_that_grant",
+            "tests/registry_identity.rs::s_da_02_6_registry_never_revives_or_falls_back",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_registry_answers_and_changes_nothing",
+            "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-7",
@@ -37692,14 +37716,16 @@
       "level": "Task",
       "title": "T04 RegistryPort(verified-only)＋Identity/Certification/Clock fake",
       "parentId": "S-DA-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:37:49+08:00",
+      "updatedAt": "2026-12-24T21:32:49+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/338",
       "estimate": {
         "hours": 3
       },
@@ -37716,6 +37742,21 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "InMemoryRegistry 預設空、登記前經 IdentityPort 驗證、測試外不 seed、支援撤銷；MockIdentity 只對 fixture 回 verified；FakeCertification；FixedClock。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：方法為 unimplemented 時 tests/registry_identity.rs 20 條全失敗；GREEN：20 條全過；逐一改壞 registry 的 10 條規則都有測試失敗，已還原。S-DA-02-6 只驗到 registry 不收偽造批准，「相符請求 DENIED」要等 evaluator，情境標 Red。未啟用任何真實能力。規格疑點見 PR #338。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "by": "dev-agent",
+          "text": "送驗前補強：同一 grant_id 已登記過（含已撤銷）時，新版本的 subject、action、resource、target 必須與先前相同，否則 Rejected；要換範圍就用新的 grant_id。規格未寫，管理者採較嚴做法，P3 真實 registry 應沿用。RED：新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 22 條全過。S-DA-02-6 的 DENIED 半邊由 T05 認領；approval 未綁定 grant 內容，列為 P3 啟用前必辦。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "by": "dev-agent",
+          "text": "依驗收意見補強登記：七個名稱欄位空白、含看不見的字元（共用 core 的 is_clear_text）或前後有空格就拒絕，錯誤指出欄位與原因；版本超過 i64 上限拒絕；issuer 與 subject 比對不分大小寫。RED：各條新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 25 條全過。P3 前提：核准是否真的存在、同一 repo 不同寫法的正規化。同形字擋不住。"
         }
       ],
       "history": [
@@ -37725,6 +37766,27 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #338；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "送驗前補強登記規則；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "依驗收意見補強登記檢查；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
