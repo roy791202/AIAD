@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T18:45:05+08:00",
+  "updatedAt": "2026-12-24T20:56:59+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35390,6 +35390,52 @@
       ]
     },
     {
+      "id": "PD-ALERT-SCHEDULE-HARDEN-01",
+      "level": "Task",
+      "title": "T18 後續：拒絕含變數的路徑、顯示已停用的排程、工作定義順序",
+      "parentId": "S-ALERT-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T21:10:41+08:00",
+      "startedAt": "2026-12-24T21:10:41+08:00",
+      "updatedAt": "2026-12-24T21:14:29+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/349",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-ALERT-06-10",
+        "S-ALERT-06-11"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T21:14:29+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PD-ALERT-SCHEDULE-01（#347）的後續，須在真機測試前完成。1) 專案或程式路徑含 $( 或 % 時，schedule install（含 --dry-run）回 exit 1，不查工作排程器。2) schedule status 分辨已停用；重新安裝會恢復啟用，並在輸出說明；常見結果碼附說明。3) 工作定義的 TimeTrigger 依官方 schema 排序。RED：5 條失敗；GREEN：全過。沒有建立、修改、刪除或查詢任何真的 Windows 排程。未驗證：Windows 是否接受工作定義、使用者停用後實際回報的內容。03 §3.3 建議補的文字列在 PR，規格檔未改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T21:10:41+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-24T21:14:29+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "S-ALERT-07",
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",
@@ -35769,7 +35815,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T20:56:59+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35784,7 +35830,7 @@
           "given": "the last commit for \"PD-DEMO-01\" is <where>",
           "when": "the branches are read",
           "then": "the branch is listed for \"PD-DEMO-01\" with the time of that commit",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-2",
@@ -35792,7 +35838,7 @@
           "given": "a branch named <branch> and <pr>",
           "when": "the branches are read",
           "then": "it belongs to <task>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-3",
@@ -35800,7 +35846,7 @@
           "given": "several worktrees with uncommitted changes and staged changes",
           "when": "the branches are read",
           "then": "every branch, commit, staged change and file is unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-4",
@@ -35885,6 +35931,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分支通知不受看板過期或 observe 模式影響。分三批採納，見 07 §4.1。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "by": "dev-agent",
+          "text": "情境 08-1～08-3 標 Red：PD-ALERT-BRANCH-SCAN-01 的測試已存在（tests/branch_scan.rs），尚未獨立驗收。08-1：s_alert_08_1_seen_wherever_committed、s_alert_08_1_branch_without_commits；08-2：s_alert_08_2_task_of_branch、s_alert_08_2_real_branch_names；08-3：s_alert_08_3_nothing_changes、s_alert_08_3_allow_list_additions。其他情境未動。"
         }
       ],
       "history": [
@@ -35902,14 +35953,16 @@
       "level": "Task",
       "title": "T25 讀工單分支並對應 Task",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T20:36:45+08:00",
+      "updatedAt": "2026-12-24T20:56:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/348",
       "estimate": {
         "hours": 4
       },
@@ -35933,6 +35986,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。fetch 到專用命名空間 refs/alert-monitor/heads；origin/main 的看板也由本卡取出，PD-ALERT-STALE-READ-01（T24）相依本卡。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。讀本機與 GitHub 的分支、最後 commit 時間，從 main 的看板取出 Task，並用分支名對應唯一的 Task；分支抓不到是錯誤，不當成沒有分支。目前沒有程式呼叫它，由 T26、T27 接上。同一 PR 以獨立 commit 修 PD-ALERT-BOARD-GUARD-01 驗收的低度項：git 太快結束時誤報找不到 git；兩次 fetch 都加 --refmap=，不再移動使用者其他 ref；補上時限到結束整個子行程樹的測試。為此修改 tests/board_guard.rs（協調者同意）。RED：空殼時 15 條全失敗；GREEN：15 條全過。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -35942,6 +36000,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -36958,7 +37023,31 @@
           "given": "an approval_ref that the IdentityPort does not verify",
           "when": "registration or evaluation is attempted with it",
           "then": "the registry does not accept it; matching request DENIED",
-          "status": "None"
+          "tests": [
+            "tests/registry_identity.rs::s_da_02_6_registry_starts_empty",
+            "tests/registry_identity.rs::s_da_02_6_verified_grant_is_registered_unchanged",
+            "tests/registry_identity.rs::s_da_02_6_forged_approval_no_grant",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_identity_registers_nothing",
+            "tests/registry_identity.rs::s_da_02_6_issuer_cannot_be_the_subject",
+            "tests/registry_identity.rs::s_da_02_6_version_has_to_fit_the_audit_format",
+            "tests/registry_identity.rs::s_da_02_6_wildcard_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_unclear_name_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_visible_names_in_any_script_are_accepted",
+            "tests/registry_identity.rs::s_da_02_6_errors_never_carry_grant_content",
+            "tests/registry_identity.rs::s_da_02_6_version_must_exceed_every_registered_one",
+            "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_the_target",
+            "tests/registry_identity.rs::s_da_02_6_grant_id_keeps_its_scope",
+            "tests/registry_identity.rs::s_da_02_6_grant_registered_as_revoked_stays_revoked",
+            "tests/registry_identity.rs::s_da_02_6_version_is_unique_per_target",
+            "tests/registry_identity.rs::s_da_02_6_concurrent_registrations_never_share_a_version",
+            "tests/registry_identity.rs::s_da_02_6_lookup_needs_all_four_fields",
+            "tests/registry_identity.rs::s_da_02_6_revoking_changes_only_the_status",
+            "tests/registry_identity.rs::s_da_02_6_revoking_reaches_the_latest_version_of_that_grant",
+            "tests/registry_identity.rs::s_da_02_6_registry_never_revives_or_falls_back",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_registry_answers_and_changes_nothing",
+            "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-7",
@@ -37696,14 +37785,16 @@
       "level": "Task",
       "title": "T04 RegistryPort(verified-only)＋Identity/Certification/Clock fake",
       "parentId": "S-DA-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:37:49+08:00",
+      "updatedAt": "2026-12-24T21:32:49+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/338",
       "estimate": {
         "hours": 3
       },
@@ -37720,6 +37811,21 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "InMemoryRegistry 預設空、登記前經 IdentityPort 驗證、測試外不 seed、支援撤銷；MockIdentity 只對 fixture 回 verified；FakeCertification；FixedClock。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：方法為 unimplemented 時 tests/registry_identity.rs 20 條全失敗；GREEN：20 條全過；逐一改壞 registry 的 10 條規則都有測試失敗，已還原。S-DA-02-6 只驗到 registry 不收偽造批准，「相符請求 DENIED」要等 evaluator，情境標 Red。未啟用任何真實能力。規格疑點見 PR #338。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "by": "dev-agent",
+          "text": "送驗前補強：同一 grant_id 已登記過（含已撤銷）時，新版本的 subject、action、resource、target 必須與先前相同，否則 Rejected；要換範圍就用新的 grant_id。規格未寫，管理者採較嚴做法，P3 真實 registry 應沿用。RED：新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 22 條全過。S-DA-02-6 的 DENIED 半邊由 T05 認領；approval 未綁定 grant 內容，列為 P3 啟用前必辦。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "by": "dev-agent",
+          "text": "依驗收意見補強登記：七個名稱欄位空白、含看不見的字元（共用 core 的 is_clear_text）或前後有空格就拒絕，錯誤指出欄位與原因；版本超過 i64 上限拒絕；issuer 與 subject 比對不分大小寫。RED：各條新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 25 條全過。P3 前提：核准是否真的存在、同一 repo 不同寫法的正規化。同形字擋不住。"
         }
       ],
       "history": [
@@ -37729,6 +37835,27 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #338；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T17:59:23+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "送驗前補強登記規則；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "依驗收意見補強登記檢查；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
