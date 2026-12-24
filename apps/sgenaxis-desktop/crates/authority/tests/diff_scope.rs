@@ -288,7 +288,7 @@ const PART_OF_THE_CHECKS: [(&str, &[&str]); 13] = [
             "a/Directory.Build.targets",
             "Directory.Build.rsp",
             "Directory.Packages.props",
-            "packaging/.wix/extensions/a.dll",
+            "packaging/.wix/extensions/a.txt",
         ],
     ),
     (
