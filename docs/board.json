@@ -35580,6 +35580,52 @@
       ]
     },
     {
+      "id": "PD-ALERT-TELEGRAM-TESTS-02",
+      "level": "Task",
+      "title": "Telegram 傳輸測試：補 204 與 curl 環境變數，並查 exit 56",
+      "parentId": "S-ALERT-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T02:28:35+08:00",
+      "startedAt": "2026-12-25T02:28:35+08:00",
+      "updatedAt": "2026-12-25T02:54:08+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/360",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-ALERT-06-17",
+        "S-ALERT-06-18"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T02:54:08+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 tests/telegram_send.rs，產品未動。補上 204 不算成功、curl 的環境變數只有 SystemRoot；以 3 種產品變異確認抓得到，已還原。curl exit 56 的原因未查明：假服務原本就讀完請求才回應，模擬 27,900 次沒有重現，所以沒改關閉方式，只讓假服務印出自己的錯誤，可能再發生。高負載 210 次與最後改動後 42 次都是 0 失敗。見 PR #360。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T02:28:35+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T02:54:08+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #360；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "S-ALERT-07",
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",
