@@ -686,4 +686,17 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Record a submodule at a **local** URL. Requires approval.
+    /// `git submodule add -- <url> <path>`. URL must be a relative path or
+    /// `file://`. Never `http(s)` / `ssh://` / `git://`. Never `--force` /
+    /// `-f` / `--reference`. Never `--recursive` parent clone. Never push.
+    /// Duplicate paths fail honestly.
+    fn submodule_add(
+        &self,
+        repo: &str,
+        url: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 }
