@@ -158,4 +158,37 @@ mod tests {
         assert_eq!(light_of(&at(240)[0]).1, Light::Red);
         assert_eq!(light_of(&at(239)[0]).1, Light::Yellow);
     }
+
+    #[test]
+    fn s_alert_01_6_in_review_threshold_boundary() {
+        let at = |age| {
+            judge_stall(&snap(vec![card(
+                "R-1",
+                CardStatus::InReview,
+                age,
+                REVIEW_QA,
+            )]))
+        };
+        assert!(at(239).is_empty(), "just-under warn(240) is quiet");
+        assert_eq!(
+            light_of(&at(240)[0]).1,
+            Light::Yellow,
+            "exactly warn is Yellow"
+        );
+        assert_eq!(
+            light_of(&at(719)[0]).1,
+            Light::Yellow,
+            "just-under severe(720) is Yellow"
+        );
+        assert_eq!(light_of(&at(720)[0]).1, Light::Red, "exactly severe is Red");
+    }
+
+    #[test]
+    fn s_alert_01_judge_runs_stall_rule() {
+        let snapshot = snap(vec![card("T-1", CardStatus::InProgress, 150, IN_PROGRESS)]);
+        let verdicts = crate::core::judge(&snapshot);
+        assert_eq!(verdicts.verdicts, judge_stall(&snapshot));
+        assert_eq!(verdicts.verdicts.len(), 1);
+        assert_eq!(light_of(&verdicts.verdicts[0]).1, Light::Yellow);
+    }
 }

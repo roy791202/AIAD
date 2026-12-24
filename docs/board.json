@@ -32944,7 +32944,7 @@
           "given": "card \"T-1\" is In Progress and was last updated longer ago than the warn threshold but within the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Yellow\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-2",
@@ -32952,7 +32952,7 @@
           "given": "card \"T-1\" is In Progress and was last updated longer ago than the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Red\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-3",
@@ -32960,7 +32960,7 @@
           "given": "card \"T-1\" is In Progress and was updated more recently than the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-4",
@@ -32968,7 +32968,7 @@
           "given": "card \"T-1\" has status <status> and was last updated long ago",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light change is <changed>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-5",
@@ -32984,7 +32984,7 @@
           "given": "card \"T-1\" is In Progress with an age of <age> relative to the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-7",
@@ -33428,10 +33428,10 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-21T01:23:36+08:00",
-      "updatedAt": "2026-12-21T01:23:36+08:00",
+      "updatedAt": "2026-12-24T09:27:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "Pending",
       "prUrl": "https://github.com/roy791202/AIAD/pull/306",
       "estimate": {
@@ -33459,6 +33459,11 @@
           "at": "2026-12-21T01:23:36+08:00",
           "by": "dev-agent",
           "text": "RED：stall.rs 以空規則＋5 條 01-* 測試先跑，01-1/01-2/01-4/01-6 失敗（01-3 因空規則本就安靜而空過）；GREEN：規則實作後 5 條全過。門檻由 snapshot 帶入（Q2：In Progress 120/240、In Review/In QA 240/720，邊界含門檻），規則內無硬編數字；reason 自產文字不取卡片內文。In QA 一併納入監看（依 Owner Q2 指示）。另需最小觸及 core/mod.rs（judge 呼叫 stall）與 core/rules/mod.rs（pub mod stall），超出工單列舉檔案但屬必要接線。tdd 欄維持 None：Story BDD 情境另需 T03 整合測試才 Green，且規則禁止動別卡；單元層 01-* 已 Green。cargo clippy/fmt 通過、分層檢查 Green；workspace 既有 30 條 eluslot-adapters 失敗與本工單無關（同 T01 記錄）。READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T09:27:29+08:00",
+          "by": "dev-agent",
+          "text": "依協調 session 指示補完：併入 origin/main（merge）；補 In Review 門檻 239/240/719/720 邊界測試與經 judge() 的測試。變異驗證：warn 邊界改 > 時邊界測試失敗、severe 邊界改 > 時邊界測試失敗、judge() 不呼叫 stall 時 judge 測試失敗，皆已還原，規則行為未改。tdd=Green（#311 後涵蓋情境為 Red 即可）；Story S-ALERT-01 的 01-1/01-2/01-3/01-4/01-6 設 Red（測試已存在、尚未驗收），不設 Green。"
         }
       ],
       "history": [
@@ -33475,6 +33480,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "T02 基本停滯規則完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T09:27:29+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "補邊界與 judge 測試、併入 main、tdd=Green；仍 READY_FOR_TDD。"
         }
       ]
     },
