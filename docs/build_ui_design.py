@@ -94,7 +94,7 @@ dialogs=[
  dict(id='DLG-08',name='未儲存草稿',pages=['UI-14'],fields=['目前模組','revision','未儲存修改'],confirm='儲存草稿並離開',cancel='繼續編輯；另提供明確捨棄草稿',rules='寫入失敗保留輸入；不就地修改核准版本',tests=['BDD-SPEC-002-01']),
 ]
 
-tokens={'background':'#101112','panel':'#1b1d1f','panelRaised':'#23262a','border':'#34383e','text':'#eef0f3','muted':'#aeb5bf','blue':'#246bff','gray':'#a4adba','running':'#56a8ff','attention':'#f2b544','failed':'#f07979','complete':'#5bc98b','font':'Segoe UI / Microsoft JhengHei','mono':'Cascadia Code / Consolas','body_px':14,'secondary_px':12,'heading_px':18,'control_height_px':32,'radius_px':4,'spacing_px':[4,8,12,16,24],'reference_canvas':[1536,1024],'min_window':[1024,720]}
+tokens={'background':'#101112','panel':'#1b1d1f','panelRaised':'#23262a','border':'#34383e','text':'#eef0f3','muted':'#aeb5bf','blue':'#246bff','gray':'#a4adba','running':'#56a8ff','attention':'#f2b544','failed':'#f07979','complete':'#5bc98b','font':'Segoe UI / Microsoft JhengHei','mono':'Cascadia Code / Consolas','body_px':14,'secondary_px':12,'heading_px':18,'control_height_px':32,'radius_px':{'sm':3,'md':5,'lg':8},'spacing_px':[4,8,12,16,24],'reference_canvas':[1536,1024],'min_window':[1024,720]}
 for p in pages:
     p['bdd_refs']=[b['id'] for task in p['task_refs'] for b in taskmap[task]['bdd']]
     p['tdd_refs']=[b['test'] for task in p['task_refs'] for b in taskmap[task]['bdd']]
