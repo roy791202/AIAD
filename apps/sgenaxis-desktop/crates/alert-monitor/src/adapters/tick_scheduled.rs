@@ -4,7 +4,8 @@
 //! tick. Registering the Windows task is deployment work, not done here.
 use crate::app::run_tick::{run_tick, TickOutcome};
 use crate::ports::{
-    BoardReadPort, BoardWritePort, ClockPort, PortError, ThresholdConfigPort, TickTriggerPort,
+    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, MonitorStatePort, PortError,
+    ThresholdConfigPort, TickTriggerPort,
 };
 
 #[derive(Debug, Default)]
@@ -24,9 +25,11 @@ impl ScheduledTick {
         write: &mut dyn BoardWritePort,
         clock: &dyn ClockPort,
         thresholds: &dyn ThresholdConfigPort,
+        github: &dyn GitHubStatusPort,
+        state: &mut dyn MonitorStatePort,
     ) -> Result<TickOutcome, PortError> {
         self.wait_for_tick()?;
-        Ok(run_tick(read, write, clock, thresholds))
+        Ok(run_tick(read, write, clock, thresholds, github, state))
     }
 }
 

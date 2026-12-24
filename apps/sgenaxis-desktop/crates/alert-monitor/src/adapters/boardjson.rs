@@ -521,6 +521,11 @@ impl BoardReadPort for BoardJsonFile {
                 status: str_of(c, "status").into(),
                 light: str_of(c, "light").into(),
                 updated_at: progress_at(c).into(),
+                // Present but not a string is still "has a prUrl", never "no PR".
+                pr_url: c
+                    .get("prUrl")
+                    .filter(|v| !v.is_null())
+                    .map(|v| v.as_str().map_or_else(|| v.to_string(), String::from)),
             })
             .collect();
         let warnings = remove_stale_temps(&self.path);

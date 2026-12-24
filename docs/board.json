@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T11:50:34+08:00",
+  "updatedAt": "2026-12-24T12:50:38+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -25922,6 +25922,132 @@
       ]
     },
     {
+      "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01",
+      "level": "Task",
+      "title": "M03｜修正 viewer-refresh：無關的 refresh 失敗不停用現有預覽",
+      "parentId": "S-M03-VIEWER-REFRESH-REVIEW-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T12:14:14+08:00",
+      "updatedAt": "2026-12-24T13:04:38+08:00",
+      "startedAt": "2026-12-24T12:14:14+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/323",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-1",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-2",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-3",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-4",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-5",
+        "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-6"
+      ],
+      "bdd": [
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-1",
+          "title": "未授權呼叫者不影響現有預覽",
+          "given": "目前預覽可操作",
+          "when": "未授權呼叫者（含其他 consumer 或 window）送出 refresh",
+          "then": "回 UnauthorizedCaller，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-01..05, VRC-17..18, VRC-34..40"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-2",
+          "title": "過期或不相符的識別碼不影響現有預覽",
+          "given": "refresh 已成功，新預覽可操作",
+          "when": "重送舊的或不相符的 preview_session",
+          "then": "回 PreviewClosed，新預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-06..07"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-3",
+          "title": "格式錯誤的請求不影響現有預覽",
+          "given": "目前預覽可操作",
+          "when": "送出格式錯誤的 refresh 請求",
+          "then": "回 InvalidRequest 與原 details，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-08..14"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-4",
+          "title": "真正的失效仍停用預覽",
+          "given": "目前預覽可操作",
+          "when": "refresh 遇到 StaleRevision（只限預覽已落後，或 delivery 階段才發現版本改變）、相依失效、codec 錯誤，或其他維持原設計的失敗",
+          "then": "回原錯誤碼與 details，預覽標為 stale 且不可操作",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-15..16, VRC-19..20, VRC-23..29, VRC-32..33, VRC-41..43, VRC-46"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-5",
+          "title": "重複的 node id 會被拒絕",
+          "given": "投影的 mock_state 或 capabilities 有重複 node id",
+          "when": "送出 refresh",
+          "then": "回 DependencyNotReady（C1_CODEC），不替換預覽",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-21..22"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-REFRESH-CORRECTION-01-6",
+          "title": "只有請求版本不符時不影響仍是最新版的預覽",
+          "given": "目前預覽的 revision 與 capture 觀察到的相同",
+          "when": "送出 expected_revision 不符的 refresh",
+          "then": "回 StaleRevision 與原 details，預覽狀態完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/checker.py VRC-30..31, VRC-44..45, VRC-47..48"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 決定：未授權呼叫者、過期或不相符的識別碼（預覽未關閉時）、格式錯誤的請求，只回原錯誤，現有預覽不變。只新增 docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-refresh-correction/，原包不變，沒有產品程式。RED：原模型 202 項中 39 項失敗，都只差在預覽狀態；GREEN：修正模型 202/202，18 個改壞的模型都被抓到。READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "by": "dev-agent",
+          "text": "待使用者確認（目前維持原行為，停用預覽）：MissingBinding、StaleOwner、預覽本身已關閉、只有請求的 expected_revision 錯誤而預覽仍是最新版、身分紀錄格式錯誤的 DependencyNotReady。"
+        },
+        {
+          "at": "2026-12-24T12:37:24+08:00",
+          "by": "dev-agent",
+          "text": "使用者追加決定：請求的 expected_revision 不符但預覽仍是最新版時，只回 StaleRevision，預覽不變；預覽已落後於 capture 或 delivery 階段才發現版本改變，仍停用。另補驗收指出的案例缺口（多種錯誤同時出現、consumer 其他值、回傳狀態不與輸入共用物件）。RED：前一版模型 VRC-30、31 失敗；GREEN：212/212，32 個改壞的模型都被抓到。MissingBinding、StaleOwner、預覽已關閉、身分紀錄損壞維持原設計，使用者未另作決定；上一則備註的待確認清單以此為準。"
+        },
+        {
+          "at": "2026-12-24T13:04:38+08:00",
+          "by": "dev-agent",
+          "text": "複驗 FAIL（27a03d0b）修正，模型不變：情境 -4 的 StaleRevision 改為只限預覽已落後或 delivery 階段才發現版本改變；新增情境 -6（只有請求版本不符）；VRC-01～48 全部列入對應情境。補 VRC-41～48 與 8 個改壞的模型，這些模型在舊案例下全部未被抓到，補案例後 40/40 抓到，220/220 通過。待重新獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T12:14:14+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "建立修正包工單並完成 RED→GREEN；READY_FOR_TDD。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M03-VIEWER-CLOSE-REVIEW-01",
       "level": "Task",
       "title": "M03｜獨立複驗 viewer-close-review",
@@ -33036,7 +33162,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T10:58:20+08:00",
+      "updatedAt": "2026-12-24T12:24:24+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33083,7 +33209,7 @@
           "given": "card \"T-1\" is In Progress and stale",
           "when": "a monitor tick runs",
           "then": "no card light that depends on the GitHub signal is changed",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-6",
@@ -33107,7 +33233,7 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "a monitor tick runs and writes notes",
           "then": "no note, lightReason or history text contains the token or any secret",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-9",
@@ -33115,7 +33241,7 @@
           "given": "the only signals the use case reads are card updatedAt (via BoardRead) and PR/CI (via GitHubStatus)",
           "when": "a monitor tick runs",
           "then": "the use case requires no dev-agent heartbeat and no change to the implementation skill",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -33128,6 +33254,11 @@
           "at": "2026-12-24T10:58:20+08:00",
           "by": "dev-agent",
           "text": "情境 02-1～02-4 標 Red：PD-ALERT-CORE-STALLFULL-01 的單元測試已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "by": "dev-agent",
+          "text": "情境 02-5、02-8、02-9 標 Red：PD-ALERT-RUNTICK-M2-01 的整合測試已存在，尚未獨立驗收。02-6／02-7 未動。"
         }
       ],
       "history": [
@@ -33727,14 +33858,16 @@
       "level": "Task",
       "title": "T07 run-tick 兩訊號＋門檻＋MonitorState＋降級",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T12:24:24+08:00",
+      "updatedAt": "2026-12-24T12:50:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/324",
       "estimate": {
         "hours": 3
       },
@@ -33753,6 +33886,21 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：可編譯後 23 條斷言失敗（逾時 1、adapter 4、runtick_m2 18）；GREEN：eluslot-alert-monitor 全過。情境 S-ALERT-02-5/8/9 標 Red（測試已存在、尚未獨立驗收）。依管理者裁定另改 ports、github／boardjson adapter、config 與 state adapter。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（a8eb53d9）後依裁定修正：無法辨識的 check＝Unavailable；PR 編號限 1..i64 且無前導零；單卡問題與 GitHub 整體問題分開（未分類連續 3 次才算整體）；逾時含輸出管線並結束整個行程樹；不再查已合併 PR 的 main run；每 tick 查詢總時限（設定，至少 30 秒）。重新 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "07-tasks T07 允許清單外的改動（管理者已接受範圍），路徑相對 apps/sgenaxis-desktop/crates/alert-monitor：src/ports/mod.rs（依 PR 編號查詢、時限、PortError::Unclassified、checks_running、CardView.pr_url、degraded 記錄、查詢時限設定）；src/adapters/github.rs（查詢、嚴格判讀、逾時）；src/adapters/process_tree.rs（新，job object 結束子行程）；src/adapters/boardjson.rs（讀 prUrl）；src/adapters/config.rs（新，門檻與時限設定）；src/adapters/mod.rs（掛模組）；src/adapters/tick_scheduled.rs（傳入 GitHub 與 state port）；src/core/rules/stall.rs（只改理由字串，守住 M1 的 stalled: 斷言）；src/lib.rs（forbid(unsafe_code) 改 deny，僅 job object 模組 allow，同 sgenaxis-adapters 做法）；Cargo.toml（windows-sys =0.61.2，已在 lock 內）；alert-monitor.example.json（設定範例）；tests/runtick_m1.rs（只改呼叫端與 fake，未改斷言）；tests/github_adapter.rs；另 apps/sgenaxis-desktop/Cargo.lock（一行）。"
         }
       ],
       "history": [
@@ -33762,6 +33910,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
