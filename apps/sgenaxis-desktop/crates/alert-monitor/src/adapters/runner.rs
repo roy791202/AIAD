@@ -9,13 +9,14 @@ use crate::adapters::boardjson::BoardJsonFile;
 use crate::adapters::clock::SystemClock;
 use crate::adapters::config::{read_switch, replace_file, ConfigFile};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
+use crate::adapters::instance_lock::{InstanceLock, LockError};
 use crate::adapters::state::StateFile;
 use crate::adapters::tick_scheduled::ScheduledTick;
 use crate::ports::{BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -25,6 +26,7 @@ const DONE: u8 = 0;
 const UNUSABLE: u8 = 1;
 const FAILED: u8 = 2;
 const DEGRADED: u8 = 3;
+const BUSY: u8 = 4;
 
 const HELP: &str = "\
 alert-monitor: checks the project board once and ends.
@@ -55,6 +57,7 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/baseline.json  the time recorded by enable
   tools/board/runtime/alert-monitor/state.json     last successful check
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
+  tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
 
 Environment:
   ALERT_MONITOR_GH_TOKEN  Read-only GitHub token. Needed only when a stale card
@@ -65,6 +68,7 @@ Exit codes:
   1  the arguments, the settings or the recorded time are not usable
   2  the check failed, for example the board cannot be read or written
   3  done, but GitHub was needed and could not be read
+  4  another tick is still working on this project; nothing was done
 ";
 
 /// What the program needs from the machine it runs on.
@@ -73,8 +77,12 @@ pub trait Outside {
     type Board: BoardReadPort + BoardWritePort + Clone;
     type GitHub: GitHubStatusPort;
     fn clock(&self) -> Rc<dyn ClockPort>;
-    /// Value of [`TOKEN_VAR`], if it is set and not empty.
+    /// Value of [`TOKEN_VAR`], if it is set, not empty and usable.
     fn token(&self) -> Option<String>;
+    /// [`TOKEN_VAR`] is set, but to something that cannot be a token.
+    fn token_unusable(&self) -> bool {
+        false
+    }
     fn board(&self, path: &Path) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
 }
@@ -89,7 +97,10 @@ impl Outside for System {
         Rc::new(SystemClock)
     }
     fn token(&self) -> Option<String> {
-        std::env::var(TOKEN_VAR).ok().filter(|t| !t.is_empty())
+        std::env::var(TOKEN_VAR).ok().filter(|t| is_token(t))
+    }
+    fn token_unusable(&self) -> bool {
+        std::env::var_os(TOKEN_VAR).is_some_and(|t| !t.is_empty()) && self.token().is_none()
     }
     fn board(&self, path: &Path) -> BoardJsonFile {
         BoardJsonFile::new(path, self.clock())
@@ -97,6 +108,11 @@ impl Outside for System {
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub {
         GhCliGitHub::new(ProcessGhRunner, token).with_repo(repo)
     }
+}
+
+/// Visible ASCII only; anything else cannot be sent in a request header.
+fn is_token(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_graphic())
 }
 
 /// Where everything is, below the project folder.
@@ -107,6 +123,7 @@ pub struct Files {
     pub baseline: PathBuf,
     pub state: PathBuf,
     pub last_run: PathBuf,
+    pub lock: PathBuf,
 }
 
 impl Files {
@@ -118,6 +135,7 @@ impl Files {
             baseline: own.join("baseline.json"),
             state: own.join("state.json"),
             last_run: own.join("last-run.json"),
+            lock: own.join("monitor.lock"),
         }
     }
 }
@@ -233,6 +251,29 @@ pub fn turn_on(files: &Files, clock: &dyn ClockPort) -> Result<Enabled, PortErro
     enable(&files.config, &files.baseline, clock)
 }
 
+/// What is known about the token; never the token itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenState {
+    Missing,
+    Unusable,
+    Set,
+}
+
+impl TokenState {
+    /// Why GitHub could not be read, as far as the token can tell. Always names
+    /// [`TOKEN_VAR`].
+    fn github_unread(self) -> &'static str {
+        match self {
+            Self::Missing => "GitHub was needed, but ALERT_MONITOR_GH_TOKEN is not set",
+            Self::Unusable => "GitHub was needed, but ALERT_MONITOR_GH_TOKEN is not a usable value",
+            Self::Set => {
+                "GitHub was needed and could not be read; check the network and \
+                 ALERT_MONITOR_GH_TOKEN"
+            }
+        }
+    }
+}
+
 /// How one tick went. `reason` is fixed text: no card text and nothing an
 /// external service said is kept.
 #[derive(Default)]
@@ -257,8 +298,43 @@ fn tick<O: Outside>(
         let _ = writeln!(out, "The monitor is off. Nothing was checked.");
         return DONE;
     }
+    // Held until this function returns, after the last run is recorded. Without it
+    // nothing is read or written.
+    let _lock = match InstanceLock::acquire(&files.lock) {
+        Ok(lock) => lock,
+        Err(LockError::Busy) => {
+            let _ = writeln!(
+                err,
+                "alert-monitor: another run is still working on this project. Nothing was done."
+            );
+            return BUSY;
+        }
+        Err(LockError::Failed(kind)) => {
+            // No folder for the lock means no settings either: say that instead.
+            if let (ErrorKind::NotFound, Err(e)) = (kind, &switch) {
+                let _ = writeln!(err, "alert-monitor: {}", message(e));
+                return exit_code(e);
+            }
+            let _ = writeln!(
+                err,
+                "alert-monitor: monitor.lock cannot be opened: {kind:?}. Nothing was done."
+            );
+            return FAILED;
+        }
+    };
     let token = outside.token();
-    let token_set = token.is_some();
+    let token_state = if token.is_some() {
+        TokenState::Set
+    } else if outside.token_unusable() {
+        let _ = writeln!(
+            err,
+            "warning: {TOKEN_VAR} is set, but not a usable value: only visible ASCII \
+             characters can be used"
+        );
+        TokenState::Unusable
+    } else {
+        TokenState::Missing
+    };
     let report = switch
         .and_then(|_| ConfigFile::load(&files.config))
         .map_err(|e| (e, "the settings are not usable"))
@@ -268,7 +344,7 @@ fn tick<O: Outside>(
             Ok((config, baseline))
         })
         .and_then(|(config, baseline)| {
-            check_board(files, &config, baseline, token, outside, err)
+            check_board(files, &config, baseline, (token, token_state), outside, err)
                 .map_err(|e| (e, "the check could not start"))
         })
         .unwrap_or_else(|(e, reason)| {
@@ -292,7 +368,8 @@ fn tick<O: Outside>(
         "degraded": report.degraded,
         "skippedCards": report.skipped,
         "notWrittenCards": report.not_written,
-        "tokenSet": token_set,
+        "tokenSet": token_state != TokenState::Missing,
+        "tokenUsable": token_state == TokenState::Set,
     });
     if let Err(e) = record(&files.last_run, scheduled, run) {
         let _ = writeln!(
@@ -308,7 +385,7 @@ fn check_board<O: Outside>(
     files: &Files,
     config: &ConfigFile,
     baseline: Baseline,
-    token: Option<String>,
+    (token, token_state): (Option<String>, TokenState),
     outside: &O,
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
@@ -339,14 +416,14 @@ fn check_board<O: Outside>(
         say(format!("failed: {}", message(e)));
     }
     if let Some(why) = &outcome.degraded {
-        say(format!("degraded: {why}"));
+        say(format!("degraded: {why}. {}", token_state.github_unread()));
     }
     let (code, reason) = if outcome.failure.is_some() {
         (FAILED, "the board could not be checked or written")
     } else if !outcome.errors.is_empty() {
         (FAILED, "some cards could not be written")
     } else if outcome.degraded.is_some() {
-        (DEGRADED, "GitHub was needed and could not be read")
+        (DEGRADED, token_state.github_unread())
     } else {
         (DONE, "the check was completed")
     };
