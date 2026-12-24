@@ -3,6 +3,7 @@
 //! `BoardWritePort` is deliberately narrow: it cannot express Blue/Done, `status`
 //! or `approvedBy` — the governance guarantee is structural, not by discipline.
 
+use crate::core::snapshot::{CardStatus, Thresholds};
 use std::fmt;
 
 /// Failure of an outbound/inbound port call; adapters map their errors here.
@@ -109,9 +110,9 @@ pub trait MonitorStatePort {
     fn record_success_tick(&mut self, at: &str) -> Result<(), PortError>;
 }
 
+/// Warn/severe thresholds depend on the card status; values come from configuration.
 pub trait ThresholdConfigPort {
-    fn warn_minutes(&self) -> u32;
-    fn severe_minutes(&self) -> u32;
+    fn thresholds(&self, status: CardStatus) -> Thresholds;
 }
 
 /// What starts a tick (scheduler, manual…). Returns when a tick should run.

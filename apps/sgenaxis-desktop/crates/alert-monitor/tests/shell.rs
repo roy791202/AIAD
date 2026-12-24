@@ -1,4 +1,5 @@
 //! Shell compile tests: Port traits exist, are object-safe, and BoardWrite is narrow.
+use eluslot_alert_monitor::core::snapshot::{CardStatus, Thresholds};
 use eluslot_alert_monitor::core::{judge, SignalSnapshot, TickVerdicts};
 use eluslot_alert_monitor::ports::*;
 
@@ -57,6 +58,11 @@ fn should_declare_all_other_ports_object_safe() {
         _: Option<&dyn TickTriggerPort>,
     ) {
     }
+}
+
+#[test]
+fn should_declare_thresholds_by_card_status() {
+    let _: fn(&dyn ThresholdConfigPort, CardStatus) -> Thresholds = |p, s| p.thresholds(s);
 }
 
 #[test]
