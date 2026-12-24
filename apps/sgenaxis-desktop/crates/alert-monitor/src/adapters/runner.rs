@@ -130,7 +130,8 @@ pub trait Outside {
     fn git(&self, root: &Path) -> Git {
         Git::new(root)
     }
-    fn board(&self, path: &Path) -> Self::Board;
+    /// The board at `path`; what it writes gets its time from `clock`.
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
     /// The Task Scheduler. Only the real machine has one.
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
@@ -157,8 +158,8 @@ impl Outside for System {
     fn token_unusable(&self) -> bool {
         std::env::var_os(TOKEN_VAR).is_some_and(|t| !t.is_empty()) && self.token().is_none()
     }
-    fn board(&self, path: &Path) -> BoardJsonFile {
-        BoardJsonFile::new(path, self.clock())
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> BoardJsonFile {
+        BoardJsonFile::new(path, clock)
     }
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub {
         GhCliGitHub::new(ProcessGhRunner, token).with_repo(repo)
@@ -180,6 +181,7 @@ pub struct Files {
     pub board: PathBuf,
     pub config: PathBuf,
     pub baseline: PathBuf,
+    pub marks: PathBuf,
     pub state: PathBuf,
     pub last_run: PathBuf,
     pub lock: PathBuf,
@@ -194,6 +196,7 @@ impl Files {
             board: root.join("docs/board.json"),
             config: own.join("config.json"),
             baseline: own.join("baseline.json"),
+            marks: own.join("marks.json"),
             state: own.join("state.json"),
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
@@ -501,7 +504,7 @@ fn check_board<O: Outside>(
             });
         }
     };
-    let board = outside.board(&files.board);
+    let board = outside.board(&files.board, outside.clock());
     let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(
             read,

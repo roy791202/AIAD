@@ -1,4 +1,4 @@
-//! Git folders for the tests (PD-ALERT-BOARD-GUARD-01). Everything stays on this
+//! Git folders and files for the tests (PD-ALERT-BOARD-GUARD-01). Everything stays on this
 //! disk, with a made-up author and without the git settings of whoever runs them.
 #![allow(dead_code)] // Not every test file needs all of it.
 use std::fs;
@@ -52,6 +52,14 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     let (ok, text) = try_git(dir, args);
     assert!(ok, "git {args:?}: {text}");
     text
+}
+
+/// The memory of a monitor that is on and has marked nothing yet, as `enable` makes it
+/// (PD-ALERT-MARKS-01).
+pub fn empty_marks(path: &Path) {
+    let empty =
+        r#"{"version":1,"pending":[],"written":[],"redStarts":[],"events":[],"fixCards":[]}"#;
+    fs::write(path, empty).unwrap();
 }
 
 /// Every folder (`None`) and file below a folder, by relative path.

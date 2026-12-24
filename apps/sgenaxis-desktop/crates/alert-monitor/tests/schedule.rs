@@ -50,6 +50,7 @@ impl Folder {
         fs::create_dir_all(files.board.parent().unwrap()).unwrap();
         fs::write(&files.board, "{ \"items\": [] }").unwrap();
         fs::write(&files.baseline, json!({ "enabledAt": NOW }).to_string()).unwrap();
+        common::empty_marks(&files.marks);
         settings(&root, 120, false);
         root
     }
@@ -235,7 +236,7 @@ impl Outside for Machine {
     fn token(&self) -> Option<String> {
         self.token.clone()
     }
-    fn board(&self, _: &Path) -> BoardJsonFile {
+    fn board(&self, _: &Path, _: Rc<dyn ClockPort>) -> BoardJsonFile {
         unreachable!("a schedule command has no business with the board")
     }
     fn github(&self, _: &str, _: Option<String>) -> FakeGitHub {
@@ -1101,7 +1102,7 @@ fn should_never_reach_the_real_scheduler_by_default() {
         fn token(&self) -> Option<String> {
             None
         }
-        fn board(&self, _: &Path) -> BoardJsonFile {
+        fn board(&self, _: &Path, _: Rc<dyn ClockPort>) -> BoardJsonFile {
             unreachable!()
         }
         fn github(&self, _: &str, _: Option<String>) -> FakeGitHub {
