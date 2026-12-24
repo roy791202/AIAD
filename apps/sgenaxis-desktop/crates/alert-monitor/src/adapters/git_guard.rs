@@ -19,10 +19,10 @@ use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(30);
 const MAIN: &str = "refs/heads/main";
-const REMOTE_MAIN: &str = "refs/remotes/origin/main";
-const BOARD: &str = "docs/board.json";
+pub(crate) const REMOTE_MAIN: &str = "refs/remotes/origin/main";
+pub(crate) const BOARD: &str = "docs/board.json";
 
-/// The only fetch there is. Without the empty `--refmap` it would also move whatever
+/// Without the empty `--refmap` it would also move whatever
 /// refs the Owner's `remote.origin.fetch` names.
 const FETCH_MAIN: [&str; 8] = [
     "fetch",
@@ -35,13 +35,35 @@ const FETCH_MAIN: [&str; 8] = [
     "+refs/heads/main:refs/remotes/origin/main",
 ];
 
+/// Brings the branches of GitHub to a place of the monitor's own. `--prune` removes
+/// from there what is gone on GitHub; no other ref moves.
+pub(crate) const FETCH_BRANCHES: [&str; 9] = [
+    "fetch",
+    "--refmap=",
+    "--prune",
+    "--no-tags",
+    "--no-write-fetch-head",
+    "--no-recurse-submodules",
+    "--no-auto-maintenance",
+    "origin",
+    "+refs/heads/*:refs/alert-monitor/heads/*",
+];
+pub(crate) const LOCAL_BRANCHES: &str = "refs/heads";
+pub(crate) const GITHUB_BRANCHES: &str = "refs/alert-monitor/heads";
+pub(crate) const NOT_IN_MAIN: &str = "--no-merged=refs/remotes/origin/main";
+pub(crate) const IN_MAIN: &str = "--merged=refs/remotes/origin/main";
+/// Other formats could have signatures checked, by a program the repository names.
+pub(crate) const BRANCH_FORMAT: &str = "--format=%(objectname)|%(committerdate:unix)|%(refname)";
+
 /// Set for every call.
-const SETTINGS: [&str; 5] = [
+const SETTINGS: [&str; 6] = [
     "core.fsmonitor=false",
     "core.hooksPath=/dev/null",
     // Asked for the refs of borrowed object folders; `true` answers "none".
     "core.alternateRefsCommand=true",
     "protocol.ext.allow=never",
+    // `reflog show` would check signatures, with a program the repository names.
+    "log.showSignature=false",
     // A fetch may otherwise also write one.
     "fetch.writeCommitGraph=false",
 ];
@@ -61,7 +83,15 @@ const KEPT_GIT_VARS: [&str; 5] = [
 pub fn is_allowed(args: &[&str]) -> bool {
     let name = |a: &&str| !a.is_empty() && !a.starts_with('-');
     match args {
-        ["fetch", ..] => args == FETCH_MAIN,
+        ["fetch", ..] => args == FETCH_MAIN || args == FETCH_BRANCHES,
+        ["for-each-ref", which, format, refs] => {
+            [NOT_IN_MAIN, IN_MAIN].contains(which)
+                && *format == BRANCH_FORMAT
+                && [LOCAL_BRANCHES, GITHUB_BRANCHES].contains(refs)
+        }
+        ["reflog", "show", "-n", "1", "--date=unix", "--format=%gd", branch] => {
+            branch.starts_with("refs/heads/")
+        }
         ["rev-parse", "--show-toplevel"] | ["symbolic-ref", "-q", "HEAD"] => true,
         ["rev-parse", "--verify", "-q", object] => name(object),
         ["rev-parse", rest @ ..] => {
