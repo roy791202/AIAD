@@ -33729,14 +33729,15 @@
       "title": "T09 monitor-core gate-red 判讀＋負責人推斷",
       "parentId": "S-ALERT-03",
       "status": "In Review",
-      "light": "Green",
+      "light": "Red",
+      "lightReason": "待決策：CI guard 失敗。需將 S-ALERT-03 的情境 03-1/03-3/03-5 標 Red（依 #311）並把本卡 tdd 設 Green；Story 卡不在開發代理可改範圍。",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-24T09:18:06+08:00",
-      "updatedAt": "2026-12-24T09:18:06+08:00",
+      "updatedAt": "2026-12-24T09:32:11+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
-      "ci": "Pending",
+      "ci": "Red",
       "prUrl": "https://github.com/roy791202/AIAD/pull/318",
       "estimate": {
         "hours": 3
@@ -33761,6 +33762,11 @@
           "at": "2026-12-24T09:18:06+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。RED：空規則下 s_alert_03_1／03_3／03_5 三條單元測試斷言失敗；GREEN：3/3 通過。tdd 欄維持 None：guard 要求 tdd=Green 時情境皆為 Green，情境狀態未由開發代理更動（另見 #311）。接線另最小觸及 core/mod.rs、rules/mod.rs、snapshot.rs、verdict.rs。"
+        },
+        {
+          "at": "2026-12-24T09:32:11+08:00",
+          "by": "dev-agent",
+          "text": "待決策（更正前一則）：#311 已併入 main，Task tdd=Green 只要求情境為 Red 或 Green。PR #318 的 rust-windows／tests／lint 通過，guard 失敗（tdd 非 Green；情境 03-1/3/5 仍為 None）。選項 A：授權把 S-ALERT-03 這三個情境標 Red、本卡 tdd=Green（建議；不標 Green，Green 留給獨立驗收）。選項 B：維持現狀，PR 無法合併。影響卡：本卡、PD-ALERT-FIXCARD-01。"
         }
       ],
       "history": [
@@ -33777,6 +33783,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #318；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T09:32:36+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "燈 Green→Red：CI guard 失敗，待決策（見 notes）。"
         }
       ]
     },
