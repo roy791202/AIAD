@@ -504,3 +504,271 @@ fn test_should_not_prune_when_pulling() {
     assert!(!r.tracking("gone").is_empty());
     assert!(r.local().contains("refs/tags/local-tag"));
 }
+
+// PD-GIT-FETCH-NAMES-01 — every name git allows, no legacy remotes, no bundles.
+
+/// Branch names git accepts and every platform can store.
+const LEGAL_NAMES: &[&str] = &[
+    "\u{529f}\u{80fd}/\u{767b}\u{5165}",
+    "feat(x)",
+    "a&b",
+    "it's",
+    "\u{1f680}",
+    "\u{1f469}\u{200d}\u{1f4bb}",
+    "caf\u{e9}",
+    "+plus",
+    "a$b;c{d}",
+];
+
+/// Names git itself refuses.
+const ILLEGAL_NAMES: &[&str] = &[
+    "a b", "a..b", "a@{b", "a\\b", "a~b", "a^b", "a:b", "a?b", "a[b", "a\tb", "a\u{7f}b", "a//b",
+    "/a", "a/", ".a", "a/.b", "a.lock", "a.lock/b", "a.",
+];
+
+impl Repo {
+    /// A repo that also has a stash, a dirty file and a second, fetched remote.
+    fn with_everything() -> Self {
+        let r = Self::new();
+        r.add_other_remote();
+        git(&r.work, &["fetch", "--no-tags", "other"]);
+        fs::write(r.work.join("a.txt"), "stashed\n").unwrap();
+        git(&r.work, &["stash", "push"]);
+        fs::write(r.work.join("dirty.txt"), "dirty\n").unwrap();
+        r
+    }
+
+    /// Every ref outside `refs/remotes/origin/`, HEAD, and the worktree.
+    fn untouched(&self) -> String {
+        let refs = self.refs(&[]);
+        let others: Vec<_> = refs
+            .lines()
+            .filter(|l| !l.starts_with("refs/remotes/origin/"))
+            .collect();
+        assert!(others.iter().any(|l| l.starts_with("refs/stash")));
+        assert!(others.iter().any(|l| l.starts_with("refs/remotes/other/")));
+        format!(
+            "{}\n{}\n{}\n{:?}\n{}",
+            others.join("\n"),
+            git(&self.work, &["symbolic-ref", "HEAD"]),
+            git(&self.work, &["status", "--porcelain"]),
+            fs::read_to_string(self.work.join("a.txt")),
+            fs::read_to_string(self.work.join(".git/config")).unwrap(),
+        )
+    }
+
+    fn forget(&self, name: &str) {
+        let full = format!("refs/remotes/origin/{name}");
+        git(&self.work, &["update-ref", "-d", &full]);
+        assert!(self.tracking(name).is_empty());
+    }
+}
+
+#[test]
+fn test_should_fetch_every_storable_name_git_allows() {
+    let r = Repo::with_everything();
+    for name in LEGAL_NAMES {
+        let full = format!("refs/heads/{name}");
+        git(&r.seed, &["update-ref", &full, "main"]);
+        git(&r.seed, &["push", "origin", &format!("{full}:{full}")]);
+    }
+    let before = r.untouched();
+    let w = StdGitWrite::new();
+    let mut failed = Vec::new();
+    for name in LEGAL_NAMES {
+        let explicit = format!("refs/heads/{name}:refs/remotes/origin/{name}");
+        for spec in [explicit, format!("refs/heads/{name}")] {
+            let res = w.fetch(r.path(), "origin", Some(&spec), granted());
+            if res.is_err() || r.tracking(name).is_empty() {
+                failed.push(format!("{spec}: {res:?}"));
+                continue;
+            }
+            r.forget(name);
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert_eq!(r.untouched(), before);
+}
+
+#[test]
+fn test_should_accept_configured_refspecs_with_any_legal_name() {
+    let r = Repo::with_everything();
+    r.config(&["--unset-all", "remote.origin.fetch"]);
+    for name in LEGAL_NAMES {
+        let full = format!("refs/heads/{name}");
+        git(&r.seed, &["update-ref", &full, "main"]);
+        git(&r.seed, &["push", "origin", &format!("{full}:{full}")]);
+        let spec = format!("+{full}:refs/remotes/origin/{name}");
+        r.config(&["--add", "remote.origin.fetch", &spec]);
+    }
+    let before = r.untouched();
+    StdGitWrite::new()
+        .fetch(r.path(), "origin", None, granted())
+        .unwrap();
+    for name in LEGAL_NAMES {
+        assert!(!r.tracking(name).is_empty(), "{name}");
+    }
+    assert_eq!(r.untouched(), before);
+}
+
+/// Our rule and `git check-ref-format` agree on both sides of a refspec.
+#[test]
+fn test_should_agree_with_git_when_names_are_checked() {
+    let w = fake();
+    let windows_only = ["a|b", "con", "a<b"];
+    for name in LEGAL_NAMES.iter().chain(ILLEGAL_NAMES).chain(&windows_only) {
+        let dst = format!("refs/remotes/origin/{name}");
+        let legal = Command::new("git")
+            .args(["check-ref-format", &dst])
+            .status()
+            .unwrap()
+            .success();
+        assert_eq!(legal, !ILLEGAL_NAMES.contains(name), "git on {name:?}");
+        for spec in [format!("x:{dst}"), format!("refs/heads/{name}")] {
+            let res = w.fetch("/r", "origin", Some(&spec), granted());
+            // `refs/heads/a:b` is a valid source followed by a bad destination.
+            assert_eq!(res.is_ok(), legal, "{spec:?}: {res:?}");
+        }
+    }
+}
+
+#[test]
+fn test_should_say_which_rule_refused_a_refspec() {
+    let r = Repo::new();
+    let (std, fake) = (StdGitWrite::new(), fake());
+    for (spec, expected) in [
+        ("feat x", "not a valid ref name"),
+        ("x:refs/remotes/origin/a..b", "not a valid ref name"),
+        ("x:refs/remotes/origin/\u{200b}x", "not a valid ref name"),
+        ("x:refs/heads/x", "only refs/remotes/<same remote>/"),
+        ("x:refs/remotes/other/x", "only refs/remotes/<same remote>/"),
+        (
+            "+x:refs/remotes/origin/x",
+            "only refs/remotes/<same remote>/",
+        ),
+        ("--prune", "only refs/remotes/<same remote>/"),
+    ] {
+        let a = std.fetch(r.path(), "origin", Some(spec), granted());
+        let b = fake.fetch("/r", "origin", Some(spec), granted());
+        let (a, b) = (a.unwrap_err().to_string(), b.unwrap_err().to_string());
+        assert!(a.contains(expected), "{spec:?}: {a}");
+        assert_eq!(a, b, "{spec:?}");
+    }
+    for (spec, expected) in [
+        (
+            "+refs/heads/a\u{200b}b:refs/remotes/origin/x",
+            "not a valid ref name",
+        ),
+        (
+            "+refs/heads/*:refs/heads/*",
+            "only refs/remotes/<same remote>/",
+        ),
+    ] {
+        r.config(&["remote.origin.fetch", spec]);
+        let msg = std
+            .fetch(r.path(), "origin", None, granted())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            msg.contains(expected) && msg.contains("remote.origin.fetch"),
+            "{msg}"
+        );
+    }
+}
+
+/// An empty url clears the list, and git then reads these files instead.
+#[test]
+fn test_should_refuse_when_an_empty_url_falls_back_to_legacy_remote_files() {
+    for (dir, body) in [
+        ("remotes", "URL: {}\nPull: +refs/heads/*:refs/heads/*\n"),
+        ("branches", "{}#main\n"),
+    ] {
+        for urls in [vec![""], vec!["{}", ""]] {
+            let r = Repo::with_everything();
+            let bare = r.root.join("bare.git").to_str().unwrap().replace('\\', "/");
+            r.config(&["--unset-all", "remote.origin.url"]);
+            r.config(&["--unset-all", "remote.origin.fetch"]);
+            for url in &urls {
+                r.config(&["--add", "remote.origin.url", &url.replace("{}", &bare)]);
+            }
+            let legacy = r.work.join(".git").join(dir);
+            fs::create_dir_all(&legacy).unwrap();
+            fs::write(legacy.join("origin"), body.replace("{}", &bare)).unwrap();
+            git(&r.work, &["branch", "-f", "x", "keep"]);
+            let before = r.refs(&[]);
+            let w = StdGitWrite::new();
+            for (op, res) in [
+                ("fetch", w.fetch(r.path(), "origin", None, granted())),
+                ("src", w.fetch(r.path(), "origin", Some("x"), granted())),
+                ("prune", w.fetch_prune(r.path(), "origin", granted())),
+                ("pull", w.pull_ff_only(r.path(), "origin", None, granted())),
+            ] {
+                assert_eq!(r.refs(&[]), before, "{op} {dir} {urls:?} moved refs");
+                let msg = res.expect_err(op).to_string();
+                assert!(msg.contains("has no url"), "{op}: {msg}");
+            }
+        }
+    }
+}
+
+#[test]
+fn test_should_not_write_bundle_refs_when_bundle_uri_is_configured() {
+    let ops: [(&str, fn(&Repo) -> Result<(), PortError>); 4] = [
+        ("fetch", |r| {
+            StdGitWrite::new().fetch(r.path(), "origin", None, granted())
+        }),
+        ("src", |r| {
+            StdGitWrite::new().fetch(r.path(), "origin", Some("feature"), granted())
+        }),
+        ("prune", |r| {
+            StdGitWrite::new().fetch_prune(r.path(), "origin", granted())
+        }),
+        ("pull", |r| {
+            StdGitWrite::new().pull_ff_only(r.path(), "origin", None, granted())
+        }),
+    ];
+    for (op, run) in ops {
+        let r = Repo::with_everything();
+        let bundle = r.root.join("b.bundle").to_str().unwrap().replace('\\', "/");
+        git(&r.seed, &["bundle", "create", &bundle, "main"]);
+        r.config(&["fetch.bundleURI", &bundle]);
+        let old = r.tracking("feature");
+        run(&r).unwrap_or_else(|e| panic!("{op}: {e}"));
+        assert_eq!(r.refs(&["refs/bundles"]), "", "{op}");
+        assert_ne!(r.tracking("feature"), old, "{op} did not fetch");
+        assert_eq!(git(&r.work, &["config", "fetch.bundleURI"]), bundle);
+    }
+}
+
+/// Legal for git, but a Windows file cannot have these names: git reports the
+/// failure, and nothing outside the namespace moves.
+#[cfg(windows)]
+#[test]
+fn test_should_fail_honestly_when_windows_cannot_store_the_name() {
+    let r = Repo::with_everything();
+    let tip = git(&r.seed, &["rev-parse", "main"]);
+    let bare = r.root.join("bare.git");
+    git(&bare, &["pack-refs", "--all"]);
+    let packed = fs::read_to_string(bare.join("packed-refs")).unwrap();
+    let mut lines: Vec<_> = packed
+        .lines()
+        .filter(|l| !l.starts_with(['#', '^']))
+        .map(str::to_string)
+        .collect();
+    for name in ["a|b", "con"] {
+        lines.push(format!("{tip} refs/heads/{name}"));
+    }
+    fs::write(bare.join("packed-refs"), lines.join("\n") + "\n").unwrap();
+    let before = r.untouched();
+    let w = StdGitWrite::new();
+    for name in ["a|b", "con"] {
+        let spec = format!("refs/heads/{name}:refs/remotes/origin/{name}");
+        let res = w.fetch(r.path(), "origin", Some(&spec), granted());
+        assert!(matches!(res, Err(PortError::Git(_))), "{name}: {res:?}");
+        assert!(r.tracking(name).is_empty());
+    }
+    // One such name fails the whole plain fetch.
+    w.fetch(r.path(), "origin", None, granted())
+        .expect_err("plain fetch");
+    assert_eq!(r.untouched(), before);
+}

@@ -27306,6 +27306,59 @@
       ]
     },
     {
+      "id": "PD-GIT-FETCH-NAMES-01",
+      "level": "Task",
+      "title": "GIT：fetch 接受 git 允許的所有分支名，並擋下舊式 remote 檔與 bundle 寫入",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-24T17:28:00+08:00",
+      "updatedAt": "2026-12-24T18:18:00+08:00",
+      "startedAt": "2026-12-24T17:28:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/343",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 同意開這張卡，處理 PD-GIT-FETCH-HARDEN-01 驗收留下的三個低度項：A 合法分支名被拒且訊息誤導；B 空的 remote URL 會退回舊式 .git/remotes/<name>，改寫本機分支；C fetch.bundleURI 會寫入 refs/bundles/*。"
+        },
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "by": "dev-agent",
+          "text": "與 PD-GIT-FETCH-HARDEN-01 掛在同一個 Epic，理由相同：main 上沒有 fetch 的 Story。沒有對應的 BDD 情境，所以不填 scenarioIds。"
+        },
+        {
+          "at": "2026-12-24T18:18:00+08:00",
+          "by": "dev-agent",
+          "text": "三項都先用失敗測試在暫存 repo 證實；.git/branches/<name> 也有同樣退路，會建立與 remote 同名的本機分支，一併擋下。PD-GIT-FETCH-HARDEN-01 的 14 條測試沒有修改，全部通過。開發者自測不算驗收；READY_FOR_TDD，待獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡；開始實作。"
+        },
+        {
+          "at": "2026-12-24T18:18:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #343 已開；READY_FOR_TDD。"
+        }
+      ]
+    },
+    {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
       "level": "Task",
       "title": "AI Dev skills 重構：主索引＋按需 references，消除 13 項規則矛盾",
@@ -33471,6 +33524,51 @@
         },
         {
           "at": "2026-12-24T17:05:51+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-UI-WIZARD-ENTER-CLOSE-01",
+      "level": "Task",
+      "title": "新專案精靈按 Enter 會誤關：Enter 改為下一步，任何關閉都釋放工作階段",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T18:03:37+08:00",
+      "startedAt": "2026-12-24T18:03:37+08:00",
+      "updatedAt": "2026-12-24T18:24:08+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/344",
+      "notes": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "by": "dev-agent",
+          "text": "建卡：使用者 2026-12-24 同意開卡（由主控代理轉達）。來源：PD-UI-WIZARD-DIALOG-FIX-01（PR #336）驗收時發現的既有問題：第 1、3、4 步在單行輸入框按 Enter，精靈直接關閉且不送 wizard_cancel。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。已重現：誤關後 run() 不結束、host 工作階段不釋放、草稿無法取回，但可重新開啟精靈。只改 project-wizard-ui.js。RED：11 條中 9 條斷言失敗（另 2 條是守住原行為）；GREEN：project-wizard-enter.test.cjs 11/11、ui 全部 116 過。headless Chrome 實按 Enter 走完六步，含輸入法組字。原生 Tauri 視窗未驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
           "from": "Backlog",
           "to": "In Review",
           "by": "dev-agent",
