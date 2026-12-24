@@ -17,7 +17,7 @@
 - hook 擋下或回報問題時，**修正程式或改用安全做法**；不准停用、修改、略過 hook 或 `config.json`，也不准改寫指令繞過。確實需要危險操作就交給使用者手動執行。
 - hook 通過只代表自動檢查通過，**不等於驗收**。
 - 角色由啟動 AI 的人設定（`.ai-hooks/config.json` 的 `role` 或 `AI_AGENT_ROLE`），預設 `dev-agent`；AI 不可自己改。
-- PR 不得修改或停用 `.ai-hooks/`、`.githooks/`、`.github/workflows/`、`.github/ai-dev-guard/`、`.claude/settings.json`（除非卡片本身就是改這些，且有 guard-change 標籤與核准）。審查時查 `.ai-hooks/logs/hooks.log`，被擋的指令與未修正的發現都要有交代。
+- PR 不得修改或停用 `.ai-hooks/`、`.githooks/`、`.github/workflows/`、`.github/ai-dev-guard/`、`.claude/settings.json`、`scripts/`、`tools/skills/`、各層 `.gitattributes`（除非卡片本身就是改這些，且有 guard-change 標籤與核准）。審查時查 `.ai-hooks/logs/hooks.log`，被擋的指令與未修正的發現都要有交代。
 
 ## 看板伺服器（若有安裝）
 - 只聽 localhost；帳號分 viewer／dev-agent／verifier／high-tier／admin，密碼雜湊存在不進 git 的使用者檔（雜湊規則見 [readiness.md](readiness.md) 的例外條款）。

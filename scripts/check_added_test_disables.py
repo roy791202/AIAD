@@ -289,13 +289,16 @@ def main() -> int:
     revision = "HEAD" if args.base else ""
     diff_args = [f"{args.base}...HEAD"] if args.base else ["--cached"]
     supported = (".py", ".rs", ".js", ".ts", ".jsx", ".tsx", ".mjs", ".cjs")
-    diff = _git("diff", "--no-renames", "-U0", "--no-color", "--diff-filter=ACMR", *diff_args,
+    # Neither attributes in the repository nor diff programs in the git settings decide
+    # what is shown here.
+    diff = _git("diff", "--text", "--no-ext-diff", "--no-textconv", "--no-renames",
+                "-U0", "--no-color", "--diff-filter=ACMR", *diff_args,
                 "--", *(f":(icase)*{suffix}" for suffix in supported))
     failures = []
     for path, additions in added_lines(diff).items():
         if Path(path).suffix.lower() not in supported:
             continue
-        source = _git("show", f"{revision}:{path}").lstrip("\ufeff")
+        source = _git("show", "--no-textconv", f"{revision}:{path}").lstrip("\ufeff")
         source_lines = source.splitlines()
         for line in sorted(disabled_lines(path, source) & additions):
             raw = source_lines[line - 1] if 0 <= line - 1 < len(source_lines) else ""

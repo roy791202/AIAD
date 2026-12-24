@@ -33,7 +33,14 @@ PR_TEST_SUBSET = (
     "tests/test_ai_dev_guard_closeout.py",
     # PD-CI-GUARD-HARDEN-01: the three validate-board.ps1 copies stay byte-identical.
     "tests/test_validate_board_copies.py",
+    # PD-GUARD-HARDEN-01: the checks do not depend on settings or same-named files in the PR.
+    "tests/test_guard_isolated_checks.py",
 )
+
+# Isolated: Python and pytest themselves are loaded without looking into the repository,
+# which is added only afterwards, for the tests.
+PYTHON = (sys.executable, "-I")
+PYTEST = ("-m", "pytest", "-o", "pythonpath=.")
 
 
 def _run(cmd: list[str], label: str) -> int:
@@ -53,7 +60,7 @@ def main() -> int:
         print(f"FAIL: missing {LINT}", file=sys.stderr)
         return 1
 
-    if _run([sys.executable, str(LINT)], "lint") != 0:
+    if _run([*PYTHON, str(LINT)], "lint") != 0:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
@@ -64,7 +71,7 @@ def main() -> int:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
-    cmd = [sys.executable, "-m", "pytest", *PR_TEST_SUBSET, "-q", "--tb=short"]
+    cmd = [*PYTHON, *PYTEST, *PR_TEST_SUBSET, "-q", "--tb=short"]
     if _run(cmd, "test-subset") != 0:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
@@ -77,8 +84,8 @@ def main() -> int:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
     skills_steps = (
-        ([sys.executable, "-X", "utf8", str(SKILLS_SYNC), "--check"], "skills-sync-check"),
-        ([sys.executable, "-X", "utf8", "-m", "pytest", SKILLS_TEST, "-q", "--tb=short"], "skills-test"),
+        ([*PYTHON, "-X", "utf8", str(SKILLS_SYNC), "--check"], "skills-sync-check"),
+        ([*PYTHON, "-X", "utf8", *PYTEST, SKILLS_TEST, "-q", "--tb=short"], "skills-test"),
     )
     for skills_cmd, label in skills_steps:
         if _run(skills_cmd, label) != 0:

@@ -4,7 +4,7 @@
        標題含 Story ID 的 Story 驗收 PR（只可改 docs/board.json，以 Test-StoryAcceptance 對 base 檢查：Story 由未送審移到 In Review、
        base 時 bdd 全 Green 且子孫卡全 Done、其他卡片不可變；沒有 BASE_SHA 就失敗）；有 board-closeout 標籤時
        改為結案模式（只可改 docs/board.json，以 Test-BoardCloseout 檢查，不做卡片對應）、
-       .feature 修改需 spec-change 標籤、強制機制檔案（含 .github/ai-dev-guard/）需 guard-change 標籤、
+       .feature 修改需 spec-change 標籤、強制機制檔案（含 .github/ai-dev-guard/、scripts/、tools/skills/、各層 .gitattributes）需 guard-change 標籤、
        不可新增略過的測試、版本與 CHANGELOG（有佈署或版本變更時）。測試本身在 workflow 的 tests job 跑。
  環境變數：BOARD_PATH（預設 docs/board.json）、BASE_SHA、PR_TITLE、HEAD_REF、PR_LABELS（逗號分隔）
 #>
@@ -91,11 +91,11 @@ if ($d -and -not $isRelease -and -not $closeout) {
 # 3) 變更檔案
 $feat = @($changed | Where-Object { $_ -match '\.feature$' })
 if ($feat.Count -and 'spec-change' -notin $labels) { Note ("修改了 BDD 情境（" + ($feat -join ', ') + "），需要核准者加上 spec-change 標籤，並經 CODEOWNERS 審查") }
-$prot = @($changed | Where-Object { $_ -match '^(\.ai-hooks/|\.githooks/|\.github/workflows/|\.github/ai-dev-guard/|\.cursor/hooks\.json$|\.claude/settings)' })
+$prot = @($changed | Where-Object { $_ -match '^(\.ai-hooks/|\.githooks/|\.github/workflows/|\.github/ai-dev-guard/|\.cursor/hooks\.json$|\.claude/settings|scripts/|tools/skills/|(.*/)?\.gitattributes$)' })
 if ($prot.Count -and 'guard-change' -notin $labels) { Note ("修改了強制機制檔案（" + ($prot -join ', ') + "），需要 guard-change 標籤與 CODEOWNERS 審查") }
 # 4) 不可新增略過的測試；共用詞法檢查不把引號中的審查證據當可執行程式。
 if ($base) {
-  $disableOutput = & python scripts/check_added_test_disables.py --base $base 2>&1
+  $disableOutput = & python -I scripts/check_added_test_disables.py --base $base 2>&1
   if ($LASTEXITCODE -ne 0) { Note ("測試停用檢查失敗：" + ($disableOutput -join ' ')) }
 }
 # 5) 版本與 CHANGELOG
