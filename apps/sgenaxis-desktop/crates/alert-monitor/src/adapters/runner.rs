@@ -31,7 +31,8 @@ pub(super) const DONE: u8 = 0;
 pub(super) const UNUSABLE: u8 = 1;
 pub(super) const FAILED: u8 = 2;
 const DEGRADED: u8 = 3;
-const BUSY: u8 = 4;
+pub(super) const BUSY: u8 = 4;
+pub(super) const UNFIT: u8 = 5;
 
 const HELP: &str = "\
 alert-monitor: checks the project board once and ends.
@@ -40,6 +41,7 @@ Usage:
   alert-monitor tick    --root <folder> [--scheduled]
   alert-monitor enable  --root <folder>
   alert-monitor disable --root <folder>
+  alert-monitor board restore --root <folder> [--dry-run]
   alert-monitor schedule install --root <folder> [--every-minutes <n>] [--dry-run]
   alert-monitor schedule remove [--dry-run]
   alert-monitor schedule status
@@ -49,6 +51,12 @@ Commands:
   enable   Turn the monitor on and record the time. Only cards updated since
            then are checked. Makes marks.json if there is none.
   disable  Turn the monitor off. The recorded time is kept.
+  board restore
+           Take the marks of tick off docs/board.json, so that git pull can update
+           it. Only you run this; tick and the schedule never do. A backup is
+           kept. It refuses if the board has any other change, if it is staged,
+           or while a merge or rebase is not finished. Which branch is checked
+           out does not matter. Close programs that edit the board first.
   schedule install
            Let Windows run tick at an interval, as the current user and only
            while signed in. Installing again changes the interval. There is one
@@ -64,8 +72,8 @@ Options:
                        schedule remove and schedule status.
   --scheduled          Only for tick: record this run as started by the schedule.
   --every-minutes <n>  Only for schedule install: 5 to 60. Without it, 15.
-  --dry-run            Only for schedule install and remove: show what would be
-                       done and change nothing.
+  --dry-run            Only for board restore, schedule install and schedule
+                       remove: show what would be done and change nothing.
   -h, --help           Show this help.
 
 Mode, the setting alert_monitor.mode in config.json:
@@ -88,6 +96,8 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/baseline.json  the time recorded by enable
   tools/board/runtime/alert-monitor/marks.json     since when cards are red and what
                                                    tick wrote; made by enable; keep it
+  tools/board/runtime/alert-monitor/backups/       boards kept by board restore; yours
+                                                   to delete
   tools/board/runtime/alert-monitor/state.json     last successful check
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
@@ -99,12 +109,13 @@ Environment:
 
 Exit codes:
   0  done, or the monitor is off
-  1  the arguments, the settings, the recorded time or marks.json are not usable
+  1  the arguments, the settings, the recorded time or marks.json are not
+     usable; or board restore found changes that are not the monitor's
   2  the check failed, for example the board cannot be read or written, or
      marks.json cannot be written, or observed.json is damaged, or main on GitHub cannot be read; or the
-     schedule could not be read or changed
+     schedule could not be read or changed; or the board could not be put back
   3  done, but GitHub was needed and could not be read
-  4  another tick is still working on this project; nothing was done
+  4  another run is still working on this project; nothing was done
   5  the project folder is not fit: main is not checked out, has a commit that
      is not on GitHub, or a merge or rebase is not finished; the output says
      what to do
@@ -232,7 +243,7 @@ fn parse(args: &[OsString]) -> Result<(Command, PathBuf), &'static str> {
         Some("tick") => Command::Tick { scheduled: false },
         Some("enable") => Command::Enable,
         Some("disable") => Command::Disable,
-        _ => return Err("the command must be tick, enable, disable or schedule"),
+        _ => return Err("the command must be tick, enable, disable, schedule or board restore"),
     };
     let mut root: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
@@ -268,7 +279,7 @@ pub(super) fn message(e: &PortError) -> &str {
 }
 
 /// `Rejected` is for the user to put right; anything else may work next time.
-fn exit_code(e: &PortError) -> u8 {
+pub(super) fn exit_code(e: &PortError) -> u8 {
     match e {
         PortError::Rejected(_) => UNUSABLE,
         _ => FAILED,
