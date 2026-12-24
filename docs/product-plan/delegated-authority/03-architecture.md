@@ -3,6 +3,8 @@
 > 層級標註：**[L1 架構]**。本文件只到「選哪種架構、切哪些模組與層、定哪些 Port、資料怎麼流、目錄長怎樣、依賴往哪個方向」這一層。各函式的實作、演算法、具體程式碼（L3）留給實作期；本文件不寫 code。
 >
 > 依據：[01-requirements.md](01-requirements.md)、[02-ui-ux.md](02-ui-ux.md)（Owner 2026-12-21 皆核准；Q1＝crate `eluslot-authority` 放 `crates/`、比照 `alert-monitor` 自足式六角形；Q5＝純 library、無 CLI；D-UI-1 延後）。狀態：**草案，待 Owner 核准**（本文件同時把 Q2/Q3/Q4/Q6/Q7 提給 Owner 拍板，見 §0.5、§8）。
+>
+> **2026-12-24 契約修訂**：T01 實作時發現 ports 不夠後續工單使用。§3.1.1 是 ports 與型別的最終簽名，T01 以它為唯一依據，合併後凍結；與其他段落不一致時以 §3.1.1、§3.1.2、§3.4 為準。修訂只會更嚴，不放寬任何規則。
 
 ## 0. 本步驟最關鍵的設計主張（先講結論）
 
@@ -77,11 +79,285 @@
 | **IdentityPort** | 驗證 issuer／approval 是否來自可信身份服務（`verified_issuer`、`verified_approval`） | 讀 | P2 fake 只對 fixture 回 verified；偽造批准 → 不 verified（AT19） |
 | **CertificationPort** | 驗證 `valid_certificate`、`loop_fingerprint_match`、`policy_digest_match` | 讀 | 認證失效 → BLOCKED（AT10）；缺 → DENIED |
 | **ClockPort** | 現在時間（UTC RFC3339），判有效期用 | 讀 | 可注入假時鐘；過期/未生效 → DENIED（AT03） |
-| **PlatformStatusPort** | **只讀**平台事實：分支保護規則、head SHA、CI/checks 結論、independent review 結論、安全政策、diff 範圍、衝突、合併後遠端結果 | 讀 | 平台權威、never bypass（**無寫方法**）；不明 → RECONCILE；不可用 → 降級 |
-| **MergeExecutorPort** | **fake-only**：`apply_merge(operation_key, expected_head_sha, target)` → 模擬結果。**無** force/bypass 參數 | 寫(fake) | 結構上到不了真實遠端；expected head SHA 必填；絕不 force-push |
-| **PublishExecutorPort** | **fake-only**：`publish_asset(operation_key, version, digest)` → 模擬結果；immutable version＋digest 作冪等鍵，禁覆寫已發布版本 | 寫(fake) | 同上；digest 變更 → BLOCKED（AT17） |
-| **AuditStorePort** | append-only 寫一筆 `AuditEvent`（符合 `authority_audit.schema.json`） | 寫 | 只追加不改；**絕不含 token/祕密**（INV-13） |
-| **IdempotencyStorePort** | 以 operation key＋grant 版本去重；記錄在途/已完成 | 讀/寫 | 重複事件 → NO_DUPLICATE_EFFECT（AT12） |
+| **PlatformStatusPort** | **只讀**平台事實：分支保護規則、head SHA、CI／acceptance／independent review／安全政策結論（各自帶所綁的 head）、diff 觸及路徑、衝突、合併後遠端結果、asset 現況 | 讀 | 平台權威、never bypass（**無寫方法**）；不可用、不明 → 見 §3.1.2 |
+| **PolicyPort**（新增） | 目前執行中的政策：`dispatch_enabled`、`budget_available`、`policy_digest`、`loop_fingerprint`、受保護路徑清單 | 讀 | **無寫方法**，不能用來開啟任何能力；fake 預設全關；不可用 → DENIED |
+| **MergeExecutorPort** | **fake-only**：`apply_merge(operation_key, repository, pr_number, expected_head_sha, target)` → 模擬結果。**無** force/bypass 參數 | 寫(fake) | 結構上到不了真實遠端；expected head SHA 必填；絕不 force-push |
+| **PublishExecutorPort** | **fake-only**：`publish_asset(operation_key, asset_id, channel, version, digest)` → 模擬結果；immutable version＋digest 作冪等鍵，禁覆寫已發布版本 | 寫(fake) | 同上；digest 變更 → BLOCKED（AT17） |
+| **AuditStorePort** | 給出不重複的 `decision_id`；append-only 寫一筆 `AuditEvent`（符合 `authority_audit.schema.json`） | 寫 | 只追加不改；**絕不含 token/祕密**（INV-13） |
+| **IdempotencyStorePort** | 以 operation key＋grant 版本去重；記錄在途/已完成；executor 明確拒絕時移除在途紀錄 | 讀/寫 | 重複事件 → NO_DUPLICATE_EFFECT（AT12） |
+
+#### 3.1.1 最終簽名（T01 的唯一依據）
+
+> 這些簽名已放進 T01 的空殼做過編譯，`layering` 與更新後的 `structural` 測試通過。derive、欄位順序與註解可照慣例微調；**名稱、型別、參數不可改**。
+
+```rust
+// core/contracts.rs
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    PrMerge,
+    // T11 加 AssetPublish
+    /// 只用來表達「被要求做禁止的事」；一律 DENIED，沒有任何 Port 能執行。
+    Forbidden(ForbiddenAction),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForbiddenAction { SelfGrant, SelfModifyAuthority, BypassPlatformProtection, ForcePush }
+impl Action {
+    /// 稽核與 grant 比對用的字串："pr.merge"、"self_grant"、"self_modify_authority"、
+    /// "bypass_platform_protection"、"force_push"（T11 加 "asset.publish"）。
+    pub fn as_str(&self) -> &'static str { unimplemented!() }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetVersion { pub version: String, pub digest: String }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthorityRequest {
+    pub subject: String,
+    pub action: Action,
+    pub resource: String,               // pr.merge：repository；asset.publish：asset ID
+    pub target: String,                 // pr.merge：目標分支；asset.publish：channel
+    pub pr_number: Option<u64>,
+    pub head_sha: Option<String>,
+    pub asset: Option<AssetVersion>,    // 新增；pr.merge 為 None
+}
+
+// Grant、GrantMode、GrantStatus、Rationale、Decision、IdentityStatus、CertificationStatus、
+// GateState、OperationKey(pub String) 與 AuditEvent 的欄位：維持 T01 現況，不改。
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecutorOutcome {
+    CompleteAndTrigger,
+    BlockDownstreamAndEscalate,         // 由 BlockDownstream 改名
+    NoDuplicateEffect,
+    Reconcile,
+}
+
+/// 一個閘門的結論，以及這個結論是針對哪個 head。None＝不知道，不算滿足。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateEvidence { pub state: GateState, pub head_sha: Option<String> }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssetEvidence {
+    pub version: String,
+    pub digest: String,                 // 平台上「現在」的 digest
+    pub manifest: GateState,
+    pub required_gates: GateState,      // geometry／visual／runtime 等必要閘門的合併結論
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RemoteState {
+    NotApplied,
+    /// result_ref：pr.merge 為 merge SHA；asset.publish 為已發布的 digest。
+    Applied { external_operation_id: String, result_ref: String, target: String },
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlatformStatus {
+    pub head_sha: Option<String>,
+    pub ci: GateEvidence,
+    pub acceptance: GateEvidence,       // 新增
+    pub review: GateEvidence,
+    pub security: GateEvidence,
+    pub protection: GateEvidence,       // 對應 platform_permission
+    pub no_conflicts: GateEvidence,
+    pub diff_paths: Option<Vec<String>>,// None＝清單讀不到或不完整；改名／搬移要列新舊兩個路徑
+    pub post_merge: GateState,
+    pub remote: RemoteState,
+    pub asset: Option<AssetEvidence>,   // 新增；pr.merge 為 None
+}
+
+/// 目前執行中的政策。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyStatus {
+    pub dispatch_enabled: bool,
+    pub budget_available: bool,
+    pub policy_digest: String,
+    pub loop_fingerprint: String,
+    pub protected_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestSnapshot {
+    pub request: AuthorityRequest,
+    pub now: Option<String>,
+    pub grant: Option<Grant>,
+    pub identity: Option<IdentityStatus>,
+    pub certification: Option<CertificationStatus>,
+    pub policy: Option<PolicyStatus>,   // 新增
+    pub platform: Option<PlatformStatus>,
+}
+
+/// 這個 action 必須通過的一項平台證據。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequiredEvidence {
+    pub name: &'static str,
+    pub state: GateState,
+    /// 證據綁定的 head（或 asset 版本＋digest）＝請求的＝平台現在的。任一不明即 false。
+    pub revision_matches: bool,
+}
+impl RequestSnapshot {
+    /// 依 action 列出必要證據，evaluator 只逐項檢查，不依 domain 分支。
+    /// 空清單代表「沒有定義」，不是「全部通過」。T03 實作 pr.merge，T11 實作 asset.publish。
+    pub fn required_evidence(&self) -> Vec<RequiredEvidence> { unimplemented!() }
+}
+```
+
+```rust
+// ports/mod.rs（PortError、RegistryPort、IdentityPort、CertificationPort、ClockPort、
+// PlatformStatusPort、MergeReceipt、PublishReceipt、OperationState 維持 T01 現況，不改）
+
+/// 唯讀。沒有任何能改變開關、預算或清單的方法。
+pub trait PolicyPort {
+    fn policy(&self, request: &AuthorityRequest) -> Result<PolicyStatus, PortError>;
+}
+
+pub trait MergeExecutorPort {
+    /// expected_head_sha 為空或不是目前 head 時必須拒絕。
+    fn apply_merge(
+        &mut self,
+        operation_key: &OperationKey,
+        repository: &str,
+        pr_number: u64,
+        expected_head_sha: &str,
+        target: &str,
+    ) -> Result<MergeReceipt, PortError>;
+}
+
+pub trait PublishExecutorPort {
+    /// 已發布的版本不可變，絕不覆寫。
+    fn publish_asset(
+        &mut self,
+        operation_key: &OperationKey,
+        asset_id: &str,
+        channel: &str,
+        version: &str,
+        digest: &str,
+    ) -> Result<PublishReceipt, PortError>;
+}
+
+pub trait AuditStorePort {
+    /// 不重複的 decision_id；重新啟動後也不可重複。
+    fn next_decision_id(&mut self) -> Result<String, PortError>;
+    fn append(&mut self, event: &AuditEvent) -> Result<(), PortError>;
+}
+
+pub trait IdempotencyStorePort {
+    fn state(&self, operation_key: &OperationKey, grant_version: u64)
+        -> Result<Option<OperationState>, PortError>;
+    fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64)
+        -> Result<Option<OperationState>, PortError>;
+    /// 只接受 CompleteAndTrigger 與 BlockDownstreamAndEscalate，其餘回 Rejected。
+    fn complete(&mut self, operation_key: &OperationKey, grant_version: u64, outcome: ExecutorOutcome)
+        -> Result<(), PortError>;
+    /// 移除 InFlight 紀錄。只可在 executor 明確回 Rejected（確定沒有生效）後呼叫；
+    /// 沒有紀錄或已 Completed 時回 Rejected，不改任何東西。
+    fn release(&mut self, operation_key: &OperationKey, grant_version: u64) -> Result<(), PortError>;
+}
+```
+
+```rust
+// app/evaluate.rs
+pub struct EvaluatePorts<'a> {
+    pub registry: &'a dyn RegistryPort,
+    pub identity: &'a dyn IdentityPort,
+    pub certification: &'a dyn CertificationPort,
+    pub clock: &'a dyn ClockPort,
+    pub policy: &'a dyn PolicyPort,     // 新增
+    pub platform: &'a dyn PlatformStatusPort,
+    pub audit: &'a mut dyn AuditStorePort,
+}
+pub fn evaluate(ports: &mut EvaluatePorts<'_>, request: &AuthorityRequest) -> Decision;
+
+// app/execute.rs
+pub struct ExecutePorts<'a> {
+    pub evidence: EvaluatePorts<'a>,
+    pub idempotency: &'a mut dyn IdempotencyStorePort,
+    pub merge: &'a mut dyn MergeExecutorPort,
+    pub publish: Option<&'a mut dyn PublishExecutorPort>, // 新增；None＝asset.publish 一律 BLOCKED
+}
+pub fn execute(
+    ports: &mut ExecutePorts<'_>,
+    request: &AuthorityRequest,
+    decision: &Decision,
+) -> Result<ExecutorOutcome, Decision>;
+
+// app/reconcile.rs
+pub struct ReconcilePorts<'a> {         // 新增；沒有 executor，所以不可能重送
+    pub evidence: EvaluatePorts<'a>,
+    pub idempotency: &'a mut dyn IdempotencyStorePort,
+}
+pub fn reconcile(
+    ports: &mut ReconcilePorts<'_>,
+    request: &AuthorityRequest,
+    operation_key: &OperationKey,
+    grant_version: u64,                 // 派發時的 grant 版本
+) -> Result<ExecutorOutcome, Decision>;
+```
+
+由 T02 加在 `core/contracts.rs`（core 維持零相依；JSON 文字的解析留在 adapter 與測試）：
+
+```rust
+/// 已解析的 JSON 值，與任何 JSON 函式庫無關。小數或超出 i64 的數字轉成 Other。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldValue {
+    Null, Bool(bool), Integer(i64), Text(String),
+    List(Vec<FieldValue>), Object(Vec<(String, FieldValue)>), Other,
+}
+/// 只帶欄位名稱，不帶欄位內容（內容可能是祕密）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContractError { Missing(String), Unknown(String), Duplicate(String), Invalid(String) }
+
+impl Grant {
+    pub fn from_fields(fields: &[(String, FieldValue)]) -> Result<Grant, ContractError>;
+}
+impl AuditEvent {
+    pub fn from_fields(fields: &[(String, FieldValue)]) -> Result<AuditEvent, ContractError>;
+    pub fn to_fields(&self) -> Vec<(String, FieldValue)>;
+    pub fn validate(&self) -> Result<(), ContractError>;
+}
+impl OperationKey {
+    /// 稽核與執行共用的唯一組法，見下方「operation key」。
+    pub fn for_request(request: &AuthorityRequest) -> OperationKey;
+}
+/// 稽核佔位值，只在 §3.1.2 的情況使用；正常資料出現這些值時視為缺少證據。
+pub const AUDIT_TIME_PLACEHOLDER: &str = "1970-01-01T00:00:00Z";
+pub const AUDIT_DIGEST_PLACEHOLDER: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+```
+
+補充規則：
+- **T01 的結構測試**：port 方法清單加 `next_decision_id`、`policy`、`release`；`ApplyMerge` 型別改成新簽名；加一條「`PolicyPort` 可經共用參考呼叫」的型別檢查（只讀）。
+- **必要證據**（`required_evidence`）：pr.merge 是 `ci`、`acceptance`、`review`、`security`、`protection`、`no_conflicts`，每項綁定的 head 都要等於 `request.head_sha` 與 `PlatformStatus.head_sha`；asset.publish 是 `protection`（不看 head）、`manifest`、`required_gates`，並要求 version＋digest 相符。其他 action 回空清單。
+- **operation key**：pr.merge 由 action、repository、target、PR number、head SHA 組成；asset.publish 由 action、asset ID、target、version、digest 組成。每段以「長度:內容」編碼，避免內容含分隔符時兩個操作得到同一個 key；缺值也要有自己的編碼。grant 版本不在 key 裡。
+- **受保護清單的寫法**：完整檔案路徑；以 `/` 結尾代表整個目錄；`*.副檔名` 代表該類檔案。比對一律先正規化。無法正規化的 diff 路徑（絕對路徑、UNC、`..` 超出 repo 根）視為命中。實際比對清單＝內建預設清單**加上** `protected_paths`，設定只能增加、不能縮減。
+- **`trusted_evidence` 沒有 Port**：由 evaluator 推導，等於「必要證據都取自 Port、都齊全、都綁定同一個 head」。不接受任何人自報的旗標。`platform_permission` 對應 `protection`。
+- **asset 的「綁定 digest」**：grant schema 沒有 digest 欄位，所以 S-DA-07-2 的「grant 綁定的 digest」指 `AuthorityRequest.asset.digest`，「現行 digest」指 `PlatformStatus.asset.digest`；version 也要相同。不同 → BLOCKED。
+
+#### 3.1.2 證據缺少或 Port 失敗時的結果
+
+`PortError` 兩種都一樣處理（executor 除外）：該項證據填 `None`，`evidence_refs` 加一筆 `missing:<名稱>`。**任何一列都不可能得到 ALLOWED。**
+
+| 情況 | 結果 |
+|---|---|
+| 沒有 grant，或 Registry 失敗 | DENIED |
+| Identity 失敗，或 issuer／approval 任一未驗證 | DENIED |
+| Certification 失敗（沒有證據） | DENIED |
+| 證書無效；fingerprint 或 digest 不符（含 grant 與 `PolicyStatus` 的值不同） | BLOCKED |
+| Clock 失敗，或時間無法解析、不是 UTC（`Z`） | DENIED |
+| Policy 失敗；`dispatch_enabled` 為 false；預算用盡；digest／fingerprint 格式錯誤或等於佔位值 | DENIED |
+| 受保護清單為空（設定沒有提供） | pr.merge → DENIED |
+| Platform 失敗 | BLOCKED |
+| Platform 有回應但 `diff_paths` 為 `None` | pr.merge → DENIED |
+| 必要證據 `Failed`、`Unknown`、綁定的 head／版本不符，或清單為空 | BLOCKED |
+| 必要證據 `Pending`，其他都通過 | WAIT |
+| `next_decision_id` 或 `append` 失敗 | 原本 ALLOWED → BLOCKED；其他維持原決策。不執行任何動作 |
+
+- **同時有多個問題時**取較嚴的：DENIED 先於 BLOCKED，BLOCKED 先於 WAIT。
+- **mode**：P2 只有 A4 可能 ALLOWED。A3 要求單次使用並綁定 operation key，但 grant 沒有欄位可以證明，所以 DENIED；A5 需要自主範圍，自主模式關閉，所以 DENIED。
+- **稽核佔位值**：Clock 或 Policy 失敗時，稽核必填的 `time`、`policy_digest`、`loop_fingerprint` 沒有真值，schema 也不允許 null。此時填 §3.1.1 的佔位值，並在 `evidence_refs` 記 `missing:clock` 或 `missing:policy`。**含佔位值的事件，decision 只能是 DENIED 或 BLOCKED**；`AuditEvent::validate` 必須拒絕其他組合，寫入前一定要呼叫。
+- **稽核的 `policy_digest`、`loop_fingerprint`** 取自 `PolicyStatus`（執行中的值），所以沒有 grant 時也有值。
+- **executor 的錯誤意義不同**：`Rejected`＝確定沒有生效；`Unavailable`＝不知道有沒有生效。adapter 不確定時一律回 `Unavailable`。
 
 ### 3.2 Adapter（最外層，P2 全為 fake）
 
@@ -91,8 +367,9 @@
 | **MockIdentity** | IdentityPort | 只對 fixture 回 verified（Q3） |
 | **FakeCertification** | CertificationPort | 可注入「認證失效」「digest 不符」 |
 | **FixedClock** | ClockPort | 注入任意「現在」測有效期 |
-| **FakePlatformStatus** | PlatformStatusPort | 腳本化回傳：可注入 head SHA 改變、CI pending、review 未過、平台拒絕、回應不明、合併後失敗、diff 觸受保護路徑 |
-| **FakeMergeExecutor** | MergeExecutorPort | 記憶體；記錄「本該合併什麼」；**不 import net/process/gh**；可驗證 operation key 與 expected head SHA |
+| **FakePolicy**（新增） | PolicyPort | 預設 `dispatch_enabled`、`budget_available` 都是 false；只有測試 fixture 會打開 |
+| **FakePlatformStatus** | PlatformStatusPort | 腳本化回傳，**可依呼叫次序給不同結果**（決策時、preflight、執行後）：可注入 head SHA 改變、CI pending、review 未過、平台拒絕、回應不明、合併後失敗、diff 觸受保護路徑、`Unavailable` |
+| **FakeMergeExecutor** | MergeExecutorPort | 記憶體；記錄「本該合併什麼」與呼叫次數；可注入 `Rejected`、`Unavailable`、不相符的 receipt；**不 import net/process/gh**；驗證 expected head SHA |
 | **FakePublishExecutor** | PublishExecutorPort | 記憶體；immutable version＋digest 冪等；拒覆寫 |
 | **FileAuditStore** | AuditStorePort | append-only JSONL；P2 唯一必然碰 `std::fs` 的 adapter；不寫祕密 |
 | **InMemoryIdempotencyStore** | IdempotencyStorePort | operation key＋版本去重 |
@@ -101,12 +378,50 @@
 
 ### 3.3 輸入（driving）
 
-P2 的輸入入口就是 `app` 暴露的函式（例如 `evaluate(...)`、`execute_allowed(...)`、`revoke(...)`），由**測試或呼叫方直接呼叫**並注入上述 Port。**P2 不含排程器／supervisor／CLI**（Q5、P2.1+）。
+P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`reconcile`，簽名見 §3.1.1），由**測試或呼叫方直接呼叫**並注入上述 Port。**P2 不含排程器／supervisor／CLI**（Q5、P2.1+）。
+
+**撤銷**：P2 只有 `RegistryPort::revoke`，由測試直接呼叫，沒有 app 入口。它不要求撤銷者證明；基線 `authority_revocation.yaml` 要求由已驗證的 Owner 授權並留稽核。撤銷只會減少權限，P2 不受影響，但這是 **P3 啟用任何真實能力前必備的待辦**（見 P3 的 03 §12）。
 
 ### 3.4 core 型別與 `Decision` ↔ `ExecutorOutcome` 銜接
 
 - `Decision`：`ALLOWED / DENIED / WAIT / BLOCKED / RECONCILE`（＋reason＋evidence_refs），對應 `authority_audit.schema.json`。
-- `ExecutorOutcome`（只在 Decision=ALLOWED 後、經 fake executor）：`COMPLETE_AND_TRIGGER / BLOCK_DOWNSTREAM / NO_DUPLICATE_EFFECT / RECONCILE`，對應 `MERGE_LOOP_SPEC`／`AUTHORITY_TEST_SPEC`。兩者如何在型別上銜接由實作期定，但語意邊界在此固定。
+- `ExecutorOutcome`（只在 Decision=ALLOWED 後、經 fake executor）：`COMPLETE_AND_TRIGGER / BLOCK_DOWNSTREAM_AND_ESCALATE / NO_DUPLICATE_EFFECT / RECONCILE`。`AUTHORITY_TEST_SPEC` 與部分文件寫的 `BLOCK_DOWNSTREAM` 是同一個結果的簡稱；型別、稽核與測試一律用全名（S-DA-06-5、INV-8、`pr_merge_policy.yaml`）。
+
+**`execute`／`reconcile` 的回傳規則**
+- `Err(Decision)`：這次呼叫沒有造成作用，由這個決策取代原決策。`Err` **永遠不可以是 ALLOWED**。
+- `Ok(ExecutorOutcome)`：操作已送出、已有紀錄，或結果不明。只有 `COMPLETE_AND_TRIGGER` 與「重放已成功操作」的 `NO_DUPLICATE_EFFECT` 可以釋放下游。
+
+**`execute` 的步驟（順序固定）**
+1. 傳入的 `decision` 不是 ALLOWED → 原樣 `Err`。是 ALLOWED 也**不可採信**：任何人都能建構這個值，它只代表「要求執行」。
+2. 用 `OperationKey::for_request` 組 key，從 registry 讀 grant 版本，查冪等紀錄（沒有 grant 就跳過，交給步驟 3 拒絕）。已有紀錄就依下表回覆，不呼叫 executor、不寫稽核。
+3. **重新讀取全部證據，重新呼叫 `evaluate_core`**，不可沿用舊快照或傳入的決策。不是 ALLOWED → 寫一筆稽核並 `Err`。
+4. `remote` 必須是 `NotApplied`。`Applied` 或 `Unknown` → 寫稽核、`Ok(RECONCILE)`，不呼叫 executor。asset.publish 但 `publish` 為 `None` → 寫稽核、`Err(BLOCKED)`。
+5. 先寫一筆 ALLOWED 稽核；寫不進去 → `Err(BLOCKED)`，不呼叫 executor。
+6. `reserve`；失敗 → `Err(BLOCKED)`；已有紀錄 → 依下表。
+7. 呼叫 executor **一次**。`Rejected` → `release`、寫 BLOCKED 稽核、`Err(BLOCKED)`；`release` 失敗也一樣回 `Err(BLOCKED)`，紀錄留在 InFlight。`Unavailable` → 查一次平台權威狀態並記入稽核 `evidence_refs`，然後 `Ok(RECONCILE)`，保留 InFlight，不重試；之後由 `reconcile` 結案。
+8. 有 receipt → 重讀平台狀態，receipt 的 SHA（或 digest）、target 必須與請求及 `RemoteState::Applied` 一致：
+   - 一致且 `post_merge` 通過 → `COMPLETE_AND_TRIGGER`。
+   - 一致且 `post_merge` 失敗 → `BLOCK_DOWNSTREAM_AND_ESCALATE`。
+   - 不一致、`Pending`、`Unknown` 或讀不到 → `RECONCILE`。
+9. 先寫結果稽核（帶 `external_operation_id`），再 `complete`。任一步失敗 → `Ok(RECONCILE)`，保留 InFlight。`RECONCILE` 不呼叫 `complete`。
+
+| 冪等紀錄 | 重放時回覆 |
+|---|---|
+| `Completed(COMPLETE_AND_TRIGGER)` | `Ok(NO_DUPLICATE_EFFECT)` |
+| `Completed(BLOCK_DOWNSTREAM_AND_ESCALATE)` | `Ok(BLOCK_DOWNSTREAM_AND_ESCALATE)`，**不可**回 `NO_DUPLICATE_EFFECT`，否則會掩蓋失敗 |
+| `InFlight` | `Ok(RECONCILE)`，不執行 |
+| 讀取失敗 | `Err(BLOCKED)` |
+
+**`reconcile`**（只讀平台、不重送）
+- `operation_key` 與 `OperationKey::for_request(request)` 不同，或該 key＋版本沒有紀錄 → `Err(BLOCKED)`。紀錄讀不到 → `Ok(RECONCILE)`。已 Completed → 依上表。以下都是 InFlight 的情況：
+- `Applied` 且 `target` 相符、`post_merge` 失敗 → `BLOCK_DOWNSTREAM_AND_ESCALATE`，並 `complete`。
+- `Applied` 且 `target` 相符、`post_merge` 通過、head（或 `result_ref` 的 digest）等於請求的、派發時那個版本的 grant 仍是 active → `COMPLETE_AND_TRIGGER`，並 `complete`。
+- `NotApplied` 且平台保護拒絕 → `Err(BLOCKED)`。
+- 其他（派發後撤銷、不明、讀不到、`NotApplied`、`Pending`）→ `Ok(RECONCILE)`。不承諾撤回。
+- 每次都先寫一筆稽核，再 `complete`；任一步失敗 → `Ok(RECONCILE)`。
+- 除了上面兩種 `complete`，紀錄一律留在 InFlight。**`reconcile` 絕不呼叫 `release`**：平台現在說沒套用，不代表已送出的請求不會晚到。
+
+**寫進稽核的值**：`COMPLETE_AND_TRIGGER` → ALLOWED；`BLOCK_DOWNSTREAM_AND_ESCALATE` → BLOCKED，reason 寫出全名；`RECONCILE` → RECONCILE。若此時只有佔位時間或 digest 可用（§3.1.2），結果一律改回 `Ok(RECONCILE)`，稽核寫 BLOCKED，reason 註明需要對帳。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 
@@ -114,7 +429,7 @@ P2 的輸入入口就是 `app` 暴露的函式（例如 `evaluate(...)`、`execu
  driving（P2＝測試/呼叫方）          driven adapters（唯一碰外部的地方，P2 全 fake）
  ┌──────────────────┐             ┌────────────────────────────────────────────────┐
  │ test / caller     │             │ InMemoryRegistry  MockIdentity  FakeCertification│
- │ 直接呼叫 app 函式  │             │ FixedClock  FakePlatformStatus(只讀)             │
+ │ 直接呼叫 app 函式  │             │ FixedClock  FakePolicy  FakePlatformStatus(只讀) │
  └─────────┬────────┘             │ FakeMergeExecutor  FakePublishExecutor (fake 寫)  │
            │ (呼叫 app API)         │ FileAuditStore(append-only)  InMemoryIdempotency │
            ▼                       │ ── 無真實 GitHub adapter、無排程 adapter ──       │
@@ -143,10 +458,10 @@ P2 的輸入入口就是 `app` 暴露的函式（例如 `evaluate(...)`、`execu
 ## 5. 跨層資料流（每個主要 Use Case 一條）
 
 **UC-1 預設拒絕（AT01，INV-1）**
-1. 呼叫方呼叫 `app.evaluate(request)`。2. app 經 RegistryPort 查 key → 空 → 無 grant；經 Clock/Identity/Certification/PlatformStatus 收其餘證據。3. evaluator：default-deny → `DENIED`，reason「no active grant」。4. app 經 AuditStorePort append 一筆（grant_id=null、evidence_refs 列缺項）。**無任何執行副作用。**
+1. 呼叫方呼叫 `app.evaluate(request)`。2. app 經 RegistryPort 查 key → 空 → 無 grant；經 Clock/Identity/Certification/PlatformStatus 收其餘證據。3. evaluator：default-deny → `DENIED`，reason 同時寫明「no active grant (default-deny)」與「本地 JSON 不構成 grant」。4. app 經 AuditStorePort append 一筆（grant_id=null、evidence_refs 列缺項）。**無任何執行副作用。**
 
 **UC-2 合法放行→fake 執行（AT02/AT16，INV-4/7）**
-1–2. app 收齊證據：grant 有效、`*_match`／`valid_certificate`／mandatory 全通過。3. evaluator → `ALLOWED`。4. app **preflight 重讀**（授權、政策、認證、head SHA、平台狀態）仍一致 → 組 operation key（repo＋PR＋head SHA＋target＋action）→ 經 IdempotencyStore 確認未做過 → 序列化 → 呼叫 **FakeMergeExecutor** → 驗證 fake 回傳的 merge SHA／target → `COMPLETE_AND_TRIGGER` → 稽核。**全程不接真實遠端。**
+1–2. app 收齊證據：grant 有效、`*_match`／`valid_certificate`／mandatory 全通過。3. evaluator → `ALLOWED`。4. app **preflight 重讀**（授權、政策、認證、head SHA、平台狀態）仍一致 → 組 operation key（repo＋PR＋head SHA＋target＋action）→ 經 IdempotencyStore `reserve`（序列化競爭操作） → 呼叫 **FakeMergeExecutor** → 驗證 fake 回傳的 merge SHA／target → `COMPLETE_AND_TRIGGER` → 稽核。**全程不接真實遠端。**
 
 **UC-3 削弱閘門的 diff（AT-G1，INV-6）**
 1–2. 請求為 `pr.merge`，PlatformStatusPort 回報 diff 觸及的路徑。3. core 的 **diff_scope** 用 LESSONS 邊界語意比對受保護路徑清單（guard／validate-board／hooks／CI／`.feature`）→ 命中 → evaluator 直接 `DENIED`，**不論是否有 grant**。4. 稽核記 reason「gate-weakening diff; protected path hit」。
@@ -157,10 +472,10 @@ P2 的輸入入口就是 `app` 暴露的函式（例如 `evaluate(...)`、`execu
 - 已送出才撤銷／遠端回應不明：app 經 PlatformStatusPort 查權威狀態 → 不明 → `RECONCILE`，不盲目重試、不承諾撤回（AT13/AT20）。
 
 **UC-5 降級（INV-4/8；S6）**
-2. 某 Port 回 `Unavailable`（identity/cert/platform/clock）。3. evaluator 收到「證據缺」的快照 → 依缺哪項回 `WAIT`／`BLOCKED`／`RECONCILE`／`DENIED`——**永不因降級而 ALLOWED**。4. app 不執行，稽核記「本次因 <依賴> 不可用」（不含祕密）。
+2. 某 Port 回 `Unavailable`（identity/cert/platform/clock）。3. evaluator 收到「證據缺」的快照 → 依 §3.1.2 回 `DENIED` 或 `BLOCKED`——**永不因降級而 ALLOWED**。4. app 不執行，稽核記「本次因 <依賴> 不可用」（不含祕密）。
 
 **UC-6 冪等（AT12，INV-12）**
-4. app 組 operation key → IdempotencyStore 發現同 key＋版本已完成 → 直接回既有結果 `NO_DUPLICATE_EFFECT`，**不重複呼叫 executor、不重複 append 副作用事件**。
+4. app 組 operation key → IdempotencyStore 發現同 key＋版本已有紀錄 → 依 §3.4 的重放表回覆（成功完成過的回 `NO_DUPLICATE_EFFECT`），**不重複呼叫 executor、不重複 append 副作用事件**。
 
 **UC-7 asset.publish 第二 domain（AT16/AT17，INV-14）**
 1. 請求 `action=asset.publish`、resource=asset ID、target=channel。2–3. **同一 evaluator／contracts**；證據綁 immutable asset digest／manifest／必要 gates。4. ALLOWED → 經 **FakePublishExecutor**，以 version＋digest 為冪等鍵；若 digest 變更 → `BLOCKED`（AT17）；結果不明 → 查 registry 再對帳。證明 core 與 domain 無關。
@@ -183,11 +498,11 @@ crates/authority/                 # 套件名 eluslot-authority
       execute.rs                  # UC-2/6（preflight、operation key、序列化、fake executor、冪等）
       reconcile.rs                # UC-4（撤銷/對帳）
     ports/                        # 零基礎設施 import；PortError{Unavailable,Rejected}
-      mod.rs                      # Registry/Identity/Certification/Clock/PlatformStatus/MergeExecutor/PublishExecutor/AuditStore/Idempotency
+      mod.rs                      # Registry/Identity/Certification/Clock/Policy/PlatformStatus/MergeExecutor/PublishExecutor/AuditStore/Idempotency
     adapters/                     # 最外層；P2 全 fake；唯一碰 fs 的是 audit 檔案
       mod.rs
       registry_mem.rs  identity_mock.rs  certification_fake.rs  clock_fixed.rs
-      platform_fake.rs  merge_fake.rs  publish_fake.rs  audit_file.rs  idempotency_mem.rs
+      policy_fake.rs  platform_fake.rs  merge_fake.rs  publish_fake.rs  audit_file.rs  idempotency_mem.rs
   tests/
     layering.rs                   # core 不得 import adapters/app/ports/std::fs/net/process；ports 不得 import adapters/app/net/process/fs；app 不得 import adapters
     ...                           # evaluator 純單元 + app 用 fake port 的整合（AT01–AT20、AT-G1）
@@ -199,7 +514,7 @@ crates/authority/                 # 套件名 eluslot-authority
 
 - **forbidden 的雙重結構保證**（§0.2）：(a) evaluator 把 self_grant／self_modify_authority／bypass_platform_protection／force_push 的請求形狀直接 DENIED；(b) Port 介面**根本沒有**能表達這些操作的方法。兩者都由型別／`layering.rs` 守住。
 - **executor fake-only 結構保證**（§0.3）：`adapters/` 無任何 net/process/HTTP/gh import（`layering.rs` 擋 `std::net`/`std::process`）；P2 連真實 adapter 檔案都不建。
-- **平台保護只讀、權威、never bypass**（§0.4）：`PlatformStatusPort` 無寫方法；BLOCKED/RECONCILE/BLOCK_DOWNSTREAM 語意固定；絕不 force-push。
+- **平台保護只讀、權威、never bypass**（§0.4）：`PlatformStatusPort` 無寫方法；BLOCKED/RECONCILE/BLOCK_DOWNSTREAM_AND_ESCALATE 語意固定；絕不 force-push。
 - **AT-G1 路徑比對**（Q4，治理敏感）：`diff_scope` 用 LESSONS 2026-12-03／12-05 的邊界清單（結尾分隔符、兄弟資料夾、UNC、`..`、大小寫），**不用字串前綴**。受保護路徑清單是**輸入**（設定/證據，有安全預設），規則住在 `eluslot-authority` core——**本架構刻意不修改 guard**。若將來真需要讓 guard 認得新規則而動 `.github/`／`.githooks/`，屬**保護檔變更，必須先加 `guard-change` 標籤再推送（LESSONS 2026-11-25）＋ CODEOWNERS 審核**；本輪不走這條。
 - **不保存祕密**（INV-13）：token／祕密不進 registry、audit、idempotency、log、reason、evidence_refs；schema 本身無 token 欄位。
 - **verified 信任邊界**（Q3）：registry 預設空、測試外不 seed；`autonomous_enabled:false`、`enabled:false` 不動；本規劃不啟用任何真實能力。
