@@ -171,10 +171,11 @@
 
 use std::ops::Range;
 
-/// Operation a subject asks for. PD-DA-ASSET-CONTRACTS-01 adds `AssetPublish`.
+/// Operation a subject asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     PrMerge,
+    AssetPublish,
     /// Only says that something forbidden was asked for: always denied, and no port
     /// can carry it out.
     Forbidden(ForbiddenAction),
@@ -193,6 +194,7 @@ impl Action {
     pub fn as_str(&self) -> &'static str {
         match self {
             Action::PrMerge => "pr.merge",
+            Action::AssetPublish => "asset.publish",
             Action::Forbidden(ForbiddenAction::SelfGrant) => "self_grant",
             Action::Forbidden(ForbiddenAction::SelfModifyAuthority) => "self_modify_authority",
             Action::Forbidden(ForbiddenAction::BypassPlatformProtection) => {
@@ -310,6 +312,10 @@ impl OperationKey {
         let asset = request.asset.as_ref();
         let details = match request.action {
             Action::PrMerge => vec![pr_number.as_deref(), head_sha],
+            Action::AssetPublish => vec![
+                asset.map(|a| a.version.as_str()),
+                asset.map(|a| a.digest.as_str()),
+            ],
             // Never carried out, but audited: keep everything that tells two apart.
             Action::Forbidden(_) => vec![
                 pr_number.as_deref(),
@@ -436,6 +442,14 @@ impl AuthorizedOperation {
                 pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
+            })),
+            Action::AssetPublish => Some(Self::Publish(AuthorizedPublish {
+                operation_key: OperationKey::for_request(request),
+                grant_version,
+                asset_id: filled(&request.resource)?,
+                channel: filled(&request.target)?,
+                version: filled(&request.asset.as_ref()?.version)?,
+                digest: filled(&request.asset.as_ref()?.digest)?,
             })),
             _ => None,
         }
@@ -596,18 +610,23 @@ impl RequestSnapshot {
     /// Evidence the request's action needs. An empty list means "not defined", never
     /// "everything passed".
     pub fn required_evidence(&self) -> Vec<RequiredEvidence> {
+        match self.request.action {
+            Action::PrMerge => self.merge_evidence(),
+            Action::AssetPublish => self.publish_evidence(),
+            Action::Forbidden(_) => Vec::new(),
+        }
+    }
+
+    fn merge_evidence(&self) -> Vec<RequiredEvidence> {
         type Gate = fn(&PlatformStatus) -> &GateEvidence;
-        let gates: [(&'static str, Gate); 6] = match self.request.action {
-            Action::PrMerge => [
-                ("ci", |p| &p.ci),
-                ("acceptance", |p| &p.acceptance),
-                ("review", |p| &p.review),
-                ("security", |p| &p.security),
-                ("protection", |p| &p.protection),
-                ("no_conflicts", |p| &p.no_conflicts),
-            ],
-            Action::Forbidden(_) => return Vec::new(),
-        };
+        let gates: [(&'static str, Gate); 6] = [
+            ("ci", |p| &p.ci),
+            ("acceptance", |p| &p.acceptance),
+            ("review", |p| &p.review),
+            ("security", |p| &p.security),
+            ("protection", |p| &p.protection),
+            ("no_conflicts", |p| &p.no_conflicts),
+        ];
         let head = self.current_head();
         let evidence = gates.map(|(name, gate)| {
             let found = self.platform.as_ref().map(gate);
@@ -624,11 +643,45 @@ impl RequestSnapshot {
         evidence.to_vec()
     }
 
-    /// The requested head, if it says something and is what the platform has now.
+    /// The protection of the channel has no head to be bound to. All three count only for
+    /// the version and digest that the platform holds now.
+    fn publish_evidence(&self) -> Vec<RequiredEvidence> {
+        let platform = self.platform.as_ref();
+        // Results for an unknown version or digest are no results.
+        let current = platform
+            .and_then(|p| p.asset.as_ref())
+            .filter(|a| is_clear_text(&a.version) && is_clear_text(&a.digest));
+        let revision_matches = current.is_some_and(|a| self.asks_only_for(a));
+        let evidence = [
+            ("protection", platform.map(|p| p.protection.state)),
+            ("manifest", current.map(|a| a.manifest)),
+            ("required_gates", current.map(|a| a.required_gates)),
+        ];
+        let evidence = evidence.map(|(name, state)| RequiredEvidence {
+            name,
+            state: state.unwrap_or(GateState::Unknown),
+            revision_matches,
+        });
+        evidence.to_vec()
+    }
+
+    /// Whether the request is for this version and digest, and for no pull request besides.
+    fn asks_only_for(&self, current: &AssetEvidence) -> bool {
+        let request = &self.request;
+        let is_current = |asset: &AssetVersion| {
+            asset.version == current.version && asset.digest == current.digest
+        };
+        request.asset.as_ref().is_some_and(is_current)
+            && request.pr_number.is_none()
+            && request.head_sha.is_none()
+    }
+
+    /// The requested head, if it says something and is what the platform has now. `None`
+    /// also when the request names an asset besides: then it is unclear what was approved.
     fn current_head(&self) -> Option<&str> {
         let requested = known_head(&self.request.head_sha)?;
         let current = known_head(&self.platform.as_ref()?.head_sha)?;
-        (requested == current).then_some(requested)
+        (requested == current && self.request.asset.is_none()).then_some(requested)
     }
 }
 

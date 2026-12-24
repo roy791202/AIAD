@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T20:56:59+08:00",
+  "updatedAt": "2026-12-24T23:50:44+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35682,6 +35682,52 @@
       ]
     },
     {
+      "id": "PD-ALERT-TELEGRAM-TESTS-01",
+      "level": "Task",
+      "title": "Telegram 傳輸測試：忙碌時不誤報，並補驗收缺口",
+      "parentId": "S-ALERT-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T01:03:20+08:00",
+      "startedAt": "2026-12-25T01:03:20+08:00",
+      "updatedAt": "2026-12-25T01:34:24+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/357",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-ALERT-06-17",
+        "S-ALERT-06-18"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T01:34:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 tests/telegram_send.rs，產品未動。監看命令列時略過 Windows 還讀不到內容的行程，始終讀不到就失敗；另修正連接埠被別的測試拿走、16 個 curl 同時跑超過時限。補上：不用別處的 curl、不完整的 SystemRoot、200 以外的 2xx、來自環境變數的 token。產品未改，故以 5 種產品變異確認抓得到，已還原。14 份同時跑 8 輪，112 次全過。見 PR #357。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T01:03:20+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T01:34:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #357；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "S-ALERT-07",
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",
@@ -36061,7 +36107,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T20:56:59+08:00",
+      "updatedAt": "2026-12-24T23:50:44+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36100,7 +36146,7 @@
           "given": "a branch for \"PD-DEMO-01\" whose last activity is far past every threshold",
           "when": "the program is launched",
           "then": "nothing is reported for \"PD-DEMO-01\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-5",
@@ -36108,7 +36154,7 @@
           "given": "a branch for \"PD-DEMO-01\" that has an open pull request",
           "when": "the program is launched",
           "then": "no branch is reported as stalled or as having no pull request",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-6",
@@ -36116,7 +36162,7 @@
           "given": "a branch for \"PD-DEMO-01\" with an open pull request",
           "when": "the program is launched",
           "then": "the time without activity is <idle>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-7",
@@ -36182,6 +36228,11 @@
           "at": "2026-12-24T20:56:59+08:00",
           "by": "dev-agent",
           "text": "情境 08-1～08-3 標 Red：PD-ALERT-BRANCH-SCAN-01 的測試已存在（tests/branch_scan.rs），尚未獨立驗收。08-1：s_alert_08_1_seen_wherever_committed、s_alert_08_1_branch_without_commits；08-2：s_alert_08_2_task_of_branch、s_alert_08_2_real_branch_names；08-3：s_alert_08_3_nothing_changes、s_alert_08_3_allow_list_additions。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T23:50:44+08:00",
+          "by": "dev-agent",
+          "text": "情境 08-4～08-6 標 Red：PD-ALERT-BRANCH-PR-01 的測試已存在（tests/branch_pr.rs），尚未獨立驗收。08-4：s_alert_08_4_finished_work、s_alert_08_4_work_that_is_judged、s_alert_08_4_head_sha_decides、s_alert_08_4_other_repo_pr_ignored；08-5：s_alert_08_5_branch_fetch_fails、s_alert_08_5_github_unreadable、s_alert_08_5_one_question_fails、s_alert_08_5_no_candidates_no_token；08-6：s_alert_08_6_latest_activity、s_alert_08_6_unusable_times。08-5 的結果檔與 exit code 由 T27 補測。其他情境未動。"
         }
       ],
       "history": [
@@ -36261,14 +36312,16 @@
       "level": "Task",
       "title": "T26 PR 狀態、活動時間與排除規則",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T22:28:06+08:00",
+      "updatedAt": "2026-12-24T23:50:44+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/355",
       "estimate": {
         "hours": 4
       },
@@ -36292,6 +36345,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。比對 PR 的 head SHA，只收本 repo 的 PR。"
+        },
+        {
+          "at": "2026-12-24T23:50:44+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。以工單為單位合併分支與開著的 PR 的最後活動時間，或說明不判的原因；PR 清單只發 GET，沒讀完就不下結論。目前沒有程式呼叫它，門檻、結果檔與 runner 由 T27 接上，所以 08-5 的結果檔與 exit code 還沒有測。同一 PR 以獨立 commit 處理 PD-ALERT-BRANCH-SCAN-01 驗收留下的四項：存不了的分支名、只差大小寫的分支、缺欄位的卡、NotRead 測試與 refs/replace；為此修改 git_branches.rs、git_guard.rs、tests/branch_scan.rs、tests/board_guard.rs（協調者同意）。RED 與 GREEN 分開 commit：T26 為 7572157b（19 條中 18 條失敗）與 49c39290（19 條全過）。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -36301,6 +36359,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T23:50:44+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -37801,7 +37866,22 @@
           "given": "an asset.publish request matched by no grant / resource mismatch / self_grant",
           "when": "the engine evaluates using the shared core",
           "then": "decision DENIED; no domain-specific branch",
-          "status": "None"
+          "tests": [
+            "tests/asset_core.rs::s_da_07_4_same_core_same_invariants_for_asset",
+            "tests/asset_core.rs::s_da_07_4_shared_evidence_decides_the_same_for_both_actions",
+            "tests/asset_core.rs::s_da_07_4_evaluator_has_no_asset_branch",
+            "tests/asset_core.rs::s_da_07_4_evidence_about_a_pull_request_is_not_used",
+            "tests/asset_core.rs::s_da_07_4_every_combination_of_asset_evidence",
+            "tests/asset_core.rs::s_da_07_4_missing_asset_evidence_is_listed",
+            "tests/asset_core.rs::s_da_07_4_blank_or_unclear_names_get_no_token",
+            "tests/asset_core.rs::s_da_07_4_grant_for_one_action_does_not_serve_the_other",
+            "tests/asset_core.rs::s_da_07_4_request_that_mixes_both_actions_is_blocked",
+            "tests/asset_core.rs::s_da_07_4_token_carries_what_was_decided",
+            "tests/asset_core.rs::s_da_07_4_no_token_unless_the_remote_is_known_not_to_have_it",
+            "tests/asset_core.rs::s_da_07_4_operation_key_of_a_publish",
+            "tests/asset_core.rs::s_da_07_4_no_field_is_forgotten"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-07-5",
@@ -38446,14 +38526,16 @@
       "level": "Task",
       "title": "T11 contracts Action::AssetPublish＋asset 證據映射（同 core 泛型）",
       "parentId": "S-DA-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T23:20:57+08:00",
+      "updatedAt": "2026-12-24T23:26:24+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/353",
       "estimate": {
         "hours": 2
       },
@@ -38470,6 +38552,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "加 asset.publish 的 action/resource(asset)/target(channel)＋immutable digest/manifest 證據映射；evaluator 不分叉（同一 evaluate_core）；default-deny/exact/forbidden 與 pr.merge 一致。"
+        },
+        {
+          "at": "2026-12-24T23:26:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。asset.publish 走同一個 evaluate_core（evaluator.rs 未動）：證據為 protection、manifest、required_gates，version＋digest 須等於平台現在的，不同即 BLOCKED。兩種 action 的 grant 不互通；請求混填兩種欄位即 BLOCKED。RED：14 條中 10 條失敗；GREEN：14 條全過（s_da_07_4 開頭 13 條列於情境，另 1 條 s_da_07_2 為單元層）。surface.rs 的 PINNED 依規格更新兩處，理由見 PR。未啟用任何真實能力。已知限制見 PR #353。"
         }
       ],
       "history": [
@@ -38479,6 +38566,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T23:26:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #353；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
