@@ -36697,7 +36697,26 @@
           "given": "an approval_ref that the IdentityPort does not verify",
           "when": "registration or evaluation is attempted with it",
           "then": "the registry does not accept it; matching request DENIED",
-          "status": "None"
+          "tests": [
+            "tests/registry_identity.rs::s_da_02_6_registry_starts_empty",
+            "tests/registry_identity.rs::s_da_02_6_verified_grant_is_registered_unchanged",
+            "tests/registry_identity.rs::s_da_02_6_forged_approval_no_grant",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_identity_registers_nothing",
+            "tests/registry_identity.rs::s_da_02_6_issuer_cannot_be_the_subject",
+            "tests/registry_identity.rs::s_da_02_6_wildcard_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_errors_never_carry_grant_content",
+            "tests/registry_identity.rs::s_da_02_6_version_must_exceed_every_registered_one",
+            "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_both_histories",
+            "tests/registry_identity.rs::s_da_02_6_version_is_unique_per_target",
+            "tests/registry_identity.rs::s_da_02_6_concurrent_registrations_never_share_a_version",
+            "tests/registry_identity.rs::s_da_02_6_lookup_needs_all_four_fields",
+            "tests/registry_identity.rs::s_da_02_6_revoking_changes_only_the_status",
+            "tests/registry_identity.rs::s_da_02_6_revoking_covers_every_version_of_the_grant",
+            "tests/registry_identity.rs::s_da_02_6_registry_never_revives_or_falls_back",
+            "tests/registry_identity.rs::s_da_02_6_unavailable_registry_answers_and_changes_nothing",
+            "tests/registry_identity.rs::s_da_02_6_identity_verifies_only_its_fixtures"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-02-7",
@@ -37370,14 +37389,16 @@
       "level": "Task",
       "title": "T04 RegistryPort(verified-only)＋Identity/Certification/Clock fake",
       "parentId": "S-DA-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:37:49+08:00",
+      "updatedAt": "2026-12-24T17:40:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/338",
       "estimate": {
         "hours": 3
       },
@@ -37394,6 +37415,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "InMemoryRegistry 預設空、登記前經 IdentityPort 驗證、測試外不 seed、支援撤銷；MockIdentity 只對 fixture 回 verified；FakeCertification；FixedClock。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：方法為 unimplemented 時 tests/registry_identity.rs 20 條全失敗；GREEN：20 條全過；逐一改壞 registry 的 10 條規則都有測試失敗，已還原。S-DA-02-6 只驗到 registry 不收偽造批准，「相符請求 DENIED」要等 evaluator，情境標 Red。未啟用任何真實能力。規格疑點見 PR #338。"
         }
       ],
       "history": [
@@ -37403,6 +37429,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T17:40:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #338；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
