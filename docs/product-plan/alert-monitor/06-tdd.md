@@ -165,7 +165,7 @@
 | 06-8 | `s_alert_06_8_killed_run_does_not_block` | 整合（兩個行程） | 子行程取得鎖後被強制中止，鎖檔留在磁碟上，它啟動的孫行程仍活著 | 下一次啟動 exit 0，不需刪檔 |
 | 06-9 | `s_alert_06_9_token_never_leaves_environment` | 行程內 | token＝`TOKEN`；GitHub 成功、回錯誤且錯誤文字含 token、不可用 | stdout、stderr、資料夾內所有檔案、看板都不含 `TOKEN` |
 | 06-9 | `s_alert_06_9_missing_token_matters_only_when_needed` | 執行檔 | 沒有 token：①有逾時且帶 PR 的卡 ②沒有卡需要查；兩者都另外設了 `GH_TOKEN` | ①exit 3，輸出與 `last-run.json` 指出 `ALERT_MONITOR_GH_TOKEN` ②exit 0，`last-run.json` 記 token 未設定；都不使用 `GH_TOKEN` |
-| 06-10 | `s_alert_06_10_install_registers_one_task` | 行程內 | FakeTaskScheduler；裝兩次、間隔不同 | 工作 1 個，間隔是新的；命令是絕對路徑的程式＋`tick --root <絕對路徑>`；`InteractiveToken`、一般權限、`IgnoreNew`、時限＝預算＋5 分鐘；`DisallowStartIfOnBatteries` 與 `StopIfGoingOnBatteries` 都明寫 `false` |
+| 06-10 | `s_alert_06_10_install_registers_one_task` | 行程內 | FakeTaskScheduler；裝兩次、間隔不同 | 工作 1 個，間隔是新的；命令是絕對路徑的程式＋`tick --root <絕對路徑> --scheduled`；`InteractiveToken`、一般權限、`IgnoreNew`、時限＝預算＋5 分鐘；`DisallowStartIfOnBatteries` 與 `StopIfGoingOnBatteries` 都明寫 `false` |
 | 06-10 | `s_alert_06_10_definition_escapes_and_has_no_token` | 單元 | 根目錄含空格、`&`、非 ASCII；環境有 `TOKEN` | 定義可被 XML 解析、還原後路徑相同、不含 `TOKEN` |
 | 06-10 | `s_alert_06_10_other_root_or_bad_interval_refused` | 行程內 | 已為 A 安裝，改裝 B；間隔 0、4、61、非整數 | exit 1；原工作不變 |
 | 06-10 | `s_alert_06_10_interval_bounds` | 行程內 | 間隔 5、6、59、60、沒給 | 接受；沒給＝15 |
@@ -192,25 +192,33 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 
 | 情境 | 測試 | 層級 | 設定 | 斷言 |
 |---|---|---|---|---|
-| 07-1 | `s_alert_07_1_only_current_board_is_judged` | 執行檔＋git | feature 表的 4 列；另加落後但看板相同、看板改了又改回 | exit 與判讀如表；過期時看板逐 byte 不變、推送 0，`last-run.json` 的原因是「看板過期」，最近成功時間不變 |
+| 07-1 | `s_alert_07_1_only_current_board_is_judged` | 執行檔＋git | feature 表的 4 列；另加落後但看板相同、看板改了又改回 | exit 與判讀如表；過期時 exit 6、看板逐 byte 不變、推送 0，`last-run.json` 的原因是「看板過期」，最近成功時間不變 |
 | 07-1 | `s_alert_07_1_fetch_failure_is_not_current` | 整合（git） | `origin` 不存在、不回應超過時限、ref 被鎖住；本地的 `origin/main` 恰好與 `HEAD` 相同 | exit 2；不判讀；子行程已結束；沒有登入提示 |
-| 07-1 | `s_alert_07_1_observe_checks_too` | 行程內 | observe、看板過期 | exit 5；`observed.json` 不變 |
+| 07-1 | `s_alert_07_1_observe_checks_too` | 行程內 | observe、看板過期 | exit 6；`observed.json` 不變 |
 | 07-2 | `s_alert_07_2_not_a_plain_main` | 整合（git） | feature 表的 5 列；另加 cherry-pick、revert 未完成，以及模擬看板伺服器自動 commit 一次 | exit 5，各有不同原因；看板不變；推送 0 |
 | 07-3 | `s_alert_07_3_git_state_unchanged` | 整合（git） | 有未提交、已暫存、未追蹤的檔案與其他分支；跑一次設燈、一次降級、一次過期 | `snapshot` 只差看板、monitor 的檔案與 `refs/remotes/origin/main`；沒有 `FETCH_HEAD` |
 | 07-3 | `s_alert_07_3_git_allow_list` | 單元 | 03 §3.4 允許與禁止的每一個子指令，加上不同參數的 fetch | 只有允許清單會啟動行程 |
 | 07-3 | `s_alert_07_3_branch_change_stops_writes` | 行程內 | 判讀後、寫入前換分支；另一列換 `HEAD` | 不寫入；exit 5 |
-| 07-3 | `s_alert_07_3_git_gets_no_token` | 執行檔 | 設好三個 `ALERT_MONITOR_*` 祕密 | git 子行程的環境與命令列都沒有 |
+| 07-3 | `s_alert_07_3_git_gets_no_token` | 執行檔 | 設好三個 `ALERT_MONITOR_*` 祕密 | git 子行程的環境與命令列都沒有；`GIT_OPTIONAL_LOCKS` 為 `0` |
 | 07-4 | `s_alert_07_4_red_start_survives` | 行程內 | feature 表的 3 列 | 如表；歷史裡的進展時間等於 `main` 的 `updatedAt` |
 | 07-4 | `s_alert_07_4_red_on_main_first_seen` | 行程內 | 卡在 `main` 上就是 Red，跑 3 次 | 起始＝第一次看到的時間 |
 | 07-5 | `s_alert_07_5_new_stall_new_start` | 行程內 | 進展後再停；改 `status` 後再停；卡片消失後又出現 | 起始都是新的時間 |
 | 07-6 | `s_alert_07_6_unusable_memory_stops` | 行程內 | feature 表的 3 列；另加空檔 | exit 1；看板與 `marks.json` 逐 byte 不變；推送 0 |
 | 07-6 | `s_alert_07_6_enable_creates_once` | 整合（檔案） | 沒有檔案；已有檔案；已有但損壞 | 建立；保留；拒絕並指出檔名 |
-| 07-6 | `s_alert_07_6_save_failure_recovers` | 行程內 | 看板已寫、`marks.json` 存檔失敗，再跑一次 | 先 exit 2；之後起始時間取自看板歷史，不是第二次的時間；記事仍一則 |
+| 07-4 | `s_alert_07_4_killed_at_each_step` | 執行檔 | 分別在「準備中」存檔前、存檔後寫看板前、寫看板後標記前、標記後中止行程，再跑一次 | 每種都恢復：看板與 `marks.json` 一致；Red 起始是第一次的寫入時間；記事一則；沒有殘留的「準備中」 |
+| 07-4 | `s_alert_07_4_killed_and_board_out_of_date` | 執行檔＋git | 寫看板後標記前中止，接著 `origin/main` 換了看板，再跑一次 | exit 6；標記已補回且 Red 起始不變；本地看板逐 byte 不變；之後 07-7 的還原與 pull 都成功 |
+| 07-6 | `s_alert_07_6_no_intent_no_write` | 行程內 | 「準備中」存不進去；另一列是看板已寫、標記存不進去 | 第一列看板逐 byte 不變、exit 2；第二列 exit 2，下一次補回 |
 | 07-7 | `s_alert_07_7_restore_marks_only` | 整合（git） | Yellow、Red、先 Yellow 後 Red 各一張；`autocrlf` 開與關 | 看板等於 `HEAD` 簽出的內容；`git status` 沒有看板；備份與原檔逐 byte 相同；`marks.json` 的事實都在；其餘 `snapshot` 不變 |
 | 07-7 | `s_alert_07_7_then_update_and_judge` | 整合（git） | 還原 → 測試自己執行 `git pull --ff-only` → 跑一次 | pull 成功；燈重新出現；Red 起始不變。對照組：不還原就 pull 會被拒絕 |
 | 07-7 | `s_alert_07_7_edge_states` | 整合（git） | 沒有任何標記；在其他分支；正在執行；備份寫不進去；看板被占用 | 無事可做 exit 0；可還原；exit 4；exit 2 且看板不變；exit 2 且看板不變 |
+| 07-7 | `s_alert_07_7_after_interrupted_write` | 整合（git） | 寫看板後標記前中止，不跑 tick，直接還原（看板過期與未過期各一次） | 還原成功，不列為人的改動；Red 起始已記下；pull 成功 |
+| 07-8 | `s_alert_07_8_change_during_restore_stops` | 整合（git） | 備份之後、換檔之前改看板：改卡片、只改一個空白；另一列換 `HEAD` | exit 2；看板保留剛才的改動；沒有殘留暫存檔 |
 | 07-8 | `s_alert_07_8_person_changes_stop` | 整合（git） | feature 表的 6 列；另加人寫的記事冒用 `by: "monitor"`、人改了最上層欄位 | exit 1；指出卡片或欄位；看板逐 byte 不變；沒有備份 |
-| 07-9 | `s_alert_07_9_dry_run` | 整合（git） | 只有標記；標記加人的改動 | 清單完整；第二列 exit 1；所有檔案不變 |
+| 07-9 | `s_alert_07_9_dry_run` | 整合（git） | 只有標記；標記加人的改動 | 清單完整；第二列 exit 1；所有檔案不變（含「準備中」的 `marks.json`） |
+| 07-10 | `s_alert_07_10_judges_main_read_only` | 整合（git） | 過期；`main` 有逾 severe、基準之前、正常的卡各一張；`write` 與 `observe` 各一次；旗標全開 | 只記第一張；本地看板逐 byte 不變；FIX 卡 0、推送 0；exit 6；`last-run.json` 有 commit |
+| 07-10 | `s_alert_07_10_records_once` | 整合（git） | 過期連跑 3 次；再越過另一個門檻 | 同一停滯一筆、最近時間更新；再加一筆；`observed.json` 不變 |
+| 07-11 | `s_alert_07_11_result_names_what_was_judged` | 執行檔＋git | feature 表的 5 列；`main` 的看板另試空檔、沒有 `items` | exit、判讀對象、降級欄位如表；最近成功時間只有第一列前進 |
+| 07-12 | `s_alert_07_12_red_start_carries_over` | 整合（git） | 如情境；另加 `observe` 模式、`main` 上該卡已更新 | 03:00；`observe` 不寫 `marks.json`；已更新時用新的時間 |
 
 ## 7. 分層依賴檢查、平台與降級覆蓋
 
@@ -247,7 +255,7 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | S-7 | 06-10 | 鎖定畫面等一次觸發 | 有執行 |
 | S-8 | 06-12 | `schedule remove`，`schedule status`，並移除測試用 token | 顯示未安裝；工作排程器裡沒有該工作，其他工作不變 |
 | S-9 | 06-16、06-18 | 使用者建立 bot 並設好兩個環境變數後，送出一則測試訊息；沒有 bot 就標「未測」 | 使用者收到一則純文字；資料夾與輸出找不到 token |
-| S-10 | 07-1～07-3 | 在測試用的 clone 安裝排程：正常跑一次；推一個改了看板的 commit 到測試 `origin`；切到別的分支；斷網 | 依序 0、0x5（過期）、0x5（分支）、0x2；排程環境下沒有登入視窗；`git status` 只多了看板 |
+| S-10 | 07-1～07-3、07-10 | 在測試用的 clone 安裝排程：正常跑一次；推一個改了看板的 commit 到測試 `origin`；切到別的分支；斷網 | 依序 0、0x6（過期，且有唯讀判讀結果）、0x5（分支）、0x2；排程環境下沒有登入視窗；`git status` 只多了看板 |
 | S-11 | 07-7～07-9 | 同一個 clone：有燈時先 `git pull --ff-only`，再 dry run、還原、pull，等觸發 | 第一次 pull 被拒絕；之後成功；燈重新出現 |
 | S-12 | 07-2 | 測試用 clone 登記到看板伺服器：先用預設啟動，再依 09 §4.1 的設定啟動，各設一次燈 | 預設時產生一個 commit，下一次 exit 5；照設定時沒有 commit |
 
@@ -276,6 +284,7 @@ fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git 
 | S-ALERT-07 | 07-1、07-2、07-3 | §6.2 `s_alert_07_1_*`～`07_3_*`；§8 S-10、S-12 | T21 PD-ALERT-BOARD-GUARD-01 |
 | S-ALERT-07 | 07-4、07-5、07-6 | §6.2 `s_alert_07_4_*`～`07_6_*` | T22 PD-ALERT-MARKS-01 |
 | S-ALERT-07 | 07-7、07-8、07-9 | §6.2 `s_alert_07_7_*`～`07_9_*`；§8 S-11 | T23 PD-ALERT-BOARD-RESTORE-01 |
+| S-ALERT-07 | 07-10、07-11、07-12 | §6.2 `s_alert_07_10_*`～`07_12_*`；§8 S-10 | T24 PD-ALERT-STALE-READ-01 |
 
 ## 11. 本步驟交付與下一步
 

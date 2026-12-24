@@ -101,7 +101,7 @@
 
 | 指令 | 作用 |
 |---|---|
-| `alert-monitor tick --root <專案根目錄>` | 跑一次 tick（排程呼叫的就是這個） |
+| `alert-monitor tick --root <專案根目錄> [--scheduled]` | 跑一次 tick。`--scheduled` 只由排程工作帶入，讓 `last-run.json` 記在排程那一格 |
 | `alert-monitor enable --root …`／`disable --root …` | 開／關總開關；`enable` 同時記下啟用基準。由關到開時記新的基準，並提示「停用期間停住的卡不再追蹤，要等它們再次更新」 |
 | `alert-monitor schedule install --root … [--every-minutes N] [--dry-run]` | 安裝排程（N 為 5～60 的整數，預設 15） |
 | `alert-monitor schedule remove [--dry-run]`／`schedule status` | 移除排程／查狀態 |
@@ -116,8 +116,9 @@
 | `tools/board/runtime/alert-monitor/baseline.json` | 啟用基準時間 | 只有 `enable` |
 | `tools/board/runtime/alert-monitor/state.json` | MonitorState（T07） | tick |
 | `tools/board/runtime/alert-monitor/marks.json` | MonitorState 中不可遺失的事實（§3.4） | `enable` 建立；tick |
+| `tools/board/runtime/alert-monitor/main-board.json`、`main-observed.json` | 看板過期時從 `origin/main` 取出的看板，與唯讀判讀的結果（§3.4） | tick |
 | `tools/board/runtime/alert-monitor/backups/` | 還原前的看板備份 | 只有 `board restore` |
-| `tools/board/runtime/alert-monitor/last-run.json` | 排程與手動各一格：時間、exit code、固定文字原因、token 變數當時有沒有設定；各自覆寫，不累積 | 持有鎖的 tick（關閉時與 exit 4 不寫） |
+| `tools/board/runtime/alert-monitor/last-run.json` | 排程與手動各一格：時間、exit code、固定文字原因、判讀對象（本地／`main` 唯讀／沒有判讀）、是否降級、token 變數當時有沒有設定；各自覆寫，不累積 | 持有鎖的 tick（關閉時與 exit 4 不寫） |
 | `tools/board/runtime/alert-monitor/monitor.lock` | 單一執行的鎖 | tick |
 
 - `tools/board/runtime/` 已在 `.gitignore`，不會進版控。不用 `.sgenaxis/`：產品的「建立專案」會自己建立那個資料夾。
@@ -135,7 +136,8 @@
 | 2 | tick 失敗（例如看板讀不到、寫不進去），下次再試 |
 | 3 | tick 完成但降級：有卡需要查 GitHub，但讀不到（含沒有設定 token）。沒有卡需要查時，沒有 token 仍是 0 |
 | 4 | 已有另一個 monitor 在執行，這次直接退出 |
-| 5 | 工作目錄不適合判讀：看板過期、不在 `main`、有未推送的 commit、或 merge／rebase 未完成（§3.4）；要使用者處理，看板未寫入 |
+| 5 | 工作目錄不適合判讀：不在 `main`、有未推送的 commit、或 merge／rebase 未完成（§3.4）；要使用者處理，沒有判讀、看板未寫入 |
+| 6 | 本地看板過期：未寫本地看板，已改用 `origin/main` 的看板唯讀判讀（T24；T24 合併前是「沒有判讀」）。要使用者更新工作目錄 |
 
 同時符合 2 與 3 時回 2。被略過的單張卡（`skipped`）不改變 exit code，只記張數。
 
@@ -162,15 +164,21 @@
 1. `--root` 是 git 工作目錄的最上層，目前分支是 `main`，沒有進行中的 merge／rebase／cherry-pick／revert。
 2. 更新遠端追蹤 ref（見下）。
 3. `HEAD` 是 `origin/main` 或它的祖先。`main` 上有還沒推送的 commit 就停，因為之後無法快轉更新。
-4. `HEAD` 與 `origin/main` 的 `docs/board.json` 是同一個 blob。不同＝看板過期。只有其他檔案落後時照常判讀。
+4. `HEAD` 與 `origin/main` 的 `docs/board.json` 是同一個 blob。不同＝看板過期，改走唯讀判讀（見下）。只有其他檔案落後時照常判讀。
 
-第 1、3、4 項不成立回 exit 5，第 2 項失敗回 exit 2；都不判讀、不寫、不推送，原因記入 `last-run.json`，也不更新「最近成功」時間。每次寫看板之前再確認一次分支與 `HEAD` 沒變；變了就停止寫入，回 exit 5。這只能縮短、不能完全消除切換分支與寫入之間的空窗。
+第 1、3 項不成立回 exit 5，第 2 項失敗回 exit 2，都不判讀；第 4 項不成立回 exit 6。三種都不寫本地看板、不推送，原因記入 `last-run.json`，也不更新「最近成功」時間。每次寫看板之前再確認一次分支與 `HEAD` 沒變；變了就停止寫入，回 exit 5。這只能縮短、不能完全消除切換分支與寫入之間的空窗。
+
+**看板過期時的唯讀判讀**（T24）：夜間只要有一次合併，本地看板就過期到早上；若只是停下，等於沒監控。所以把 `origin/main` 那個 commit 的看板取到 `main-board.json`，用同一套基準與規則判讀，結果寫到 `main-observed.json`（格式與 `observed.json` 相同、分開存）。不寫本地看板、不開 FIX 卡、不推 Telegram（是否推送見 07 §8.2 OQ-R11）。
+
+- `last-run.json` 記「判讀對象＝`main` 唯讀」與 commit；有卡查不到 GitHub 時另記降級，exit 仍是 6。`main` 的看板不可用時回 exit 2。
+- `write` 模式下，Red 起始時間照樣記進 `marks.json`，更新後沿用，不會從早上重新起算。`observe` 模式不記。
+- 不更新「最近成功」時間：本地看板沒有被監看。第 1、3 項不成立時不做唯讀判讀，那是設定錯誤，要處理。
 
 **fetch 由 monitor 執行：可以，採用。** 只做這一種：`git fetch --no-tags --no-write-fetch-head --no-recurse-submodules --no-auto-maintenance origin +refs/heads/main:refs/remotes/origin/main`。
 
 - 會變的只有 `refs/remotes/origin/main`（含它的 reflog）與新增的 git 物件；工作檔案、暫存區、本地分支、`FETCH_HEAD` 都不動。所有 worktree 共用這個 ref，它們看到的 `origin/main` 也會前進，與任何人執行 fetch 的效果相同。
 - 不用 GitHub API 比對：那會讓每次執行都需要 token，與「沒有卡需要查時不需要 token」衝突。
-- 時限 30 秒，不可跳出登入視窗（`GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never`），不把 monitor 的 token 交給 git。失敗、逾時、ref 被別的行程鎖住，都算「無法確認」：不沿用上次的 `origin/main` 判讀，下次再試。離線期間因此不會有新的燈。
+- 時限 30 秒，不可跳出登入視窗（`GIT_TERMINAL_PROMPT=0`、`GCM_INTERACTIVE=never`）；所有 git 呼叫都設 `GIT_OPTIONAL_LOCKS=0`，只讀的指令就不會去鎖或改寫暫存區；不把 monitor 的 token 交給 git。失敗、逾時、ref 被別的行程鎖住，都算「無法確認」：不沿用上次的 `origin/main` 判讀，下次再試。離線期間因此不會有新的燈。
 
 **monitor 可以執行的 git 指令**：上面的 fetch，以及只讀的 `rev-parse`、`symbolic-ref`、`merge-base`、`cat-file`、`diff --cached --quiet`。不執行 commit、push、pull、reset、checkout、switch、restore、stash、add、merge、rebase、clean、gc。只在程式的一處啟動 git，以允許清單檢查，測試斷言清單以外一律拒絕。
 
@@ -179,9 +187,12 @@
 1. 取得 monitor 的鎖（正在執行就回 exit 4）。
 2. 逐張比對看板與 `HEAD` 的看板。符合 `marks.json` 記錄的燈、原因、`updatedAt`、記事、歷史、FIX 卡與監控欄位＝monitor 的；其他一律當成人的，包含無法判斷的。
 3. 有人的改動，或看板已暫存：列出卡片與欄位，exit 1，什麼都不改。
-4. 備份到 `tools/board/runtime/alert-monitor/backups/`（不自動刪除），再把 `HEAD` 的內容（依 git 的換行設定轉換）以暫存檔加改名寫回。寫回前先在 `marks.json` 註明哪些 FIX 卡是被還原去掉的，T10 才能分辨「使用者刪掉」。不動暫存區、commit 與其他檔案。
+4. 備份到 `tools/board/runtime/alert-monitor/backups/`（不自動刪除），再把 `HEAD` 的內容（依 git 的換行設定轉換）寫到同資料夾的暫存檔。
+5. **換檔前再比對一次**：重讀看板，必須與第 2 步比對、第 4 步備份的內容**逐 byte 相同**，且 `HEAD` 沒變；不同就刪掉暫存檔、看板不動，回 exit 2 並請使用者重來。相同才改名換掉。做法與 `boardjson.rs` 的 `replace_atomically` 相同。不動暫存區、commit 與其他檔案。
 
-不要求在 `main` 上，所以切換分支之前也能用。還原後、pull 之前若剛好觸發：看板已過期就不會寫，不會再擋住；看板沒過期而寫了燈，之後 `main` 又更新，就再做一次。比對看內容、不看排版；原檔在備份裡。
+第 5 步的比對與改名之間仍有極小的空窗：那一瞬間存檔的人工修改會被蓋掉，備份裡也沒有。Windows 沒有「內容相同才換檔」的操作，無法完全消除；指令會提醒先關閉正在編輯看板的程式。
+
+不要求在 `main` 上，所以切換分支之前也能用。還原後、pull 之前若剛好觸發：看板已過期就只做唯讀判讀，不會再擋住；看板沒過期而寫了燈，之後 `main` 又更新，就再做一次。比對看內容、不看排版；原檔在備份裡。
 
 **燈丟掉後怎麼恢復**：下一次執行依新看板重新判讀、重新設燈。看板上的 `progress-at` 會一起消失，但那時 `updatedAt` 就是 `main` 的值，進展時間仍正確。重算不回來的事實放 MonitorState：
 
@@ -195,7 +206,9 @@
 | 燈、原因、記事 | 只在看板 | 可以重算 |
 
 - **同一次停滯**＝卡片 ID＋真正的進展時間＋`status` 相同。相同且仍判為 Red，就沿用起始時間；GitHub 查不到而無法判斷時保留；有進展、離開 Red 或卡片消失就刪除。`main` 上本來就是 Red 的卡，用 monitor 第一次看到的時間。
-- `marks.json` 屬於 MonitorState，但與 `state.json` 分開：`StateFile` 遇到損壞會從空白重寫，那會造成整批重複通報。由 `enable` 在檔案不存在時建立；之後遺失、讀不懂或格式版本不認得，就 exit 1。先寫看板再存 `marks.json`；存檔失敗回 exit 2，下一次依看板上 monitor 自己的歷史補回。
+- `marks.json` 屬於 MonitorState，但與 `state.json` 分開：`StateFile` 遇到損壞會從空白重寫，那會造成整批重複通報。由 `enable` 在檔案不存在時建立；之後遺失、讀不懂或格式版本不認得，就 exit 1。
+- **先記再寫**：每次寫看板前，先把整批「準備寫入的內容」（卡片、進展時間、`status`、燈、原因、記事、歷史、寫入時間）存進 `marks.json` 並標為「準備中」；存不進去就不寫看板，回 exit 2。看板換檔成功後改標「已寫入」。寫入時間在存檔前就定好，看板與 `marks.json` 用同一個值。
+- **中斷後補回**：tick 取得鎖、讀完 `marks.json` 就先處理「準備中」的內容，在檢查工作目錄**之前**，所以看板過期時也會補；`board restore` 在比對之前做同樣的事（dry run 只在記憶體中算，不存檔）。逐筆對照看板：看板上有就改標「已寫入」，Red 起始用當時的寫入時間；沒有就丟掉。因此不論在哪一步被中止，monitor 的標記都不會被當成人的改動，也就不會卡在「還原被拒、看板過期、無法 pull」。
 
 **看板伺服器會自動 commit（2026-12-24 讀程式確認）**：`serve-board.ps1`（GuGuBoard，不在本 repo）監看每個登記的專案，`board.json` 變更約 2 秒後就在**目前分支**執行 `git add` 與 `git commit`（`Save-Commit`，參數 `-AutoCommit` 預設 `on`）；專案設了 `remoteSync` 時還會 push。
 
@@ -205,6 +218,8 @@
 - 啟用要求見 09 §4.1。萬一發生，第 3 項檢查會在下一次執行停住，不會一直累積；怎麼處理那個 commit 由使用者決定，工具不代做。本批不改該程式。
 
 **限制**：本專案的卡片狀態隨 PR 一起合併，所以 `main` 上看不到開發中的進度。monitor 抓得到「合併後沒人驗收、沒結案」，抓不到「正在別的分支開發、還沒合併的卡停住」。
+
+這直接影響 01 的情境 1：卡片改成 In Progress 的 commit 通常在功能分支上，合併時已經是 In Review 之後的狀態。2026-12-24 查 `main` 最近 60 版看板：已離開 Backlog 的 9 張 PD-ALERT 工單，沒有一張在 `main` 上出現過 In Progress。`main` 上另有 296 張 In Progress 的 Task，是早期留下的舊卡，啟用後沒有更新就由基準排除。所以**「session 死了、卡停在 In Progress」這個最主要的情境大半抓不到**。唯讀判讀 `origin/main` 也有同樣的限制。Rust 核心的判讀規則沒有錯，缺的是資料來源。怎麼補由使用者決定（07 §8.2 OQ-R10），目前沒有工單。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 

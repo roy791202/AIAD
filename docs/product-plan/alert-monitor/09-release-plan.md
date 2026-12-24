@@ -44,12 +44,12 @@
 
 ### 4.1 安裝與啟用（S-ALERT-06；都由使用者決定並執行）
 
-合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；T21 也已實作並通過驗收（S-10、S-12）。切到 `write` 另需 T22、T23（S-11）。要開 Telegram，另需 T13、T20 與 S-9。
+合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；T21 也已實作並通過驗收（S-10、S-12）。切到 `write` 另需 T22、T23、T24（S-11）。要開 Telegram，另需 T13、T20 與 S-9。
 
 0. **主要工作目錄的要求**（03 §3.4）：
    - 保持在 `main`，沒有未推送的 commit。開發都在其他 worktree 做。
-   - 第一次啟用前先 `git pull --ff-only`，否則會以 exit 5 停住。
-   - **看板伺服器**：正在執行的 `serve-board.ps1` 不可對本專案自動 commit。做法依 OQ-R7：移除本專案（建議），或以 `-AutoCommit off` 啟動；兩種都要維持 `remoteSync` 關閉。改完後設一次燈，確認 `git log origin/main..main` 是空的。
+   - 第一次啟用前先 `git pull --ff-only`，否則會一直回 exit 6，本地看板不會亮燈。
+   - **看板伺服器**：正在執行的 `serve-board.ps1` 不可對本專案自動 commit。做法依 OQ-R7：移除本專案（建議），或以 `-AutoCommit off` 啟動。後者每次都要從命令列帶參數：雙擊 `start-board.cmd`／`start-board.ps1` 會用預設值啟動，**自動 commit 就恢復了**。兩種都要維持 `remoteSync` 關閉。改完後設一次燈，確認 `git log origin/main..main` 是空的。
    - 有 monitor 的燈時，不要在這個目錄 commit `docs/board.json`；切換分支前先執行 `board restore`。
 1. 建置 release，把 `alert-monitor.exe` 與 `alert-monitor-task.exe` 複製到固定資料夾，例如 `%LOCALAPPDATA%\EluSlot\alert-monitor\`。不要直接用建置輸出資料夾，清理後排程會找不到程式。
 2. 照範例建立 `<根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉、`mode` 為 `observe`。
@@ -61,10 +61,15 @@
 
 之後調高 `github_tick_budget_seconds`，要再執行一次 `schedule install`。
 
-**看板過期時（exit 5），由使用者執行**：
-1. `alert-monitor board restore --root … --dry-run`，看清單。
+**看板過期時（exit 6），由使用者執行**（在那之前 monitor 仍會唯讀判讀 `main`，結果在 `main-observed.json`）：
+1. 關閉正在編輯看板的程式，執行 `alert-monitor board restore --root … --dry-run`，看清單。
 2. 去掉 `--dry-run` 再執行一次。若列出人的改動，先自行提交到別的分支或處理掉。
 3. `git pull --ff-only`。下一次觸發會重新判讀；Red 起始與已通報的記錄不受影響。
+
+**備份怎麼用**（`tools/board/runtime/alert-monitor/backups/`）：
+- 還**沒有** pull：可以整份複製回 `docs/board.json`，回到還原前的樣子。
+- 已經 pull：**不可整份蓋回**，那會把 `main` 上較新的卡片與狀態倒退。只能打開備份對照，把需要的那幾處手動改到新看板上。
+- 備份不會自動刪除，確認不需要後由使用者自行清理。
 
 若原因是「有未推送的 commit」，先看 `git log origin/main..main`。是看板伺服器的 commit 就代表上面第 0 項沒做到；怎麼處理由使用者決定，monitor 與 `board restore` 都不會改 commit。
 
@@ -73,7 +78,7 @@
 ## 5. 健康指標（Gate 條件，也是上線後的觀測）
 
 - **排程存活**：`last-success-tick` 新鮮度（S-ALERT-05）；超過預期 tick 間隔沒有成功 tick ＝不健康。
-- **執行結果**（S-ALERT-06）：`schedule status` 或工作排程器的上次結果。1＝設定或基準要處理，2＝失敗，3＝降級，4＝上一次還沒結束，5＝看板過期或工作目錄不適合；連續 3 次不是 0 就視為不健康。
+- **執行結果**（S-ALERT-06）：`schedule status` 或工作排程器的上次結果。1＝設定或基準要處理，2＝失敗，3＝降級，4＝上一次還沒結束，5＝工作目錄不適合，6＝看板過期、只做唯讀判讀；連續 3 次是 1～5 就視為不健康。6 不算停擺，但持續超過 1 個工作天就要更新工作目錄。
 - **舊卡不變**：啟用後，`updatedAt` 早於基準的卡被 monitor 改動的張數必須是 0；不是 0 就立即關閉。
 - **tick 成功率 / 降級率**：GitHub／Telegram `unavailable` 次數與比例（S-02-5、S-04-5）；持續降級＝不健康。
 - **誤報率**：monitor 設燈後被人工翻回／證實非停滯的比例（observe 階段先量化）。

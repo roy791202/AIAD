@@ -3,7 +3,7 @@ Feature: The monitor works safely in the folder the Owner works in
   I want the monitor to use the board in my main working folder without getting in the way of git,
   so that it never judges old data, never blocks my updates and never loses what it must remember.
 
-  # Source: 03-architecture.md §3.4, 07-tasks.md T21-T23. Owner decision 2026-12-24: use the main working folder.
+  # Source: 03-architecture.md §3.4, 07-tasks.md T21-T24. Owner decision 2026-12-24: use the main working folder.
   # "main on GitHub" is origin/main. "The last commit" is HEAD of the working folder.
   # The monitor's marks are changes to docs/board.json that are not committed.
 
@@ -18,13 +18,13 @@ Feature: The monitor works safely in the folder the Owner works in
     Given <state>
     When the program is launched
     Then the run <result>
-    And when it did not judge, no card is written, no message is sent, and the last-run record says why
+    And when it did not judge the local board, that board is not written, no message is sent, and the last-run record says why
 
     Examples:
       | state                                                  | result                                                 |
       | the last commit has the same board as main on GitHub   | judges the cards                                       |
       | main on GitHub is newer but its board is the same      | judges the cards                                       |
-      | main on GitHub has a different board                   | exits with code 5 and says the board is out of date    |
+      | main on GitHub has a different board                   | exits with code 6 and says the board is out of date    |
       | main on GitHub cannot be read or takes too long        | exits with code 2 and says it cannot tell              |
 
   @S-ALERT-07-2
@@ -121,3 +121,36 @@ Feature: The monitor works safely in the folder the Owner works in
     When the Owner runs the restore command as a dry run
     Then every mark that would be removed is listed, and every change by a person if there is one
     And no file is changed and no backup is made
+
+  # --- T24: keep watching while the local board is out of date ---
+
+  @S-ALERT-07-10
+  Scenario: An out-of-date board does not stop the watching
+    Given main on GitHub has a different board than the last commit
+    And on main an In Progress card is past the severe threshold
+    When the program is launched
+    Then the card is judged from the board on main and recorded with the light and the reason
+    And the local board is not changed, no FIX card is opened and no message is sent
+    And the run exits with code 6 and the last-run record says it judged main, read only, and names the commit
+
+  @S-ALERT-07-11
+  Scenario Outline: The result tells what was judged
+    Given <state>
+    When the program is launched
+    Then the exit code is <code> and the last-run record says <judged>
+
+    Examples:
+      | state                                                             | code | judged                         |
+      | the local board is current                                        | 0    | local board                    |
+      | the local board is out of date                                    | 6    | main, read only                |
+      | the local board is out of date and GitHub cannot be read for a card | 6    | main, read only, degraded      |
+      | the local board is out of date and the board on main is not usable | 2    | nothing                        |
+      | another branch is checked out                                     | 5    | nothing                        |
+
+  @S-ALERT-07-12
+  Scenario: A Red start seen on main is kept after the update
+    Given write mode, and a read-only run at 03:00 that judged card "T-1" on main as Red
+    And the Owner updated the local board at 08:00 and "T-1" is unchanged on main
+    When the program is launched at 08:15
+    Then "T-1" is set to Red on the local board
+    And its remembered Red start is 03:00

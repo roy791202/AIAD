@@ -34758,13 +34758,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T16:40:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "storyPoints": 5
+        "storyPoints": 8
       },
       "bdd": [
         {
@@ -34838,6 +34838,30 @@
           "when": "the Owner runs the restore command as a dry run",
           "then": "every mark that would be removed is listed, and every change by a person if there is one",
           "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-10",
+          "title": "An out-of-date board does not stop the watching",
+          "given": "main on GitHub has a different board than the last commit",
+          "when": "the program is launched",
+          "then": "the card is judged from the board on main and recorded with the light and the reason",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-11",
+          "title": "The result tells what was judged",
+          "given": "<state>",
+          "when": "the program is launched",
+          "then": "the exit code is <code> and the last-run record says <judged>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-12",
+          "title": "A Red start seen on main is kept after the update",
+          "given": "write mode, and a read-only run at 03:00 that judged card \"T-1\" on main as Red",
+          "when": "the program is launched at 08:15",
+          "then": "\"T-1\" is set to Red on the local board",
+          "status": "None"
         }
       ],
       "notes": [
@@ -34845,6 +34869,11 @@
           "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "使用者 2026-12-24 決定用主要工作目錄。設計見 03 §3.4，對既有工單的影響見 07 §8.1，啟用前的決定見 07 §8.2。"
+        },
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "複審後修訂：看板過期時改用 origin/main 唯讀判讀（T24，exit 6）。待使用者決定：OQ-R10 分支中就停住的卡抓不到、OQ-R11 唯讀判讀時是否推 Telegram（07 §8.2）。"
         }
       ],
       "history": [
@@ -34865,7 +34894,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T16:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34888,6 +34917,11 @@
           "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "對真的看板啟用前必備，observe 也一樣。git 指令只限允許清單。"
+        },
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "看板過期改回 exit 6，其他不適合的狀況是 exit 5。git 呼叫設 GIT_OPTIONAL_LOCKS=0。"
         }
       ],
       "history": [
@@ -34908,7 +34942,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T16:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34931,6 +34965,11 @@
           "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "PD-ALERT-FIXCARD-01（T10）與 PD-ALERT-ESCALATE-RUNTICK-01（T13）相依本卡。"
+        },
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "先把準備寫入的內容存進 marks.json 再寫看板，完成後標記；中斷後由 tick 與還原指令補回。"
         }
       ],
       "history": [
@@ -34951,7 +34990,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T16:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34974,11 +35013,59 @@
           "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "只由使用者手動執行，不代做 pull。PD-ALERT-LIVENESS-01（T14）相依本卡。"
+        },
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "換檔前再逐 byte 比對一次，看板或 HEAD 變了就停止。PD-ALERT-FIXCARD-01（T10）也相依本卡。"
         }
       ],
       "history": [
         {
           "at": "2026-12-24T15:40:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-STALE-READ-01",
+      "level": "Task",
+      "title": "T24 看板過期時，唯讀判讀 origin/main",
+      "parentId": "S-ALERT-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T16:40:00+08:00",
+      "updatedAt": "2026-12-24T16:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-07-10",
+        "S-ALERT-07-11",
+        "S-ALERT-07-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-OBSERVE-01（T19）、PD-ALERT-BOARD-GUARD-01（T21）、PD-ALERT-MARKS-01（T22）。"
+        },
+        {
+          "at": "2026-12-24T16:40:00+08:00",
+          "by": "high-tier",
+          "text": "不寫本地看板、不開 FIX 卡、不推 Telegram（是否推送見 OQ-R11）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T16:40:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
