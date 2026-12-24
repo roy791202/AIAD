@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T13:47:22+08:00",
+  "updatedAt": "2026-12-24T14:57:04+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34310,7 +34310,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T14:57:04+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34325,7 +34325,7 @@
           "given": "the monitor is off and has no baseline",
           "when": "the Owner turns the monitor on at \"2027-01-05T09:00:00Z\"",
           "then": "the monitor is on and its baseline is \"2027-01-05T09:00:00Z\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-2",
@@ -34333,7 +34333,7 @@
           "given": "the baseline is \"2027-01-05T09:00:00Z\"",
           "when": "a monitor tick runs",
           "then": "the card is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-3",
@@ -34341,7 +34341,7 @@
           "given": "the monitor is on and its baseline is <problem>",
           "when": "a monitor tick is attempted",
           "then": "it stops and reports that the baseline is <problem>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-4",
@@ -34489,6 +34489,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納，見 07 §4.1 與 09 §4.1。"
+        },
+        {
+          "at": "2026-12-24T14:57:04+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-1～06-3 標 Red：PD-ALERT-BASELINE-01 的測試已存在（tests/baseline.rs），尚未獨立驗收。06-1：s_alert_06_1_enable_records_baseline_once、s_alert_06_1_enable_interrupted_stays_off、s_alert_06_1_enable_refuses_unusable_config、s_alert_06_1_reenable_takes_new_baseline_and_says_so；06-2：s_alert_06_2_only_cards_since_baseline、s_alert_06_2_monitor_own_write_is_not_an_update、s_alert_06_2_unreadable_updated_at_is_skipped；06-3：s_alert_06_3_unusable_baseline_stops。其他情境未動。"
         }
       ],
       "history": [
@@ -34506,14 +34511,16 @@
       "level": "Task",
       "title": "T15 總開關＋啟用基準（只判啟用後有更新的卡）",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T14:38:51+08:00",
+      "updatedAt": "2026-12-24T14:57:04+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/330",
       "estimate": {
         "hours": 3
       },
@@ -34542,6 +34549,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T14:57:04+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。設定檔加總開關（缺＝關閉）與逐層鍵名檢查；baseline.rs 提供基準讀寫、enable／disable 與看板過濾層。RED：空殼時 20 條中 16 條失敗，其餘 4 條預期錯誤，空殼本來就回錯誤；另做 10 種破壞，都有測試失敗。GREEN：eluslot-alert-monitor 全過。尚無程式呼叫，接線屬 T16；沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -34551,6 +34563,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T14:57:04+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
