@@ -68,6 +68,39 @@ pub enum PrCi {
     Unavailable,
 }
 
+/// The current continuous stretch of a card being Red.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RedSpell {
+    /// When the card entered Red this time (Unix seconds). The same stretch must always
+    /// give the same value: it identifies the escalation event.
+    pub entered_at_epoch_secs: i64,
+    /// Whole minutes spent Red so far.
+    pub minutes: u64,
+}
+
+/// Time without real progress, next to the card's severe threshold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdleAge {
+    pub minutes: u64,
+    pub severe_minutes: u64,
+}
+
+/// Facts for deciding whether one card has reached a no-retry position.
+/// `None` means "not known", which is never read as evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EscalationCandidate {
+    pub card_id: String,
+    pub is_red: bool,
+    pub red: Option<RedSpell>,
+    pub pr_ci: PrCi,
+    /// Whether a PR can still be rebased and retried; `Some(false)` when there is no PR.
+    pub pr_rebasable: Option<bool>,
+    /// Times this card was returned to development.
+    pub returned_count: u32,
+    pub reslice_required: bool,
+    pub idle: Option<IdleAge>,
+}
+
 /// Point-in-time signals (board cards, PR/CI, thresholds). More fields land per task.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignalSnapshot {
@@ -77,4 +110,8 @@ pub struct SignalSnapshot {
     /// PR/CI signal by card id. A card without an entry was not looked up and is
     /// judged on age alone, so a failed read must be entered as [`PrCi::Unavailable`].
     pub pr_ci: BTreeMap<String, PrCi>,
+    pub escalation_candidates: Vec<EscalationCandidate>,
+    /// Minutes a card must have been Red before it may be escalated. `None`: never
+    /// escalate, report the candidates as lacking data.
+    pub escalate_after_red_minutes: Option<u64>,
 }
