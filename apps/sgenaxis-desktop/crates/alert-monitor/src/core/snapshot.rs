@@ -1,4 +1,5 @@
 //! Input of one monitor tick, assembled by the app layer from Ports.
+use std::collections::BTreeMap;
 
 /// Board status of a card, as far as the monitor needs to tell them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,10 +57,24 @@ pub struct OwnerClaim {
     pub owner: String,
 }
 
+/// PR/CI signal of one card, the second stall signal next to its age.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrCi {
+    /// Read successfully, nothing is moving: no PR, no checks, or checks concluded.
+    NoProgress,
+    /// CI is queued or in progress.
+    Running,
+    /// Could not be read. This is not evidence of a lack of progress.
+    Unavailable,
+}
+
 /// Point-in-time signals (board cards, PR/CI, thresholds). More fields land per task.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignalSnapshot {
     pub cards: Vec<WatchedCard>,
     pub pull_requests: Vec<PullRequestSignal>,
     pub owner_claims: Vec<OwnerClaim>,
+    /// PR/CI signal by card id. A card without an entry was not looked up and is
+    /// judged on age alone, so a failed read must be entered as [`PrCi::Unavailable`].
+    pub pr_ci: BTreeMap<String, PrCi>,
 }
