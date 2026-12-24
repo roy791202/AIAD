@@ -1180,3 +1180,170 @@ fn s_da_02_1_clear_text_is_visible_throughout() {
         assert!(!is_clear_text(&text), "{text:?}");
     }
 }
+
+/// `Default_Ignorable_Code_Point` of Unicode 18.0.0, copied from
+/// <https://www.unicode.org/Public/UCD/latest/ucd/DerivedCoreProperties.txt> and not from the
+/// product, so that a range missing there fails here. Adjoining lines are joined.
+const DEFAULT_IGNORABLE: [(u32, u32); 17] = [
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+];
+
+/// The number that the file gives below the property.
+const DEFAULT_IGNORABLE_COUNT: u32 = 4174;
+
+/// Refused as well: control characters, `White_Space` other than the plain space, the blank
+/// braille pattern, and the marks around annotations.
+const ALSO_REFUSED: [(u32, u32); 11] = [
+    (0x0000, 0x001F),
+    (0x007F, 0x009F),
+    (0x00A0, 0x00A0),
+    (0x1680, 0x1680),
+    (0x2000, 0x200A),
+    (0x2028, 0x2029),
+    (0x202F, 0x202F),
+    (0x205F, 0x205F),
+    (0x2800, 0x2800),
+    (0x3000, 0x3000),
+    (0xFFF9, 0xFFFB),
+];
+
+fn refused_ranges() -> impl Iterator<Item = (u32, u32)> {
+    DEFAULT_IGNORABLE.into_iter().chain(ALSO_REFUSED)
+}
+
+fn range_ends() -> Vec<char> {
+    let ends = refused_ranges().flat_map(|(first, last)| [first, last]);
+    ends.map(|code| char::from_u32(code).unwrap()).collect()
+}
+
+#[test]
+fn s_da_02_1_exactly_the_listed_characters_are_refused() {
+    let count: u32 = DEFAULT_IGNORABLE.iter().map(|(a, b)| b - a + 1).sum();
+    assert_eq!(count, DEFAULT_IGNORABLE_COUNT, "a range was copied wrongly");
+    let wrong: Vec<String> = ('\0'..=char::MAX)
+        .filter(|c| {
+            let code = u32::from(*c);
+            let refused = refused_ranges().any(|(a, b)| (a..=b).contains(&code));
+            let inside = is_clear_text(&format!("a{c}b"));
+            let alone = is_clear_text(&c.to_string());
+            inside == refused || alone == (refused || *c == ' ')
+        })
+        .map(|c| c.escape_unicode().to_string())
+        .collect();
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[test]
+fn s_da_02_1_no_token_for_an_approval_that_cannot_be_seen() {
+    for c in range_ends() {
+        for text in [
+            c.to_string(),
+            format!("approval-1{c}"),
+            format!("{c}approval-1"),
+        ] {
+            let result = authorize(&changed(|s| grant(s).approval_ref = text.clone()));
+            assert!(is_refused_as(&result, "DENIED"), "{text:?}: {result:?}");
+        }
+    }
+}
+
+#[test]
+fn s_da_02_11_issuer_equal_to_subject_but_for_hidden_characters_denied() {
+    for c in range_ends() {
+        for issuer in [
+            format!("agent-x{c}"),
+            format!("{c}agent-x"),
+            format!("agent{c}-x"),
+        ] {
+            let decision = evaluate_core(&changed(|s| grant(s).issuer = issuer.clone()));
+            assert_eq!(kind(&decision), "DENIED", "{issuer:?}");
+            let reason = &rationale(&decision).reason;
+            assert!(
+                reason.contains("issuer and subject"),
+                "{issuer:?}: {reason}"
+            );
+        }
+    }
+}
+
+#[test]
+fn s_da_02_1_names_in_other_scripts_allowed() {
+    for name in [
+        "\u{6838}\u{51c6}\u{8005}",                   // Chinese
+        "\u{627f}\u{8a8d}\u{3057}\u{305f}\u{30ab}",   // Japanese
+        "\u{c2b9}\u{c778}\u{c790}",                   // Korean
+        "\u{e1c}\u{e39}\u{e49}\u{e2d}\u{e19}\u{e38}", // Thai, with combining marks
+        "Ren\u{e9}",
+        "\u{1f600}",
+    ] {
+        assert!(is_clear_text(name), "{name}");
+        let snapshot = changed(|s| {
+            let grant = grant(s);
+            for text in [
+                &mut grant.grant_id,
+                &mut grant.issuer,
+                &mut grant.resource,
+                &mut grant.target,
+                &mut grant.approval_ref,
+            ] {
+                *text = name.to_owned();
+            }
+            agree_with_grant(s);
+        });
+        assert!(
+            matches!(authorize(&snapshot), Authorization::Authorized { .. }),
+            "{name}: {:?}",
+            evaluate_core(&snapshot)
+        );
+    }
+}
+
+/// Heads are compared as they are: no trimming and no folding on either side.
+#[test]
+fn s_da_02_10_heads_are_compared_exactly() {
+    const LETTERS: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+    let spelled = [
+        format!(" {LETTERS}"),
+        format!("{LETTERS} "),
+        format!(" {LETTERS} "),
+        LETTERS.to_uppercase(),
+        LETTERS[..39].to_owned(),
+    ];
+    assert!(is_allowed(|s| set_every_head(s, Some(LETTERS))));
+    for other in spelled {
+        let blocked = |change: &dyn Fn(&mut RequestSnapshot), place: &str| {
+            let decision = evaluate_core(&changed(|s| {
+                set_every_head(s, Some(LETTERS));
+                change(s);
+            }));
+            assert_eq!(kind(&decision), "BLOCKED", "{place} {other:?}");
+        };
+        blocked(&|s| s.request.head_sha = Some(other.clone()), "request");
+        blocked(&|s| platform(s).head_sha = Some(other.clone()), "platform");
+        // The gates agree with the request, but the platform has moved on.
+        let all_but_platform = |s: &mut RequestSnapshot| {
+            set_every_head(s, Some(&other));
+            platform(s).head_sha = Some(LETTERS.to_owned());
+        };
+        blocked(&all_but_platform, "all but the platform");
+        for name in GATES {
+            blocked(&|s| gate(s, name).head_sha = Some(other.clone()), name);
+        }
+    }
+}
