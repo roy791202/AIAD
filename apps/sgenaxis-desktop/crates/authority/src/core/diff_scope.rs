@@ -14,30 +14,80 @@ pub enum DiffScopeVerdict {
     },
 }
 
-/// Folders and files that enforce the rules wherever they are: GitHub reads `CODEOWNERS`
-/// in several places, and the AI hook guards its folders at any depth.
-const PROTECTED_NAMES: [&str; 6] = [
+/// Folders and files that decide what the required checks and the hooks do, or what the AI
+/// agents are told, wherever they are.
+const PROTECTED_NAMES: [&str; 31] = [
+    // guard, workflows, hooks, AI hooks and reviewers
     ".github",
     ".githooks",
     ".ai-hooks",
     ".claude",
     ".cursor",
     "CODEOWNERS",
+    // rules for the AI agents, and where they are generated from
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".agents",
+    // settings of git
+    ".gitattributes",
+    ".gitmodules",
+    // settings of pytest
+    "conftest.py",
+    "pytest.ini",
+    ".pytest.ini",
+    "pytest.toml",
+    ".pytest.toml",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    // what Python loads by itself
+    "sitecustomize.py",
+    "usercustomize.py",
+    "__pycache__",
+    // settings of cargo and rustup
+    ".cargo",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    // packages of npm and dotnet
+    "package.json",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    ".npmrc",
+    "nuget.config",
+    "global.json",
 ];
 
-/// Protected besides the names above, in the notation of the settings. These are the
-/// scripts that the guard, the hooks and the workflows start; `tests/diff_scope.rs` compares
-/// them with the repository.
-const PROTECTED_PATHS: [&str; 8] = [
+/// Protected besides the names above, in the notation of the settings. The folders hold
+/// what the checks start or import. They are listed whole, since a new file can matter as
+/// much as a changed one. `tests/diff_scope.rs` follows the references from the workflows
+/// and hooks.
+const PROTECTED_PATHS: [&str; 16] = [
     "*.feature",
-    "scripts/check_added_test_disables.py",
-    "scripts/install-git-hooks.ps1",
-    "scripts/pd_ci_lint.py",
-    "scripts/pd_ci_os_matrix_stub.py",
-    "scripts/pd_ci_pr_gate.py",
-    "scripts/prepare_packaging_test_fixture.py",
+    "scripts/",
+    "tests/",
+    "tools/board/",
+    "tools/skills/",
     "tools/validate-board.ps1",
+    // the authority rules themselves
+    "apps/sgenaxis-desktop/crates/authority/",
+    // imported or started by those tests and scripts
+    "sgenaxis/",
+    "packaging/windows/wix/",
+    // compiled Python and path settings
+    "*.pyc",
+    "*.pyd",
+    "*.pth",
+    // programs that Windows starts by name
+    "*.exe",
+    "*.com",
+    "*.bat",
+    "*.cmd",
 ];
+
+/// The checks run Python in the root of the repository, so its modules and packages count
+/// as part of them.
+const ROOT_MODULE_ENDINGS: [&str; 3] = [".py", ".pyw", ".so"];
+const PACKAGE_FILE: &str = "__init__";
 
 /// What an entry of the protected list covers.
 enum Rule {
@@ -47,6 +97,10 @@ enum Rule {
     Name(String),
     /// Every file whose name ends like this.
     Ending(String),
+    /// Every such file in the root of the repository.
+    RootEnding(String),
+    /// A file with this name, whatever its extension, in a folder of the root.
+    RootPackage(String),
 }
 
 /// `protected` adds to the built-in list and cannot take anything from it. An entry is a
@@ -70,7 +124,11 @@ fn read_rules(protected: &[String]) -> Option<Vec<Rule>> {
     let names = names.map(|name| read_name(name).map(Rule::Name));
     let configured = protected.iter().map(String::as_str);
     let paths = PROTECTED_PATHS.into_iter().chain(configured);
-    names.chain(paths.map(read_entry)).collect()
+    let modules = ROOT_MODULE_ENDINGS.into_iter();
+    let modules = modules.map(|ending| read_name(ending).map(Rule::RootEnding));
+    let package = std::iter::once(read_name(PACKAGE_FILE).map(Rule::RootPackage));
+    let built_in = names.chain(modules).chain(package);
+    built_in.chain(paths.map(read_entry)).collect()
 }
 
 fn read_entry(entry: &str) -> Option<Rule> {
@@ -92,6 +150,10 @@ fn covers(rule: &Rule, parts: &[String]) -> bool {
         Rule::Path(protected) => protected.iter().zip(parts).all(|(a, b)| is_same(a, b)),
         Rule::Name(protected) => parts.contains(protected),
         Rule::Ending(ending) => parts.last().is_some_and(|name| name.ends_with(ending)),
+        Rule::RootEnding(ending) => matches!(parts, [name] if name.ends_with(ending)),
+        Rule::RootPackage(stem) => {
+            matches!(parts, [_, name] if name.split('.').next() == Some(stem))
+        }
     }
 }
 
