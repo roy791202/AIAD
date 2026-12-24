@@ -33148,6 +33148,48 @@
       ]
     },
     {
+      "id": "PD-GUARD-AIHOOK-01",
+      "level": "Task",
+      "title": "AI hook：在 Windows PowerShell 5.1 能載入，無法檢查時擋下，分辨推送目的地",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T01:52:24+08:00",
+      "startedAt": "2026-12-25T01:52:24+08:00",
+      "updatedAt": "2026-12-25T02:43:29+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/359",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T02:43:29+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。1) 含中文的 hook 腳本補 UTF-8 BOM（validate-board.ps1 三份、.githooks/check.ps1），Windows PowerShell 5.1 與 7 都能載入。2) PreToolUse 無法檢查時回 deny 並寫紀錄，其他事件不擋路。3) 推送到 main 與強制推送 deny；寫明其他分支的推送放行（原本一律詢問）；看不出目的地則 ask。4) stopTests 預設關閉，由 CI 負責；看板提醒保留，並修正第一次改檔沒有被記下。5) check.ps1 與三個 workflow 執行專案腳本時加 -I。6) commit 檢查讀取實際要提交的內容。測試：tests/test_ai_hooks.py，都在暫存副本執行，沒有碰使用中的 hook。role、guard.ps1、scripts/ 與 .feature 都沒有改。guard 紅燈只因缺 guard-change 標籤；標籤由 Owner 審查後加，開發者不加、不合併。需要獨立 TDD 驗證與獨立高階審查。無 BDD 情境（工具卡）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T01:52:24+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T02:43:29+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-UIALIGN-WINSIZE-01",
       "level": "Task",
       "title": "最小視窗對齊：tauri.conf.json minWidth/minHeight 設 1024×720，對齊 ui-spec（R-UI-15）",
