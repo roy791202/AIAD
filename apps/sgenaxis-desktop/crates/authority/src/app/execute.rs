@@ -66,10 +66,7 @@ pub fn execute(
         AuthorizedOperation::Publish(token) => {
             // PD-DA-PUBLISH-FAKE-01 connects it.
             drop(token);
-            let refusal = blocked(
-                "no publish executor is connected",
-                "missing:publish_executor",
-            );
+            let refusal = blocked("publishing is not connected", "missing:publish_executor");
             return Err(refuse(ports, &before, refusal));
         }
     };

@@ -575,6 +575,17 @@ fn s_da_04_1_receipt_mismatch_or_pending_reconciles() {
         assert_unsettled(&world, &run, case);
         assert_eq!(kinds(&run.events), ["ALLOWED", "RECONCILE"], "{case}");
         assert!(!world.take_log().contains(&"complete".to_owned()), "{case}");
+        // What the platform said is on record, and an ID only if there is one.
+        let result = &run.events[1];
+        let post_merge = match case {
+            "post-merge pending" => "post_merge:pending",
+            "post-merge unknown" | "unreadable" => "post_merge:unknown",
+            "failed, but for another SHA" => "post_merge:failed",
+            _ => "post_merge:passed",
+        };
+        assert!(refs(result).contains(&post_merge.to_owned()), "{case}");
+        let has_id = result.external_operation_id.is_some();
+        assert_eq!(has_id, case != "no operation ID", "{case}");
     }
 }
 
@@ -1044,6 +1055,8 @@ fn s_da_04_5_rejected_releases_unavailable_keeps() {
     assert_eq!(world.record(), None);
     assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"]);
     assert_eq!(world.calls().len(), 1);
+    // Nothing happened, so there is nothing to look up.
+    assert_eq!(world.platform.calls().len(), 1);
     assert!(!world.take_log().contains(&"complete".to_owned()));
 
     for (answer, remote, listed) in [
