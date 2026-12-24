@@ -2,15 +2,6 @@
 //! comparing against stored state and writing belong to the app layer.
 use crate::core::verdict::Light;
 
-/// What is already known about one card before this tick's verdict is applied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PriorLight {
-    /// The card's light now; `None` for anything other than Yellow or Red.
-    pub card: Option<Light>,
-    /// The level the monitor itself last noted for this card, if any.
-    pub monitor: Option<Light>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Convergence {
     /// Set the light and append one note and one history entry.
@@ -19,10 +10,10 @@ pub enum Convergence {
     Unchanged,
 }
 
-/// A level change writes; the same level does not. A Red the monitor did not set is kept.
-pub fn converge(prior: PriorLight, next: Light) -> Convergence {
-    let foreign_red = prior.card == Some(Light::Red) && prior.monitor != Some(Light::Red);
-    if foreign_red || prior.card == Some(next) {
+/// Only a level crossing writes. `current` is the card's light now, `None` for anything
+/// other than Yellow or Red. A Red card stays as it is, whoever set it.
+pub fn converge(current: Option<Light>, next: Light) -> Convergence {
+    if current == Some(Light::Red) || current == Some(next) {
         Convergence::Unchanged
     } else {
         Convergence::Write
@@ -35,32 +26,35 @@ mod tests {
     use Convergence::{Unchanged, Write};
     use Light::{Red, Yellow};
 
-    fn decide(card: Option<Light>, monitor: Option<Light>, next: Light) -> Convergence {
-        converge(PriorLight { card, monitor }, next)
-    }
-
     #[test]
     fn s_alert_02_6_converge_persisting_stall_is_unchanged() {
-        assert_eq!(decide(Some(Red), Some(Red), Red), Unchanged);
-        assert_eq!(decide(Some(Yellow), Some(Yellow), Yellow), Unchanged);
+        assert_eq!(converge(Some(Red), Red), Unchanged);
+        assert_eq!(converge(Some(Yellow), Yellow), Unchanged);
     }
 
     #[test]
     fn s_alert_02_7_converge_level_change_writes() {
-        assert_eq!(decide(Some(Yellow), Some(Yellow), Red), Write);
-        assert_eq!(decide(None, None, Yellow), Write);
-        assert_eq!(decide(None, None, Red), Write);
-        // The monitor's own Red may step down once CI is running again.
-        assert_eq!(decide(Some(Red), Some(Red), Yellow), Write);
+        assert_eq!(converge(Some(Yellow), Red), Write);
+        assert_eq!(converge(None, Yellow), Write);
+        assert_eq!(converge(None, Red), Write);
     }
 
     #[test]
-    fn s_alert_02_converge_keeps_lights_the_monitor_did_not_set() {
-        // Someone else's Red is neither softened nor re-explained.
-        assert_eq!(decide(Some(Red), None, Yellow), Unchanged);
-        assert_eq!(decide(Some(Red), Some(Yellow), Yellow), Unchanged);
-        assert_eq!(decide(Some(Red), None, Red), Unchanged);
-        // A light already at the verdict level needs no write.
-        assert_eq!(decide(Some(Yellow), None, Yellow), Unchanged);
+    fn s_alert_02_converge_never_softens_red() {
+        assert_eq!(converge(Some(Red), Yellow), Unchanged);
+    }
+
+    #[test]
+    fn s_alert_02_converge_flapping_verdict_writes_once() {
+        let mut card = None;
+        let mut writes = 0;
+        for next in [Red, Yellow, Red, Yellow, Red] {
+            if converge(card, next) == Write {
+                writes += 1;
+                card = Some(next);
+            }
+        }
+        assert_eq!(writes, 1);
+        assert_eq!(card, Some(Red));
     }
 }
