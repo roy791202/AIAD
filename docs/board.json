@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T11:00:00+08:00",
+  "updatedAt": "2026-12-24T11:50:34+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33036,7 +33036,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-24T10:58:20+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33051,7 +33051,7 @@
           "given": "card \"T-1\" is In Progress, last updated past the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Red\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-2",
@@ -33059,7 +33059,7 @@
           "given": "card \"T-1\" is In Progress, last updated past the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" is treated as progressing, not as stuck",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-3",
@@ -33067,7 +33067,7 @@
           "given": "card \"T-1\" In Progress with updatedAt age <age> and PR/CI <prci>",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" verdict is <verdict>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-4",
@@ -33075,7 +33075,7 @@
           "given": "ThresholdConfigPort reports warn <warn> and severe <severe>",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-5",
@@ -33123,6 +33123,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-24T10:58:20+08:00",
+          "by": "dev-agent",
+          "text": "情境 02-1～02-4 標 Red：PD-ALERT-CORE-STALLFULL-01 的單元測試已存在，尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -33654,14 +33659,16 @@
       "level": "Task",
       "title": "T06 monitor-core 兩訊號停滯＋收斂規則",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T10:58:20+08:00",
+      "updatedAt": "2026-12-24T11:50:34+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/321",
       "estimate": {
         "hours": 3
       },
@@ -33681,6 +33688,21 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        },
+        {
+          "at": "2026-12-24T10:58:20+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：可編譯後 8 條單元測試斷言失敗；GREEN：eluslot-alert-monitor 全過。情境 S-ALERT-02-1～4 標 Red（測試已存在、尚未獨立驗收），S-ALERT-02 其他情境未動。新訊號放在 SignalSnapshot.pr_ci；讀不到 GitHub 時 T07 必須填 Unavailable。待 T07/T08 處理：monitor 改燈會更新卡片 updatedAt，停滯時間因此歸零。"
+        },
+        {
+          "at": "2026-12-24T11:35:03+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（6747115d）後依管理者裁定修正收斂規則：卡已是 Red（不論誰設，含 monitor）一律 Unchanged，不降 Yellow（02-ui-ux §3 跨級才追加記事）；移除無用途的 monitor 欄位。RED：2 條斷言失敗（含 Red／Yellow 交替寫 5 次，應 1 次）。已併入 main 579566c8。重新 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-24T11:50:34+08:00",
+          "by": "dev-agent",
+          "text": "已併入 main 88a8923f（#320）。先前 note 所列「monitor 改燈使停滯時間歸零」已由 #320 的 history progress-at 解決。"
         }
       ],
       "history": [
@@ -33690,6 +33712,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T10:58:20+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
