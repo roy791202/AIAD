@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T17:24:00+08:00",
+  "updatedAt": "2026-12-24T18:45:05+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35314,7 +35314,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35329,7 +35329,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-2",
@@ -35337,7 +35337,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run exits with code 5 and names the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-3",
@@ -35345,7 +35345,7 @@
           "given": "files with uncommitted changes, staged changes and other branches",
           "when": "the program is launched and marks a card",
           "then": "branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-4",
@@ -35440,6 +35440,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納，見 07 §4.1。OQ-R7、OQ-R11 到第三批啟用前才需要決定。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-1～07-3 標 Red：PD-ALERT-BOARD-GUARD-01 的測試已存在（tests/board_guard.rs），尚未獨立驗收。07-1：s_alert_07_1_only_current_board_is_judged、s_alert_07_1_fetch_failure_is_not_current、s_alert_07_1_fetch_that_takes_too_long_is_ended、s_alert_07_1_observe_checks_too；07-2：s_alert_07_2_not_a_plain_main、s_alert_07_2_no_repository_at_all；07-3：s_alert_07_3_git_state_unchanged、s_alert_07_3_git_allow_list、s_alert_07_3_branch_change_stops_writes、s_alert_07_3_git_gets_no_token。其他情境未動。"
         }
       ],
       "history": [
@@ -35457,14 +35462,16 @@
       "level": "Task",
       "title": "T21 執行前檢查工作目錄：看板過期、分支、不動 git",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T17:51:35+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/346",
       "estimate": {
         "hours": 5
       },
@@ -35493,6 +35500,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。每次 tick（observe 也是）先檢查工作目錄：不是單純的 main 回 exit 5，看板過期回 exit 6，main 抓不到或 git 無法判斷回 exit 2，都不判讀、不寫看板；寫入前再確認一次分支與 HEAD。git 只在 git_guard.rs 一處啟動，只限允許清單。observe 的 exit 2 分清看板讀不到與 observed.json 不能用（#337 驗收低度項）。允許清單外的改動（協調者同意，斷言未動、未刪案例）：新增 tests/common/mod.rs 建暫存 git 目錄；tests/runner.rs、tests/unattended.rs、tests/observe.rs 各加 mod common 與一次呼叫，因為暫存專案不是 git 目錄時一律 exit 5。RED：關掉檢查時 17 條中 13 條失敗；GREEN：17 條全過。沒有啟用監控，也沒有安裝排程；本卡獨立驗收且 09 §4.1 第一批前置完成前，不可對真的看板啟用。"
         }
       ],
       "history": [
@@ -35502,6 +35514,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
