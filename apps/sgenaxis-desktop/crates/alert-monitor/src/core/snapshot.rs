@@ -1,5 +1,37 @@
 //! Input of one monitor tick, assembled by the app layer from Ports.
 
-/// Point-in-time signals (board cards, PR/CI, thresholds). Fields land in T02+.
+/// CI conclusion of `main` for the merge commit of a PR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MainCi {
+    /// Not reported (yet).
+    Unknown,
+    Running,
+    Green,
+    Red,
+}
+
+/// PR facts needed to judge gate-red, mapped from the GitHub port by the app layer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullRequestSignal {
+    pub number: u64,
+    /// Branch name or path, matched against [`OwnerClaim::branch`].
+    pub branch: String,
+    pub url: String,
+    pub merged_to_main: bool,
+    pub main_ci: MainCi,
+    pub main_ci_run_url: Option<String>,
+}
+
+/// Evidence that `owner` holds the branch (or worktree path) `branch`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerClaim {
+    pub branch: String,
+    pub owner: String,
+}
+
+/// Point-in-time signals (board cards, PR/CI, thresholds). More fields land per task.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SignalSnapshot {}
+pub struct SignalSnapshot {
+    pub pull_requests: Vec<PullRequestSignal>,
+    pub owner_claims: Vec<OwnerClaim>,
+}
