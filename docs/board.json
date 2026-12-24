@@ -33216,20 +33216,28 @@
       "level": "Task",
       "title": "規格訂數值上限 2^53−1：模組/UI 規格明訂上限，對齊 UI 實作（R-M02）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件變更，PR 已開送審；無新增自動化測試，以既有文件檢查驗證。",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T17:42:14+08:00",
+      "updatedAt": "2026-12-24T17:42:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/340",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-5 裁定衍生（改規格）：規格明訂數值上限 2^53−1（9007199254740991）。UI 實作已以 Number.MAX_SAFE_INTEGER 一致，本卡補齊規格文字。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "by": "dev-agent",
+          "text": "依 DEC-5 在 ui-spec UI-12 設定頁明訂偏好數值上限 9007199254740991（2^53−1，含）；index.html 與產生器同步。上限由設定畫面檢查；Rust 偏好格式仍是 u64（較寬，Owner 於 UIP-B1-05 接受），規格已如實寫明。"
         }
       ],
       "history": [
@@ -33239,6 +33247,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T17:42:26+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "文件 PR 已開，待獨立驗證。"
         }
       ]
     },
