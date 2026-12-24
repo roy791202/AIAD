@@ -72,12 +72,15 @@ fn titled(mut pull: Value, title: &str) -> Value {
     pull
 }
 
+/// `None`: the real answer.
+type Said = Option<Result<String, String>>;
+
 struct Gh {
     pulls: Vec<Value>,
     /// Numbers of the pull requests with a check that still runs.
     running: Vec<u64>,
     /// What `gh` says instead of an answer, by the last argument.
-    fails: Box<dyn Fn(&str) -> Option<Result<String, String>>>,
+    fails: Box<dyn Fn(&str) -> Said>,
     calls: RefCell<Vec<Vec<String>>>,
     clock: Clock,
     seconds_per_call: i64,
@@ -103,7 +106,7 @@ impl Gh {
         let mut found: Vec<&Value> = self
             .pulls
             .iter()
-            .filter(|p| head.as_deref().is_none_or(|h| p["head"]["ref"] == h))
+            .filter(|p| !head.as_deref().is_some_and(|h| p["head"]["ref"] != h))
             .collect();
         found.sort_by_key(|p| std::cmp::Reverse(p["updated_at"].as_str().unwrap().to_string()));
         let part: Vec<_> = found.iter().skip(size * (page - 1)).take(size).collect();
@@ -274,7 +277,7 @@ impl World {
         self.scan().tasks[0] = task(ONE, status, updated);
         self
     }
-    fn fails(mut self, f: impl Fn(&str) -> Option<Result<String, String>> + 'static) -> Self {
+    fn fails(mut self, f: impl Fn(&str) -> Said + 'static) -> Self {
         self.gh.fails = Box::new(f);
         self
     }
@@ -658,7 +661,7 @@ fn s_alert_08_4_other_repo_pr_ignored() {
         ("merged, fork deleted", from("merged", Value::Null)),
     ] {
         let mine = [branch(NAME, 1, 800)];
-        let found = World::new(&mine, &[foreign.clone()]).found();
+        let found = World::new(&mine, std::slice::from_ref(&foreign)).found();
         assert_eq!(judged(&found), [(ONE, 800, false)], "{name}");
         // Its own pull request still counts.
         let own = pull(8, "open", NAME, &sha(1), 700);
@@ -772,7 +775,6 @@ fn s_alert_08_5_branch_fetch_fails() {
 
 #[test]
 fn s_alert_08_5_github_unreadable() {
-    type Answer = Option<Result<String, String>>;
     let world = || {
         let mut pulls = vec![pull(1, "open", NAME, &sha(1), 800)];
         pulls.extend((2..151).map(|n| pull(n, "closed", "x", &sha(n), 100)));
@@ -781,7 +783,7 @@ fn s_alert_08_5_github_unreadable() {
     };
     assert_eq!(judged(&world().found()).len(), 2);
     let said = || Some(Err(format!("HTTP 502 {TOKEN} secret")));
-    let page = |n: u32, answer: fn() -> Answer| {
+    let page = |n: u32, answer: fn() -> Said| {
         move |path: &str| path.ends_with(&format!("&page={n}")).then(answer).flatten()
     };
     let without = |key: &'static str| {
@@ -951,10 +953,13 @@ fn s_alert_08_6_unusable_times() {
     let later = branch("claude/pd-demo-01-y", 2, -1);
     let mine = branch(NAME, 1, 800);
     let pulls = [pull(7, "open", NAME, &sha(1), -1)];
-    let mut card = World::new(&[mine.clone()], &[]).status("In Progress", 3000);
+    let mut card = World::new(std::slice::from_ref(&mine), &[]).status("In Progress", 3000);
     card.scan().tasks[0].updated_at = "yesterday".into();
     for (name, world) in [
-        ("a commit later than now", World::new(&[later.clone()], &[])),
+        (
+            "a commit later than now",
+            World::new(std::slice::from_ref(&later), &[]),
+        ),
         ("no time", World::new(&[unknown.clone()], &[])),
         // The Task may well be moving.
         ("one of two later", World::new(&[mine.clone(), later], &[])),
@@ -964,7 +969,7 @@ fn s_alert_08_6_unusable_times() {
         ),
         (
             "a pull request later than now",
-            World::new(&[mine.clone()], &pulls),
+            World::new(std::slice::from_ref(&mine), &pulls),
         ),
         ("In Progress since when?", card),
     ] {

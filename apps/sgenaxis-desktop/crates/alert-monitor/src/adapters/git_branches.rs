@@ -79,6 +79,12 @@ pub fn scan(git: &Git) -> Result<BranchScan, ScanError> {
         }
         match branches.iter_mut().find(|b| b.name == there.name) {
             Some(here) if here.at < there.at => *here = there,
+            // Of the same second: the one that has the commits of both.
+            Some(here) if here.at == there.at && here.tip != there.tip => {
+                if is_ancestor(git, &here.tip, &there.tip).ok_or(ScanError::NotRead)? {
+                    *here = there;
+                }
+            }
             Some(_) => {}
             None => branches.push(there),
         }
@@ -109,11 +115,32 @@ pub fn scan(git: &Git) -> Result<BranchScan, ScanError> {
 
 impl BranchPort for Git {
     fn scan(&self) -> Result<BranchScan, PortError> {
-        Err(PortError::Unavailable(String::new()))
+        scan(self).map_err(|e| PortError::Unavailable(e.to_string()))
     }
 
-    fn contains(&self, _tip: &str, _commit: &str) -> Result<Option<bool>, PortError> {
-        Ok(None)
+    fn contains(&self, tip: &str, commit: &str) -> Result<Option<bool>, PortError> {
+        let failed = || PortError::Unavailable(ScanError::NotRead.to_string());
+        for id in [tip, commit] {
+            match code(self, &["cat-file", "-e", id]) {
+                Some(0) => {}
+                Some(1) => return Ok(None),
+                _ => return Err(failed()),
+            }
+        }
+        is_ancestor(self, commit, tip).map(Some).ok_or_else(failed)
+    }
+}
+
+fn code(git: &Git, args: &[&str]) -> Option<i32> {
+    git.run(args).ok()?.code
+}
+
+/// `None` if git cannot tell.
+fn is_ancestor(git: &Git, older: &str, newer: &str) -> Option<bool> {
+    match code(git, &["merge-base", "--is-ancestor", older, newer])? {
+        0 => Some(true),
+        1 => Some(false),
+        _ => None,
     }
 }
 
