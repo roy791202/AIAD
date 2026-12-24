@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T11:35:03+08:00",
+  "updatedAt": "2026-12-24T11:50:34+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33663,7 +33663,7 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-24T10:58:20+08:00",
-      "updatedAt": "2026-12-24T11:35:03+08:00",
+      "updatedAt": "2026-12-24T11:50:34+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -33698,6 +33698,11 @@
           "at": "2026-12-24T11:35:03+08:00",
           "by": "dev-agent",
           "text": "獨立驗收 FAIL（6747115d）後依管理者裁定修正收斂規則：卡已是 Red（不論誰設，含 monitor）一律 Unchanged，不降 Yellow（02-ui-ux §3 跨級才追加記事）；移除無用途的 monitor 欄位。RED：2 條斷言失敗（含 Red／Yellow 交替寫 5 次，應 1 次）。已併入 main 579566c8。重新 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-24T11:50:34+08:00",
+          "by": "dev-agent",
+          "text": "已併入 main 88a8923f（#320）。先前 note 所列「monitor 改燈使停滯時間歸零」已由 #320 的 history progress-at 解決。"
         }
       ],
       "history": [
