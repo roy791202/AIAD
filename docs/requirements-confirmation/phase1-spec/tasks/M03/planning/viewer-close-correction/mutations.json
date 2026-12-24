@@ -1,0 +1,350 @@
+[
+  {
+    "name": "every failure is uncertain again",
+    "old": "    return answer(response, calls)  # (a)",
+    "new": "    return out  # (a)",
+    "caught_by": "VCC-04"
+  },
+  {
+    "name": "a failure before the provider call disables",
+    "old": "    return answer(response, calls)  # (a)",
+    "new": "    return answer(response, calls, disable=True)  # (a)",
+    "caught_by": "VCC-10"
+  },
+  {
+    "name": "damaged observation no longer disables",
+    "old": "disable=code == 'DependencyNotReady')",
+    "new": "disable=False)",
+    "caught_by": "VCC-14"
+  },
+  {
+    "name": "untrusted caller or bad request disables",
+    "old": "disable=code == 'DependencyNotReady')",
+    "new": "disable=True)",
+    "caught_by": "VCC-18"
+  },
+  {
+    "name": "preview's own close record not checked",
+    "old": "if not sealed.identity(own):",
+    "new": "if False:",
+    "caught_by": "VCC-16"
+  },
+  {
+    "name": "preview's own damaged record leaves the preview active",
+    "old": "['native.caller.observe'], disable=True)",
+    "new": "['native.caller.observe'])",
+    "caught_by": "VCC-16"
+  },
+  {
+    "name": "slot count may go below zero",
+    "old": "max(0, out['state']['slots'])",
+    "new": "out['state']['slots']",
+    "caught_by": "VCC-08"
+  },
+  {
+    "name": "slot count stays one too high",
+    "old": "max(0, out['state']['slots'])",
+    "new": "max(1, out['state']['slots'])",
+    "caught_by": "VCC-08"
+  },
+  {
+    "name": "typed refusal shown as uncertain",
+    "old": "if type(outcome) is dict and valid_error(outcome) and response['error'] == outcome:",
+    "new": "if False:",
+    "caught_by": "VCC-22"
+  },
+  {
+    "name": "malformed refusal trusted",
+    "old": "if type(outcome) is dict and valid_error(outcome) and response['error'] == outcome:",
+    "new": "if type(outcome) is dict:",
+    "caught_by": "VCC-23"
+  },
+  {
+    "name": "refusal code not compared",
+    "old": "valid_error(outcome) and response['error'] == outcome:",
+    "new": "valid_error(outcome):",
+    "caught_by": "VCC-23"
+  },
+  {
+    "name": "Busy disables",
+    "old": "('PreviewClosed', 'StaleOwner', 'MissingBinding'))",
+    "new": "('PreviewClosed', 'StaleOwner', 'MissingBinding', 'Busy'))",
+    "caught_by": "VCC-20"
+  },
+  {
+    "name": "provider DependencyNotReady disables",
+    "old": "('PreviewClosed', 'StaleOwner', 'MissingBinding'))",
+    "new": "('PreviewClosed', 'StaleOwner', 'MissingBinding', 'DependencyNotReady'))",
+    "caught_by": "CLOSE-103/as-sealed"
+  },
+  {
+    "name": "provider MissingBinding ignored",
+    "old": "('PreviewClosed', 'StaleOwner', 'MissingBinding'))",
+    "new": "('PreviewClosed', 'StaleOwner'))",
+    "caught_by": "CLOSE-102/as-sealed"
+  },
+  {
+    "name": "provider StaleOwner ignored",
+    "old": "('PreviewClosed', 'StaleOwner', 'MissingBinding'))",
+    "new": "('PreviewClosed', 'MissingBinding'))",
+    "caught_by": "CLOSE-101/as-sealed"
+  },
+  {
+    "name": "provider PreviewClosed ignored",
+    "old": "('PreviewClosed', 'StaleOwner', 'MissingBinding'))",
+    "new": "('StaleOwner', 'MissingBinding'))",
+    "caught_by": "CLOSE-099/as-sealed"
+  },
+  {
+    "name": "unknown outcome reported as not closed",
+    "old": "        return out  # may have run",
+    "new": "        return answer(response, calls)  # may have run",
+    "caught_by": "VCC-02"
+  },
+  {
+    "name": "repeat: consumer not checked",
+    "old": "CALLER = ('consumer', 'window_instance')",
+    "new": "CALLER = ('window_instance',)",
+    "caught_by": "VCC-04"
+  },
+  {
+    "name": "repeat: window not checked",
+    "old": "CALLER = ('consumer', 'window_instance')",
+    "new": "CALLER = ('consumer',)",
+    "caught_by": "VCC-05"
+  },
+  {
+    "name": "repeat: ownership not checked",
+    "old": "code == 'PreviewClosed' and is_owner and same_handle",
+    "new": "code == 'PreviewClosed' and same_handle",
+    "caught_by": "VCC-04"
+  },
+  {
+    "name": "repeat: handle not checked",
+    "old": "code == 'PreviewClosed' and is_owner and same_handle",
+    "new": "code == 'PreviewClosed' and is_owner",
+    "caught_by": "VCC-06"
+  },
+  {
+    "name": "repeat: request handle not compared",
+    "old": "case['request']['preview_session'] == own['preview_session'] == capture['preview_session']",
+    "new": "own['preview_session'] == capture['preview_session']",
+    "caught_by": "VCC-06"
+  },
+  {
+    "name": "repeat: captured handle not compared",
+    "old": "case['request']['preview_session'] == own['preview_session'] == capture['preview_session']",
+    "new": "case['request']['preview_session'] == own['preview_session']",
+    "caught_by": "VCC-07"
+  },
+  {
+    "name": "revoked preview left active",
+    "old": "return answer(response, calls, disable=True)  # revoked",
+    "new": "return answer(response, calls)  # revoked",
+    "caught_by": "VCC-13"
+  },
+  {
+    "name": "repeat is an error again",
+    "old": "        if before['preview_active']:\n",
+    "new": "        if True:\n",
+    "caught_by": "VCC-01"
+  },
+  {
+    "name": "repeat stays uncertain",
+    "old": "done.update(ui='Closed', delivered=True)",
+    "new": "done.update(ui='CloseUncertain', delivered=True)",
+    "caught_by": "VCC-01"
+  },
+  {
+    "name": "repeat not delivered",
+    "old": "done.update(ui='Closed', delivered=True)",
+    "new": "done.update(ui='Closed')",
+    "caught_by": "VCC-01"
+  },
+  {
+    "name": "repeat releases a slot",
+    "old": "        done.update(ui='Closed', delivered=True)",
+    "new": "        done['state']['slots'] -= 1\n        done.update(ui='Closed', delivered=True)",
+    "caught_by": "VCC-01"
+  },
+  {
+    "name": "repeat delivered to a destroyed window",
+    "old": "if not delivery['native_live']:",
+    "new": "if False:",
+    "caught_by": "VCC-26"
+  },
+  {
+    "name": "repeat delivered to another window",
+    "old": "if any(delivery[k] != capture[k] for k in CALLER):",
+    "new": "if False:",
+    "caught_by": "VCC-24"
+  },
+  {
+    "name": "disabling reopens a closed preview's display",
+    "old": "if disable and before['preview_active']:",
+    "new": "if disable:",
+    "caught_by": "VCC-15"
+  },
+  {
+    "name": "disabling hides CloseUncertain",
+    "old": "ui = 'CloseUncertain' if shown == 'CloseUncertain' else 'PreviewStale'",
+    "new": "ui = 'PreviewStale'",
+    "caught_by": "VCC-21"
+  },
+  {
+    "name": "earlier CloseUncertain forgotten",
+    "old": "case.get('ui_before') or (",
+    "new": "(",
+    "caught_by": "VCC-19"
+  },
+  {
+    "name": "disabled preview shown as active",
+    "old": "'PreviewStale' if before['stale'] else 'PreviewActive'",
+    "new": "'PreviewActive'",
+    "caught_by": "VCC-29"
+  },
+  {
+    "name": "state shared with the input",
+    "old": "state = copy.deepcopy(before)\n        ui",
+    "new": "state = before\n        ui",
+    "caught_by": "VCC-01"
+  },
+  {
+    "name": "refresh: preview's own record not checked",
+    "old": "if not sealed.identity({k: before[k] for k in REFRESH_RECORD}):",
+    "new": "if False:",
+    "caught_by": "VCR-10"
+  },
+  {
+    "name": "refresh: own damaged record leaves the preview active",
+    "old": "after.update(stale=True, can_act=False)",
+    "new": "pass",
+    "caught_by": "VCR-10"
+  },
+  {
+    "name": "refresh: MissingBinding still disables",
+    "old": "code in ('MissingBinding', 'StaleOwner') and",
+    "new": "code == 'StaleOwner' and",
+    "caught_by": "VCR-01"
+  },
+  {
+    "name": "refresh: StaleOwner still disables",
+    "old": "code in ('MissingBinding', 'StaleOwner') and",
+    "new": "code == 'MissingBinding' and",
+    "caught_by": "VCR-03"
+  },
+  {
+    "name": "refresh: binding change found at delivery ignored",
+    "old": "if len(calls) == 1 and code in",
+    "new": "if code in",
+    "caught_by": "VCR-04"
+  },
+  {
+    "name": "refresh: closed preview left active on a binding error",
+    "old": " and not case['provider']['capture']['closed']:",
+    "new": ":",
+    "caught_by": "VCR-06"
+  },
+  {
+    "name": "refresh allowed after close started",
+    "old": "if closing == 'started' and admitted:",
+    "new": "if False:",
+    "caught_by": "VCR-13"
+  },
+  {
+    "name": "refresh refusal replaces the caller's own error",
+    "old": "if closing == 'started' and admitted:",
+    "new": "if closing == 'started':",
+    "caught_by": "VCR-17"
+  },
+  {
+    "name": "closing: revision reported instead",
+    "old": "('StaleRevision', 'DependencyNotReady'))",
+    "new": "('DependencyNotReady',))",
+    "caught_by": "VCR-14"
+  },
+  {
+    "name": "closing: owner readiness reported instead",
+    "old": "('StaleRevision', 'DependencyNotReady'))",
+    "new": "('StaleRevision',))",
+    "caught_by": "VCR-15"
+  },
+  {
+    "name": "closing: later errors reported instead",
+    "old": "admitted = len(calls) > 1 or",
+    "new": "admitted = result['ok'] or",
+    "caught_by": "VCR-16"
+  },
+  {
+    "name": "refresh commits although close began",
+    "old": "if closing == 'before_commit' and result['ok']:",
+    "new": "if False:",
+    "caught_by": "VCR-19"
+  },
+  {
+    "name": "close during refresh hides the codec error",
+    "old": "if closing == 'before_commit' and result['ok']:",
+    "new": "if closing == 'before_commit':",
+    "caught_by": "VCR-20"
+  },
+  {
+    "name": "order: refresh may start while closing",
+    "old": "        if s['phase'] != 'Active':\n            return 'PreviewClosed', s\n",
+    "new": "",
+    "caught_by": "VCO-04"
+  },
+  {
+    "name": "order: only Closing blocks refresh",
+    "old": "if s['phase'] != 'Active':",
+    "new": "if s['phase'] == 'Closing':",
+    "caught_by": "VCO-05"
+  },
+  {
+    "name": "order: running refresh survives close",
+    "old": "s.update(phase='Closing', refreshing=False)",
+    "new": "s.update(phase='Closing')",
+    "caught_by": "VCO-02"
+  },
+  {
+    "name": "order: refresh does not change the handle",
+    "old": "s.update(refreshing=False, handle=value)",
+    "new": "s.update(refreshing=False)",
+    "caught_by": "VCO-01"
+  },
+  {
+    "name": "order: any handle closes",
+    "old": "if kind in ('refresh_start', 'close_start') and value",
+    "new": "if kind == 'refresh_start' and value",
+    "caught_by": "VCO-12"
+  },
+  {
+    "name": "order: closed preview closes again",
+    "old": "        if s['phase'] == 'Closed':\n            return 'AlreadyClosed', s\n",
+    "new": "",
+    "caught_by": "VCO-08"
+  },
+  {
+    "name": "order: second close asks the provider again",
+    "old": "        if s['phase'] == 'Closing':\n            return 'Busy', s\n",
+    "new": "",
+    "caught_by": "VCO-10"
+  },
+  {
+    "name": "order: slot below zero",
+    "old": "slots=max(0, s['slots'] - 1))",
+    "new": "slots=s['slots'] - 1)",
+    "caught_by": "VCO-11"
+  },
+  {
+    "name": "order: lost response keeps the slot",
+    "old": "slots=max(0, s['slots'] - 1))",
+    "new": "slots=max(0, s['slots'] - (value == 'closed')))",
+    "caught_by": "VCO-09"
+  },
+  {
+    "name": "order: unknown outcome counts as not closed",
+    "old": "'unknown': 'CloseUncertain'}",
+    "new": "'unknown': 'Active'}",
+    "caught_by": "VCO-06"
+  }
+]

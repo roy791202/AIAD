@@ -1,0 +1,2159 @@
+{
+  "status": "AUTHOR_DOCUMENT_ONLY",
+  "base_fixture": "../viewer-close-integration/fixtures.json#CLOSE-001",
+  "close_call_traces": {
+    "observe": [
+      "native.caller.observe"
+    ],
+    "resolve": [
+      "native.caller.observe",
+      "native.preview.resolve"
+    ],
+    "asked": [
+      "native.caller.observe",
+      "native.preview.resolve",
+      "provider.preview.close"
+    ],
+    "lost": [
+      "native.caller.observe",
+      "native.preview.resolve",
+      "provider.preview.close",
+      "preview.retire.unacknowledged"
+    ],
+    "closed": [
+      "native.caller.observe",
+      "native.preview.resolve",
+      "provider.preview.close",
+      "preview.retire.observed",
+      "native.delivery.recheck",
+      "ui.closed.deliver"
+    ],
+    "repeat": [
+      "native.caller.observe",
+      "native.preview.resolve",
+      "native.delivery.recheck",
+      "ui.closed.deliver"
+    ],
+    "repeat_undelivered": [
+      "native.caller.observe",
+      "native.preview.resolve",
+      "native.delivery.recheck"
+    ]
+  },
+  "close_cases": [
+    {
+      "id": "VCC-01",
+      "title": "closing twice succeeds twice and releases one slot",
+      "original_model": "RED",
+      "before": [
+        [
+          "/slots",
+          4
+        ]
+      ],
+      "steps": [
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "closed",
+            "ui": "Closed",
+            "calls": "closed",
+            "slots": 3
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-02",
+      "title": "response lost, then an explicit close reports Closed and releases nothing more",
+      "original_model": "RED",
+      "before": [
+        [
+          "/slots",
+          4
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/outcome",
+              "ResponseLostAfterCommit"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "closed",
+            "ui": "CloseUncertain",
+            "calls": "lost",
+            "slots": 3
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-03",
+      "title": "untrusted caller on a closed preview only gets an error",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/trusted_local",
+              false
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-04",
+      "title": "another consumer on a closed preview is not told it succeeded",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/consumer",
+              "consumer-2"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-05",
+      "title": "another window on a closed preview is not told it succeeded",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/window_instance",
+              "native-window-2"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-06",
+      "title": "unrelated request handle on a closed preview only gets an error",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/request/preview_session",
+              "00000000-0000-4000-8000-000000000000"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-07",
+      "title": "unrelated captured handle on a closed preview only gets an error",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/preview_session",
+              "00000000-0000-4000-8000-000000000000"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-08",
+      "title": "close never takes the slot count below zero",
+      "original_model": "RED",
+      "before": [
+        [
+          "/slots",
+          0
+        ]
+      ],
+      "steps": [
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "closed",
+            "ui": "Closed",
+            "calls": "closed",
+            "slots": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-09",
+      "title": "a lost response never takes the slot count below zero",
+      "original_model": "RED",
+      "before": [
+        [
+          "/slots",
+          0
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/outcome",
+              "ResponseLostAfterCommit"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "closed",
+            "ui": "CloseUncertain",
+            "calls": "lost",
+            "slots": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-10",
+      "title": "a revoked record from another consumer leaves the preview unchanged",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/revoked",
+              true
+            ],
+            [
+              "/provider/capture/consumer",
+              "consumer-2"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-11",
+      "title": "a revoked record from another window leaves the preview unchanged",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/revoked",
+              true
+            ],
+            [
+              "/provider/capture/window_instance",
+              "native-window-2"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-12",
+      "title": "unrelated handle with a revoked record leaves the preview unchanged",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/revoked",
+              true
+            ],
+            [
+              "/request/preview_session",
+              "00000000-0000-4000-8000-000000000000"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-13",
+      "title": "document switched and preview revoked: the preview itself is gone, so it is disabled",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/revoked",
+              true
+            ],
+            [
+              "/provider/capture/document_uuid",
+              "00000000-0000-4000-8000-000000000000"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "disabled",
+            "ui": "PreviewStale",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-14",
+      "title": "damaged observation disables even for an untrusted caller with a malformed request",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "01"
+            ],
+            [
+              "/provider/trusted_local",
+              false
+            ],
+            [
+              "/request",
+              null
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "disabled",
+            "ui": "PreviewStale",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-15",
+      "title": "damaged observation leaves a closed preview closed",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "01"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-16",
+      "title": "the preview's own damaged record disables it",
+      "original_model": "RED",
+      "before": [
+        [
+          "/identity/generation",
+          null
+        ]
+      ],
+      "steps": [
+        {
+          "set": [],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "disabled",
+            "ui": "PreviewStale",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-17",
+      "title": "the preview's own damaged record disables it for an untrusted caller with a malformed request",
+      "original_model": "RED",
+      "before": [
+        [
+          "/identity/generation",
+          null
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/trusted_local",
+              false
+            ],
+            [
+              "/request",
+              null
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "disabled",
+            "ui": "PreviewStale",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-18",
+      "title": "a valid close still works after ignored failures",
+      "original_model": "RED",
+      "before": [
+        [
+          "/slots",
+          4
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/trusted_local",
+              false
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "observe"
+          }
+        },
+        {
+          "set": [
+            [
+              "/request",
+              {}
+            ]
+          ],
+          "expect": {
+            "code": "InvalidRequest",
+            "details": {
+              "field": "/preview_session",
+              "reason": "MissingField"
+            },
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "observe"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "8"
+            ]
+          ],
+          "expect": {
+            "code": "StaleOwner",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "closed",
+            "ui": "Closed",
+            "calls": "closed",
+            "slots": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-19",
+      "title": "outcome unknown: a later malformed request keeps CloseUncertain, an explicit close ends it",
+      "original_model": "GREEN",
+      "before": [
+        [
+          "/slots",
+          4
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/closed_observation",
+              {}
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "unchanged",
+            "ui": "CloseUncertain",
+            "calls": "asked"
+          }
+        },
+        {
+          "set": [
+            [
+              "/request",
+              {}
+            ]
+          ],
+          "expect": {
+            "code": "InvalidRequest",
+            "details": {
+              "field": "/preview_session",
+              "reason": "MissingField"
+            },
+            "state": "unchanged",
+            "ui": "CloseUncertain",
+            "calls": "observe"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "closed",
+            "ui": "Closed",
+            "calls": "closed",
+            "slots": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-20",
+      "title": "outcome unknown, then refused: still CloseUncertain",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/closed_observation",
+              {}
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "unchanged",
+            "ui": "CloseUncertain",
+            "calls": "asked"
+          }
+        },
+        {
+          "set": [
+            [
+              "/provider/outcome",
+              {
+                "code": "Busy",
+                "details": {}
+              }
+            ]
+          ],
+          "expect": {
+            "code": "Busy",
+            "details": {},
+            "state": "unchanged",
+            "ui": "CloseUncertain",
+            "calls": "asked"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-21",
+      "title": "outcome unknown, then a damaged observation: disabled and still CloseUncertain",
+      "original_model": "RED",
+      "ui_before": "CloseUncertain",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "01"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "disabled",
+            "ui": "CloseUncertain",
+            "calls": "observe"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-22",
+      "title": "refused before closing: the display returns to what it was, and a retry by the user works",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/outcome",
+              {
+                "code": "Busy",
+                "details": {}
+              }
+            ]
+          ],
+          "expect": {
+            "code": "Busy",
+            "details": {},
+            "state": "unchanged",
+            "ui": "PreviewActive",
+            "calls": "asked"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "closed",
+            "ui": "Closed",
+            "calls": "closed",
+            "slots": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-23",
+      "title": "an error code this command may not forward counts as an unknown outcome",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/outcome",
+              {
+                "code": "UnauthorizedCaller",
+                "details": {}
+              }
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M04_OWNER_INTEGRATION"
+            },
+            "state": "unchanged",
+            "ui": "CloseUncertain",
+            "calls": "asked"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-24",
+      "title": "repeated close is not delivered to another window",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/window_instance",
+              "native-window-2"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat_undelivered"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-25",
+      "title": "repeated close is not delivered to another consumer",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/consumer",
+              "consumer-2"
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat_undelivered"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-26",
+      "title": "repeated close is not delivered to a destroyed window",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/native_live",
+              false
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat_undelivered"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-27",
+      "title": "repeated close succeeds when the closed preview is also reported revoked",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/revoked",
+              true
+            ]
+          ],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-28",
+      "title": "repeated close succeeds after the writer generation moved on",
+      "original_model": "RED",
+      "before": [
+        [
+          "/preview_active",
+          false
+        ],
+        [
+          "/mock",
+          {}
+        ],
+        [
+          "/capabilities",
+          []
+        ],
+        [
+          "/slots",
+          3
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "8"
+            ],
+            [
+              "/provider/delivery/generation",
+              "8"
+            ]
+          ],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "unchanged",
+            "ui": "Closed",
+            "calls": "repeat"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCC-29",
+      "title": "a disabled preview is not re-enabled by an ignored failure",
+      "original_model": "RED",
+      "before": [
+        [
+          "/stale",
+          true
+        ]
+      ],
+      "steps": [
+        {
+          "set": [
+            [
+              "/request",
+              {}
+            ]
+          ],
+          "expect": {
+            "code": "InvalidRequest",
+            "details": {
+              "field": "/preview_session",
+              "reason": "MissingField"
+            },
+            "state": "unchanged",
+            "ui": "PreviewStale",
+            "calls": "observe"
+          }
+        }
+      ]
+    }
+  ],
+  "sealed_close_replay": {
+    "as_sealed": [
+      "CLOSE-001",
+      "CLOSE-002",
+      "CLOSE-003",
+      "CLOSE-004",
+      "CLOSE-005",
+      "CLOSE-006",
+      "CLOSE-007",
+      "CLOSE-081",
+      "CLOSE-083",
+      "CLOSE-085",
+      "CLOSE-087",
+      "CLOSE-089",
+      "CLOSE-091",
+      "CLOSE-093",
+      "CLOSE-095",
+      "CLOSE-097",
+      "CLOSE-104",
+      "CLOSE-105",
+      "CLOSE-106",
+      "CLOSE-107",
+      "CLOSE-108",
+      "CLOSE-109",
+      "CLOSE-110",
+      "CLOSE-111",
+      "CLOSE-112",
+      "CLOSE-113",
+      "CLOSE-114",
+      "CLOSE-115",
+      "CLOSE-116",
+      "CLOSE-117",
+      "CLOSE-118",
+      "CLOSE-119",
+      "CLOSE-120",
+      "CLOSE-121",
+      "CLOSE-122",
+      "CLOSE-123",
+      "CLOSE-124",
+      "CLOSE-125",
+      "CLOSE-126",
+      "CLOSE-127",
+      "CLOSE-128",
+      "CLOSE-129",
+      "CLOSE-130",
+      "CLOSE-131",
+      "CLOSE-132",
+      "CLOSE-133",
+      "CLOSE-134",
+      "CLOSE-135",
+      "CLOSE-136",
+      "CLOSE-137",
+      "CLOSE-138",
+      "CLOSE-139",
+      "CLOSE-140",
+      "CLOSE-141",
+      "CLOSE-142"
+    ],
+    "unchanged": [
+      "CLOSE-008",
+      "CLOSE-009",
+      "CLOSE-010",
+      "CLOSE-011",
+      "CLOSE-012",
+      "CLOSE-071",
+      "CLOSE-072",
+      "CLOSE-073",
+      "CLOSE-074",
+      "CLOSE-075",
+      "CLOSE-076",
+      "CLOSE-077",
+      "CLOSE-080",
+      "CLOSE-082",
+      "CLOSE-084",
+      "CLOSE-086",
+      "CLOSE-088",
+      "CLOSE-090",
+      "CLOSE-092",
+      "CLOSE-094",
+      "CLOSE-096",
+      "CLOSE-098",
+      "CLOSE-100",
+      "CLOSE-103"
+    ],
+    "disabled": [
+      "CLOSE-013",
+      "CLOSE-014",
+      "CLOSE-015",
+      "CLOSE-016",
+      "CLOSE-017",
+      "CLOSE-018",
+      "CLOSE-019",
+      "CLOSE-020",
+      "CLOSE-021",
+      "CLOSE-022",
+      "CLOSE-023",
+      "CLOSE-024",
+      "CLOSE-025",
+      "CLOSE-026",
+      "CLOSE-027",
+      "CLOSE-028",
+      "CLOSE-029",
+      "CLOSE-030",
+      "CLOSE-031",
+      "CLOSE-032",
+      "CLOSE-033",
+      "CLOSE-034",
+      "CLOSE-035",
+      "CLOSE-036",
+      "CLOSE-037",
+      "CLOSE-038",
+      "CLOSE-039",
+      "CLOSE-040",
+      "CLOSE-041",
+      "CLOSE-042",
+      "CLOSE-043",
+      "CLOSE-044",
+      "CLOSE-045",
+      "CLOSE-046",
+      "CLOSE-047",
+      "CLOSE-048",
+      "CLOSE-049",
+      "CLOSE-050",
+      "CLOSE-051",
+      "CLOSE-052",
+      "CLOSE-053",
+      "CLOSE-054",
+      "CLOSE-055",
+      "CLOSE-056",
+      "CLOSE-057",
+      "CLOSE-058",
+      "CLOSE-059",
+      "CLOSE-060",
+      "CLOSE-061",
+      "CLOSE-062",
+      "CLOSE-063",
+      "CLOSE-064",
+      "CLOSE-065",
+      "CLOSE-066",
+      "CLOSE-067",
+      "CLOSE-068",
+      "CLOSE-069",
+      "CLOSE-070",
+      "CLOSE-079",
+      "CLOSE-099",
+      "CLOSE-101",
+      "CLOSE-102"
+    ],
+    "already_closed": [
+      "CLOSE-078"
+    ]
+  },
+  "refresh_cases": [
+    {
+      "id": "VCR-01",
+      "title": "document differs at capture: error only",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "MissingBinding",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-02",
+      "title": "session differs at capture: error only",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/session",
+              "owner-B"
+            ]
+          ],
+          "expect": {
+            "code": "MissingBinding",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-03",
+      "title": "generation differs at capture: error only",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "4"
+            ]
+          ],
+          "expect": {
+            "code": "StaleOwner",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-04",
+      "title": "document changed while refreshing: the preview's binding is gone, disabled",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "MissingBinding",
+            "details": {},
+            "state": "disabled",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-05",
+      "title": "generation changed while refreshing: the preview's binding is gone, disabled",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/delivery/generation",
+              "4"
+            ]
+          ],
+          "expect": {
+            "code": "StaleOwner",
+            "details": {},
+            "state": "disabled",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-06",
+      "title": "document differs and the preview is reported closed: disabled",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/document",
+              "document-B"
+            ],
+            [
+              "/provider/capture/closed",
+              true
+            ]
+          ],
+          "expect": {
+            "code": "MissingBinding",
+            "details": {},
+            "state": "disabled",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-07",
+      "title": "generation differs and the preview is reported closed: disabled",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "4"
+            ],
+            [
+              "/provider/capture/closed",
+              true
+            ]
+          ],
+          "expect": {
+            "code": "StaleOwner",
+            "details": {},
+            "state": "disabled",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-08",
+      "title": "an ignored binding error does not re-enable a disabled preview, and a valid refresh still works",
+      "original_model": "GREEN",
+      "before": {
+        "stale": true,
+        "can_act": false
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "MissingBinding",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "replaced",
+            "calls": "replace"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-09",
+      "title": "an ignored binding error, then a valid refresh",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "4"
+            ]
+          ],
+          "expect": {
+            "code": "StaleOwner",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "replaced",
+            "calls": "replace"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-10",
+      "title": "the preview's own damaged record disables it",
+      "original_model": "RED",
+      "before": {
+        "generation": "01"
+      },
+      "steps": [
+        {
+          "set": [],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-11",
+      "title": "the preview's own damaged record disables it for an untrusted caller with a malformed request",
+      "original_model": "RED",
+      "before": {
+        "generation": "01"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/trusted_local",
+              false
+            ],
+            [
+              "/request",
+              null
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-12",
+      "title": "damaged observation disables even for an untrusted caller with a malformed request",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/provider/capture/generation",
+              "01"
+            ],
+            [
+              "/provider/trusted_local",
+              false
+            ],
+            [
+              "/request",
+              null
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-13",
+      "title": "close started first: a valid refresh is refused",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-14",
+      "title": "close started first: refused before the revision is compared",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ],
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-15",
+      "title": "close started first: refused before the owner is asked",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ],
+            [
+              "/provider/ready",
+              false
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-16",
+      "title": "close started first: refused before the codec runs",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ],
+            [
+              "/provider/outcome",
+              "Unknown"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-17",
+      "title": "close started first: an untrusted caller still gets its own error",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ],
+            [
+              "/provider/trusted_local",
+              false
+            ]
+          ],
+          "expect": {
+            "code": "UnauthorizedCaller",
+            "details": {},
+            "state": "unchanged",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-18",
+      "title": "close started first: a damaged observation still disables",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "started"
+            ],
+            [
+              "/provider/capture/generation",
+              "01"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "M01_NATIVE_IDENTITY"
+            },
+            "state": "disabled",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-19",
+      "title": "close started while refreshing: the refresh does not replace the preview",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-20",
+      "title": "close started while refreshing: a codec failure keeps its own error",
+      "original_model": "GREEN",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/provider/outcome",
+              "Unknown"
+            ]
+          ],
+          "expect": {
+            "code": "DependencyNotReady",
+            "details": {
+              "dependency": "C1_CODEC"
+            },
+            "state": "disabled",
+            "calls": "snapshot"
+          }
+        }
+      ]
+    }
+  ],
+  "refresh_changed_expectations": {
+    "note": "cases whose expected state changes from disabled to unchanged by decision (a)",
+    "viewer-refresh-correction": [
+      "VRC-23",
+      "VRC-25"
+    ],
+    "viewer-refresh-integration": [
+      "VR-009",
+      "VR-011",
+      "VR-013"
+    ]
+  },
+  "order_start": {
+    "handle": "A",
+    "phase": "Active",
+    "refreshing": false,
+    "slots": 4
+  },
+  "order_cases": [
+    {
+      "id": "VCO-01",
+      "title": "refresh commits, then close with the new handle closes the updated preview",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "OK"
+        ],
+        [
+          "close_start",
+          "B",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "B",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-02",
+      "title": "close starts while refreshing: the refresh cannot commit and the preview closes",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "PreviewClosed"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-03",
+      "title": "the refresh result arrives after the close finished",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-04",
+      "title": "refresh after close started is refused",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-05",
+      "title": "refresh after close finished is refused",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-06",
+      "title": "refresh after a close with unknown outcome is refused; an explicit close ends it",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "unknown",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-07",
+      "title": "close refused: refresh works again, the refresh it interrupted does not",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "PreviewClosed"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "C",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "C",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4
+      }
+    },
+    {
+      "id": "VCO-08",
+      "title": "closing a closed preview releases no second slot",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-09",
+      "title": "response lost: the preview is closed at the host and closing again reports it",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "response_lost",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-10",
+      "title": "a second close while closing starts no second provider call",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "Busy"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3
+      }
+    },
+    {
+      "id": "VCO-11",
+      "title": "slot count stays at zero",
+      "start": {
+        "slots": 0
+      },
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 0
+      }
+    },
+    {
+      "id": "VCO-12",
+      "title": "unrelated handle closes nothing",
+      "events": [
+        [
+          "close_start",
+          "X",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4
+      }
+    },
+    {
+      "id": "VCO-13",
+      "title": "close with the handle from before the refresh: treated as an expired handle",
+      "basis": "OPEN QUESTION OQ-1; expired-handle rule applied until the Owner decides",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "B",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4
+      }
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "pointer": "/effective_spec/viewer/close/failure",
+    "supersedes": "../viewer-close-integration/before-after.json#/5/after",
+    "before": "every response that is not a delivered success shows CloseUncertain and disables mock actions",
+    "after": {
+      "preview_unchanged": [
+        "UnauthorizedCaller, InvalidRequest",
+        "PreviewClosed caused by a handle that is retired or does not match",
+        "MissingBinding, StaleOwner found at capture while the preview is valid",
+        "DependencyNotReady because the provider was not ready and was not asked",
+        "typed provider refusal Busy or DependencyNotReady"
+      ],
+      "preview_disabled": [
+        "damaged identity observation, or the preview's own damaged record: whoever calls and whatever the request says",
+        "preview revoked (its document or project was switched, or its owner is gone), observed by its own consumer",
+        "typed provider refusal PreviewClosed, MissingBinding or StaleOwner after the request matched the preview"
+      ],
+      "close_uncertain": "only when the provider was asked and the result is missing or unusable, or could not be delivered"
+    },
+    "response": "unchanged: same error code and details",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/repeat",
+    "supersedes": "../viewer-close-integration/before-after.json#/3/after",
+    "before": "removed handle returns PreviewClosed; no record of the closed handle",
+    "after": "same consumer and window with the matching handle: success, UI Closed, no provider call, no slot released, delivery still rechecked; anyone else gets the sealed error",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/capacity",
+    "supersedes": "../viewer-close-integration/before-after.json#/4/after",
+    "before": "slot count minus one, without a lower limit",
+    "after": "one slot per preview, never below zero",
+    "status": "REVIEW_GAP_C7_FIXED"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/pending",
+    "supersedes": "../viewer-close-integration/ui-schema.json#/defaults",
+    "before": "actions disabled while pending; what follows a failure is not stated",
+    "after": "certain that nothing was closed: return to the display before the request; CloseUncertain ends with an explicit user close, which reports Closed if the preview is already closed",
+    "status": "FOLLOWS_FROM_OWNER_DECISIONS_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh/failure",
+    "supersedes": "../viewer-refresh-correction/before-after.json#/2/cases/0 and /1",
+    "before": "MissingBinding and StaleOwner disable the preview",
+    "after": "found at capture while the preview is valid: error only, preview unchanged; found at delivery, or the preview is reported closed: disabled",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh/identity_record",
+    "supersedes": "../viewer-refresh-correction/before-after.json#/2/cases/3",
+    "before": "damaged observation disables (sealed design); the preview's own damaged record is not checked",
+    "after": "both disable with DependencyNotReady, before caller and request are checked",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order",
+    "supersedes": "../command-integration-correction/composition-gaps.json#/0 (ordering only)",
+    "before": "not defined",
+    "after": {
+      "handle_changes": "only when a refresh commits (preview.atomic.replace); a failed refresh keeps the handle",
+      "close_first": "once close starts, a new or running refresh is refused with PreviewClosed, the only fitting code in the refresh schema; the refresh does not touch the preview",
+      "refresh_first": "close with the new handle closes the updated preview",
+      "close_refused": "the preview accepts refresh again; the interrupted refresh stays refused"
+    },
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order/old_handle",
+    "before": "not defined",
+    "after": "close that arrives after the refresh commit with the handle from before it: expired-handle rule for now (PreviewClosed, updated preview unchanged)",
+    "status": "OPEN_QUESTION_OQ-1"
+  }
+]

@@ -1,0 +1,115 @@
+# M03 預覽 close 失敗狀態與 refresh 先後修正包
+
+工單：`PD-P1-M03-VIEWER-CLOSE-CORRECTION-01`。這是規劃文件與文件模型，不是產品程式，也不是驗收結果。
+
+原包 `../viewer-close-integration/` 與 `../viewer-refresh-integration/` 已封存，內容不變。本包只記錄差異，其餘規格沿用原包。舊規則散在哪些文件、各被哪個修正包取代，見 `../superseded-rules.json`。
+
+## 使用者 2026-12-24 的決定
+
+原則：請求有問題只回錯誤；預覽本身有問題才停用。
+
+| 決定 | 內容 |
+|---|---|
+| 關閉失敗 | 比照 refresh：確定沒有執行關閉時，只回原錯誤，預覽不變 |
+| (a) | generation（`StaleOwner`）或文件、session（`MissingBinding`）不符，但預覽本身有效：只回錯誤，預覽不變。refresh 與 close 都適用 |
+| (b) | 預覽的身分紀錄損壞：停用，回 `DependencyNotReady`，不論呼叫者是誰、請求格式對不對 |
+| (c) | 對已關閉的預覽再關一次：成功，回「已關閉」，不重複釋放名額。前提是呼叫者有權限且識別碼相符 |
+| (d) | 關閉與 refresh 同時發生以關閉為準：開始關閉後的 refresh 一律拒絕；refresh 先成功時，關閉更新後的預覽 |
+
+(a) 取代 `../viewer-refresh-correction/README.md`「維持原設計」第 1、2 項；(b) 確認第 4 項。
+
+## close 之後的狀態
+
+| 情況 | 現有預覽 | 介面 |
+|---|---|---|
+| 未授權、格式錯誤、識別碼過期或不符 | 不變 | 不變 |
+| capture 時文件、session、專案或 generation 不符，預覽未撤銷 | 不變 | 不變 |
+| provider 尚未就緒，沒有送出關閉 | 不變 | 不變 |
+| provider 明確拒絕：`Busy`、`DependencyNotReady` | 不變 | 回到送出前的顯示 |
+| provider 明確拒絕：`PreviewClosed`、`MissingBinding`、`StaleOwner` | 停用 | `PreviewStale` |
+| 預覽已撤銷（例如它綁定的文件或專案已切換） | 停用 | `PreviewStale` |
+| 身分紀錄損壞 | 停用 | `PreviewStale` |
+| provider 的結果缺失或無法採信 | 不變 | `CloseUncertain` |
+| 已關閉，但回應遺失，或回應時擁有者已改變 | 已關閉 | `CloseUncertain` |
+| 已關閉，同一擁有者再關一次 | 已關閉 | `Closed` |
+
+錯誤碼與 details 都和原包相同，只有最後一列從 `PreviewClosed` 改為成功。「不變」也表示原本已停用的預覽不會因此恢復，原本顯示 `CloseUncertain` 的也維持。離開 `CloseUncertain` 的方法是使用者再按一次關閉。
+
+這與原包 `module.feature` 一致：CLOSE-003、CLOSE-004（預覽不變、顯示輸入錯誤）、CLOSE-006、CLOSE-008（結果不明）、CLOSE-007（顯示已關閉，不再關第二次）。
+
+## 識別碼何時改變
+
+依 H2 的 refresh 規則與 refresh 原包，識別碼只在 refresh 成功提交（`preview.atomic.replace`）時改變；refresh 失敗不會改變。因此：
+
+| 順序 | close 帶的識別碼 | 結果 |
+|---|---|---|
+| close 開始時 refresh 還沒提交 | 目前的識別碼 | 關閉；進行中的 refresh 不能再提交，回 `PreviewClosed` |
+| refresh 已提交 | 新的識別碼 | 關閉更新後的預覽 |
+| refresh 已提交 | refresh 前的舊識別碼 | 規格無法判斷，見 OQ-1。目前先照「過期識別碼只回錯誤」 |
+
+拒絕 refresh 用 `PreviewClosed`，因為 refresh 的錯誤碼清單沒有 `Busy`，本包不新增錯誤碼。關閉被明確拒絕後，可以重新 refresh；先前被打斷的那次不會恢復。
+
+## 本包對決定的解讀
+
+決定沒有逐字寫到、請審查時特別確認：
+
+1. 「預覽本身失效」依下列訊號判斷：紀錄標示已關閉或已撤銷；capture 相符但處理途中（delivery）改變；請求相符但 provider 回報綁定失效。只有 capture 不符時，視為請求的問題。
+2. (c) 的「有權限」指 consumer 與 window 相符，且呼叫者可信；不要求 generation 與文件仍相符，因為預覽已經關閉。
+3. (b) 包含整份可信觀察紀錄，以及預覽自己保存的紀錄。
+4. 關閉中再按一次關閉，回 `Busy`，不送第二次請求。
+
+## 疑點（待使用者決定，未定案）
+
+- **OQ-1**：使用者按下關閉時，畫面還不知道 refresh 已提交，所以送出舊識別碼。(d) 希望關掉更新後的預覽，但規格說舊識別碼已退役、close 不得關閉新的預覽，也不得自動重試。建議：refresh 進行中按關閉時，介面先等 refresh 的結果，再用當時有效的識別碼送出一次；host 規則不必改。另一個做法是 host 把剛退役的識別碼對應到新預覽，但這會放寬「過期識別碼只回錯誤」。
+- **OQ-2**：介面只收到錯誤碼，而同一個碼可能是「沒有關閉」或「可能已關閉」，例如 `DependencyNotReady`。本包的介面狀態由模型在 host 端算出，但原包的回應格式沒有欄位能傳給介面。建議由 host 一併提供預覽目前的狀態，格式另案決定。
+- **OQ-3**：(c) 要求 host 記得已關閉的識別碼，原包則不留紀錄。保留多久、保留幾筆沒有規定。建議每個預覽視窗只記最近一筆，視窗關閉就清除。
+- **OQ-4**：refresh 的身分紀錄沒有專案、root 與 epoch，所以自己看不出專案已切換，只能靠 host 標示已關閉。要補欄位須先採納 VIS-D1～D5。
+
+H2-D1～D8、C1、VIS-D1～D5 的其餘項目仍未採納。
+
+## 補上的審查缺口
+
+- 名額扣到負數：原模型在 `slots=0` 時會變成 -1，現在最低為 0。
+- 重播無法重現：`../viewer-refresh-review/fixtures.json` 有兩筆輸入在存檔後被後續步驟改動。封存檔不改；`replay-correction.json` 記錄實際執行的輸入，檢查程式確認 54 筆都能重播。
+- `../viewer-refresh-correction/before-after.json` 補上 README 已列、JSON 漏列的第 5 種情況。
+
+## 檔案
+
+- `before-after.json`：與原包的規格差異。
+- `document_model.py`：修正後的模型。`close` 與 `refresh` 只覆寫有改變的部分，其餘呼叫原模型；`order` 是關閉與 refresh 的先後規則。
+- `fixtures.json`：新案例，以及原包案例依預期狀態的分組。
+- `mutations.json`：故意改壞模型的清單，每一項都必須被指定的案例抓到。
+- `replay-correction.json`：兩筆重播紀錄的正確輸入。
+- `source-packet.json`、`artifact-hashes.json`：引用的包與本包檔案的雜湊。
+- `checker.py`：檢查程式，只讀不寫。
+
+## 執行
+
+在任何乾淨的 checkout 都能執行，只需要 Python 3，不需要 git：
+
+    python -B checker.py                    # 修正後模型，預期 exit 0
+    python -B checker.py --model original   # 先前的模型，預期 exit 1（RED）
+
+RED 用的先前模型是：close 用封存的原模型，refresh 用 `../viewer-refresh-correction/` 的模型。先後規則先前沒有模型，所以不列入 RED。修改本包檔案後，必須同步更新 `artifact-hashes.json`（LF 內容的 SHA-256）。
+
+## 情境與案例
+
+情境寫在看板的本工單卡片上，編號為工單 ID 加序號。
+
+| 情境 | 內容 | 案例 |
+|---|---|---|
+| -1 | 請求有問題的 close 不影響預覽 | VCC-10～12、18、22、29 |
+| -2 | 綁定不符只回錯誤（refresh） | VCR-01～03、08～09 |
+| -3 | 預覽本身有問題則停用 | VCC-13～17、21、VCR-04～07、10～12 |
+| -4 | 重複關閉視為成功 | VCC-01～07、24～28、VCO-08～10 |
+| -5 | 只有結果不明才顯示 CloseUncertain | VCC-02、09、19～20、23 |
+| -6 | 關閉與 refresh 以關閉為準 | VCR-13～20、VCO-01～07、12 |
+| -7 | 名額不會低於 0 | VCC-08～09、VCO-11 |
+
+VCO-13 對應 OQ-1，不屬於已決定的情境。
+
+共 62 個新案例，加上原 close 包 142 個案例各跑兩次，以及 refresh 既有的 220 項，合計 566 項。
+
+## 未驗證
+
+產品程式、原生視窗身分、併發與鎖定、provider 關閉的原子性、UI 操作與獨立驗收都還沒有做。

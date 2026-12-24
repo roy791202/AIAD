@@ -1,0 +1,249 @@
+{
+  "about": "M03 planning 中已被取代的舊規則。列出的檔案已封存或屬於較早的提案，內容不改；讀到這些位置時以 replaced_by 為準。viewer-close-correction/checker.py 會確認每個位置仍存在。",
+  "decided_by": "使用者 2026-12-24 的決定（由主控代理轉達）",
+  "not_covered": "H2-D1～D8、C1、VIS-D1～D5 的其餘內容仍未採納；本索引只取代列出的句子。",
+  "also_note": "同資料夾的 index.html、fixtures、結果檔是這些規則的副本，一併以 replaced_by 為準。viewer-refresh-review/checker.py 與 viewer-close-review/checker.py 綁定舊的 commit，且會改寫自己的資料夾，不要重跑。",
+  "rules": [
+    {
+      "id": "S1",
+      "old_rule": "refresh 只要失敗，一律停用現有預覽",
+      "now": "請求有問題（未授權、格式錯誤、識別碼過期或不符、只有請求的版本不符、capture 時文件／session／generation 不符）只回錯誤，預覽不變。預覽本身有問題（已關閉或撤銷、身分紀錄損壞、處理途中綁定改變、版本已落後、相依或 codec 失敗）才停用",
+      "replaced_by": "viewer-refresh-correction/before-after.json",
+      "also": "viewer-close-correction/before-after.json",
+      "extent": "部分取代：上述會停用的情況仍照舊",
+      "places": [
+        {
+          "file": "viewer-refresh-integration/before-after.json",
+          "pointer": "/5/after",
+          "quote": "every unsuccessful model response sets stale=true/can_act=false"
+        },
+        {
+          "file": "viewer-refresh-integration/module-spec.json",
+          "pointer": "/intent",
+          "quote": "Failure retains visibly stale inert old projection"
+        },
+        {
+          "file": "viewer-refresh-integration/module-spec.json",
+          "pointer": "/architecture/mutation",
+          "quote": "failure stale/action-disabled UI status only"
+        },
+        {
+          "file": "viewer-refresh-integration/ui-schema.json",
+          "pointer": "/controls/0/error",
+          "quote": "all mock actions disabled"
+        },
+        {
+          "file": "viewer-refresh-integration/document_model.py",
+          "quote": "s['stale']=True;s['can_act']=False"
+        },
+        {
+          "file": "viewer-refresh-review/before-after-reviewed.json",
+          "pointer": "/5/after",
+          "quote": "every unsuccessful model response sets stale=true/can_act=false"
+        },
+        {
+          "file": "viewer-refresh-review/checker.py",
+          "quote": "expected.update(stale=True,can_act=False)"
+        },
+        {
+          "file": "h2-exact-design/viewer-capability.json",
+          "pointer": "/refresh",
+          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+        },
+        {
+          "file": "h2-exact-design/module-spec.json",
+          "pointer": "/viewer/refresh",
+          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+        },
+        {
+          "file": "cx-h2-revision-v1/module-spec.json",
+          "pointer": "/effective_spec/viewer/refresh",
+          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+        },
+        {
+          "file": "cx-h2-revision-v2/module-spec.json",
+          "pointer": "/effective_spec/viewer/refresh",
+          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+        },
+        {
+          "file": "cx-h2-revision-v3/module-spec.json",
+          "pointer": "/effective_spec/viewer/refresh",
+          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+        },
+        {
+          "file": "viewer-identity-seam-proposal/module-spec.json",
+          "pointer": "/decisions/3/choice",
+          "quote": "Refresh failure before exchange preserves old handle/mock/slot while disabling actions"
+        },
+        {
+          "file": "viewer-identity-seam-proposal/module.feature",
+          "quote": "And actions are disabled until a fresh preview is admitted"
+        },
+        {
+          "file": "preservation-contract/module-spec.json",
+          "pointer": "/preview_authority/refresh_transaction",
+          "quote": "Failed refresh retains previous projection visibly stale"
+        },
+        {
+          "file": "preservation-contract/preview-authority.json",
+          "pointer": "/refresh_transaction",
+          "quote": "Failed refresh retains previous projection visibly stale"
+        },
+        {
+          "file": "command-integration-correction/command-coverage.json",
+          "pointer": "/10/provider_IO_and_deviations/0/content/5/after",
+          "quote": "every unsuccessful model response sets stale=true/can_act=false"
+        },
+        {
+          "file": "command-integration-correction/command-coverage.json",
+          "pointer": "/10/provider_contract_pointers/0/value",
+          "quote": "failure stale/action-disabled UI status only"
+        },
+        {
+          "file": "command-integration-handoff/command-coverage.json",
+          "pointer": "/10/provider_IO_and_deviations/0/content/5/after",
+          "quote": "every unsuccessful model response sets stale=true/can_act=false"
+        },
+        {
+          "file": "command-integration-handoff/command-coverage.json",
+          "pointer": "/10/provider_contract_pointers/0/value",
+          "quote": "failure stale/action-disabled UI status only"
+        }
+      ]
+    },
+    {
+      "id": "S2",
+      "old_rule": "refresh 遇到 MissingBinding、StaleOwner 維持停用",
+      "now": "capture 時不符且預覽本身有效：只回錯誤，預覽不變。處理途中（delivery）才改變，或預覽已關閉：仍停用",
+      "replaced_by": "viewer-close-correction/before-after.json",
+      "extent": "部分取代：VRC-23、VRC-25 的預期改為不變；VRC-24 不變",
+      "places": [
+        {
+          "file": "viewer-refresh-correction/README.md",
+          "quote": "`MissingBinding`（文件或 session 不符）"
+        },
+        {
+          "file": "viewer-refresh-correction/README.md",
+          "quote": "`StaleOwner`（generation 不符）"
+        },
+        {
+          "file": "viewer-refresh-correction/before-after.json",
+          "pointer": "/2/cases/0",
+          "quote": "MissingBinding"
+        },
+        {
+          "file": "viewer-refresh-correction/before-after.json",
+          "pointer": "/2/cases/1",
+          "quote": "StaleOwner"
+        }
+      ]
+    },
+    {
+      "id": "S3",
+      "old_rule": "close 只要沒有成功，一律顯示 CloseUncertain 並停用操作",
+      "now": "確定沒有執行關閉：只回錯誤，預覽不變。只有可能已執行但結果不明才是 CloseUncertain。預覽本身有問題則停用",
+      "replaced_by": "viewer-close-correction/before-after.json",
+      "extent": "部分取代：結果不明時的規則（不自動重試、不假報已關閉）照舊",
+      "places": [
+        {
+          "file": "viewer-close-integration/before-after.json",
+          "pointer": "/5/after",
+          "quote": "mark UI close uncertain and disable mock actions"
+        },
+        {
+          "file": "viewer-close-integration/module-spec.json",
+          "pointer": "/policy_rows/5/after",
+          "quote": "mark UI close uncertain and disable mock actions"
+        },
+        {
+          "file": "viewer-close-integration/document_model.py",
+          "quote": "ui='CloseUncertain'"
+        },
+        {
+          "file": "viewer-close-integration/fixtures_builder.py",
+          "quote": "else 'CloseUncertain'"
+        },
+        {
+          "file": "viewer-close-review/checker.py",
+          "quote": "'ui':'Closed' if delivered else 'CloseUncertain'"
+        },
+        {
+          "file": "viewer-close-review/findings.json",
+          "pointer": "",
+          "quote": "[]"
+        },
+        {
+          "file": "command-integration-correction/command-coverage.json",
+          "pointer": "/11/provider_IO_and_deviations/0/content/5/after",
+          "quote": "mark UI close uncertain and disable mock actions"
+        },
+        {
+          "file": "command-integration-handoff/command-coverage.json",
+          "pointer": "/11/provider_IO_and_deviations/0/content/5/after",
+          "quote": "mark UI close uncertain and disable mock actions"
+        }
+      ]
+    },
+    {
+      "id": "S4",
+      "old_rule": "對已關閉的預覽再關一次，回 PreviewClosed 錯誤，不留紀錄",
+      "now": "呼叫者有權限且識別碼相符時回成功「已關閉」，不再呼叫 provider，不重複釋放名額；其他人仍只回錯誤",
+      "replaced_by": "viewer-close-correction/before-after.json",
+      "extent": "取代。host 因此必須記得自己剛關閉的識別碼",
+      "places": [
+        {
+          "file": "viewer-close-integration/before-after.json",
+          "pointer": "/3/after",
+          "quote": "removed handle returns PreviewClosed, replayed=false"
+        },
+        {
+          "file": "viewer-close-integration/module-spec.json",
+          "pointer": "/policy_rows/3/after",
+          "quote": "removed handle returns PreviewClosed, replayed=false"
+        },
+        {
+          "file": "viewer-close-integration/README.md",
+          "quote": "Repeated removed references -> PreviewClosed"
+        },
+        {
+          "file": "viewer-close-review/review-spec.json",
+          "pointer": "/pending_owner/0",
+          "quote": "repeat returns PreviewClosed without tombstone"
+        },
+        {
+          "file": "viewer-close-review/checker.py",
+          "quote": "'PreviewClosed',retired=True)"
+        },
+        {
+          "file": "command-integration-correction/command-coverage.json",
+          "pointer": "/11/provider_IO_and_deviations/0/content/3/after",
+          "quote": "removed handle returns PreviewClosed, replayed=false"
+        },
+        {
+          "file": "command-integration-handoff/command-coverage.json",
+          "pointer": "/11/provider_IO_and_deviations/0/content/3/after",
+          "quote": "removed handle returns PreviewClosed, replayed=false"
+        }
+      ]
+    },
+    {
+      "id": "S5",
+      "old_rule": "關閉與 refresh 同時發生的先後未定（CIH-G1）",
+      "now": "以關閉為準：開始關閉後的 refresh 一律拒絕；refresh 先完成時，用新識別碼關閉更新後的預覽",
+      "replaced_by": "viewer-close-correction/before-after.json",
+      "extent": "只補上先後規則。同一項的其他缺口（身分資料、鎖定方式）仍未決定；帶舊識別碼的 close 見修正包 README 的 OQ-1",
+      "places": [
+        {
+          "file": "command-integration-correction/composition-gaps.json",
+          "pointer": "/0/missing_conditions/3",
+          "quote": "Atomic replacement/close race linearization"
+        },
+        {
+          "file": "command-integration-handoff/composition-gaps.json",
+          "pointer": "/0/missing_conditions/3",
+          "quote": "Atomic replacement/close race linearization"
+        }
+      ]
+    }
+  ]
+}
