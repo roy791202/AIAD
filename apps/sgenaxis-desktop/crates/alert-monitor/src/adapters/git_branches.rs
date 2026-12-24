@@ -8,31 +8,11 @@ use crate::adapters::git_guard::{
     LOCAL_BRANCHES, NOT_IN_MAIN, REMOTE_MAIN,
 };
 use crate::core::rules::branch_task::{drop_unstarted, task_of_branch, Branch, MainTask};
+use crate::ports::{BranchPort, PortError};
+pub use crate::ports::{BranchScan, Skipped};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BranchScan {
-    /// Every Task on the board of `main`, whatever its status.
-    pub tasks: Vec<MainTask>,
-    /// Every branch with commits that `main` does not have, and those without that
-    /// may still say something about their Task (see [`drop_unstarted`]).
-    pub branches: Vec<Branch>,
-    /// Branches of GitHub this computer cannot keep next to the others. What is known
-    /// about them may be wrong or missing, so nothing can be said about their Tasks.
-    pub skipped: Vec<Skipped>,
-    /// Task cards of `main` that lack a field; their id or, without one, their place.
-    pub unusable_cards: Vec<String>,
-}
-
-/// A branch of GitHub that was left out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Skipped {
-    pub name: String,
-    /// The Task its name alone points to.
-    pub task: Option<String>,
-}
 
 /// Nothing can be said about any branch, not even those on this computer. This is
 /// never the same as "there are no branches".
@@ -125,6 +105,16 @@ pub fn scan(git: &Git) -> Result<BranchScan, ScanError> {
         skipped,
         unusable_cards,
     })
+}
+
+impl BranchPort for Git {
+    fn scan(&self) -> Result<BranchScan, PortError> {
+        Err(PortError::Unavailable(String::new()))
+    }
+
+    fn contains(&self, _tip: &str, _commit: &str) -> Result<Option<bool>, PortError> {
+        Ok(None)
+    }
 }
 
 /// The branches of GitHub after a fetch.
