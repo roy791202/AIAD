@@ -25,7 +25,7 @@
 | T05 | PD-DA-EVALUATE-APP-01 | app/evaluate 串證據→判定→append 稽核＋FileAuditStore | S-DA-01,02 | 應用＋adapter | T01,T03,T04 | 4 h |
 | T06 | PD-DA-DIFFSCOPE-01 | core/diff_scope（AT-G1 削弱閘門）＋evaluator 掛鉤 | S-DA-03 | 領域 | T03 | 3 h |
 | T07 | PD-DA-EXECUTOR-FAKE-01 | MergeExecutorPort＋FakeMergeExecutor（fake-only 結構保證） | S-DA-04 | adapter | T01,T03 | 2 h |
-| T08 | PD-DA-EXECUTE-APP-01 | app/execute preflight＋operation key＋序列化＋post-merge | S-DA-04 | 應用 | T05,T07 | 4 h |
+| T08 | PD-DA-EXECUTE-APP-01 | app/execute preflight＋operation key＋序列化＋post-merge | S-DA-04 | 應用 | T05,T06,T07 | 4 h |
 | T09 | PD-DA-IDEMPOTENCY-01 | IdempotencyStorePort＋去重（NO_DUPLICATE_EFFECT） | S-DA-05 | 應用＋adapter | T08 | 2 h |
 | T10 | PD-DA-RECONCILE-01 | app/reconcile 撤銷/對帳/平台拒絕/post-merge 失敗 | S-DA-06 | 應用 | T08 | 4 h |
 | T11 | PD-DA-ASSET-CONTRACTS-01 | contracts Action::AssetPublish＋asset 證據映射（同 core 泛型） | S-DA-07 | 領域 | T03 | 2 h |
@@ -33,9 +33,10 @@
 | T13 | PD-DA-REGRESSION-01 | v0.2.0 回歸保留＋全包分層/結構最終確認 | S-DA-07 | 回歸/保護 | T01(及全部) | 2 h |
 
 - 合計約 **44 小時**（不含 PR 驗收；T01、T03 因 2026-12-24 修訂上調，為估計值）。
-- **合併順序與並行**：T01 先。T01 後可並行 T02、T04。T03 需 T02；T06、T07、T11 需 T03（T07 的測試要經 `authorize` 取得憑證）。T05 需 T01,T03,T04。T08 需 T05,T07。T09、T10 需 T08。T12 需 T08,T11。T13 最後。
+- **合併順序與並行**：T01 先。T01 後可並行 T02、T04。T03 需 T02；T06、T07、T11 需 T03（T07 的測試要經 `authorize` 取得憑證）。T05 需 T01,T03,T04。T08 需 T05,T06,T07（受保護路徑規則接上之前，不可有能執行的路徑）。T09、T10 需 T08。T12 需 T08,T11。T13 最後。
 - **T01 不拆**：憑證型別、port 簽名與掃描互相依賴，掃描要釘住的正是這些簽名；6 h 與 T03 相同，仍是一輪。拆開還會多出一段「型別已合併、掃描還沒有」的空窗。萬一一輪內做不完，才拆出 `PD-DA-SHELL-GUARD-01`（只含 06 §9 的 `tests/surface.rs`，約 3 h），**T02–T13 必須等兩張都合併**。
-- **看板待同步的欄位（本次不改看板）**：`PD-DA-SHELL-01` 的 `estimate.hours` 3→6；`PD-DA-EVAL-CORE-01` 的 `estimate.hours` 5→6；`PD-DA-IDEMPOTENCY-01` 的說明「operation key＋grant 版本去重」→「只以 operation key 去重」。看板沒有相依欄位，T07 的新相依以本表為準，可在 `PD-DA-EXECUTOR-FAKE-01` 追加一筆 note。
+- **看板待同步的欄位（本次不改看板）**：`PD-DA-SHELL-01` 的 `estimate.hours` 3→6；`PD-DA-EVAL-CORE-01` 的 `estimate.hours` 5→6；`PD-DA-IDEMPOTENCY-01` 的說明「operation key＋grant 版本去重」→「只以 operation key 去重」。看板沒有相依欄位，T07（加 T03）與 T08（加 T06）的新相依以本表為準，可在 `PD-DA-EXECUTOR-FAKE-01`、`PD-DA-EXECUTE-APP-01` 各追加一筆 note。
+- **日後獨立的 `spec-change`**：S-DA-05 的 Background 寫「keyed by operation key and grant version」，宜改為「keyed by operation key, recording the grant version」。只改用字，不影響情境結果，本次不改 `.feature`。
 - **OQ-Epic 未定不阻擋這些 Task**（Task 掛 Story，Story 掛 Epic 在步驟 8 建卡時才定）。
 
 ## 3. 共用規則（每張都適用）
@@ -135,7 +136,7 @@
 - **補充**：
   - 四個 fake 都要能注入 `Unavailable`（T05 之後不能再改它們）。
   - registry 經建構時注入的 `IdentityPort` 驗證，不 import 其他 adapter。`Unavailable` 也算未驗證 → 拒絕登記。
-  - 登記時拒絕：issuer 與 subject 相同、版本不大於同一 `grant_id` 的最新版本、含萬用字元 `*`。不可用重新登記讓已撤銷的版本復活。
+  - 登記時拒絕：issuer 與 subject 相同、含萬用字元 `*`。版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記（理由見 03 §3.1.1）。不可用重新登記讓已撤銷的版本復活。
   - 撤銷只把狀態改成 revoked，不改版本。`grant` 回傳四項相符、最後登記的那一張（含已撤銷的），不可退回更早的有效 grant。
   - `revoke` 不要求撤銷者證明，P2 不實作；列為 P3 啟用前必備的待辦（03 §3.3）。
 - **完成定義**：共通＋02-6 與 adapter 單元 Green；斷言空 registry 不被 seed。
@@ -187,6 +188,7 @@
 - **所屬**：S-DA-04 / **層級**：應用
 - **scenarioIds**：04-1、04-3、04-4、04-5、04-6（integration）
 - **TDD 封包**：06 §5 整合表
+- **相依**：T05、T06、T07。
 - **允許修改**：`src/app/execute.rs`、`tests/execute_app.rs`（新）
 - **要做的事**：ALLOWED→preflight 重讀（授權/政策/認證/head/平台）→組 operation key（repo+PR+head+target+action）→序列化競爭→呼叫 FakeMergeExecutor（T07）→驗回傳 SHA/target→post-merge pass→COMPLETE_AND_TRIGGER；head 改變→BLOCKED、executor 不呼叫；無 expected head→拒絕；稽核記 fake external_operation_id、無祕密。
 - **補充**：步驟、順序與每種失敗的回傳照 03 §3.4 的「`execute` 的步驟」。特別是：
@@ -266,7 +268,7 @@
 | 情境 1–3 | 骨架* | 1 ✓ | 多*（純判定分支） | 1 ✓ | 多*（同 app 落地） | 4* | 結構 | 多*（同 execute 路徑） | 4* | 多*（同 reconcile 路徑） | 1 ✓ | 4* | 1 ✓ |
 | 改檔 ≤5 | 多*（全新骨架） | ✓ 2 | ✓ 3 | 6* | 6* | ✓ 3 | ✓ 3 | ✓ 2 | ✓ 4 | ✓ 2 | ✓ 2 | ✓ 4 | ✓ 1 |
 | 跨層 ≤2 | 骨架 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 2 | ✓ 保護 |
-| 可獨立合併 | ✓ | ✓(T01) | ✓(T02) | ✓(T01) | ✓(T01,T03,T04) | ✓(T03) | ✓(T01) | ✓(T05,T07) | ✓(T08) | ✓(T08) | ✓(T03) | ✓(T08,T11) | ✓ |
+| 可獨立合併 | ✓ | ✓(T01) | ✓(T02) | ✓(T01) | ✓(T01,T03,T04) | ✓(T03) | ✓(T01,T03) | ✓(T05,T06,T07) | ✓(T08) | ✓(T08) | ✓(T03) | ✓(T08,T11) | ✓ |
 | 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 不需 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 

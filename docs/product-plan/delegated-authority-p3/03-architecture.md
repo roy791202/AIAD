@@ -39,7 +39,7 @@ crates/authority/
 |---|---|---|---|
 | `MergeExecutorPort` | FakeMergeExecutor | **真實 GitHub 合併**（窄：只合併、帶 expected head、無 force/bypass 參數、僅白名單指令） | P3-B |
 | `PlatformStatusPort`／GitHubStatus | fake | **真實 GitHub 讀取**（PR 狀態/CI/review/保護規則，只讀；證據綁 head） | P3-A |
-| `RegistryPort` | InMemory 空 | **真實 registry**（登錄/撤銷/查詢） | P3-C |
+| `RegistryPort` | InMemory 空 | **真實 registry**（登錄/撤銷/查詢）；與 P2 同一規則：版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記 | P3-C |
 | `IdentityPort` | Mock | **真實簽發者/核准驗證** | P3-C |
 | `CertificationPort` | Fake | **真實憑證/指紋/摘要驗證** | P3-C |
 | `AuditStorePort` | File JSONL | 沿用（append-only；可續用 P2 檔案實作） | — |

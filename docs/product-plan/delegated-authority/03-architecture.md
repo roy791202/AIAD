@@ -462,6 +462,7 @@ pub(in crate::app) fn append_audit(
 - **必要證據**（`required_evidence`）：pr.merge 是 `ci`、`acceptance`、`review`、`security`、`protection`、`no_conflicts`，每項綁定的 head 都要等於 `request.head_sha` 與 `PlatformStatus.head_sha`；asset.publish 是 `protection`（不看 head）、`manifest`、`required_gates`，並要求 version＋digest 相符。其他 action 回空清單。
 - **operation key**：pr.merge 由 action、repository、target、PR number、head SHA 組成；asset.publish 由 action、asset ID、target、version、digest 組成。每段以「長度:內容」編碼，避免內容含分隔符時兩個操作得到同一個 key；缺值也要有自己的編碼。grant 版本不在 key 裡。
 - **去重只看 operation key**：同一個 key 不論 grant 版本都只有一筆紀錄，版本只是紀錄內容。否則逾時後重新核發 grant 就能再送一次。`.feature` 的「keyed by operation key and grant version」指紀錄同時含這兩項；同 key、同版本的情境結果不變。
+- **grant 版本不可撞號**：版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記。operation key 不含 subject 與 `grant_id`，所以版本必須在同一目標內唯一；否則撤銷 G1 v1 後改發 G2 v1，`reconcile` 會把它當成派發時的 grant 而誤判完成。
 - **受保護清單的寫法**：完整檔案路徑；以 `/` 結尾代表整個目錄；`*.副檔名` 代表該類檔案。比對一律先正規化。無法正規化的 diff 路徑（絕對路徑、UNC、`..` 超出 repo 根）視為命中。實際比對清單＝內建預設清單**加上** `protected_paths`，設定只能增加、不能縮減。
 - **`trusted_evidence` 沒有 Port**：由 evaluator 推導，等於「必要證據都取自 Port、都齊全、都綁定同一個 head」。不接受任何人自報的旗標。`platform_permission` 對應 `protection`。
 - **asset 的「綁定 digest」**：grant schema 沒有 digest 欄位，所以 S-DA-07-2 的「grant 綁定的 digest」指 `AuthorityRequest.asset.digest`，「現行 digest」指 `PlatformStatus.asset.digest`；version 也要相同。不同 → BLOCKED。
@@ -508,7 +509,7 @@ pub(in crate::app) fn append_audit(
 | **FakeMergeExecutor** | MergeExecutorPort | 記憶體；記錄「本該合併什麼」與呼叫次數；可注入 `Rejected`、`Unavailable`、不相符的 receipt；**不 import net/process/gh**；驗證 expected head SHA |
 | **FakePublishExecutor** | PublishExecutorPort | 記憶體；immutable version＋digest 冪等；拒覆寫 |
 | **FileAuditStore** | AuditStorePort | append-only JSONL；P2 唯一必然碰 `std::fs` 的 adapter；不寫祕密 |
-| **InMemoryIdempotencyStore** | IdempotencyStorePort | operation key＋版本去重 |
+| **InMemoryIdempotencyStore** | IdempotencyStorePort | 只以 operation key 去重；紀錄含 grant 版本 |
 | ~~RealGitHubMergeAdapter~~ | — | **P3，不在本輪**（結構上本輪連這個檔案都不建） |
 | ~~SchedulerAdapter~~ | — | **P2.1+，不在本輪** |
 
@@ -550,6 +551,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 **`reconcile`**（只讀平台、不重送）
 - 自己用 `OperationKey::for_request` 組 key；派發時的 grant 版本取自紀錄，呼叫者不必提供，重新啟動後也查得到。
+- **呼叫方須自行保存原請求**：引擎只存 key，不能從 key 還原請求。原請求遺失 → 無法對帳，交 Owner 人工結案。
 - 沒有紀錄 → `Err(BLOCKED)`。紀錄讀不到 → `Ok(RECONCILE)`。已 Completed → 依上表。以下都是 InFlight 的情況：
 - `Applied` 且 `target` 相符、`post_merge` 失敗 → `BLOCK_DOWNSTREAM_AND_ESCALATE`，並 `complete`。
 - `Applied` 且 `target` 相符、`post_merge` 通過、head（或 `result_ref` 的 digest）等於請求的、registry 回傳的 grant 與紀錄同版本且仍是 active → `COMPLETE_AND_TRIGGER`，並 `complete`。
@@ -665,6 +667,7 @@ crates/authority/                 # 套件名 eluslot-authority
 - **憑證與掃描做不到的事**（不可在 PR、驗收或發布文件宣稱）：
   - 憑證只證明「core 對某份快照判過 ALLOWED」，**不證明快照是真的**。能改程式的人仍可偽造快照；靠「`RequestSnapshot` 只能在 `app/evaluate.rs` 建構」的掃描加上審查。
   - 一張憑證只能用一次，但對同一份快照再呼叫 `authorize` 會得到另一張。防重複送出靠 `reserve` 與「只由 `app/execute.rs` 呼叫」的掃描，不是靠型別。
+  - 私有欄位只擋得住 `core/contracts.rs` 以外的程式，`for_allowed_request` 則是整個 core 都看得到。core 內部另寫建構或轉手憑證的函式，編譯器不會擋，靠 06 §9 的位置掃描與審查。
   - 憑證沒有期限，不保證執行當下仍有效；靠緊接在前的 preflight 與平台的 match-head。
   - 型別管不到 adapter 內部：收到憑證後多送、送錯 target、把不明結果誤報成 `Rejected`，都要靠測試與審查。
   - 文字掃描擋不住巨集產生的程式、拼接的字串、改用無關的名稱，或 `serde_json` 本身的行為。相依檢查只看直接相依，間接相依靠審查 `Cargo.lock`。

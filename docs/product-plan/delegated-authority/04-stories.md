@@ -82,7 +82,7 @@
 - **涵蓋需求／不變量**：F-6（idempotency）、INV-12
 - **對應 AT**：AT12（重複事件 → NO_DUPLICATE_EFFECT）
 - **對應 UI 狀態**（02）：S7
-- **模組與層級**：`app/execute` 冪等檢查；IdempotencyStorePort/InMemoryIdempotencyStore（operation key＋grant 版本去重）
+- **模組與層級**：`app/execute` 冪等檢查；IdempotencyStorePort/InMemoryIdempotencyStore（只以 operation key 去重，紀錄含 grant 版本）
 - **相依**：S-DA-04
 - **範圍外**：撤銷/對帳（S-06）
 

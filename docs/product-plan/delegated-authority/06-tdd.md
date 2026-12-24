@@ -112,6 +112,7 @@
 | 02-11（unit） | `s_da_02_11_all_forbidden_actions_denied_with_grant` | 四種 `ForbiddenAction`，並附字串相符的 grant；另一組 issuer＝subject | 每列 `DENIED` |
 | 02-13（unit） | `s_da_02_13_strictest_result_wins` | 同時有 DENIED、BLOCKED、WAIT 的原因 | DENIED 先於 BLOCKED 先於 WAIT |
 | 02-13 | `s_da_02_13_missing_evidence_result_table` | Registry／Identity／Certification／Clock／Policy／Platform 逐一 `Unavailable` | 結果與 03 §3.1.2 相同；Clock、Policy 的稽核用佔位值並列 `missing:*` |
+| 02-6 | `s_da_02_6_version_is_unique_per_target` | 已登記 G1 v1（有效／已撤銷），再登記同 action＋resource＋target 的 G2 v1；另一個 subject 的 v1；G2 v2；不同 target 的 v1 | 前兩者被拒；後兩者接受 |
 | 02-6 | `s_da_02_6_registry_never_revives_or_falls_back` | 撤銷後以相同或較舊版本登記；含 `*` 的 grant；Identity `Unavailable` | 登記被拒；`grant` 仍回已撤銷的最新版本 |
 
 ## 4. S-DA-03（AT-G1 削弱閘門）
@@ -212,6 +213,7 @@
 | 06-2 | `s_da_06_2_reconcile_settles_known_results` | InFlight；平台 `Applied` 且 `post_merge` 通過／失敗 | 分別回 `COMPLETE_AND_TRIGGER`／`BLOCK_DOWNSTREAM_AND_ESCALATE`，紀錄變 Completed |
 | 06-3 | `s_da_06_3_not_applied_stays_in_flight` | InFlight；平台 `NotApplied`／讀不到 | `Ok(RECONCILE)`；紀錄仍是 InFlight |
 | 06-3 | `s_da_06_3_reconcile_refuses_unknown_operation` | 沒有紀錄（平台為 `NotApplied`／`Applied`） | `Err(BLOCKED)` |
+| 06-2 | `s_da_06_2_new_grant_id_does_not_settle` | G1 派發後撤銷，改發 G2（版本依規則較大）；平台 `Applied` 且通過 | `Ok(RECONCILE)`；紀錄仍是 InFlight |
 | 06-2 | `s_da_06_2_reissued_grant_does_not_settle` | 紀錄為 v1，registry 現在是 v2；平台 `Applied` 且通過 | `Ok(RECONCILE)`；紀錄仍是 InFlight |
 | 06-7 | `s_da_06_7_placeholder_evidence_never_completes` | 平台顯示成功，但 Clock 或 Policy `Unavailable` | `Ok(RECONCILE)`；稽核為 BLOCKED 並列 `missing:*` |
 
@@ -260,7 +262,7 @@
 | `s_da_structural_inner_layers_declare_nothing_forbidden` | core／app 的 enum 變體、型別別名、struct、const、`use … as` 也不得用禁用名稱。唯一例外：`core/contracts.rs` 的 `ForbiddenAction` 四個變體與 `as_str` 的對應字串，逐字列白名單 |
 | `s_da_structural_port_signatures_are_pinned` | 每個 trait 的方法清單逐一比對，每個方法用函式指標釘住完整簽名（含 `&self`／`&mut self`）。禁用字加 `overwrite`、`replace_existing` |
 | `s_da_structural_nothing_registers_grants` | `src/` 只能有 `register_verified` 的 trait 宣告與 impl 定義，不得呼叫或參照（`.x(`、`Trait::x`、函式值都算） |
-| `s_da_structural_call_sites_are_fixed` | `apply_merge`、`publish_asset`、`authorize` 只由 `app/execute.rs` 呼叫；`for_allowed_request` 只由 `core/evaluator.rs` 呼叫；`RequestSnapshot { … }` 只在 `app/evaluate.rs` 建構（`struct`、`impl` 宣告不算） |
+| `s_da_structural_call_sites_are_fixed` | `apply_merge`、`publish_asset`、`authorize` 只由 `app/execute.rs` 呼叫；`for_allowed_request` 只由 `core/evaluator.rs` 呼叫；`RequestSnapshot { … }` 只在 `app/evaluate.rs` 建構；`AuthorizedMerge {`、`AuthorizedPublish {` 只出現在 `for_allowed_request` 內，兩者的 `impl` 內不得有 `Self {` 或回傳 `Self` 的函式；`src/` 內回傳型別含 `AuthorizedMerge`、`AuthorizedPublish`、`AuthorizedOperation` 或 `Authorization` 的函式只有 `for_allowed_request`（含回傳 `Self`）與 `authorize`（`struct`、`impl` 宣告不算） |
 
 - **有效 RED**：空殼（S-DA-01 Task ①）建立後，各 Port 以 trait 定義、各規則函式先 `unimplemented!()`／回 pending。依本文件寫測試：**能編譯**（型別簽章齊）但**斷言失敗**（規則未實作）＝有效 RED。
 - **保護性測試**（01-4／03-5／04-2 的「無某方法」、分層檢查、`RecordingAudit` 無 token 欄位）在空殼階段即 Green，用來防實作期退步，非 RED。
