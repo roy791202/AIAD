@@ -4,7 +4,6 @@
 //! A baseline that is missing, damaged or in the future is an error. It is never
 //! replaced by a default, which would mark every old card at once.
 use crate::adapters::config::{read_switch, replace_file, write_switch, ConfigFile};
-use crate::adapters::marks::Memory;
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{BoardReadPort, CardView, ClockPort, PortError};
 use serde_json::{json, Value};
@@ -126,20 +125,14 @@ impl fmt::Display for Enabled {
     }
 }
 
-/// Turn the monitor on. An empty `marks.json` is made next to the baseline if there is
-/// none; an existing one is kept, and an unusable one refused. The baseline is written and read back before the switch
+/// Turn the monitor on. The baseline is written and read back before the switch
 /// opens, so a failure at any step leaves it off, or refusing to judge.
 pub fn enable(config: &Path, baseline: &Path, clock: &dyn ClockPort) -> Result<Enabled, PortError> {
     ConfigFile::load(config)?;
     let (now, _) = epoch_now(clock)?;
     let was_on = read_switch(config)?;
-    let is_new_memory = Memory::create(&baseline.with_file_name("marks.json"))?;
     if was_on && Baseline::load(baseline, clock).is_ok() {
-        return Ok(if is_new_memory {
-            Enabled::MemoryStarted
-        } else {
-            Enabled::Unchanged
-        });
+        return Ok(Enabled::Unchanged);
     }
     // Turning off keeps the baseline, so an existing one means it was on before.
     let had_baseline = fs::symlink_metadata(baseline).is_ok();

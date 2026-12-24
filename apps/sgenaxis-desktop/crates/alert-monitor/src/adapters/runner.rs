@@ -329,8 +329,9 @@ pub fn run<O: Outside>(
     }
 }
 
-/// [`enable`], refused when settings and baseline are one file: writing the
-/// baseline would then destroy the settings.
+/// [`enable`], after making an empty `marks.json` if there is none; an existing one is
+/// kept, and an unusable one refused. Refused as well when settings and baseline are one
+/// file: writing the baseline would then destroy the settings.
 pub fn turn_on(files: &Files, clock: &dyn ClockPort) -> Result<Enabled, PortError> {
     let real = |p: &Path| fs::canonicalize(p).ok();
     if real(&files.config).is_some_and(|c| real(&files.baseline) == Some(c)) {
@@ -338,7 +339,14 @@ pub fn turn_on(files: &Files, clock: &dyn ClockPort) -> Result<Enabled, PortErro
             "the settings and the baseline must be two different files".into(),
         ));
     }
-    enable(&files.config, &files.baseline, clock)
+    // Before the switch opens: without a usable memory nothing would run.
+    ConfigFile::load(&files.config)?;
+    let is_new = Memory::create(&files.marks)?;
+    let done = enable(&files.config, &files.baseline, clock)?;
+    Ok(match done {
+        Enabled::Unchanged if is_new => Enabled::MemoryStarted,
+        done => done,
+    })
 }
 
 /// What is known about the token; never the token itself.
