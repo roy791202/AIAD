@@ -33290,20 +33290,27 @@
       "level": "Task",
       "title": "精靈步驟名稱對齊 REQ-03：改 UI 精靈步驟名稱與 REQ-03 一致（R-M01）",
       "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-20T10:00:00+08:00",
-      "updatedAt": "2026-12-20T10:00:00+08:00",
+      "startedAt": "2026-12-24T15:09:03+08:00",
+      "updatedAt": "2026-12-24T15:28:49+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "hours": 1,
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/331",
       "notes": [
         {
           "at": "2026-12-20T10:00:00+08:00",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "text": "由 PD-AIDEV-PRODUCT-TESTS-DEC-01 DEC-8 裁定衍生（改 UI 名稱）：精靈步驟名稱與 REQ-03 不一致，改 UI 名稱對齊 REQ-03。"
+        },
+        {
+          "at": "2026-12-24T15:28:49+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。步驟數與順序與 REQ-03 相同，只改顯示名稱：交付目標→交付環境、專案結構→運作方式、需求→工具需求、技術與 UI→技術與 UI UX；第 6 步預覽摘要同步。內部 key、patch 欄位與流程不變。RED：3 條斷言失敗；GREEN：ui/project-wizard-ui.test.cjs 4/4、ui 全部 101 過。瀏覽器以假 IPC 看過六步；原生 Tauri 視窗未驗證。"
         }
       ],
       "history": [
@@ -33313,6 +33320,13 @@
           "to": "Backlog",
           "by": "Owner（指示建卡；檔案由 Claude Opus 4.8 代改，Owner 於 2026-12-20 的 session 指示開下游卡）",
           "note": "Owner 指示建卡：來自 PD-AIDEV-PRODUCT-TESTS-DEC-01 的 8 項裁定下游。new → Backlog。"
+        },
+        {
+          "at": "2026-12-24T15:28:49+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
