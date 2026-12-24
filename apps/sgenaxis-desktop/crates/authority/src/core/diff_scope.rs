@@ -1,4 +1,5 @@
-//! Pure gate-weakening rule (AT-G1): does a diff touch a protected path?
+//! Pure gate-weakening rule (AT-G1): does a diff touch a protected path, or leave the folders
+//! of the product?
 //!
 //! Paths are compared component by component after reading them the way Windows, macOS and
 //! git may open them. What cannot be read for certain counts as a hit.
@@ -129,6 +130,11 @@ const FOLDER_ENDINGS: [&str; 2] = [".dist-info", ".egg-info"];
 const ROOT_MODULE_ENDINGS: [&str; 3] = [".py", ".pyw", ".so"];
 const PACKAGE_FILE: &str = "__init__";
 
+/// The folders of the product (Owner, 2026-12-25): a merge that changes anything else is not
+/// authorized here. No list of protected paths is ever complete, so this does not rest on
+/// one, and no setting adds to it.
+const PRODUCT_FOLDERS: [&str; 2] = ["apps", "docs"];
+
 /// What an entry of the protected list covers.
 enum Rule {
     /// A file, or a folder with all it holds.
@@ -147,7 +153,8 @@ enum Rule {
 
 /// `protected` adds to the built-in list and cannot take anything from it. An entry is a
 /// file, a folder with a closing `/`, or `*.extension`; one that cannot be read may stand for
-/// anything, so every path is a hit then. Both sides of a rename have to be in `paths`. An
+/// anything, so every path is a hit then. What no entry covers still has to lie in the
+/// product folders. Both sides of a rename have to be in `paths`. An
 /// empty `paths` says nothing about the change, which the caller has to refuse.
 pub fn classify_diff(paths: &[String], protected: &[String]) -> DiffScopeVerdict {
     let rules = read_rules(protected);
@@ -155,10 +162,22 @@ pub fn classify_diff(paths: &[String], protected: &[String]) -> DiffScopeVerdict
         (Some(rules), Some(parts)) => rules.iter().any(|rule| covers(rule, &parts)),
         _ => true,
     };
-    match paths.iter().find(is_hit) {
-        Some(path) => DiffScopeVerdict::GateWeakening { path: path.clone() },
+    if let Some(path) = paths.iter().find(is_hit) {
+        return DiffScopeVerdict::GateWeakening { path: path.clone() };
+    }
+    match paths.iter().find(|path| !is_in_product(path)) {
+        Some(path) => DiffScopeVerdict::OutsideProductFolders { path: path.clone() },
         None => DiffScopeVerdict::Ordinary,
     }
+}
+
+/// Only the plain spelling that git itself uses counts: nothing is normalised here.
+fn is_in_product(path: &str) -> bool {
+    let Some((folder, rest)) = path.split_once('/') else {
+        return false;
+    };
+    let is_plain = |part: &str| !["", ".", ".."].contains(&part);
+    PRODUCT_FOLDERS.contains(&folder) && !path.contains('\\') && rest.split('/').all(is_plain)
 }
 
 fn read_rules(protected: &[String]) -> Option<Vec<Rule>> {
