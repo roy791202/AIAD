@@ -70,8 +70,21 @@ if ($d -and -not $isRelease -and -not $closeout) {
     if ($card['status'] -cne 'In Review') { Note "$id 的狀態是 $($card['status'])，PR 送審時必須是 In Review（結案 PR 需由 Owner 加 board-closeout 標籤）" }
     if ($card['tdd'] -cne 'Green') { Note "$id 的 TDD 不是 Green" }
     $sc = @{}; foreach ($it in $d['items']) { if ((IsObj $it) -and (IsArr $it['bdd'])) { foreach ($s in $it['bdd']) { $sc[[string]$s['id']] = $s['status'] } } }
-    foreach ($s in @($card['scenarioIds'])) { if ($s -and $sc[[string]$s] -cne 'Green') { Note "$id 涵蓋的 BDD 情境 $s 不是 Green" } }
+    foreach ($s in @($card['scenarioIds'])) { if ($s -and $sc[[string]$s] -cnotin 'Red','Green') { Note "$id 涵蓋的 BDD 情境 $s 尚未寫測試（需 Red 或 Green）；情境 Green 由獨立驗收／Story 驗收 PR 確認" } }
     if (-not @($card['scenarioIds']).Count) { $warns.Add("$id 沒有列出 scenarioIds") }
+    # 只改看板（變更檔案剛好只有 docs/board.json，決策 B）時，加做 base 比對（D2、D3）；程式 PR 不套用（D1）。
+    # 缺 BASE_SHA 就無法算出變更檔案，也就無法排除「只改看板」的攻擊 → fail-closed（比照 closeout／Story 路徑），
+    # 不可退回只看 status/tdd 的舊檢查。$boardOnly 一律從已填好的 $changed 判斷（$base 存在時才非空）。
+    $boardRel = $board -replace '\\', '/'
+    if (-not $base) { Note '只改看板的 PR 需要 BASE_SHA 才能比對 base 的看板' }
+    else {
+      $boardOnly = $changed.Count -and -not @($changed | Where-Object { $_ -cne $boardRel }).Count
+      if ($boardOnly) {
+        $ot = G @('show', "${base}:$board")
+        if (-not $ot) { Note "只改看板的 PR 讀不到 base 的 $board" }
+        else { try { foreach ($x in @(Test-BoardTaskUpdate (Read-BoardJson $ot) $d $id)) { Note $x } } catch { Note "只改看板的 PR 無法比對看板：$($_.Exception.Message)" } }
+      }
+    }
     Write-Host "對應卡片：$id $($card['title'])"
   }
 }

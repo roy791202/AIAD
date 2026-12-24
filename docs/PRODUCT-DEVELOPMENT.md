@@ -6,7 +6,7 @@
 | 狀態 | **已拍板技術棧與製作流程**；產品實作尚未開工 |
 | 產品名稱 | SGenAxis（工作台原型／文案；看板工具側曾用 VGenAxIs） |
 | UI 原型 | `git_workbench_interactive.html` |
-| PM 看板 | `docs/board.json`（唯一權威，`.ai-hooks/validate-board.ps1` 驗證）；舊 `PROJECT-BOARD.html`＋`start-board-watch.cmd`（埠 28789）已停用 |
+| PM 看板 | `docs/board.json`（唯一權威，`.ai-hooks/validate-board.ps1` 驗證）；舊 `PROJECT-BOARD.html`＋`start-board-watch.cmd`（埠 28789）已停用移除（PD-BOARD-GAPS-RETIRE-01） |
 | 舊規畫 | `docs/product-plan/`（Electron + React **已廢止**，僅供模組／工項語意參考） |
 
 ---
@@ -26,7 +26,7 @@ SGenAxis 是**本機優先的跨平台桌機**「自動化開發控制中心」�
 3. 指派 Agent → 看 Run／Log  
 4. 檢視 Git 變更 →（後期）核准提交／發布  
 
-**操作步驟（開專案／DryRun／設定、埠 28789（舊看板，已停用）與 `:8788` 禁區）：**  
+**操作步驟（開專案／DryRun／設定、`:8788` 禁區；舊 HTML 看板埠 28789 已移除，看板直接讀 `docs/board.json`）：**  
 `apps/sgenaxis-desktop/README.md`「使用說明」· 索引 `docs/DESKTOP-APP-USAGE.md`（PD-README-APP-01）。
 
 ### 1.2 範圍與非目標
@@ -385,7 +385,7 @@ Subagent **只處理自己領取的那一張卡**；禁止為「了解全貌」�
 | `docs/PRODUCT-DEVELOPMENT.html` | 本說明（HTML，可雙擊開啟） |
 | `docs/board.json` | 開發看板（唯一權威；`.ai-hooks/validate-board.ps1` 驗證） |
 | `tools/board/PM-AGENT.md` | **PM Agent 必作**：建工項、決策紅燈、分派 subagent |
-| `docs/start-board-watch.cmd` | 舊看板服務（埠 28789，讀已停用的 `PROJECT-BOARD.html`）；已停用，見 `tools/board/PM-AGENT.md`「已知落差」 |
+| `docs/start-board-watch.cmd`（已移除） | 舊 HTML 看板服務（埠 28789，讀已退役的 `PROJECT-BOARD.html`）；**已停用移除**（PD-BOARD-GAPS-RETIRE-01），看板改讀 `docs/board.json` |
 | `apps/sgenaxis-desktop/README.md` | 桌機 App 使用說明（開專案／DryRun／設定；埠禁區） |
 | `docs/VERIFY-ELEVATED-AND-LIVE-SMOKE.md` | elevated VERIFY-INSTALL／Live CLI 冒煙操作、風險、NOT RUN（PD-VERIFY-DOC-01） |
 | `docs/RELEASE-CHECKLIST-v0.1.md` | v0.1 發布檢查清單（MSI／elev／sec／SBOM／簽章／CHANGELOG；PASS｜FAIL｜NOT RUN｜PARTIAL）（PD-REL-CHECKLIST-01） |

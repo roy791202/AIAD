@@ -83,7 +83,7 @@
 | radius_px | 整數 | 3／5／8（以實作為準，ui-spec 寫 4） | 3 | 8 | px | css `--radius-sm/md/lg` | 圓角 | 已核准（正式核准：UIP-B2-03） |
 | spacing_px | 整數陣列 | ui-spec [4, 8, 12, 16, 24] | — | — | px | 只在 tokens | 間距 | 待確認（確認表延後：UIP-B2-10） |
 | reference_canvas | 寬×高 | 1536×1024 | — | — | px | tokens | 設計稿基準 | 已核准 |
-| min_window | 寬×高 | 960×600（以實作為準，ui-spec 寫 1024×720） | 960×600 | — | px | tauri.conf.json `minWidth 960`／`minHeight 600` | 主視窗最小尺寸 | 已核准（正式核准：UIP-B2-04） |
+| min_window | 寬×高 | 1024×720（實作已對齊 ui-spec，PD-UIALIGN-WINSIZE-01） | 1024×720 | — | px | tauri.conf.json `minWidth 1024`／`minHeight 720` | 主視窗最小尺寸 | 已核准（正式核准：UIP-B2-04） |
 | 主視窗預設尺寸 | 寬×高 | 1280×800 | — | — | px | tauri.conf.json `width`／`height` | 主視窗 | 已核准（正式核准：UIP-B2-05） |
 
 #### 已核准
@@ -93,7 +93,7 @@
 | R-UI-12 | 畫面的色彩 token 和 `tokens` 的色碼一致；muted 對 `--text-secondary`、gray 對畫面用的 `--gray`（#8b949e）；running #56a8ff 要有對應的 CSS 值（現況不符，待改程式） | ui-spec.json `tokens.background`…`tokens.complete` | 模組採納：ui-spec ALIGNED PROPOSAL；對應關係與 running：正式核准：UIP-B2-01、UIP-B2-02、UIP-B2-11 |
 | R-UI-13 | 字型與 tokens 一致；本文 13 px（以實作為準）；次要、標題字級待確認（確認表延後） | ui-spec.json `tokens.font`／`mono`／`body_px` | 模組採納：ui-spec ALIGNED PROPOSAL；本文字級：正式核准：UIP-B2-06 |
 | R-UI-14 | 圓角 3／5／8 px（`--radius-sm/md/lg`，以實作為準）；控制項高度與間距待確認（確認表延後） | ui-spec.json `tokens.radius_px` | 正式核准：UIP-B2-03 |
-| R-UI-15 | 主視窗不可縮小到 960×600 以下（以實作為準）；預設 1280×800 | tauri.conf.json `minWidth`／`minHeight`、`width`／`height` | 正式核准：UIP-B2-04、UIP-B2-05 |
+| R-UI-15 | 主視窗不可縮小到 1024×720 以下（DEC-1：實作已對齊規格）；預設 1280×800 | tauri.conf.json `minWidth`／`minHeight`、`width`／`height` | 正式核准：UIP-B2-04、UIP-B2-05 |
 | R-UI-16 | `screens/*.png` 與 mock 的綠燈只是示意，不可當產品 PASS 證據 | ui-spec.json `metadata.image_note`、`metadata.mock_as_product_pass=false`；docs/ui-design/README.md「圖稿非證據」 | 模組採納：ui-spec ALIGNED PROPOSAL（`docs/ui-design/verification.json:14` acceptance） |
 
 > 注意：ui-spec `metadata.status`＝DESIGN ALIGNMENT，`verification.json.acceptance`＝ALIGNED PROPOSAL，README 也寫「不批准架構」。依 L3 決策 1，token 值列「已核准（模組採納）」；和實作不一致的 muted、gray、圓角、本文字級、最小視窗，Owner 在確認表 B2 選了以實作為準（ui-spec 之後要改寫），running 選了照 ui-spec 補實作；次要／標題字級、控制項高度、間距延後，不寫斷言。
@@ -346,9 +346,9 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | R-UI-13 | 正常／邊界／無效／失敗 | 量本文 font-size；字型缺 Segoe UI 時改用 JhengHei | 本文 13 px（UIP-B2-06）；有備援字型；字型檔遺失時仍可閱讀 | ui |
 | R-UI-14 | 正常 | 量 `--radius-sm/md/lg` | 3／5／8 px（UIP-B2-03） | ui |
 | R-UI-14 | 邊界／無效／失敗 | 控制項高度、間距 | 不斷言（確認表延後） | ui |
-| R-UI-15 | 邊界 min−1 | 視窗拖到 959×599 | 不可再縮（UIP-B2-04） | ui（實機） |
-| R-UI-15 | 邊界 min | 960×600 | 可以，版面不破 | ui |
-| R-UI-15 | 邊界 min+1 | 961×601 | 可以 | ui |
+| R-UI-15 | 邊界 min−1 | 視窗拖到 1023×719 | 不可再縮（UIP-B2-04） | ui（實機） |
+| R-UI-15 | 邊界 min | 1024×720 | 可以，版面不破 | ui |
+| R-UI-15 | 邊界 min+1 | 1025×721 | 可以 | ui |
 | R-UI-15 | 正常 | 預設 1280×800 開啟 | 正常（UIP-B2-05） | ui |
 | R-UI-16 | 正常／無效 | 驗收報告附 `docs/ui-design/screens/*.png` | 不可當證據；只接受實機截圖 | 審查 |
 | 持久化 | 重開後保留／存檔讀回／Undo | — | 不適用（tokens 是建置常數，沒有使用者狀態） | — |
@@ -478,7 +478,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
   3. **看畫面**：確認畫面、狀態列訊息與 Inspector 數值；被拒絕的輸入要看到原因。
   4. **重開**：保存（偏好按「儲存專案偏好」；Designer 走 uidesign 存檔與 scene.save 兩條路各測一次；架構走 scene.save），完全關閉 app，再啟動並開同一個專案。
   5. **再看**：確認值是否保留；偏好另外切到專案 B 確認隔離（R-UI-06）。
-  6. tokens：在主視窗用 DevTools 或注入腳本讀 computed style；把視窗拖到 959×599 與 960×600 各截圖（R-UI-15）；running 色依 UIP-B2-02 驗。
+  6. tokens：在主視窗用 DevTools 或注入腳本讀 computed style；把視窗拖到 1023×719 與 1024×720 各截圖（R-UI-15）；running 色依 UIP-B2-02 驗。
 - 證據：放 `reports/dispatch-pd/<卡ID>-evidence/`（偏好用 `PD-P1-F02-DELIVERY-01`；tokens、Designer、架構用 `PD-P1-F04-DELIVERY-01`）。
   - 每個參數：改前截圖＋改後截圖（＋重開後截圖），檔名 `<規則ID>-<參數>-before.png`／`-after.png`／`-reopen.png`。
   - 拖曳／吸附（R-UI-18、R-UI-32）、縮放、視窗縮放（R-UI-15）要錄影：`<規則ID>-<動作>.mp4` 或 `.gif`。
@@ -497,7 +497,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 
 | 衝突 | 規格出處 | 實作出處 | 影響規則 ID | 處理 |
 |---|---|---|---|---|
-| 主視窗最小尺寸：規格 1024×720，實作 960×600 | `docs/ui-design/ui-spec.json:118-121`（`tokens.min_window`） | `APP/src-tauri/tauri.conf.json:18-19`（`minWidth 960`、`minHeight 600`） | R-UI-15 | 結案：以實作 960×600 為準（UIP-B2-04） |
+| 主視窗最小尺寸：規格 1024×720，實作原為 960×600 | `docs/ui-design/ui-spec.json:118-121`（`tokens.min_window`） | `APP/src-tauri/tauri.conf.json:18-19`（已改 `minWidth 1024`、`minHeight 720`） | R-UI-15 | 結案：DEC-1 改實作，已對齊 1024×720（PD-UIALIGN-WINSIZE-01） |
 | 圓角：規格 4 px，實作 3／5／8 px | `docs/ui-design/ui-spec.json:106`（`tokens.radius_px`） | `APP/ui/styles.css:36-38`（`--radius-sm/md/lg`） | R-UI-14 | 結案：以實作 3／5／8 px 為準（UIP-B2-03） |
 | running 狀態色 #56a8ff 沒有實作 | `docs/ui-design/ui-spec.json:96`（`tokens.running`） | `APP/ui/styles.css:24-35`（`:root` 色彩變數，沒有 #56a8ff） | R-UI-12 | 結案：照 ui-spec 補實作（UIP-B2-02，modify） |
 | 預算欄空白＝未配置（null），但 SET02 寫「儲存空白…要拒絕」 | `docs/requirements-confirmation/requirements.json:751` RC-29 SET02 | `APP/ui/project-preferences-ui.js:5`（預算空白回 null）；`APP/crates/sgenaxis-spec/src/project_preferences.rs:34-36`（`Option<u64>`） | R-UI-02、R-UI-03 | 結案：空白＝未配置（null）為正式規則，SET02 字面之後改寫（UIP-B1-05～07） |

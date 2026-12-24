@@ -75,6 +75,6 @@
 
 - `tools/board/poll_next_work.py`：已修正（PD-BOARD-GAPS-POLL-01）。改為唯讀 `docs/board.json`，篩 `status`∈{Todo, Backlog, In Progress}，排除 Epic（除非 `--include-epic`）與待決策卡，依 `light` Red>Yellow>Gray>Green、`updatedAt` 舊→新、`id` 排序；檔案不存在或 JSON 壞回 exit 2。
 - `tools/board/poll_extinguish.py`：已修正（PD-BOARD-GAPS-POLL-01）。仍一律拒絕（exit 2），訊息改為「只有高階模型／使用者才可設 Done／Blue；須獨立 `TDD_PASS` 與 PR 合併」；`docs/start-board-extinguish.cmd` 末行同步。
-- `tools/board/dispatch-agents.json` 的 `skip_kinds` 依賴已停用的 `kind=decision`；應改成跳過 `light=Red` 且 `lightReason` 以「待決策：」開頭的卡。
-- `tools/board/SNAPSHOT-SAFE.md`、`board_core.snapshot_safe`、`board.py report` 仍是寫 `#board-snapshot` 的舊流程。
-- `docs/start-board-watch.cmd`／`docs/board_watch.py`：仍在埠 28789 提供並寫回已不存在的 `docs/PROJECT-BOARD.html`，目前無法使用；看板請直接看 `docs/board.json`。
+- `tools/board/dispatch-agents.json`、`claude-dispatch-settings.json` 與 `board_core` 派工模組（`dispatch`／`dispatcher`／`dispatch_config`／`dispatch_store`／`report_channels`／`report_inbox`／`subprocess_launcher`／`usecases`／`pm`）：**已停用移除**（PD-BOARD-GAPS-RETIRE-01）。舊派工鏈不再使用。
+- `tools/board/SNAPSHOT-SAFE.md`、`board_core.snapshot_safe`、`board.py report`：**已停用移除**（PD-BOARD-GAPS-RETIRE-01）。寫 `#board-snapshot` 的舊 HTML 流程已退役；看板唯一權威為 `docs/board.json`。
+- `docs/start-board-watch.cmd`／`docs/board_watch.py`（埠 28789 的舊 HTML 看板）：**已停用移除**（PD-BOARD-GAPS-RETIRE-01）。桌面 App 改讀 `docs/board.json`（PD-BOARD-GAPS-LIVE-DEC-01＝A）。

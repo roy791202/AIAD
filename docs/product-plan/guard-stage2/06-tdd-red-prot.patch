@@ -1,0 +1,102 @@
+diff --git a/tests/test_ai_dev_guard_protected.py b/tests/test_ai_dev_guard_protected.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ai_dev_guard_protected.py
+@@ -0,0 +1,97 @@
++"""S-GUARD-PROT-01 — guard-change PRs without a Task card, and protected-path detection."""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++import pytest
++
++from test_ai_dev_guard_closeout import (  # noqa: F401  (repo is a fixture)
++    T2, TASK, _base_board, _card, _commit, _git, _head, _out, _run_guard, repo,
++)
++
++LANE = "護欄 PR："
++NO_CARD = "PR 沒有對應的 Task 卡片"
++
++
++def _write(repo: Path, rel: str, text: str = "x\n") -> None:
++    p = repo / rel
++    p.parent.mkdir(parents=True, exist_ok=True)
++    p.write_text(text, encoding="utf-8")
++
++
++def _touch_guard(repo: Path) -> None:
++    with (repo / ".github/ai-dev-guard/guard.ps1").open("a", encoding="utf-8") as f:
++        f.write("\n# touched\n")
++
++
++def _run(repo: Path, labels: str = "guard-change", title: str = "fix(guard): tighten a rule"):
++    return _run_guard(repo, title=title, labels=labels, ref="guard/tighten")
++
++
++def test_s_guard_prot_01_1_guard_change_pr_passes_without_card(repo: Path) -> None:
++    _touch_guard(repo)
++    _write(repo, "tests/test_ai_dev_guard_new_rule.py", "def test_x():\n    assert True\n")
++    _write(repo, "docs/LESSONS.md")
++    _commit(repo, "head")
++    p = _run(repo)
++    assert p.returncode == 0, _out(p)
++    assert LANE in _out(p)
++
++
++def test_s_guard_prot_01_2_missing_label_fails(repo: Path) -> None:
++    _touch_guard(repo)
++    _commit(repo, "head")
++    p = _run(repo, labels="")
++    assert p.returncode == 1, _out(p)
++    assert "需要 guard-change 標籤" in _out(p)
++    assert LANE not in _out(p)
++
++
++@pytest.mark.parametrize("rel", ["apps/app/main.rs", "docs/bdd/S-X.feature", "docs/tool.ps1", "docs/board.json"])
++def test_s_guard_prot_01_3_smuggled_file_fails(repo: Path, rel: str) -> None:
++    _touch_guard(repo)
++    if rel == "docs/board.json":
++        board = _base_board()
++        board["updatedAt"] = T2
++        _head(repo, board)
++    else:
++        _write(repo, rel)
++        _commit(repo, "head")
++    p = _run(repo, labels="guard-change,spec-change")
++    assert p.returncode == 1, _out(p)
++    assert f"護欄 PR 只能修改護欄檔案、護欄測試與文件（另改了：{rel}）" in _out(p)
++
++
++def _progress(repo: Path) -> None:
++    board = _base_board()
++    _card(board, TASK)["notes"].append({"at": T2, "by": "dev-agent", "text": "progress"})
++    _head(repo, board)
++
++
++def test_s_guard_prot_01_4_moving_protected_file_away_needs_label(repo: Path) -> None:
++    _write(repo, ".githooks/pre-commit", "#!/bin/sh\n" + "echo check\n" * 20)
++    _commit(repo, "base2")
++    (repo / "docs/old").mkdir()
++    _git(repo, "mv", ".githooks/pre-commit", "docs/old/pre-commit.txt")
++    _progress(repo)
++    p = _run(repo, labels="", title=f"chore: tidy ({TASK})")
++    assert p.returncode == 1, _out(p)
++    assert "修改了強制機制檔案（.githooks/pre-commit）" in _out(p)
++
++
++def test_s_guard_prot_01_5_non_ascii_protected_path_needs_label(repo: Path) -> None:
++    _write(repo, ".githooks/檢查.ps1")
++    _progress(repo)
++    p = _run(repo, labels="", title=f"chore: hooks ({TASK})")
++    assert p.returncode == 1, _out(p)
++    assert "修改了強制機制檔案（.githooks/檢查.ps1）" in _out(p)
++
++
++def test_s_guard_prot_01_6_label_without_protected_file_is_not_this_lane(repo: Path) -> None:
++    _write(repo, "apps/app/main.rs")
++    _commit(repo, "head")
++    p = _run(repo)
++    assert p.returncode == 1, _out(p)
++    assert NO_CARD in _out(p)
++    assert LANE not in _out(p)

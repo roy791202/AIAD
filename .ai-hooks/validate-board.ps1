@@ -3,7 +3,7 @@
  用法：
    validate-board.ps1 -Path docs/board.json                  # 驗證格式與規則，錯誤時 exit 1
    validate-board.ps1 -Path new.json -OldPath old.json -Role dev-agent   # 另外檢查角色權限（開發代理不可設 Done/藍燈/Released/approvedBy）
-   . validate-board.ps1 -Library                             # 只載入函式（Test-Board / Test-BoardRole / Test-BoardBookkeeping / Test-BoardCloseout / Test-StoryAcceptance / Read-BoardJson）
+   . validate-board.ps1 -Library                             # 只載入函式（Test-Board / Test-BoardRole / Test-BoardBookkeeping / Test-BoardCloseout / Test-StoryAcceptance / Test-BoardTaskUpdate / Read-BoardJson）
  結束碼：0 通過；1 規則不符；2 無法讀取或解析（呼叫端應視為失敗＝fail closed）。
 #>
 param([string]$Path, [string]$OldPath, [string]$Role = '', [switch]$Library, [switch]$AsJson)
@@ -157,7 +157,7 @@ function Test-Board($d) {
   $scm = @{}; foreach ($it in $items) { if ((IsObj $it) -and (IsArr (Get-V $it 'bdd'))) { foreach ($s in $it['bdd']) { if ((IsObj $s) -and (Get-V $s 'id')) { $scm[[string]$s['id']] = $s['status'] } } } }
   foreach ($it in $items) {
     if (-not (IsObj $it) -or (Get-V $it 'level') -cne 'Task' -or -not (IsArr (Get-V $it 'scenarioIds'))) { continue }
-    foreach ($s in $it['scenarioIds']) { if (-not $scm.ContainsKey([string]$s)) { $e.Add("$($it['id']): scenarioIds $s 不存在") } elseif ($it['tdd'] -ceq 'Green' -and $scm[[string]$s] -cne 'Green') { $e.Add("$($it['id']): TDD Green 但涵蓋的情境 $s 不是 Green") } }
+    foreach ($s in $it['scenarioIds']) { if (-not $scm.ContainsKey([string]$s)) { $e.Add("$($it['id']): scenarioIds $s 不存在") } elseif ($it['tdd'] -ceq 'Green' -and $scm[[string]$s] -cnotin 'Red','Green') { $e.Add("$($it['id']): TDD Green 但涵蓋的情境 $s 尚未寫測試（需 Red 或 Green；情境 Green 由獨立驗收／Story 驗收確認）") } }
   }
   $ds = @($items | Where-Object { (IsObj $_) -and (Get-V $_ 'level') -ceq 'Deployment' -and (IsStr (Get-V $_ 'version') 40) -and $_['version'] -cmatch $script:SEMVER })
   $seen = @{}
@@ -309,6 +309,46 @@ function Test-StoryAcceptance($old, $new, [string[]]$ids) {
       }
     }
     if (-not $count) { $e.Add("${id}: base 沒有子卡，Story 驗收 PR 需要至少一張子卡且全部 Done") }
+  }
+  return @($e)
+}
+
+# 一般模式只改看板的 PR（無 board-closeout 標籤、非 release/hotfix）對應到 Task $id 時（PD-GUARD-BOARD-ONLY-01）：
+# 只可改這張 Task——status 不可變成 Done，notes／history 只能追加，其餘只可改白名單欄位；其他卡片不可新增／刪除／修改，
+# 看板最上層只可改 updatedAt；$id 必須在 base 已存在（D2）。回傳錯誤字串清單，空＝通過；純比對，不讀 git 與環境變數。
+function Test-BoardTaskUpdate($old, $new, [string]$id) {
+  $e = [Collections.Generic.List[string]]::new()
+  if (-not ((IsObj $old) -and (IsArr (Get-V $old 'items')) -and (IsObj $new) -and (IsArr (Get-V $new 'items')))) { return @('一般看板 PR 無法讀取 base 或 head 的 items') }
+  $J = { param($v) ConvertTo-Json -InputObject $v -Depth 64 -Compress }
+  $allowed = 'status', 'light', 'tdd', 'ci', 'updatedAt', 'startedAt', 'lightReason', 'prUrl', 'scenarioIds'
+  # 最上層只可改 updatedAt，其餘欄位不可新增、刪除或修改。
+  $top = @(@($old.Keys) + @($new.Keys) | Select-Object -Unique | Where-Object { $_ -cnotin 'items', 'updatedAt' })
+  foreach ($k in $top) { if ((& $J (Get-V $old $k)) -cne (& $J (Get-V $new $k)) -or $old.Contains($k) -ne $new.Contains($k)) { $e.Add("一般看板 PR 不可修改看板最上層欄位：$k") } }
+  # 卡片 ID 大小寫須相符（Ordinal），大小寫不同的兩張卡不會合併。
+  $om = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal); foreach ($it in $old['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $om[[string]$it['id']] = $it } }
+  $nm = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal); foreach ($it in $new['items']) { if ((IsObj $it) -and (Get-V $it 'id')) { $nm[[string]$it['id']] = $it } }
+  # D2：對應的 Task 必須在 base 已存在。
+  if (-not $om.Contains($id)) { $e.Add("${id}: base 看板沒有這張 Task，只改看板的 PR 對應的 Task 必須在 base 已存在") }
+  foreach ($cid in $om.Keys) { if (-not $nm.Contains($cid)) { $e.Add("${cid}: 只改看板的 PR 不可刪除卡片") } }
+  foreach ($cid in $nm.Keys) {
+    $n = $nm[$cid]
+    if (-not $om.Contains($cid)) { $e.Add("${cid}: 只改看板的 PR 不可新增卡片"); continue }
+    $o = $om[$cid]
+    $keys = @(@($o.Keys) + @($n.Keys) | Select-Object -Unique)
+    $diff = @($keys | Where-Object { (& $J (Get-V $o $_)) -cne (& $J (Get-V $n $_)) -or $o.Contains($_) -ne $n.Contains($_) })
+    if (-not $diff.Count) { continue }
+    if ($cid -cne $id) { $e.Add("${cid}: 只改看板的 PR 不可修改對應以外的卡片（改了：" + ($diff -join ', ') + '）'); continue }
+    # 對應的 Task：不可移到 Done（結案走 board-closeout）。
+    if ((Get-V $n 'status') -ceq 'Done') { $e.Add("${id}: 只改看板的 PR 不可把對應的 Task 移到 Done（結案需 Owner 加 board-closeout 標籤）") }
+    foreach ($k in $diff) {
+      if ($k -cin 'notes', 'history') {
+        $oa = @(Get-V $o $k | ForEach-Object { $_ }); $na = @(Get-V $n $k | ForEach-Object { $_ })
+        $ok = $na.Count -ge $oa.Count
+        for ($i = 0; $ok -and $i -lt $oa.Count; $i++) { if ((& $J $oa[$i]) -cne (& $J $na[$i])) { $ok = $false } }
+        if (-not $ok) { $e.Add("${id}: $k 只能追加，不可修改或刪除舊紀錄") }
+      }
+      elseif ($k -cnotin $allowed) { $e.Add("${id}: 只改看板時不可修改欄位 $k") }
+    }
   }
   return @($e)
 }

@@ -47,5 +47,10 @@
 - **只改 `docs/board.json`**；沒有 `BASE_SHA` 或讀不到 base 看板就失敗。驗收證據放 `reports/`（被 gitignore，不進 PR）或驗收紀錄。不需要標籤。
 - Story 設 Done 仍走上面的結案 PR（base 要先是 In Review）。
 
+## 一般模式只改 `docs/board.json` 的 PR（對應到 Task）
+- 沒有 `board-closeout` 標籤、不是 `release`/`hotfix`、對應到一張 Task（分支或標題）、而且**變更檔案剛好只有 `docs/board.json`** 的 PR，除了現行檢查（對應的 Task 在 head 為 In Review、`tdd` Green、涵蓋情境 Green）外，還會加做 base 看板比對（`Test-BoardTaskUpdate`）。改到看板以外的檔案就是程式 PR，照舊、不套用此比對；沒有任何變更檔案的 PR 當一般 PR。
+- 比對一律看 **base 看板**：對應的 Task 必須在 base 已存在；**只可改這一張 Task**，`status` 不可變成 Done（結案走 `board-closeout`），`notes`／`history` 只能追加，其餘只可改 `status`、`light`、`tdd`、`ci`、`updatedAt`、`startedAt`、`lightReason`、`prUrl`、`scenarioIds`。其他卡片不可新增、刪除或修改；看板最上層只可改 `updatedAt`。
+- **沒有 `BASE_SHA` 或讀不到 base 看板就失敗**（fail closed）。這擋掉「標題掛任一張 In Review＋Green 的 Task ID，就能在只改看板的 PR 裡把別張卡移到 Done、改 `tdd`／`bdd`、改標題或刪卡／加卡」的漏洞（PD-GUARD-BOARD-ONLY-01）。
+
 ## 驗收紀錄必填
 開發代理身分、驗證代理身分（審查代理身分）、BDD ID、執行的指令與結果、截圖錄影路徑、`TDD_PASS`／`TDD_FAIL`、NOT RUN 清單與原因。

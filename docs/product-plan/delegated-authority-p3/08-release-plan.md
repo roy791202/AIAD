@@ -1,0 +1,80 @@
+# AIAD P3.0 Delegated Authority — 發布規劃（預製期步驟 9）
+
+> **層級：[L0 範圍／發布]**。預計版本、Feature Flag、發布策略、健康指標、回滾。**本輪不建 Deployment 卡**（見 §7，避免觸發 CHANGELOG 關卡），待發版 PR 再建。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 具體誤報率數值為 Prod 前待補。
+> 命名：pipeline 步驟 9；因步驟 8（看板卡）無獨立 md，資料夾內接續 `08-release-plan`。
+
+## 1. 性質：P3 是「真開」能力的真實發版（對比 P2 惰性落地）
+
+- P2 的發布是把**惰性引擎**併入（無真實副作用）。**P3 這次是真的開啟真實 `pr.merge` 能力** —— 真實合併會真的發生。
+- 因此 P3 必須：**逐步、受關卡、每階段健康綠才放量、可前向關閉（關旗即停）**；且正視「**真實合併不可回溯**」——這是全案最嚴的現實，前置閘門因此必須嚴。
+- 依 Q5 只 `pr.merge`；依 Q1 **先 test/staging repo** 驗證，再碰正式 repo。
+
+## 2. 版本規劃（SemVer）
+
+- **`v0.2.0`**（Minor；真實能力＝重大能力變更，Q4）；上 Staging 先 **`v0.2.0-rc.1`**。
+- tag `vX.Y.Z`；crate `Cargo.toml`／（如涉及）`tauri.conf.json` 版本一致。
+- 介面與能力穩定、長期無事故後才議 **`v1.0.0`**（凍結）；不在本輪。
+
+## 3. Feature Flags（這次是真開關，預設全 off）
+
+| 旗標 | 作用 | 預設 | 定案/移除時機 | 負責人 |
+|---|---|---|---|---|
+| `pr_merge_policy.enabled` | **真實合併總開關**（off＝引擎照常判定＋稽核但不真合併＝audit-only；on＝真實執行） | **off** | 各階段健康綠＋Owner 核准才逐段開 | Owner |
+| 標的 repo 白名單（T15b/INV-P3-11） | **真實執行的目標範圍**（預設只 test/staging repo；不在清單即拒） | `test_repo` only | Prod 關卡 Owner 核准才把 prod repo 加入清單 | Owner |
+| `authority_registry.autonomous_enabled` | A5 自主 | **off（本輪不啟、不建）** | P4 另案 | Owner |
+
+- 每旗標寫負責人與定案時機；**沒有任何旗標能跳過關卡直接全開**。
+- **刻意不另設 `engine.mode`／`authority.scope`**：audit-only 即 `enabled=off`（引擎仍判定＋稽核）、目標範圍由**標的白名單**單一控制，避免兩套重疊的開關。
+
+## 4. 發布策略：Direct 到內部＋Canary（Q4），每階段健康 Gate
+
+| 階段 | 環境/範圍 | 開到哪 | 進入下一階段 Gate |
+|---|---|---|---|
+| 0 | Dev | U/S 測試綠、`structural`/`layering` 零違規 | 全綠、結構零違規 |
+| 0.5 | audit-only | `enabled=off`：引擎對 test repo 判定＋稽核但不合併，量化誤報率 | 誤報率可接受 |
+| 1 | **test/staging repo** | `enabled=on`，白名單只含 test repo；真實 evaluate→merge→audit（S-P3-07） | 誤報率低、0 未授權副作用、降級/RECONCILE 正確 |
+| 2 | **Prod repo canary** | **前置（OQ-3）：先收緊 main ruleset＋加 CODEOWNERS、Owner 核准**；再把單一 prod repo 加入白名單，但**窄**：單一 PR 類型/低量/特定 target | 窄範圍穩定、0 未授權副作用、平台零繞過 |
+| 3 | Prod 放量 | **放量 5%→50%→100%**，逐步擴大 PR 類型/量，每階段 Owner 確認 | 每階段健康綠才擴 |
+| — | （asset.publish／autonomous：**本輪外**） | — | — |
+
+- 每階段由 §5 指標綠才往下；任一硬指標壞→§6 回滾。策略欄＝`Canary`＋`FeatureFlag`。
+
+## 5. 健康指標（真實、硬性；Gate＋上線後觀測）
+
+- **0 未授權遠端副作用（最硬）**：無任何未經 ALLOWED 的真實合併；無 force-push、無繞過。違反＝立即回滾。
+- **決策正確率**：五值判定與 `test_cases.yaml`/AT 一致。
+- **稽核完整且無祕密**：每次決策/執行一筆完整事件；0 筆 token/approval_ref 外洩。
+- **平台保護零繞過**：真實 branch protection/CODEOWNERS 拒絕一律 BLOCKED。
+- **降級/RECONCILE 正確**：真實不可用→非 ALLOWED；不明→RECONCILE、不盲重試。
+- **冪等**：同 operation key 0 重複合併。
+- **誤報率/量**：observe 期（`enabled=off`，只判定＋稽核）先量化，開啟（`enabled=on`）後持續監看。**具體上限數值（OQ-4）＝Prod 前待補，本輪不自填。**
+
+## 6. 回滾方式（含「真實合併不可回溯」的現實）
+
+1. **先關旗標**（反序）：把標的白名單收回只剩 test repo、`enabled`→off（引擎退回只判定＋稽核＝audit-only）。**即時、免改碼，停止未來真實執行**。
+2. 需要時 `git revert` adapter 變更（**不 force push、不改 main 歷史**）。
+3. **真實合併不可回溯**：已合併的 PR 是真的，回滾**不能** un-merge；只能**停止未來執行**＋對已發生的 post-merge 失敗走 **BLOCK_DOWNSTREAM_AND_ESCALATE**＋人工處置（例如開 revert PR 另案）。**永不 force-push**。
+4. Deployment 卡填 `rollbackPlan`（＋ `rollbackRef`）。
+
+## 7. Deployment 卡（刻意不在本預製 PR 建）
+
+- **Staging RC 卡也不在本 PR 預建**。原因＝治理關卡：guard 的 CHANGELOG 規則在偵測到 Deployment 卡變更（`$deployChanged`）時會要求本 PR 一併改 CHANGELOG／升版，這對一個「只落地預製產物、未發版」的 PR 不適當（P2 已踩過此坑，#315 最終移除了 Deployment 卡）。
+- 因此本輪**不建任何 Deployment 卡**；待實作完成、真要發 `v0.2.0-rc.1` 時，於發版 PR（T16）再建：
+  - `DEP-P3-DA-STAGING-RC1`（`v0.2.0-rc.1`、RC、Staging、strategy `Canary`/`FeatureFlag`、`includes` S-P3-01..08、填 `rollbackPlan`）。
+  - **Prod 卡**：`environment=Prod` 須填真實 `approvedBy`（Owner、非開發代理）＋`rollbackPlan`；P3 的 Prod 卡是本產品第一張「真開能力」的 Prod 部署，必由 Owner 於 Prod 關卡親自核准建卡。
+
+## 8. 前置／範圍外
+
+- **前置**：**P2 的 13 張 PD-DA 實作工單完成並獨立驗證**（P3 的真實 adapter 要替換 P2 實作後的 fake；#315 合併只讓 P3 預製產物可落地，不等於可開工）；P3 全工單完成且**獨立驗證**（verifier≠developer）；真實憑證與 test repo 就緒；每階段 Owner 核准。
+- **開 `pr_merge_policy.enabled` 之前必備（含階段 1 的 test repo；缺一就維持 off）**：
+  - **撤銷要有 Owner 證明**，並留稽核（P3 的 03 §12）。
+  - **卡住的操作看得見**：定期查 `in_flight()`，超過期限通知 Owner，並有人工結案步驟（P2 的 03 §3.4）。期限由 Owner 定，本輪不自填。
+  - 已向 Owner 說明殘餘風險：送出前最後一次讀取之後，PR 的 base 仍可能被改（P3 的 03 §3）。
+- **範圍外**：`asset.publish` 真實化、A5 autonomous、`v1.0.0`、對外使用者放量。
+
+## 9. 交付與下一步
+
+- **交付**：本發布規劃；本輪**不建 Deployment 卡**（見 §7，避免觸發 CHANGELOG 關卡），待發版 PR 再建。
+- **P3 預製現況**：步驟 1–8 已落地為 PR（docs 01–08、`docs/bdd/S-P3-*.feature`、board.json 追加 EPIC-P3-DELAUTH＋Story＋Task），停在待 Owner 審查。
+- **下一步需 Owner**：① 審查並合併本修訂 PR；② 補 OQ-4 誤報率數值（Prod 前）；③ 執行前另行決定「建立 test repo／token／改 ruleset／加 CODEOWNERS」；④ 待 **P2 實作完成** 後才派工 P3 實作。真實能力永遠不在預製期開。
