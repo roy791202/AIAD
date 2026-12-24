@@ -932,7 +932,15 @@ fn s_da_02_1_every_grant_field_is_mandatory() {
         }
     }
     assert_decision(|s| grant(s).version = 0, "DENIED", "version", &[]);
-    assert!(is_allowed(|s| grant(s).version = 1));
+    const LARGEST: u64 = i64::MAX as u64;
+    for version in [LARGEST + 1, u64::MAX] {
+        let decision = evaluate_core(&changed(|s| grant(s).version = version));
+        assert_eq!(kind(&decision), "DENIED", "{version}");
+        assert!(rationale(&decision).reason.contains("version"));
+    }
+    for version in [1, LARGEST] {
+        assert!(is_allowed(|s| grant(s).version = version));
+    }
 }
 
 /// Another spelling of the same name is still the same one granting to itself.
@@ -1072,4 +1080,82 @@ fn s_da_02_4_impossible_times_are_not_compared() {
     let now = "2026-12-15T00:00:00Z";
     assert!(!allowed_at(now, "2026-11-31T00:00:00Z", end));
     assert!(!allowed_at(now, start, "2026-13-01T00:00:00Z"));
+}
+
+/// Characters that do not show, in every position of an otherwise good text.
+fn with_hidden_characters(text: &str) -> Vec<String> {
+    let hidden = [
+        '\u{200b}', '\u{200e}', '\u{202e}', '\u{feff}', '\u{ad}', '\0', '\u{7f}', '\n', '\t',
+        '\u{a0}', '\u{3000}',
+    ];
+    let places = [0, 3, text.len()];
+    let spelled = |c: char| places.map(|at| format!("{}{c}{}", &text[..at], &text[at..]));
+    hidden.into_iter().flat_map(spelled).collect()
+}
+
+#[test]
+fn s_da_02_1_hidden_characters_in_a_grant_field_denied() {
+    for (index, name) in [
+        "grant_id",
+        "issuer",
+        "subject",
+        "action",
+        "resource",
+        "target",
+        "approval_ref",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let good = grant_texts(&mut qualified_merge_snapshot().grant.unwrap())[index]
+            .1
+            .clone();
+        for text in with_hidden_characters(&good) {
+            let snapshot = changed(|s| {
+                *grant_texts(grant(s))[index].1 = text.clone();
+                agree_with_grant(s);
+            });
+            let decision = evaluate_core(&snapshot);
+            assert_eq!(kind(&decision), "DENIED", "{name} {text:?}");
+            let reason = &rationale(&decision).reason;
+            let expected = format!("grant {name} is blank or holds invisible characters");
+            assert!(reason.contains(&expected), "{name} {text:?}: {reason}");
+            assert!(is_refused_as(&authorize(&snapshot), "DENIED"));
+        }
+    }
+}
+
+/// The request is judged by itself, even when no grant is there to compare it with.
+#[test]
+fn s_da_02_1_hidden_characters_in_a_request_field_denied() {
+    type Field = fn(&mut AuthorityRequest) -> &mut String;
+    let fields: [(&str, Field); 3] = [
+        ("subject", |r| &mut r.subject),
+        ("resource", |r| &mut r.resource),
+        ("target", |r| &mut r.target),
+    ];
+    for (name, field) in fields {
+        let good = field(&mut qualified_merge_snapshot().request).clone();
+        let blanks = BLANKS.map(str::to_owned);
+        for text in with_hidden_characters(&good).into_iter().chain(blanks) {
+            for has_grant in [true, false] {
+                let decision = evaluate_core(&changed(|s| {
+                    *field(&mut s.request) = text.clone();
+                    s.grant = s.grant.take().filter(|_| has_grant);
+                }));
+                assert_eq!(kind(&decision), "DENIED", "{name} {text:?}");
+                let reason = &rationale(&decision).reason;
+                let expected = format!("request {name} is blank or holds invisible characters");
+                assert!(reason.contains(&expected), "{name} {text:?}: {reason}");
+            }
+        }
+    }
+}
+
+#[test]
+fn s_da_02_10_hidden_characters_in_the_head_blocked() {
+    for head in with_hidden_characters(HEAD) {
+        let snapshot = changed(|s| set_every_head(s, Some(&head)));
+        assert_eq!(kind(&evaluate_core(&snapshot)), "BLOCKED", "{head:?}");
+    }
 }

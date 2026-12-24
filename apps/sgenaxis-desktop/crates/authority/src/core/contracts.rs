@@ -632,9 +632,9 @@ impl RequestSnapshot {
     }
 }
 
-/// The head, unless it is absent or says nothing.
+/// The head, unless it is absent, blank or holds invisible characters.
 pub(in crate::core) fn known_head(head: &Option<String>) -> Option<&str> {
-    head.as_deref().filter(|text| !is_blank(text))
+    head.as_deref().filter(|text| is_visible_text(text))
 }
 
 /// A parsed JSON value, independent of any JSON library. A number that is not an integer
@@ -718,7 +718,7 @@ pub(in crate::core) fn is_hash(text: &str) -> bool {
 }
 
 /// Control characters, and those that show as nothing or as an unusual space.
-fn is_invisible(c: char) -> bool {
+pub(crate) fn is_invisible(c: char) -> bool {
     c.is_control()
         || (c.is_whitespace() && c != ' ')
         || matches!(c,
@@ -729,8 +729,14 @@ fn is_invisible(c: char) -> bool {
 }
 
 /// Whether nothing in the text can be seen.
-pub(in crate::core) fn is_blank(text: &str) -> bool {
+pub(crate) fn is_blank(text: &str) -> bool {
     text.chars().all(|c| c.is_whitespace() || is_invisible(c))
+}
+
+/// Whether the text says something and holds nothing that cannot be seen. For names that
+/// are compared or recorded: a hidden character makes two of them only look alike.
+pub(crate) fn is_visible_text(text: &str) -> bool {
+    !is_blank(text) && !text.contains(is_invisible)
 }
 
 /// A name without what the eye cannot tell apart: outer blanks, invisible characters and

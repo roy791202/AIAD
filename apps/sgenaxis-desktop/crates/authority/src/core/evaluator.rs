@@ -1,8 +1,9 @@
 //! Pure decision rule, and the only way to turn an allowed decision into a token.
 use super::contracts::{
-    is_blank, is_hash, known_head, plain_name, utc_instant, Action, Authorization,
-    AuthorizedOperation, Decision, GateState, Grant, GrantMode, GrantStatus, PolicyStatus,
-    Rationale, Refusal, RemoteState, RequestSnapshot, RequiredEvidence, AUDIT_DIGEST_PLACEHOLDER,
+    is_blank, is_hash, is_visible_text, known_head, plain_name, utc_instant, Action,
+    AuthorityRequest, Authorization, AuthorizedOperation, Decision, GateState, Grant, GrantMode,
+    GrantStatus, PolicyStatus, Rationale, Refusal, RemoteState, RequestSnapshot, RequiredEvidence,
+    AUDIT_DIGEST_PLACEHOLDER,
 };
 
 /// Marks evidence that could not be used. The audit rules look for this exact spelling.
@@ -10,6 +11,9 @@ const MISSING: &str = "missing:";
 
 /// What an `ALLOWED` decision rests on besides the platform gates.
 const BASIS: [&str; 5] = ["grant", "identity", "certification", "clock", "policy"];
+
+/// Versions are signed 64-bit integers wherever they are written down.
+const LARGEST_VERSION: u64 = i64::MAX as u64;
 
 /// In rising order: the most severe finding decides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,6 +75,7 @@ pub fn evaluate_core(snapshot: &RequestSnapshot) -> Decision {
         });
     }
     let mut findings = Findings::default();
+    check_request(&mut findings, &snapshot.request);
     match &snapshot.grant {
         Some(grant) => check_grant(&mut findings, snapshot, grant),
         None => {
@@ -97,6 +102,21 @@ pub fn evaluate_core(snapshot: &RequestSnapshot) -> Decision {
     findings.decide(&gates)
 }
 
+fn check_text(findings: &mut Findings, owner: &str, field: &str, text: &str) {
+    let reason = format!("{owner} {field} is blank or holds invisible characters");
+    findings.require(is_visible_text(text), Severity::Deny, &reason);
+}
+
+fn check_request(findings: &mut Findings, request: &AuthorityRequest) {
+    for (field, text) in [
+        ("subject", &request.subject),
+        ("resource", &request.resource),
+        ("target", &request.target),
+    ] {
+        check_text(findings, "request", field, text);
+    }
+}
+
 fn check_grant(findings: &mut Findings, snapshot: &RequestSnapshot, grant: &Grant) {
     let request = &snapshot.request;
     for (field, granted, requested) in [
@@ -119,11 +139,10 @@ fn check_grant(findings: &mut Findings, snapshot: &RequestSnapshot, grant: &Gran
         ("target", &grant.target),
         ("approval_ref", &grant.approval_ref),
     ] {
-        let blank = format!("grant {field} is blank");
-        findings.require(!is_blank(text), Severity::Deny, &blank);
+        check_text(findings, "grant", field, text);
     }
     findings.require(
-        grant.version >= 1,
+        (1..=LARGEST_VERSION).contains(&grant.version),
         Severity::Deny,
         "grant version is not valid",
     );
