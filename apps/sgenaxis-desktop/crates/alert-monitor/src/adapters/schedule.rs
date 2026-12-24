@@ -1076,6 +1076,25 @@ function Get-FakeService {
         assert_eq!(s.delete(TASK), Ok(()));
     }
 
+    /// Never taken for an enabled task, nor for a missing one.
+    #[test]
+    fn s_alert_06_10_answer_without_enabled_is_unreadable() {
+        for (enabled, is_read) in [("; enabled = $false", true), ("", false)] {
+            let answer =
+                format!("@{{ code = 0; definition = '<Task/>'; lastResult = 0{enabled} }}");
+            let s = WindowsTaskScheduler {
+                script: format!("[Console]::Out.Write(({answer} | ConvertTo-Json))"),
+                ..WindowsTaskScheduler::new()
+            };
+            let found = s.find(TASK);
+            if is_read {
+                assert!(!found.unwrap().enabled);
+            } else {
+                assert_eq!(found, Err(Problem::NoAnswer("the task could not be read")));
+            }
+        }
+    }
+
     #[test]
     fn s_alert_06_10_hanging_powershell_is_ended_with_its_children() {
         let com = FakeCom::new();
