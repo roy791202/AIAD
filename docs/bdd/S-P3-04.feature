@@ -58,7 +58,7 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
     Then it never re-issues the merge and instead reconciles against the authoritative PR state
 
   @S-P3-04-8
-  Scenario: An in-flight operation record survives a process restart (idempotency; persistence pending OQ-8)
+  Scenario: An in-flight operation record survives a process restart (idempotency; OQ-8 decided = file-based via a port)
     Given an operation was dispatched and the process restarted before the response was recorded
     When the engine starts again and sees the same operation key
-    Then it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (the record's persistence backend is decided by P3-OQ-8)
+    Then it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)
