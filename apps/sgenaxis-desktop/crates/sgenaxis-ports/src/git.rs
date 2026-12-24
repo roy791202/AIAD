@@ -262,7 +262,9 @@ pub trait GitPort: Send + Sync {
 ///   Never fetch / set-url / push. Unknown `old`, duplicate `new`, empty names,
 ///   identical old==new, invalid names, and option-like names fail honestly.
 /// - Fetch requires approval (no skip default). Updates remote-tracking
-///   refs only: `git fetch -- <remote>` with an optional non-force refspec.
+///   refs only (`refs/remotes/<remote>/`): `git fetch -- <remote>` with an
+///   optional non-force refspec. Any other destination, in the refspec or in the
+///   configured `remote.<name>.fetch`, fails honestly. No tags, no submodules.
 ///   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 ///   `--update-head-ok`. Never prune in this command. Unknown remotes fail
 ///   honestly and must not be created. HEAD and the worktree stay unchanged.
@@ -651,7 +653,8 @@ pub trait GitWritePort: Send + Sync {
     fn conflict_skip(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 
     /// Update remote-tracking refs only. Requires approval.
-    /// `git fetch -- <remote>` with an optional non-force refspec.
+    /// `git fetch -- <remote>` with an optional non-force refspec whose
+    /// destination, if any, is under `refs/remotes/<remote>/`.
     /// Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
     /// `--update-head-ok`. Never prune. Unknown remotes fail honestly.
     fn fetch(

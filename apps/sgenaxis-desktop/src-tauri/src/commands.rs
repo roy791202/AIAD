@@ -27,7 +27,10 @@ use std::sync::Mutex;
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
 use serde::{Deserialize, Serialize};
-use eluslot_adapters::{summarize_worktree, GitWorkbenchSummary};
+use eluslot_adapters::{
+    fetch_name_out_of_scope, fetch_refspec_out_of_scope, summarize_worktree, GitWorkbenchSummary,
+    FETCH_REFSPEC_OUT_OF_SCOPE_MSG,
+};
 use eluslot_core::{TaskRecord, Zone};
 use eluslot_exec::{
     is_cli_path_activatable, is_mcp_endpoint_activatable, AgentSettingsDocument, CliAgentSettings,
@@ -3613,30 +3616,6 @@ pub fn git_write_stage_hunk(
     )
 }
 
-fn fetch_refspec_out_of_scope(value: &str) -> bool {
-    let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t.starts_with('+')
-        || t.starts_with('-')
-        || t.contains('\0')
-        || t.contains('\n')
-        || t.contains(' ')
-        || lower.contains("+refs/")
-        || matches!(
-            lower.as_str(),
-            "--force"
-                | "-f"
-                | "--force-with-lease"
-                | "--update-head-ok"
-                | "--prune"
-                | "-p"
-                | "--prune-tags"
-                | "--all"
-                | "--mirror"
-                | "--recurse-submodules"
-        )
-}
-
 fn perform_git_write_fetch(
     write: &dyn GitWritePort,
     repo: &str,
@@ -3652,8 +3631,8 @@ fn perform_git_write_fetch(
     reject_remote_scope(name, None)?;
     let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
     if let Some(s) = spec {
-        if fetch_refspec_out_of_scope(s) {
-            return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
+        if fetch_refspec_out_of_scope(name, s) {
+            return Err(FETCH_REFSPEC_OUT_OF_SCOPE_MSG.into());
         }
     }
     if !approved {
@@ -3718,7 +3697,7 @@ fn perform_git_write_fetch_prune(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_name_out_of_scope(name) {
         return Err("force/prune/update-head-ok fetch refspecs are out of scope".into());
     }
     if !approved {
@@ -3778,11 +3757,14 @@ fn perform_git_write_pull_ff_only(
         remote.trim()
     };
     reject_remote_scope(name, None)?;
-    if fetch_refspec_out_of_scope(name) {
+    if fetch_name_out_of_scope(name) {
         return Err("force/rebase/no-ff pull remotes are out of scope".into());
     }
     if let Some(b) = branch.map(str::trim).filter(|s| !s.is_empty()) {
         reject_branch_scope(b)?;
+        if fetch_name_out_of_scope(b) {
+            return Err("force/option pull branches are out of scope".into());
+        }
     }
     if !approved {
         return Ok(GitWriteResultDto {
@@ -6295,6 +6277,41 @@ mod git_ui_tests {
         assert_eq!(w.local_head("/r"), head_before);
         assert!(w.switched_branch("/r").is_none());
         assert_eq!(w.push_count("/r"), 0);
+    }
+
+    /// PD-GIT-FETCH-HARDEN-01: host and adapter give the same answer, and the
+    /// host refuses before the port is called.
+    #[test]
+    fn test_should_match_adapter_when_fetch_refspec_is_checked() {
+        for (spec, accepted) in [
+            ("main", true),
+            ("refs/heads/*:refs/remotes/origin/*", true),
+            ("x:refs/remotes/origin/x", true),
+            ("main:main", false),
+            ("x:refs/heads/x", false),
+            ("x:refs/tags/x", false),
+            ("x:refs/remotes/other/x", false),
+            ("x:", false),
+            ("x:refs/remotes/origin/x:refs/heads/x", false),
+            ("+x:refs/remotes/origin/x", false),
+        ] {
+            let w = FakeGitWrite::new();
+            w.add_remote(
+                "/r",
+                "origin",
+                "https://example.invalid/r.git",
+                GitWriteApproval::granted(),
+            )
+            .unwrap();
+            let host = perform_git_write_fetch(&w, "/r", "origin", Some(spec), true);
+            assert_eq!(host.is_ok(), accepted, "host {spec:?}: {:?}", host.err());
+            assert_eq!(w.last_fetch("/r").is_some(), accepted, "{spec:?}");
+            let port = w.fetch("/r", "origin", Some(spec), GitWriteApproval::granted());
+            assert_eq!(port.is_ok(), accepted, "adapter {spec:?}");
+        }
+        let w = FakeGitWrite::new();
+        perform_git_write_pull_ff_only(&w, "/r", "origin", Some("+main"), true)
+            .expect_err("forced pull branch");
     }
 
     #[test]
