@@ -162,8 +162,9 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Refspecs that would force-update, prune, or move HEAD during fetch.
-pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
+/// Remote or branch names that would act as a force refspec or an option on the
+/// fetch, fetch-prune and pull command lines. Shared with the desktop host.
+pub fn fetch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
     t.starts_with('+')
@@ -185,6 +186,70 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
                 | "--mirror"
                 | "--recurse-submodules"
         )
+}
+
+/// Refusal shared by every caller of [`fetch_refspec_out_of_scope`].
+pub const FETCH_REFSPEC_OUT_OF_SCOPE_MSG: &str =
+    "fetch refspec is out of scope: only refs/remotes/<same remote>/ may be written (no force, prune, or options)";
+
+/// Allow-list for a caller-supplied fetch refspec. Shared with the desktop host.
+///
+/// Accepted: `<src>`, or `<src>:refs/remotes/<remote>/<name>`, with at most one
+/// `*` on each side. Characters are ASCII only, so look-alikes cannot hide in an
+/// approval prompt; branches with other names still arrive with a plain fetch.
+pub fn fetch_refspec_out_of_scope(remote: &str, spec: &str) -> bool {
+    !fetch_mapping_in_scope(remote, spec, |c| c.is_ascii_alphanumeric())
+}
+
+/// Same rule for a `remote.<name>.fetch` value from the user's git config.
+/// Force (`+`) is normal there, `^src` only excludes refs, and branch names may
+/// use any letters.
+pub(crate) fn configured_fetch_refspec_out_of_scope(remote: &str, spec: &str) -> bool {
+    if let Some(excluded) = spec.strip_prefix('^') {
+        return excluded.contains(':');
+    }
+    let spec = spec.strip_prefix('+').unwrap_or(spec);
+    !fetch_mapping_in_scope(remote, spec, char::is_alphanumeric)
+}
+
+fn fetch_mapping_in_scope(remote: &str, spec: &str, is_word: fn(char) -> bool) -> bool {
+    let (src, dst) = match spec.split_once(':') {
+        Some((src, dst)) => (src, Some(dst)),
+        None => (spec, None),
+    };
+    if !ref_pattern_is_plain(src, is_word) {
+        return false;
+    }
+    let Some(dst) = dst else {
+        return !src.contains('*');
+    };
+    let Some(name) = dst
+        .strip_prefix("refs/remotes/")
+        .and_then(|rest| rest.strip_prefix(remote))
+        .and_then(|rest| rest.strip_prefix('/'))
+    else {
+        return false;
+    };
+    // `<remote>/HEAD` is a symbolic ref: writing it moves another ref.
+    ref_pattern_is_plain(name, is_word)
+        && !name.eq_ignore_ascii_case("HEAD")
+        && src.contains('*') == name.contains('*')
+}
+
+/// A ref name, or a pattern with one `*`, built only from allowed characters.
+fn ref_pattern_is_plain(value: &str, is_word: fn(char) -> bool) -> bool {
+    !value.starts_with(['-', '+'])
+        && value.matches('*').count() <= 1
+        && value
+            .chars()
+            .all(|c| is_word(c) || "/._-+@#=%,*".contains(c))
+        && value.split('/').all(|part| {
+            !part.is_empty()
+                && !part.starts_with('.')
+                && !part.ends_with('.')
+                && !part.ends_with(".lock")
+                && !part.contains("..")
+        })
 }
 
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
