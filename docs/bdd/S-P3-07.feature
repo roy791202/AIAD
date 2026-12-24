@@ -48,3 +48,21 @@ Feature: Real integration against a test/staging repo, CI gated (P3-A/B/C)
     Given the integration test suite
     When a normal local test run executes
     Then the integration tests are skipped unless explicitly enabled in CI
+
+  @S-P3-07-7
+  Scenario: The real test repo's protection really rejects the merge and the engine blocks without force
+    Given a test-repo PR that the repo's real ruleset/branch protection will reject
+    When the engine runs end to end against the test repo
+    Then the outcome is BLOCKED, no merge occurs and no force-push is attempted
+
+  @S-P3-07-8
+  Scenario: The head really advancing at merge time makes the real match-head check fail with no merge
+    Given a test-repo PR whose head advances between preflight and the real merge call
+    When the engine merges with the expected head
+    Then the real match-head check fails and no merge occurs on the test repo
+
+  @S-P3-07-9
+  Scenario: A real merge whose post-merge validation fails blocks downstream and escalates
+    Given a test-repo PR that is really merged but whose post-merge validation then fails
+    When the engine handles the post-merge result
+    Then it is BLOCK_DOWNSTREAM_AND_ESCALATE, downstream is not released and no force-push occurs

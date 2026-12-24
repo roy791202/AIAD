@@ -63,7 +63,7 @@ Feature: Real merge executor is narrow and cannot force or bypass (P3-B)
     Then the platform's match-head check fails and no merge occurs
 
   @S-P3-03-9
-  Scenario: A diff touching a protected path is DENIED even with a grant, and an unreadable path list also DENIES (security)
-    Given a diff that touches an authorization-policy, registry-config or engine-source path under the protected list, even with a valid grant
-    When the engine evaluates it against the externally supplied protected-path list
-    Then the result is DENIED, the merge executor is never called, and a missing or unreadable path list also yields DENIED (not ALLOWED)
+  Scenario: Protected-path diffs are DENIED even with a grant — including renamed old paths and the config files themselves; unreadable list DENIES (security)
+    Given a diff that, even with a valid grant, either touches an authorization-policy / registry-config / engine-source protected path, or renames/moves a file away from a protected old path, or edits the protected-path list file or the repo-allowlist config itself
+    When the engine evaluates it against the protected-path list read from a trusted base (never the PR's own version), using old paths supplied by the read adapter
+    Then the result is DENIED, the merge executor is never called, the renamed old path is matched by its old path, and a missing or unreadable list also yields DENIED (not ALLOWED)

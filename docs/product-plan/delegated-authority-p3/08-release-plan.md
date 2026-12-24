@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 發布規劃（預製期步驟 9）
 
 > **層級：[L0 範圍／發布]**。預計版本、Feature Flag、發布策略、健康指標、回滾。**本輪不建 Deployment 卡**（見 §7，避免觸發 CHANGELOG 關卡），待發版 PR 再建。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。P3-OQ-1~8 為待決問題，見各文件。
+> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 具體誤報率數值為 Prod 前待補。
 > 命名：pipeline 步驟 9；因步驟 8（看板卡）無獨立 md，資料夾內接續 `08-release-plan`。
 
 ## 1. 性質：P3 是「真開」能力的真實發版（對比 P2 惰性落地）
@@ -48,7 +48,7 @@
 - **平台保護零繞過**：真實 branch protection/CODEOWNERS 拒絕一律 BLOCKED。
 - **降級/RECONCILE 正確**：真實不可用→非 ALLOWED；不明→RECONCILE、不盲重試。
 - **冪等**：同 operation key 0 重複合併。
-- **誤報率/量**：observe 期（`enabled=off`，只判定＋稽核）先量化，開啟（`enabled=on`）後持續監看。
+- **誤報率/量**：observe 期（`enabled=off`，只判定＋稽核）先量化，開啟（`enabled=on`）後持續監看。**具體上限數值（OQ-4）＝Prod 前待補，本輪不自填。**
 
 ## 6. 回滾方式（含「真實合併不可回溯」的現實）
 
@@ -73,4 +73,4 @@
 
 - **交付**：本發布規劃；本輪**不建 Deployment 卡**（見 §7，避免觸發 CHANGELOG 關卡），待發版 PR 再建。
 - **P3 預製現況**：步驟 1–8 已落地為 PR（docs 01–08、`docs/bdd/S-P3-*.feature`、board.json 追加 EPIC-P3-DELAUTH＋Story＋Task），停在待 Owner 審查。
-- **下一步需 Owner**：① 審查並合併本 PR；② 回覆 P3-OQ-1~8；③ 待 **P2 實作完成** 後才派工 P3 實作。真實能力永遠不在預製期開。
+- **下一步需 Owner**：① 審查並合併本修訂 PR；② 補 OQ-4 誤報率數值（Prod 前）；③ 執行前另行決定「建立 test repo／token／改 ruleset／加 CODEOWNERS」；④ 待 **P2 實作完成** 後才派工 P3 實作。真實能力永遠不在預製期開。
