@@ -371,6 +371,8 @@ fn s_da_07_4_missing_asset_evidence_is_listed() {
             unreachable!("checked above");
         };
         assert_eq!(why.evidence_refs, missing, "{case}");
+        let evidence = snapshot.required_evidence();
+        assert!(evidence.iter().all(|e| !e.revision_matches), "{case}");
     }
 }
 
