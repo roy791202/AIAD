@@ -36808,6 +36808,8 @@
             "tests/evaluator.rs::s_da_02_1_authorize_only_when_allowed_and_not_applied",
             "tests/evaluator.rs::s_da_02_1_authorize_needs_a_pull_request_number",
             "tests/evaluator.rs::s_da_02_1_every_grant_field_is_mandatory",
+            "tests/evaluator.rs::s_da_02_1_hidden_characters_in_a_grant_field_denied",
+            "tests/evaluator.rs::s_da_02_1_hidden_characters_in_a_request_field_denied",
             "tests/evaluator.rs::s_da_02_1_unusable_diff_list_denied",
             "tests/evaluator.rs::s_da_02_1_allowed_lists_all_its_evidence",
             "src/core/evaluator.rs::s_da_02_1_empty_evidence_list_blocks"
@@ -36915,6 +36917,7 @@
             "tests/evaluator.rs::s_da_02_10_blank_or_unknown_head_blocked_even_when_all_agree",
             "tests/evaluator.rs::s_da_02_10_actual_base_must_match_target",
             "tests/evaluator.rs::s_da_02_10_unknown_heads_are_listed_as_missing",
+            "tests/evaluator.rs::s_da_02_10_hidden_characters_in_the_head_blocked",
             "tests/evaluator.rs::s_da_02_10_base_branch_is_compared_exactly"
           ],
           "status": "Red"
@@ -37557,7 +37560,7 @@
         {
           "at": "2026-12-24T18:32:24+08:00",
           "by": "dev-agent",
-          "text": "依 37cfe71e 驗收 FAIL 修正，重新送驗。grant 文字欄空白或 version 為 0 一律 DENIED（先前會發出憑證）；pr_number 為 0 比照缺值；變更清單為空或含空白路徑 DENIED；issuer 與 subject 換寫法仍視為同一個；未知的 head 列入 missing。補驗收指出的 4 個測試缺口。RED：改實作前 9 條失敗；GREEN：37 條全過。PINNED 改一行（pr_number）。效期定案為 valid_from <= now < expires_at。未啟用任何真實能力。"
+          "text": "依 37cfe71e 驗收 FAIL 修正，重新送驗。grant 六個文字欄與請求的 subject／resource／target 空白或含不可見字元、version 不在 1..=i64 上限，一律 DENIED（先前會發出憑證）；pr_number 為 0 比照缺值；變更清單為空或含空白路徑 DENIED；issuer 與 subject 換寫法仍視為同一個；未知的 head 列入 missing。補驗收指出的 4 個測試缺口。RED：改實作前分兩輪共 13 條次失敗；GREEN：40 條全過。PINNED 改一行（pr_number）。效期定案為 valid_from <= now < expires_at。未啟用任何真實能力。"
         }
       ],
       "history": [
