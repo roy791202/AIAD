@@ -36,6 +36,9 @@ impl ThresholdConfigPort for FakeThreshold {
             severe_minutes,
         }
     }
+    fn github_budget_seconds(&self) -> u64 {
+        120
+    }
 }
 
 struct FakeBoard(Vec<CardView>);

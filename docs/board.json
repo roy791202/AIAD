@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T12:24:24+08:00",
+  "updatedAt": "2026-12-24T12:50:38+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33736,7 +33736,7 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-24T12:24:24+08:00",
-      "updatedAt": "2026-12-24T12:24:24+08:00",
+      "updatedAt": "2026-12-24T12:50:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -33765,6 +33765,16 @@
           "at": "2026-12-24T12:24:24+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。RED：可編譯後 23 條斷言失敗（逾時 1、adapter 4、runtick_m2 18）；GREEN：eluslot-alert-monitor 全過。情境 S-ALERT-02-5/8/9 標 Red（測試已存在、尚未獨立驗收）。依管理者裁定另改 ports、github／boardjson adapter、config 與 state adapter。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（a8eb53d9）後依裁定修正：無法辨識的 check＝Unavailable；PR 編號限 1..i64 且無前導零；單卡問題與 GitHub 整體問題分開（未分類連續 3 次才算整體）；逾時含輸出管線並結束整個行程樹；不再查已合併 PR 的 main run；每 tick 查詢總時限（設定，至少 30 秒）。重新 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "07-tasks T07 允許清單外的改動（管理者已接受範圍），路徑相對 apps/sgenaxis-desktop/crates/alert-monitor：src/ports/mod.rs（依 PR 編號查詢、時限、PortError::Unclassified、checks_running、CardView.pr_url、degraded 記錄、查詢時限設定）；src/adapters/github.rs（查詢、嚴格判讀、逾時）；src/adapters/process_tree.rs（新，job object 結束子行程）；src/adapters/boardjson.rs（讀 prUrl）；src/adapters/config.rs（新，門檻與時限設定）；src/adapters/mod.rs（掛模組）；src/adapters/tick_scheduled.rs（傳入 GitHub 與 state port）；src/core/rules/stall.rs（只改理由字串，守住 M1 的 stalled: 斷言）；src/lib.rs（forbid(unsafe_code) 改 deny，僅 job object 模組 allow，同 sgenaxis-adapters 做法）；Cargo.toml（windows-sys =0.61.2，已在 lock 內）；alert-monitor.example.json（設定範例）；tests/runtick_m1.rs（只改呼叫端與 fake，未改斷言）；tests/github_adapter.rs；另 apps/sgenaxis-desktop/Cargo.lock（一行）。"
         }
       ],
       "history": [

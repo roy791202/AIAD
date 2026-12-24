@@ -9,12 +9,13 @@ use eluslot_alert_monitor::app::run_tick::{run_tick, TickOutcome};
 use eluslot_alert_monitor::core::snapshot::{CardStatus, Thresholds};
 use eluslot_alert_monitor::ports::*;
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 const NOW: &str = "2026-12-19T12:00:00+08:00";
 const PAST_SEVERE: &str = "2026-12-19T07:00:00+08:00"; // 300 min
@@ -43,6 +44,9 @@ impl ThresholdConfigPort for FakeThreshold {
             warn_minutes,
             severe_minutes,
         }
+    }
+    fn github_budget_seconds(&self) -> u64 {
+        120
     }
 }
 
@@ -163,6 +167,14 @@ fn tick_with(
         &mut state,
     );
     (out, write, state)
+}
+
+/// One card's own problem: reported, but not a GitHub outage.
+fn assert_card_problem(out: &TickOutcome, state: &MemoryState, card_id: &str) {
+    assert!(out.skipped.iter().any(|i| i.card_id == card_id), "{out:?}");
+    assert_eq!(out.degraded, None, "{out:?}");
+    assert_eq!(state.degraded().unwrap(), None);
+    assert_eq!(state.last_success_tick().unwrap().as_deref(), Some(NOW));
 }
 
 fn lights(w: &RecordingBoardWrite) -> Vec<(&str, WritableLight)> {
@@ -349,20 +361,22 @@ fn should_hold_and_never_query_a_malformed_or_foreign_pr_url() {
         "https://github.com/owner/name/pull/5/files",
         "https://github.com/owner/name/pull/5?x=1",
         "https://github.com/owner/name/pull/99999999999999999999",
+        "https://github.com/owner/name/pull/9223372036854775808",
+        "https://github.com/owner/name/pull/05",
+        "https://github.com/owner/name/pull/00",
     ] {
         let github = StubGitHub::default();
         let (out, w, state) = tick_with(vec![card("T-1", PAST_SEVERE, Some(bad))], &github);
         assert!(github.queries().is_empty(), "queried for {bad:?}");
         assert!(w.lights.is_empty(), "judged {bad:?}");
-        assert!(out.degraded.is_some(), "{bad:?}");
-        assert!(state.degraded().unwrap().is_some(), "{bad:?}");
+        assert_card_problem(&out, &state, "T-1");
     }
     // Without a configured repository nothing matches.
     let (out, w, _) = tick_with(
         vec![card("T-1", PAST_SEVERE, Some("https://github.com//pull/5"))],
         &FakeGitHub::new(),
     );
-    assert!(w.lights.is_empty() && out.degraded.is_some());
+    assert!(w.lights.is_empty() && out.skipped.len() == 1);
 }
 
 #[test]
@@ -400,8 +414,12 @@ fn should_enter_every_failed_read_as_unavailable() {
         let (out, w, state) = tick_with(vec![card("T-1", PAST_SEVERE, Some(&url(1)))], &github);
         assert_eq!(github.queries(), vec![1]);
         assert!(w.lights.is_empty() && w.texts.is_empty(), "{failure}");
-        assert!(out.degraded.is_some(), "{failure}");
-        assert_eq!(state.last_success_tick().unwrap(), None);
+        if matches!(failure, PortError::Rejected(_)) {
+            assert_card_problem(&out, &state, "T-1");
+        } else {
+            assert!(out.degraded.is_some(), "{failure}");
+            assert_eq!(state.last_success_tick().unwrap(), None);
+        }
     }
 }
 
@@ -485,7 +503,7 @@ fn should_carry_on_past_a_single_unreadable_pr() {
 // ---- thresholds ----
 
 fn config_json(thresholds: Value) -> String {
-    json!({ "repo": REPO, "thresholds": thresholds }).to_string()
+    json!({ "repo": REPO, "thresholds": thresholds, "github_tick_budget_seconds": 120 }).to_string()
 }
 
 fn minutes(warn: Value, severe: Value) -> Value {
@@ -497,6 +515,7 @@ fn should_load_the_example_config_with_the_owner_thresholds() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("alert-monitor.example.json");
     let c = ConfigFile::load(&path).expect("example config");
     assert_eq!(c.repo(), "owner/name");
+    assert_eq!(c.github_budget_seconds(), 120);
     let pair = |s| {
         let t = c.thresholds(s);
         (t.warn_minutes, t.severe_minutes)
@@ -737,4 +756,190 @@ fn should_judge_a_board_card_through_the_gh_adapter() {
     assert_eq!(*github.runner().0.borrow(), 1);
     let v: Value = serde_json::from_str(&fs::read_to_string(&p).unwrap()).unwrap();
     assert_eq!(v["items"][0]["light"], "Yellow");
+}
+
+// ---- card problems versus outages ----
+
+fn numbered(range: std::ops::RangeInclusive<u64>) -> Vec<CardView> {
+    range
+        .map(|n| card(&format!("T-{n}"), PAST_SEVERE, Some(&url(n))))
+        .collect()
+}
+
+fn odd() -> Result<GitHubStatus, PortError> {
+    Err(PortError::Unclassified(format!("odd {TOKEN}")))
+}
+
+#[test]
+fn should_keep_single_card_problems_out_of_the_degraded_state() {
+    let github = StubGitHub::with(vec![(2, Err(PortError::Rejected("not found".into())))]);
+    let mut cards = numbered(2..=3);
+    cards.push(card("BAD", PAST_SEVERE, Some("nonsense")));
+    let (out, w, state) = tick_with(cards, &github);
+    assert_eq!(github.queries(), vec![2, 3]);
+    assert_eq!(lights(&w), vec![("T-3", WritableLight::Red)]);
+    assert_card_problem(&out, &state, "T-2");
+    assert_card_problem(&out, &state, "BAD");
+    assert!(out.is_success());
+}
+
+#[test]
+fn should_call_it_an_outage_after_three_unclassified_failures_in_a_row() {
+    let github = StubGitHub::with((1..=5).map(|n| (n, odd())).collect());
+    let (out, w, state) = tick_with(numbered(1..=5), &github);
+    assert_eq!(github.queries(), vec![1, 2, 3]);
+    assert!(w.lights.is_empty());
+    assert!(out.degraded.is_some());
+    assert!(state.degraded().unwrap().is_some());
+    assert_eq!(state.last_success_tick().unwrap(), None);
+    let listed: Vec<&str> = out.skipped.iter().map(|i| i.card_id.as_str()).collect();
+    assert_eq!(listed, vec!["T-1", "T-2"]);
+    assert!(!format!("{out:?}").contains(TOKEN));
+}
+
+#[test]
+fn should_restart_the_count_when_github_answers() {
+    for answer in [
+        Ok(status(CiState::None, false)),
+        Err(PortError::Rejected("not found".into())),
+    ] {
+        let github = StubGitHub::with(vec![
+            (1, odd()),
+            (2, odd()),
+            (3, answer),
+            (4, odd()),
+            (5, odd()),
+        ]);
+        let (out, _, _) = tick_with(numbered(1..=5), &github);
+        assert_eq!(github.queries(), vec![1, 2, 3, 4, 5]);
+        assert_eq!(out.degraded, None);
+    }
+}
+
+// ---- time budget of one tick ----
+
+/// Each query takes `cost` seconds of the clock it shares.
+struct SlowGitHub {
+    seconds: Rc<Cell<u64>>,
+    cost: u64,
+    limits: RefCell<Vec<(u64, u64)>>,
+}
+impl GitHubStatusPort for SlowGitHub {
+    fn ci_status(&self, _branch: &str) -> Result<GitHubStatus, PortError> {
+        unreachable!()
+    }
+    fn repo(&self) -> &str {
+        REPO
+    }
+    fn pr_status(&self, _number: u64) -> Result<GitHubStatus, PortError> {
+        unreachable!("the tick passes a time limit")
+    }
+    fn pr_status_within(&self, number: u64, limit: Duration) -> Result<GitHubStatus, PortError> {
+        self.limits.borrow_mut().push((number, limit.as_secs()));
+        self.seconds.set(self.seconds.get() + self.cost);
+        Ok(status(CiState::None, false))
+    }
+}
+
+struct TickingClock(Rc<Cell<u64>>);
+impl ClockPort for TickingClock {
+    fn now_rfc3339(&self) -> String {
+        let s = self.0.get();
+        format!("2026-12-19T12:{:02}:{:02}+08:00", s / 60, s % 60)
+    }
+}
+
+#[test]
+fn should_hold_the_remaining_cards_once_the_tick_budget_is_spent() {
+    let seconds = Rc::new(Cell::new(0));
+    let github = SlowGitHub {
+        seconds: seconds.clone(),
+        cost: 50,
+        limits: Default::default(),
+    };
+    // A board conflict recomputes; the budget is not granted again.
+    let mut write = RecordingBoardWrite {
+        conflicts_left: 1,
+        ..Default::default()
+    };
+    let mut state = MemoryState::default();
+    let out = run_tick(
+        &FakeBoard(numbered(1..=5)),
+        &mut write,
+        &TickingClock(seconds),
+        &THRESH,
+        &github,
+        &mut state,
+    );
+    assert_eq!(*github.limits.borrow(), vec![(1, 30), (2, 30), (3, 20)]);
+    assert!(out
+        .degraded
+        .as_deref()
+        .is_some_and(|r| r.contains("time budget")));
+    let listed: Vec<&str> = out.skipped.iter().map(|i| i.card_id.as_str()).collect();
+    assert_eq!(listed, vec!["T-4", "T-5"]);
+    assert!(write
+        .lights
+        .iter()
+        .all(|(id, _)| id != "T-4" && id != "T-5"));
+    assert!(state.degraded().unwrap().is_some());
+}
+
+#[test]
+fn should_require_a_usable_tick_budget_in_the_config() {
+    let pairs = json!({
+        "in_progress": minutes(json!(120), json!(240)),
+        "review_qa": minutes(json!(240), json!(720)),
+    });
+    let with = |budget: Option<Value>| {
+        let mut v = json!({ "repo": REPO, "thresholds": pairs.clone() });
+        if let Some(b) = budget {
+            v["github_tick_budget_seconds"] = b;
+        }
+        v.to_string()
+    };
+    let d = TempDir::new();
+    for bad in [
+        None,
+        Some(json!(0)),
+        Some(json!(29)),
+        Some(json!("120")),
+        Some(json!(-1)),
+    ] {
+        let err = ConfigFile::load(&d.file("c.json", &with(bad.clone()))).expect_err("budget");
+        assert!(
+            err.to_string().contains("github_tick_budget_seconds"),
+            "{bad:?}: {err}"
+        );
+    }
+    let c = ConfigFile::load(&d.file("c.json", &with(Some(json!(30))))).expect("lowest");
+    assert_eq!(c.github_budget_seconds(), 30);
+}
+
+#[test]
+fn should_fail_the_tick_on_an_unusable_budget_from_the_port() {
+    struct Short;
+    impl ThresholdConfigPort for Short {
+        fn thresholds(&self, status: CardStatus) -> Thresholds {
+            THRESH.thresholds(status)
+        }
+        fn github_budget_seconds(&self) -> u64 {
+            29
+        }
+    }
+    let github = StubGitHub::default();
+    let mut w = RecordingBoardWrite::default();
+    let out = run_tick(
+        &FakeBoard(numbered(1..=1)),
+        &mut w,
+        &FakeClock,
+        &Short,
+        &github,
+        &mut MemoryState::default(),
+    );
+    assert!(
+        matches!(&out.failure, Some(PortError::Rejected(m)) if m.contains("budget")),
+        "{out:?}"
+    );
+    assert!(w.lights.is_empty() && github.queries().is_empty());
 }

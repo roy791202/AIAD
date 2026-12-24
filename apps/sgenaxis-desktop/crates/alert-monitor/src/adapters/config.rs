@@ -2,7 +2,7 @@
 //! There are no defaults: anything missing or unusable is reported by name.
 //! See `alert-monitor.example.json` for the shape.
 use crate::core::snapshot::{CardStatus, Thresholds};
-use crate::ports::{PortError, ThresholdConfigPort};
+use crate::ports::{PortError, ThresholdConfigPort, MIN_GITHUB_BUDGET_SECONDS};
 use serde_json::Value;
 use std::path::Path;
 
@@ -51,6 +51,7 @@ pub struct ConfigFile {
     repo: String,
     in_progress: Thresholds,
     review_qa: Thresholds,
+    github_budget_seconds: u64,
 }
 
 impl ConfigFile {
@@ -64,7 +65,18 @@ impl ConfigFile {
             .and_then(Value::as_str)
             .filter(|r| is_repo(r))
             .ok_or_else(|| invalid("repo must be \"owner/name\""))?;
+        let budget = root
+            .get("github_tick_budget_seconds")
+            .and_then(Value::as_u64)
+            .filter(|s| *s >= MIN_GITHUB_BUDGET_SECONDS)
+            .ok_or_else(|| {
+                invalid(&format!(
+                    "github_tick_budget_seconds must be a whole number of at least \
+                     {MIN_GITHUB_BUDGET_SECONDS}"
+                ))
+            })?;
         Ok(Self {
+            github_budget_seconds: budget,
             repo: repo.to_string(),
             in_progress: pair(&root, "in_progress")?,
             review_qa: pair(&root, "review_qa")?,
@@ -82,5 +94,8 @@ impl ThresholdConfigPort for ConfigFile {
             CardStatus::InReview | CardStatus::InQA => self.review_qa,
             _ => self.in_progress,
         }
+    }
+    fn github_budget_seconds(&self) -> u64 {
+        self.github_budget_seconds
     }
 }

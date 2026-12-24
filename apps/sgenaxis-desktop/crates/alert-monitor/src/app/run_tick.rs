@@ -9,12 +9,19 @@ use crate::core::verdict::{Light, Verdict};
 use crate::core::{judge, TickVerdicts};
 use crate::ports::{
     BoardReadPort, BoardWritePort, CardView, CiState, ClockPort, GitHubStatusPort,
-    MonitorStatePort, PortError, ThresholdConfigPort, WritableLight,
+    MonitorStatePort, PortError, ThresholdConfigPort, WritableLight, MIN_GITHUB_BUDGET_SECONDS,
 };
 use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
 
-// Degrade reasons are fixed text: nothing an external service said reaches a record.
+/// Longest one GitHub query may take, within what is left of the tick's budget.
+const QUERY_SECONDS: u64 = 30;
+/// This many unclassified failures in a row count as an outage.
+const UNCLASSIFIED_LIMIT: u32 = 3;
+
+// Reasons are fixed text: nothing an external service said reaches a record.
 const GITHUB_DOWN: &str = "GitHub unavailable";
+const BUDGET_SPENT: &str = "GitHub query time budget used up";
 const PR_UNREADABLE: &str = "GitHub pull request could not be read";
 const PR_URL_NOT_OURS: &str =
     "GitHub not asked: prUrl is not a pull request of the configured repository";
@@ -30,13 +37,14 @@ pub struct CardIssue {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickOutcome {
     pub verdicts: TickVerdicts,
-    /// Watched cards left unjudged (e.g. unreadable `updatedAt`).
+    /// Watched cards left unjudged for a reason of their own (e.g. unreadable
+    /// `updatedAt` or PR), or because the query budget ran out.
     pub skipped: Vec<CardIssue>,
     /// Verdicts that could not be written.
     pub errors: Vec<CardIssue>,
     /// Housekeeping problems that did not stop the tick.
     pub warnings: Vec<String>,
-    /// Why GitHub could not be read for some card this tick.
+    /// Why GitHub as a whole could not be read this tick.
     pub degraded: Option<String>,
     /// The whole tick could not run.
     pub failure: Option<PortError>,
@@ -136,49 +144,115 @@ fn pr_number(url: &str, repo: &str) -> Option<u64> {
     if repo.is_empty()
         || !path.eq_ignore_ascii_case(repo)
         || !number.bytes().all(|c| c.is_ascii_digit())
+        // No zero and no leading zero.
+        || number.starts_with('0')
     {
         return None;
     }
-    number.parse().ok().filter(|n| *n > 0)
+    // Within i64, the widest number GitHub's API can carry.
+    number.parse::<i64>().ok()?.try_into().ok()
+}
+
+/// Why a card has no PR/CI signal.
+#[derive(Debug, Clone, Copy)]
+enum Unread {
+    /// This card's own problem: reported, GitHub is fine.
+    Card(&'static str),
+    /// GitHub as a whole: the tick is degraded.
+    Outage(&'static str),
+    /// The tick's query time ran out: degraded, and each card left is reported.
+    Budget,
 }
 
 /// What one tick learned from GitHub. It outlives a recompute, so each PR is
-/// asked at most once and an outage stops all further queries.
-#[derive(Default)]
+/// asked at most once, an outage stops all further queries and the time budget
+/// is granted once.
 struct GitHubReads {
     by_pr: HashMap<u64, Result<PrCi, &'static str>>,
-    down: bool,
+    stopped: Option<Unread>,
+    unclassified_in_a_row: u32,
+    started: Option<i64>,
+    budget_seconds: u64,
 }
 
 impl GitHubReads {
+    fn new(clock: &dyn ClockPort, thresholds: &dyn ThresholdConfigPort) -> Self {
+        Self {
+            by_pr: HashMap::new(),
+            stopped: None,
+            unclassified_in_a_row: 0,
+            started: parse_rfc3339(&clock.now_rfc3339()),
+            budget_seconds: thresholds.github_budget_seconds(),
+        }
+    }
+
+    fn seconds_left(&self, clock: &dyn ClockPort) -> u64 {
+        let spent = self
+            .started
+            .zip(parse_rfc3339(&clock.now_rfc3339()))
+            .and_then(|(from, now)| u64::try_from(now.saturating_sub(from)).ok())
+            .unwrap_or(0);
+        self.budget_seconds.saturating_sub(spent)
+    }
+
     /// The card's PR/CI signal, or why it could not be read.
     fn signal(
         &mut self,
         github: &dyn GitHubStatusPort,
+        clock: &dyn ClockPort,
         pr_url: Option<&str>,
-    ) -> Result<PrCi, &'static str> {
+    ) -> Result<PrCi, Unread> {
         let Some(url) = pr_url else {
             return Ok(PrCi::NoProgress);
         };
-        let number = pr_number(url, github.repo()).ok_or(PR_URL_NOT_OURS)?;
+        let number = pr_number(url, github.repo()).ok_or(Unread::Card(PR_URL_NOT_OURS))?;
         if let Some(known) = self.by_pr.get(&number) {
-            return *known;
+            return known.map_err(Unread::Card);
         }
-        if self.down {
-            return Err(GITHUB_DOWN);
+        if let Some(why) = self.stopped {
+            return Err(why);
         }
-        let read = match github.pr_status(number) {
+        let left = self.seconds_left(clock);
+        if left == 0 {
+            self.stopped = Some(Unread::Budget);
+            return Err(Unread::Budget);
+        }
+        let limit = Duration::from_secs(left.min(QUERY_SECONDS));
+        let answer = github.pr_status_within(number, limit);
+        if !matches!(answer, Err(PortError::Unclassified(_))) {
+            self.unclassified_in_a_row = 0;
+        }
+        let read = match answer {
             Ok(s) if s.checks_running || s.ci == CiState::Running => Ok(PrCi::Running),
             Ok(_) => Ok(PrCi::NoProgress),
-            Err(PortError::Unavailable(_)) => {
-                self.down = true;
-                Err(GITHUB_DOWN)
-            }
             Err(PortError::Rejected(_)) => Err(PR_UNREADABLE),
+            Err(PortError::Unclassified(_)) => {
+                self.unclassified_in_a_row += 1;
+                if self.unclassified_in_a_row < UNCLASSIFIED_LIMIT {
+                    Err(PR_UNREADABLE)
+                } else {
+                    return Err(self.stop());
+                }
+            }
+            Err(PortError::Unavailable(_)) => return Err(self.stop()),
         };
         self.by_pr.insert(number, read);
-        read
+        read.map_err(Unread::Card)
     }
+
+    fn stop(&mut self) -> Unread {
+        let why = Unread::Outage(GITHUB_DOWN);
+        self.stopped = Some(why);
+        why
+    }
+}
+
+fn unusable_budget(thresholds: &dyn ThresholdConfigPort) -> Option<PortError> {
+    (thresholds.github_budget_seconds() < MIN_GITHUB_BUDGET_SECONDS).then(|| {
+        PortError::Rejected(format!(
+            "invalid GitHub time budget: at least {MIN_GITHUB_BUDGET_SECONDS} seconds"
+        ))
+    })
 }
 
 fn unusable_threshold(thresholds: &dyn ThresholdConfigPort) -> Option<PortError> {
@@ -212,7 +286,7 @@ pub fn run_tick(
     github: &dyn GitHubStatusPort,
     state: &mut dyn MonitorStatePort,
 ) -> TickOutcome {
-    let mut reads = GitHubReads::default();
+    let mut reads = GitHubReads::new(clock, thresholds);
     let mut warnings = Vec::new();
     let (mut out, mut conflict) = attempt(read, write, clock, thresholds, github, &mut reads);
     if conflict {
@@ -260,7 +334,7 @@ fn attempt(
         out.failure = Some(PortError::Rejected("clock time is not RFC 3339".into()));
         return (out, false);
     };
-    if let Some(e) = unusable_threshold(thresholds) {
+    if let Some(e) = unusable_threshold(thresholds).or_else(|| unusable_budget(thresholds)) {
         out.failure = Some(e);
         return (out, false);
     }
@@ -292,10 +366,21 @@ fn attempt(
         // Only a card that could still change needs GitHub.
         if age_minutes >= limits.warn_minutes && card.light != "Red" {
             let signal = reads
-                .signal(github, card.pr_url.as_deref())
+                .signal(github, clock, card.pr_url.as_deref())
                 .unwrap_or_else(|why| {
-                    if !unread.contains(&why) {
-                        unread.push(why);
+                    let (card_problem, outage) = match why {
+                        Unread::Card(m) => (Some(m), None),
+                        Unread::Outage(m) => (None, Some(m)),
+                        Unread::Budget => (Some(BUDGET_SPENT), Some(BUDGET_SPENT)),
+                    };
+                    if let Some(message) = card_problem {
+                        out.skipped.push(CardIssue {
+                            card_id: card.id.clone(),
+                            message: message.into(),
+                        });
+                    }
+                    if let Some(reason) = outage.filter(|r| !unread.contains(r)) {
+                        unread.push(reason);
                     }
                     PrCi::Unavailable
                 });

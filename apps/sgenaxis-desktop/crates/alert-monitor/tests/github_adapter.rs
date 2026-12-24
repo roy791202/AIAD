@@ -231,18 +231,17 @@ fn should_query_a_pr_by_number_in_the_configured_repo() {
     assert!(!seen.contains(TOKEN));
 }
 
+/// The stall signal does not use `main` CI, so it is not asked for.
 #[test]
-fn should_keep_main_ci_in_the_configured_repo_for_a_merged_pr() {
+fn should_not_read_main_ci_for_a_merged_pr() {
     let list = pr_json(true, GREEN_CHECK);
     let run = "[{\"status\":\"completed\",\"conclusion\":\"failure\"}]";
     let gh = repo_adapter(StubGh::new(Ok(&list[1..list.len() - 1]), Ok(run)));
     let s = gh.pr_status(42).expect("status");
-    assert_eq!(s.main_ci_after_merge, Some(CiState::Red));
+    assert!(s.pr_merged);
+    assert_eq!(s.main_ci_after_merge, None);
     let seen = gh.runner().seen.borrow().join(" ");
-    assert!(
-        seen.contains("run list --repo owner/name --branch main"),
-        "{seen}"
-    );
+    assert!(!seen.contains("run list"), "{seen}");
 }
 
 #[test]
@@ -311,4 +310,111 @@ fn should_be_unavailable_for_failures_that_affect_every_pr() {
         no_repo.runner().seen.borrow().is_empty(),
         "no repo, no call"
     );
+}
+
+const UNRECOGNISED: [&str; 12] = [
+    "null",
+    "5",
+    "\"SUCCESS\"",
+    "{}",
+    "{\"status\":\"COMPLETED\"}",
+    "{\"status\":\"COMPLETED\",\"conclusion\":\"\"}",
+    "{\"status\":\"COMPLETED\",\"conclusion\":null}",
+    "{\"conclusion\":\"SUCCESS\"}",
+    "{\"state\":\"\"}",
+    "{\"state\":\"SOMETHING_NEW\"}",
+    "{\"status\":\"COMPLETED\",\"conclusion\":\"SOMETHING_NEW\"}",
+    "{\"status\":\"SOMETHING_NEW\"}",
+];
+
+fn answer_for(checks: &str) -> Result<eluslot_alert_monitor::ports::GitHubStatus, PortError> {
+    let pr = pr_object(checks);
+    repo_adapter(StubGh::new(Ok(&pr), Ok("[]"))).pr_status(42)
+}
+
+#[test]
+fn should_not_guess_when_a_check_cannot_be_recognised() {
+    for odd in UNRECOGNISED {
+        for checks in [
+            odd.to_string(),
+            format!("{GREEN_CHECK},{odd}"),
+            format!("{odd},{RED_CHECK}"),
+        ] {
+            let got = answer_for(&checks);
+            assert!(
+                matches!(got, Err(PortError::Rejected(_))),
+                "{checks}: {got:?}"
+            );
+        }
+    }
+    let gh = repo_adapter(StubGh::new(
+        Ok("{\"number\":42,\"statusCheckRollup\":null}"),
+        Ok("[]"),
+    ));
+    assert!(matches!(gh.pr_status(42), Err(PortError::Rejected(_))));
+}
+
+#[test]
+fn should_still_report_running_beside_an_unrecognised_check() {
+    for odd in UNRECOGNISED {
+        let s = answer_for(&format!("{odd},{RUNNING_CHECK}")).expect(odd);
+        assert!(s.checks_running, "{odd}");
+    }
+}
+
+#[test]
+fn should_recognise_the_known_check_values() {
+    let run = |status: &str, conclusion: &str| {
+        format!("{{\"status\":\"{status}\",\"conclusion\":\"{conclusion}\"}}")
+    };
+    for status in ["QUEUED", "IN_PROGRESS", "WAITING", "PENDING", "REQUESTED"] {
+        assert!(answer_for(&run(status, "")).expect(status).checks_running);
+    }
+    for conclusion in [
+        "SUCCESS",
+        "NEUTRAL",
+        "SKIPPED",
+        "FAILURE",
+        "CANCELLED",
+        "TIMED_OUT",
+        "ACTION_REQUIRED",
+        "STARTUP_FAILURE",
+        "STALE",
+    ] {
+        let s = answer_for(&run("COMPLETED", conclusion)).expect(conclusion);
+        assert!(!s.checks_running, "{conclusion}");
+    }
+    for state in ["SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"] {
+        let s = answer_for(&format!("{{\"state\":\"{state}\"}}")).expect(state);
+        assert_eq!(s.checks_running, state == "PENDING" || state == "EXPECTED");
+    }
+    let none = answer_for("").expect("no checks");
+    assert_eq!((none.ci, none.checks_running), (CiState::None, false));
+}
+
+#[test]
+fn should_tell_an_outage_from_a_failure_it_cannot_classify() {
+    let failing = |message: &str| {
+        repo_adapter(StubGh::new(Err(message), Ok("[]")))
+            .pr_status(42)
+            .expect_err(message)
+    };
+    for outage in [
+        "gh could not be started: NotFound",
+        "gh timed out",
+        "To get started with GitHub CLI, please run:  gh auth login",
+        "HTTP 401: Bad credentials",
+        "HTTP 403: Resource not accessible by integration",
+        "GraphQL: API rate limit exceeded for user",
+        "GraphQL: Could not resolve to a Repository with the name 'owner/name'.",
+        "error connecting to api.github.com",
+        "Post \"https://api.github.com/graphql\": dial tcp: lookup api.github.com: no such host",
+        "HTTP 502: Bad Gateway",
+    ] {
+        let err = failing(outage);
+        assert!(matches!(err, PortError::Unavailable(_)), "{outage}: {err}");
+    }
+    let odd = failing(&format!("something went sideways {TOKEN}"));
+    assert!(matches!(odd, PortError::Unclassified(_)), "{odd}");
+    assert!(!format!("{odd} {odd:?}").contains(TOKEN));
 }
