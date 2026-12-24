@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T18:45:05+08:00",
+  "updatedAt": "2026-12-24T20:56:59+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35769,7 +35769,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "updatedAt": "2026-12-24T20:56:59+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35784,7 +35784,7 @@
           "given": "the last commit for \"PD-DEMO-01\" is <where>",
           "when": "the branches are read",
           "then": "the branch is listed for \"PD-DEMO-01\" with the time of that commit",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-2",
@@ -35792,7 +35792,7 @@
           "given": "a branch named <branch> and <pr>",
           "when": "the branches are read",
           "then": "it belongs to <task>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-3",
@@ -35800,7 +35800,7 @@
           "given": "several worktrees with uncommitted changes and staged changes",
           "when": "the branches are read",
           "then": "every branch, commit, staged change and file is unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-4",
@@ -35885,6 +35885,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分支通知不受看板過期或 observe 模式影響。分三批採納，見 07 §4.1。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "by": "dev-agent",
+          "text": "情境 08-1～08-3 標 Red：PD-ALERT-BRANCH-SCAN-01 的測試已存在（tests/branch_scan.rs），尚未獨立驗收。08-1：s_alert_08_1_seen_wherever_committed、s_alert_08_1_branch_without_commits；08-2：s_alert_08_2_task_of_branch、s_alert_08_2_real_branch_names；08-3：s_alert_08_3_nothing_changes、s_alert_08_3_allow_list_additions。其他情境未動。"
         }
       ],
       "history": [
@@ -35902,14 +35907,16 @@
       "level": "Task",
       "title": "T25 讀工單分支並對應 Task",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T20:36:45+08:00",
+      "updatedAt": "2026-12-24T20:56:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/348",
       "estimate": {
         "hours": 4
       },
@@ -35933,6 +35940,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。fetch 到專用命名空間 refs/alert-monitor/heads；origin/main 的看板也由本卡取出，PD-ALERT-STALE-READ-01（T24）相依本卡。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。讀本機與 GitHub 的分支、最後 commit 時間，從 main 的看板取出 Task，並用分支名對應唯一的 Task；分支抓不到是錯誤，不當成沒有分支。目前沒有程式呼叫它，由 T26、T27 接上。同一 PR 以獨立 commit 修 PD-ALERT-BOARD-GUARD-01 驗收的低度項：git 太快結束時誤報找不到 git；兩次 fetch 都加 --refmap=，不再移動使用者其他 ref；補上時限到結束整個子行程樹的測試。為此修改 tests/board_guard.rs（協調者同意）。RED：空殼時 15 條全失敗；GREEN：15 條全過。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -35942,6 +35954,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T20:56:59+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
