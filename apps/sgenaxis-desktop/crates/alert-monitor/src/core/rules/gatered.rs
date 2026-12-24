@@ -56,6 +56,7 @@ mod tests {
                 branch: "feature/x".into(),
                 owner: "alice".into(),
             }],
+            ..Default::default()
         }
     }
 
@@ -83,6 +84,15 @@ mod tests {
         assert!(fix.note.contains("owner unresolved"));
         assert!(fix.note.contains(PR_URL));
         assert!(fix.note.contains("CI run link unavailable"));
+    }
+
+    #[test]
+    fn s_alert_03_judge_runs_gatered_rule() {
+        let snapshot = snap(true, MainCi::Red);
+        let verdicts = judge(&snapshot);
+        assert_eq!(verdicts.fix_cards, super::judge_gate_red(&snapshot));
+        assert_eq!(verdicts.fix_cards.len(), 1);
+        assert!(!verdicts.is_empty());
     }
 
     #[test]

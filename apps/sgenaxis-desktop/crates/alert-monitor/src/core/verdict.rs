@@ -1,5 +1,23 @@
 //! Output of one monitor tick: decisions only, no side effects.
 
+/// Light the monitor may set. Deliberately has no Blue/Green: monitor never closes cards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Light {
+    Yellow,
+    Red,
+}
+
+/// One decision about one card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    /// Set the card light; `reason` is monitor-authored text for the by:monitor note/history.
+    SetLight {
+        card_id: String,
+        light: Light,
+        reason: String,
+    },
+}
+
 /// Level of a FIX card. A FIX card is always a Task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FixCardLevel {
@@ -31,14 +49,15 @@ pub struct FixCardVerdict {
     pub note: String,
 }
 
-/// Verdicts of a tick. Further kinds (SetLight, Escalate…) land in other tasks.
+/// Verdicts of a tick. Further kinds (Escalate…) land in later tasks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickVerdicts {
+    pub verdicts: Vec<Verdict>,
     pub fix_cards: Vec<FixCardVerdict>,
 }
 
 impl TickVerdicts {
     pub fn is_empty(&self) -> bool {
-        self.fix_cards.is_empty()
+        self.verdicts.is_empty() && self.fix_cards.is_empty()
     }
 }
