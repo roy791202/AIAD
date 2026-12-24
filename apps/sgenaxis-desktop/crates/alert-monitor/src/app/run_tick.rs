@@ -1,12 +1,23 @@
-//! run-tick: read cards → judge (core) → stage Yellow/Red through the narrow
-//! port → commit once. A card already at that light (or Red) is not touched.
-use crate::core::snapshot::{CardStatus, SignalSnapshot, WatchedCard};
+//! run-tick: read cards → read PR/CI for the stale ones → judge (core) → stage
+//! Yellow/Red through the narrow port → commit once → record monitor state.
+//! A card already at that light (or Red) is not touched.
+//!
+//! A failed or impossible PR read is always entered as `PrCi::Unavailable`: a
+//! missing entry would make the core judge that card on its age alone.
+use crate::core::snapshot::{CardStatus, PrCi, SignalSnapshot, Thresholds, WatchedCard};
 use crate::core::verdict::{Light, Verdict};
 use crate::core::{judge, TickVerdicts};
 use crate::ports::{
-    BoardReadPort, BoardWritePort, CardView, ClockPort, PortError, ThresholdConfigPort,
-    WritableLight,
+    BoardReadPort, BoardWritePort, CardView, CiState, ClockPort, GitHubStatusPort,
+    MonitorStatePort, PortError, ThresholdConfigPort, WritableLight,
 };
+use std::collections::{BTreeMap, HashMap};
+
+// Degrade reasons are fixed text: nothing an external service said reaches a record.
+const GITHUB_DOWN: &str = "GitHub unavailable";
+const PR_UNREADABLE: &str = "GitHub pull request could not be read";
+const PR_URL_NOT_OURS: &str =
+    "GitHub not asked: prUrl is not a pull request of the configured repository";
 
 /// A card the tick could not judge or write.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +36,8 @@ pub struct TickOutcome {
     pub errors: Vec<CardIssue>,
     /// Housekeeping problems that did not stop the tick.
     pub warnings: Vec<String>,
+    /// Why GitHub could not be read for some card this tick.
+    pub degraded: Option<String>,
     /// The whole tick could not run.
     pub failure: Option<PortError>,
 }
@@ -115,6 +128,80 @@ fn aged_status(status: &str) -> Option<CardStatus> {
     }
 }
 
+/// PR number of `url`, only if it is exactly a pull request of `repo`.
+fn pr_number(url: &str, repo: &str) -> Option<u64> {
+    let (path, number) = url
+        .strip_prefix("https://github.com/")?
+        .split_once("/pull/")?;
+    if repo.is_empty()
+        || !path.eq_ignore_ascii_case(repo)
+        || !number.bytes().all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    number.parse().ok().filter(|n| *n > 0)
+}
+
+/// What one tick learned from GitHub. It outlives a recompute, so each PR is
+/// asked at most once and an outage stops all further queries.
+#[derive(Default)]
+struct GitHubReads {
+    by_pr: HashMap<u64, Result<PrCi, &'static str>>,
+    down: bool,
+}
+
+impl GitHubReads {
+    /// The card's PR/CI signal, or why it could not be read.
+    fn signal(
+        &mut self,
+        github: &dyn GitHubStatusPort,
+        pr_url: Option<&str>,
+    ) -> Result<PrCi, &'static str> {
+        let Some(url) = pr_url else {
+            return Ok(PrCi::NoProgress);
+        };
+        let number = pr_number(url, github.repo()).ok_or(PR_URL_NOT_OURS)?;
+        if let Some(known) = self.by_pr.get(&number) {
+            return *known;
+        }
+        if self.down {
+            return Err(GITHUB_DOWN);
+        }
+        let read = match github.pr_status(number) {
+            Ok(s) if s.checks_running || s.ci == CiState::Running => Ok(PrCi::Running),
+            Ok(_) => Ok(PrCi::NoProgress),
+            Err(PortError::Unavailable(_)) => {
+                self.down = true;
+                Err(GITHUB_DOWN)
+            }
+            Err(PortError::Rejected(_)) => Err(PR_UNREADABLE),
+        };
+        self.by_pr.insert(number, read);
+        read
+    }
+}
+
+fn unusable_threshold(thresholds: &dyn ThresholdConfigPort) -> Option<PortError> {
+    [
+        CardStatus::InProgress,
+        CardStatus::InReview,
+        CardStatus::InQA,
+    ]
+    .into_iter()
+    .find(|status| {
+        let Thresholds {
+            warn_minutes,
+            severe_minutes,
+        } = thresholds.thresholds(*status);
+        warn_minutes == 0 || warn_minutes >= severe_minutes
+    })
+    .map(|status| {
+        PortError::Rejected(format!(
+            "invalid threshold for {status:?}: need 0 < warn < severe"
+        ))
+    })
+}
+
 /// Run one tick against injected ports. If the board changes under the tick,
 /// it is read and judged once more; a second conflict waits for the next tick.
 pub fn run_tick(
@@ -122,22 +209,40 @@ pub fn run_tick(
     write: &mut dyn BoardWritePort,
     clock: &dyn ClockPort,
     thresholds: &dyn ThresholdConfigPort,
+    github: &dyn GitHubStatusPort,
+    state: &mut dyn MonitorStatePort,
 ) -> TickOutcome {
+    let mut reads = GitHubReads::default();
     let mut warnings = Vec::new();
-    for _ in 0..2 {
-        let (mut out, conflict) = attempt(read, write, clock, thresholds);
+    let (mut out, mut conflict) = attempt(read, write, clock, thresholds, github, &mut reads);
+    if conflict {
         warnings.append(&mut out.warnings);
-        if !conflict {
-            out.warnings = warnings;
-            return out;
-        }
+        (out, conflict) = attempt(read, write, clock, thresholds, github, &mut reads);
     }
-    TickOutcome {
-        warnings,
-        failure: Some(PortError::Rejected(
-            "board changed again; left for the next tick".into(),
-        )),
-        ..TickOutcome::default()
+    warnings.append(&mut out.warnings);
+    if conflict {
+        out = TickOutcome {
+            degraded: out.degraded,
+            failure: Some(PortError::Rejected(
+                "board changed again; left for the next tick".into(),
+            )),
+            ..TickOutcome::default()
+        };
+    }
+    out.warnings = warnings;
+    record_state(&mut out, &clock.now_rfc3339(), state);
+    out
+}
+
+/// A degraded tick is not a success; a failed one records neither.
+fn record_state(out: &mut TickOutcome, now: &str, state: &mut dyn MonitorStatePort) {
+    let saved = match &out.degraded {
+        Some(reason) => state.record_degraded_tick(now, reason),
+        None if out.is_success() => state.record_success_tick(now),
+        None => return,
+    };
+    if let Err(e) = saved {
+        out.warnings.push(format!("monitor state not saved: {e}"));
     }
 }
 
@@ -147,12 +252,18 @@ fn attempt(
     write: &mut dyn BoardWritePort,
     clock: &dyn ClockPort,
     thresholds: &dyn ThresholdConfigPort,
+    github: &dyn GitHubStatusPort,
+    reads: &mut GitHubReads,
 ) -> (TickOutcome, bool) {
     let mut out = TickOutcome::default();
     let Some(now) = parse_rfc3339(&clock.now_rfc3339()) else {
         out.failure = Some(PortError::Rejected("clock time is not RFC 3339".into()));
         return (out, false);
     };
+    if let Some(e) = unusable_threshold(thresholds) {
+        out.failure = Some(e);
+        return (out, false);
+    }
     let cards = match read.cards() {
         Ok(cards) => cards,
         Err(e) => {
@@ -162,6 +273,8 @@ fn attempt(
     };
 
     let mut watched = Vec::new();
+    let mut pr_ci = BTreeMap::new();
+    let mut unread: Vec<&str> = Vec::new();
     for card in &cards {
         let Some(status) = aged_status(&card.status) else {
             continue;
@@ -173,18 +286,33 @@ fn attempt(
             });
             continue;
         };
+        // A future `updatedAt` counts as age 0.
+        let age_minutes = u64::try_from(now.saturating_sub(updated)).unwrap_or(0) / 60;
+        let limits = thresholds.thresholds(status);
+        // Only a card that could still change needs GitHub.
+        if age_minutes >= limits.warn_minutes && card.light != "Red" {
+            let signal = reads
+                .signal(github, card.pr_url.as_deref())
+                .unwrap_or_else(|why| {
+                    if !unread.contains(&why) {
+                        unread.push(why);
+                    }
+                    PrCi::Unavailable
+                });
+            pr_ci.insert(card.id.clone(), signal);
+        }
         watched.push(WatchedCard {
             id: card.id.clone(),
             status,
-            // A future `updatedAt` counts as age 0.
-            age_minutes: u64::try_from(now.saturating_sub(updated)).unwrap_or(0) / 60,
-            thresholds: thresholds.thresholds(status),
+            age_minutes,
+            thresholds: limits,
         });
     }
+    out.degraded = (!unread.is_empty()).then(|| unread.join("; "));
 
-    #[allow(clippy::needless_update)] // later signals add fields to the snapshot
     let snapshot = SignalSnapshot {
         cards: watched,
+        pr_ci,
         ..Default::default()
     };
     out.verdicts = judge(&snapshot);

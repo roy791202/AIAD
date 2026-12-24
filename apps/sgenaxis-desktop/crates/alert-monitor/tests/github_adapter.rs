@@ -201,3 +201,114 @@ fn should_fake_not_leak_token_when_unavailable() {
     assert!(!err.to_string().contains(TOKEN));
     assert!(!format!("{f:?}").contains(TOKEN));
 }
+
+// ---- PD-ALERT-RUNTICK-M2-01: query by PR number ----
+
+fn pr_object(checks: &str) -> String {
+    let list = pr_json(false, checks);
+    list[1..list.len() - 1].to_string()
+}
+
+fn repo_adapter(stub: StubGh) -> GhCliGitHub<StubGh> {
+    adapter(stub).with_repo("owner/name")
+}
+
+#[test]
+fn should_query_a_pr_by_number_in_the_configured_repo() {
+    let pr = pr_object(GREEN_CHECK);
+    let gh = repo_adapter(StubGh::new(Ok(&pr), Ok("[]")));
+    assert_eq!(gh.repo(), "owner/name");
+    let s = gh.pr_status(42).expect("status");
+    assert_eq!(
+        (s.pr_number, s.ci, s.checks_running),
+        (Some(42), CiState::Green, false)
+    );
+    let seen = gh.runner().seen.borrow().join(" ");
+    assert!(
+        seen.starts_with("pr view 42 --repo owner/name --json "),
+        "{seen}"
+    );
+    assert!(!seen.contains(TOKEN));
+}
+
+#[test]
+fn should_keep_main_ci_in_the_configured_repo_for_a_merged_pr() {
+    let list = pr_json(true, GREEN_CHECK);
+    let run = "[{\"status\":\"completed\",\"conclusion\":\"failure\"}]";
+    let gh = repo_adapter(StubGh::new(Ok(&list[1..list.len() - 1]), Ok(run)));
+    let s = gh.pr_status(42).expect("status");
+    assert_eq!(s.main_ci_after_merge, Some(CiState::Red));
+    let seen = gh.runner().seen.borrow().join(" ");
+    assert!(
+        seen.contains("run list --repo owner/name --branch main"),
+        "{seen}"
+    );
+}
+
+#[test]
+fn should_flag_running_checks_without_changing_the_folded_ci() {
+    let checks = format!("{RED_CHECK},{RUNNING_CHECK}");
+    let pr = pr_object(&checks);
+    let s = repo_adapter(StubGh::new(Ok(&pr), Ok("[]")))
+        .pr_status(42)
+        .expect("status");
+    assert_eq!((s.ci, s.checks_running), (CiState::Red, true));
+    let list = pr_json(false, &checks);
+    let s = adapter(StubGh::new(Ok(&list), Ok("[]")))
+        .ci_status("b")
+        .expect("status");
+    assert_eq!((s.ci, s.checks_running), (CiState::Red, true));
+    let done = pr_object(&format!("{RED_CHECK},{GREEN_CHECK}"));
+    let s = repo_adapter(StubGh::new(Ok(&done), Ok("[]")))
+        .pr_status(42)
+        .expect("status");
+    assert!(!s.checks_running);
+}
+
+#[test]
+fn should_reject_only_the_pr_that_cannot_be_read() {
+    let gh = repo_adapter(StubGh::new(
+        Err("GraphQL: Could not resolve to a PullRequest with the number of 42."),
+        Ok("[]"),
+    ));
+    assert!(matches!(gh.pr_status(42), Err(PortError::Rejected(_))));
+    let other = pr_object(GREEN_CHECK);
+    for bad in [
+        "not json {",
+        "{}",
+        "{\"number\":42}",
+        "{\"number\":42,\"statusCheckRollup\":7}",
+    ] {
+        let gh = repo_adapter(StubGh::new(Ok(bad), Ok("[]")));
+        assert!(
+            matches!(gh.pr_status(42), Err(PortError::Rejected(_))),
+            "{bad}"
+        );
+    }
+    // An answer about another PR is not an answer.
+    let gh = repo_adapter(StubGh::new(Ok(&other), Ok("[]")));
+    assert!(matches!(gh.pr_status(7), Err(PortError::Rejected(_))));
+}
+
+#[test]
+fn should_be_unavailable_for_failures_that_affect_every_pr() {
+    for failure in [
+        "gh timed out".to_string(),
+        "HTTP 403: API rate limit exceeded".to_string(),
+        format!("HTTP 401: bad credentials {TOKEN}"),
+    ] {
+        let gh = repo_adapter(StubGh::new(Err(&failure), Ok("[]")));
+        let err = gh.pr_status(42).expect_err("unavailable");
+        assert!(matches!(err, PortError::Unavailable(_)), "{err}");
+        assert!(!format!("{err} {err:?}").contains(TOKEN));
+    }
+    let no_repo = adapter(StubGh::new(Ok("{}"), Ok("[]")));
+    assert!(matches!(
+        no_repo.pr_status(42),
+        Err(PortError::Unavailable(_))
+    ));
+    assert!(
+        no_repo.runner().seen.borrow().is_empty(),
+        "no repo, no call"
+    );
+}

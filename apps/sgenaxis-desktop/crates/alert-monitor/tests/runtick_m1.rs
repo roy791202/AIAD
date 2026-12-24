@@ -1,6 +1,8 @@
 //! T03 (PD-ALERT-RUNTICK-01): run-tick against fake ports, plus the board.json adapter.
 //! Only temporary files are written; the real docs/board.json is never touched.
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
+use eluslot_alert_monitor::adapters::github::FakeGitHub;
+use eluslot_alert_monitor::adapters::state::MemoryState;
 use eluslot_alert_monitor::adapters::tick_scheduled::ScheduledTick;
 use eluslot_alert_monitor::app::run_tick::{run_tick, TickOutcome};
 use eluslot_alert_monitor::core::snapshot::{CardStatus, Thresholds};
@@ -49,6 +51,7 @@ fn card(id: &str, status: &str, updated_at: &str) -> CardView {
         status: status.into(),
         light: "Green".into(),
         updated_at: updated_at.into(),
+        pr_url: None,
     }
 }
 
@@ -87,7 +90,14 @@ impl BoardWritePort for RecordingBoardWrite {
 
 fn tick(cards: Vec<CardView>) -> (TickOutcome, Vec<Write>) {
     let mut w = RecordingBoardWrite::default();
-    let out = run_tick(&FakeBoard(cards), &mut w, &FakeClock(NOW), &FakeThreshold);
+    let out = run_tick(
+        &FakeBoard(cards),
+        &mut w,
+        &FakeClock(NOW),
+        &FakeThreshold,
+        &FakeGitHub::new(),
+        &mut MemoryState::default(),
+    );
     (out, w.0)
 }
 
@@ -153,7 +163,14 @@ fn file_tick_at(path: &Path, now: &'static str) -> TickOutcome {
     let read = BoardJsonFile::new(path, Rc::new(FakeClock(now)));
     let mut write = read.clone();
     ScheduledTick::new()
-        .run(&read, &mut write, &FakeClock(now), &FakeThreshold)
+        .run(
+            &read,
+            &mut write,
+            &FakeClock(now),
+            &FakeThreshold,
+            &FakeGitHub::new(),
+            &mut MemoryState::default(),
+        )
         .unwrap()
 }
 
@@ -180,7 +197,14 @@ fn meddled_tick(path: &Path, after_read: impl Fn(usize)) -> (TickOutcome, usize)
         reads: Default::default(),
         after_read,
     };
-    let out = run_tick(&read, &mut write, &FakeClock(NOW), &FakeThreshold);
+    let out = run_tick(
+        &read,
+        &mut write,
+        &FakeClock(NOW),
+        &FakeThreshold,
+        &FakeGitHub::new(),
+        &mut MemoryState::default(),
+    );
     (out, read.reads.get())
 }
 
@@ -682,7 +706,14 @@ fn should_not_touch_the_board_before_commit_and_commit_once_per_tick() {
         card("A", "In Progress", "2026-12-19T09:00:00+08:00"),
         card("B", "In Progress", "2026-12-19T09:00:00+08:00"),
     ];
-    run_tick(&FakeBoard(cards), &mut w, &FakeClock(NOW), &FakeThreshold);
+    run_tick(
+        &FakeBoard(cards),
+        &mut w,
+        &FakeClock(NOW),
+        &FakeThreshold,
+        &FakeGitHub::new(),
+        &mut MemoryState::default(),
+    );
     assert_eq!(w.1, 1);
 }
 

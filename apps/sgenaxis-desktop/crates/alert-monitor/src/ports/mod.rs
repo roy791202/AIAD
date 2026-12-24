@@ -46,6 +46,8 @@ pub struct CardView {
     pub status: String,
     pub light: String,
     pub updated_at: String,
+    /// The card's `prUrl` as written on the board; `None` means it has no PR.
+    pub pr_url: Option<String>,
 }
 
 pub trait BoardReadPort {
@@ -101,15 +103,22 @@ pub struct GitHubStatus {
     pub pr_merged: bool,
     /// CI of the branch's PR head.
     pub ci: CiState,
+    /// Some PR check is still queued or running, even if another already failed.
+    pub checks_running: bool,
     /// `main` CI after the PR merged; `None` until merged or not yet known.
     pub main_ci_after_merge: Option<CiState>,
     /// PR author login: input for branch-owner inference.
     pub branch_owner: Option<String>,
 }
 
-/// PR/CI status of a branch; `Err(Unavailable)` means degrade, never crash.
+/// PR/CI status; an `Err` means degrade, never crash. `Unavailable` means GitHub
+/// as a whole cannot be read right now; `Rejected` concerns this request only.
 pub trait GitHubStatusPort {
     fn ci_status(&self, branch: &str) -> Result<GitHubStatus, PortError>;
+    /// The repository (`owner/name`) that [`Self::pr_status`] reads.
+    fn repo(&self) -> &str;
+    /// Status of pull request `number` of [`Self::repo`].
+    fn pr_status(&self, number: u64) -> Result<GitHubStatus, PortError>;
 }
 
 /// Current time as RFC 3339 text (kept dependency-free in the shell).
@@ -123,7 +132,12 @@ pub trait NotifierPort {
 
 pub trait MonitorStatePort {
     fn last_success_tick(&self) -> Result<Option<String>, PortError>;
+    /// Also clears the degraded record.
     fn record_success_tick(&mut self, at: &str) -> Result<(), PortError>;
+    /// A tick that could not read GitHub; the last success time does not move.
+    fn record_degraded_tick(&mut self, at: &str, reason: &str) -> Result<(), PortError>;
+    /// `(time, reason)` of the latest tick, if it was degraded.
+    fn degraded(&self) -> Result<Option<(String, String)>, PortError>;
 }
 
 /// Warn/severe thresholds depend on the card status; values come from configuration.

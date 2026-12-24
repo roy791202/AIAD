@@ -48,8 +48,8 @@ pub fn judge_stall(snapshot: &SignalSnapshot) -> Vec<Verdict> {
             let (light, kind) = match class {
                 StallClass::Quiet | StallClass::Hold => return None,
                 StallClass::YellowSlow => (Light::Yellow, "slow, CI still running"),
-                StallClass::YellowStalling => (Light::Yellow, "stalling, no PR/CI progress"),
-                StallClass::RedStuck => (Light::Red, "stuck, no PR/CI progress"),
+                StallClass::YellowStalling => (Light::Yellow, "stalled: no PR/CI progress"),
+                StallClass::RedStuck => (Light::Red, "stalled: stuck, no PR/CI progress"),
             };
             let (limit, label) = if c.age_minutes >= t.severe_minutes {
                 (t.severe_minutes, "severe")
