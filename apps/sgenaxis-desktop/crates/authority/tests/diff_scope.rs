@@ -792,7 +792,15 @@ fn s_da_03_3_only_two_folders_of_the_repository_are_open() {
     }
     open.sort();
     assert_eq!(open, ["apps", "docs"]);
-    for name in ["new-folder", "lib", "a", "app", "doc", "vendor", "apps-docs"] {
+    for name in [
+        "new-folder",
+        "lib",
+        "a",
+        "app",
+        "doc",
+        "vendor",
+        "apps-docs",
+    ] {
         assert!(!is_open(name), "{name}");
         for below in ["a.txt", "apps/a.txt", "docs/a.txt", "a/b/c.md"] {
             assert!(!is_open(&format!("{name}/{below}")), "{name}/{below}");
@@ -803,7 +811,12 @@ fn s_da_03_3_only_two_folders_of_the_repository_are_open() {
         for at in 0..folder.len() {
             let end = at + 1;
             let one = &folder[at..end];
-            for other in [one.to_uppercase(), String::new(), one.repeat(2), "\u{430}".into()] {
+            for other in [
+                one.to_uppercase(),
+                String::new(),
+                one.repeat(2),
+                "\u{430}".into(),
+            ] {
                 let spelled = format!("{}{other}{}", &folder[..at], &folder[end..]);
                 assert!(!is_open(&format!("{spelled}/a.txt")), "{spelled}");
             }
@@ -833,7 +846,14 @@ fn s_da_03_3_rename_across_the_product_folders_denied() {
 /// The settings can protect more inside the folders, and open nothing outside them.
 #[test]
 fn s_da_03_3_settings_cannot_open_other_folders() {
-    for entry in ["tools/", "!tools/", "apps/", "docs/", "-tools/", "*.unrelated"] {
+    for entry in [
+        "tools/",
+        "!tools/",
+        "apps/",
+        "docs/",
+        "-tools/",
+        "*.unrelated",
+    ] {
         let verdict = classify_diff(&texts(&["tools/other/a.txt"]), &texts(&[entry]));
         assert_ne!(verdict, DiffScopeVerdict::Ordinary, "{entry}");
     }

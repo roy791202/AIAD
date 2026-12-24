@@ -975,7 +975,9 @@ fn s_da_02_11_issuer_equal_to_subject_in_another_spelling_denied() {
 #[test]
 fn s_da_02_1_unusable_diff_list_denied() {
     let blank_paths = BLANKS.iter().map(|b| Some(vec![(*b).to_owned()]));
-    let mixed = ["apps/shop/src/lib.rs", "\u{200b}"].map(str::to_owned).to_vec();
+    let mixed = ["apps/shop/src/lib.rs", "\u{200b}"]
+        .map(str::to_owned)
+        .to_vec();
     for diff in blank_paths.chain([None, Some(vec![]), Some(mixed)]) {
         let decision = evaluate_core(&changed(|s| platform(s).diff_paths = diff.clone()));
         assert_eq!(kind(&decision), "DENIED", "{diff:?}");
