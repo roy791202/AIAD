@@ -8,6 +8,7 @@ pub mod config;
 pub mod git_branches;
 pub mod git_guard;
 pub mod github;
+pub mod github_prs;
 pub mod instance_lock;
 pub mod observe;
 mod process_tree;

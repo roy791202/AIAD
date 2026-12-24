@@ -56,7 +56,7 @@ pub(crate) const IN_MAIN: &str = "--merged=refs/remotes/origin/main";
 pub(crate) const BRANCH_FORMAT: &str = "--format=%(objectname)|%(committerdate:unix)|%(refname)";
 
 /// Set for every call.
-const SETTINGS: [&str; 6] = [
+const SETTINGS: [&str; 7] = [
     "core.fsmonitor=false",
     "core.hooksPath=/dev/null",
     // Asked for the refs of borrowed object folders; `true` answers "none".
@@ -66,6 +66,8 @@ const SETTINGS: [&str; 6] = [
     "log.showSignature=false",
     // A fetch may otherwise also write one.
     "fetch.writeCommitGraph=false",
+    // `git_branches.rs` reads which branches a fetch names.
+    "fetch.output=full",
 ];
 
 /// The `GIT_*` variables git still gets: how to reach a server, not which
@@ -176,6 +178,8 @@ impl Git {
             .env("LC_ALL", "C")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_NO_LAZY_FETCH", "1")
+            // What `git replace` shows instead is not what is on GitHub.
+            .env("GIT_NO_REPLACE_OBJECTS", "1")
             // Nobody is there to answer.
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_ASKPASS", "")
