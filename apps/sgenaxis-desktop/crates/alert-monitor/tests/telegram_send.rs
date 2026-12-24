@@ -53,7 +53,10 @@ impl Service {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = requests.clone();
         thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
+            for stream in listener.incoming() {
+                let Some(stream) = done("accept", stream) else {
+                    continue;
+                };
                 let (reply, seen) = (reply.clone(), seen.clone());
                 thread::spawn(move || serve(stream, &reply, &seen));
             }
@@ -66,13 +69,19 @@ impl Service {
     }
 }
 
+/// Says what went wrong on this side: the sender only gives curl's exit code.
+fn done<T>(what: &str, result: std::io::Result<T>) -> Option<T> {
+    let failed = |e| eprintln!("fake service, {what}: {e}");
+    result.map_err(failed).ok()
+}
+
 fn serve(mut stream: TcpStream, reply: &Reply, seen: &Mutex<Vec<Request>>) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut lines = Vec::new();
     loop {
         let mut line = String::new();
-        match reader.read_line(&mut line) {
-            Ok(n) if n > 0 && line != "\r\n" => lines.push(line.trim_end().to_owned()),
+        match done("request", reader.read_line(&mut line)) {
+            Some(n) if n > 0 && line != "\r\n" => lines.push(line.trim_end().to_owned()),
             _ => break,
         }
     }
@@ -98,8 +107,8 @@ fn serve(mut stream: TcpStream, reply: &Reply, seen: &Mutex<Vec<Request>>) {
                 "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n",
                 body.len()
             );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(body.as_bytes());
+            let answer = head + body;
+            done("answer", stream.write_all(answer.as_bytes()));
         }
         Reply::Silence => thread::sleep(Duration::from_secs(30)),
         Reply::HangUp => {}
@@ -196,6 +205,7 @@ fn s_alert_06_17_failures_are_reported() {
         // The status counts, whatever the answer claims. Only 200 is a success.
         ("201", answer("201 Created", CONFIRMED), "HTTP 201"),
         ("202", answer("202 Accepted", CONFIRMED), "HTTP 202"),
+        ("204", answer("204 No Content", ""), "HTTP 204"),
         ("502", answer("502 Bad Gateway", CONFIRMED), "HTTP 502"),
         ("ok:false", answer("200 OK", &refused), "confirm"),
         (
@@ -259,7 +269,8 @@ fn s_alert_06_17_redirects_are_not_followed() {
         String::new(),
     ));
     let error = sender(service.port).send_text("hello").unwrap_err();
-    assert!(reason(&error).contains("HTTP 307"), "{error:?}");
+    let seen = service.requests();
+    assert!(reason(&error).contains("HTTP 307"), "{error:?}, {seen:?}");
     assert_eq!(service.requests().len(), 1);
     assert_eq!(elsewhere.requests().len(), 0);
 }
@@ -510,6 +521,42 @@ fn s_alert_06_18_incomplete_windows_folder_is_refused() {
         assert!(text.contains("could not be started"), "{root:?}: {text}");
     }
     assert_eq!(service.requests().len(), 0);
+}
+
+const RECORD: &str = "environment.txt";
+
+/// Lets a copy of this program named `curl.exe` stand in for curl: it writes down the
+/// names of its variables, not the values, which may be real, and ends. This has to run before `main`, which refuses curl's arguments.
+extern "C" fn stand_in_for_curl() {
+    let Ok(program) = std::env::current_exe() else {
+        return;
+    };
+    if program.file_name().is_some_and(|name| name == "curl.exe") {
+        let names: Vec<_> = std::env::vars_os().map(|(name, _)| name).collect();
+        let _ = std::fs::write(program.with_file_name(RECORD), format!("{names:?}"));
+        std::process::exit(0);
+    }
+}
+
+/// Windows runs the functions listed in this section when the program starts.
+#[used]
+#[link_section = ".CRT$XCU"]
+static BEFORE_MAIN: extern "C" fn() = stand_in_for_curl;
+
+/// Other programs of the same user can read a process's environment, and curl could name
+/// a proxy or a key log from it, so it gets the Windows folder and nothing else.
+#[test]
+fn s_alert_06_18_curl_gets_no_secret_in_its_environment() {
+    let folder = Folder::new();
+    let system = folder.0.join("System32");
+    std::fs::create_dir(&system).unwrap();
+    std::fs::copy(std::env::current_exe().unwrap(), system.join("curl.exe")).unwrap();
+    let root = folder.0.to_string_lossy().into_owned();
+    let vars = [(TOKEN_VAR, TOKEN), (CHAT_VAR, CHAT), ("SystemRoot", &root)];
+    let text = printed(&run_helper("1", &folder, &vars));
+    let record = std::fs::read_to_string(system.join(RECORD));
+    let record = record.unwrap_or_else(|e| panic!("curl was not started: {e}; {text}"));
+    assert_eq!(record, r#"["SystemRoot"]"#);
 }
 
 /// Watches the real process while it waits for an answer. The token comes from the
