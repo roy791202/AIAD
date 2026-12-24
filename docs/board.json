@@ -33389,6 +33389,51 @@
       ]
     },
     {
+      "id": "PD-UI-WIZARD-DIALOG-FIX-01",
+      "level": "Task",
+      "title": "新專案精靈對話框外觀修正：文字對比、置中、深色樣式",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T16:42:14+08:00",
+      "startedAt": "2026-12-24T16:42:14+08:00",
+      "updatedAt": "2026-12-24T17:05:51+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/336",
+      "notes": [
+        {
+          "at": "2026-12-24T16:42:14+08:00",
+          "by": "dev-agent",
+          "text": "建卡：使用者 2026-12-24 同意開卡（由主控代理轉達）。來源：PD-UIALIGN-WIZARD-NAMES-01（PR #331）驗收時發現的既有問題：第 6 步摘要對比 1.22:1、狀態文字 2.19:1、對話框貼左上角且為白底。只改外觀。"
+        },
+        {
+          "at": "2026-12-24T17:05:51+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。沿用 .arch-import-preview-dialog 與 .tool-btn，用 styles.css 既有變數；流程、文字、欄位、內部 key 不變。RED：4 條斷言失敗；GREEN：project-wizard-dialog.test.cjs 4/4、ui 全部 105 過。實測摘要 16.56:1、狀態 8.18:1、最低 4.54:1（主按鈕）。原生 Tauri 視窗未驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T16:42:14+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡。"
+        },
+        {
+          "at": "2026-12-24T17:05:51+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "EPIC-ALERT-MONITOR",
       "level": "Epic",
       "title": "ALERT / Pipeline Monitor（產線監控告警）",
