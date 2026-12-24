@@ -2307,9 +2307,9 @@ impl GitWritePort for FakeGitWrite {
         }
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
         if let Some(s) = spec {
-            if crate::git_write::fetch_refspec_out_of_scope(s) {
+            if crate::git_write::fetch_refspec_out_of_scope(name, s) {
                 return Err(PortError::Other(
-                    "force/prune/update-head-ok fetch refspecs are out of scope".into(),
+                    crate::git_write::FETCH_REFSPEC_OUT_OF_SCOPE_MSG.into(),
                 ));
             }
         }
@@ -2358,7 +2358,7 @@ impl GitWritePort for FakeGitWrite {
             return Err(PortError::Other("empty remote name".into()));
         }
         if crate::git_write::remote_name_out_of_scope(name)
-            || crate::git_write::fetch_refspec_out_of_scope(name)
+            || crate::git_write::fetch_name_out_of_scope(name)
         {
             return Err(PortError::Other(
                 "fetch/force/set-url/push remote writes are out of scope".into(),
@@ -2408,7 +2408,7 @@ impl GitWritePort for FakeGitWrite {
             return Err(PortError::Other("empty remote name".into()));
         }
         if crate::git_write::remote_name_out_of_scope(name)
-            || crate::git_write::fetch_refspec_out_of_scope(name)
+            || crate::git_write::fetch_name_out_of_scope(name)
         {
             return Err(PortError::Other(
                 "fetch/force/set-url/push remote writes are out of scope".into(),
@@ -2416,7 +2416,9 @@ impl GitWritePort for FakeGitWrite {
         }
         let branch_owned = branch.map(str::trim).filter(|s| !s.is_empty());
         if let Some(b) = branch_owned {
-            if crate::git_write::branch_name_out_of_scope(b) {
+            if crate::git_write::branch_name_out_of_scope(b)
+                || crate::git_write::fetch_name_out_of_scope(b)
+            {
                 return Err(PortError::Other(
                     "force/delete/upstream/switch branch writes are out of scope".into(),
                 ));
