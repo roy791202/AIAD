@@ -37550,7 +37550,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T17:39:25+08:00",
-      "updatedAt": "2026-12-24T18:32:24+08:00",
+      "updatedAt": "2026-12-24T20:13:22+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37592,6 +37592,11 @@
           "at": "2026-12-24T18:32:24+08:00",
           "by": "dev-agent",
           "text": "依 37cfe71e 驗收 FAIL 修正，重新送驗。grant 六個文字欄與請求的 subject／resource／target 空白或含不可見字元、version 不在 1..=i64 上限，一律 DENIED（先前會發出憑證）；pr_number 為 0 比照缺值；變更清單為空或含空白路徑 DENIED；issuer 與 subject 換寫法仍視為同一個；未知的 head 列入 missing。補驗收指出的 4 個測試缺口。RED：改實作前分兩輪共 13 條次失敗；GREEN：41 條全過。空白與不可見字元的判斷為 contracts 的 is_clear_text，供 registry 共用。PINNED 改兩行（pr_number、filled）。效期定案為 valid_from <= now < expires_at。未啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T20:13:22+08:00",
+          "by": "dev-agent",
+          "text": "依 40553f8f 複驗 FAIL 修正，重新送驗。不可見字元改以 Unicode 18.0.0 的 Default_Ignorable_Code_Point 為準，補上漏掉的 U+1BCA0–1BCA3、U+1D173–1D17A。tests/evaluator.rs 另抄官方範圍，逐碼位掃完整個 Unicode 範圍，不引用產品常數。RED：3 條失敗，逐碼位測試正好列出漏掉的 12 個；GREEN：46 條全過。另補 head 必須原樣比對的測試。新增測試名：s_da_02_1_exactly_the_listed_characters_are_refused、s_da_02_1_no_token_for_an_approval_that_cannot_be_seen、s_da_02_1_names_in_other_scripts_allowed、s_da_02_10_heads_are_compared_exactly、s_da_02_11_issuer_equal_to_subject_but_for_hidden_characters_denied。已知限制見 PR #342。未啟用任何真實能力。"
         }
       ],
       "history": [
@@ -37615,6 +37620,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "修正驗收退回的項目；READY_FOR_TDD，待獨立驗證代理重新驗收。"
+        },
+        {
+          "at": "2026-12-24T20:13:22+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "修正複驗退回的一項；READY_FOR_TDD，待獨立驗證代理重新驗收。"
         }
       ]
     },
