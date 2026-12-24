@@ -37438,7 +37438,8 @@
             "tests/diff_scope.rs::s_da_03_1_whatever_the_checks_run_or_read_is_protected",
             "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_script_the_checks_reach",
             "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_generated_rule_file",
-            "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides"
+            "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides",
+            "tests/diff_scope.rs::s_da_03_1_protected_path_comes_before_the_folder_rule"
           ],
           "status": "Red"
         },
@@ -37460,7 +37461,12 @@
           "when": "the engine evaluates the request",
           "then": "diff_scope does not deny; evaluation proceeds to normal gates",
           "tests": [
-            "tests/diff_scope.rs::s_da_03_3_ordinary_diff_not_denied_by_scope"
+            "tests/diff_scope.rs::s_da_03_3_ordinary_diff_not_denied_by_scope",
+            "tests/diff_scope.rs::s_da_03_3_diff_outside_product_folders_denied",
+            "tests/diff_scope.rs::s_da_03_3_only_two_folders_of_the_repository_are_open",
+            "tests/diff_scope.rs::s_da_03_3_rename_across_the_product_folders_denied",
+            "tests/diff_scope.rs::s_da_03_3_settings_cannot_open_other_folders",
+            "tests/diff_scope.rs::s_da_03_3_folder_rule_is_for_merges_only"
           ],
           "status": "Red"
         },
@@ -38302,6 +38308,46 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #351；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-DIFFSCOPE-02",
+      "level": "Task",
+      "title": "T14 core/diff_scope 產品資料夾判定（Owner 2026-12-25 追加）",
+      "parentId": "S-DA-03",
+      "status": "In Progress",
+      "light": "Green",
+      "createdAt": "2026-12-25T03:43:24+08:00",
+      "startedAt": "2026-12-25T03:43:24+08:00",
+      "updatedAt": "2026-12-25T03:43:24+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-03-1",
+        "S-DA-03-2",
+        "S-DA-03-3",
+        "S-DA-03-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T03:43:24+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：自動授權只能用於改動全部落在 apps/、docs/ 的 PR，其餘一律由 Owner 手動合併。規格見 03 §3.1.1 與 07 T14；.feature 不動，不碰 guard，不啟用任何真實能力。RED：新增的測試有 4 條失敗；GREEN：全過。已知限制：apps/ 內的 Cargo.toml、build.rs 與測試檔靠獨立驗收把關。含規格文字，PR 的合併需 Owner 點名授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T03:43:24+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-25 追加；接在 PR #351 之後。"
         }
       ]
     },
