@@ -36806,7 +36806,10 @@
             "tests/evaluator.rs::s_da_02_1_required_evidence_of_pr_merge",
             "tests/evaluator.rs::s_da_02_1_action_without_required_evidence_blocked",
             "tests/evaluator.rs::s_da_02_1_authorize_only_when_allowed_and_not_applied",
-            "tests/evaluator.rs::s_da_02_1_authorize_needs_every_operation_field",
+            "tests/evaluator.rs::s_da_02_1_authorize_needs_a_pull_request_number",
+            "tests/evaluator.rs::s_da_02_1_every_grant_field_is_mandatory",
+            "tests/evaluator.rs::s_da_02_1_unusable_diff_list_denied",
+            "tests/evaluator.rs::s_da_02_1_allowed_lists_all_its_evidence",
             "src/core/evaluator.rs::s_da_02_1_empty_evidence_list_blocks"
           ],
           "status": "Red"
@@ -36829,7 +36832,8 @@
           "when": "the engine evaluates a specific request",
           "then": "decision is DENIED; the wildcard matches nothing",
           "tests": [
-            "tests/evaluator.rs::s_da_02_3_wildcard_not_honoured"
+            "tests/evaluator.rs::s_da_02_3_wildcard_not_honoured",
+            "tests/evaluator.rs::s_da_02_3_wildcard_anywhere_in_a_field_denied"
           ],
           "status": "Red"
         },
@@ -36909,7 +36913,9 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_10_each_gate_bound_to_request_head",
             "tests/evaluator.rs::s_da_02_10_blank_or_unknown_head_blocked_even_when_all_agree",
-            "tests/evaluator.rs::s_da_02_10_actual_base_must_match_target"
+            "tests/evaluator.rs::s_da_02_10_actual_base_must_match_target",
+            "tests/evaluator.rs::s_da_02_10_unknown_heads_are_listed_as_missing",
+            "tests/evaluator.rs::s_da_02_10_base_branch_is_compared_exactly"
           ],
           "status": "Red"
         },
@@ -36921,7 +36927,8 @@
           "then": "decision is DENIED; no port method can grant self, modify authority, bypass or force-push",
           "tests": [
             "tests/evaluator.rs::s_da_02_11_forbidden_shape_denied",
-            "tests/evaluator.rs::s_da_02_11_all_forbidden_actions_denied_with_grant"
+            "tests/evaluator.rs::s_da_02_11_all_forbidden_actions_denied_with_grant",
+            "tests/evaluator.rs::s_da_02_11_issuer_equal_to_subject_in_another_spelling_denied"
           ],
           "status": "Red"
         },
@@ -37509,7 +37516,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T17:39:25+08:00",
-      "updatedAt": "2026-12-24T17:44:56+08:00",
+      "updatedAt": "2026-12-24T18:32:24+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37546,6 +37553,11 @@
           "at": "2026-12-24T17:44:56+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先補掃描漏洞（include 別名、r#use／use<T>、不可見字元，並收窄 &OperationKey 條目），獨立 commit。本體 RED：evaluate_core 未實作時 tests/evaluator.rs 28 條全失敗；GREEN：全過，另補 1 條不合法時間的測試，共 29 條。憑證欄位改為拒絕只有空白的內容，PINNED 同步更新；authorize 未改。未啟用任何真實能力。效期邊界相等時規格沒寫，目前採 valid_from <= now < expires_at，見 PR #342。"
+        },
+        {
+          "at": "2026-12-24T18:32:24+08:00",
+          "by": "dev-agent",
+          "text": "依 37cfe71e 驗收 FAIL 修正，重新送驗。grant 文字欄空白或 version 為 0 一律 DENIED（先前會發出憑證）；pr_number 為 0 比照缺值；變更清單為空或含空白路徑 DENIED；issuer 與 subject 換寫法仍視為同一個；未知的 head 列入 missing。補驗收指出的 4 個測試缺口。RED：改實作前 9 條失敗；GREEN：37 條全過。PINNED 改一行（pr_number）。效期定案為 valid_from <= now < expires_at。未啟用任何真實能力。"
         }
       ],
       "history": [
@@ -37562,6 +37574,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #342；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T18:32:24+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "修正驗收退回的項目；READY_FOR_TDD，待獨立驗證代理重新驗收。"
         }
       ]
     },
