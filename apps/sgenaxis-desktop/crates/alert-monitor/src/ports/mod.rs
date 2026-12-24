@@ -3,6 +3,7 @@
 //! `BoardWritePort` is deliberately narrow: it cannot express Blue/Done, `status`
 //! or `approvedBy` — the governance guarantee is structural, not by discipline.
 
+use crate::core::rules::branch_task::{Branch, MainTask};
 use crate::core::snapshot::{CardStatus, Thresholds};
 use std::fmt;
 use std::time::Duration;
@@ -128,6 +129,81 @@ pub trait GitHubStatusPort {
     fn pr_status_within(&self, number: u64, _limit: Duration) -> Result<GitHubStatus, PortError> {
         self.pr_status(number)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchScan {
+    /// Every Task on the board of `main`, whatever its status.
+    pub tasks: Vec<MainTask>,
+    /// Every branch with commits that `main` does not have, and those without that
+    /// may still say something about their Task (see `drop_unstarted`).
+    pub branches: Vec<Branch>,
+    /// Branches of GitHub this computer cannot keep next to the others. What is known
+    /// about them may be wrong or missing, so nothing can be said about their Tasks.
+    pub skipped: Vec<Skipped>,
+    /// Task cards of `main` that lack a field; their id or, without one, their place.
+    pub unusable_cards: Vec<String>,
+}
+
+/// A branch of GitHub that was left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub name: String,
+    /// The Task its name alone points to.
+    pub task: Option<String>,
+}
+
+/// The branches of the project, here and on GitHub.
+pub trait BranchPort {
+    /// An `Err` means nothing is known, never that there are no branches.
+    fn scan(&self) -> Result<BranchScan, PortError>;
+    /// Whether `commit` is `tip` or one of its ancestors; `None` if this computer
+    /// does not have both.
+    fn contains(&self, tip: &str, commit: &str) -> Result<Option<bool>, PortError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PullState {
+    Open,
+    Merged,
+    /// Closed without merging.
+    Closed,
+}
+
+/// A pull request as the list of GitHub has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullRequest {
+    pub number: u64,
+    pub title: String,
+    pub state: PullState,
+    pub draft: bool,
+    /// Branch name in `head_repo`.
+    pub branch: String,
+    pub head_sha: String,
+    /// `None` if that repository was deleted.
+    pub head_repo: Option<String>,
+    /// The repository it is a pull request of.
+    pub base_repo: String,
+    /// RFC 3339.
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PullPage {
+    pub pulls: Vec<PullRequest>,
+    pub is_last: bool,
+}
+
+pub trait PullRequestPort {
+    /// Page `page`, from 1, of the pull requests in any state, the last updated
+    /// first; with `branch` only those from a branch of that name. Gives up after
+    /// `limit` at the latest. A page is complete or an error.
+    fn pulls(
+        &self,
+        branch: Option<&str>,
+        page: u32,
+        limit: Duration,
+    ) -> Result<PullPage, PortError>;
 }
 
 /// Current time as RFC 3339 text (kept dependency-free in the shell).
