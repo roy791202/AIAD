@@ -35541,7 +35541,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T18:45:05+08:00",
+      "updatedAt": "2026-12-25T00:11:53+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35580,7 +35580,7 @@
           "given": "the monitor set card \"T-1\" to Red at 03:00 and remembers it",
           "when": "the program is launched at 03:30",
           "then": "the light of \"T-1\" is <light>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-5",
@@ -35588,7 +35588,7 @@
           "given": "a remembered Red start of 03:00 for \"T-1\"",
           "when": "the monitor sets \"T-1\" to Red at 09:00",
           "then": "the remembered Red start is 09:00",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-6",
@@ -35596,7 +35596,7 @@
           "given": "the monitor's memory file is <problem>",
           "when": "the program is launched",
           "then": "the run exits with code 1 and names the file",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-7",
@@ -35672,6 +35672,11 @@
           "at": "2026-12-24T18:45:05+08:00",
           "by": "dev-agent",
           "text": "情境 07-1～07-3 標 Red：PD-ALERT-BOARD-GUARD-01 的測試已存在（tests/board_guard.rs），尚未獨立驗收。07-1：s_alert_07_1_only_current_board_is_judged、s_alert_07_1_fetch_failure_is_not_current、s_alert_07_1_fetch_that_takes_too_long_is_ended、s_alert_07_1_observe_checks_too；07-2：s_alert_07_2_not_a_plain_main、s_alert_07_2_no_repository_at_all；07-3：s_alert_07_3_git_state_unchanged、s_alert_07_3_git_allow_list、s_alert_07_3_branch_change_stops_writes、s_alert_07_3_git_gets_no_token。其他情境未動。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-4～07-6 標 Red：PD-ALERT-MARKS-01 的測試已存在（tests/marks.rs），尚未獨立驗收。07-4：s_alert_07_4_red_start_survives、s_alert_07_4_red_on_main_first_seen、s_alert_07_4_yellow_is_not_a_red_start、s_alert_07_4_one_time_for_board_and_memory、s_alert_07_4_killed_at_each_step、s_alert_07_4_killed_and_board_out_of_date、s_alert_07_4_recovery_does_not_get_around_the_folder_check、s_alert_07_4_only_what_is_on_the_board_is_kept、s_alert_07_4_unreadable_board_keeps_the_interrupted_write、s_alert_07_4_a_conflict_leaves_no_trace、s_alert_07_4_a_refused_card_is_not_remembered；07-5：s_alert_07_5_new_stall_new_start、s_alert_07_5_leaving_red_ends_the_stall；07-6：s_alert_07_6_unusable_memory_stops、s_alert_07_6_missing_memory_tells_what_to_do、s_alert_07_6_enable_creates_once、s_alert_07_6_off_and_on_keeps_the_memory、s_alert_07_6_no_intent_no_write、s_alert_07_6_observe_does_not_change_the_memory。其他情境未動。"
         }
       ],
       "history": [
@@ -35756,14 +35761,16 @@
       "level": "Task",
       "title": "T22 不可遺失的事實：Red 起始等",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T23:15:43+08:00",
+      "updatedAt": "2026-12-25T00:11:53+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/356",
       "estimate": {
         "hours": 4
       },
@@ -35792,6 +35799,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。Red 起始時間與 monitor 寫過的內容存進 marks.json：先記再寫，寫完改標；中斷後由下一次 tick 在檢查工作目錄前補回。marks.json 遺失、損壞、版本不認得或有重複鍵時 exit 1 並說明如何處理；enable 只在沒有檔案時建立。observe 不改這個檔。允許清單外的改動（協調者同意，斷言未動、未刪案例）：tests/common/mod.rs、runner.rs、observe.rs、unattended.rs、board_guard.rs、schedule.rs 的 fixture 建立空的 marks.json，假看板多收一個時鐘。同一 PR 以獨立 commit 補 PD-ALERT-SCHEDULE-HARDEN-01 驗收的小項：程式路徑超過 260 字元拒絕安裝、補 3 個測試缺口、註解更正。RED：21 條中 20 條失敗；GREEN：21 條全過。07-4 最後「還原後可 pull」要等 T23。沒有啟用監控，也沒有碰真的排程。"
         }
       ],
       "history": [
@@ -35801,6 +35813,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
