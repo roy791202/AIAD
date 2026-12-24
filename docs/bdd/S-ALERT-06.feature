@@ -9,7 +9,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
   # Decided 2026-12-24 (Owner): one tick per launch; alert_monitor.enabled is off by default; one instance;
   #   baseline time taken when turned on; token from the environment only; nothing is installed automatically.
   # Out of scope: UI, a resident service, more than one repository.
-  # Which board is watched is S-ALERT-07 (proposed). See 07-tasks.md §8 for the state of OQ-R1..OQ-R6.
+  # Working safely in the Owner's main folder is S-ALERT-07. Decisions OQ-R1..OQ-R9: 07-tasks.md §8.
 
   Background:
     Given a project folder that contains "docs/board.json"

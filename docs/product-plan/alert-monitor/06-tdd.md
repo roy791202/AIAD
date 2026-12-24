@@ -186,23 +186,31 @@
 - **非 RED 的保護性測試**：既有的分層檢查（§7）必須仍 Green；`core/`、`app/`、`ports/` 沒有改動。
 - **有效 RED**：先放可編譯的函式簽章（回固定錯誤）與只回 exit 2 的 `main`，再寫測試，失敗要落在斷言上。
 
-## 6.2 S-ALERT-07（專用監控看板，**建議，待 Owner 確認**）
+## 6.2 S-ALERT-07（在主要工作目錄執行）
 
-fixture 沿用 §6.1，另加 `FakeMain`：實作既有的 `GhRunner`，回傳指定 commit 的看板內容、錯誤或逾時，並記錄請求。`rebuild` 指「換一份 `main` 後再跑一次」。
+fixture 沿用 §6.1，另加 `GitFixture`：在暫存資料夾建立真的 git repo 與一個本機 bare repo 當 `origin`，不連外；使用者設定與 hooks 都隔離。`snapshot` 記錄分支、`HEAD`、所有 ref、暫存區與所有檔案的雜湊。
 
 | 情境 | 測試 | 層級 | 設定 | 斷言 |
 |---|---|---|---|---|
-| 07-1 | `s_alert_07_1_starts_from_main` | 行程內 | 兩次執行之間 `main` 換了 commit | 第二次依新內容判；`last-run.json` 有該 commit；看板內容以取得的 commit 讀，不是第二次讀 `main` |
-| 07-1 | `s_alert_07_1_touches_only_its_folder` | 行程內 | 監控資料夾旁放一個 git repo | repo 逐 byte 不變；只有讀取請求；沒有啟動 `git` |
-| 07-2 | `s_alert_07_2_unreadable_main_stops` | 行程內 | feature 表的 4 列；另加空內容、沒有 `items` | exit 2；看板與 `marks.json` 逐 byte 不變；推送 0；沒有 token 時指出變數名 |
-| 07-3 | `s_alert_07_3_only_own_folder` | 整合（檔案） | feature 表的 4 列；另加 `.git` 是檔案（worktree）、父層才有 `.git`、相對路徑 | 建立或拒絕如表；拒絕時資料夾逐 byte 不變 |
-| 07-3 | `s_alert_07_3_run_refuses_foreign_board` | 行程內 | 設定 `board_source: "main"`，但資料夾不是 `workspace init` 建立的 | exit 1；看板逐 byte 不變 |
-| 07-4 | `s_alert_07_4_mark_survives_rebuild` | 行程內 | feature 表的 4 列，連續 3 次 rebuild | Red、原因、時間相同；monitor 記事 1 則、歷史 1 筆；Red 起始不變；BoardReadPort 回報的進展時間不變 |
-| 07-4 | `s_alert_07_4_yellow_then_red_replayed` | 行程內 | Yellow 後 Red，再 rebuild | 兩筆歷史依序；Red 起始＝變 Red 的時間 |
-| 07-4 | `s_alert_07_4_red_on_main_keeps_first_seen` | 行程內 | 卡在 `main` 上就是 Red，跑 3 次，期間別人加了記事 | Red 起始＝第一次看到的時間 |
-| 07-5 | `s_alert_07_5_progress_drops_mark` | 行程內 | feature 表的 3 列；另加只有 `light` 變了 | 監控看板的卡與 `main` 相同（或不存在）；再次停滯時 Red 起始是新的 |
-| 07-6 | `s_alert_07_6_unusable_marks_stop` | 行程內 | feature 表的 3 列；另加空檔 | exit 1；看板與 `marks.json` 逐 byte 不變；推送 0 |
-| 07-6 | `s_alert_07_6_crash_before_marks_saved` | 行程內 | 看板已寫、`marks.json` 寫入失敗 | exit 2；下一次重新判讀，每張卡仍只有一則 monitor 記事 |
+| 07-1 | `s_alert_07_1_only_current_board_is_judged` | 執行檔＋git | feature 表的 4 列；另加落後但看板相同、看板改了又改回 | exit 與判讀如表；過期時看板逐 byte 不變、推送 0，`last-run.json` 的原因是「看板過期」，最近成功時間不變 |
+| 07-1 | `s_alert_07_1_fetch_failure_is_not_current` | 整合（git） | `origin` 不存在、不回應超過時限、ref 被鎖住；本地的 `origin/main` 恰好與 `HEAD` 相同 | exit 2；不判讀；子行程已結束；沒有登入提示 |
+| 07-1 | `s_alert_07_1_observe_checks_too` | 行程內 | observe、看板過期 | exit 5；`observed.json` 不變 |
+| 07-2 | `s_alert_07_2_not_a_plain_main` | 整合（git） | feature 表的 5 列；另加 cherry-pick、revert 未完成，以及模擬看板伺服器自動 commit 一次 | exit 5，各有不同原因；看板不變；推送 0 |
+| 07-3 | `s_alert_07_3_git_state_unchanged` | 整合（git） | 有未提交、已暫存、未追蹤的檔案與其他分支；跑一次設燈、一次降級、一次過期 | `snapshot` 只差看板、monitor 的檔案與 `refs/remotes/origin/main`；沒有 `FETCH_HEAD` |
+| 07-3 | `s_alert_07_3_git_allow_list` | 單元 | 03 §3.4 允許與禁止的每一個子指令，加上不同參數的 fetch | 只有允許清單會啟動行程 |
+| 07-3 | `s_alert_07_3_branch_change_stops_writes` | 行程內 | 判讀後、寫入前換分支；另一列換 `HEAD` | 不寫入；exit 5 |
+| 07-3 | `s_alert_07_3_git_gets_no_token` | 執行檔 | 設好三個 `ALERT_MONITOR_*` 祕密 | git 子行程的環境與命令列都沒有 |
+| 07-4 | `s_alert_07_4_red_start_survives` | 行程內 | feature 表的 3 列 | 如表；歷史裡的進展時間等於 `main` 的 `updatedAt` |
+| 07-4 | `s_alert_07_4_red_on_main_first_seen` | 行程內 | 卡在 `main` 上就是 Red，跑 3 次 | 起始＝第一次看到的時間 |
+| 07-5 | `s_alert_07_5_new_stall_new_start` | 行程內 | 進展後再停；改 `status` 後再停；卡片消失後又出現 | 起始都是新的時間 |
+| 07-6 | `s_alert_07_6_unusable_memory_stops` | 行程內 | feature 表的 3 列；另加空檔 | exit 1；看板與 `marks.json` 逐 byte 不變；推送 0 |
+| 07-6 | `s_alert_07_6_enable_creates_once` | 整合（檔案） | 沒有檔案；已有檔案；已有但損壞 | 建立；保留；拒絕並指出檔名 |
+| 07-6 | `s_alert_07_6_save_failure_recovers` | 行程內 | 看板已寫、`marks.json` 存檔失敗，再跑一次 | 先 exit 2；之後起始時間取自看板歷史，不是第二次的時間；記事仍一則 |
+| 07-7 | `s_alert_07_7_restore_marks_only` | 整合（git） | Yellow、Red、先 Yellow 後 Red 各一張；`autocrlf` 開與關 | 看板等於 `HEAD` 簽出的內容；`git status` 沒有看板；備份與原檔逐 byte 相同；`marks.json` 的事實都在；其餘 `snapshot` 不變 |
+| 07-7 | `s_alert_07_7_then_update_and_judge` | 整合（git） | 還原 → 測試自己執行 `git pull --ff-only` → 跑一次 | pull 成功；燈重新出現；Red 起始不變。對照組：不還原就 pull 會被拒絕 |
+| 07-7 | `s_alert_07_7_edge_states` | 整合（git） | 沒有任何標記；在其他分支；正在執行；備份寫不進去；看板被占用 | 無事可做 exit 0；可還原；exit 4；exit 2 且看板不變；exit 2 且看板不變 |
+| 07-8 | `s_alert_07_8_person_changes_stop` | 整合（git） | feature 表的 6 列；另加人寫的記事冒用 `by: "monitor"`、人改了最上層欄位 | exit 1；指出卡片或欄位；看板逐 byte 不變；沒有備份 |
+| 07-9 | `s_alert_07_9_dry_run` | 整合（git） | 只有標記；標記加人的改動 | 清單完整；第二列 exit 1；所有檔案不變 |
 
 ## 7. 分層依賴檢查、平台與降級覆蓋
 
@@ -226,7 +234,7 @@ fixture 沿用 §6.1，另加 `FakeMain`：實作既有的 `GhRunner`，回傳�
 | U-8 | 05-1/05-2 | 連跑數次 tick，其中一次讓 GitHub 不可用 | Owner 能看出 monitor 上次成功 tick 時間、以及該次為 degraded（依 D-1-form） |
 | U-9 | 01-5/03-6/05-3 | 觀察整個過程 | monitor 從未把任何卡設 🔵/Done、未改 status、未寫 approvedBy |
 
-**S-ALERT-06／07 的實測（S-1～S-10）**：在使用者指定的 Windows 機器上，對測試用資料夾做，不可用真的看板。需要使用者先同意在這台機器建立排程；做完一定要執行 S-8。S-2 另外確認：以非系統管理員身分可安裝、`schedule status` 在非英文 Windows 上正確、用電池時會觸發；若環境允許，再查一個無權限的工作，確認回報「拒絕存取」而非「未安裝」。
+**S-ALERT-06／07 的實測（S-1～S-12）**：在使用者指定的 Windows 機器上，對測試用資料夾做，不可用真的看板。需要使用者先同意在這台機器建立排程；做完一定要執行 S-8。S-2 另外確認：以非系統管理員身分可安裝、`schedule status` 在非英文 Windows 上正確、用電池時會觸發；若環境允許，再查一個無權限的工作，確認回報「拒絕存取」而非「未安裝」。
 
 | 步驟 | 對應情境 | 操作 | 預期 |
 |---|---|---|---|
@@ -239,7 +247,9 @@ fixture 沿用 §6.1，另加 `FakeMain`：實作既有的 `GhRunner`，回傳�
 | S-7 | 06-10 | 鎖定畫面等一次觸發 | 有執行 |
 | S-8 | 06-12 | `schedule remove`，`schedule status`，並移除測試用 token | 顯示未安裝；工作排程器裡沒有該工作，其他工作不變 |
 | S-9 | 06-16、06-18 | 使用者建立 bot 並設好兩個環境變數後，送出一則測試訊息；沒有 bot 就標「未測」 | 使用者收到一則純文字；資料夾與輸出找不到 token |
-| S-10 | 07-1、07-3 | （R2 確認後）建立監控資料夾，跑兩次，中間 `main` 有新的合併 | 檢視器的「監控」專案顯示新內容；使用者的工作目錄 `git status` 前後相同 |
+| S-10 | 07-1～07-3 | 在測試用的 clone 安裝排程：正常跑一次；推一個改了看板的 commit 到測試 `origin`；切到別的分支；斷網 | 依序 0、0x5（過期）、0x5（分支）、0x2；排程環境下沒有登入視窗；`git status` 只多了看板 |
+| S-11 | 07-7～07-9 | 同一個 clone：有燈時先 `git pull --ff-only`，再 dry run、還原、pull，等觸發 | 第一次 pull 被拒絕；之後成功；燈重新出現 |
+| S-12 | 07-2 | 測試用 clone 登記到看板伺服器：先用預設啟動，再依 09 §4.1 的設定啟動，各設一次燈 | 預設時產生一個 commit，下一次 exit 5；照設定時沒有 commit |
 
 ## 9. 有效 RED 策略（greenfield Rust）
 
@@ -263,8 +273,9 @@ fixture 沿用 §6.1，另加 `FakeMain`：實作既有的 `GhRunner`，回傳�
 | S-ALERT-06 | 06-10、06-11、06-12 | §6.1 `s_alert_06_10_*`～`06_12_*`；§8 S-1～S-8 | T18 PD-ALERT-SCHEDULE-01 |
 | S-ALERT-06 | 06-13、06-14、06-15 | §6.1 `s_alert_06_13_*`～`06_15_*` | T19 PD-ALERT-OBSERVE-01 |
 | S-ALERT-06 | 06-16、06-17、06-18 | §6.1 `s_alert_06_16_*`～`06_18_*`；§8 S-9 | T20 PD-ALERT-TELEGRAM-SEND-01 |
-| S-ALERT-07 | 07-1、07-2、07-3 | §6.2 `s_alert_07_1_*`～`07_3_*`；§8 S-10 | T21 PD-ALERT-MAIN-BOARD-01（待確認） |
-| S-ALERT-07 | 07-4、07-5、07-6 | §6.2 `s_alert_07_4_*`～`07_6_*` | T22 PD-ALERT-MARKS-01（待確認） |
+| S-ALERT-07 | 07-1、07-2、07-3 | §6.2 `s_alert_07_1_*`～`07_3_*`；§8 S-10、S-12 | T21 PD-ALERT-BOARD-GUARD-01 |
+| S-ALERT-07 | 07-4、07-5、07-6 | §6.2 `s_alert_07_4_*`～`07_6_*` | T22 PD-ALERT-MARKS-01 |
+| S-ALERT-07 | 07-7、07-8、07-9 | §6.2 `s_alert_07_7_*`～`07_9_*`；§8 S-11 | T23 PD-ALERT-BOARD-RESTORE-01 |
 
 ## 11. 本步驟交付與下一步
 

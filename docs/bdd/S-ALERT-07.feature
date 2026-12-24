@@ -1,91 +1,123 @@
-Feature: A separate monitor board that follows main (PROPOSED, waiting for the Owner)
+Feature: The monitor works safely in the folder the Owner works in
   As the Owner,
-  I want the monitor to work on its own board, refreshed from main before every tick,
-  so that it judges current data and never leaves changes in a folder I work in.
+  I want the monitor to use the board in my main working folder without getting in the way of git,
+  so that it never judges old data, never blocks my updates and never loses what it must remember.
 
-  # Source: 03-architecture.md §3.4, 07-tasks.md T21-T22. STATUS: proposed design for OQ-R2, not confirmed.
-  #   Do not dispatch T21/T22 before the Owner confirms.
-  # The monitor board is a file in a folder of its own. It is not a git checkout.
+  # Source: 03-architecture.md §3.4, 07-tasks.md T21-T23. Owner decision 2026-12-24: use the main working folder.
+  # "main on GitHub" is origin/main. "The last commit" is HEAD of the working folder.
+  # The monitor's marks are changes to docs/board.json that are not committed.
 
   Background:
-    Given a monitor folder created by the monitor and set to follow "main"
+    Given the project folder is a git working folder on branch "main"
     And the monitor is on, in write mode, with a usable baseline
 
+  # --- T21: only judge a current board, never change git ---
+
   @S-ALERT-07-1
-  Scenario: Every run starts from the board that is on main now
-    Given main has a newer board than the last run saw
+  Scenario Outline: A board that is behind main is not judged
+    Given <state>
     When the program is launched
-    Then cards are judged from the newer board
-    And the last-run record names the commit of main that was used
-    And nothing is committed or pushed and no file outside the monitor folder changes
+    Then the run <result>
+    And when it did not judge, no card is written, no message is sent, and the last-run record says why
+
+    Examples:
+      | state                                                  | result                                                 |
+      | the last commit has the same board as main on GitHub   | judges the cards                                       |
+      | main on GitHub is newer but its board is the same      | judges the cards                                       |
+      | main on GitHub has a different board                   | exits with code 5 and says the board is out of date    |
+      | main on GitHub cannot be read or takes too long        | exits with code 2 and says it cannot tell              |
 
   @S-ALERT-07-2
-  Scenario Outline: If main cannot be read, the run stops and says so
-    Given reading main <problem>
+  Scenario Outline: A folder that is not a plain copy of main is not judged
+    Given <state>
     When the program is launched
-    Then the run exits with code 2 and names the problem
-    And no card is judged and no message is sent
-    And the monitor board stays exactly as the last run left it
+    Then the run exits with code 5 and names the reason
+    And no card is judged or written and no message is sent
 
     Examples:
-      | problem                          |
-      | fails because GitHub is down     |
-      | fails because the token is unset |
-      | takes longer than the limit      |
-      | returns something that is not a board |
+      | state                                              |
+      | another branch is checked out                      |
+      | no branch is checked out                           |
+      | main has a local commit that is not on GitHub      |
+      | a merge or rebase is not finished                  |
+      | the project folder is not the top of a git folder  |
 
   @S-ALERT-07-3
-  Scenario Outline: Only a folder of its own can be used
-    Given the chosen folder is <folder>
-    When the Owner creates the monitor folder there
-    Then it is <result>
-    And no file that was already there is changed
+  Scenario: The monitor never changes the Owner's git work
+    Given files with uncommitted changes, staged changes and other branches
+    When the program is launched and marks a card
+    Then branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged
+    And only the local record of where main on GitHub is may have moved
+    And when the branch or the last commit changes while a run is judging, that run writes nothing more
 
-    Examples:
-      | folder                               | result  |
-      | a new path                           | created |
-      | an empty folder                      | created |
-      | a folder with files in it            | refused |
-      | inside a git repository or worktree  | refused |
+  # --- T22: facts that must not be lost ---
 
   @S-ALERT-07-4
-  Scenario Outline: A mark stays while the same stall goes on
-    Given the monitor set card "T-1" to Red at 03:00 for a stall
-    And <change>
+  Scenario Outline: A Red start time survives losing the light
+    Given the monitor set card "T-1" to Red at 03:00 and remembers it
+    And the board was put back to the last commit, so "T-1" has no light from the monitor
+    And <signals>
     When the program is launched at 03:30
-    Then "T-1" is still Red with the same reason, one monitor note and a Red start of 03:00
-    And its last real progress time is unchanged
+    Then the light of "T-1" is <light>
+    And the remembered Red start is <start>
 
     Examples:
-      | change                                                       |
-      | main did not change                                          |
-      | main has a newer board, with "T-1" unchanged                 |
-      | someone added a note to "T-1" on main without other progress |
-      | GitHub answers for the board but not for the PR of "T-1"     |
+      | signals                               | light                 | start |
+      | the same stall still goes on          | Red, with one monitor note | 03:00 |
+      | GitHub cannot be read for "T-1"       | not set by this run   | 03:00 |
+      | "T-1" was updated on main since then  | as it is on main      | gone  |
 
   @S-ALERT-07-5
-  Scenario Outline: A mark goes away when main shows the stall is over
-    Given the monitor set card "T-1" to Red for a stall
-    And on main <change>
-    When the program is launched
-    Then "T-1" on the monitor board is <result>
-    And a later stall of "T-1" counts as a new event
-
-    Examples:
-      | change                          | result              |
-      | "T-1" has a newer updatedAt     | shown as it is on main |
-      | "T-1" moved to another status   | shown as it is on main |
-      | "T-1" was removed               | gone                |
+  Scenario: A new stall is a new event
+    Given a remembered Red start of 03:00 for "T-1"
+    And "T-1" made progress and then stalled again
+    When the monitor sets "T-1" to Red at 09:00
+    Then the remembered Red start is 09:00
 
   @S-ALERT-07-6
-  Scenario Outline: Without a usable record of marks the run stops
-    Given the record of marks is <problem>
+  Scenario Outline: Without a usable memory the run stops
+    Given the monitor's memory file is <problem>
     When the program is launched
-    Then the run exits with code 1 and names the record
-    And nothing is judged, sent or written, and the record is left as it is
+    Then the run exits with code 1 and names the file
+    And nothing is judged, sent or written, and the file is left as it is
 
     Examples:
-      | problem                             |
-      | missing although the monitor is on  |
-      | not readable                        |
-      | written in an unknown format        |
+      | problem                            |
+      | missing although the monitor is on |
+      | not readable                       |
+      | written in an unknown format       |
+
+  # --- T23: the Owner puts the board back so git can update ---
+
+  @S-ALERT-07-7
+  Scenario: Putting the board back removes only the monitor's marks
+    Given the only uncommitted changes in the board were made by the monitor
+    When the Owner runs the restore command
+    Then a backup of the board is kept
+    And the board is the same as in the last commit
+    And the monitor still remembers everything it must not lose
+    And branch, commits, staged changes and all other files are unchanged
+    And the Owner is told to update main next
+
+  @S-ALERT-07-8
+  Scenario Outline: Changes by a person stop the restore
+    Given the board has marks of the monitor and <change>
+    When the Owner runs the restore command
+    Then it stops with a failure and names the cards or fields
+    And the board is unchanged
+
+    Examples:
+      | change                                          |
+      | a person changed the status of another card     |
+      | a person added a note to a card with a mark     |
+      | a person changed a light after the monitor did  |
+      | a person added or removed a card                |
+      | the board has staged changes                    |
+      | the board is not valid JSON                     |
+
+  @S-ALERT-07-9
+  Scenario: A dry run shows what would be put back
+    Given the board has marks of the monitor
+    When the Owner runs the restore command as a dry run
+    Then every mark that would be removed is listed, and every change by a person if there is one
+    And no file is changed and no backup is made

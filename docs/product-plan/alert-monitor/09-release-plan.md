@@ -44,10 +44,15 @@
 
 ### 4.1 安裝與啟用（S-ALERT-06；都由使用者決定並執行）
 
-合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；OQ-R2 已由使用者決定，採用專用監控看板時 T21–T22 也已實作並通過驗收（S-10）。要開 Telegram，另需 T13、T20 與 S-9。
+合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；T21 也已實作並通過驗收（S-10、S-12）。切到 `write` 另需 T22、T23（S-11）。要開 Telegram，另需 T13、T20 與 S-9。
 
+0. **主要工作目錄的要求**（03 §3.4）：
+   - 保持在 `main`，沒有未推送的 commit。開發都在其他 worktree 做。
+   - 第一次啟用前先 `git pull --ff-only`，否則會以 exit 5 停住。
+   - **看板伺服器**：正在執行的 `serve-board.ps1` 不可對本專案自動 commit。做法依 OQ-R7：移除本專案（建議），或以 `-AutoCommit off` 啟動；兩種都要維持 `remoteSync` 關閉。改完後設一次燈，確認 `git log origin/main..main` 是空的。
+   - 有 monitor 的燈時，不要在這個目錄 commit `docs/board.json`；切換分支前先執行 `board restore`。
 1. 建置 release，把 `alert-monitor.exe` 與 `alert-monitor-task.exe` 複製到固定資料夾，例如 `%LOCALAPPDATA%\EluSlot\alert-monitor\`。不要直接用建置輸出資料夾，清理後排程會找不到程式。
-2. 照範例建立 `<根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉、`mode` 為 `observe`。採用專用監控看板時，先用 `workspace init` 建立資料夾，並在看板檢視器加一個「監控」專案指向它。
+2. 照範例建立 `<根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉、`mode` 為 `observe`。
 3. 在 Windows「編輯您的帳戶的環境變數」設定 `ALERT_MONITOR_GH_TOKEN`（只讀、只限這個 repo）。不要用命令列設定，會留在指令歷史。這個值以明文存在使用者的登錄檔，同一帳號的程式都讀得到。
 4. `schedule install … --dry-run` 看過內容，再正式安裝（預設每 15 分鐘）。此時開關還關著，確認有觸發且結果為 0。
 5. 執行 `enable`，以 `observe` 跑一段時間（建議至少 3 個工作天）。看 `observed.json`：會被標的卡是否真的停住，且沒有基準之前的舊卡。
@@ -56,12 +61,19 @@
 
 之後調高 `github_tick_budget_seconds`，要再執行一次 `schedule install`。
 
+**看板過期時（exit 5），由使用者執行**：
+1. `alert-monitor board restore --root … --dry-run`，看清單。
+2. 去掉 `--dry-run` 再執行一次。若列出人的改動，先自行提交到別的分支或處理掉。
+3. `git pull --ff-only`。下一次觸發會重新判讀；Red 起始與已通報的記錄不受影響。
+
+若原因是「有未推送的 commit」，先看 `git log origin/main..main`。是看板伺服器的 commit 就代表上面第 0 項沒做到；怎麼處理由使用者決定，monitor 與 `board restore` 都不會改 commit。
+
 更換執行檔：在兩次觸發之間直接覆蓋檔案（執行中會被 Windows 擋下，稍後再試），不必關開關，基準不受影響。
 
 ## 5. 健康指標（Gate 條件，也是上線後的觀測）
 
 - **排程存活**：`last-success-tick` 新鮮度（S-ALERT-05）；超過預期 tick 間隔沒有成功 tick ＝不健康。
-- **執行結果**（S-ALERT-06）：`schedule status` 或工作排程器的上次結果。1＝設定或基準要處理，2＝失敗，3＝降級，4＝上一次還沒結束；連續 3 次不是 0 就視為不健康。
+- **執行結果**（S-ALERT-06）：`schedule status` 或工作排程器的上次結果。1＝設定或基準要處理，2＝失敗，3＝降級，4＝上一次還沒結束，5＝看板過期或工作目錄不適合；連續 3 次不是 0 就視為不健康。
 - **舊卡不變**：啟用後，`updatedAt` 早於基準的卡被 monitor 改動的張數必須是 0；不是 0 就立即關閉。
 - **tick 成功率 / 降級率**：GitHub／Telegram `unavailable` 次數與比例（S-02-5、S-04-5）；持續降級＝不健康。
 - **誤報率**：monitor 設燈後被人工翻回／證實非停滯的比例（observe 階段先量化）。
@@ -70,14 +82,14 @@
 
 ## 6. 回滾方式
 
-1. **先關旗標**（反序）：`telegram_escalate` → `fix_cards` → `write`(切回 `observe`) → `enabled`。不需改碼、即時生效。關 `enabled` 用 `alert-monitor disable`，下一次觸發起生效，執行中的那一次會跑完。要完全停止再執行 `schedule remove`，並刪除 `ALERT_MONITOR_*` 環境變數。採用專用監控看板時，刪掉那個資料夾就沒有任何殘留。
+1. **先關旗標**（反序）：`telegram_escalate` → `fix_cards` → `write`(切回 `observe`) → `enabled`。不需改碼、即時生效。關 `enabled` 用 `alert-monitor disable`，下一次觸發起生效，執行中的那一次會跑完。要完全停止再執行 `schedule remove`，並刪除 `ALERT_MONITOR_*` 環境變數。看板上還有燈時，執行 `board restore` 去掉。
 2. 需要時 `git revert` crate 變更（不 force push、不改 main 歷史）。
 3. **副作用有限**：monitor 只 append notes／設 Yellow/Red，**從不**設 Blue/Done/改 status，所以回滾後殘留的只有幾盞燈與 notes，可人工或下一版重置；不會污染卡片的完成狀態。
 4. Deployment 卡填 `rollbackPlan`（＋上線後補 `rollbackRef`）。
 
 ## 7. Deployment 卡（看板）
 
-- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..06（採用 OQ-R2 建議時加 07）、灰燈、Planned）。
+- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..06、07、灰燈、Planned）。
 - **Prod 卡（`DEP-ALERT-PROD-010`，`v0.1.0`/Minor/Prod）刻意先不建板卡**：看板驗證器要求 `environment=Prod` 的 Deployment 卡**必填 `approvedBy`（高階模型或使用者，且不可是開發代理）與 `rollbackPlan`**。Prod 核准此刻**尚不存在**，不應預先填一個 `approvedBy`。因此 Prod 卡列為 **Prod 關卡交付物**：Owner 在 Prod 關卡核准時，由高階模型／Owner 建卡並填入真實 `approvedBy` 與 `rollbackPlan`（內容見 §6）。這是對治理「approvedBy 不可造假、不可由開發代理填」的遵守，不是遺漏。
 
 ## 8. 範圍外／前置未決

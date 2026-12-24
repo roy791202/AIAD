@@ -34267,7 +34267,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T15:40:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34436,6 +34436,11 @@
           "at": "2026-12-24T14:20:00+08:00",
           "by": "high-tier",
           "text": "獨立審查後修訂：OQ-R1、R3～R6 採用建議並寫進規格（07 §8），增加 T19 觀察模式與 T20 Telegram 傳輸。OQ-R2（監看哪一份看板）移到 S-ALERT-07，待 Owner 確認。對真的看板啟用前，T19 必須已實作並驗收，且使用者確認過觀察結果。"
+        },
+        {
+          "at": "2026-12-24T15:40:00+08:00",
+          "by": "high-tier",
+          "text": "使用者 2026-12-24 決定用主要工作目錄（OQ-R2）；專用看板副本不採用。需要的保護見 S-ALERT-07（T21～T23）。啟用前還要決定 OQ-R7～R9（07 §8.2）。"
         }
       ],
       "history": [
@@ -34729,12 +34734,12 @@
     {
       "id": "S-ALERT-07",
       "level": "Story",
-      "title": "S-ALERT-07 專用監控看板，跟著 main 更新（待 Owner 確認）",
+      "title": "S-ALERT-07 在主要工作目錄安全執行",
       "parentId": "EPIC-ALERT-MONITOR",
       "status": "Backlog",
       "light": "Gray",
-      "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "createdAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T15:40:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34745,63 +34750,87 @@
       "bdd": [
         {
           "id": "S-ALERT-07-1",
-          "title": "Every run starts from the board that is on main now",
-          "given": "main has a newer board than the last run saw",
+          "title": "A board that is behind main is not judged",
+          "given": "<state>",
           "when": "the program is launched",
-          "then": "cards are judged from the newer board",
+          "then": "the run <result>",
           "status": "None"
         },
         {
           "id": "S-ALERT-07-2",
-          "title": "If main cannot be read, the run stops and says so",
-          "given": "reading main <problem>",
+          "title": "A folder that is not a plain copy of main is not judged",
+          "given": "<state>",
           "when": "the program is launched",
-          "then": "the run exits with code 2 and names the problem",
+          "then": "the run exits with code 5 and names the reason",
           "status": "None"
         },
         {
           "id": "S-ALERT-07-3",
-          "title": "Only a folder of its own can be used",
-          "given": "the chosen folder is <folder>",
-          "when": "the Owner creates the monitor folder there",
-          "then": "it is <result>",
+          "title": "The monitor never changes the Owner's git work",
+          "given": "files with uncommitted changes, staged changes and other branches",
+          "when": "the program is launched and marks a card",
+          "then": "branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged",
           "status": "None"
         },
         {
           "id": "S-ALERT-07-4",
-          "title": "A mark stays while the same stall goes on",
-          "given": "the monitor set card \"T-1\" to Red at 03:00 for a stall",
+          "title": "A Red start time survives losing the light",
+          "given": "the monitor set card \"T-1\" to Red at 03:00 and remembers it",
           "when": "the program is launched at 03:30",
-          "then": "\"T-1\" is still Red with the same reason, one monitor note and a Red start of 03:00",
+          "then": "the light of \"T-1\" is <light>",
           "status": "None"
         },
         {
           "id": "S-ALERT-07-5",
-          "title": "A mark goes away when main shows the stall is over",
-          "given": "the monitor set card \"T-1\" to Red for a stall",
-          "when": "the program is launched",
-          "then": "\"T-1\" on the monitor board is <result>",
+          "title": "A new stall is a new event",
+          "given": "a remembered Red start of 03:00 for \"T-1\"",
+          "when": "the monitor sets \"T-1\" to Red at 09:00",
+          "then": "the remembered Red start is 09:00",
           "status": "None"
         },
         {
           "id": "S-ALERT-07-6",
-          "title": "Without a usable record of marks the run stops",
-          "given": "the record of marks is <problem>",
+          "title": "Without a usable memory the run stops",
+          "given": "the monitor's memory file is <problem>",
           "when": "the program is launched",
-          "then": "the run exits with code 1 and names the record",
+          "then": "the run exits with code 1 and names the file",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-7",
+          "title": "Putting the board back removes only the monitor's marks",
+          "given": "the only uncommitted changes in the board were made by the monitor",
+          "when": "the Owner runs the restore command",
+          "then": "a backup of the board is kept",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-8",
+          "title": "Changes by a person stop the restore",
+          "given": "the board has marks of the monitor and <change>",
+          "when": "the Owner runs the restore command",
+          "then": "it stops with a failure and names the cards or fields",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-9",
+          "title": "A dry run shows what would be put back",
+          "given": "the board has marks of the monitor",
+          "when": "the Owner runs the restore command as a dry run",
+          "then": "every mark that would be removed is listed, and every change by a person if there is one",
           "status": "None"
         }
       ],
       "notes": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
-          "text": "待 Owner 確認 OQ-R2，確認前不可派工。設計、限制與對 T08／T10／T13／T14 的影響見 03 §3.4、07 §8.1。"
+          "text": "使用者 2026-12-24 決定用主要工作目錄。設計見 03 §3.4，對既有工單的影響見 07 §8.1，啟用前的決定見 07 §8.2。"
         }
       ],
       "history": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
@@ -34810,20 +34839,20 @@
       ]
     },
     {
-      "id": "PD-ALERT-MAIN-BOARD-01",
+      "id": "PD-ALERT-BOARD-GUARD-01",
       "level": "Task",
-      "title": "T21 從 main 重建監控看板（待 Owner 確認）",
+      "title": "T21 執行前檢查工作目錄：看板過期、分支、不動 git",
       "parentId": "S-ALERT-07",
       "status": "Backlog",
       "light": "Gray",
-      "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "createdAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T15:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 4
+        "hours": 5
       },
       "scenarioIds": [
         "S-ALERT-07-1",
@@ -34832,19 +34861,19 @@
       ],
       "notes": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
           "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-SINGLE-RUN-01（T17）。"
         },
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
-          "text": "待 Owner 確認 OQ-R2，確認前不可派工。只讀取，不使用 git，不 commit、不 push。"
+          "text": "對真的看板啟用前必備，observe 也一樣。git 指令只限允許清單。"
         }
       ],
       "history": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
@@ -34855,18 +34884,18 @@
     {
       "id": "PD-ALERT-MARKS-01",
       "level": "Task",
-      "title": "T22 標記的保存與套回（待 Owner 確認）",
+      "title": "T22 不可遺失的事實：Red 起始等",
       "parentId": "S-ALERT-07",
       "status": "Backlog",
       "light": "Gray",
-      "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "createdAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T15:40:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 5
+        "hours": 4
       },
       "scenarioIds": [
         "S-ALERT-07-4",
@@ -34875,19 +34904,62 @@
       ],
       "notes": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
-          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-MAIN-BOARD-01（T21）。"
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-SINGLE-RUN-01（T17）。"
         },
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
           "by": "high-tier",
-          "text": "待 Owner 確認 OQ-R2，確認前不可派工。標記、Red 起始時間、已通報與 FIX 卡存在 marks.json，不靠看板。"
+          "text": "PD-ALERT-FIXCARD-01（T10）與 PD-ALERT-ESCALATE-RUNTICK-01（T13）相依本卡。"
         }
       ],
       "history": [
         {
-          "at": "2026-12-24T14:20:00+08:00",
+          "at": "2026-12-24T15:40:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BOARD-RESTORE-01",
+      "level": "Task",
+      "title": "T23 手動還原看板，讓 git 可以更新",
+      "parentId": "S-ALERT-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T15:40:00+08:00",
+      "updatedAt": "2026-12-24T15:40:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-ALERT-07-7",
+        "S-ALERT-07-8",
+        "S-ALERT-07-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T15:40:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-BOARD-GUARD-01（T21）、PD-ALERT-MARKS-01（T22）。"
+        },
+        {
+          "at": "2026-12-24T15:40:00+08:00",
+          "by": "high-tier",
+          "text": "只由使用者手動執行，不代做 pull。PD-ALERT-LIVENESS-01（T14）相依本卡。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T15:40:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
