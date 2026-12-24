@@ -495,20 +495,27 @@ fn impl_blocks(tokens: &[Token]) -> Vec<(&[Token], Range<usize>)> {
         .collect()
 }
 
+/// Where the path that ends in the name at `i` begins.
+fn path_start(tokens: &[Token], i: usize) -> usize {
+    let mut start = i;
+    while start >= 3 && tokens[start - 1].is(":") && tokens[start - 2].is(":") {
+        start -= 3;
+    }
+    start
+}
+
 /// Whether the type name at `i` starts a struct literal or pattern.
 fn builds(tokens: &[Token], i: usize) -> bool {
     if !tokens.get(i + 1).is_some_and(|t| t.is("{")) {
         return false;
     }
-    let mut start = i;
-    while start >= 3 && tokens[start - 1].is(":") && tokens[start - 2].is(":") {
-        start -= 3;
-    }
-    let before = &tokens[..start];
+    let before = &tokens[..path_start(tokens, i)];
     let declares = before
         .last()
         .is_some_and(|t| ["struct", "enum", "impl", "for"].iter().any(|k| t.is(k)));
-    let returned = before.len() >= 2 && starts_with(&before[before.len() - 2..], &["-", ">"]);
+    let borrowed = before.last().is_some_and(|t| t.is("&"));
+    let arrow_end = before.len() - usize::from(borrowed);
+    let returned = arrow_end >= 2 && starts_with(&before[arrow_end - 2..], &["-", ">"]);
     !declares && !returned
 }
 
@@ -604,20 +611,154 @@ fn misplaced_construction(file: &str, tokens: &[Token]) -> Vec<String> {
     hits
 }
 
+/// Structs whose content only core may decide, and all that each of them may derive.
+const SEALED: [(&str, &str); 3] = [
+    ("AuthorizedMerge", "Debug"),
+    ("AuthorizedPublish", "Debug"),
+    ("OperationKey", "Debug, Clone, PartialEq, Eq, Hash"),
+];
+
+/// Index of the name in every declaration of a sealed struct, with what it may derive.
+fn sealed_structs(tokens: &[Token]) -> Vec<(usize, &'static str)> {
+    (1..tokens.len())
+        .filter(|i| tokens[*i - 1].is("struct"))
+        .filter_map(|i| {
+            let (_, derives) = SEALED.iter().find(|(name, _)| tokens[i].is(name))?;
+            Some((i, *derives))
+        })
+        .collect()
+}
+
 /// The doctests cannot see a derive that is added together with a changed example.
 fn token_derives(_file: &str, tokens: &[Token]) -> Vec<String> {
-    let debug_only = ["#", "[", "derive", "(", "Debug", ")", "]", "pub", "struct"];
-    (0..tokens.len())
-        .filter(|i| {
-            *i > 0 && tokens[*i - 1].is("struct") && TOKENS.iter().any(|t| tokens[*i].is(t))
-        })
-        .filter(|i| {
-            let start = i.saturating_sub(debug_only.len());
-            let more = start > 0 && tokens[start - 1].is("]");
-            more || !starts_with(&tokens[start..*i], &debug_only)
-        })
-        .map(|i| format!("{} derives more than Debug", tokens[i].text))
+    let differs = |(i, derives): &(usize, &str)| {
+        let expected = tokenize(&format!("#[derive({derives})] pub struct"));
+        let start = i.saturating_sub(expected.len());
+        let more = start > 0 && tokens[start - 1].is("]");
+        let expected: Vec<&str> = expected.iter().map(|t| t.text.as_str()).collect();
+        more || !starts_with(&tokens[start..*i], &expected)
+    };
+    sealed_structs(tokens)
+        .into_iter()
+        .filter(differs)
+        .map(|(i, derives)| format!("{} derives other than {derives}", tokens[i].text))
         .collect()
+}
+
+/// Sealed fields are private and of plain types: a `Cell` could change behind `&self`.
+fn unsealed_fields(file: &str, tokens: &[Token]) -> Vec<String> {
+    const PLAIN: [&str; 3] = ["OperationKey", "String", "u64"];
+    let mut hits = Vec::new();
+    for (name, _) in sealed_structs(tokens) {
+        let open = name + 1;
+        let tuple = tokens[open].is("(");
+        if !tuple && !tokens[open].is("{") {
+            hits.push(at(file, &tokens[name]));
+            continue;
+        }
+        for i in open + 1..closing(tokens, open) {
+            let token = &tokens[i];
+            let is_type = tuple || tokens[i - 1].is(":");
+            let fine = match token.kind {
+                Kind::Ident if is_type => PLAIN.iter().any(|p| token.is(p)),
+                Kind::Ident => !token.is("pub"),
+                _ => token.is(":") || token.is(","),
+            };
+            if !fine {
+                hits.push(at(file, token));
+            }
+        }
+    }
+    hits
+}
+
+/// Ways to change a token or key after core made it: a `mut` anywhere in its `impl`, or
+/// a mutable borrow or binding of its type.
+fn mutable_access(file: &str, tokens: &[Token]) -> Vec<String> {
+    let names = [&TOKEN_CARRIERS[..], &["OperationKey"]].concat();
+    let mut hits = Vec::new();
+    for i in (0..tokens.len()).filter(|i| mentions(&tokens[*i..=*i], &names)) {
+        let before = &tokens[..path_start(tokens, i)];
+        let borrowed = before.last().is_some_and(|t| t.is("mut"));
+        let bound = before.len() >= 3
+            && before[before.len() - 1].is(":")
+            && before[before.len() - 3].is("mut");
+        if borrowed || bound {
+            hits.push(at(file, &tokens[i]));
+        }
+    }
+    for (header, body) in impl_blocks(tokens) {
+        let target = header.iter().position(|t| t.is("for")).map_or(0, |i| i + 1);
+        if mentions(&header[target..], &names) {
+            let changes = tokens[body].iter().filter(|t| t.is("mut"));
+            hits.extend(changes.map(|t| at(file, t)));
+        }
+    }
+    hits
+}
+
+/// Bodies of `OperationKey::for_request` and `AuditEvent::from_fields`, the two places
+/// that may build a key. The second one only reads back what an audit event recorded.
+fn key_builders(tokens: &[Token]) -> Vec<Range<usize>> {
+    const BUILDERS: [(&str, &str); 2] = [
+        ("OperationKey", "for_request"),
+        ("AuditEvent", "from_fields"),
+    ];
+    let functions = functions(tokens);
+    let mut bodies = Vec::new();
+    for (header, body) in impl_blocks(tokens) {
+        for (owner, name) in BUILDERS {
+            let inside = |f: &&Function| f.name.is(name) && body.contains(&f.body.start);
+            if header.len() == 1 && header[0].is(owner) {
+                bodies.extend(functions.iter().filter(inside).map(|f| f.body.clone()));
+            }
+        }
+    }
+    bodies
+}
+
+/// Another way to build a key. The compiler already refuses it outside the contracts
+/// module, where the text of a key is private; `unsealed_fields` keeps it private.
+fn misplaced_keys(file: &str, tokens: &[Token]) -> Vec<String> {
+    if !file.starts_with("core/contracts") {
+        return Vec::new();
+    }
+    let builders = key_builders(tokens);
+    let is_key = |i: &usize| tokens[*i].is("OperationKey");
+    let next_is = |i: usize, text: &str| tokens.get(i + 1).is_some_and(|t| t.is(text));
+    let mut hits = Vec::new();
+    // Only a type, a declaration or a path may name it; `map(OperationKey)` builds one.
+    for i in (0..tokens.len()).filter(is_key) {
+        let previous = path_start(tokens, i).checked_sub(1).map(|p| &tokens[p]);
+        let after = |names: &[&str]| previous.is_some_and(|t| names.iter().any(|n| t.is(n)));
+        let as_type = after(&["&", ":", ">", "<"])
+            && !next_is(i, "(")
+            && !next_is(i, "as")
+            && !builds(tokens, i);
+        let named = after(&["struct", "impl", "for"]) || next_is(i, ":");
+        if !as_type && !named && !builders.iter().any(|b| b.contains(&i)) {
+            hits.push(at(file, &tokens[i]));
+        }
+    }
+    for f in functions(tokens) {
+        let owned = (0..f.returns.len())
+            .any(|i| f.returns[i].is("OperationKey") && !(i > 0 && f.returns[i - 1].is("&")));
+        if owned && !(f.name.is("for_request") && builders.contains(&f.body)) {
+            hits.push(at(file, f.name));
+        }
+    }
+    for (header, body) in impl_blocks(tokens) {
+        let target = header.iter().position(|t| t.is("for")).map_or(0, |i| i + 1);
+        if !mentions(&header[target..], &["OperationKey"]) {
+            continue;
+        }
+        if target > 0 {
+            hits.push(format!("{file}: trait implemented for a key"));
+        }
+        let selves = tokens[body].iter().filter(|t| t.is("Self"));
+        hits.extend(selves.map(|t| at(file, t)));
+    }
+    hits
 }
 
 #[test]
@@ -733,13 +874,140 @@ fn s_da_structural_call_sites_are_fixed() {
                 "core/contracts.rs",
                 "#[derive(Clone)] #[derive(Debug)] pub struct AuthorizedPublish { }",
             ),
+            (
+                "core/contracts.rs",
+                "#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)] pub struct OperationKey(String);",
+            ),
         ],
     );
     assert_quiet(
         token_derives,
-        &[(
-            "core/contracts.rs",
-            "#[derive(Debug)] pub struct AuthorizedMerge { }",
-        )],
+        &[
+            (
+                "core/contracts.rs",
+                "#[derive(Debug)] pub struct AuthorizedMerge { }",
+            ),
+            (
+                "core/contracts.rs",
+                "#[derive(Debug, Clone, PartialEq, Eq, Hash)] pub struct OperationKey(String);",
+            ),
+        ],
+    );
+}
+
+/// Only core decides what a token or key says, and nothing changes it afterwards.
+#[test]
+fn s_da_structural_tokens_and_keys_are_sealed() {
+    for check in [unsealed_fields, mutable_access, misplaced_keys] {
+        let hits = in_sources(check);
+        assert!(hits.is_empty(), "{hits:#?}");
+    }
+    let declared = in_sources(|_, tokens| {
+        let structs = sealed_structs(tokens).into_iter();
+        structs.map(|(i, _)| tokens[i].text.clone()).collect()
+    });
+    // A renamed or moved struct must not slip out of the checks above.
+    assert_eq!(declared.len(), SEALED.len(), "{declared:?}");
+    assert_caught(
+        unsealed_fields,
+        &[
+            (
+                "core/contracts.rs",
+                "pub struct AuthorizedMerge { a: u64, pub target: String }",
+            ),
+            (
+                "core/contracts.rs",
+                "pub struct AuthorizedPublish { pub(crate) digest: String }",
+            ),
+            (
+                "core/contracts.rs",
+                "struct AuthorizedMerge { target: Cell<String> }",
+            ),
+            (
+                "core/contracts.rs",
+                "struct AuthorizedMerge { grant_version: AtomicU64 }",
+            ),
+            (
+                "core/contracts.rs",
+                "struct AuthorizedMerge<T> { target: T }",
+            ),
+            ("core/contracts.rs", "pub struct OperationKey(pub String);"),
+            (
+                "core/contracts.rs",
+                "pub struct OperationKey(pub(in crate::core) String);",
+            ),
+        ],
+    );
+    assert_quiet(
+        unsealed_fields,
+        &[
+            ("core/contracts.rs", "pub struct AuthorizedMerge { /* pub */ operation_key: OperationKey, pr_number: u64 }"),
+            ("core/contracts.rs", "pub struct OperationKey(String);"),
+            ("core/contracts.rs", "pub struct Grant { pub target: Option<String> }"),
+        ],
+    );
+    assert_caught(
+        mutable_access,
+        &[
+            ("core/contracts.rs", "impl AuthorizedMerge { pub fn retarget(&mut self, to: String) { self.target = to; } }"),
+            ("core/contracts.rs", "impl AuthorizedMerge { fn target_mut(&mut self) -> &mut String { &mut self.target } }"),
+            ("core/contracts.rs", "impl AuthorizedPublish { fn moved(mut self) -> u64 { 1 } }"),
+            ("core/contracts.rs", "impl AuthorizedPublish { fn f(self: &mut Self) {} }"),
+            ("core/contracts.rs", "impl AuthorizedOperation { fn inner(&mut self) {} }"),
+            ("core/contracts.rs", "impl OperationKey { fn set(&mut self, to: String) { self.0 = to; } }"),
+            ("core/contracts.rs", "fn retarget(token: &mut AuthorizedMerge) { token.target.clear(); }"),
+            ("core/contracts.rs", "fn retarget(mut token: AuthorizedMerge) { token.target.clear(); }"),
+            ("core/x.rs", "fn f(token: &mut contracts::AuthorizedOperation) {}"),
+        ],
+    );
+    assert_quiet(
+        mutable_access,
+        &[
+            (
+                "core/contracts.rs",
+                "impl AuthorizedMerge { pub fn target(&self) -> &str { &self.target } }",
+            ),
+            ("core/contracts.rs", "impl Grant { fn f(&mut self) {} }"),
+            (
+                "ports/mod.rs",
+                "trait M { fn apply_merge(&mut self, o: AuthorizedMerge) -> R; }",
+            ),
+            (
+                "adapters/x.rs",
+                "impl S for X { fn reserve(&mut self, key: &OperationKey) { let mut n = 0; } }",
+            ),
+        ],
+    );
+    assert_caught(
+        misplaced_keys,
+        &[
+            ("core/contracts.rs", "impl OperationKey { pub fn from_text(text: String) -> OperationKey { OperationKey(text) } }"),
+            ("core/contracts.rs", "impl OperationKey { pub fn parse(text: String) -> Option<Self> { None } }"),
+            ("core/contracts.rs", "impl OperationKey { fn f() { let key = Self(String::new()); } }"),
+            ("core/contracts.rs", "impl From<String> for OperationKey { fn from(text: String) -> OperationKey { x } }"),
+            ("core/contracts.rs", "impl Grant { fn from_fields() { OperationKey(text); } }"),
+            ("core/contracts.rs", "impl Grant { fn for_request() -> OperationKey { OperationKey(text) } }"),
+            ("core/contracts.rs", "fn for_request() { OperationKey(text); }"),
+            (
+                "core/contracts.rs",
+                "fn f() { g(&OperationKey { 0: text }); }",
+            ),
+            ("core/contracts.rs", "fn f() { let key = OperationKey { 0: text }; }"),
+            ("core/contracts.rs", "fn f(text: Option<String>) { text.map(OperationKey); }"),
+            ("core/contracts.rs", "use self::OperationKey as Key;"),
+            ("core/contracts.rs", "type Key = OperationKey;"),
+            ("core/contracts/x.rs", "fn f() { super::OperationKey(text); }"),
+        ],
+    );
+    assert_quiet(
+        misplaced_keys,
+        &[
+            ("core/contracts.rs", "pub struct OperationKey(String); impl OperationKey { pub fn as_str(&self) -> &str { &self.0 } }"),
+            ("core/contracts.rs", "impl OperationKey { fn for_request(r: &R) -> OperationKey { OperationKey(text) } }"),
+            ("core/contracts.rs", "impl AuditEvent { fn from_fields() -> R { AuditEvent { operation_key: OperationKey(text) } } }"),
+            ("core/contracts.rs", "impl AuthorizedMerge { fn operation_key(&self) -> &OperationKey { &self.operation_key } }"),
+            ("core/contracts.rs", "fn f(r: &R) { let key = OperationKey::for_request(r); }"),
+            ("ports/mod.rs", "use crate::core::contracts::{Grant, OperationKey};"),
+        ],
     );
 }
