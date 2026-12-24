@@ -1,5 +1,7 @@
 //! Outermost layer: the only place that touches files, GitHub, Telegram, clock.
 //! Concrete adapters are added by later tasks.
 
+pub mod boardjson;
 pub mod github;
 pub mod telegram;
+pub mod tick_scheduled;

@@ -32976,7 +32976,7 @@
           "given": "any card that the stall rule would flag",
           "when": "a monitor tick runs",
           "then": "no card is set to light \"Blue\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-6",
@@ -32992,7 +32992,7 @@
           "given": "card \"T-1\" already has 2 notes authored by other agents",
           "when": "a monitor tick runs and flags \"T-1\"",
           "then": "those 2 notes are unchanged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-8",
@@ -33000,7 +33000,7 @@
           "given": "the board has no In Progress or In Review cards",
           "when": "a monitor tick runs",
           "then": "no light is changed",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-01-9",
@@ -33008,7 +33008,7 @@
           "given": "card \"T-1\" has a title and notes containing markup and quotes",
           "when": "a monitor tick runs and appends its own note",
           "then": "the monitor's reason and note contain only monitor-generated text",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -33500,14 +33500,16 @@
       "level": "Task",
       "title": "T03 run-tick 最小版＋ScheduledTick＋board 窄寫入",
       "parentId": "S-ALERT-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-24T11:17:11+08:00",
+      "startedAt": "2026-12-24T10:19:22+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/320",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 5
       },
@@ -33528,6 +33530,16 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "進 PR 前置：T04 guard 核對結論。"
+        },
+        {
+          "at": "2026-12-24T10:19:22+08:00",
+          "by": "dev-agent",
+          "text": "RED：runtick_m1 以空實作先跑，13 條斷言失敗、3 條保護性通過（01-8、未來時間、Red 不降級）；GREEN：16 條全過，含 validate-board 規則實跑。ThresholdConfigPort 改為依狀態取門檻（經核准）。READY_FOR_TDD，待獨立驗證。待決：monitor 寫燈會更新 updatedAt 而重置停滯年齡，Red 升級時間會延後（見 PR 說明）。"
+        },
+        {
+          "at": "2026-12-24T11:17:11+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL(fd5f97df) 修正：每 tick 一次讀一次寫（BoardWritePort::commit，衝突重算一次）、清殘留暫存檔、同色/降級不寫、history.note 記 progress-at 使停滯計時不被重置、補 mutation 缺口測試。新測試先 RED 10 條再 GREEN；runtick_m1 28/28。真實看板暫存副本 release tick 約 230 ms（351 張）。T04 前置：現行 guard 放行 monitor 寫回，不需改 guard。待重新獨立驗收。"
         }
       ],
       "history": [
@@ -33537,6 +33549,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T10:19:22+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T03 run-tick 最小版完成：RED→GREEN；READY_FOR_TDD。"
         }
       ]
     },
