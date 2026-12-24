@@ -4,8 +4,8 @@
 //! authorize itself or turn autonomy on: the guarantee is structural, not by discipline.
 
 use crate::core::contracts::{
-    AuditEvent, AuthorityRequest, CertificationStatus, ExecutorOutcome, Grant, IdentityStatus,
-    OperationKey, PlatformStatus,
+    AuditEvent, AuthorityRequest, AuthorizedMerge, AuthorizedPublish, CertificationStatus,
+    ExecutorOutcome, Grant, IdentityStatus, OperationKey, PlatformStatus, PolicyStatus,
 };
 use std::fmt;
 
@@ -52,6 +52,11 @@ pub trait ClockPort {
     fn now_utc(&self) -> Result<String, PortError>;
 }
 
+/// Read-only: nothing here can change a switch, a budget or the protected list.
+pub trait PolicyPort {
+    fn policy(&self, request: &AuthorityRequest) -> Result<PolicyStatus, PortError>;
+}
+
 /// Read-only: the platform is authoritative and is never written through this port.
 pub trait PlatformStatusPort {
     fn status(&self, request: &AuthorityRequest) -> Result<PlatformStatus, PortError>;
@@ -65,38 +70,34 @@ pub struct MergeReceipt {
     pub external_operation_id: String,
 }
 
-/// Fake-only in P2. `Unavailable` leaves it unknown whether the merge happened.
+/// Fake-only in P2. `Rejected` means it certainly had no effect; anything less certain
+/// is `Unavailable`.
 pub trait MergeExecutorPort {
-    /// Must reject when `expected_head_sha` is empty or is not the current head.
-    fn apply_merge(
-        &mut self,
-        operation_key: &OperationKey,
-        expected_head_sha: &str,
-        target: &str,
-    ) -> Result<MergeReceipt, PortError>;
+    /// Takes the token by value, so one token merges at most once. Must reject when its
+    /// expected head is not the current head.
+    fn apply_merge(&mut self, operation: AuthorizedMerge) -> Result<MergeReceipt, PortError>;
 }
 
 /// What the executor reports for a publish; the caller still has to check it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublishReceipt {
+    pub asset_id: String,
+    pub channel: String,
     pub version: String,
     pub digest: String,
     pub external_operation_id: String,
 }
 
-/// Fake-only in P2. `Unavailable` leaves it unknown whether the publish happened.
+/// Fake-only in P2; errors mean the same as for [`MergeExecutorPort`].
 pub trait PublishExecutorPort {
-    /// A published version is immutable; must never overwrite one.
-    fn publish_asset(
-        &mut self,
-        operation_key: &OperationKey,
-        version: &str,
-        digest: &str,
-    ) -> Result<PublishReceipt, PortError>;
+    /// A published version is immutable: must reject the same version with another digest.
+    fn publish_asset(&mut self, operation: AuthorizedPublish) -> Result<PublishReceipt, PortError>;
 }
 
 /// Append-only.
 pub trait AuditStorePort {
+    /// Never repeats, not even after a restart.
+    fn next_decision_id(&mut self) -> Result<String, PortError>;
     fn append(&mut self, event: &AuditEvent) -> Result<(), PortError>;
 }
 
@@ -106,24 +107,37 @@ pub enum OperationState {
     Completed(ExecutorOutcome),
 }
 
-/// Keyed by operation key and grant version.
+/// The one record of an operation key. The grant version is content, not part of the key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OperationRecord {
+    pub grant_version: u64,
+    pub state: OperationState,
+}
+
 pub trait IdempotencyStorePort {
-    fn state(
-        &self,
-        operation_key: &OperationKey,
-        grant_version: u64,
-    ) -> Result<Option<OperationState>, PortError>;
-    /// Marks the operation in flight and returns `None`, or changes nothing and
-    /// returns the state already recorded.
+    fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError>;
+    /// Records the operation as in flight and returns `None`; if the key already has a
+    /// record, for any grant version, changes nothing and returns it.
     fn reserve(
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
-    ) -> Result<Option<OperationState>, PortError>;
+    ) -> Result<Option<OperationRecord>, PortError>;
+    /// Accepts only an in-flight record of the same version, and only `CompleteAndTrigger`
+    /// or `BlockDownstreamAndEscalate`; otherwise rejects and changes nothing.
     fn complete(
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
     ) -> Result<(), PortError>;
+    /// Removes an in-flight record. Only for an executor's `Rejected`; rejects and changes
+    /// nothing when there is no record, the version differs or it is completed.
+    fn release(
+        &mut self,
+        operation_key: &OperationKey,
+        grant_version: u64,
+    ) -> Result<(), PortError>;
+    /// Every in-flight `(operation key text, record)`, to find operations that are stuck.
+    fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError>;
 }

@@ -1,13 +1,18 @@
 //! Revocation and unclear results. Implemented by PD-DA-RECONCILE-01.
 use super::evaluate::EvaluatePorts;
-use crate::core::contracts::{AuthorityRequest, Decision, ExecutorOutcome, OperationKey};
+use crate::core::contracts::{AuthorityRequest, ExecutorOutcome, Refusal};
+use crate::ports::IdempotencyStorePort;
 
-/// Settles a dispatched operation from the platform's own state. It is given no
-/// executor, so it cannot retry. `Err` carries the decision that ends the operation.
+/// Holds no executor, so reconciling cannot send an operation again.
+pub struct ReconcilePorts<'a> {
+    pub evidence: EvaluatePorts<'a>,
+    pub idempotency: &'a mut dyn IdempotencyStorePort,
+}
+
+/// Settles a dispatched operation from the platform's own state.
 pub fn reconcile(
-    _ports: &mut EvaluatePorts<'_>,
+    _ports: &mut ReconcilePorts<'_>,
     _request: &AuthorityRequest,
-    _operation_key: &OperationKey,
-) -> Result<ExecutorOutcome, Decision> {
+) -> Result<ExecutorOutcome, Refusal> {
     unimplemented!("PD-DA-RECONCILE-01")
 }
