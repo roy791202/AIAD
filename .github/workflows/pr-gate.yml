@@ -30,4 +30,4 @@ jobs:
         run: pip install "pytest==9.1.1"
 
       - name: Run PR gate (lint + unit subset)
-        run: python scripts/pd_ci_pr_gate.py
+        run: python -I scripts/pd_ci_pr_gate.py

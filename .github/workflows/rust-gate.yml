@@ -23,7 +23,7 @@ jobs:
           cargo --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate baseline gate
-        run: python -m unittest discover -s tests -p test_rust_baseline_gate.py -v
+        run: python -I -m unittest discover -s tests -p test_rust_baseline_gate.py -v
       - name: Build native fixture helpers
         working-directory: apps/sgenaxis-desktop
         shell: pwsh
@@ -48,7 +48,7 @@ jobs:
         run: cargo test --lib --locked
       - name: Install acceptance fixture tools
         run: |
-          python -m pip install pytest==9.1.1
+          python -I -m pip install pytest==9.1.1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -58,8 +58,8 @@ jobs:
       - name: Prepare isolated real MSI fixture
         run: |
           $fixture = Join-Path $env:RUNNER_TEMP 'pr1-packaging-fixture'
-          python scripts/prepare_packaging_test_fixture.py --output $fixture
+          python -I scripts/prepare_packaging_test_fixture.py --output $fixture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "ELUSLOT_PACKAGING_TEST_ROOT=$fixture" >> $env:GITHUB_ENV
       - name: Retained acceptance and guard tests
-        run: python -m pytest tests/test_added_test_disables.py tests/test_pd_live_cli_smoke_01.py tests/test_pd_m2_e2e_loop_01.py tests/test_pd_mcp_live_smoke_01.py tests/test_pd_rel_02_wix.py tests/test_pd_release_rec_01.py -q
+        run: python -m pytest tests/test_added_test_disables.py tests/test_ai_hooks.py tests/test_pd_live_cli_smoke_01.py tests/test_pd_m2_e2e_loop_01.py tests/test_pd_mcp_live_smoke_01.py tests/test_pd_rel_02_wix.py tests/test_pd_release_rec_01.py -q

@@ -30,7 +30,7 @@ jobs:
         run: pip install "pytest==9.1.1"
 
       - name: OS matrix stub (linux) + PD-CI-01 gate
-        run: python scripts/pd_ci_os_matrix_stub.py --ci --os linux
+        run: python -I scripts/pd_ci_os_matrix_stub.py --ci --os linux
 
   # --- windows (windows-latest, free GH-hosted) ---
   matrix-windows:
@@ -50,7 +50,7 @@ jobs:
         run: pip install "pytest==9.1.1"
 
       - name: OS matrix stub (windows) + PD-CI-01 gate
-        run: python scripts/pd_ci_os_matrix_stub.py --ci --os windows
+        run: python -I scripts/pd_ci_os_matrix_stub.py --ci --os windows
 
   # --- macos placeholder (NO paid mac runner) ---
   # Default: runs on ubuntu and records macos cell as NOT RUN.
@@ -76,4 +76,4 @@ jobs:
       - name: OS matrix stub (macos)
         env:
           PD_MATRIX_MACOS_ENABLED: ${{ vars.ENABLE_MACOS_MATRIX }}
-        run: python scripts/pd_ci_os_matrix_stub.py --ci --os macos
+        run: python -I scripts/pd_ci_os_matrix_stub.py --ci --os macos

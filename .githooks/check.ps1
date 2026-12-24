@@ -1,4 +1,4 @@
-<#
+﻿<#
  Git hooks（第 3 層強制）：pre-commit / commit-msg 共用。PowerShell 5.1 / 7 皆可。
  由 .githooks/pre-commit、.githooks/commit-msg 呼叫；安裝：scripts/install-git-hooks.ps1
  錯誤＝擋下 commit；警告＝只提示。不要用 --no-verify 跳過（AI Hooks 也會擋）。
@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 . (Join-Path $PSScriptRoot 'validate-board.ps1') -Library
 $errs = [Collections.Generic.List[string]]::new(); $warns = [Collections.Generic.List[string]]::new()
-function G([string[]]$a) { $o = & git @a 2>$null; if ($LASTEXITCODE -ne 0) { return $null }; return ($o -join "`n") }
+# git 在 stderr 的提示不是錯誤：Windows PowerShell 5.1 搭配 Stop 會把它當成例外，所以呼叫外部程式時用 Continue
+function G([string[]]$a) { $ErrorActionPreference = 'Continue'; $o = & git @a 2>$null; if ($LASTEXITCODE -ne 0) { return $null }; return ($o -join "`n") }
 
 if ($Mode -eq 'commit-msg') {
   $msg = (Get-Content -LiteralPath $MsgFile -Encoding UTF8 | Where-Object { $_ -notmatch '^#' } | Select-Object -First 1)
@@ -40,7 +41,9 @@ if ($Mode -eq 'commit-msg') {
   $python = Get-Command python -ErrorAction SilentlyContinue
   if (-not $python) { $errs.Add('找不到 Python，無法檢查測試停用，拒絕提交') }
   else {
-    $disableOutput = & $python.Source (Join-Path (G @('rev-parse', '--show-toplevel')) 'scripts/check_added_test_disables.py') 2>&1
+    $ErrorActionPreference = 'Continue'
+    $disableOutput = & $python.Source -I (Join-Path (G @('rev-parse', '--show-toplevel')) 'scripts/check_added_test_disables.py') 2>&1
+    $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { $errs.Add("測試停用檢查失敗：$($disableOutput -join ' ') ") }
   }
   # 版本同步：Cargo.toml / package.json / tauri.conf.json
