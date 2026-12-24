@@ -34911,7 +34911,7 @@
           "given": "the bot token and the chat are set in the environment",
           "when": "one message with markup characters and non-ASCII text is sent",
           "then": "the Telegram service receives exactly one request for that chat",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-17",
@@ -34919,7 +34919,7 @@
           "given": "the Telegram service <behaviour>",
           "when": "a message is sent",
           "then": "the failure is reported within the time limit and the program does not crash",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-18",
@@ -34927,7 +34927,7 @@
           "given": "the bot token and the chat are set only in the environment",
           "when": "sending succeeds, fails or times out",
           "then": "neither appears in output, monitor files, board text or any started program's command line",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -34975,6 +34975,11 @@
           "at": "2026-12-24T17:22:48+08:00",
           "by": "dev-agent",
           "text": "情境 06-13～06-15 標 Red：PD-ALERT-OBSERVE-01 的測試已存在（tests/observe.rs），尚未獨立驗收。06-13：s_alert_06_13_observe_writes_nothing；06-14：s_alert_06_14_one_entry_per_stall、s_alert_06_14_damaged_record_is_reported；06-15：s_alert_06_15_write_is_explicit。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-16～06-18 標 Red：PD-ALERT-TELEGRAM-SEND-01 的測試已存在（tests/telegram_send.rs），尚未獨立驗收。06-16：s_alert_06_16_*（2 條）；06-17：s_alert_06_17_*（4 條）；06-18：s_alert_06_18_*（5 條，另有 telegram_send.rs 內 1 條單元測試）。S-9 要真的 bot，未測。其他情境未動。"
         },
         {
           "at": "2026-12-24T18:51:27+08:00",
@@ -35327,14 +35332,16 @@
       "level": "Task",
       "title": "T20 真的 Telegram 傳輸",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T14:20:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T18:27:14+08:00",
+      "updatedAt": "2026-12-24T18:45:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/345",
       "estimate": {
         "hours": 3
       },
@@ -35358,6 +35365,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。用 System32 的 curl.exe 送純文字；網址、token、chat、訊息只從 stdin 傳入，curl 以空環境啟動（不讀 .curlrc、不用 proxy）；正式位址寫死且限 https；10 秒總時限；不重試、不跟隨重新導向。RED：空殼時 11 條全失敗；GREEN：11 條全過，另 1 條單元測試。尚未接到 run_tick（T13）；沒有連過 Telegram、沒有建立 bot、沒有讀取 token。規格疑點（4096 的計算、proxy）見 PR #345。"
         }
       ],
       "history": [
@@ -35367,6 +35379,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T18:45:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #345；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

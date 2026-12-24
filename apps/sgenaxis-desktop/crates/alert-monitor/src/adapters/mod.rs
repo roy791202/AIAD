@@ -14,4 +14,5 @@ pub mod runner;
 pub mod schedule;
 pub mod state;
 pub mod telegram;
+pub mod telegram_send;
 pub mod tick_scheduled;
