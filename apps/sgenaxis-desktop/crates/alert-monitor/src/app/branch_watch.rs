@@ -8,9 +8,10 @@ use crate::app::run_tick::parse_rfc3339;
 use crate::core::rules::branch_task::{
     drop_unstarted, task_of_branch, Branch, MainTask, PullTitle,
 };
+use crate::core::verdict::Light;
 use crate::ports::{
     BranchPort, BranchScan, CiState, ClockPort, GitHubStatusPort, PortError, PullRequest,
-    PullRequestPort, PullState, Skipped,
+    PullRequestPort, PullState, Skipped, ThresholdConfigPort,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -118,6 +119,19 @@ const FAILURE_LIMIT: u32 = 3;
 const GITHUB_DOWN: &str = "GitHub unavailable";
 const BUDGET_SPENT: &str = "GitHub query time budget used up";
 const NO_CLOCK: &str = "the time of this computer could not be read";
+
+/// A Task on which nothing happened for too long.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stalled<'a> {
+    pub work: &'a TaskActivity,
+    pub idle_minutes: u64,
+    pub light: Light,
+}
+
+/// Not judged yet.
+pub fn stalled<'a>(_: &'a Survey, _: &dyn ThresholdConfigPort) -> Vec<Stalled<'a>> {
+    Vec::new()
+}
 
 /// Why a question has no answer.
 enum Unread {

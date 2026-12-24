@@ -16,13 +16,17 @@ use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
 use crate::adapters::tick_scheduled::ScheduledTick;
-use crate::ports::{BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError};
+use crate::ports::{
+    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError, PullPage,
+    PullRequestPort,
+};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 pub const TOKEN_VAR: &str = "ALERT_MONITOR_GH_TOKEN";
 
@@ -136,6 +140,10 @@ pub trait Outside {
     /// The board at `path`; what it writes gets its time from `clock`.
     fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
+    /// The pull requests of `repo`. Only the real machine has any.
+    fn pulls(&self, _repo: &str, _token: Option<String>) -> Box<dyn PullRequestPort> {
+        Box::new(NoPulls)
+    }
     /// The Task Scheduler. Only the real machine has one.
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
         Box::new(NoScheduler)
@@ -143,6 +151,14 @@ pub trait Outside {
     /// Path of the running program.
     fn program(&self) -> Option<PathBuf> {
         std::env::current_exe().ok()
+    }
+}
+
+/// No GitHub to ask.
+struct NoPulls;
+impl PullRequestPort for NoPulls {
+    fn pulls(&self, _: Option<&str>, _: u32, _: Duration) -> Result<PullPage, PortError> {
+        Err(PortError::Unavailable("there is no GitHub here".into()))
     }
 }
 
@@ -189,6 +205,7 @@ pub struct Files {
     pub last_run: PathBuf,
     pub lock: PathBuf,
     pub observed: PathBuf,
+    pub branches: PathBuf,
 }
 
 impl Files {
@@ -204,6 +221,7 @@ impl Files {
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
             observed: own.join("observed.json"),
+            branches: own.join("branches.json"),
         }
     }
 }
