@@ -396,12 +396,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1130,6 +1125,46 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
         self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn discard_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty discard path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all discard paths are out of scope".into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before discard-file".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use discard-file to clear conflict state"
+                    .into(),
+            ));
+        }
+        let tracked = self.run(repo, &["ls-files", "--", rel])?;
+        if tracked.trim().is_empty() {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        // Restore one tracked worktree path from the index/HEAD snapshot.
+        // Exactly one pathspec. Never `--hard` / `clean` / `rm` / `-f` / `.` / `-A`.
+        self.run(repo, &["restore", "--worktree", "--", rel])?;
         Ok(())
     }
 

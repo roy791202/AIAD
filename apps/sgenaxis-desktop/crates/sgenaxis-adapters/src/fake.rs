@@ -611,6 +611,10 @@ struct FakeGitWriteState {
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
     last_unstage_file: HashMap<String, String>,
+    /// repo → last approved discard-file path (worktree restore of one tracked path).
+    last_discard_file: HashMap<String, String>,
+    /// repo → tracked paths eligible for discard (default includes `a.txt`).
+    tracked_files: HashMap<String, Vec<String>>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
@@ -896,6 +900,12 @@ impl FakeGitWrite {
     pub fn last_unstage_file(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved discard-file path for `repo`, if any.
+    pub fn last_discard_file(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_discard_file.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved stage-hunk `(path, patch, content_hash)` for `repo`, if any.
@@ -2102,6 +2112,60 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn discard_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty discard path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all discard paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before discard-file".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use discard-file to clear conflict state"
+                    .into(),
+            ));
+        }
+        let tracked = st
+            .tracked_files
+            .entry(key.clone())
+            .or_insert_with(|| vec!["a.txt".into()]);
+        if !tracked.iter().any(|p| p == rel) {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        st.last_discard_file.insert(key, rel.to_string());
         Ok(())
     }
 

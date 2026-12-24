@@ -2560,6 +2560,8 @@
           ? "審核暫存檔案"
           : op === "unstage-file"
           ? "審核取消暫存檔案"
+          : op === "discard-file"
+          ? "審核放棄工作區檔案"
           : op === "stage-hunk"
           ? "審核暫存區塊"
           : op === "remote-remove"
@@ -2646,6 +2648,10 @@
           ? "核准後經 git_write_stage_file → GitWritePort；於儲存庫根執行 git add -- " +
             (payload.path || "") +
             "（單一 pathspec）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與衝突儲存分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以暫存標記衝突已解決。已暫存路徑為成功 no-op。拒絕則無突變。"
+          : op === "discard-file"
+          ? "核准後經 git_write_discard_file → GitWritePort；於儲存庫根執行 git restore --worktree -- " +
+            (payload.path || "") +
+            "。只還原一個已追蹤路徑。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／git clean／rm／-f。Index、其他路徑與 HEAD 不變。拒絕則無突變。"
           : op === "unstage-file"
           ? "核准後經 git_write_unstage_file → GitWritePort；於儲存庫根執行 git reset -- " +
             (payload.path || "") +
@@ -3458,6 +3464,35 @@
             true
           );
           toast("暫存區塊失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "discard-file") {
+        const path = pendingGitWrite.path || "";
+        const dto = await invoke("git_write_discard_file", {
+          args: {
+            repo: repo,
+            path: path,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已放棄工作區 " +
+              path +
+              "（經 GitWritePort；git restore --worktree -- path；未 hard reset／未 clean）",
+            false
+          );
+          toast("放棄工作區完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "放棄工作區失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（工作區依 Git 真實結果保留；未 git clean／未 reset --hard）",
+            true
+          );
+          toast("放棄工作區失敗（未假裝成功）");
           await cmdGitRefresh();
         }
       } else if (op === "unstage-file") {
@@ -4344,6 +4379,9 @@
         },
         unstageFile: function (path) {
           showGitApprove("unstage-file", { path: path || "" });
+        },
+        discardFile: function (path) {
+          showGitApprove("discard-file", { path: path || "" });
         },
         stageHunk: async function (path, patch, contentHash) {
           let hunkPatch = patch || "";

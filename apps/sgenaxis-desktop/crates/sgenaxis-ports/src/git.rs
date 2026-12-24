@@ -605,6 +605,23 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Restore one tracked worktree path to HEAD. Requires approval.
+    /// `git restore --worktree -- <path>` from the repo root. Exactly one pathspec.
+    /// Never `.` / `-A` / commit / push / `reset --hard` / `git clean` / `rm` /
+    /// `--force` / `-f` as force. Never merge / rebase / pull / fetch.
+    /// Distinct from [`Self::unstage_file`] (index mixed reset) and from
+    /// [`Self::conflict_abort`] (`--abort`). Index, other paths, and HEAD stay
+    /// unchanged. Empty, option-like (`-…`), `..`, and `.` paths fail honestly
+    /// with no mutation. Untracked and missing paths fail honestly (never
+    /// `git clean` / `rm`). In-progress merge/rebase/cherry-pick/revert with
+    /// unmerged paths fails honestly (`OPERATION_IN_PROGRESS`).
+    fn discard_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Stage one selected text hunk without committing. Requires approval.
     /// `git apply --cached --check -` then `git apply --cached -` with the patch
     /// on stdin. Never commit / push / `git add -A` / `git add -- .` /

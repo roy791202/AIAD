@@ -37,12 +37,13 @@ use eluslot_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
+    perform_git_discard_file, perform_git_stage_hunk, perform_git_unstage_all,
+    perform_git_unstage_file,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
+    GitDiscardFileResult, GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
@@ -61,8 +62,8 @@ use crate::dto::{
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
-    GitWriteStashPushArgs, GitWriteUnstageFileArgs,
+    GitWriteDiscardFileArgs, GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs,
+    GitWriteStashArgs, GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
     ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
@@ -450,6 +451,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_unstage_all",
         "git_write_stage_file",
         "git_write_unstage_file",
+        "git_write_discard_file",
         "git_write_stage_hunk",
         "git_write_fetch",
         "git_write_fetch_prune",
@@ -3558,6 +3560,63 @@ pub fn git_write_unstage_file(
     perform_git_write_unstage_file(root.git_write(), &repo, &args.path, args.approved)
 }
 
+fn git_discard_file_result_dto(r: GitDiscardFileResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_discard_file(
+    write: &dyn GitWritePort,
+    repo: &str,
+    path: &str,
+    approved: bool,
+    occupying_run: Option<&str>,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_discard_file_result_dto(perform_git_discard_file(
+        write,
+        repo,
+        path,
+        approved,
+        occupying_run,
+    )))
+}
+
+/// Approval-gated `git restore --worktree -- path` (FILE-DISCARD).
+/// Never reset --hard / clean / rm / force. Occupying Run refuses before GitWritePort.
+#[tauri::command]
+pub fn git_write_discard_file(
+    app: State<'_, AppState>,
+    state: State<'_, HostState>,
+    args: GitWriteDiscardFileArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_discard_file").map_err(|e| e.to_string())?;
+    let occupying = {
+        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        dispatch.occupying_run_for_git_switch()
+    };
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "discard-file".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_discard_file(
+        root.git_write(),
+        &repo,
+        &args.path,
+        args.approved,
+        occupying.as_deref(),
+    )
+}
+
 fn git_stage_hunk_result_dto(r: GitStageHunkResult) -> GitWriteResultDto {
     GitWriteResultDto {
         ok: r.ok,
@@ -6188,6 +6247,46 @@ mod git_ui_tests {
         assert!(ok.ok);
         assert_eq!(ok.op, "unstage-file");
         assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+        assert_eq!(w.local_commit_count("/r"), 0);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_discard_file_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_discard_file"));
+        assert!(!is_allowed("git_discard_file"));
+        assert!(!is_allowed("git_restore"));
+        assert!(!is_allowed("git_clean"));
+
+        let w = FakeGitWrite::new();
+        let denied = perform_git_write_discard_file(&w, "/r", "a.txt", false, None).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_discard_file("/r").is_none());
+
+        let occupied =
+            perform_git_write_discard_file(&w, "/r", "a.txt", true, Some("run-42")).unwrap();
+        assert!(!occupied.ok);
+        assert!(occupied.message.contains("run-42"));
+        assert!(w.last_discard_file("/r").is_none());
+
+        w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+        let conflict = perform_git_write_discard_file(&w, "/r", "src/a.rs", true, None).unwrap();
+        assert!(!conflict.ok);
+        assert!(conflict.message.contains("OPERATION_IN_PROGRESS"));
+        assert!(w.last_discard_file("/r").is_none());
+
+        let w = FakeGitWrite::new();
+        let invalid = perform_git_write_discard_file(&w, "/r", "../x", true, None).unwrap();
+        assert!(!invalid.ok);
+        assert!(w.last_discard_file("/r").is_none());
+
+        let ok = perform_git_write_discard_file(&w, "/r", "a.txt", true, None).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "discard-file");
+        assert_eq!(w.last_discard_file("/r").as_deref(), Some("a.txt"));
+        assert!(w.last_unstage_file("/r").is_none());
         assert_eq!(w.local_commit_count("/r"), 0);
         assert_eq!(w.push_count("/r"), 0);
     }

@@ -26944,6 +26944,124 @@
       ]
     },
     {
+      "id": "S-GIT-WRITE-DISCARD-FILE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式放棄單一已追蹤工作區檔案，以免誤用 reset --hard",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:20:00+00:00",
+      "updatedAt": "2026-12-13T21:20:00+00:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-1",
+          "title": "Denied approval does not discard",
+          "status": "Green",
+          "given": "tracked dirty path",
+          "when": "discard_file denied",
+          "then": "PermissionDenied; no mutation"
+        },
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-2",
+          "title": "Granted restore one tracked path",
+          "status": "Green",
+          "given": "tracked dirty worktree",
+          "when": "discard_file granted",
+          "then": "git restore --worktree -- path; index/HEAD/other unchanged"
+        },
+        {
+          "id": "PD-GIT-DISCARD-FILE-01-3",
+          "title": "Empty option-like missing fail honestly",
+          "status": "Green",
+          "given": "dirty tree",
+          "when": "empty/./../-flag/missing",
+          "then": "fail; no mutation"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "text": "Story registered so Task scenarioIds validate. Dev does not set Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "note": "Created because preprod card was missing; needed for Task parent/scenarioIds."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-DISCARD-FILE-01",
+      "level": "Task",
+      "title": "GIT：審核式 discard_file（restore --worktree 單一路徑）",
+      "parentId": "S-GIT-WRITE-DISCARD-FILE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-13T21:20:00+00:00",
+      "updatedAt": "2026-12-13T22:00:00+00:00",
+      "startedAt": "2026-12-13T21:20:00+00:00",
+      "owner": "dev-agent (cursor-grok-4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/192",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-DISCARD-FILE-01-1",
+        "PD-GIT-DISCARD-FILE-01-2",
+        "PD-GIT-DISCARD-FILE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "text": "Claimed In Progress. TDD-lock GitWritePort.discard_file. Do not set Done/blue/approvedBy."
+        },
+        {
+          "at": "2026-12-13T22:00:00+00:00",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "text": "READY_FOR_TDD. GitWritePort::discard_file implemented (StdGit+Fake). Occupying Run refuses before port. src-tauri cargo test not run here (host Cargo 1.83 vs edition2024). Independent verifier must re-run tests. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-13T22:05:00+00:00",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "text": "Draft PR https://github.com/roy791202/AIAD/pull/192 recorded. Independent TDD/review dispatched separately. Will not merge or set Done; will not open another PR for this card."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-13T21:20:00+00:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "note": "Claimed; branch cursor/discard-file-worktree-438f"
+        },
+        {
+          "at": "2026-12-13T22:00:00+00:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor-grok-4.6)",
+          "note": "READY_FOR_TDD. Local adapter/host pd_git_discard_file tests Green. Independent TDD must re-run. Do not merge / Done / blue."
+        }
+      ]
+    },
+    {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
       "level": "Task",
       "title": "AI Dev skills 重構：主索引＋按需 references，消除 13 項規則矛盾",

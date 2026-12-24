@@ -1693,6 +1693,64 @@ fn gated_git_write_blocks_unstage_file_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+#[test]
+fn pd_git_discard_file_01_1_fake_denied() {
+    let w = FakeGitWrite::new();
+    let denied = w.discard_file("/r", "a.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_discard_file("/r").is_none());
+    assert!(w.last_unstage_file("/r").is_none());
+    assert_eq!(w.local_commit_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_discard_file_01_2_fake_granted_records_one_path() {
+    let w = FakeGitWrite::new();
+    w.discard_file("/r", "a.txt", GitWriteApproval::granted())
+        .expect("approved discard records tracked path");
+    assert_eq!(w.last_discard_file("/r").as_deref(), Some("a.txt"));
+    assert!(w.last_unstage_file("/r").is_none());
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.discard_file("/r", "src/a.rs", GitWriteApproval::granted());
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(w.last_discard_file("/r").as_deref(), Some("a.txt"));
+}
+
+#[test]
+fn pd_git_discard_file_01_3_fake_empty_option_missing() {
+    let w = FakeGitWrite::new();
+    w.discard_file("/r", "a.txt", GitWriteApproval::granted())
+        .expect("seed last discard");
+    for path in [
+        "",
+        "-",
+        "-A",
+        "--force",
+        "../secret",
+        "a/../b",
+        ".",
+        "-f",
+        "..",
+    ] {
+        let err = w.discard_file("/r", path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(w.last_discard_file("/r").as_deref(), Some("a.txt"));
+    }
+    let missing = w.discard_file("/r", "missing.txt", GitWriteApproval::granted());
+    assert!(missing.is_err());
+    assert_eq!(w.last_discard_file("/r").as_deref(), Some("a.txt"));
+}
+
+#[test]
+fn gated_git_write_blocks_discard_file_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.discard_file("/any", "a.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
 const TEXT_HUNK: &str =
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 
