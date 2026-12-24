@@ -35580,6 +35580,48 @@
       ]
     },
     {
+      "id": "PD-CI-FLAKY-TESTS-01",
+      "level": "Task",
+      "title": "查明並修正高負載下偶發失敗的測試（mcp_stdio、board_guard）",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T03:40:00+08:00",
+      "startedAt": "2026-12-25T03:40:00+08:00",
+      "updatedAt": "2026-12-25T06:36:12+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/362",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T06:36:12+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改測試，產品未動。board_guard：git 會呼叫 ssh 程式兩次，第二次列行程時被 30 秒上限中止，現在只記錄連線那次；同負載失敗 45/96 → 0/96。mcp_stdio：結束子程序後只剩 125 ms、靠 sleep 對時間、輔助程式首次啟動過慢，改為等事件並先啟動一次；同負載整組失敗 101/256 → 1/256，剩下 1 次是 initialize_no_response 1.03 秒超過 1 秒上限，未放寬上限，極高負載下仍可能發生。9 種變異都抓得到，已還原。第三處 win_fs_notify_stop 是產品缺陷，另案 PD-FS-NOTIFY-STOP-01。見 PR #362。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T03:40:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:36:12+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #362；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-ALERT-TELEGRAM-TESTS-02",
       "level": "Task",
       "title": "Telegram 傳輸測試：補 204 與 curl 環境變數，並查 exit 56",
