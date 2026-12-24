@@ -36964,7 +36964,10 @@
             "tests/registry_identity.rs::s_da_02_6_forged_approval_no_grant",
             "tests/registry_identity.rs::s_da_02_6_unavailable_identity_registers_nothing",
             "tests/registry_identity.rs::s_da_02_6_issuer_cannot_be_the_subject",
+            "tests/registry_identity.rs::s_da_02_6_version_has_to_fit_the_audit_format",
             "tests/registry_identity.rs::s_da_02_6_wildcard_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_unclear_name_in_any_field_is_rejected",
+            "tests/registry_identity.rs::s_da_02_6_visible_names_in_any_script_are_accepted",
             "tests/registry_identity.rs::s_da_02_6_errors_never_carry_grant_content",
             "tests/registry_identity.rs::s_da_02_6_version_must_exceed_every_registered_one",
             "tests/registry_identity.rs::s_da_02_6_version_is_compared_with_the_largest_of_the_target",
@@ -37717,7 +37720,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T17:37:49+08:00",
-      "updatedAt": "2026-12-24T17:59:23+08:00",
+      "updatedAt": "2026-12-24T21:32:49+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37749,6 +37752,11 @@
           "at": "2026-12-24T17:59:23+08:00",
           "by": "dev-agent",
           "text": "送驗前補強：同一 grant_id 已登記過（含已撤銷）時，新版本的 subject、action、resource、target 必須與先前相同，否則 Rejected；要換範圍就用新的 grant_id。規格未寫，管理者採較嚴做法，P3 真實 registry 應沿用。RED：新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 22 條全過。S-DA-02-6 的 DENIED 半邊由 T05 認領；approval 未綁定 grant 內容，列為 P3 啟用前必辦。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "by": "dev-agent",
+          "text": "依驗收意見補強登記：七個名稱欄位空白、含看不見的字元（共用 core 的 is_clear_text）或前後有空格就拒絕，錯誤指出欄位與原因；版本超過 i64 上限拒絕；issuer 與 subject 比對不分大小寫。RED：各條新規則的測試在實作前失敗；GREEN：tests/registry_identity.rs 25 條全過。P3 前提：核准是否真的存在、同一 repo 不同寫法的正規化。同形字擋不住。"
         }
       ],
       "history": [
@@ -37772,6 +37780,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "送驗前補強登記規則；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T21:32:49+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "依驗收意見補強登記檢查；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

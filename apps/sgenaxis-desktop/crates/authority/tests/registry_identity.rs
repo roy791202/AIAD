@@ -177,6 +177,79 @@ fn s_da_02_6_wildcard_in_any_field_is_rejected() {
     }
 }
 
+/// A name that only looks right, field by field; the error says which field and why.
+#[test]
+fn s_da_02_6_unclear_name_in_any_field_is_rejected() {
+    type Field = fn(&mut Grant) -> &mut String;
+    let fields: [(&str, Field); 7] = [
+        ("grant_id", |g| &mut g.grant_id),
+        ("issuer", |g| &mut g.issuer),
+        ("subject", |g| &mut g.subject),
+        ("action", |g| &mut g.action),
+        ("resource", |g| &mut g.resource),
+        ("target", |g| &mut g.target),
+        ("approval_ref", |g| &mut g.approval_ref),
+    ];
+    let (unseen, spaces) = (
+        "character that cannot be seen",
+        "starts or ends with a space",
+    );
+    for (name, field) in fields {
+        let valid = field(&mut grant("G1", 2)).clone();
+        let (first, rest) = valid.split_at(1);
+        for (text, reason) in [
+            (String::new(), unseen),
+            (" ".into(), unseen),
+            ("\u{200b}\u{feff}".into(), unseen),
+            (format!("\u{feff}{valid}"), unseen),
+            (format!("{first}\u{200b}{rest}"), unseen),
+            (format!("{valid}\u{202e}"), unseen),
+            (format!("{first}\0{rest}"), unseen),
+            (format!("{valid}\n"), unseen),
+            (format!("{first}\u{a0}{rest}"), unseen),
+            // Emoji joined or styled by invisible characters are refused as well.
+            (format!("{valid}\u{2764}\u{fe0f}"), unseen),
+            (format!("{valid}\u{1f468}\u{200d}\u{1f467}"), unseen),
+            (format!(" {valid}"), spaces),
+            (format!("{valid} "), spaces),
+        ] {
+            let mut unclear = grant("G1", 2);
+            *field(&mut unclear) = text.clone();
+            // Verified, so that only the name can be the reason.
+            let identity = MockIdentity::default()
+                .with_issuer("owner")
+                .with_approval("owner", "approval-1")
+                .with_issuer(&unclear.issuer)
+                .with_approval(&unclear.issuer, &unclear.approval_ref);
+            let mut registry = InMemoryRegistry::new(Arc::new(identity));
+            registry.register_verified(grant("G1", 1)).unwrap();
+            let Err(PortError::Rejected(why)) = registry.register_verified(unclear) else {
+                panic!("{name}: {text:?} was accepted");
+            };
+            assert!(why.starts_with(&format!("{name} ")), "{name}: {why}");
+            assert!(why.contains(reason), "{name}, {text:?}: {why}");
+            // Nothing was registered, and the version is still free.
+            assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 1))));
+            assert_eq!(registry.register_verified(grant("G1", 2)), Ok(()));
+        }
+    }
+}
+
+#[test]
+fn s_da_02_6_visible_names_in_any_script_are_accepted() {
+    let named = Grant {
+        subject: "代理 甲".into(),
+        resource: "example/r\u{e9}po \u{1f680}".into(),
+        ..grant("G 1", 1)
+    };
+    let mut registry = registry_with([named.clone()]);
+    let mut request = request();
+    request.subject = named.subject.clone();
+    request.resource = named.resource.clone();
+    assert_eq!(registry.grant(&request), Ok(Some(named)));
+    assert_eq!(registry.revoke("G 1"), Ok(()));
+}
+
 #[test]
 fn s_da_02_6_errors_never_carry_grant_content() {
     let sample = Grant {
@@ -209,6 +282,10 @@ fn s_da_02_6_errors_never_carry_grant_content() {
         },
         Grant {
             approval_ref: "secret-approval".into(),
+            ..next.clone()
+        },
+        Grant {
+            approval_ref: "secret-\u{200b}approval".into(),
             ..next.clone()
         },
     ] {

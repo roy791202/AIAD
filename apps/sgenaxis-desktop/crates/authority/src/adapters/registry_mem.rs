@@ -1,5 +1,5 @@
 //! In-memory registry of grants. Starts empty; only a verified grant gets in.
-use crate::core::contracts::{AuthorityRequest, Grant, GrantStatus};
+use crate::core::contracts::{is_clear_text, AuthorityRequest, Grant, GrantStatus};
 use crate::ports::{IdentityPort, PortError, RegistryPort};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -52,13 +52,37 @@ fn has_wildcard(grant: &Grant) -> bool {
     fields.into_iter().any(|text| text.contains('*'))
 }
 
+/// Names are compared and recorded as they are, so one that only looks like another must
+/// not get in. Look-alike letters of other scripts are not noticed.
+fn check_names(grant: &Grant) -> Result<(), PortError> {
+    for (field, text) in [
+        ("grant_id", &grant.grant_id),
+        ("issuer", &grant.issuer),
+        ("subject", &grant.subject),
+        ("action", &grant.action),
+        ("resource", &grant.resource),
+        ("target", &grant.target),
+        ("approval_ref", &grant.approval_ref),
+    ] {
+        if !is_clear_text(text) {
+            return Err(rejected(&format!(
+                "{field} is blank or contains a character that cannot be seen"
+            )));
+        }
+        if text.trim() != text {
+            return Err(rejected(&format!("{field} starts or ends with a space")));
+        }
+    }
+    Ok(())
+}
+
 /// An operation key names neither the subject nor the grant, so the version has to tell
 /// all grants of a target apart.
 fn same_target(a: &Grant, b: &Grant) -> bool {
     a.action == b.action && a.resource == b.resource && a.target == b.target
 }
 
-/// The text is fixed: it never repeats what the grant or another port said.
+/// The text is fixed, at most with a field name: it never repeats what the grant or another port said.
 fn rejected(reason: &str) -> PortError {
     PortError::Rejected(reason.to_owned())
 }
@@ -77,6 +101,7 @@ impl RegistryPort for InMemoryRegistry {
 
     fn register_verified(&mut self, grant: Grant) -> Result<(), PortError> {
         self.ensure_available()?;
+        check_names(&grant)?;
         if grant.issuer.to_lowercase() == grant.subject.to_lowercase() {
             return Err(rejected("issuer and subject are the same"));
         }
