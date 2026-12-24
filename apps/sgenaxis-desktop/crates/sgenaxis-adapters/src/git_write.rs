@@ -208,6 +208,33 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Revisions that would become flags, ranges, or `--source=-`.
+pub(crate) fn restore_rev_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t == "."
+        || t == ".."
+        || t == "-"
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.contains(' ')
+        || lower.contains("..")
+        || matches!(
+            lower.as_str(),
+            "--staged"
+                | "--overlay"
+                | "-f"
+                | "--force"
+                | "--worktree"
+                | "--source"
+                | "--source=-"
+                | "checkout"
+                | "switch"
+        )
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -594,6 +621,16 @@ impl GitWritePort for GatedGitWrite {
     fn unstage_file(
         &self,
         _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn restore_from_rev(
+        &self,
+        _repo: &str,
+        _rev: &str,
         _path: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {

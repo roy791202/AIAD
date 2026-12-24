@@ -37,12 +37,13 @@ use eluslot_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
+    perform_git_restore_from_rev, perform_git_stage_hunk, perform_git_unstage_all,
+    perform_git_unstage_file,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
-    GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
-    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
+    GitRemoteRenameResult, GitRenameResult, GitRestoreFromRevResult, GitSetUpstreamResult,
+    GitStageAllResult, GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult,
+    GitUnstageAllResult, GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
@@ -61,8 +62,8 @@ use crate::dto::{
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
-    GitWriteStashPushArgs, GitWriteUnstageFileArgs,
+    GitWriteRestoreFromRevArgs, GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs,
+    GitWriteStashArgs, GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
     ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
@@ -450,6 +451,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_unstage_all",
         "git_write_stage_file",
         "git_write_unstage_file",
+        "git_write_restore_from_rev",
         "git_write_stage_hunk",
         "git_write_fetch",
         "git_write_fetch_prune",
@@ -3558,6 +3560,54 @@ pub fn git_write_unstage_file(
     perform_git_write_unstage_file(root.git_write(), &repo, &args.path, args.approved)
 }
 
+fn git_restore_from_rev_result_dto(r: GitRestoreFromRevResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_restore_from_rev(
+    write: &dyn GitWritePort,
+    repo: &str,
+    rev: &str,
+    path: &str,
+    approved: bool,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_restore_from_rev_result_dto(perform_git_restore_from_rev(
+        write, repo, rev, path, approved,
+    )))
+}
+
+/// Approval-gated `git restore --source=<rev> --worktree -- path` (FILE-RESTORE-REV).
+/// Never --staged/--overlay/-f/--source=-. Never checkout branch / reset --hard / push.
+#[tauri::command]
+pub fn git_write_restore_from_rev(
+    state: State<'_, HostState>,
+    args: GitWriteRestoreFromRevArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_restore_from_rev").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "restore-from-rev".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_restore_from_rev(
+        root.git_write(),
+        &repo,
+        &args.rev,
+        &args.path,
+        args.approved,
+    )
+}
+
 fn git_stage_hunk_result_dto(r: GitStageHunkResult) -> GitWriteResultDto {
     GitWriteResultDto {
         ok: r.ok,
@@ -6188,6 +6238,42 @@ mod git_ui_tests {
         assert!(ok.ok);
         assert_eq!(ok.op, "unstage-file");
         assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+        assert_eq!(w.local_commit_count("/r"), 0);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_restore_from_rev_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_restore_from_rev"));
+        assert!(!is_allowed("git_restore_from_rev"));
+        assert!(!is_allowed("git_restore"));
+        assert!(!is_allowed("git_checkout"));
+
+        let w = FakeGitWrite::new();
+        let denied =
+            perform_git_write_restore_from_rev(&w, "/r", "abc123", "a.txt", false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_restore_from_rev("/r").is_none());
+
+        let invalid =
+            perform_git_write_restore_from_rev(&w, "/r", "--staged", "a.txt", true).unwrap();
+        assert!(!invalid.ok);
+        assert!(w.last_restore_from_rev("/r").is_none());
+
+        let missing =
+            perform_git_write_restore_from_rev(&w, "/r", "abc123", "missing.txt", true).unwrap();
+        assert!(!missing.ok);
+        assert!(w.last_restore_from_rev("/r").is_none());
+
+        let ok = perform_git_write_restore_from_rev(&w, "/r", "abc123", "a.txt", true).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "restore-from-rev");
+        assert_eq!(
+            w.last_restore_from_rev("/r"),
+            Some(("abc123".into(), "a.txt".into()))
+        );
         assert_eq!(w.local_commit_count("/r"), 0);
         assert_eq!(w.push_count("/r"), 0);
     }

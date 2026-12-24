@@ -2560,6 +2560,8 @@
           ? "審核暫存檔案"
           : op === "unstage-file"
           ? "審核取消暫存檔案"
+          : op === "restore-from-rev"
+          ? "審核從修訂還原檔案"
           : op === "stage-hunk"
           ? "審核暫存區塊"
           : op === "remote-remove"
@@ -2650,6 +2652,12 @@
           ? "核准後經 git_write_unstage_file → GitWritePort；於儲存庫根執行 git reset -- " +
             (payload.path || "") +
             "（單一 pathspec，mixed reset：該路徑索引回到 HEAD，不改工作區內容）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
+          : op === "restore-from-rev"
+          ? "核准後經 git_write_restore_from_rev → GitWritePort；於儲存庫根執行 git restore --source=" +
+            (payload.rev || "") +
+            " --worktree -- " +
+            (payload.path || "") +
+            "（單一相對路徑）。不切分支、不加 --staged／--overlay／-f／--source=-、不做 reset --hard／push。HEAD 不移動。缺 oid／缺路徑／空／..／.／選項式名稱誠實失敗。拒絕則無突變。"
           : op === "stage-hunk"
           ? "核准後經 git_write_stage_hunk → GitWritePort；stdin 執行 git apply --cached --check 再 git apply --cached。只處理核對的文字 Hunk 與內容 hash。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已套用的相同 Hunk 為成功 no-op。拒絕則無突變。"
           : op === "remote-remove"
@@ -3458,6 +3466,39 @@
             true
           );
           toast("暫存區塊失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "restore-from-rev") {
+        const path = pendingGitWrite.path || "";
+        const rev = pendingGitWrite.rev || "";
+        const dto = await invoke("git_write_restore_from_rev", {
+          args: {
+            repo: repo,
+            rev: rev,
+            path: path,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已從 " +
+              rev +
+              " 還原工作區 " +
+              path +
+              "（經 GitWritePort；git restore --source=<rev> --worktree -- path；HEAD 未移動）",
+            false
+          );
+          toast("從修訂還原完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "從修訂還原失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（HEAD／索引／工作區依 Git 真實結果保留）",
+            true
+          );
+          toast("從修訂還原失敗（未假裝成功）");
           await cmdGitRefresh();
         }
       } else if (op === "unstage-file") {
@@ -4344,6 +4385,9 @@
         },
         unstageFile: function (path) {
           showGitApprove("unstage-file", { path: path || "" });
+        },
+        restoreFromRev: function (path, rev) {
+          showGitApprove("restore-from-rev", { path: path || "", rev: rev || "" });
         },
         stageHunk: async function (path, patch, contentHash) {
           let hunkPatch = patch || "";

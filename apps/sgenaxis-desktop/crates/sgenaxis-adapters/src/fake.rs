@@ -611,6 +611,8 @@ struct FakeGitWriteState {
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
     last_unstage_file: HashMap<String, String>,
+    /// repo → last approved restore-from-rev `(rev, path)`.
+    last_restore_from_rev: HashMap<String, (String, String)>,
     /// repo → last approved stage-hunk `(path, patch, content_hash)`.
     last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
@@ -896,6 +898,12 @@ impl FakeGitWrite {
     pub fn last_unstage_file(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved restore-from-rev `(rev, path)` for `repo`, if any.
+    pub fn last_restore_from_rev(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_restore_from_rev.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved stage-hunk `(path, patch, content_hash)` for `repo`, if any.
@@ -2102,6 +2110,54 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn restore_from_rev(
+        &self,
+        repo: &str,
+        rev: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let source = rev.trim();
+        let rel = path.trim();
+        if source.is_empty() {
+            return Err(PortError::Other("empty restore revision".into()));
+        }
+        if rel.is_empty() {
+            return Err(PortError::Other("empty restore path".into()));
+        }
+        if crate::git_write::restore_rev_out_of_scope(source) {
+            return Err(PortError::Other(
+                "flag/range/source restore revisions are out of scope".into(),
+            ));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all restore paths are out of scope".into(),
+            ));
+        }
+        if source.eq_ignore_ascii_case("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef") {
+            return Err(PortError::Git(format!("missing object {source}")));
+        }
+        if rel == "missing.txt" {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.last_restore_from_rev
+            .insert(key, (source.to_string(), rel.to_string()));
         Ok(())
     }
 

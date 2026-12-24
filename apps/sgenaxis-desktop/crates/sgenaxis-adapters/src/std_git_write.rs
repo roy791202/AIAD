@@ -64,6 +64,11 @@
 //!   revert fails with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` / `.`
 //!   paths fail honestly. Already-unstaged path → success no-op. Untracked
 //!   files remain untracked. Missing path fails honestly.
+//! - Restore-from-rev: `git restore --source=<rev> --worktree -- <path>`
+//!   (exactly one relative path). Never `--staged` / `--overlay` / `-f` /
+//!   `--force` / `--source=-`. Never checkout branch / `reset --hard` /
+//!   push / rebase / merge. HEAD does not move. Missing oid / path and
+//!   empty / `.` / `..` / option-like names fail honestly.
 //! - Stage-hunk: `git apply --cached --check -` then `git apply --cached -`
 //!   with a text hunk on stdin. Never commit / push / `git add -A` /
 //!   `git add -- .` / `reset --hard` / `--force`. Distinct from stage-file
@@ -128,6 +133,31 @@ impl StdGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ))
         }
+    }
+
+    fn require_restore_from_rev_args<'a>(
+        rev: &'a str,
+        path: &'a str,
+    ) -> Result<(&'a str, &'a str), PortError> {
+        let source = rev.trim();
+        let rel = path.trim();
+        if source.is_empty() {
+            return Err(PortError::Other("empty restore revision".into()));
+        }
+        if rel.is_empty() {
+            return Err(PortError::Other("empty restore path".into()));
+        }
+        if crate::git_write::restore_rev_out_of_scope(source) {
+            return Err(PortError::Other(
+                "flag/range/source restore revisions are out of scope".into(),
+            ));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all restore paths are out of scope".into(),
+            ));
+        }
+        Ok((source, rel))
     }
 
     fn run(&self, repo: &str, args: &[&str]) -> Result<String, PortError> {
@@ -396,12 +426,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1130,6 +1155,28 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
         self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn restore_from_rev(
+        &self,
+        repo: &str,
+        rev: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let (source, rel) = Self::require_restore_from_rev_args(rev, path)?;
+        let tree = format!("{source}^{{tree}}");
+        self.run(repo, &["rev-parse", "--verify", &tree])
+            .map_err(|_| PortError::Git(format!("missing object {source}")))?;
+        let at_rev = format!("{source}:{rel}");
+        self.run(repo, &["cat-file", "-e", &at_rev])
+            .map_err(|_| PortError::Git(format!("pathspec '{rel}' did not match any files")))?;
+        // Worktree only. Never `--staged` / `--overlay` / `-f` / `--source=-`.
+        // Never checkout branch / reset --hard / push.
+        let source_flag = format!("--source={source}");
+        self.run(repo, &["restore", &source_flag, "--worktree", "--", rel])?;
         Ok(())
     }
 

@@ -276,6 +276,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Restore-from-rev requires approval (no skip default). Distinct from
+///   HEAD worktree discard and from unstage-file: exactly one relative path
+///   via `git restore --source=<rev> --worktree -- <path>`. Never `--staged`
+///   / `--overlay` / `-f` / `--force` / `--source=-`. Never `git checkout
+///   <branch>`, `reset --hard`, push, rebase, or merge. HEAD does not move.
+///   Missing oid, missing path, empty / `..` / `.` / option-like names fail
+///   honestly with no mutation.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -601,6 +608,24 @@ pub trait GitWritePort: Send + Sync {
     fn unstage_file(
         &self,
         repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Restore one worktree path from a revision. Requires approval.
+    /// `git restore --source=<rev> --worktree -- <path>` from the repo root.
+    /// Exactly one relative pathspec. Distinct from HEAD worktree discard
+    /// (`git restore --worktree -- <path>` without `--source`) and from
+    /// [`Self::unstage_file`] (index-only mixed reset). Never `--staged` /
+    /// `--overlay` / `-f` / `--force` / `--source=-`. Never
+    /// `git checkout <branch>` as a side effect. Never `reset --hard` /
+    /// push / rebase / merge. HEAD does not move. Empty, option-like (`-…`),
+    /// `..`, and `.` rev or path values fail honestly with no mutation.
+    /// Missing oid and missing path fail honestly with no mutation.
+    fn restore_from_rev(
+        &self,
+        repo: &str,
+        rev: &str,
         path: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
