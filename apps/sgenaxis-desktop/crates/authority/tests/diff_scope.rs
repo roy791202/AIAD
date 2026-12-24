@@ -284,6 +284,22 @@ const PART_OF_THE_CHECKS: [(&str, &[&str]); 13] = [
             "docs/a/CLAUDE.md",
             ".agents/skills/ai-dev-pipeline/SKILL.md",
             "apps/.agents/a.md",
+            "AGENTS.override.md",
+            "CLAUDE.local.md",
+            "GEMINI.md",
+            "docs/a/GEMINI.md",
+            ".clinerules/a.md",
+            ".clinerules",
+            "apps/.clinerules/a.md",
+            ".windsurf/rules/a.md",
+            "apps/.windsurf/rules/a.md",
+            ".windsurfrules",
+            ".cursorrules",
+            ".cursor/rules/a.mdc",
+            ".claude/skills/a/SKILL.md",
+            ".github/copilot-instructions.md",
+            ".github/instructions/a.instructions.md",
+            "AI_INSTRUCTIONS/ai-dev-pipeline/SKILL.md",
         ],
     ),
 ];
@@ -391,6 +407,120 @@ fn references(text: &str, home: &str) -> Vec<String> {
             })
         })
         .collect()
+}
+
+/// What follows `start` in `source`, up to `end`.
+fn between<'a>(source: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    let (_, rest) = source.split_once(start)?;
+    rest.split_once(end).map(|(found, _)| found)
+}
+
+/// The paths that a Python expression such as `ROOT / ".windsurf" / f"{sid}.md"` can have,
+/// with `x` for what is only known when it runs. `None` when the top folder is not known.
+fn python_paths(expression: &str, source: &str) -> Option<Vec<String>> {
+    let literal = |part: &str| {
+        let text = part
+            .trim_start_matches('f')
+            .strip_prefix('"')?
+            .strip_suffix('"')?;
+        (!text.starts_with('{')).then(|| text.to_owned())
+    };
+    let (base, rest) = expression.split_once(" / ").unwrap_or((expression, ""));
+    let mut paths = match base {
+        "ROOT" => vec![String::new()],
+        _ => python_paths(between(source, &format!("\n{base} = "), "\n")?, source)?,
+    };
+    for part in rest.split(" / ").filter(|part| !part.is_empty()) {
+        let is_top = paths.iter().all(String::is_empty);
+        let choices = match literal(part) {
+            Some(text) => vec![text],
+            None if is_top => {
+                let listed = between(source, &format!("for {part} in ("), ")")?;
+                let names = listed.split(',').map(str::trim).filter(|n| !n.is_empty());
+                names.map(literal).collect::<Option<_>>()?
+            }
+            None => vec!["x".to_owned()],
+        };
+        let joined = paths.iter().flat_map(|path| {
+            let choices = choices.iter();
+            choices.map(move |choice| {
+                format!("{path}/{choice}")
+                    .trim_start_matches('/')
+                    .to_owned()
+            })
+        });
+        paths = joined.collect();
+    }
+    Some(paths)
+}
+
+/// Where the tool that copies the rules writes, read from `build_targets` in its source.
+/// `None` as soon as one use of `targets` is not understood.
+fn sync_targets(source: &str) -> Option<Vec<String>> {
+    let source = source.replace("\r\n", "\n");
+    let body = between(&source, "\ndef build_targets()", "\ndef ")?;
+    let mut found = Vec::new();
+    for (at, word) in body.match_indices("targets") {
+        let (before, after) = (&body[..at], &body[at + word.len()..]);
+        if before.ends_with("return ") || after.starts_with(": dict[Path, str] = {}\n") {
+            continue;
+        }
+        let (key, _) = after.strip_prefix('[')?.split_once("] = ")?;
+        let is_name = key.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        let expression = if is_name {
+            between(body, &format!(" {key} = "), "\n")?
+        } else {
+            key
+        };
+        found.extend(python_paths(expression, &source)?);
+    }
+    Some(found)
+}
+
+/// A new target of the tool has to be added to the defaults.
+#[test]
+fn s_da_03_1_defaults_cover_every_generated_rule_file() {
+    let tool = script_text("tools/skills/sync_skills.py").expect("the tool has moved");
+    let mut targets = sync_targets(&tool).expect("the targets of the tool cannot be read");
+    for target in &targets {
+        assert!(hits(target, &[]), "{target}");
+    }
+    targets.sort();
+    let expected = [
+        ".claude/skills/x/SKILL.md",
+        ".claude/skills/x/references/x",
+        ".clinerules/x",
+        ".github/copilot-instructions.md",
+        ".windsurf/rules/x",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+    ];
+    assert_eq!(targets, expected, "the tool writes something else now");
+
+    // A target more is seen, or the source is refused.
+    let end = "    return targets\n";
+    assert!(tool.replace("\r\n", "\n").contains(end));
+    let with = |line: &str| {
+        let more = format!("    {line}\n{end}");
+        sync_targets(&tool.replace("\r\n", "\n").replacen(end, &more, 1))
+    };
+    for line in [
+        "targets[ROOT / \".new\" / \"a.md\"] = raw",
+        "targets[ROOT / \"NEW.md\"] = raw",
+    ] {
+        let targets = with(line).expect(line);
+        assert!(targets.iter().any(|t| !hits(t, &[])), "{line}: {targets:?}");
+    }
+    for line in [
+        "targets.update(more)",
+        "targets[ROOT / unknown] = raw",
+        "targets[unknown] = raw",
+        "targets[UNKNOWN / \"a.md\"] = raw",
+        "add(targets)",
+    ] {
+        assert_eq!(with(line), None, "{line}");
+    }
 }
 
 /// Follows the references from the workflows and hooks through every script they reach.
