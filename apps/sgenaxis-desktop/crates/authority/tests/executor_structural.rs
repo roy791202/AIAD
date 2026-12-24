@@ -10,14 +10,46 @@ use support::{qualified_merge_snapshot, HEAD};
 
 const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
 
+/// Letters, so that a comparison that ignores their case shows.
+const LETTERS: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
 /// A token, handed out the only way there is.
 fn token() -> AuthorizedMerge {
-    match authorize(&qualified_merge_snapshot()) {
+    token_for(HEAD, "develop")
+}
+
+fn token_for(head: &str, target: &str) -> AuthorizedMerge {
+    let mut snapshot = qualified_merge_snapshot();
+    snapshot.request.head_sha = Some(head.into());
+    snapshot.request.target = target.into();
+    snapshot.grant.as_mut().unwrap().target = target.into();
+    let platform = snapshot.platform.as_mut().unwrap();
+    platform.head_sha = Some(head.into());
+    platform.target = Some(target.into());
+    for gate in [
+        &mut platform.ci,
+        &mut platform.acceptance,
+        &mut platform.review,
+        &mut platform.security,
+        &mut platform.protection,
+        &mut platform.no_conflicts,
+    ] {
+        gate.head_sha = Some(head.into());
+    }
+    match authorize(&snapshot) {
         Authorization::Authorized {
             operation: AuthorizedOperation::Merge(token),
             ..
         } => token,
         other => panic!("not authorized: {other:?}"),
+    }
+}
+
+fn wrong_receipt() -> MergeReceipt {
+    MergeReceipt {
+        merge_sha: OTHER_HEAD.into(),
+        target: "main".into(),
+        external_operation_id: "fake-other".into(),
     }
 }
 
@@ -147,6 +179,7 @@ fn s_da_04_4_fake_refuses_another_head() {
         MergeAnswer::Reject,
         MergeAnswer::UnavailableNotMerged,
         MergeAnswer::UnavailableMerged,
+        MergeAnswer::Report(wrong_receipt()),
     ];
     for answer in answers {
         for head in [OTHER_HEAD, "", &HEAD[..7]] {
@@ -203,14 +236,66 @@ fn s_da_04_5_fake_unknown_results_look_the_same() {
 }
 
 #[test]
+fn s_da_04_4_fake_compares_the_head_exactly() {
+    let mut executor = FakeMergeExecutor::new(LETTERS.to_uppercase());
+    let result = executor.apply_merge(token_for(LETTERS, "develop"));
+    assert!(matches!(result, Err(PortError::Rejected(_))));
+    assert_eq!(executor.merged(), []);
+    executor.set_head_sha(LETTERS);
+    assert!(executor.apply_merge(token_for(LETTERS, "develop")).is_ok());
+    assert_eq!(executor.merged()[0].expected_head_sha, LETTERS);
+}
+
+#[test]
 fn s_da_04_1_fake_can_report_something_else() {
-    let wrong = MergeReceipt {
-        merge_sha: OTHER_HEAD.into(),
-        target: "main".into(),
-        external_operation_id: "fake-other".into(),
-    };
     let mut executor = FakeMergeExecutor::new(HEAD);
-    executor.set_answer(MergeAnswer::Report(wrong.clone()));
-    assert_eq!(executor.apply_merge(token()), Ok(wrong));
+    executor.set_answer(MergeAnswer::Report(wrong_receipt()));
+    assert_eq!(executor.apply_merge(token()), Ok(wrong_receipt()));
     assert_eq!(executor.merged(), [expected_call()]);
+}
+
+#[test]
+fn s_da_04_1_fake_receipt_names_the_requested_target() {
+    let mut executor = FakeMergeExecutor::new(HEAD);
+    for target in ["develop", "main", "release/1.0"] {
+        let receipt = executor.apply_merge(token_for(HEAD, target)).unwrap();
+        assert_eq!(receipt.target, target);
+        assert_eq!(executor.calls().last().unwrap().target, target);
+        assert_eq!(executor.merged().last().unwrap().target, target);
+    }
+}
+
+#[test]
+fn s_da_04_5_fake_answer_stays_until_changed() {
+    for (answer, merges) in [
+        (MergeAnswer::Reject, 0),
+        (MergeAnswer::UnavailableNotMerged, 0),
+        (MergeAnswer::UnavailableMerged, 3),
+        (MergeAnswer::Report(wrong_receipt()), 3),
+    ] {
+        let mut executor = FakeMergeExecutor::new(HEAD);
+        executor.set_answer(answer.clone());
+        let first = executor.apply_merge(token());
+        assert_eq!(executor.apply_merge(token()), first, "{answer:?}");
+        assert_eq!(executor.apply_merge(token()), first, "{answer:?}");
+        // Another answer keeps the record of what happened before.
+        executor.set_answer(MergeAnswer::Merge);
+        assert_eq!(executor.calls().len(), 3, "{answer:?}");
+        assert_eq!(executor.merged().len(), merges, "{answer:?}");
+    }
+}
+
+/// A platform fake that is set up for the first merge has to fit after refusals too.
+#[test]
+fn s_da_04_1_fake_numbers_merges_and_not_calls() {
+    let first = FakeMergeExecutor::new(HEAD).apply_merge(token());
+    let mut executor = FakeMergeExecutor::new(OTHER_HEAD);
+    assert!(executor.apply_merge(token()).is_err());
+    executor.set_head_sha(HEAD);
+    for answer in [MergeAnswer::Reject, MergeAnswer::UnavailableNotMerged] {
+        executor.set_answer(answer);
+        assert!(executor.apply_merge(token()).is_err());
+    }
+    executor.set_answer(MergeAnswer::Merge);
+    assert_eq!(executor.apply_merge(token()), first);
 }

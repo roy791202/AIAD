@@ -37960,7 +37960,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T21:34:43+08:00",
-      "updatedAt": "2026-12-24T21:38:40+08:00",
+      "updatedAt": "2026-12-24T22:39:46+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37987,6 +37987,11 @@
           "at": "2026-12-24T21:38:40+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。FakeMergeExecutor 只在記憶體記錄；head 不符一律 Rejected；可注入拒絕、結果不明（有合併／沒合併）與不相符的 receipt。RED：apply_merge 為 unimplemented 時 tests/executor_structural.rs 的 5 條行為測試失敗，2 條結構測試屬保護性；GREEN：7 條全過。未啟用任何真實能力。規格疑點見 PR #350。"
+        },
+        {
+          "at": "2026-12-24T22:39:46+08:00",
+          "by": "dev-agent",
+          "text": "併入最新 main（#338）並補測試缺口：head 不符時配 Report、注入回覆持續有效、set_answer 不清紀錄、先拒絕再合併的 receipt 編號、多種 target、含英文字母的 head 分大小寫。只改 tests/executor_structural.rs，merge_fake.rs 未動；7 種暫時變異都被抓到。"
         }
       ],
       "history": [
