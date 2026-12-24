@@ -16,7 +16,7 @@ pub enum DiffScopeVerdict {
 
 /// Folders and files that decide what the required checks and the hooks do, or what the AI
 /// agents are told, wherever they are.
-const PROTECTED_NAMES: [&str; 38] = [
+const PROTECTED_NAMES: [&str; 50] = [
     // guard, workflows, hooks, AI hooks and reviewers
     ".github",
     ".githooks",
@@ -38,6 +38,7 @@ const PROTECTED_NAMES: [&str; 38] = [
     // settings of git
     ".gitattributes",
     ".gitmodules",
+    ".lfsconfig",
     // settings of pytest
     "conftest.py",
     "pytest.ini",
@@ -55,20 +56,31 @@ const PROTECTED_NAMES: [&str; 38] = [
     ".cargo",
     "rust-toolchain",
     "rust-toolchain.toml",
-    // packages of npm and dotnet
+    // packages of npm, dotnet and wix, and what node loads or starts by name
     "package.json",
     "package-lock.json",
     "npm-shrinkwrap.json",
     ".npmrc",
+    "binding.gyp",
+    "node_modules",
+    "node.js",
+    "npm.js",
+    "npx.js",
     "nuget.config",
     "global.json",
+    "dotnet-tools.json",
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "Directory.Build.rsp",
+    "Directory.Packages.props",
+    ".wix",
 ];
 
 /// Protected besides the names above, in the notation of the settings. The folders hold
 /// what the checks start or import. They are listed whole, since a new file can matter as
 /// much as a changed one. `tests/diff_scope.rs` follows the references from the workflows
 /// and hooks.
-const PROTECTED_PATHS: [&str; 17] = [
+const PROTECTED_PATHS: [&str; 26] = [
     "*.feature",
     "scripts/",
     "tests/",
@@ -86,11 +98,21 @@ const PROTECTED_PATHS: [&str; 17] = [
     "*.pyc",
     "*.pyd",
     "*.pth",
-    // programs that Windows starts by name
+    // results of a build, which cargo may take as they are
+    "apps/sgenaxis-desktop/target/",
+    "apps/sgenaxis-desktop/src-tauri/target/",
+    // programs that Windows starts or loads by name
     "*.exe",
     "*.com",
     "*.bat",
     "*.cmd",
+    "*.vbs",
+    "*.vbe",
+    "*.jse",
+    "*.wsf",
+    "*.wsh",
+    "*.msc",
+    "*.dll",
 ];
 
 /// Folders with such names belong to installed Python packages. All they hold counts, at any
