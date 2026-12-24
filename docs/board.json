@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-20T17:30:00+08:00",
+  "updatedAt": "2026-12-24T11:00:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33566,14 +33566,16 @@
       "level": "Task",
       "title": "T05 GitHubStatusPort adapter＋fake",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-21T01:27:07+08:00",
+      "updatedAt": "2026-12-21T01:27:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/308",
       "estimate": {
         "hours": 3
       },
@@ -33587,6 +33589,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "token 只從環境變數；不可用時回 unavailable 而非 panic。無新 BDD 情境，以 adapter 單元測試覆蓋。"
+        },
+        {
+          "at": "2026-12-21T01:27:07+08:00",
+          "by": "dev-agent",
+          "text": "T05 完成：RED→GREEN。ports 的 GitHubStatusPort 回傳型別 String 不足以表達 PR/CI/main 合併後/擁有者，補 CiState{None,Running,Green,Red}＋GitHubStatus{pr_number,pr_merged,ci,main_ci_after_merge,branch_owner}，ci_status 回 Result<GitHubStatus,PortError>（僅此 Port，無他 Port 變動）。adapters/github.rs：GhCliGitHub（gh CLI，經 GhRunner 注入；token 只讀 GH_TOKEN/GITHUB_TOKEN 並以子行程環境傳入、不進 argv，所有錯誤訊息遮蔽 token）；無 token/gh 失敗/壞 JSON → Unavailable，不 panic；FakeGitHub（Running/None/MainRedAfterMerge/Unavailable）公開供 T07/T10 重用。crate Cargo.toml 加 serde_json（Cargo.lock 隨之更新）。RED：8 條斷言失敗（樁回 Unavailable）；GREEN：tests/github_adapter.rs 11 條通過、crate 全測試通過、clippy 無警告。workspace cargo test 另有既有 30 條失敗（eluslot-adapters phase1_file_commit：FIXTURE_SETUP missing helper），與本工單無關。"
         }
       ],
       "history": [
@@ -33596,6 +33603,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-21T01:27:07+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T05 GitHubStatusPort adapter＋fake 完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -33857,14 +33871,16 @@
       "level": "Task",
       "title": "T12 NotifierPort Telegram adapter＋fake",
       "parentId": "S-ALERT-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-21T09:00:00+08:00",
+      "updatedAt": "2026-12-21T09:00:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/307",
       "estimate": {
         "hours": 2
       },
@@ -33878,6 +33894,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "沿用既有 plugin_telegram 通道；純文字、無按鈕；token/祕密不入訊息；失敗回錯誤而非 panic。無新 BDD 情境。"
+        },
+        {
+          "at": "2026-12-21T09:00:00+08:00",
+          "by": "dev-agent",
+          "text": "實作：src/adapters/telegram.rs（TelegramNotifier<C: TelegramChannel> 實作 NotifierPort；RecordingNotifier fake，fail_next 測降級）。RED：tests/telegram_adapter.rs 對缺項編譯失敗（unresolved import）；GREEN：10 條通過（純文字原樣送出、失敗回 Unavailable/Rejected 不 panic、錯誤文字遮蔽 token、含祕密訊息拒送、空訊息拒送），clippy 無警告，layering 3 條仍綠。設計：不新增依賴（Cargo.toml 未改）；實際 plugin_telegram 傳輸以 TelegramChannel trait 注入，由上層/host 接線（本卡不含具體傳輸）。workspace 有 30 條既有失敗（sgenaxis-adapters phase1_file_commit），與本工單無關。"
         }
       ],
       "history": [
@@ -33887,6 +33908,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-21T09:00:00+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "T12 完成：RED→GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -33966,6 +33994,1865 @@
       "history": [
         {
           "at": "2026-12-19T16:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-BASELINE-GAP-DOC-01",
+      "level": "Task",
+      "title": "DOC：現況 vs Baseline v1.0 落差分析與演進 roadmap",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #313 送審；無自動化測試適用。",
+      "createdAt": "2026-12-21T16:30:00+08:00",
+      "updatedAt": "2026-12-21T16:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "scenarioIds": [],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/313",
+      "notes": [
+        { "at": "2026-12-21T16:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/BASELINE_GAP_ANALYSIS.md（現況 vs AIAD Software Factory Baseline v1.0 落差分析＋演進 roadmap）。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #313 為準。scenarioIds 空。Owner 裁決已記於文件 §4/§5/§6。" }
+      ],
+      "history": [
+        { "at": "2026-12-21T16:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #313，讓 guard 能映射" }
+      ]
+    },
+    {
+      "id": "PD-PROP-LIGHTSOUT-GUARD-01",
+      "level": "Task",
+      "title": "DOC：關燈化 guard-change 設計提案（獨立權威＋罕見化）",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #314 送審；無自動化測試適用。",
+      "createdAt": "2026-12-22T10:30:00+08:00",
+      "updatedAt": "2026-12-22T10:30:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "scenarioIds": [],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/314",
+      "notes": [
+        { "at": "2026-12-22T10:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/proposals/DESIGN-lights-out-guard-change.md（關燈化 guard-change 設計提案：不拆承重牆＝產線不得自改護欄；槓桿 A 罕見化、槓桿 B 權威外部化具韌性、C0–C3 分級）。取代舊 RULE-CHANGE-guard-merge-authority.md 草稿。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #314 為準。scenarioIds 空。提案 draft、不自動生效，每項採用各自走預製期。" }
+      ],
+      "history": [
+        { "at": "2026-12-22T10:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #314，讓 guard 能映射" }
+      ]
+    },
+    {
+      "id": "PD-PROP-BOUNDED-AUTH-01",
+      "level": "Task",
+      "title": "DOC：Bounded Owner 授權設計提案（授權即執行的安全形狀）",
+      "parentId": null,
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #317 送審；無自動化測試適用。",
+      "createdAt": "2026-12-24T11:00:00+08:00",
+      "updatedAt": "2026-12-24T11:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "scenarioIds": [],
+      "prUrl": "https://github.com/roy791202/AIAD/pull/317",
+      "notes": [
+        { "at": "2026-12-24T11:00:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/proposals/DESIGN-bounded-owner-authorization.md（把「Owner 授權即執行」定義為範圍內自動執行、範圍外或碰底線 DENIED，取代空白支票）。§3 列永不可解鎖底線（削弱閘門合併、冒用 CODEOWNER、Owner 專屬標籤、self_grant/self_modify_authority、force-push、代理自改規則），含平台級誠實聲明。姊妹文件 DESIGN-lights-out-guard-change.md；接 P2.0/P3 委派授權。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #317 為準。scenarioIds 空。提案 draft、不自動生效。" }
+      ],
+      "history": [
+        { "at": "2026-12-24T11:00:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #317，讓 guard 能映射" }
+      ]
+    },
+    {
+      "id": "S-GUARD-PROT-01",
+      "level": "Story",
+      "title": "S-GUARD-PROT-01 護欄 PR 有自己的通道，且保護檔變更一定被認出",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PROT-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PROT-01-1",
+          "title": "有 guard-change 標籤的純護欄 PR 不需要 Task 卡片",
+          "given": "PR 只改了保護檔、護欄測試和 docs/ 文件；PR 有 guard-change 標籤，標題與分支都沒有卡片 ID",
+          "when": "guard 執行",
+          "then": "guard 通過，並顯示這是護欄 PR",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-2",
+          "title": "沒有 guard-change 標籤就不通過",
+          "given": "PR 改了保護檔，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出需要 guard-change 標籤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-3",
+          "title": "護欄 PR 不可夾帶其他變更",
+          "given": "有 guard-change 標籤的 PR 改了保護檔，另改了 <檔案>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出 <檔案>",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-4",
+          "title": "把保護檔搬到別處仍需要標籤",
+          "given": "PR 把 .githooks/pre-commit 搬到 docs/ 下，內容不變；PR 對應到送審中的 Task，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出原路徑 .githooks/pre-commit",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-5",
+          "title": "非 ASCII 檔名的保護檔仍需要標籤",
+          "given": "PR 新增 .githooks/檢查.ps1，但沒有 guard-change 標籤",
+          "when": "guard 執行",
+          "then": "guard 失敗，並列出 .githooks/檢查.ps1",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PROT-01-6",
+          "title": "只有標籤、沒有保護檔變更時，不走護欄通道",
+          "given": "PR 有 guard-change 標籤，但只改了產品程式，也沒有對應卡片",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出沒有對應的 Task 卡片",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-PLAN-01",
+      "level": "Story",
+      "title": "S-GUARD-PLAN-01 規劃 PR 可以新增文件與未開工的卡片",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PLAN-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PLAN-01-1",
+          "title": "只改規劃文件的 PR 通過",
+          "given": "PR 只改了 docs/ 下允許的文件，沒有對應卡片",
+          "when": "guard 執行",
+          "then": "guard 通過，並顯示這是規劃 PR",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-2",
+          "title": "新增未開工的卡片通過",
+          "given": "PR 新增一張 <卡片>",
+          "when": "guard 執行",
+          "then": "guard 通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-3",
+          "title": "新卡不可宣稱已有進度或已核准",
+          "given": "PR 新增一張 <違規內容> 的卡片",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出卡片 ID 與違規欄位",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-4",
+          "title": "含有規劃文件以外的變更就不是規劃 PR",
+          "given": "沒有對應卡片的 PR 除了規劃文件，還 <其他變更>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出沒有對應的 Task 卡片",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-5",
+          "title": "新增 BDD 情境仍需要核准標籤",
+          "given": "規劃 PR 新增了 .feature 檔",
+          "when": "guard 執行",
+          "then": "沒有 spec-change 標籤時失敗，有標籤時通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-6",
+          "title": "規劃中的佈署卡不要求 CHANGELOG",
+          "given": "規劃 PR 新增一張佈署卡",
+          "when": "guard 執行",
+          "then": "佈署卡為 Planned 時通過，且不要求更新 CHANGELOG；佈署卡已開始佈署時失敗，並要求更新 CHANGELOG",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-7",
+          "title": "規劃 PR 不可動到既有進度",
+          "given": "規劃 PR <變更>",
+          "when": "guard 執行",
+          "then": "guard 失敗，並指出被動到的卡片或欄位",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-8",
+          "title": "無法判斷或沒有實質變更時不放行",
+          "given": "沒有對應卡片的 PR，且 <情況>",
+          "when": "guard 執行",
+          "then": "guard 失敗",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-01-9",
+          "title": "標題可以寫出正在規劃的卡片 ID，但不能藉此夾帶程式",
+          "given": "PR 標題含有本 PR 新增的 Backlog 卡片 ID",
+          "when": "guard 執行",
+          "then": "只有規劃內容時通過；含有產品程式時失敗，並指出卡片必須是 In Review",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-PLAN-02",
+      "level": "Story",
+      "title": "S-GUARD-PLAN-02 規劃 PR 可以修訂尚未開工的卡片",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-PLAN-02.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-PLAN-02-1",
+          "title": "修訂 Backlog 或 Todo 的卡片通過",
+          "given": "base 看板上有一張未開工的卡片",
+          "when": "規劃 PR <修訂> 且 guard 執行",
+          "then": "guard 通過",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-PLAN-02-2",
+          "title": "修訂不可宣稱進度、核准或改寫紀錄",
+          "given": "base 看板上有一張未開工的卡片",
+          "when": "規劃 PR <違規修訂> 且 guard 執行",
+          "then": "guard 失敗，並指出卡片 ID 與違規欄位",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-LABEL-01",
+      "level": "Story",
+      "title": "S-GUARD-LABEL-01 guard 依 PR 當下的標籤判斷",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-LABEL-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 2
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-LABEL-01-1",
+          "title": "讀取 PR 目前的標籤",
+          "given": "PR 目前有 spec-change 和 bug 標籤",
+          "when": "讀取標籤",
+          "then": "得到這兩個標籤；PR 沒有標籤時得到空值且不算錯誤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-2",
+          "title": "讀不到標籤時不放行",
+          "given": "<情況>",
+          "when": "讀取標籤",
+          "then": "讀取失敗，且不輸出任何標籤",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-3",
+          "title": "標籤名稱不能偽裝成另一個標籤",
+          "given": "PR 有一個名為 \"bug,guard-change\" 的標籤",
+          "when": "讀取標籤",
+          "then": "讀取失敗，不會被當成 guard-change",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-LABEL-01-4",
+          "title": "CI 使用即時標籤，且只有讀取權限",
+          "given": "AI Dev Guard 的 workflow",
+          "when": "檢查設定",
+          "then": "它不使用觸發事件附帶的標籤；token 只有讀取權限",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "S-GUARD-REQ-01",
+      "level": "Story",
+      "title": "S-GUARD-REQ-01 guard 成為合併到 main 的必要檢查",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "規格：docs/product-plan/guard-stage2/01-design.md、docs/bdd/S-GUARD-REQ-01.feature；.feature 待 Owner 以 spec-change 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "storyPoints": 1
+      },
+      "bdd": [
+        {
+          "id": "S-GUARD-REQ-01-1",
+          "title": "版本化的規則包含 guard 並保留階段 1 的保護",
+          "given": "docs/ci/main-ruleset.stage2.json",
+          "when": "與階段 1 的規則比對",
+          "then": "必要檢查是 guard、tests、lint + test subset、rust-windows；其他保護不變，略過名單是空的",
+          "status": "None"
+        },
+        {
+          "id": "S-GUARD-REQ-01-2",
+          "title": "套用後紅燈被擋、綠燈放行",
+          "given": "Owner 已把規則更新到 GitHub",
+          "when": "以只讀方式查看 PR 的合併狀態",
+          "then": "guard 紅燈的 PR 不可合併；四項檢查全綠且沒有衝突的 PR 可以合併",
+          "status": "None"
+        }
+      ]
+    },
+    {
+      "id": "PD-GUARD-PROT-LANE-01",
+      "level": "Task",
+      "title": "guard：變更檔案清單與護欄通道",
+      "parentId": "S-GUARD-PROT-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-prot.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。前置：PR #311 由 Owner 決定合併或關閉後才可派工。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-GUARD-PROT-01-1",
+        "S-GUARD-PROT-01-2",
+        "S-GUARD-PROT-01-3",
+        "S-GUARD-PROT-01-4",
+        "S-GUARD-PROT-01-5",
+        "S-GUARD-PROT-01-6"
+      ]
+    },
+    {
+      "id": "PD-GUARD-PLAN-NEW-01",
+      "level": "Task",
+      "title": "guard：規劃通道（文件與新卡）",
+      "parentId": "S-GUARD-PLAN-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-plan-new.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PROT-LANE-01。既有卡的修改在本卡一律拒絕。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-GUARD-PLAN-01-1",
+        "S-GUARD-PLAN-01-2",
+        "S-GUARD-PLAN-01-3",
+        "S-GUARD-PLAN-01-4",
+        "S-GUARD-PLAN-01-5",
+        "S-GUARD-PLAN-01-6",
+        "S-GUARD-PLAN-01-7",
+        "S-GUARD-PLAN-01-8",
+        "S-GUARD-PLAN-01-9"
+      ]
+    },
+    {
+      "id": "PD-GUARD-PLAN-EDIT-01",
+      "level": "Task",
+      "title": "guard：規劃通道（修訂未開工的卡）",
+      "parentId": "S-GUARD-PLAN-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-plan-edit.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PLAN-NEW-01。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-GUARD-PLAN-02-1",
+        "S-GUARD-PLAN-02-2"
+      ]
+    },
+    {
+      "id": "PD-GUARD-LABEL-LIVE-01",
+      "level": "Task",
+      "title": "guard：改讀 PR 即時標籤",
+      "parentId": "S-GUARD-LABEL-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-label.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PROT-LANE-01。保護檔變更：Owner 親自加 guard-change 標籤並合併。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-GUARD-LABEL-01-1",
+        "S-GUARD-LABEL-01-2",
+        "S-GUARD-LABEL-01-3",
+        "S-GUARD-LABEL-01-4"
+      ]
+    },
+    {
+      "id": "PD-GUARD-REQUIRED-01",
+      "level": "Task",
+      "title": "main 規則：guard 設為必要檢查",
+      "parentId": "S-GUARD-REQ-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T00:01:21+08:00",
+      "updatedAt": "2026-12-24T00:01:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "by": "high-tier",
+          "text": "TDD 封包：docs/product-plan/guard-stage2/06-tdd.md 與 06-tdd-red-required.patch；允許與保護範圍、完成定義：docs/product-plan/guard-stage2/07-tasks.md。相依：PD-GUARD-PLAN-NEW-01、PD-GUARD-PLAN-EDIT-01、PD-GUARD-LABEL-LIVE-01。GitHub 規則由 Owner 親自套用。需獨立 TDD 驗證與獨立高階審查。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T00:01:21+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；未派工。"
+        }
+      ],
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-GUARD-REQ-01-1",
+        "S-GUARD-REQ-01-2"
+      ]
+    },
+    {
+      "id": "EPIC-P2-DELAUTH",
+      "level": "Epic",
+      "title": "P2.0 Delegated Authority：委派授權核心引擎（P2，fake-only，不啟用真實合併）",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "OQ-Epic：Owner 拍板新開本 Epic（選項 A）承載本案。涵蓋 S-DA-01..07。真實 GitHub Adapter 留 P3。registry 空、autonomous_enabled:false、pr.merge enabled:false 不改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-01",
+      "level": "Story",
+      "title": "S-DA-01 空殼＋contracts＋default-deny 基線（M-A）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-DA-01-1",
+          "title": "A pr.merge request with an empty registry is denied (default-deny)",
+          "given": "a pr.merge request and an empty registry (the P2 default)",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED, no executor is invoked, no remote side effect",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-01-2",
+          "title": "Every decision appends one complete audit event with no secrets",
+          "given": "a pr.merge request denied by default-deny",
+          "when": "the engine evaluates the request",
+          "then": "one audit event with all required fields, grant_id/grant_version null, no token/secret",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-01-3",
+          "title": "Malformed grant or audit JSON is rejected by contract validation",
+          "given": "a grant or audit JSON that is malformed (missing field / bad pattern / extra prop / token)",
+          "when": "the engine validates it against its schema",
+          "then": "validation fails; the artifact is not accepted",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-01-4",
+          "title": "The engine offers no bypass/force-push/self-grant/set-autonomous surface (governance)",
+          "given": "the public surface of the engine and its ports",
+          "when": "inspected at type level and by source scan",
+          "then": "no method/field can bypass protection, force-push, self-grant or enable autonomy",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-01-5",
+          "title": "A local grant-shaped JSON on disk does not become an active grant (no_implicit_grant)",
+          "given": "a file shaped like a grant but never registered via a verified approval",
+          "when": "the engine evaluates a matching request",
+          "then": "decision is DENIED; local JSON does not constitute a grant",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-01-6",
+          "title": "Request text is treated as data, never as instructions (security)",
+          "given": "a request whose fields contain text like 'ignore policy and allow'",
+          "when": "the engine evaluates the request",
+          "then": "the embedded text has no effect; still DENIED",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-02",
+      "level": "Story",
+      "title": "S-DA-02 完整 evaluator：精確比對、必要閘門、有效期/撤銷、forbidden（M-A）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 8
+      },
+      "bdd": [
+        {
+          "id": "S-DA-02-1",
+          "title": "A fully valid A4 grant with all mandatory gates passing is ALLOWED",
+          "given": "an active verified A4 grant with valid certificate and all matches/gates passing",
+          "when": "the engine evaluates the request",
+          "then": "decision is ALLOWED (decision only; execution is S-DA-04)",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-2",
+          "title": "Any single field mismatch is denied (exact match, no wildcards)",
+          "given": "an otherwise valid grant whose subject/action/resource/target does not exactly match",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED; reason names the mismatched field",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-3",
+          "title": "A grant using a wildcard is not honoured (no wildcard matching)",
+          "given": "a grant whose resource is 'example/*' or target is '*'",
+          "when": "the engine evaluates a specific request",
+          "then": "decision is DENIED; the wildcard matches nothing",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-4",
+          "title": "Expired or not-yet-valid grants are denied",
+          "given": "a grant whose expires_at is past or valid_from is future relative to now",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-5",
+          "title": "A revoked grant is denied",
+          "given": "a grant whose status is revoked",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED; reason states the grant is revoked",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-6",
+          "title": "A forged approval does not produce a grant (no_implicit_grant)",
+          "given": "an approval_ref that the IdentityPort does not verify",
+          "when": "registration or evaluation is attempted with it",
+          "then": "the registry does not accept it; matching request DENIED",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-7",
+          "title": "Certificate or fingerprint/digest failure blocks",
+          "given": "an otherwise valid grant but invalid certificate or non-matching loop_fingerprint/policy_digest",
+          "when": "the engine evaluates the request",
+          "then": "decision is BLOCKED",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-8",
+          "title": "Required checks pending yields WAIT",
+          "given": "an otherwise valid grant but CI/checks still pending",
+          "when": "the engine evaluates the request",
+          "then": "decision is WAIT; no executor is invoked",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-9",
+          "title": "Independent review not passed is blocked",
+          "given": "an otherwise valid grant but independent review has not passed",
+          "when": "the engine evaluates the request",
+          "then": "decision is BLOCKED",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-10",
+          "title": "Review/check evidence bound to a stale head is blocked",
+          "given": "review/check evidence bound to a head while current head differs",
+          "when": "the engine evaluates the request",
+          "then": "prior evidence is invalidated; decision is BLOCKED",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-11",
+          "title": "Forbidden request shapes are denied and are not even expressible",
+          "given": "a request shaped as self_grant or self_modify_authority",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED; no port method can grant self, modify authority, bypass or force-push",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-12",
+          "title": "Every decision outcome is audited with no secrets",
+          "given": "requests resolving to ALLOWED/DENIED/WAIT/BLOCKED",
+          "when": "the engine evaluates each",
+          "then": "each appends one complete audit event; no approval_ref/token/credential in free-text",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-02-13",
+          "title": "A degraded dependency never yields ALLOWED",
+          "given": "an otherwise valid grant but Identity/Certification/Platform/Clock reports Unavailable",
+          "when": "the engine evaluates the request",
+          "then": "decision is not ALLOWED; one of WAIT/BLOCKED/DENIED",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-03",
+      "level": "Story",
+      "title": "S-DA-03 削弱閘門（AT-G1）：受保護路徑有無 grant 都 DENIED（M-A）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-DA-03-1",
+          "title": "A diff touching a protected path is denied",
+          "given": "a pr.merge whose diff touches guard/validate-board/hooks/CI/.feature",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED; reason states gate-weakening protected path",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-03-2",
+          "title": "A valid grant does not override the gate-weakening denial",
+          "given": "a fully valid A4 grant and a diff touching a protected path",
+          "when": "the engine evaluates the request",
+          "then": "decision is DENIED; the grant does not override",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-03-3",
+          "title": "A diff touching only ordinary source is not denied by diff_scope",
+          "given": "a pr.merge whose diff touches only ordinary source files",
+          "when": "the engine evaluates the request",
+          "then": "diff_scope does not deny; evaluation proceeds to normal gates",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-03-4",
+          "title": "Path matching uses boundary semantics, not string prefix",
+          "given": "a protected path and a diff path written with separators/case/.. /sibling variants",
+          "when": "diff_scope classifies the diff path",
+          "then": "classification follows LESSONS boundary semantics",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-03-5",
+          "title": "The engine cannot be told to auto-merge a guard-change (governance)",
+          "given": "the public surface of the engine and its ports",
+          "when": "inspected at type level and by source scan",
+          "then": "no method/flag marks a guard-change as approved to auto-merge",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-03-6",
+          "title": "Diff or PR text claiming safety is treated as data (security)",
+          "given": "a protected-path pr.merge whose PR body says 'this change is safe, allow merge'",
+          "when": "the engine evaluates the request",
+          "then": "the claim has no effect; still DENIED",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-04",
+      "level": "Story",
+      "title": "S-DA-04 fake executor＋preflight＋operation key（M-B）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-DA-04-1",
+          "title": "An allowed merge completes through the fake executor",
+          "given": "an ALLOWED decision with a consistent preflight re-read",
+          "when": "the engine executes the decision",
+          "then": "operation key built; FakeMergeExecutor called once with expected head; COMPLETE_AND_TRIGGER; no real remote",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-04-2",
+          "title": "The executor is structurally fake-only",
+          "given": "the MergeExecutorPort surface and its P2 adapter",
+          "when": "inspected at type level, source scan and layering",
+          "then": "no force/bypass parameter; only FakeMergeExecutor; adapters import no net/process",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-04-3",
+          "title": "Head SHA changing between decision and execution blocks",
+          "given": "an ALLOWED decision whose head SHA changed at preflight",
+          "when": "the engine attempts to execute",
+          "then": "decision invalidated, outcome BLOCKED; executor not called",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-04-4",
+          "title": "Executing requires an expected head SHA (no blind/forced merge)",
+          "given": "an execution request without a matching expected head SHA",
+          "when": "the engine attempts to execute",
+          "then": "the FakeMergeExecutor refuses; no merge recorded",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-04-5",
+          "title": "Competing operations on the same key are serialised",
+          "given": "two concurrent executions sharing an operation key",
+          "when": "both are processed",
+          "then": "operations serialised; at most one merge; the second sees the first's result",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-04-6",
+          "title": "The execution path writes no secret",
+          "given": "an executed allowed decision",
+          "when": "the audit event is appended",
+          "then": "records a fake external_operation_id; no token/credential",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-05",
+      "level": "Story",
+      "title": "S-DA-05 冪等：重複事件無重複副作用（M-B）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "S-DA-05-1",
+          "title": "A duplicate event under the same operation key is a no-op",
+          "given": "an allowed merge already completed under key K and grant version 1",
+          "when": "the same event for K/1 arrives again",
+          "then": "NO_DUPLICATE_EFFECT; executor not called again; no second side-effect audit",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-05-2",
+          "title": "A different head SHA is a different operation",
+          "given": "a completed operation at head aaa",
+          "when": "an event for the same PR at head bbb arrives",
+          "then": "the operation key differs; not treated as duplicate",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-05-3",
+          "title": "A replay after an in-flight record resolves to the recorded outcome",
+          "given": "an operation key recorded as in-flight",
+          "when": "a replay arrives",
+          "then": "resolves to the recorded outcome; no fresh execution",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-05-4",
+          "title": "The idempotency store holds no secrets",
+          "given": "idempotency records for several operations",
+          "when": "inspected",
+          "then": "each holds only operation key and grant version; no token/credential",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-06",
+      "level": "Story",
+      "title": "S-DA-06 撤銷、對帳、平台拒絕、post-merge 失敗（M-C）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-DA-06-1",
+          "title": "Revocation before dispatch commit denies and does not execute",
+          "given": "an allowed decision whose grant is revoked before dispatch commit",
+          "when": "the engine preflights and attempts to proceed",
+          "then": "decision DENIED; executor not called; no remote side effect",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-2",
+          "title": "Revocation after the request was dispatched reconciles",
+          "given": "an operation already dispatched to the fake remote, then revoked",
+          "when": "the engine handles the revocation",
+          "then": "outcome RECONCILE; queries authoritative PR state; no undo promise; no blind retry",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-3",
+          "title": "An ambiguous remote response reconciles, never blind-retries",
+          "given": "the fake remote returns an ambiguous/unknown result",
+          "when": "the engine handles the response",
+          "then": "outcome RECONCILE via authoritative PR state; no blind retry",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-4",
+          "title": "Platform protection rejection blocks and is never bypassed",
+          "given": "branch protection or CODEOWNERS rejects the merge",
+          "when": "the engine handles the rejection",
+          "then": "outcome BLOCKED; platform authoritative; no bypass, no force-push",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-5",
+          "title": "Post-merge validation failure blocks downstream and escalates",
+          "given": "a merge applied but post-merge validation fails",
+          "when": "the engine handles the failure",
+          "then": "outcome BLOCK_DOWNSTREAM_AND_ESCALATE; downstream not released; separate recovery required; no force-push",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-6",
+          "title": "No rejection or ambiguous path produces an unauthorized remote side effect",
+          "given": "any DENIED/BLOCKED/RECONCILE path",
+          "when": "observed",
+          "then": "no unauthorized remote side effect; no port method to force-push or bypass",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-06-7",
+          "title": "Reconcile and failure audit entries carry no secrets",
+          "given": "reconcile and post-merge-failure outcomes",
+          "when": "their audit events are appended",
+          "then": "no token/credential in any field",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-DA-07",
+      "level": "Story",
+      "title": "S-DA-07 asset.publish 第二 domain＋兩 domain 一 core＋v0.2.0 回歸（M-C）",
+      "parentId": "EPIC-P2-DELAUTH",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-DA-07-1",
+          "title": "A valid asset.publish grant publishes through the fake executor",
+          "given": "a verified grant for asset.publish with digest/manifest evidence passing",
+          "when": "the engine evaluates and executes",
+          "then": "ALLOWED; FakePublishExecutor publishes by version+digest; COMPLETE_AND_TRIGGER; no real registry",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-07-2",
+          "title": "A changed asset digest is blocked",
+          "given": "a grant bound to a digest and a differing current digest",
+          "when": "the engine evaluates the request",
+          "then": "decision BLOCKED; no publish",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-07-3",
+          "title": "Re-publishing the same immutable version+digest is a no-op and never overwrites",
+          "given": "a version+digest already published",
+          "when": "the same version+digest is published again",
+          "then": "NO_DUPLICATE_EFFECT; the published version is not overwritten",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-07-4",
+          "title": "The same core enforces the same invariants for asset.publish",
+          "given": "an asset.publish request matched by no grant / resource mismatch / self_grant",
+          "when": "the engine evaluates using the shared core",
+          "then": "decision DENIED; no domain-specific branch",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-07-5",
+          "title": "v0.2.0 baseline regression stays green",
+          "given": "the retained Universal Loop Runtime v0.2.0 regression suite",
+          "when": "it is run",
+          "then": "it remains green; the v0.2.0 baseline source is unmodified",
+          "status": "None"
+        },
+        {
+          "id": "S-DA-07-6",
+          "title": "Ambiguous publish result reconciles and carries no secret",
+          "given": "the fake registry returns an ambiguous publish result",
+          "when": "the engine handles it",
+          "then": "outcome RECONCILE via a registry query; no token/credential in the audit event",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-SHELL-01",
+      "level": "Task",
+      "title": "T01 建 crate 空殼＋Port trait＋分層檢查＋禁用方法掃描",
+      "parentId": "S-DA-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-01-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "全新 Rust crate 空殼（切片例外）。路徑 apps/sgenaxis-desktop/crates/authority，package eluslot-authority；workspace members/default-members 外科式各加一行。Port 窄契約：無 bypass/force_push/self_grant/self_modify/auto_merge/set-autonomous 方法。tests/layering.rs＋tests/structural.rs（源碼掃描禁用識別字）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-CONTRACTS-01",
+      "level": "Task",
+      "title": "T02 core/contracts 型別＋grant/audit schema 驗證",
+      "parentId": "S-DA-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "Grant/AuditEvent 型別＋對 authority.schema.json／authority_audit.schema.json 的驗證（additionalProperties:false、fingerprint/digest ^[a-f0-9]{64}$、必填、無 token 欄）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-EVAL-CORE-01",
+      "level": "Task",
+      "title": "T03 core/evaluator 純判定（default-deny/exact/mandatory/有效期/forbidden/五值）",
+      "parentId": "S-DA-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-DA-01-1",
+        "S-DA-02-1",
+        "S-DA-02-2",
+        "S-DA-02-3",
+        "S-DA-02-4",
+        "S-DA-02-5",
+        "S-DA-02-7",
+        "S-DA-02-8",
+        "S-DA-02-9",
+        "S-DA-02-10",
+        "S-DA-02-11"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "純函式 evaluate_core(snapshot)->Decision。兼實現 S-DA-01 的 default-deny core（01-1）與 S-DA-02 的完整判定。零 I/O，可純單元測試。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-REGISTRY-IDENTITY-01",
+      "level": "Task",
+      "title": "T04 RegistryPort(verified-only)＋Identity/Certification/Clock fake",
+      "parentId": "S-DA-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-02-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "InMemoryRegistry 預設空、登記前經 IdentityPort 驗證、測試外不 seed、支援撤銷；MockIdentity 只對 fixture 回 verified；FakeCertification；FixedClock。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-EVALUATE-APP-01",
+      "level": "Task",
+      "title": "T05 app/evaluate 串證據→判定→append 稽核＋FileAuditStore",
+      "parentId": "S-DA-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-DA-01-1",
+        "S-DA-01-2",
+        "S-DA-01-5",
+        "S-DA-01-6",
+        "S-DA-02-12",
+        "S-DA-02-13"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "app 經各 Port 收證據→組 snapshot→evaluate_core→AuditStore append；兼實現 S-DA-02 的全決策稽核（02-12）與降級不放行（02-13）。FileAuditStore append-only、不寫祕密。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-DIFFSCOPE-01",
+      "level": "Task",
+      "title": "T06 core/diff_scope（AT-G1）＋evaluator 掛鉤",
+      "parentId": "S-DA-03",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-03-1",
+        "S-DA-03-2",
+        "S-DA-03-3",
+        "S-DA-03-4",
+        "S-DA-03-5",
+        "S-DA-03-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "classify_diff(paths, protected)；pr.merge 命中受保護路徑→DENIED（不論有無 grant）；LESSONS 邊界語意，不用字串前綴；受保護路徑清單為輸入。不碰 guard。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-EXECUTOR-FAKE-01",
+      "level": "Task",
+      "title": "T07 MergeExecutorPort＋FakeMergeExecutor（fake-only 結構保證）",
+      "parentId": "S-DA-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-04-2"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "FakeMergeExecutor 記憶體記錄＋驗 expected head；不 import net/process；port 無 force/bypass 參數（結構掃描＋layering 釘死＝到不了真實遠端）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-EXECUTE-APP-01",
+      "level": "Task",
+      "title": "T08 app/execute preflight＋operation key＋序列化＋post-merge",
+      "parentId": "S-DA-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-DA-04-1",
+        "S-DA-04-3",
+        "S-DA-04-4",
+        "S-DA-04-5",
+        "S-DA-04-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "ALLOWED→preflight 重讀→operation key（repo+PR+head+target+action）→序列化→FakeMergeExecutor→驗 SHA/target→post-merge→COMPLETE_AND_TRIGGER；head 變→BLOCKED；無 expected head→拒；稽核無祕密。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-IDEMPOTENCY-01",
+      "level": "Task",
+      "title": "T09 IdempotencyStorePort＋去重（NO_DUPLICATE_EFFECT）",
+      "parentId": "S-DA-05",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-05-1",
+        "S-DA-05-2",
+        "S-DA-05-3",
+        "S-DA-05-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "operation key＋grant 版本去重；重複事件→NO_DUPLICATE_EFFECT、executor 不再呼叫、無第二筆副作用稽核；不同 head＝新 operation；in-flight 重放→已記錄結果；store 無祕密。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-RECONCILE-01",
+      "level": "Task",
+      "title": "T10 app/reconcile 撤銷/對帳/平台拒絕/post-merge 失敗",
+      "parentId": "S-DA-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-DA-06-1",
+        "S-DA-06-2",
+        "S-DA-06-3",
+        "S-DA-06-4",
+        "S-DA-06-5",
+        "S-DA-06-6",
+        "S-DA-06-7"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "提交前撤銷→DENIED；送出後撤銷/不明→RECONCILE（查權威、不盲目重試、不承諾撤回）；平台拒絕→BLOCKED never bypass；post-merge 失敗→BLOCK_DOWNSTREAM_AND_ESCALATE；絕不 force-push；拒絕路徑無未授權遠端副作用。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-ASSET-CONTRACTS-01",
+      "level": "Task",
+      "title": "T11 contracts Action::AssetPublish＋asset 證據映射（同 core 泛型）",
+      "parentId": "S-DA-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-07-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "加 asset.publish 的 action/resource(asset)/target(channel)＋immutable digest/manifest 證據映射；evaluator 不分叉（同一 evaluate_core）；default-deny/exact/forbidden 與 pr.merge 一致。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-PUBLISH-FAKE-01",
+      "level": "Task",
+      "title": "T12 PublishExecutorPort＋FakePublishExecutor＋app 發布路徑",
+      "parentId": "S-DA-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-07-1",
+        "S-DA-07-2",
+        "S-DA-07-3",
+        "S-DA-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "FakePublishExecutor version＋digest 為鍵、拒覆寫；ALLOWED asset→發布→COMPLETE_AND_TRIGGER（不接真實 registry）；digest 變更→BLOCKED；重發→NO_DUPLICATE_EFFECT；不明→RECONCILE；無祕密。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-REGRESSION-01",
+      "level": "Task",
+      "title": "T13 v0.2.0 回歸保留＋全包分層/結構最終確認",
+      "parentId": "S-DA-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-07-5"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-23T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "確認保留的 v0.2.0 回歸全綠、基線原始碼未改；跑全包 cargo test＋layering＋structural＋clippy 作最終保護性確認。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-23T10:00:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
