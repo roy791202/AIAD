@@ -52,11 +52,10 @@ fn has_wildcard(grant: &Grant) -> bool {
     fields.into_iter().any(|text| text.contains('*'))
 }
 
-/// Whether two grants must not share a version: an operation key names neither the
-/// subject nor the grant, so the version has to tell the grants of a target apart.
-fn share_versions(a: &Grant, b: &Grant) -> bool {
-    a.grant_id == b.grant_id
-        || (a.action == b.action && a.resource == b.resource && a.target == b.target)
+/// An operation key names neither the subject nor the grant, so the version has to tell
+/// all grants of a target apart.
+fn same_target(a: &Grant, b: &Grant) -> bool {
+    a.action == b.action && a.resource == b.resource && a.target == b.target
 }
 
 /// The text is fixed: it never repeats what the grant or another port said.
@@ -84,7 +83,13 @@ impl RegistryPort for InMemoryRegistry {
         if has_wildcard(&grant) {
             return Err(rejected("wildcards are not supported"));
         }
-        let related = self.grants.iter().filter(|g| share_versions(g, &grant));
+        // Otherwise the previous version would stay in force where the grant used to be.
+        let mut previous = self.grants.iter().filter(|g| g.grant_id == grant.grant_id);
+        if previous.any(|g| g.subject != grant.subject || !same_target(g, &grant)) {
+            return Err(rejected("a grant cannot change its scope"));
+        }
+        // Includes the earlier versions of this grant: their target is the same.
+        let related = self.grants.iter().filter(|g| same_target(g, &grant));
         let largest = related.map(|g| g.version).max().unwrap_or(0);
         if grant.version <= largest {
             return Err(rejected("version is not newer"));

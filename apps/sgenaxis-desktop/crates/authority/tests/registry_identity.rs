@@ -211,19 +211,14 @@ fn s_da_02_6_errors_never_carry_grant_content() {
 
 #[test]
 fn s_da_02_6_version_must_exceed_every_registered_one() {
-    let other_target = |version| Grant {
-        target: "release".into(),
-        ..grant("G1", version)
-    };
     let other_id = |version| grant("G2", version);
     let other_subject = |version| Grant {
         subject: "agent-y".into(),
         ..grant("G2", version)
     };
     let same = |version| grant("G1", version);
-    let next: [(&str, &dyn Fn(u64) -> Grant); 4] = [
+    let next: [(&str, &dyn Fn(u64) -> Grant); 3] = [
         ("same grant", &same),
-        ("same grant_id, other target", &other_target),
         ("other grant_id, same target", &other_id),
         ("other grant_id and subject, same target", &other_subject),
     ];
@@ -249,19 +244,83 @@ fn s_da_02_6_version_must_exceed_every_registered_one() {
 }
 
 #[test]
-fn s_da_02_6_version_is_compared_with_the_largest_of_both_histories() {
-    let elsewhere = |grant_id, version| Grant {
-        target: "release".into(),
-        ..grant(grant_id, version)
-    };
-    // G1 reached 3 on another target; this target reached 7 through G2.
-    let mut registry = registry_with([elsewhere("G1", 3), grant("G2", 7)]);
-    assert!(is_rejected(registry.register_verified(grant("G1", 4))));
-    assert!(is_rejected(registry.register_verified(grant("G1", 7))));
+fn s_da_02_6_version_is_compared_with_the_largest_of_the_target() {
+    // G1 only reached 3, but the target reached 7 through G2.
+    let mut registry = registry_with([grant("G1", 3), grant("G2", 7)]);
+    for version in [4, 6, 7] {
+        assert!(is_rejected(
+            registry.register_verified(grant("G1", version))
+        ));
+    }
     assert_eq!(registry.register_verified(grant("G1", 8)), Ok(()));
-    // And the other way round: the grant_id is ahead of the target.
-    assert!(is_rejected(registry.register_verified(elsewhere("G1", 8))));
-    assert_eq!(registry.register_verified(elsewhere("G1", 9)), Ok(()));
+    // And now G2, last registered with 7, has to pass 8.
+    assert!(is_rejected(registry.register_verified(grant("G2", 8))));
+    assert_eq!(registry.register_verified(grant("G2", 9)), Ok(()));
+}
+
+/// The specification does not say this; it is the stricter reading that was decided on.
+#[test]
+fn s_da_02_6_grant_id_keeps_its_scope() {
+    type Change = fn(&mut Grant, &mut AuthorityRequest);
+    let changes: [(&str, Change); 4] = [
+        ("subject", |g, r| {
+            g.subject = "agent-y".into();
+            r.subject = "agent-y".into();
+        }),
+        ("action", |g, r| {
+            g.action = "force_push".into();
+            r.action = Action::Forbidden(ForbiddenAction::ForcePush);
+        }),
+        ("resource", |g, r| {
+            g.resource = "example/other".into();
+            r.resource = "example/other".into();
+        }),
+        ("target", |g, r| {
+            g.target = "release".into();
+            r.target = "release".into();
+        }),
+    ];
+    for (name, change) in changes {
+        for revoke in [false, true] {
+            let mut registry = registry_with([grant("G1", 1)]);
+            let mut existing = grant("G1", 1);
+            if revoke {
+                registry.revoke("G1").unwrap();
+                existing = revoked(existing);
+            }
+            let (mut moved, mut moved_request) = (grant("G1", 2), request());
+            change(&mut moved, &mut moved_request);
+            assert!(
+                is_rejected(registry.register_verified(moved.clone())),
+                "{name}, revoked {revoke}"
+            );
+            assert_eq!(registry.grant(&moved_request), Ok(None), "{name}");
+            assert_eq!(registry.grant(&request()), Ok(Some(existing)), "{name}");
+
+            // Another grant_id may have that scope, and G1 may be renewed in its own.
+            moved.grant_id = "G2".into();
+            assert_eq!(registry.register_verified(moved.clone()), Ok(()), "{name}");
+            assert_eq!(registry.grant(&moved_request), Ok(Some(moved)), "{name}");
+            assert_eq!(registry.register_verified(grant("G1", 3)), Ok(()), "{name}");
+            assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 3))));
+        }
+    }
+}
+
+#[test]
+fn s_da_02_6_grant_registered_as_revoked_stays_revoked() {
+    let mut registry = registry_with([revoked(grant("G1", 1))]);
+    assert_eq!(
+        registry.grant(&request()),
+        Ok(Some(revoked(grant("G1", 1))))
+    );
+    // Neither does the active version 2 hide the revoked version 3.
+    registry.register_verified(grant("G1", 2)).unwrap();
+    registry.register_verified(revoked(grant("G1", 3))).unwrap();
+    assert_eq!(
+        registry.grant(&request()),
+        Ok(Some(revoked(grant("G1", 3))))
+    );
 }
 
 #[test]
@@ -366,20 +425,15 @@ fn s_da_02_6_revoking_changes_only_the_status() {
 }
 
 #[test]
-fn s_da_02_6_revoking_covers_every_version_of_the_grant() {
-    let moved = Grant {
-        target: "release".into(),
-        ..grant("G1", 2)
-    };
-    let mut registry = registry_with([grant("G1", 1), moved.clone()]);
+fn s_da_02_6_revoking_reaches_the_latest_version_of_that_grant() {
+    let mut registry = registry_with([grant("G1", 1), grant("G2", 2), grant("G1", 3)]);
+    registry.revoke("G2").unwrap();
+    assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 3))));
     registry.revoke("G1").unwrap();
-    let mut elsewhere = request();
-    elsewhere.target = "release".into();
     assert_eq!(
         registry.grant(&request()),
-        Ok(Some(revoked(grant("G1", 1))))
+        Ok(Some(revoked(grant("G1", 3))))
     );
-    assert_eq!(registry.grant(&elsewhere), Ok(Some(revoked(moved))));
 }
 
 #[test]
