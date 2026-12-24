@@ -36763,7 +36763,8 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_4_expired_or_not_yet_valid_denied",
             "tests/evaluator.rs::s_da_02_4_fractions_of_a_second_are_compared_as_time",
-            "tests/evaluator.rs::s_da_02_4_empty_or_reversed_window_is_never_valid"
+            "tests/evaluator.rs::s_da_02_4_empty_or_reversed_window_is_never_valid",
+            "tests/evaluator.rs::s_da_02_4_impossible_times_are_not_compared"
           ],
           "status": "Red"
         },
@@ -37465,7 +37466,7 @@
         {
           "at": "2026-12-24T17:44:56+08:00",
           "by": "dev-agent",
-          "text": "READY_FOR_TDD。先補掃描漏洞（include 別名、r#use／use<T>、不可見字元，並收窄 &OperationKey 條目），獨立 commit。本體 RED：evaluate_core 未實作時 tests/evaluator.rs 28 條全失敗；GREEN：28 條全過。憑證欄位改為拒絕只有空白的內容，PINNED 同步更新；authorize 未改。未啟用任何真實能力。效期邊界相等時規格沒寫，目前採 valid_from <= now < expires_at，見 PR #342。"
+          "text": "READY_FOR_TDD。先補掃描漏洞（include 別名、r#use／use<T>、不可見字元，並收窄 &OperationKey 條目），獨立 commit。本體 RED：evaluate_core 未實作時 tests/evaluator.rs 28 條全失敗；GREEN：全過，另補 1 條不合法時間的測試，共 29 條。憑證欄位改為拒絕只有空白的內容，PINNED 同步更新；authorize 未改。未啟用任何真實能力。效期邊界相等時規格沒寫，目前採 valid_from <= now < expires_at，見 PR #342。"
         }
       ],
       "history": [

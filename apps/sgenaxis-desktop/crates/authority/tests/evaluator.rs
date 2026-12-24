@@ -846,3 +846,20 @@ fn s_da_02_1_authorize_needs_every_operation_field() {
         }
     }
 }
+
+/// Each ends in `Z` and has a time's length, yet is none.
+#[test]
+fn s_da_02_4_impossible_times_are_not_compared() {
+    let (start, end) = ("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z");
+    for no_time in [
+        "2026-12-15T25:00:00Z",
+        "2026-12-1xT00:00:00Z",
+        "2026-12-15 00:00:00Z",
+        "2026-12-15T00:00:00.Z",
+    ] {
+        assert!(!allowed_at(no_time, start, end), "{no_time}");
+    }
+    let now = "2026-12-15T00:00:00Z";
+    assert!(!allowed_at(now, "2026-11-31T00:00:00Z", end));
+    assert!(!allowed_at(now, start, "2026-13-01T00:00:00Z"));
+}
