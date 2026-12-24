@@ -1,0 +1,128 @@
+[
+  {
+    "name": "drop UnauthorizedCaller rule",
+    "target": "correction",
+    "old": "('UnauthorizedCaller', 'InvalidRequest')",
+    "new": "('InvalidRequest',)",
+    "caught_by": "VRC-01"
+  },
+  {
+    "name": "drop InvalidRequest rule",
+    "target": "correction",
+    "old": "('UnauthorizedCaller', 'InvalidRequest')",
+    "new": "('UnauthorizedCaller',)",
+    "caught_by": "VRC-08"
+  },
+  {
+    "name": "drop stale handle rule",
+    "target": "correction",
+    "old": "return code == 'PreviewClosed' and",
+    "new": "return False and",
+    "caught_by": "VRC-07"
+  },
+  {
+    "name": "overcorrect StaleRevision",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'StaleRevision')",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "overcorrect MissingBinding",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'MissingBinding')",
+    "caught_by": "VRC-23"
+  },
+  {
+    "name": "overcorrect StaleOwner",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'StaleOwner')",
+    "caught_by": "VRC-25"
+  },
+  {
+    "name": "overcorrect DependencyNotReady",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'DependencyNotReady')",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "overcorrect CodecRejected",
+    "target": "correction",
+    "old": "'InvalidRequest')",
+    "new": "'InvalidRequest', 'CodecRejected')",
+    "caught_by": "VRC-20"
+  },
+  {
+    "name": "ignore that the preview is closed",
+    "target": "correction",
+    "old": "not before['closed'] and ",
+    "new": "",
+    "caught_by": "VRC-27"
+  },
+  {
+    "name": "ignore whether the handle matches",
+    "target": "correction",
+    "old": " and case['request']['preview_session'] != before['preview_session']",
+    "new": "",
+    "caught_by": "VRC-28"
+  },
+  {
+    "name": "allow repeated mock_state node id",
+    "target": "original",
+    "old": "len(set(ids))!=len(ids) or ",
+    "new": "",
+    "caught_by": "VRC-21"
+  },
+  {
+    "name": "allow repeated capability node id",
+    "target": "original",
+    "old": "len(set(caps))!=len(caps) or ",
+    "new": "",
+    "caught_by": "VRC-22"
+  },
+  {
+    "name": "swap StaleRevision details",
+    "target": "original",
+    "old": "{'expected':r['expected_revision'],'observed':cap['revision']}",
+    "new": "{'expected':cap['revision'],'observed':r['expected_revision']}",
+    "caught_by": "VRC-15"
+  },
+  {
+    "name": "wrong dependency name in details",
+    "target": "original",
+    "old": "{'dependency':'M04_OWNER_INTEGRATION'}",
+    "new": "{'dependency':'C1_CODEC'}",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "drop provider error details",
+    "target": "original",
+    "old": "copy.deepcopy(o['details'])",
+    "new": "{}",
+    "caught_by": "VRC-20"
+  },
+  {
+    "name": "ignore ready=false",
+    "target": "original",
+    "old": "if not p['ready']:",
+    "new": "if False:",
+    "caught_by": "VRC-19"
+  },
+  {
+    "name": "ignore capability kind mismatch",
+    "target": "original",
+    "old": "if n['allowed_actions']!=[kinds[mock['kind']]]:",
+    "new": "if False:",
+    "caught_by": "VR-085/active"
+  },
+  {
+    "name": "accept NaN number text",
+    "target": "original",
+    "old": "if mock['kind']=='Number' and ",
+    "new": "if False and ",
+    "caught_by": "VR-086/active"
+  }
+]
