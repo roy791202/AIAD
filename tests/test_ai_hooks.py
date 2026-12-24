@@ -256,6 +256,8 @@ TO_MAIN = [
     "git.exe push origin main",
     "FOO=1 git push origin main",
     'bash -c "git push origin main"',
+    "if true; then { git push origin main; }; fi",
+    "git push --tags origin main",
 ]
 FORCED = [
     "git push --force origin feature/a",
@@ -276,11 +278,13 @@ NAMED = [
     "git push origin main-2",
     "cd /somewhere && git push -u origin feature/a 2>&1 | tail -3",
     "git push origin feature/a > out.txt",
+    "if true; then { git push origin feature/a; }; fi",
 ]
 UNCLEAR = [
     "git push origin $BRANCH",
     'git push origin "$(git branch --show-current)"',
     "git push origin 'feature/*'",
+    "git push origin feature/{a,b}",
     "cd /somewhere && git push",
     "cd /somewhere && git push origin HEAD",
     "git push --unknown origin feature/a",
@@ -379,12 +383,12 @@ def test_should_not_run_the_tests_at_the_end_of_a_turn(repo: Path) -> None:
 # ---- git hooks ----
 
 
-def check(root: Path, shell: str, *args: str) -> tuple[int, str]:
+def check(root: Path, shell: str, *args: str, **extra: str) -> tuple[int, str]:
     script = root / ".githooks/check.ps1"
     done = subprocess.run(
         [shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *args],
         cwd=root,
-        env=env(),
+        env=env(**extra),
         capture_output=True,
     )
     return done.returncode, (done.stdout + done.stderr).decode("utf-8", "replace")
@@ -395,10 +399,9 @@ def test_should_check_a_commit(repo: Path, shell: str) -> None:
     data = board()
     data["items"][0]["title"] = "新標題"
     write_board(repo, data)
-    # Git warns about line ends on stderr, which is no failure.
-    git(repo, "config", "core.autocrlf", "true")
     git(repo, "add", "docs/board.json")
-    code, text = check(repo, shell)
+    # What git writes on stderr is no failure by itself.
+    code, text = check(repo, shell, GIT_TRACE="1")
     assert code == 0, text
     data["items"][0]["status"] = "Nonsense"
     write_board(repo, data)
@@ -415,6 +418,31 @@ def test_should_refuse_a_commit_that_switches_a_test_off(repo: Path, shell: str)
     git(repo, "add", "tests")
     code, text = check(repo, shell)
     assert code == 1 and "tests/test_x.py" in text, text
+
+
+def test_should_read_what_is_committed_and_not_a_converted_form(repo: Path) -> None:
+    """Attributes and settings can make git show something else."""
+    good = repo / "good.json"
+    shutil.copy(repo / "docs/board.json", good)
+    data = board("Nonsense")
+    write_board(repo, data)
+    (repo / "src").mkdir()
+    (repo / "src/a.rs").write_text("fn a() { b().unwrap(); }\n", encoding="utf-8")
+    (repo / ".gitattributes").write_text("*.json diff=x\n*.rs -diff\n", encoding="utf-8")
+    git(repo, "config", "diff.x.textconv", f"cat '{good.as_posix()}' #")
+    git(repo, "add", "docs", "src", ".gitattributes")
+    assert "Nonsense" not in git(repo, "show", "--textconv", ":docs/board.json")
+    code, text = check(repo, SHELL)
+    assert code == 1 and "PD-DEMO-01" in text, text
+    assert "src/a.rs" in text, text
+
+
+def test_should_not_run_another_program_to_compare(repo: Path) -> None:
+    (repo / "src").mkdir()
+    (repo / "src/a.rs").write_text("fn a() { b().unwrap(); }\n", encoding="utf-8")
+    git(repo, "add", "src")
+    git(repo, "config", "diff.external", "true")
+    assert "src/a.rs" in check(repo, SHELL)[1]
 
 
 @pytest.mark.parametrize("shell", SHELLS)
@@ -443,5 +471,6 @@ def test_should_run_project_scripts_in_isolated_mode(name: str) -> None:
     text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
     commands = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
     calls = [ln.strip() for ln in commands if re.search(r"\bpython\b.*\bscripts/", ln)]
+    calls += [ln.strip() for ln in commands if re.search(r"\bpython\b.*\s-m (unittest|pytest)\b", ln)]
     assert calls
     assert [c for c in calls if not re.search(r"\bpython -I ", c)] == []
