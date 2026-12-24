@@ -36482,7 +36482,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-24T14:24:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36521,7 +36521,17 @@
           "given": "the public surface of the engine and its ports",
           "when": "inspected at type level and by source scan",
           "then": "no method/field can bypass protection, force-push, self-grant or enable autonomy",
-          "status": "None"
+          "tests": [
+            "tests/structural.rs::s_da_01_4_no_bypass_force_selfgrant_autonomy_surface",
+            "tests/structural.rs::s_da_structural_no_forbidden_surface",
+            "tests/surface.rs::s_da_structural_only_expected_targets",
+            "tests/surface.rs::s_da_structural_manifest_is_closed",
+            "tests/surface.rs::s_da_structural_inner_layers_declare_nothing_forbidden",
+            "tests/surface.rs::s_da_structural_port_signatures_are_pinned",
+            "tests/surface.rs::s_da_structural_nothing_registers_grants",
+            "tests/surface.rs::s_da_structural_call_sites_are_fixed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-01-5",
@@ -36545,6 +36555,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T14:24:43+08:00",
+          "by": "dev-agent",
+          "text": "情境 01-4 標 Red：測試 s_da_01_4_no_bypass_force_selfgrant_autonomy_surface、s_da_structural_no_forbidden_surface（PD-DA-SHELL-01）已存在，尚未獨立驗收；「空 registry 只會 DENIED」待 T03/T05。其他情境未動。"
         }
       ],
       "history": [
@@ -37108,16 +37123,18 @@
       "level": "Task",
       "title": "T01 建 crate 空殼＋Port trait＋分層檢查＋禁用方法掃描",
       "parentId": "S-DA-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T14:24:43+08:00",
+      "updatedAt": "2026-12-24T15:18:32+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/328",
       "estimate": {
-        "hours": 3
+        "hours": 6
       },
       "scenarioIds": [
         "S-DA-01-4"
@@ -37132,6 +37149,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "全新 Rust crate 空殼（切片例外）。路徑 apps/sgenaxis-desktop/crates/authority，package eluslot-authority；workspace members/default-members 外科式各加一行。Port 窄契約：無 bypass/force_push/self_grant/self_modify/auto_merge/set-autonomous 方法。tests/layering.rs＋tests/structural.rs（源碼掃描禁用識別字）。"
+        },
+        {
+          "at": "2026-12-24T14:24:43+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：src/ 各層暫放違規樣本，分層 5 條、結構 2 條測試失敗；GREEN：移除後全過。未啟用任何真實能力。規格疑點 6 項見 PR #328。"
+        },
+        {
+          "at": "2026-12-24T15:18:32+08:00",
+          "by": "dev-agent",
+          "text": "依 PR #329 修訂後的契約重做，重新送驗（先前於 99d87e9f 的驗收作廢）。工時 3→6。新增：授權憑證與 authorize、compile_fail 正反例 12 條、surface.rs 六項掃描。RED：14 種違規寫法逐一放入，各有測試失敗；GREEN：全部移除後全過。做不到的保證見 03 §7，不宣稱擋得住。authorize 的行為要等 T03 才能實測。未啟用任何真實能力。"
         }
       ],
       "history": [
@@ -37141,6 +37168,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T14:24:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #328；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-24T15:18:32+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "契約修訂後重做；READY_FOR_TDD，待獨立驗證代理重新驗收。"
         }
       ]
     },

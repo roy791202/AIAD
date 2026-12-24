@@ -14,6 +14,7 @@ members = [
     "crates/sgenaxis-work",
     "crates/sgenaxis-host",
     "crates/alert-monitor",
+    "crates/authority",
 ]
 # Tauri host stays a separate package under src-tauri/ (own Cargo.toml + lock).
 # Run its tests from src-tauri: cargo test --lib
@@ -29,4 +30,5 @@ default-members = [
     "crates/sgenaxis-work",
     "crates/sgenaxis-host",
     "crates/alert-monitor",
+    "crates/authority",
 ]
