@@ -102,8 +102,8 @@
 | 指令 | 作用 |
 |---|---|
 | `alert-monitor tick --root <專案根目錄>` | 跑一次 tick（排程呼叫的就是這個） |
-| `alert-monitor enable --root …`／`disable --root …` | 開／關總開關；`enable` 同時記下啟用基準 |
-| `alert-monitor schedule install --root … --every-minutes N [--dry-run]` | 安裝排程（N 為 5～60 的整數，必填） |
+| `alert-monitor enable --root …`／`disable --root …` | 開／關總開關；`enable` 同時記下啟用基準。由關到開時記新的基準，並提示「停用期間停住的卡不再追蹤，要等它們再次更新」 |
+| `alert-monitor schedule install --root … [--every-minutes N] [--dry-run]` | 安裝排程（N 為 5～60 的整數，預設 15） |
 | `alert-monitor schedule remove [--dry-run]`／`schedule status` | 移除排程／查狀態 |
 
 **檔案位置**：全部相對於 `--root`。`--root` 必填且必須是絕對路徑；不使用目前工作目錄（排程啟動時的工作目錄不是專案），也不把絕對路徑存回設定檔（LESSONS 2026-12-03）。
@@ -114,21 +114,23 @@
 | `tools/board/runtime/alert-monitor/config.json` | 設定，形狀見 `alert-monitor.example.json` | 使用者；`enable`／`disable` 只改 `alert_monitor.enabled` |
 | `tools/board/runtime/alert-monitor/baseline.json` | 啟用基準時間 | 只有 `enable` |
 | `tools/board/runtime/alert-monitor/state.json` | MonitorState（T07） | tick |
-| `tools/board/runtime/alert-monitor/last-run.json` | 最近一次執行的時間、exit code、固定文字原因；每次覆寫，不累積 | tick（關閉時與 exit 4 不寫） |
+| `tools/board/runtime/alert-monitor/last-run.json` | 排程與手動各一格：時間、exit code、固定文字原因、token 變數當時有沒有設定；各自覆寫，不累積 | 持有鎖的 tick（關閉時與 exit 4 不寫） |
 | `tools/board/runtime/alert-monitor/monitor.lock` | 單一執行的鎖 | tick |
 
 - `tools/board/runtime/` 已在 `.gitignore`，不會進版控。不用 `.sgenaxis/`：產品的「建立專案」會自己建立那個資料夾。
 - 基準不放進 `state.json`：T07 的 `StateFile` 遇到損壞內容會從空白重寫，基準會跟著不見。
 - 換一個專案根目錄就是另一組設定、基準與狀態，不會互相讀到。`git clean -fdX` 會刪掉整組，下一次執行會以 exit 1 停下，不會當成重新啟用。
 
-**一次 `tick` 的順序**：檢查參數 → 讀總開關（關閉就結束，exit 0，不驗其他設定、不碰看板、不連外）→ 驗設定 → 取得鎖 → 讀基準 → 跑 tick → 寫 `last-run.json`。
+**一次 `tick` 的順序**：檢查參數 → 讀總開關（明確關閉就結束，exit 0，不驗其他設定、不碰看板、不連外）→ 取得鎖（拿不到就 exit 4）→ 驗設定 → 讀基準 → 跑 tick → 寫 `last-run.json` → 放開鎖。只有持有鎖的行程能寫 `last-run.json`，所以設定錯誤的那次（exit 1）不會蓋掉正在執行的那次。
+
+**設定鍵**：只接受已實作的鍵。任何一層出現不認得的鍵都 exit 1 並指出鍵名，不可忽略；例如 T19 合併前寫了 `alert_monitor.mode: "observe"`，忽略它就會變成真的寫看板。新增鍵的工單（T10、T13、T19、T21）同時把鍵加進允許清單。
 
 | exit code | 意思 |
 |---|---|
 | 0 | tick 完成；或總開關關閉，什麼都沒做 |
 | 1 | 參數、設定或基準不可用，要使用者處理；看板未讀寫 |
 | 2 | tick 失敗（例如看板讀不到、寫不進去），下次再試 |
-| 3 | tick 完成但降級（GitHub 讀不到，含沒有 token） |
+| 3 | tick 完成但降級：有卡需要查 GitHub，但讀不到（含沒有設定 token）。沒有卡需要查時，沒有 token 仍是 0 |
 | 4 | 已有另一個 monitor 在執行，這次直接退出 |
 
 同時符合 2 與 3 時回 2。被略過的單張卡（`skipped`）不改變 exit code，只記張數。
@@ -137,9 +139,51 @@
 
 **單一執行**：以作業系統持有的獨占檔案鎖實作（檔案存在不代表被鎖住），行程結束或被強制中止時由系統放開，不靠 PID 或逾時猜測。非 Windows 平台本批不支援，回 exit 2。
 
-**排程**：Windows 工作排程器，工作名稱固定 `\EluSlot\AlertMonitor`，以目前使用者執行（`InteractiveToken`、一般權限、不存密碼），所以**登出或關機時不跑，鎖定畫面時會跑**。錯過的時間點開機後補跑一次；同一工作不重疊啟動；執行時限＝`github_tick_budget_seconds` 加 5 分鐘；定時執行不跳出視窗。
+**排程**：Windows 工作排程器，工作名稱固定 `\EluSlot\AlertMonitor`，以目前使用者執行（`InteractiveToken`、一般權限、不存密碼），所以**登出或關機時不跑，鎖定畫面時會跑**。錯過的時間點開機後補跑一次；同一工作不重疊啟動；執行時限＝`github_tick_budget_seconds` 加 5 分鐘；定時執行不跳出視窗。工作定義明寫 `DisallowStartIfOnBatteries` 與 `StopIfGoingOnBatteries` 為 `false`（Windows 的預設值會讓筆電用電池時不跑）。調高 `github_tick_budget_seconds` 後要重新執行 `schedule install`，否則仍用舊時限；`schedule status` 會提醒。
 
-**token**：只從環境變數 `GH_TOKEN`（其次 `GITHUB_TOKEN`）讀。排程以使用者身分執行，會拿到該使用者的「使用者環境變數」，所以由使用者自己在 Windows「編輯您的帳戶的環境變數」設定；設好後若 `schedule status` 仍顯示未設定，登出再登入。工作定義裡沒有欄位放 token，程式也不提供用參數傳 token 的方式。建議用只讀、只限這個 repo 的 fine-grained token。
+與工作排程器溝通用 `powershell.exe` 執行固定的指令稿，透過 `Schedule.Service` COM 介面，回傳固定格式的 JSON；值由 stdin 傳入，不拼進指令。不用 `schtasks.exe`：它的文字輸出會跟著 Windows 語言改變，而且「不存在」與「拒絕存取」的 exit code 相同。判斷只看錯誤代碼：`0x80070002`／`0x80070003`＝不存在，`0x80070005`＝拒絕存取，其他＝失敗；後兩者都不可說成「未安裝」。（2026-12-24 在本機以唯讀查詢確認過「不存在」回 `0x80070002`；拒絕存取未實測。）
+
+**token**：只從專用環境變數 `ALERT_MONITOR_GH_TOKEN` 讀，不退回 `GH_TOKEN`／`GITHUB_TOKEN`；由 `runner.rs` 用既有的 `GhCliGitHub::new(runner, token)` 傳入，再由它放進 `gh` 子行程的環境，`github.rs` 不改。用專用變數是因為使用者層級的 `GH_TOKEN` 會讓同一帳號所有終端機的 `gh` 都改用這個只讀 token。排程以使用者身分執行，會拿到該使用者的「使用者環境變數」，所以由使用者自己在 Windows「編輯您的帳戶的環境變數」設定。`schedule status` 顯示的是**最近一次由排程啟動的執行**記下的結果，不看目前終端機的環境（兩者可能不同）；還沒由排程跑過就顯示「未知」。設好後下一次排程執行仍顯示未設定時，登出再登入。工作定義裡沒有欄位放 token，程式也不提供用參數傳 token 的方式。建議用只讀、只限這個 repo 的 fine-grained token。
+
+**觀察模式**（T19）：`alert_monitor.mode` 只接受 `observe`（預設）與 `write`。`observe` 照常讀與判，但把 BoardWritePort 換成只記錄的版本：不寫燈、記事、歷史，不開 FIX 卡、不推 Telegram；結果寫到 `observed.json`，以「卡＋進展時間＋燈」為鍵，每筆記第一次與最近一次看到的時間。切到 `write` 後，觀察期已停住的卡會在下一次執行一起被標記。
+
+**Telegram 傳輸**（T20）：實作 T12 的 `TelegramChannel`，直接呼叫 Bot API。token 與收件對象只從 `ALERT_MONITOR_TELEGRAM_TOKEN`、`ALERT_MONITOR_TELEGRAM_CHAT_ID` 讀。
+
+### 3.4 監看哪一份看板（S-ALERT-07，**建議設計，待 Owner 確認**）
+
+**問題**：直接監看使用者的工作目錄，會在那裡留下未提交的變更，而且那份不更新時判的是舊資料。
+
+**建議**：用一個專用資料夾，裡面的 `docs/board.json` 是**監控看板**，每次 tick 前從 GitHub 的 `main` 重建。
+
+- 它**不是** git 工作副本，沒有 `.git`。看板用既有的 `gh` 通道讀：先取 `main` 目前的 commit，再取該 commit 的 `docs/board.json`。所以結構上無法 commit 或 push，也不需要 reset、checkout，或第二套登入。（2026-12-24 試讀過一次，內容與 `origin/main` 逐 byte 相同，2.4 MB。）
+- `--root` 指向這個資料夾，03 §3.3 的位置與指令都不變。設定加 `"board_source": "main"`；沒有這個鍵就是直接用 `--root` 底下的看板。
+- `alert-monitor workspace init --root <新資料夾>` 建立它；非空的資料夾、或位於任何 git repo／worktree 內的路徑一律拒絕。
+- 讀不到 `main`（含沒有 token、逾時、內容不是看板）就停：exit 2，不判讀、不推送，監控看板維持上次的樣子。這個模式下 token 是必要的。
+
+**一次執行**：讀 `main` 的看板 → 套回仍有效的標記 → 用一次改名換掉監控看板 → 照原本的流程跑 `run_tick` → 把這次的標記存進 `marks.json`。
+
+**重建後，本地的燈怎麼辦**：`main` 上永遠沒有 monitor 的標記，每次重建都會消失。只靠重算不夠：GitHub 查不到 PR 時紅燈會無故消失，Red 起始時間每次歸零（60 分鐘的通報條件永遠到不了），還會重複通報。所以標記另外記住再套回，依據是「同一次停滯」＝卡片 ID＋`main` 上的 `updatedAt`＋`status`＋`light`：
+
+- 四項都沒變：套回燈、原因、當時的時間、記事與歷史。別人只加記事不算進展。
+- 任一項變了，或卡片不見了：丟掉標記，以 `main` 為準重新判讀。
+- 套回時用原本的時間寫入，所以歷史裡的 `progress-at` 也一樣，判讀看到的進展時間不變。
+
+| 資料 | 放哪裡 | 理由 |
+|---|---|---|
+| 燈、原因、monitor 的記事與歷史 | `marks.json`，每次套回監控看板 | 看板會被重建 |
+| 進展時間 | 不另存；取自 `main` 的 `updatedAt` | `main` 上沒有 monitor 的寫入 |
+| Red 起始時間（T11／T13） | `marks.json` | 事件鍵是「卡片 ID＋Red 起始時間」，歸零就會重推。燈在 `main` 上本來就是紅的卡，用 monitor 第一次看到的時間；連續為紅期間不變 |
+| 已通報的事件鍵（T13） | `marks.json`，推送成功後立刻存 | 看板上的「已通報」記事只供人看 |
+| FIX 卡（T10） | `marks.json`，以 PR 編號＋合併 commit 為鍵 | `main` 上沒有這張卡，不存就每次重開 |
+| 最近成功／降級（T14） | `state.json` | 維持 T07 的做法 |
+
+`marks.json` 與 `state.json` 分開，因為 `StateFile` 遇到損壞會從空白重寫，那會造成整批重複通報。`enable` 建立空的 `marks.json`；之後遺失、讀不懂或版本不認得，就 exit 1 停下。
+
+**在哪裡看**：在看板檢視器加一個「監控」專案，指向這個資料夾。平常的看板不會出現 monitor 的燈。監控看板只供檢視：在上面做的修改會在下次執行時消失。
+
+**限制（請 Owner 一併考慮）**：
+1. 本專案的卡片狀態是跟著 PR 一起合併的，所以**開發中的卡在合併前，`main` 上仍是舊狀態**。只看 `main` 抓得到「合併後沒人驗收、沒結案」，抓不到「正在開發的那張卡停住」。監看工作目錄則相反，但只看得到那一份目錄。
+2. FIX 卡只存在監控看板。要正式處理，得把它以同一個 ID 加進 `main`（之後以 `main` 為準）；不處理就需要一個「忽略」的指令，目前沒有工單。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 

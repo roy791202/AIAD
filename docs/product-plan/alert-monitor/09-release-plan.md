@@ -22,7 +22,7 @@
 | 旗標 | 作用 | 預設 | 移除／定案時機 | 負責人 |
 |---|---|---|---|---|
 | `alert_monitor.enabled` | 總開關（排程是否實際跑判讀）。關閉時不讀寫看板、不連外；用 `alert-monitor enable` 打開，同時記下啟用基準（03 §3.3） | off | 常駐旗標（運維開關），不移除 | Owner |
-| `alert_monitor.mode` = `observe` / `write`（**尚無工單實作**，07 §8 OQ-R3） | observe：算 verdict、只寫 log/MonitorState，**不碰看板**；write：寫燈＋notes | `observe` | 觀察期確認判讀正確後切 `write`；穩定後此旗標可移除 | 高階模型 |
+| `alert_monitor.mode` = `observe` / `write`（T19 實作；沒寫＝`observe`） | observe：算 verdict、只寫 log/MonitorState，**不碰看板**；write：寫燈＋notes | `observe` | 觀察期由使用者確認判讀正確後切 `write`；穩定後此旗標可移除 | 高階模型 |
 | `alert_monitor.fix_cards.enabled` | M3a 開 FIX 卡（S-ALERT-03） | off | T04 guard 核對（OQ-3）結論 OK＋M3a 驗收後開 | 高階模型 |
 | `alert_monitor.telegram_escalate.enabled` | M3b Telegram escalate（S-ALERT-04） | off | **Q3 準則定案**、且觀察不洗頻後才開 | Owner |
 
@@ -44,13 +44,17 @@
 
 ### 4.1 安裝與啟用（S-ALERT-06；都由使用者決定並執行）
 
-合併、建置或測試都不會安裝排程或打開開關。**前置**：T15–T18 與 T08 已合併並通過獨立驗收，06 §8 的 S-1～S-8 通過；對真的看板還要先決定 OQ-R2 與 OQ-R3。
+合併、建置或測試都不會安裝排程或打開開關。**前置**：T08 與 T15–T19 已實作並通過獨立驗收，06 §8 的 S-1～S-8 通過；OQ-R2 已由使用者決定，採用專用監控看板時 T21–T22 也已實作並通過驗收（S-10）。要開 Telegram，另需 T13、T20 與 S-9。
 
 1. 建置 release，把 `alert-monitor.exe` 與 `alert-monitor-task.exe` 複製到固定資料夾，例如 `%LOCALAPPDATA%\EluSlot\alert-monitor\`。不要直接用建置輸出資料夾，清理後排程會找不到程式。
-2. 照範例建立 `<專案根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉。
-3. 在 Windows「編輯您的帳戶的環境變數」設定只讀 token。不要用命令列設定，會留在指令歷史。這個值以明文存在使用者的登錄檔，同一帳號的程式都讀得到。
-4. `schedule install … --dry-run` 看過內容，再正式安裝。此時開關還關著，確認有觸發且結果為 0。
-5. 確定要開始監看時執行 `enable`。第一次觸發後確認舊卡沒有任何變動，再繼續。
+2. 照範例建立 `<根目錄>/tools/board/runtime/alert-monitor/config.json`，開關保持關閉、`mode` 為 `observe`。採用專用監控看板時，先用 `workspace init` 建立資料夾，並在看板檢視器加一個「監控」專案指向它。
+3. 在 Windows「編輯您的帳戶的環境變數」設定 `ALERT_MONITOR_GH_TOKEN`（只讀、只限這個 repo）。不要用命令列設定，會留在指令歷史。這個值以明文存在使用者的登錄檔，同一帳號的程式都讀得到。
+4. `schedule install … --dry-run` 看過內容，再正式安裝（預設每 15 分鐘）。此時開關還關著，確認有觸發且結果為 0。
+5. 執行 `enable`，以 `observe` 跑一段時間（建議至少 3 個工作天）。看 `observed.json`：會被標的卡是否真的停住，且沒有基準之前的舊卡。
+6. **使用者確認結果後**，才把 `mode` 改成 `write`。觀察期已停住的卡會在下一次執行一起被標記。
+7. FIX 卡與 Telegram 依 §4 的階段另外打開，一次一個。
+
+之後調高 `github_tick_budget_seconds`，要再執行一次 `schedule install`。
 
 更換執行檔：在兩次觸發之間直接覆蓋檔案（執行中會被 Windows 擋下，稍後再試），不必關開關，基準不受影響。
 
@@ -66,14 +70,14 @@
 
 ## 6. 回滾方式
 
-1. **先關旗標**（反序）：`telegram_escalate` → `fix_cards` → `write`(切回 `observe`) → `enabled`。不需改碼、即時生效。關 `enabled` 用 `alert-monitor disable`，下一次觸發起生效，執行中的那一次會跑完。要完全停止再執行 `schedule remove`，並刪除 token 環境變數。
+1. **先關旗標**（反序）：`telegram_escalate` → `fix_cards` → `write`(切回 `observe`) → `enabled`。不需改碼、即時生效。關 `enabled` 用 `alert-monitor disable`，下一次觸發起生效，執行中的那一次會跑完。要完全停止再執行 `schedule remove`，並刪除 `ALERT_MONITOR_*` 環境變數。採用專用監控看板時，刪掉那個資料夾就沒有任何殘留。
 2. 需要時 `git revert` crate 變更（不 force push、不改 main 歷史）。
 3. **副作用有限**：monitor 只 append notes／設 Yellow/Red，**從不**設 Blue/Done/改 status，所以回滾後殘留的只有幾盞燈與 notes，可人工或下一版重置；不會污染卡片的完成狀態。
 4. Deployment 卡填 `rollbackPlan`（＋上線後補 `rollbackRef`）。
 
 ## 7. Deployment 卡（看板）
 
-- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..06、灰燈、Planned）。
+- **本輪建 1 張 Planned 卡**：`DEP-ALERT-STAGING-RC1`（`v0.1.0-rc.1`、RC、Staging、strategy FeatureFlag、includes S-ALERT-01..06（採用 OQ-R2 建議時加 07）、灰燈、Planned）。
 - **Prod 卡（`DEP-ALERT-PROD-010`，`v0.1.0`/Minor/Prod）刻意先不建板卡**：看板驗證器要求 `environment=Prod` 的 Deployment 卡**必填 `approvedBy`（高階模型或使用者，且不可是開發代理）與 `rollbackPlan`**。Prod 核准此刻**尚不存在**，不應預先填一個 `approvedBy`。因此 Prod 卡列為 **Prod 關卡交付物**：Owner 在 Prod 關卡核准時，由高階模型／Owner 建卡並填入真實 `approvedBy` 與 `rollbackPlan`（內容見 §6）。這是對治理「approvedBy 不可造假、不可由開發代理填」的遵守，不是遺漏。
 
 ## 8. 範圍外／前置未決

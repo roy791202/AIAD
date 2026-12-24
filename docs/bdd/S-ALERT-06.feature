@@ -9,7 +9,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
   # Decided 2026-12-24 (Owner): one tick per launch; alert_monitor.enabled is off by default; one instance;
   #   baseline time taken when turned on; token from the environment only; nothing is installed automatically.
   # Out of scope: UI, a resident service, more than one repository.
-  # PENDING (07-tasks.md §8, not decided here): OQ-R1..OQ-R6.
+  # Which board is watched is S-ALERT-07 (proposed). See 07-tasks.md §8 for the state of OQ-R1..OQ-R6.
 
   Background:
     Given a project folder that contains "docs/board.json"
@@ -24,6 +24,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     Then the monitor is on and its baseline is "2027-01-05T09:00:00Z"
     And turning it on again at "2027-01-06T09:00:00Z" while it is on leaves the baseline unchanged
     And no card on the board is changed by turning it on
+    And turning it on after it was off records a new baseline and says that cards which stalled meanwhile are no longer followed
 
   @S-ALERT-06-2
   Scenario Outline: Only cards updated since the baseline are judged (boundary)
@@ -97,16 +98,17 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     And nothing is asked of GitHub
 
     Examples:
-      | problem                                                 |
-      | no project folder is given                              |
-      | the project folder is given as a relative path          |
-      | an unknown command is given                             |
-      | the configuration file does not exist                   |
-      | the configuration file is not valid JSON                |
-      | the switch is the text "true" instead of true           |
-      | the switch is on and a threshold is missing             |
-      | the switch is on and the baseline is missing or damaged |
-      | the switch is on and the file has a field for a token   |
+      | problem                                                                                |
+      | no project folder is given                                                             |
+      | the project folder is given as a relative path                                         |
+      | an unknown command is given                                                            |
+      | the configuration file does not exist                                                  |
+      | the configuration file is not valid JSON                                               |
+      | the switch is the text "true" instead of true                                          |
+      | the switch is on and a threshold is missing                                            |
+      | the switch is on and the baseline is missing or damaged                                |
+      | the switch is on and the file has a field for a token                                  |
+      | the switch is on and the file has a setting the program does not support, at any level |
 
   # --- T17: unattended safety ---
 
@@ -116,7 +118,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     When the program is launched again for the same folder
     Then the second run exits with code 4 without waiting
     And the second run neither reads nor writes the board and asks nothing of GitHub
-    And the first run finishes normally and its last-run record is kept
+    And the first run finishes normally and its last-run record is kept, even if the settings became unusable meanwhile
 
   @S-ALERT-06-8
   Scenario: A run that was killed does not block the next one
@@ -129,7 +131,8 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     Given the GitHub token is set only in the environment of the account that runs the monitor
     When the program runs, whether GitHub answers, refuses the token or is unreachable
     Then the token appears in no output, last-run record, monitor file or board text
-    And when the token is not set, the run is reported as degraded and names the missing variable
+    And when the token is not set and a card needs GitHub, the run is degraded and names the missing variable
+    And when the token is not set and no card needs GitHub, the run is a normal success
 
   # --- T18: the schedule ---
 
@@ -139,6 +142,7 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     When the Owner installs the schedule with an interval
     Then one Windows task runs the program for this project folder at that interval
     And it runs as the current user, without raised rights and without a stored password
+    And it also runs on battery power
     And the task definition contains no token
     And installing again with another interval leaves one task, with the new interval
     And installing for a different project folder is refused while this one is installed
@@ -163,3 +167,65 @@ Feature: Run the monitor from a Windows schedule, safely and only once switched 
     Then the status says the schedule is not installed
     And the other task, the configuration, the baseline and the board are unchanged
     And removing it once more succeeds and says there was nothing to remove
+
+  # --- T19: observe before writing ---
+
+  @S-ALERT-06-13
+  Scenario: Observing records what would be marked and marks nothing
+    Given the monitor is on in observe mode
+    And an In Progress card past the severe threshold
+    When the program is launched
+    Then the observation record lists the card, the light it would get and the reason
+    And no light, note, history entry or card is written, and no Telegram is sent
+
+  @S-ALERT-06-14
+  Scenario: One stall gives one observation, not one per run
+    Given observe mode, and a card already listed as Yellow for the same stall
+    When the program runs again with the same signals
+    Then the card is still listed once, with a later last-seen time
+    And when the card crosses the severe threshold, one more entry for Red is added
+
+  @S-ALERT-06-15
+  Scenario Outline: Writing needs an explicit choice
+    Given the monitor is on and the mode is <mode>
+    And an In Progress card past the severe threshold
+    When the program is launched
+    Then the result is <result>
+
+    Examples:
+      | mode    | result                                      |
+      | absent  | observed only                               |
+      | observe | observed only                               |
+      | write   | the card is set to Red                      |
+      | Write   | exit code 1, the board is not read or written |
+
+  # --- T20: real Telegram delivery ---
+
+  @S-ALERT-06-16
+  Scenario: A message reaches the configured chat once, as plain text
+    Given the bot token and the chat are set in the environment
+    When one message with markup characters and non-ASCII text is sent
+    Then the Telegram service receives exactly one request for that chat
+    And the text arrives unchanged, with no formatting and no buttons
+
+  @S-ALERT-06-17
+  Scenario Outline: A failed delivery is reported and never hangs the run
+    Given the Telegram service <behaviour>
+    When a message is sent
+    Then the failure is reported within the time limit and the program does not crash
+    And the message is not sent again in the same run
+
+    Examples:
+      | behaviour                         |
+      | cannot be reached                 |
+      | does not answer                   |
+      | refuses the token                 |
+      | asks to slow down                 |
+      | answers without confirming the message |
+
+  @S-ALERT-06-18
+  Scenario: The bot token and chat stay in the environment (security)
+    Given the bot token and the chat are set only in the environment
+    When sending succeeds, fails or times out
+    Then neither appears in output, monitor files, board text or any started program's command line
+    And when either is not set, nothing is sent and the missing variable is named

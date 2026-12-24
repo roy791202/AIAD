@@ -8,7 +8,7 @@
 
 ## 1. 切法與 04 §5 / 06 §10 預估的差異
 
-- 06 §10 的 Task 走向是粗估；套用切片規則（情境 1–3、改檔 ≤5、跨層 ≤2、一輪 GREEN、可獨立合併、不留半成品）後定成 **14 張**；2026-12-24 補 S-ALERT-06 的 4 張（T15–T18），共 **18 張**。
+- 06 §10 的 Task 走向是粗估；套用切片規則（情境 1–3、改檔 ≤5、跨層 ≤2、一輪 GREEN、可獨立合併、不留半成品）後定成 **14 張**；2026-12-24 補 S-ALERT-06 的 6 張（T15–T20）與 S-ALERT-07 的 2 張（T21–T22，待 Owner 確認），共 **22 張**。
 - **全新 crate**：這批是從零建一個 Rust crate，不像 board-live-json 改既有檔。所以：
   - **T01 是空殼 Task**（建 crate 骨架＋Port trait＋分層依賴檢查），本身不含判讀行為，但可編譯、可跑、分層檢查 Green ⇒ 可獨立合併。這是切片規則的合理例外（整個骨架是一個 cohesive 單位，再切就會留下無法編譯的狀態）。
   - 之後的 domain／adapter／app Task 各自掛在骨架上，獨立合併。
@@ -28,23 +28,28 @@
 | T07 | PD-ALERT-RUNTICK-M2-01 | run-tick 兩訊號＋門檻＋MonitorState＋降級 | S-02 | 應用 | T03,T05,T06 | 3 h |
 | T08 | PD-ALERT-CONVERGE-01 | run-tick 冪等/收斂（同停滯不重複） | S-02 | 應用 | T07 | 2 h |
 | T09 | PD-ALERT-GATERED-CORE-01 | monitor-core gate-red 判讀＋負責人推斷 | S-03 | 領域 | T01,T05 | 3 h |
-| T10 | PD-ALERT-FIXCARD-01 | run-tick 開 🔴 FIX 卡＋冪等＋不自動結案 | S-03 | 應用 | T03,T05,T09 | 3 h |
+| T10 | PD-ALERT-FIXCARD-01 | run-tick 開 🔴 FIX 卡＋冪等＋不自動結案 | S-03 | 應用 | T03,T05,T09（R2 確認後加 T22） | 3 h |
 | T11 | PD-ALERT-ESCALATE-CORE-01 | monitor-core「無可重試位置」判定（Q3 佔位） | S-04 | 領域 | T06 | 2 h |
 | T12 | PD-ALERT-TELEGRAM-01 | NotifierPort Telegram adapter＋fake | S-04 | adapter | T01 | 2 h |
-| T13 | PD-ALERT-ESCALATE-RUNTICK-01 | run-tick escalate＋去抖動＋訊息＋降級 | S-04 | 應用 | T03,T07,T11,T12 | 3 h |
+| T13 | PD-ALERT-ESCALATE-RUNTICK-01 | run-tick escalate＋去抖動＋訊息＋降級 | S-04 | 應用 | T03,T07,T11,T12,T16,T20（R2 確認後加 T22） | 3 h |
 | T14 | PD-ALERT-LIVENESS-01 | monitor 自身 last-tick/降級記錄＋呈現 | S-05 | 應用＋state | T03,T07 | 2 h |
 | T15 | PD-ALERT-BASELINE-01 | 總開關＋啟用基準（只判啟用後有更新的卡） | S-06 | adapter | T07 | 3 h |
 | T16 | PD-ALERT-RUNNER-01 | 執行檔：設定位置、跑一次 tick、exit code | S-06 | 進入點＋adapter | T15 | 4 h |
 | T17 | PD-ALERT-SINGLE-RUN-01 | 單一執行鎖＋token 不外洩 | S-06 | adapter | T16 | 3 h |
-| T18 | PD-ALERT-SCHEDULE-01 | Windows 排程安裝／移除／狀態＋dry-run | S-06 | 進入點＋adapter | T17 | 5 h |
+| T18 | PD-ALERT-SCHEDULE-01 | Windows 排程安裝／移除／狀態＋dry-run | S-06 | 進入點＋adapter | T17 | 6 h |
+| T19 | PD-ALERT-OBSERVE-01 | 觀察模式：只判不寫 | S-06 | adapter | T17 | 3 h |
+| T20 | PD-ALERT-TELEGRAM-SEND-01 | 真的 Telegram 傳輸 | S-06 | adapter | T12 | 3 h |
+| T21 | PD-ALERT-MAIN-BOARD-01 | 從 main 重建監控看板（**待 Owner 確認，不可派工**） | S-07 | adapter | T17 | 4 h |
+| T22 | PD-ALERT-MARKS-01 | 標記的保存與套回（**待 Owner 確認，不可派工**） | S-07 | adapter | T21 | 5 h |
 
-- 合計約 **54 小時**（T01–T14 39 h、T15–T18 15 h，不含 PR 驗收）。
-- 合併順序與並行：T01 先。T01 後可並行 T02、T04、T05、T12。T03 需 T01,T02。M2：T06→T07(需 T03,T05,T06)→T08。M3a：T09→T10。M3b：T11、T13。S-05：T14。S-06：T07→T15→T16→T17→T18，依序做；基準先於執行檔，任何一版執行檔都不會一啟用就標記全部舊卡。
+- 合計約 **70 小時**（T01–T14 39 h、T15–T20 22 h、T21–T22 9 h，不含 PR 驗收）。
+- 合併順序與並行：T01 先。T01 後可並行 T02、T04、T05、T12。T03 需 T01,T02。M2：T06→T07(需 T03,T05,T06)→T08。M3a：T09→T10。M3b：T11、T13。S-05：T14。S-06：T07→T15→T16→T17→T18，依序做；T17 之後 T19（與 T21）可並行，都會改 `runner.rs`，後合併者 rebase；T20 只需 T12，隨時可做；T13 等 T16、T20。S-07：T21→T22。基準先於執行檔，任何一版執行檔都不會一啟用就標記全部舊卡。
 - **T15–T18 與 T08、T10、T13、T14**：
-  - T08：互不相依，改的檔案不重疊，可並行。正式啟用前要先合併（09 §4）。
+  - T08：互不相依，改的檔案不重疊，可並行。正式啟用前要先合併（09 §4.1）。
+  - R2 對各張的影響見 §8.1。**T10、T13、T14 在 R2 決定前先不派工**，否則狀態存放的位置可能要重做；T08 與 T15–T20 不受影響。
   - T14：互不相依，可並行。若 T14 改了 `run_tick` 或 `StateFile` 的介面，後合併的一方 rebase 並更新 `src/adapters/runner.rs` 的呼叫。
   - T10：不等 T15–T18。啟用基準會濾掉舊卡，所以「FIX 卡是否已存在」要查整份看板（BoardWrite 側），不可只查過濾後的卡。若 T16 已合併，T10 一併更新 `runner.rs` 的接線。
-  - T13：要真的推送，必須先有 T16，並在 `runner.rs` 接上 NotifierPort；實際的 Telegram 傳輸目前沒有工單（OQ-R6）。只用 fake 的部分不必等 T16。
+  - T13：要真的推送，必須先有 T16，並在 `runner.rs` 接上 NotifierPort 與 T20 的傳輸，所以兩張都列為相依；T13 的允許檔案加上 `src/adapters/runner.rs`、`src/adapters/config.rs`（旗標）。
 - **OQ-Epic 未定不阻擋這些 Task**（Task 掛 Story，Story 掛 Epic 在步驟 8 建卡時才定）。
 
 ## 3. 共用規則（每張都適用）
@@ -210,9 +215,9 @@
 - **TDD 封包**：06 §6.1
 - **允許修改**：`src/adapters/baseline.rs`（新）、`src/adapters/config.rs`、`src/adapters/mod.rs`、`alert-monitor.example.json`、`tests/baseline.rs`（新）
 - **要做的事**：
-  1. 設定檔加 `"alert_monitor": { "enabled": false }`；缺＝關閉，不是布林＝設定錯誤。提供「只讀開關」的函式，關閉時不驗其他欄位。設定檔出現名稱含 `token` 或 `secret` 的欄位就拒絕，只報欄位名。
+  1. 設定檔加 `"alert_monitor": { "enabled": false }`；缺＝關閉，不是布林＝設定錯誤。提供「只讀開關」的函式，關閉時不驗其他欄位。每一層都用允許清單檢查鍵名，不認得就拒絕並報完整鍵名；名稱含 `token` 或 `secret` 時只報鍵名，不報值。T07 的 `ConfigFile::load` 目前會忽略不認得的鍵，本張補上。
   2. `baseline.json` 的讀寫（`{ "enabledAt": "<RFC 3339>" }`，暫存檔後改名）。讀取遇到遺失、讀不懂、沒有時區、晚於現在，都回不同原因的錯誤，不提供預設值。
-  3. `enable`：先驗整份設定，由關到開時寫新基準再打開開關；已開且基準可用則不變；已開但基準不可用則寫新基準（這是使用者明確執行的動作）。`disable`：只關開關，保留基準。
+  3. `enable`：先驗整份設定，由關到開時寫新基準再打開開關，曾經停用過就提示「停用期間停住的卡不再追蹤」；已開且基準可用則不變；已開但基準不可用則寫新基準（這是使用者明確執行的動作）。`disable`：只關開關，保留基準。
   4. BoardReadPort 的過濾層，規則見 03 §3.3。
 - **保護範圍**：`core/`、`app/`、`ports/`、`boardjson.rs`、`state.rs`。
 - **完成定義**：共通＋`cargo test -p eluslot-alert-monitor --test baseline` Green；T07 的測試不退步。
@@ -225,9 +230,9 @@
 - **允許修改**：`Cargo.toml`（`[[bin]] name = "alert-monitor"`）、`src/main.rs`（新）、`src/adapters/runner.rs`（新）、`src/adapters/clock.rs`（新）、`src/adapters/mod.rs`、`tests/runner.rs`（新）
 - **要做的事**：
   1. `main.rs` 只把參數交給 `runner.rs` 並回傳 exit code；不加命令列套件。指令 `tick`、`enable`、`disable`、`--help`（每個選項都有說明）。
-  2. 依 03 §3.3 的位置、順序與 exit code 接上 `ConfigFile`、`StateFile`、`BoardJsonFile`（外包 T15 過濾層）、`GhCliGitHub`、`ScheduledTick`。
+  2. 依 03 §3.3 的位置、順序與 exit code 接上 `ConfigFile`、`StateFile`、`BoardJsonFile`（外包 T15 過濾層）、`GhCliGitHub`、`ScheduledTick`。token 由 `runner.rs` 讀 `ALERT_MONITOR_GH_TOKEN` 後用 `GhCliGitHub::new` 傳入，不呼叫 `from_env`；`github.rs` 不改。
   3. 系統時鐘：UTC、`Z` 結尾、秒為單位，不加套件。
-  4. 寫 `last-run.json`：時間、exit code、固定文字原因與張數，不放卡片文字或外部錯誤原文。寫不進去只印警告，不改 exit code。
+  4. 寫 `last-run.json`：排程（`--scheduled`）與手動各一格，含時間、exit code、固定文字原因、張數、token 有沒有設定，不放卡片文字或外部錯誤原文。寫不進去只印警告，不改 exit code。
 - **保護範圍**：`core/`、`app/`、`ports/`、T15 的檔案。
 - **完成定義**：共通＋`--test runner` Green；`cargo build --release -p eluslot-alert-monitor` 產出 `alert-monitor.exe`；PR 附 exit 0／1／2／3 各一次的實際輸出。
 - **工時**：4 h
@@ -239,7 +244,8 @@
 - **允許修改**：`src/adapters/instance_lock.rs`（新）、`src/adapters/runner.rs`、`src/adapters/mod.rs`、`tests/unattended.rs`（新）
 - **要做的事**：
   1. 以獨占方式開啟 `monitor.lock` 並持有到行程結束；被占用回 exit 4，其他開檔錯誤回 exit 2。不看檔案是否存在、不寫 PID、不設逾時、不刪鎖檔；把手不可被子行程繼承。
-  2. 沒有 token 時，輸出與 `last-run.json` 指出變數名；所有輸出與檔案不含 token。
+  2. 取鎖移到驗設定之前，只有持有鎖時才寫 `last-run.json`（03 §3.3 的順序）。
+  3. 有卡需要查 GitHub 而沒有 token 時，輸出與 `last-run.json` 指出變數名；所有輸出與檔案不含 token。
 - **保護範圍**：`core/`、`app/`、`ports/`、`github.rs`。
 - **完成定義**：共通＋`--test unattended` Green，連跑 20 次無偶發失敗。
 - **工時**：3 h
@@ -250,12 +256,59 @@
 - **TDD 封包**：06 §6.1、§8 S-1～S-8
 - **允許修改**：`src/adapters/schedule.rs`（新）、`src/adapters/runner.rs`（子指令）、`src/bin/alert-monitor-task.rs`（新）、`src/adapters/process_tree.rs`（只加「子行程不開視窗」旗標）、`src/adapters/mod.rs`、`tests/schedule.rs`（新）
 - **要做的事**：
-  1. `schedule install`／`remove`／`status`，經可注入的介面呼叫 `schtasks.exe`（參數陣列，不經 shell；工作定義用 XML）。工作設定見 03 §3.3。
+  1. `schedule install`／`remove`／`status`，經可注入的介面操作工作排程器：固定的 PowerShell 指令稿＋`Schedule.Service` COM，工作定義用 XML，回傳 JSON 與錯誤代碼。不用 `schtasks.exe`、不解析在地化文字；「不存在」與「拒絕存取」分開回報。工作設定（含電池兩項為 `false`）見 03 §3.3。
   2. 安裝前先驗設定；開關關閉時也可安裝（每次觸發都直接結束）。已為別的根目錄安裝時拒絕，請使用者先移除。被系統拒絕時回報，不嘗試提升權限。
-  3. `alert-monitor-task.exe` 是同一個進入函式、不開主控台視窗的版本，供排程呼叫；與 `alert-monitor.exe` 放在同一資料夾，安裝時找不到就拒絕。
-  4. `status` 只讀，顯示：是否安裝與根目錄、間隔、上次結果、開關、基準是否可用、最近一次執行、最近成功時間與降級原因、token 變數有沒有設定（只說有或沒有）。
+  3. `alert-monitor-task.exe` 是同一個進入函式、不開主控台視窗的版本，供排程呼叫（工作的參數含 `--scheduled`）；與 `alert-monitor.exe` 放在同一資料夾，安裝時找不到就拒絕。
+  4. `status` 只讀，顯示：是否安裝與根目錄、間隔、上次結果、開關、基準是否可用、最近一次執行、最近成功時間與降級原因、token 狀態（有／沒有／未知）。token 狀態只取自最近一次排程執行的記錄，不讀目前環境。設定的時限高於已安裝的時限時，提醒重新安裝。
 - **保護範圍**：`core/`、`app/`、`ports/`、鎖與基準的檔案。測試不可建立真的排程。
 - **完成定義**：共通＋`--test schedule` Green；獨立驗證代理在使用者同意後做 S-1～S-8，做完移除排程。**開發代理不安裝排程、不啟用 monitor。**
+- **工時**：6 h
+
+### T19 PD-ALERT-OBSERVE-01：觀察模式
+- **所屬**：S-ALERT-06 / **層級**：adapter
+- **scenarioIds**：06-13、06-14、06-15
+- **TDD 封包**：06 §6.1
+- **允許修改**：`src/adapters/observe.rs`（新）、`src/adapters/config.rs`（`alert_monitor.mode`）、`src/adapters/runner.rs`、`src/adapters/mod.rs`、`alert-monitor.example.json`、`tests/observe.rs`（新）、`tests/baseline.rs`（只把 `mode` 從不支援的鍵移除）
+- **要做的事**：依 03 §3.3「觀察模式」。以 BoardWritePort 的記錄版本實作，`run_tick` 不改；之後 T10、T13 加的寫入與推送在觀察模式也必須無作用。`observed.json` 只留仍在看板上的卡。
+- **保護範圍**：`core/`、`app/`、`ports/`。
+- **完成定義**：共通＋`--test observe` Green。**合併並通過獨立驗收前，不可對真的看板啟用 monitor。**
+- **工時**：3 h
+
+### T20 PD-ALERT-TELEGRAM-SEND-01：真的 Telegram 傳輸
+- **所屬**：S-ALERT-06 / **層級**：adapter
+- **scenarioIds**：06-16、06-17、06-18
+- **TDD 封包**：06 §6.1、§8 S-9
+- **允許修改**：`src/adapters/telegram_send.rs`（新）、`src/adapters/mod.rs`、`tests/telegram_send.rs`（新）
+- **要做的事**：
+  1. 實作 T12 的 `TelegramChannel`，呼叫 Bot API 的 `sendMessage`，不帶格式與按鈕。不加 HTTP 套件：用 Windows 內建的 `curl.exe`（System32 絕對路徑），網址與內容都從 stdin 傳入，因為 Bot API 的 token 在網址裡，不可進命令列。
+  2. 單次時限 10 秒，同一次執行不重送。服務位址可注入，供本機假伺服器測試；正式位址寫死，不可由設定更改。
+  3. 逾時時無法知道訊息是否已送達，一律當成失敗，所以下次可能重複一則；寧可重複，不可漏掉。
+- **不做**：建立 bot、取得 token、決定收件對象（都由使用者處理）；接到 `run_tick`（T13）。
+- **保護範圍**：`core/`、`app/`、`ports/`、`telegram.rs`。
+- **完成定義**：共通＋`--test telegram_send` Green；測試不連外。
+- **工時**：3 h
+
+### T21 PD-ALERT-MAIN-BOARD-01：從 main 重建監控看板（待 Owner 確認，不可派工）
+- **所屬**：S-ALERT-07 / **層級**：adapter
+- **scenarioIds**：07-1、07-2、07-3
+- **TDD 封包**：06 §6.2、§8 S-10
+- **允許修改**：`src/adapters/main_board.rs`（新）、`src/adapters/config.rs`（`board_source`）、`src/adapters/runner.rs`、`src/adapters/mod.rs`、`tests/main_board.rs`（新）
+- **要做的事**：依 03 §3.4 做 `workspace init` 與「讀 `main` → 換掉監控看板」。用既有的 `GhRunner`，只發讀取請求；不啟動 `git`。每次讀取時限 30 秒。沒有 `board_source` 時行為與之前相同。
+- **保護範圍**：`core/`、`app/`、`ports/`、`boardjson.rs`、`github.rs`。
+- **完成定義**：共通＋`--test main_board` Green。T22 合併前不可啟用 `board_source`：標記會在每次執行後消失再重寫。
+- **工時**：4 h
+
+### T22 PD-ALERT-MARKS-01：標記的保存與套回（待 Owner 確認，不可派工）
+- **所屬**：S-ALERT-07 / **層級**：adapter
+- **scenarioIds**：07-4、07-5、07-6
+- **TDD 封包**：06 §6.2
+- **允許修改**：`src/adapters/marks.rs`（新）、`src/adapters/baseline.rs`（`enable` 建立空的記錄）、`src/adapters/runner.rs`、`src/adapters/mod.rs`、`tests/marks.rs`（新）
+- **要做的事**：
+  1. `marks.json`（含格式版本），內容與判斷「同一次停滯」的規則見 03 §3.4。預留 FIX 卡與已通報事件的欄位，由 T10、T13 填。
+  2. 以包在 BoardWritePort 外的一層記下成功寫入的標記；`run_tick` 不改。套回時在暫存檔上用既有的 `BoardJsonFile` 搭配固定時間的時鐘重放，再一次換掉監控看板。
+  3. 觀察模式不套回也不更改 `marks.json`。
+- **保護範圍**：`core/`、`app/`、`ports/`、`boardjson.rs`、`state.rs`。
+- **完成定義**：共通＋`--test marks` Green；以 T08 的情境加一次 rebuild 仍 Green。
 - **工時**：5 h
 
 ## 5. 切片規則檢查
@@ -269,19 +322,20 @@
 | 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 不需 Feature Flag | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-T15–T18：
+T15–T22：
 
-| 規則 | T15 | T16 | T17 | T18 |
-|---|---|---|---|---|
-| 情境 1–3 | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ |
-| 改檔約 5 | ✓ 5 | 6* | ✓ 4 | 6* |
-| 跨層 ≤2 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 2 |
-| 可獨立合併 | ✓(T07) | ✓(T15) | ✓(T16) | ✓(T17) |
-| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ |
-| Feature Flag | `alert_monitor.enabled` 是常駐的運維開關（09 §3），不是為了切片 | 同左 | 同左 | 同左 |
+| 規則 | T15 | T16 | T17 | T18 | T19 | T20 | T21 | T22 |
+|---|---|---|---|---|---|---|---|---|
+| 情境 1–3 | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ | 3 ✓ |
+| 改檔約 5 | ✓ 5 | 6* | ✓ 4 | 6* | 7* | ✓ 3 | ✓ 5 | ✓ 5 |
+| 跨層 ≤2 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 2 | ✓ 1 | ✓ 1 | ✓ 1 | ✓ 1 |
+| 可獨立合併 | ✓(T07) | ✓(T15) | ✓(T16) | ✓(T17) | ✓(T17) | ✓(T12) | ✓(T17) | ✓(T21) |
+| 不開「第 1/N 部分」 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+`alert_monitor.enabled` 與 `mode` 是運維開關（09 §3），不是為了切片。
 
 **標 `*` 的例外（理由）**
-- **T16（6 檔）、T18（6 檔）**：其中 `mod.rs`、`Cargo.toml`、`process_tree.rs` 各只有一兩行。
+- **T16（6 檔）、T18（6 檔）、T19（7 檔）**：其中 `mod.rs`、`Cargo.toml`、`process_tree.rs`、範例設定與 `tests/baseline.rs` 各只有一兩行。
 - **T01 骨架**：全新 crate 的可編譯骨架是一個 cohesive 單位，再切會留下無法編譯的狀態；無行為情境，分層檢查為保護性。
 - **T02（5）、T06（4）**：同一個純判讀函式的分支（含保護性/邊界），拆開只會留半條規則；都 1 層、檔案少、一個代理上下文放得下。
 - **T03（5）**：同一個 run-tick 主體的最小落地（設燈＋notes＋治理＋空板＋文字當資料），拆開兩張會改到同幾行。
@@ -300,15 +354,30 @@ T15–T18：
 - **仍待 Owner**：Q2（T02/T06/T07 門檻）、Q3（T11 條件集合）、D-1-form（T14 surface）、OQ-3（T04 核對結論）、**OQ-Epic（步驟 8 建卡前必定）**、crate 確切路徑（T01 落地確認）。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會動 `docs/board.json`／建卡（Backlog、灰燈）；屆時需先定 OQ-Epic。
 
-## 8. S-ALERT-06 待決事項（2026-12-24；都不擋派工）
+## 8. OQ-R1～OQ-R6 的處理（2026-12-24）
 
-| ID | 問題 | 建議 | 決定前的做法 |
-|---|---|---|---|
-| OQ-R1 | 關掉後再打開，基準要換新的，還是沿用上次的？換新的：停用期間與之前更新的卡都不再追蹤。沿用：停用期間停住的卡會一次被標出來。 | 換新的，符合「只處理啟用後有更新的卡」 | 照建議做（T15），改變時只動 `enable` |
-| OQ-R2 | 監看哪一份工作目錄的看板？monitor 會直接改那裡的 `docs/board.json`，留下**未提交的變更**，之後 `git pull` 或切分支可能衝突；而且那份不更新時，判讀的是舊看板。monitor 不會自己 commit、push 或 pull。 | 用使用者平常看看板的那一份主要工作目錄，並先確認誰負責提交這些變更 | `--root` 必填、沒有預設值；正式啟用前必須決定 |
-| OQ-R3 | 09 §3 的 `alert_monitor.mode`（`observe` 只判不寫）沒有任何工單實作，09 §4 的階段 0、1 卻要用它。打開總開關就會真的寫看板。 | 補一張約 2 小時的小工單（T18 之後、Staging 之前） | 只能對看板副本啟用，不可對真的看板啟用 |
-| OQ-R4 | 多久跑一次？登出後不跑可以接受嗎？登出後也要跑，需要系統管理員權限或存密碼。 | 15 分鐘；接受登出後不跑（鎖定畫面仍會跑） | 間隔必填、沒有預設值；只在登入時執行 |
-| OQ-R5 | token 用哪個變數名？把 `GH_TOKEN` 設成使用者環境變數，會讓同一帳號所有終端機的 `gh` 都改用這個 token，只讀 token 可能讓平常的 `gh` 操作失敗。 | 改用專用變數 `ALERT_MONITOR_GH_TOKEN`，只讀、只限這個 repo | 沿用 T05 已實作的 `GH_TOKEN`／`GITHUB_TOKEN` |
-| OQ-R6 | T12 只有介面，沒有真的 Telegram 傳輸；現有的 Telegram 外掛只在 Claude session 裡能用，獨立執行檔用不到。 | T13 派工前補一張傳輸工單（Bot API，token 只從環境變數） | `runner.rs` 不接 Telegram，`telegram_escalate` 不可開啟 |
+除 OQ-R2 外，以下依協調者指示採用建議，已寫進規格。
 
-`fix_cards.enabled` 與 `telegram_escalate.enabled` 兩個旗標由 T10、T13 各自加進同一個設定檔，預設關閉。
+| ID | 問題 | 處理 |
+|---|---|---|
+| OQ-R1 | 關掉後再打開的基準 | 換新的；`enable` 提示停用期間停住的卡不再追蹤（T15） |
+| OQ-R2 | 監看哪一份看板 | **待 Owner 確認**。建議用專用的監控看板，跟著 `main` 更新（03 §3.4，S-ALERT-07，T21–T22） |
+| OQ-R3 | `observe` 模式沒有工單 | 補 T19；對真的看板啟用前必備。先觀察一段時間，使用者確認後才開寫入 |
+| OQ-R4 | 多久跑一次 | 預設 15 分鐘；登出時不跑，鎖定畫面時會跑 |
+| OQ-R5 | token 變數名 | 專用變數 `ALERT_MONITOR_GH_TOKEN`（T16），`github.rs` 不改 |
+| OQ-R6 | 沒有真的 Telegram 傳輸 | 補 T20，T13 相依它；bot、token、收件對象由使用者處理 |
+
+### 8.1 採用 OQ-R2 建議時，對既有工單的影響
+
+| 工單 | 影響 |
+|---|---|
+| T08 | 不用改。重建時先套回標記，`run_tick` 看到的燈與看板一直留著時相同。T22 加測「重建後仍不重複記事」 |
+| T10 | 加相依 T22。FIX 卡存進 `marks.json`，每次重建再放回；查重複時看 `marks.json` 與 `main` 的看板，鍵為 PR 編號＋合併 commit。`main` 上出現同一個 ID 時以 `main` 為準。確認後要另補一張「忽略 FIX 卡」的小工單 |
+| T11 | 判斷規則不改，但 Red 起始時間必須由 T13 從 `marks.json` 提供 |
+| T13 | 加相依 T22。Red 起始與已通報的事件鍵都放 `marks.json`；每推成功一則就先存，存不進去就停止這次其餘推送。「已 escalate」記事也由標記套回 |
+| T14 | 相依不變。最近成功與降級放 `state.json`。若呈現在看板欄位，要在重建之後才寫，而且只出現在監控看板，不會進 `main`。讀不到 `main` 的那次看板不動，欄位停在上次成功時間，原因看 `schedule status` |
+| T15–T20 | 不用改。`--root` 指向監控資料夾即可；基準比較的是 `main` 上的 `updatedAt` |
+
+不採用時：T21–T22 取消，`--root` 指向使用者選的工作目錄，未提交的變更由使用者處理；T10、T13 的狀態仍不可只靠看板，存放位置在派工前重新決定。
+
+`fix_cards.enabled` 與 `telegram_escalate.enabled` 兩個旗標由 T10、T13 各自加進同一個設定檔與允許清單，預設關閉。

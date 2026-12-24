@@ -34267,13 +34267,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "storyPoints": 5
+        "storyPoints": 8
       },
       "bdd": [
         {
@@ -34371,6 +34371,54 @@
           "when": "the Owner removes the monitor schedule",
           "then": "the status says the schedule is not installed",
           "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-13",
+          "title": "Observing records what would be marked and marks nothing",
+          "given": "the monitor is on in observe mode",
+          "when": "the program is launched",
+          "then": "the observation record lists the card, the light it would get and the reason",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-14",
+          "title": "One stall gives one observation, not one per run",
+          "given": "observe mode, and a card already listed as Yellow for the same stall",
+          "when": "the program runs again with the same signals",
+          "then": "the card is still listed once, with a later last-seen time",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-15",
+          "title": "Writing needs an explicit choice",
+          "given": "the monitor is on and the mode is <mode>",
+          "when": "the program is launched",
+          "then": "the result is <result>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-16",
+          "title": "A message reaches the configured chat once, as plain text",
+          "given": "the bot token and the chat are set in the environment",
+          "when": "one message with markup characters and non-ASCII text is sent",
+          "then": "the Telegram service receives exactly one request for that chat",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-17",
+          "title": "A failed delivery is reported and never hangs the run",
+          "given": "the Telegram service <behaviour>",
+          "when": "a message is sent",
+          "then": "the failure is reported within the time limit and the program does not crash",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-06-18",
+          "title": "The bot token and chat stay in the environment (security)",
+          "given": "the bot token and the chat are set only in the environment",
+          "when": "sending succeeds, fails or times out",
+          "then": "neither appears in output, monitor files, board text or any started program's command line",
+          "status": "None"
         }
       ],
       "notes": [
@@ -34383,6 +34431,11 @@
           "at": "2026-12-24T13:30:00+08:00",
           "by": "high-tier",
           "text": "待決（都不擋派工，決定前的做法與建議見 07 §8）：OQ-R1 再次啟用時的基準；OQ-R2 監看哪一份工作目錄；OQ-R3 observe 模式沒有工單；OQ-R4 間隔與登出後是否執行；OQ-R5 token 變數名；OQ-R6 Telegram 傳輸沒有工單。安裝排程與啟用由使用者決定並執行。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "獨立審查後修訂：OQ-R1、R3～R6 採用建議並寫進規格（07 §8），增加 T19 觀察模式與 T20 Telegram 傳輸。OQ-R2（監看哪一份看板）移到 S-ALERT-07，待 Owner 確認。對真的看板啟用前，T19 必須已實作並驗收，且使用者確認過觀察結果。"
         }
       ],
       "history": [
@@ -34403,7 +34456,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34426,6 +34479,11 @@
           "at": "2026-12-24T13:30:00+08:00",
           "by": "high-tier",
           "text": "基準放在獨立檔案，遺失或損壞就停止，不可當成全部處理。core／app／ports 不改。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "設定檔任何一層出現不認得的鍵都要拒絕（含 T19 之前的 alert_monitor.mode），不可忽略。再次啟用換新基準並提示。"
         }
       ],
       "history": [
@@ -34446,7 +34504,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34469,6 +34527,11 @@
           "at": "2026-12-24T13:30:00+08:00",
           "by": "high-tier",
           "text": "檔案位置一律相對於 --root（必填、絕對路徑）。關閉時不讀寫看板、不連外。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "token 只讀 ALERT_MONITOR_GH_TOKEN，由 runner 用既有建構式傳入；github.rs 不改。last-run.json 分排程與手動兩格。"
         }
       ],
       "history": [
@@ -34489,7 +34552,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -34512,6 +34575,11 @@
           "at": "2026-12-24T13:30:00+08:00",
           "by": "high-tier",
           "text": "鎖由作業系統持有，行程被強制中止時自動放開；不靠 PID 或逾時。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "先取鎖再驗設定，只有持有鎖時才寫 last-run.json。沒有 token 只在有卡需要查 GitHub 時才算降級。"
         }
       ],
       "history": [
@@ -34532,13 +34600,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T13:30:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 5
+        "hours": 6
       },
       "scenarioIds": [
         "S-ALERT-06-10",
@@ -34555,11 +34623,271 @@
           "at": "2026-12-24T13:30:00+08:00",
           "by": "high-tier",
           "text": "測試不可建立真的排程，開發代理不安裝、不啟用。真排程實測（06 §8 S-1～S-8）由獨立驗證代理在使用者同意後執行，做完移除。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "改用 Schedule.Service COM 與錯誤代碼，不解析在地化文字；分辨不存在與拒絕存取。預設 15 分鐘，電池兩項明寫 false。token 狀態只看最近一次排程執行的記錄。估計改為 6 小時。"
         }
       ],
       "history": [
         {
           "at": "2026-12-24T13:30:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-OBSERVE-01",
+      "level": "Task",
+      "title": "T19 觀察模式：只判不寫",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-06-13",
+        "S-ALERT-06-14",
+        "S-ALERT-06-15"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-SINGLE-RUN-01（T17）。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "對真的看板啟用前必備。沒寫 mode 就是觀察。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-TELEGRAM-SEND-01",
+      "level": "Task",
+      "title": "T20 真的 Telegram 傳輸",
+      "parentId": "S-ALERT-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-06-16",
+        "S-ALERT-06-17",
+        "S-ALERT-06-18"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-TELEGRAM-01（T12）。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "PD-ALERT-ESCALATE-RUNTICK-01（T13）相依本卡。建立 bot、token 與收件對象由使用者處理。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-ALERT-07",
+      "level": "Story",
+      "title": "S-ALERT-07 專用監控看板，跟著 main 更新（待 Owner 確認）",
+      "parentId": "EPIC-ALERT-MONITOR",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 5
+      },
+      "bdd": [
+        {
+          "id": "S-ALERT-07-1",
+          "title": "Every run starts from the board that is on main now",
+          "given": "main has a newer board than the last run saw",
+          "when": "the program is launched",
+          "then": "cards are judged from the newer board",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-2",
+          "title": "If main cannot be read, the run stops and says so",
+          "given": "reading main <problem>",
+          "when": "the program is launched",
+          "then": "the run exits with code 2 and names the problem",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-3",
+          "title": "Only a folder of its own can be used",
+          "given": "the chosen folder is <folder>",
+          "when": "the Owner creates the monitor folder there",
+          "then": "it is <result>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-4",
+          "title": "A mark stays while the same stall goes on",
+          "given": "the monitor set card \"T-1\" to Red at 03:00 for a stall",
+          "when": "the program is launched at 03:30",
+          "then": "\"T-1\" is still Red with the same reason, one monitor note and a Red start of 03:00",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-5",
+          "title": "A mark goes away when main shows the stall is over",
+          "given": "the monitor set card \"T-1\" to Red for a stall",
+          "when": "the program is launched",
+          "then": "\"T-1\" on the monitor board is <result>",
+          "status": "None"
+        },
+        {
+          "id": "S-ALERT-07-6",
+          "title": "Without a usable record of marks the run stops",
+          "given": "the record of marks is <problem>",
+          "when": "the program is launched",
+          "then": "the run exits with code 1 and names the record",
+          "status": "None"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "待 Owner 確認 OQ-R2，確認前不可派工。設計、限制與對 T08／T10／T13／T14 的影響見 03 §3.4、07 §8.1。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-MAIN-BOARD-01",
+      "level": "Task",
+      "title": "T21 從 main 重建監控看板（待 Owner 確認）",
+      "parentId": "S-ALERT-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-ALERT-07-1",
+        "S-ALERT-07-2",
+        "S-ALERT-07-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-SINGLE-RUN-01（T17）。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "待 Owner 確認 OQ-R2，確認前不可派工。只讀取，不使用 git，不 commit、不 push。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期補件建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-MARKS-01",
+      "level": "Task",
+      "title": "T22 標記的保存與套回（待 Owner 確認）",
+      "parentId": "S-ALERT-07",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T14:20:00+08:00",
+      "updatedAt": "2026-12-24T14:20:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-ALERT-07-4",
+        "S-ALERT-07-5",
+        "S-ALERT-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "規格見 docs/product-plan/alert-monitor/（03、06、07）。未派工、未完成。相依：PD-ALERT-MAIN-BOARD-01（T21）。"
+        },
+        {
+          "at": "2026-12-24T14:20:00+08:00",
+          "by": "high-tier",
+          "text": "待 Owner 確認 OQ-R2，確認前不可派工。標記、Red 起始時間、已通報與 FIX 卡存在 marks.json，不靠看板。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T14:20:00+08:00",
           "from": "(new)",
           "to": "Backlog",
           "by": "high-tier",
