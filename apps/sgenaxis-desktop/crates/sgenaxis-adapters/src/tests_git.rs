@@ -1693,6 +1693,77 @@ fn gated_git_write_blocks_unstage_file_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+#[test]
+fn git_write_move_file_denied_leaves_paths_unchanged() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_path("/r", "a.txt");
+    let denied = w.move_file("/r", "a.txt", "b.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_move_file("/r").is_none());
+    assert!(w.tracked_path_exists("/r", "a.txt"));
+    assert!(!w.tracked_path_exists("/r", "b.txt"));
+
+    let gated = GatedGitWrite::new();
+    let gated_err = gated.move_file("/any", "a.txt", "b.txt", GitWriteApproval::granted());
+    assert!(
+        matches!(gated_err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG)
+    );
+}
+
+#[test]
+fn git_write_move_file_granted_renames_tracked_path() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_path("/r", "a.txt");
+    w.move_file("/r", "a.txt", "b.txt", GitWriteApproval::granted())
+        .expect("approved git mv -- a.txt b.txt");
+    assert_eq!(
+        w.last_move_file("/r")
+            .as_ref()
+            .map(|(o, n)| (o.as_str(), n.as_str())),
+        Some(("a.txt", "b.txt"))
+    );
+    assert!(!w.tracked_path_exists("/r", "a.txt"));
+    assert!(w.tracked_path_exists("/r", "b.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn git_write_move_file_rejects_missing_occupied_and_option_like() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_path("/r", "a.txt");
+    w.seed_tracked_path("/r", "taken.txt");
+
+    let missing = w.move_file("/r", "missing.txt", "out.txt", GitWriteApproval::granted());
+    assert!(missing.is_err(), "missing source must fail honestly");
+    assert!(w.last_move_file("/r").is_none());
+    assert!(w.tracked_path_exists("/r", "a.txt"));
+
+    let occupied = w.move_file("/r", "a.txt", "taken.txt", GitWriteApproval::granted());
+    assert!(occupied.is_err(), "occupied dest must fail honestly");
+    assert!(w.tracked_path_exists("/r", "a.txt"));
+    assert!(w.tracked_path_exists("/r", "taken.txt"));
+
+    for (old, new) in [
+        ("", "b.txt"),
+        ("a.txt", ""),
+        ("..", "b.txt"),
+        (".", "b.txt"),
+        ("a.txt", ".."),
+        ("a.txt", "."),
+        ("-f", "b.txt"),
+        ("a.txt", "--force"),
+        ("--cached", "b.txt"),
+        ("a.txt", "-k"),
+    ] {
+        let err = w.move_file("/r", old, new, GitWriteApproval::granted());
+        assert!(err.is_err(), "{old} -> {new}");
+        assert!(w.last_move_file("/r").is_none(), "{old} -> {new}");
+        assert!(w.tracked_path_exists("/r", "a.txt"), "{old} -> {new}");
+        assert!(w.tracked_path_exists("/r", "taken.txt"), "{old} -> {new}");
+    }
+}
+
 const TEXT_HUNK: &str =
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 

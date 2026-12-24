@@ -208,6 +208,17 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Paths that would become flags, force-overwrite, or `--cached` during `git mv`.
+pub(crate) fn move_file_path_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    stage_file_path_out_of_scope(t)
+        || std::path::Path::new(t).is_absolute()
+        || t.starts_with('/')
+        || lower.contains("--cached")
+        || matches!(lower.as_str(), "-k" | "--force" | "-f" | "--cached")
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -595,6 +606,16 @@ impl GitWritePort for GatedGitWrite {
         &self,
         _repo: &str,
         _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn move_file(
+        &self,
+        _repo: &str,
+        _old: &str,
+        _new: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

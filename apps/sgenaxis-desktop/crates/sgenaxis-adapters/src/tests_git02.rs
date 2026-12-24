@@ -2530,6 +2530,130 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn tracked_paths(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "ls-files", "--"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    #[test]
+    fn git_write_move_file_denied_leaves_paths_unchanged() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let body_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+
+        w.move_file(repo, "a.txt", "moved.txt", GitWriteApproval::denied())
+            .expect_err("denied move_file must not mutate");
+        assert!(work.join("a.txt").exists());
+        assert!(!work.join("moved.txt").exists());
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), body_before);
+        assert!(tracked_paths(repo).contains("a.txt"));
+        assert!(!tracked_paths(repo).contains("moved.txt"));
+        assert_eq!(head_of(repo), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_move_file_granted_renames_tracked_path() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let body = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+
+        w.move_file(repo, "a.txt", "moved.txt", GitWriteApproval::granted())
+            .expect("approved git mv -- a.txt moved.txt");
+        assert!(!work.join("a.txt").exists());
+        assert!(work.join("moved.txt").exists());
+        assert_eq!(fs::read_to_string(work.join("moved.txt")).unwrap(), body);
+        let listed = tracked_paths(repo);
+        assert!(!listed.lines().any(|l| l.trim() == "a.txt"), "{listed}");
+        assert!(listed.lines().any(|l| l.trim() == "moved.txt"), "{listed}");
+        assert_eq!(head_of(repo), head_before, "move_file must never commit");
+        assert!(
+            porcelain(repo).contains("moved.txt"),
+            "rename must appear in status"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_move_file_rejects_missing_occupied_and_option_like() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("taken.txt"), "occupied\n").unwrap();
+        git(&work, &["add", "taken.txt"]);
+        git(&work, &["commit", "-m", "occupy dest"]);
+        let head_before = head_of(repo);
+        let body_a = fs::read_to_string(work.join("a.txt")).unwrap();
+        let body_taken = fs::read_to_string(work.join("taken.txt")).unwrap();
+        let w = StdGitWrite::new();
+
+        let missing = w
+            .move_file(repo, "missing.txt", "out.txt", GitWriteApproval::granted())
+            .expect_err("missing source must fail honestly");
+        assert!(
+            missing.to_string().to_ascii_lowercase().contains("missing")
+                || missing.to_string().contains("missing.txt")
+                || missing
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .contains("does not exist")
+                || missing
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .contains("did not match"),
+            "expected missing-source error, got {missing}"
+        );
+
+        let occupied = w
+            .move_file(repo, "a.txt", "taken.txt", GitWriteApproval::granted())
+            .expect_err("occupied dest must fail honestly");
+        assert!(
+            occupied.to_string().to_ascii_lowercase().contains("exist")
+                || occupied.to_string().contains("taken.txt")
+                || occupied.to_string().to_ascii_lowercase().contains("occup"),
+            "expected occupied dest error, got {occupied}"
+        );
+
+        for (old, new) in [
+            ("", "b.txt"),
+            ("a.txt", ""),
+            ("..", "b.txt"),
+            (".", "b.txt"),
+            ("a.txt", ".."),
+            ("a.txt", "."),
+            ("-f", "b.txt"),
+            ("a.txt", "--force"),
+            ("--cached", "b.txt"),
+            ("a.txt", "-k"),
+        ] {
+            w.move_file(repo, old, new, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+
+        assert!(work.join("a.txt").exists());
+        assert!(work.join("taken.txt").exists());
+        assert!(!work.join("out.txt").exists());
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), body_a);
+        assert_eq!(
+            fs::read_to_string(work.join("taken.txt")).unwrap(),
+            body_taken
+        );
+        assert_eq!(head_of(repo), head_before);
+        let listed = tracked_paths(repo);
+        assert!(listed.lines().any(|l| l.trim() == "a.txt"), "{listed}");
+        assert!(listed.lines().any(|l| l.trim() == "taken.txt"), "{listed}");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn head_of(repo: &str) -> String {
         let out = Command::new("git")
             .args(["-C", repo, "rev-parse", "HEAD"])

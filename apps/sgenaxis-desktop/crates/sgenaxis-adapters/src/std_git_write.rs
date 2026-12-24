@@ -64,6 +64,11 @@
 //!   revert fails with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` / `.`
 //!   paths fail honestly. Already-unstaged path → success no-op. Untracked
 //!   files remain untracked. Missing path fails honestly.
+//! - Move-file: `git mv -- <old> <new>` from the repo root (exactly one source
+//!   and one dest). Relative paths only. Never `-f` / `--force` / `-k` /
+//!   `--cached`. Never `rm` / `reset --hard` / push / rebase / checkout.
+//!   Missing source, occupied dest, empty / `-flag` / `..` / `.` paths fail
+//!   honestly with no mutation.
 //! - Stage-hunk: `git apply --cached --check -` then `git apply --cached -`
 //!   with a text hunk on stdin. Never commit / push / `git add -A` /
 //!   `git add -- .` / `reset --hard` / `--force`. Distinct from stage-file
@@ -396,12 +401,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1130,6 +1130,45 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
         self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn move_file(
+        &self,
+        repo: &str,
+        old: &str,
+        new: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let src = old.trim();
+        let dest = new.trim();
+        if src.is_empty() || dest.is_empty() {
+            return Err(PortError::Other("empty move path".into()));
+        }
+        if crate::git_write::move_file_path_out_of_scope(src)
+            || crate::git_write::move_file_path_out_of_scope(dest)
+        {
+            return Err(PortError::Other(
+                "flag/traversal/cached/force move paths are out of scope".into(),
+            ));
+        }
+        let dest_path = Path::new(repo).join(dest);
+        let dest_indexed = !self.run(repo, &["ls-files", "--", dest])?.trim().is_empty();
+        if dest_path.exists() || dest_indexed {
+            return Err(PortError::Git(format!(
+                "destination path '{dest}' already exists"
+            )));
+        }
+        let src_path = Path::new(repo).join(src);
+        let src_indexed = !self.run(repo, &["ls-files", "--", src])?.trim().is_empty();
+        if !src_path.exists() && !src_indexed {
+            return Err(PortError::Git(format!(
+                "source path '{src}' does not exist"
+            )));
+        }
+        // Exactly one source and dest. Never `-f` / `--force` / `-k` / `--cached`.
+        self.run(repo, &["mv", "--", src, dest])?;
         Ok(())
     }
 
