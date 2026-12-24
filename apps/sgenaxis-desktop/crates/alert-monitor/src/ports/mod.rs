@@ -3,6 +3,7 @@
 //! `BoardWritePort` is deliberately narrow: it cannot express Blue/Done, `status`
 //! or `approvedBy` — the governance guarantee is structural, not by discipline.
 
+use crate::core::snapshot::{CardStatus, Thresholds};
 use std::fmt;
 
 /// Failure of an outbound/inbound port call; adapters map their errors here.
@@ -51,6 +52,20 @@ pub trait BoardReadPort {
     fn cards(&self) -> Result<Vec<CardView>, PortError>;
 }
 
+/// What a [`BoardWritePort::commit`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommitReport {
+    /// `(card id, reason)` of cards left out of the batch; the others are unaffected.
+    pub rejected: Vec<(String, String)>,
+    /// Housekeeping problems that did not stop the write.
+    pub warnings: Vec<String>,
+    /// The board changed since it was read; nothing was written.
+    pub conflict: bool,
+    /// The batch could not be written at all.
+    pub failure: Option<PortError>,
+}
+
+/// Writes are staged; nothing reaches the board before [`BoardWritePort::commit`].
 pub trait BoardWritePort {
     fn set_light(
         &mut self,
@@ -62,6 +77,8 @@ pub trait BoardWritePort {
     fn append_history(&mut self, card_id: &str, note: &str) -> Result<(), PortError>;
     /// Returns the new FIX card id.
     fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError>;
+    /// Write everything staged since the last read, in one atomic replace.
+    fn commit(&mut self) -> CommitReport;
 }
 
 /// Aggregate CI/checks conclusion.
@@ -109,9 +126,9 @@ pub trait MonitorStatePort {
     fn record_success_tick(&mut self, at: &str) -> Result<(), PortError>;
 }
 
+/// Warn/severe thresholds depend on the card status; values come from configuration.
 pub trait ThresholdConfigPort {
-    fn warn_minutes(&self) -> u32;
-    fn severe_minutes(&self) -> u32;
+    fn thresholds(&self, status: CardStatus) -> Thresholds;
 }
 
 /// What starts a tick (scheduler, manual…). Returns when a tick should run.
