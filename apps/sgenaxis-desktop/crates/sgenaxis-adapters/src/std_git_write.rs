@@ -77,6 +77,7 @@
 //!   --no-recurse-submodules -- <remote>` with an optional non-force refspec.
 //!   Writes `refs/remotes/<remote>/` only: other destinations are refused, both
 //!   in the refspec and in the user's `remote.<name>.fetch` (never rewritten).
+//!   Fetch, fetch-prune and pull ignore `fetch.bundleURI`.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
 //! - Fetch-prune: same flags and config check with `--prune`. Never `--prune-tags`.
@@ -107,6 +108,10 @@ const MAX_GITIGNORE_BYTES: usize = 1_048_576;
 /// Override user config (`tagOpt`, `pruneTags`, `fetch.recurseSubmodules`) that
 /// would make a fetch write tags or other repositories.
 const TRACKING_ONLY_FLAGS: [&str; 3] = ["--no-prune-tags", "--no-tags", "--no-recurse-submodules"];
+
+/// For `git -c`: an empty value turns the user's `fetch.bundleURI` off for one
+/// command. Git would otherwise write `refs/bundles/*`.
+const NO_BUNDLE_URI: &str = "fetch.bundleURI=";
 
 /// Real Git write adapter — shells `git -C <repo> …` after approval.
 #[derive(Debug, Default, Clone)]
@@ -303,12 +308,10 @@ impl StdGitWrite {
     }
 
     fn require_fetch_refspec(remote: &str, refspec: &str) -> Result<(), PortError> {
-        if crate::git_write::fetch_refspec_out_of_scope(remote, refspec) {
-            return Err(PortError::Other(
-                crate::git_write::FETCH_REFSPEC_OUT_OF_SCOPE_MSG.into(),
-            ));
+        match crate::git_write::fetch_refspec_refusal(remote, refspec) {
+            Some(refusal) => Err(PortError::Other(refusal.into())),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     /// Refuse a remote that is unknown, or whose git config would make a fetch
@@ -324,13 +327,18 @@ impl StdGitWrite {
         let mut has_url = false;
         for entry in config.split('\0') {
             let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
-            has_url |= key == url_key;
-            if key == fetch_key
-                && crate::git_write::configured_fetch_refspec_out_of_scope(name, value)
-            {
-                return Err(PortError::Git(format!(
-                    "{fetch_key} is '{value}', which writes outside refs/remotes/{name}/; not fetched"
-                )));
+            if key == url_key {
+                // An empty value clears the urls before it.
+                has_url = !value.is_empty();
+            }
+            if key == fetch_key {
+                if let Some(refusal) =
+                    crate::git_write::configured_fetch_refspec_refusal(name, value)
+                {
+                    return Err(PortError::Git(format!(
+                        "not fetched: {fetch_key} is '{value}': {refusal}"
+                    )));
+                }
             }
             // `git fetch <name>` fetches every member when a group has this name.
             if key
@@ -342,7 +350,8 @@ impl StdGitWrite {
                 )));
             }
         }
-        // Without a url git falls back to legacy .git/remotes files we do not read.
+        // Without a url git falls back to legacy .git/remotes and .git/branches
+        // files, which can map straight onto local branches.
         if !has_url {
             return Err(PortError::Git(format!("remote '{name}' has no url")));
         }
@@ -1330,7 +1339,7 @@ impl GitWritePort for StdGitWrite {
         // `--` stops option parse. Never `--force` / `+refspec` / prune /
         // `--update-head-ok`. Never merge / pull / rebase / checkout.
         let spec_owned = spec.map(str::to_string);
-        let mut args = vec!["fetch", "--no-prune"];
+        let mut args = vec!["-c", NO_BUNDLE_URI, "fetch", "--no-prune"];
         args.extend(TRACKING_ONLY_FLAGS);
         args.extend(["--", name]);
         if let Some(s) = spec_owned.as_deref() {
@@ -1354,7 +1363,7 @@ impl GitWritePort for StdGitWrite {
         // `--prune` is a dedicated flag on this path; `--` stops option parse.
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
         // Never pull / merge / rebase / checkout.
-        let mut args = vec!["fetch", "--prune"];
+        let mut args = vec!["-c", NO_BUNDLE_URI, "fetch", "--prune"];
         args.extend(TRACKING_ONLY_FLAGS);
         args.extend(["--", name]);
         self.run(repo, &args)?;
@@ -1384,7 +1393,8 @@ impl GitWritePort for StdGitWrite {
         // Only fast-forward pull: `git pull --ff-only … -- <remote> [<branch>]`.
         // `--` stops option parse. Never `--rebase` / `--no-ff` / `--force`.
         // `--no-autostash`: merge.autostash must not hide a dirty overwrite.
-        let mut args = vec!["pull", "--ff-only", "--no-autostash", "--no-prune", "--", name];
+        let mut args = vec!["-c", NO_BUNDLE_URI, "pull", "--ff-only"];
+        args.extend(["--no-autostash", "--no-prune", "--", name]);
         if let Some(b) = branch_owned {
             args.push(b);
         }
