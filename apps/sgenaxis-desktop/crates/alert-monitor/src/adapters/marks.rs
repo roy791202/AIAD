@@ -1,27 +1,632 @@
-//! What the monitor must not lose (PD-ALERT-MARKS-01). Skeleton: nothing is kept yet.
-use crate::ports::PortError;
-use std::path::Path;
+//! What the monitor must not lose (PD-ALERT-MARKS-01, 03 §3.4): since when a card has
+//! been Red, and what the monitor itself wrote to the board. The board can be put back
+//! at any time; `marks.json` stays.
+//!
+//! Noted first, then written: [`MarkedBoard`] saves what it is about to write as
+//! `pending`, writes the board, then moves it to `written`. After an interruption
+//! [`Memory::recover`] looks at the board to tell how far that got.
+//!
+//! A file that is missing, damaged or of another format is an error and is left as it
+//! is. Starting over would report everything again.
+use crate::adapters::baseline::Baseline;
+use crate::adapters::config::replace_file;
+use crate::app::run_tick::{parse_rfc3339, TickOutcome};
+use crate::core::verdict::{Light, Verdict};
+use crate::ports::{
+    BoardReadPort, BoardWritePort, CardView, ClockPort, CommitReport, FixCardSpec, PortError,
+    WritableLight,
+};
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+const VERSION: u64 = 1;
+const RED: &str = "Red";
 
 /// What the monitor writes to one card in one go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub card_id: String,
+    /// Time of the card's last real progress, before this write.
+    pub progress_at: String,
+    pub status: String,
+    /// Light before this write.
+    pub from: String,
+    /// `(light, reason)`, if the light is set.
+    pub light: Option<(String, String)>,
+    pub notes: Vec<String>,
+    /// Without the `progress-at` the board adapter adds to it.
+    pub history: Vec<String>,
+    /// Time of the write, the same on the board.
+    pub at: String,
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct Memory;
+/// Since when a card has been Red. The same stall is the same card with the same time
+/// of progress and the same status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RedStart {
+    card_id: String,
+    progress_at: String,
+    status: String,
+    since: String,
+}
+
+impl RedStart {
+    fn is_stall_of(&self, card_id: &str, progress_at: &str, status: &str) -> bool {
+        self.card_id == card_id
+            && self.status == status
+            && parse_rfc3339(&self.progress_at) == parse_rfc3339(progress_at)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Marks {
+    /// About to be written; empty unless a write was interrupted.
+    pending: Vec<Mark>,
+    /// On the board, or was until somebody put the board back.
+    written: Vec<Mark>,
+    red_starts: Vec<RedStart>,
+    /// Reported events, filled by T13 and T28.
+    events: Vec<Value>,
+    /// Created FIX cards, filled by T10.
+    fix_cards: Vec<Value>,
+}
+
+/// The values of an object with exactly these keys.
+fn values<'a, const N: usize>(v: &'a Value, keys: [&str; N]) -> Option<[&'a Value; N]> {
+    let object = v.as_object().filter(|o| o.len() == N)?;
+    if !keys.iter().all(|k| object.contains_key(*k)) {
+        return None;
+    }
+    Some(keys.map(|k| &object[k]))
+}
+
+fn text(v: &Value) -> Option<String> {
+    v.as_str().map(String::from)
+}
+
+fn time(v: &Value) -> Option<String> {
+    text(v).filter(|t| parse_rfc3339(t).is_some())
+}
+
+fn list<T>(v: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+    v.as_array()?.iter().map(read).collect()
+}
+
+impl Mark {
+    fn read(v: &Value) -> Option<Self> {
+        let [card_id, progress_at, status, from, light, reason, notes, history, at] = values(
+            v,
+            [
+                "cardId",
+                "progressAt",
+                "status",
+                "from",
+                "light",
+                "reason",
+                "notes",
+                "history",
+                "at",
+            ],
+        )?;
+        Some(Self {
+            card_id: text(card_id)?,
+            progress_at: time(progress_at)?,
+            status: text(status)?,
+            from: text(from)?,
+            light: match (light.as_str(), reason.as_str()) {
+                (Some(light @ ("Yellow" | RED)), Some(reason)) => {
+                    Some((light.into(), reason.into()))
+                }
+                _ if light.is_null() && reason.is_null() => None,
+                _ => return None,
+            },
+            notes: list(notes, text)?,
+            history: list(history, text)?,
+            at: time(at)?,
+        })
+    }
+
+    fn to_json(&self) -> Value {
+        json!({
+            "cardId": self.card_id,
+            "progressAt": self.progress_at,
+            "status": self.status,
+            "from": self.from,
+            "light": self.light.as_ref().map(|(light, _)| light),
+            "reason": self.light.as_ref().map(|(_, reason)| reason),
+            "notes": self.notes,
+            "history": self.history,
+            "at": self.at,
+        })
+    }
+
+    /// Whether this write reached the board: one replace writes all of it, so one
+    /// part of it with its time is enough.
+    fn is_on(&self, board: &Value) -> bool {
+        let is = |v: &Value, key: &str, text: &str| v[key].as_str() == Some(text);
+        let own = |v: &Value| is(v, "by", "monitor") && is(v, "at", &self.at);
+        let entries = |card: &Value, key: &str| card[key].as_array().cloned().unwrap_or_default();
+        let on_card = |card: &Value| {
+            let is_lit = self.light.as_ref().is_some_and(|(light, reason)| {
+                is(card, "light", light)
+                    && is(card, "lightReason", reason)
+                    && is(card, "updatedAt", &self.at)
+            });
+            is_lit
+                || entries(card, "history").iter().any(|h| {
+                    let note = h["note"].as_str().unwrap_or_default();
+                    own(h) && self.history.iter().any(|text| note.starts_with(text))
+                })
+                || entries(card, "notes")
+                    .iter()
+                    .any(|n| own(n) && self.notes.iter().any(|text| is(n, "text", text)))
+        };
+        board["items"].as_array().is_some_and(|cards| {
+            cards
+                .iter()
+                .any(|c| is(c, "id", &self.card_id) && on_card(c))
+        })
+    }
+}
+
+impl Marks {
+    /// `None` if anything is missing, unknown, impossible or given twice.
+    fn read(v: &Value) -> Option<Self> {
+        let [_, pending, written, red_starts, events, fix_cards] = values(
+            v,
+            [
+                "version",
+                "pending",
+                "written",
+                "redStarts",
+                "events",
+                "fixCards",
+            ],
+        )?;
+        let red_starts = list(red_starts, |v| {
+            let [card_id, progress_at, status, since] =
+                values(v, ["cardId", "progressAt", "status", "since"])?;
+            Some(RedStart {
+                card_id: text(card_id)?,
+                progress_at: time(progress_at)?,
+                status: text(status)?,
+                since: time(since)?,
+            })
+        })?;
+        let twice = |(n, r): (usize, &RedStart)| {
+            red_starts[..n]
+                .iter()
+                .any(|other| other.card_id == r.card_id)
+        };
+        if red_starts.iter().enumerate().any(twice) {
+            return None;
+        }
+        Some(Self {
+            pending: list(pending, Mark::read)?,
+            written: list(written, Mark::read)?,
+            red_starts,
+            events: events.as_array()?.clone(),
+            fix_cards: fix_cards.as_array()?.clone(),
+        })
+    }
+
+    fn to_text(&self) -> String {
+        let marks = |list: &[Mark]| list.iter().map(Mark::to_json).collect::<Vec<_>>();
+        let red_starts: Vec<Value> = self
+            .red_starts
+            .iter()
+            .map(|r| {
+                json!({
+                    "cardId": r.card_id,
+                    "progressAt": r.progress_at,
+                    "status": r.status,
+                    "since": r.since,
+                })
+            })
+            .collect();
+        let all = json!({
+            "version": VERSION,
+            "pending": marks(&self.pending),
+            "written": marks(&self.written),
+            "redStarts": red_starts,
+            "events": self.events,
+            "fixCards": self.fix_cards,
+        });
+        format!("{all:#}\n")
+    }
+
+    /// Move the pending marks that are on the board to the written ones and drop the
+    /// others. A card set to Red has been Red since that write, unless the same stall
+    /// was Red before.
+    fn settle(&mut self, is_written: impl Fn(&Mark) -> bool) {
+        for mark in std::mem::take(&mut self.pending) {
+            if !is_written(&mark) {
+                continue;
+            }
+            if mark.light.as_ref().is_some_and(|(light, _)| light == RED) {
+                self.start(&mark.card_id, &mark.progress_at, &mark.status, &mark.at);
+            }
+            self.written.push(mark);
+        }
+    }
+
+    fn start(&mut self, card_id: &str, progress_at: &str, status: &str, since: &str) {
+        let known = |r: &RedStart| r.is_stall_of(card_id, progress_at, status);
+        if self.red_starts.iter().any(known) {
+            return;
+        }
+        self.red_starts.retain(|r| r.card_id != card_id);
+        self.red_starts.push(RedStart {
+            card_id: card_id.into(),
+            progress_at: progress_at.into(),
+            status: status.into(),
+            since: since.into(),
+        });
+    }
+}
+
+/// What to do about an unusable file. What it contains is never repeated.
+fn unusable(problem: &str) -> PortError {
+    PortError::Rejected(format!(
+        "marks.json is {problem}. It holds since when cards have been red, which cannot be \
+         worked out again; it was left as it is. Put back a good copy of it. Only if there is \
+         none, move it away and run alert-monitor enable, which starts an empty one"
+    ))
+}
+
+fn unavailable(what: &str) -> PortError {
+    PortError::Unavailable(what.into())
+}
+
+/// `marks.json` as last read or saved.
+#[derive(Debug, Clone)]
+pub struct Memory {
+    path: PathBuf,
+    marks: Marks,
+}
 
 impl Memory {
-    pub fn load(_path: &Path) -> Result<Self, PortError> {
-        Ok(Self)
+    /// Make an empty file if there is none; a usable one is kept as it is. `true` if it
+    /// was made.
+    pub fn create(path: &Path) -> Result<bool, PortError> {
+        if fs::symlink_metadata(path).is_ok() {
+            return Self::load(path).map(|_| false);
+        }
+        let mut memory = Self {
+            path: path.into(),
+            marks: Marks::default(),
+        };
+        memory.save(Marks::default()).map(|()| true)
     }
-    pub fn recovered(&self, _board: &Path) -> Result<Self, PortError> {
-        Ok(Self)
+
+    pub fn load(path: &Path) -> Result<Self, PortError> {
+        let text = fs::read_to_string(path).map_err(|e| match e.kind() {
+            ErrorKind::NotFound => PortError::Rejected(
+                "marks.json is missing although the monitor is on. It holds since when cards \
+                 have been red, which cannot be worked out again. Put it back if there is a \
+                 copy; if there is none, run alert-monitor enable, which starts an empty one"
+                    .into(),
+            ),
+            kind => unusable(&format!("not readable: {kind:?}")),
+        })?;
+        Self::parse(&text).map(|marks| Self {
+            path: path.into(),
+            marks,
+        })
     }
-    pub fn red_since(&self, _card_id: &str) -> Option<&str> {
-        None
+
+    fn parse(text: &str) -> Result<Marks, PortError> {
+        let v: Value =
+            serde_json::from_str(text).map_err(|_| unusable("not readable: not valid JSON"))?;
+        if v["version"].as_u64() != Some(VERSION) {
+            return Err(unusable("written in an unknown format"));
+        }
+        // Reading keeps only one of two equal keys, which leaves less text.
+        let length = |t: &str| t.split_whitespace().map(str::len).sum::<usize>();
+        Marks::read(&v)
+            .filter(|_| length(text) == length(&v.to_string()))
+            .ok_or_else(|| unusable("not readable: not what the monitor writes"))
     }
+
+    /// Replace the file. If that fails, both the file and `self` are as before.
+    fn save(&mut self, marks: Marks) -> Result<(), PortError> {
+        let text = marks.to_text();
+        // Never leave a file behind that the next run refuses.
+        if Self::parse(&text).as_ref() != Ok(&marks) {
+            return Err(unavailable("marks.json was not changed: unusable content"));
+        }
+        replace_file(&self.path, &text)
+            .map_err(|e| unavailable(&format!("marks.json cannot be written: {:?}", e.kind())))?;
+        self.marks = marks;
+        Ok(())
+    }
+
+    /// Finish what an interrupted write left open, by comparing with the board. It
+    /// only reads the board. Without a readable board everything stays as it is.
+    pub fn recover(&mut self, board: &Path) -> Result<(), PortError> {
+        let settled = self.recovered(board)?;
+        if settled.marks == self.marks {
+            return Ok(());
+        }
+        self.save(settled.marks)
+    }
+
+    /// [`Self::recover`] without saving, for a dry run.
+    pub fn recovered(&self, board: &Path) -> Result<Self, PortError> {
+        let mut settled = self.clone();
+        if self.marks.pending.is_empty() {
+            return Ok(settled);
+        }
+        let board = fs::read_to_string(board)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
+            .filter(|b| b["items"].is_array())
+            .ok_or_else(|| {
+                unavailable(
+                    "an interrupted write cannot be finished: the board cannot be read. \
+                     marks.json was left as it is",
+                )
+            })?;
+        settled.marks.settle(|mark| mark.is_on(&board));
+        Ok(settled)
+    }
+
+    /// Since when the card has been Red, if it is.
+    pub fn red_since(&self, card_id: &str) -> Option<&str> {
+        let of_card = |r: &&RedStart| r.card_id == card_id;
+        self.marks
+            .red_starts
+            .iter()
+            .find(of_card)
+            .map(|r| r.since.as_str())
+    }
+
+    /// Everything the monitor wrote, oldest first.
     pub fn written(&self) -> &[Mark] {
-        &[]
+        &self.marks.written
+    }
+}
+
+/// The clock of the board adapter: once [`Self::fix`]ed it stands still, so the board
+/// and `marks.json` get the same time.
+pub struct WriteClock {
+    clock: Rc<dyn ClockPort>,
+    fixed: RefCell<Option<String>>,
+}
+
+impl WriteClock {
+    pub fn new(clock: Rc<dyn ClockPort>) -> Self {
+        Self {
+            clock,
+            fixed: RefCell::default(),
+        }
+    }
+
+    /// The time of the next write.
+    fn fix(&self) -> String {
+        let now = self.clock.now_rfc3339();
+        *self.fixed.borrow_mut() = Some(now.clone());
+        now
+    }
+}
+
+impl ClockPort for WriteClock {
+    fn now_rfc3339(&self) -> String {
+        let fixed = self.fixed.borrow().clone();
+        fixed.unwrap_or_else(|| self.clock.now_rfc3339())
+    }
+}
+
+struct Pass {
+    memory: Memory,
+    /// The whole board as last read.
+    cards: Vec<CardView>,
+    /// Changes since then; `at` is not known yet.
+    staged: Vec<Mark>,
+    /// Saving `marks.json` failed.
+    not_saved: bool,
+}
+
+/// The board `B`, with every write noted in `marks.json` before and after. Clones share
+/// what was read, like those of `B`.
+#[derive(Clone)]
+pub struct MarkedBoard<B> {
+    board: B,
+    path: PathBuf,
+    clock: Rc<WriteClock>,
+    pass: Rc<RefCell<Pass>>,
+}
+
+impl<B> MarkedBoard<B> {
+    /// `board` writes to `path` and takes its time from `clock`.
+    pub fn new(board: B, path: &Path, clock: Rc<WriteClock>, memory: Memory) -> Self {
+        Self {
+            board,
+            path: path.into(),
+            clock,
+            pass: Rc::new(RefCell::new(Pass {
+                memory,
+                cards: Vec::new(),
+                staged: Vec::new(),
+                not_saved: false,
+            })),
+        }
+    }
+
+    /// Whether `marks.json` could not be saved, before or after a write.
+    pub fn is_not_saved(&self) -> bool {
+        self.pass.borrow().not_saved
+    }
+
+    /// After a completed tick: forget the Red start of cards that left that stall, and
+    /// note the cards that were Red already as seen since `now`. What this tick could
+    /// not tell is kept.
+    pub fn review(
+        &self,
+        outcome: &TickOutcome,
+        baseline: &Baseline,
+        now: &str,
+    ) -> Result<(), PortError> {
+        let pass = &mut *self.pass.borrow_mut();
+        let cards = &pass.cards;
+        let mut marks = pass.memory.marks.clone();
+        let is_judged = |card: &CardView| {
+            baseline.covers(&card.updated_at)
+                && outcome.degraded.is_none()
+                && !outcome.skipped.iter().any(|s| s.card_id == card.id)
+        };
+        let is_still_red = |card: &CardView| {
+            let verdict = outcome.verdicts.verdicts.iter().find_map(|v| match v {
+                Verdict::SetLight { card_id, light, .. } => (*card_id == card.id).then_some(*light),
+            });
+            match verdict {
+                _ if card.light == RED => true,
+                Some(light) => light == Light::Red,
+                None => !is_judged(card),
+            }
+        };
+        marks.red_starts.retain(|r| {
+            cards.iter().any(|c| {
+                // Whether an unreadable time is progress cannot be told.
+                let is_unclear = parse_rfc3339(&c.updated_at).is_none()
+                    && (&c.id, &c.status) == (&r.card_id, &r.status);
+                is_unclear || (r.is_stall_of(&c.id, &c.updated_at, &c.status) && is_still_red(c))
+            })
+        });
+        for card in cards {
+            let is_unique = cards.iter().filter(|c| c.id == card.id).count() == 1;
+            let is_followed =
+                parse_rfc3339(&card.updated_at).is_some() && baseline.covers(&card.updated_at);
+            if card.light == RED && is_unique && is_followed {
+                marks.start(&card.id, &card.updated_at, &card.status, now);
+            }
+        }
+        if marks == pass.memory.marks {
+            return Ok(());
+        }
+        pass.save(marks)
+    }
+}
+
+impl Pass {
+    fn save(&mut self, marks: Marks) -> Result<(), PortError> {
+        let saved = self.memory.save(marks);
+        self.not_saved |= saved.is_err();
+        saved
+    }
+
+    fn staged_for(&mut self, card_id: &str) -> Result<&mut Mark, PortError> {
+        if let Some(at) = self.staged.iter().position(|m| m.card_id == card_id) {
+            return Ok(&mut self.staged[at]);
+        }
+        // Not noted, not written.
+        let card = self
+            .cards
+            .iter()
+            .find(|c| c.id == card_id && parse_rfc3339(&c.updated_at).is_some())
+            .ok_or_else(|| PortError::Rejected("the card was not read with a time".into()))?;
+        self.staged.push(Mark {
+            card_id: card.id.clone(),
+            progress_at: card.updated_at.clone(),
+            status: card.status.clone(),
+            from: card.light.clone(),
+            light: None,
+            notes: Vec::new(),
+            history: Vec::new(),
+            at: String::new(),
+        });
+        let last = self.staged.len() - 1;
+        Ok(&mut self.staged[last])
+    }
+}
+
+impl<B: BoardReadPort> BoardReadPort for MarkedBoard<B> {
+    fn cards(&self) -> Result<Vec<CardView>, PortError> {
+        let cards = self.board.cards()?;
+        let mut pass = self.pass.borrow_mut();
+        pass.cards = cards.clone();
+        pass.staged.clear();
+        Ok(cards)
+    }
+}
+
+impl<B: BoardWritePort> BoardWritePort for MarkedBoard<B> {
+    fn set_light(
+        &mut self,
+        card_id: &str,
+        light: WritableLight,
+        reason: &str,
+    ) -> Result<(), PortError> {
+        let name = match light {
+            WritableLight::Yellow => "Yellow",
+            WritableLight::Red => RED,
+        };
+        let mut pass = self.pass.borrow_mut();
+        let mark = pass.staged_for(card_id)?;
+        self.board.set_light(card_id, light, reason)?;
+        mark.light = Some((name.into(), reason.into()));
+        Ok(())
+    }
+
+    fn append_note(&mut self, card_id: &str, text: &str) -> Result<(), PortError> {
+        let mut pass = self.pass.borrow_mut();
+        let mark = pass.staged_for(card_id)?;
+        self.board.append_note(card_id, text)?;
+        mark.notes.push(text.into());
+        Ok(())
+    }
+
+    fn append_history(&mut self, card_id: &str, note: &str) -> Result<(), PortError> {
+        let mut pass = self.pass.borrow_mut();
+        let mark = pass.staged_for(card_id)?;
+        self.board.append_history(card_id, note)?;
+        mark.history.push(note.into());
+        Ok(())
+    }
+
+    /// The new card has to be noted here as well; that comes with FIX cards (T10).
+    fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError> {
+        self.board.create_fix_card(fix)
+    }
+
+    fn commit(&mut self) -> CommitReport {
+        let pass = &mut *self.pass.borrow_mut();
+        let mut staged = std::mem::take(&mut pass.staged);
+        // Cards for which the board took nothing.
+        staged.retain(|m| m.light.is_some() || !m.notes.is_empty() || !m.history.is_empty());
+        if staged.is_empty() {
+            return self.board.commit();
+        }
+        let now = self.clock.fix();
+        for mark in &mut staged {
+            mark.at.clone_from(&now);
+        }
+        // An earlier write may still be open if the board could not be read then.
+        let noted = pass.memory.recovered(&self.path).and_then(|settled| {
+            let mut marks = settled.marks;
+            marks.pending = staged;
+            pass.save(marks)
+        });
+        if let Err(e) = noted {
+            return CommitReport {
+                failure: Some(e),
+                ..CommitReport::default()
+            };
+        }
+        let mut report = self.board.commit();
+        if report.conflict || report.failure.is_some() {
+            // Nothing should be written; the board itself tells. If it cannot be read
+            // now, the next run finishes this.
+            let _ = pass.memory.recover(&self.path);
+            return report;
+        }
+        let mut marks = pass.memory.marks.clone();
+        marks.settle(|m| !report.rejected.iter().any(|(id, _)| *id == m.card_id));
+        report.failure = pass.save(marks).err();
+        report
     }
 }
