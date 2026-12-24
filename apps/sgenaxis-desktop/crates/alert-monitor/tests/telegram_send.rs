@@ -6,7 +6,7 @@ use eluslot_alert_monitor::adapters::telegram_send::{TelegramSend, CHAT_VAR, TOK
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -106,10 +106,13 @@ fn serve(mut stream: TcpStream, reply: &Reply, seen: &Mutex<Vec<Request>>) {
     }
 }
 
-/// A port on this machine where nobody listens.
-fn closed_port() -> u16 {
+/// A port on this machine where nobody listens. It is the near end of a connection, so as
+/// long as that is kept, no other test can be given the port and listen there.
+fn closed_port() -> (TcpStream, u16) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
+    let held = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let port = held.local_addr().unwrap().port();
+    (held, port)
 }
 
 fn sender(port: u16) -> TelegramSend {
@@ -190,7 +193,9 @@ fn s_alert_06_17_failures_are_reported() {
             answer("500 Internal Server Error", &refused),
             "HTTP 500",
         ),
-        // The status counts, whatever the answer claims.
+        // The status counts, whatever the answer claims. Only 200 is a success.
+        ("201", answer("201 Created", CONFIRMED), "HTTP 201"),
+        ("202", answer("202 Accepted", CONFIRMED), "HTTP 202"),
         ("502", answer("502 Bad Gateway", CONFIRMED), "HTTP 502"),
         ("ok:false", answer("200 OK", &refused), "confirm"),
         (
@@ -207,27 +212,24 @@ fn s_alert_06_17_failures_are_reported() {
         ("hang up", Reply::HangUp, "connection"),
         ("silence", Reply::Silence, "time"),
     ];
-    let runs = cases.map(|(name, reply, expected)| {
-        thread::spawn(move || {
-            let service = Service::start(reply);
-            let started = Instant::now();
-            let error = sender(service.port).send_text("hello").unwrap_err();
-            let took = started.elapsed();
-            assert!(took < IN_TIME, "{name}: {took:?}");
-            assert!(reason(&error).contains(expected), "{name}: {error:?}");
-            assert_no_secret(name, &format!("{error:?}"));
-            assert_eq!(service.requests().len(), 1, "{name}");
-        })
-    });
-    for run in runs {
-        run.join().unwrap();
+    // One after the other: many curls at once can pass the time limit on a busy machine.
+    for (name, reply, expected) in cases {
+        let service = Service::start(reply);
+        let started = Instant::now();
+        let error = sender(service.port).send_text("hello").unwrap_err();
+        let took = started.elapsed();
+        assert!(took < IN_TIME, "{name}: {took:?}");
+        assert!(reason(&error).contains(expected), "{name}: {error:?}");
+        assert_no_secret(name, &format!("{error:?}"));
+        assert_eq!(service.requests().len(), 1, "{name}");
     }
 }
 
 #[test]
 fn s_alert_06_17_unreachable_service_is_reported() {
+    let (_held, port) = closed_port();
     let started = Instant::now();
-    let error = sender(closed_port()).send_text("hello").unwrap_err();
+    let error = sender(port).send_text("hello").unwrap_err();
     assert!(started.elapsed() < IN_TIME);
     assert!(
         matches!(&error, ChannelError::Unavailable(m) if m.contains("reach")),
@@ -356,7 +358,13 @@ impl Drop for Folder {
 }
 
 fn run_helper(port: &str, folder: &Folder, vars: &[(&str, &str)]) -> Output {
-    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    let program = std::env::current_exe().unwrap();
+    helper(&program, port, folder, vars).output().unwrap()
+}
+
+/// `program` is this test program or a copy of it.
+fn helper(program: &Path, port: &str, folder: &Folder, vars: &[(&str, &str)]) -> Command {
+    let mut cmd = Command::new(program);
     cmd.args(["--exact", "helper_process", "--nocapture"])
         .current_dir(&folder.0)
         .env_remove(TOKEN_VAR)
@@ -365,7 +373,7 @@ fn run_helper(port: &str, folder: &Folder, vars: &[(&str, &str)]) -> Output {
         .env("TMP", &folder.0)
         .env(PORT, port)
         .envs(vars.iter().copied());
-    cmd.output().unwrap()
+    cmd
 }
 
 fn printed(output: &Output) -> String {
@@ -466,32 +474,87 @@ fn s_alert_06_18_surroundings_do_not_change_curl() {
     assert_eq!(home.files().len(), 2, "{:?}", home.files());
 }
 
-/// Watches the real process while it waits for an answer.
+/// A `curl.exe` wherever a search could find one: next to the program, in the current
+/// folder and first in `PATH`. It is no program, so using it would fail.
+#[test]
+fn s_alert_06_18_another_curl_is_not_used() {
+    let service = Service::start(answer("200 OK", CONFIRMED));
+    let folder = Folder::new();
+    let program = folder.0.join("sender.exe");
+    std::fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+    std::fs::write(folder.0.join("curl.exe"), "not a program").unwrap();
+    let mut path = vec![folder.0.clone()];
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let path = std::env::join_paths(path).unwrap();
+    let port = service.port.to_string();
+    let vars = [(TOKEN_VAR, TOKEN), (CHAT_VAR, CHAT)];
+    let mut cmd = helper(&program, &port, &folder, &vars);
+    let text = printed(&cmd.env("PATH", path).output().unwrap());
+    assert!(text.contains("result: Ok"), "{text}");
+    assert_eq!(service.requests().len(), 1);
+}
+
+/// A `SystemRoot` that is no full path would point to wherever the program was started.
+#[test]
+fn s_alert_06_18_incomplete_windows_folder_is_refused() {
+    let service = Service::start(answer("200 OK", CONFIRMED));
+    let port = service.port.to_string();
+    let folder = Folder::new();
+    let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let system = folder.0.join("System32");
+    std::fs::create_dir(&system).unwrap();
+    std::fs::copy(windows.join(r"System32\curl.exe"), system.join("curl.exe")).unwrap();
+    for root in [".", "", r"\Windows", "C:"] {
+        let vars = [(TOKEN_VAR, TOKEN), (CHAT_VAR, CHAT), ("SystemRoot", root)];
+        let text = printed(&run_helper(&port, &folder, &vars));
+        assert!(text.contains("could not be started"), "{root:?}: {text}");
+    }
+    assert_eq!(service.requests().len(), 0);
+}
+
+/// Watches the real process while it waits for an answer. The token comes from the
+/// environment, as it does in use.
 #[test]
 fn s_alert_06_18_command_line_has_no_secret() {
     let service = Service::start(Reply::Silence);
-    let script = format!(
-        "[Console]::Out.WriteLine('ready'); \
-         foreach ($i in 1..60) {{ \
-           $found = @(Get-CimInstance Win32_Process -Filter \
-             \"Name='curl.exe' AND ParentProcessId={}\"); \
-           if ($found) {{ foreach ($p in $found) {{ \
-             [Console]::Out.WriteLine($p.ExecutablePath + ' | ' + $p.CommandLine) }}; exit }}; \
-           Start-Sleep -Milliseconds 50 }}",
-        std::process::id()
-    );
+    // The first query is slow and must not use up the time that curl is there. Windows
+    // lists a process that starts or ends without its command line: that says nothing
+    // about secrets, so keep looking, and fail below if there never is one.
+    let script = "\
+        $null = Get-CimInstance Win32_Process -Filter 'ProcessId=0'; \
+        [Console]::Out.WriteLine('ready'); \
+        $parent = [int][Console]::In.ReadLine(); \
+        foreach ($i in 1..60) { \
+          $found = @(Get-CimInstance Win32_Process -Filter \
+            \"Name='curl.exe' AND ParentProcessId=$parent\" | \
+            Where-Object { $_.ExecutablePath -and $_.CommandLine }); \
+          if ($found) { foreach ($p in $found) { \
+            [Console]::Out.WriteLine($p.ExecutablePath + ' | ' + $p.CommandLine) }; exit }; \
+          Start-Sleep -Milliseconds 50 }";
     let mut watcher = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let mut lines = BufReader::new(watcher.stdout.take().unwrap()).lines();
     assert_eq!(lines.next().unwrap().unwrap(), "ready");
-    let _ = sender(service.port).send_text("hello");
+
+    let folder = Folder::new();
+    let vars = [(TOKEN_VAR, TOKEN), (CHAT_VAR, CHAT)];
+    let program = std::env::current_exe().unwrap();
+    let sending = helper(&program, &service.port.to_string(), &folder, &vars)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(watcher.stdin.take().unwrap(), "{}", sending.id()).unwrap();
+    let text = printed(&sending.wait_with_output().unwrap());
+    assert!(text.contains("time limit"), "{text}");
+
     let seen: Vec<String> = lines.map_while(Result::ok).collect();
     let _ = watcher.wait();
-    // Other tests of this program may have started a curl of their own.
-    assert!(!seen.is_empty(), "no curl.exe was seen");
+    assert!(!seen.is_empty(), "no command line of curl.exe was seen");
     for line in seen {
         assert!(
             line.to_lowercase().contains(r"\system32\curl.exe | "),
