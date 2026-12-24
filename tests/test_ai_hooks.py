@@ -474,3 +474,15 @@ def test_should_run_project_scripts_in_isolated_mode(name: str) -> None:
     calls += [ln.strip() for ln in commands if re.search(r"\bpython\b.*\s-m (unittest|pytest)\b", ln)]
     assert calls
     assert [c for c in calls if not re.search(r"\bpython -I ", c)] == []
+
+
+@pytest.mark.parametrize(
+    "name, command", [("pr-gate.yml", "scripts/pd_ci_pr_gate.py"), ("rust-gate.yml", "-m pytest")]
+)
+def test_should_only_load_the_pytest_plugins_that_are_named(name: str, command: str) -> None:
+    text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+    steps = [s for s in re.split(r"(?m)^\s+- (?=name:|run:|uses:)", text) if command in s]
+    steps = [s for s in steps if re.search(r"(?m)^\s*run:", s)]
+    assert steps
+    for step in steps:
+        assert re.search(r"(?m)^\s+PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'\s*$", step), step
