@@ -77,11 +77,14 @@ impl RegistryPort for InMemoryRegistry {
 
     fn register_verified(&mut self, grant: Grant) -> Result<(), PortError> {
         self.ensure_available()?;
-        if grant.issuer == grant.subject {
+        if grant.issuer.to_lowercase() == grant.subject.to_lowercase() {
             return Err(rejected("issuer and subject are the same"));
         }
         if has_wildcard(&grant) {
             return Err(rejected("wildcards are not supported"));
+        }
+        if i64::try_from(grant.version).is_err() {
+            return Err(rejected("version does not fit the audit format"));
         }
         // Otherwise the previous version would stay in force where the grant used to be.
         let mut previous = self.grants.iter().filter(|g| g.grant_id == grant.grant_id);

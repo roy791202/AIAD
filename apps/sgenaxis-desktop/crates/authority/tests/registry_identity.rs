@@ -111,15 +111,37 @@ fn s_da_02_6_unavailable_identity_registers_nothing() {
 
 #[test]
 fn s_da_02_6_issuer_cannot_be_the_subject() {
-    let mut registry = registry();
-    let own = Grant {
-        subject: "owner".into(),
-        ..grant("G1", 1)
-    };
-    assert!(is_rejected(registry.register_verified(own)));
-    let mut request = request();
-    request.subject = "owner".into();
-    assert_eq!(registry.grant(&request), Ok(None));
+    for subject in ["owner", "Owner", "OWNER"] {
+        let mut registry = registry();
+        let own = Grant {
+            subject: subject.into(),
+            ..grant("G1", 1)
+        };
+        assert!(is_rejected(registry.register_verified(own)), "{subject}");
+        let mut request = request();
+        request.subject = subject.into();
+        assert_eq!(registry.grant(&request), Ok(None), "{subject}");
+    }
+}
+
+/// An audit event cannot hold a larger one.
+#[test]
+fn s_da_02_6_version_has_to_fit_the_audit_format() {
+    const LARGEST: u64 = i64::MAX as u64;
+    let mut registry = registry_with([grant("G1", 1)]);
+    for version in [LARGEST + 1, u64::MAX] {
+        assert!(is_rejected(
+            registry.register_verified(grant("G1", version))
+        ));
+        assert_eq!(registry.grant(&request()), Ok(Some(grant("G1", 1))));
+    }
+    for version in [LARGEST - 1, LARGEST] {
+        assert_eq!(
+            registry.register_verified(grant("G1", version)),
+            Ok(()),
+            "{version}"
+        );
+    }
 }
 
 #[test]
@@ -391,13 +413,16 @@ fn s_da_02_6_concurrent_registrations_never_share_a_version() {
 fn s_da_02_6_lookup_needs_all_four_fields() {
     let registry = registry_with([grant("G1", 1)]);
     type Change = fn(&mut AuthorityRequest);
-    let changes: [(&str, Change); 4] = [
+    let changes: [(&str, Change); 7] = [
         ("subject", |r| r.subject = "agent-y".into()),
+        ("subject in other case", |r| r.subject = "Agent-X".into()),
         ("action", |r| {
             r.action = Action::Forbidden(ForbiddenAction::SelfGrant)
         }),
         ("resource", |r| r.resource = "example/repo2".into()),
         ("target", |r| r.target = "*".into()),
+        ("target in blanks", |r| r.target = " develop ".into()),
+        ("target and a blank", |r| r.target = "develop ".into()),
     ];
     for (name, change) in changes {
         let mut request = request();
