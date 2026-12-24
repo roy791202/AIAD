@@ -200,6 +200,11 @@ fn s_da_07_4_shared_evidence_decides_the_same_for_both_actions() {
             let publish = changed(change);
             let mut merge = qualified_merge_snapshot();
             change(&mut merge);
+            // The branch the pull request goes to has no counterpart in an asset.
+            let target = merge.request.target.clone();
+            if let Some(platform) = merge.platform.as_mut() {
+                platform.target = Some(target);
+            }
             let case = format!("{expected} row {row}");
             assert_kind(&publish, expected, &case);
             assert_eq!(evaluate_core(&publish), evaluate_core(&merge), "{case}");
