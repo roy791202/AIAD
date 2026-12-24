@@ -43,7 +43,7 @@ crates/authority/
 | `IdentityPort` | Mock | **真實簽發者/核准驗證** | P3-C |
 | `CertificationPort` | Fake | **真實憑證/指紋/摘要驗證** | P3-C |
 | `AuditStorePort` | File JSONL | 沿用（append-only；可續用 P2 檔案實作） | — |
-| `IdempotencyStorePort` | InMemory/File | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換） | — |
+| `IdempotencyStorePort` | InMemory/File | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換）；只以 operation key 去重，須支援 `in_flight` | — |
 | `ClockPort` | Fixed/System | SystemClock | — |
 | `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-B（清單，T06b）；P3-E（旗標 T15、白名單 T15b） |
 | `PublishExecutorPort` | FakePublish | **延後（P3-D，不在本輪）** | — |
@@ -53,7 +53,10 @@ crates/authority/
 **P2 契約在 P3 的用法**（簽名與結果見 P2 的 03 §3.1.1、§3.1.2、§3.4）
 - **政策讀不到、旗標 off、標的不在白名單、清單讀不到** → 都得到 DENIED。旗標 off 時，即使手上有先前的 ALLOWED，`execute` 重跑判定也會擋下（S-P3-08-1）。
 - **合併 adapter 的錯誤**：只有確定請求沒有送出或被平台明確拒絕時才回 `Rejected`（→ BLOCKED）；逾時、斷線、不確定時一律回 `Unavailable`（→ RECONCILE），不重試。§6 UC-3 的「送出前不可用」因此要用 `Rejected` 回報，或在 preflight 讀平台狀態時就擋下。
-- **`apply_merge` 已帶 repository 與 PR number**，adapter 不必、也不可從 operation key 反解。
+- **合併 adapter 只收 `AuthorizedMerge` 憑證**，它由 core 判定後簽發，只從 `execute` 傳入；repository、PR number、head、target 都用唯讀方法取得，不可從 operation key 反解。測試也要經 `authorize` 取得憑證。
+- **PR 實際的目標分支**：`gh pr merge` 沒有 target 參數，會合進 PR 當時的 base。所以狀態讀取 adapter 必須回報 base（`PlatformStatus.target`），合併 adapter 在送出前要再讀一次 base 與 head，任一不符 → `Rejected`、不送出。
+- **殘餘風險**：從最後一次讀取到平台合併之間，base 仍可能被改；match-head 只保護 head，擋不住這個空窗。合併後核對 target 只能發現、不能阻止。
+- **變更檔案清單**：分頁讀取前後都要核對 head，不同 → 回報清單不完整。
 
 ## 4. 真實世界關注點 → 只落在 adapter/app，不滲入 core
 
