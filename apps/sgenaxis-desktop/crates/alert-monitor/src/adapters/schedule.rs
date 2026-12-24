@@ -39,6 +39,8 @@ pub struct Found {
     pub definition: String,
     /// Exit code of the last run, or a Task Scheduler status.
     pub last_result: u32,
+    /// Whether Windows may start it. The user can turn that off.
+    pub enabled: bool,
 }
 
 /// Why the Task Scheduler did not do what was asked.
@@ -226,6 +228,32 @@ fn limit_seconds(config: &ConfigFile) -> Option<u64> {
     config.github_budget_seconds().checked_add(EXTRA_SECONDS)
 }
 
+/// The Task Scheduler replaces `$(Arg0)` to `$(Arg32)` in the arguments when it starts a
+/// task, and `%NAME%` may be replaced as well. No way to write them literally is
+/// documented, so the run could get another folder than the one shown.
+/// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-actions>
+fn refuse_variables(which: &str, path: &Path) -> Result<(), Failure> {
+    let text = path.to_string_lossy();
+    if text.contains("$(") || text.contains('%') {
+        return Err(unusable(format!(
+            "the path of the {which} folder contains $( or %. Windows may replace such parts \
+             when it starts the task, and the run would then use another path. Nothing was \
+             changed. Rename or move the folder, then install again."
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the user has turned the task off, as a whole or only its trigger.
+fn is_disabled(found: &Found) -> bool {
+    let trigger = found
+        .definition
+        .split_once("<TimeTrigger")
+        .and_then(|(_, rest)| rest.split_once("</TimeTrigger>"))
+        .and_then(|(trigger, _)| element(trigger, "Enabled"));
+    !found.enabled || trigger.is_some_and(|t| matches!(t.trim(), "false" | "0"))
+}
+
 fn install(
     root: PathBuf,
     minutes: u64,
@@ -246,7 +274,10 @@ fn install(
                 "{PROGRAM} was not found. It must be in the same folder as this program."
             ))
         })?;
+    refuse_variables("project", &root)?;
+    refuse_variables("program", &program)?;
     let found = look_up(machine.scheduler)?;
+    let disabled = found.as_ref().is_some_and(is_disabled);
     if let Some(found) = &found {
         let Some(installed) = Task::read(&found.definition) else {
             return Err(unusable(format!(
@@ -272,9 +303,14 @@ fn install(
         .map_err(unusable)?;
     if dry_run {
         let change = if found.is_some() { "replace" } else { "create" };
+        let enable = if disabled {
+            "\nThe schedule is disabled in Windows; installing would enable it again."
+        } else {
+            ""
+        };
         return Ok(format!(
             "Dry run: nothing was changed. This would {change} the task {TASK} for the current \
-             user:\n{definition}"
+             user:\n{definition}{enable}"
         ));
     }
     machine
@@ -283,8 +319,13 @@ fn install(
         .map_err(|why| failed("the schedule could not be installed", why))?;
     Ok(format!(
         "The schedule is installed: {TASK} runs every {minutes} minutes for {}.\nWhile the \
-         monitor is off, each run ends at once.",
-        task.root.display()
+         monitor is off, each run ends at once.{}",
+        task.root.display(),
+        if disabled {
+            "\nNOTE: The schedule was disabled in Windows; it is enabled again."
+        } else {
+            ""
+        }
     ))
 }
 
@@ -310,14 +351,22 @@ fn status(machine: &Machine) -> Result<String, Failure> {
         return Ok(format!("Schedule: not installed ({TASK})"));
     };
     let result = match found.last_result {
-        0x41301 => "running now".into(),
-        0x41303 => "has not run yet".into(),
+        0x41301 => "0x41301, running now".into(),
+        0x41302 => "0x41302, the task is disabled".into(),
+        0x41303 => "0x41303, has not run yet".into(),
+        0x41306 => "0x41306, the last run was ended before it was done".into(),
         code => format!("0x{code:X}"),
     };
+    let disabled = is_disabled(&found);
     let Some(task) = Task::read(&found.definition) else {
         return Ok(format!(
             "Schedule: {TASK} is there, but its definition cannot be read. Run schedule remove, \
-             then schedule install.\nLast result: {result}"
+             then schedule install.{}\nLast result: {result}",
+            if disabled {
+                " It is disabled in Windows."
+            } else {
+                ""
+            }
         ));
     };
     let files = Files::under(&task.root);
@@ -356,7 +405,17 @@ fn status(machine: &Machine) -> Result<String, Failure> {
     };
     let mut text = String::new();
     for (name, value) in [
-        ("Schedule", format!("installed ({TASK})")),
+        (
+            "Schedule",
+            if disabled {
+                format!(
+                    "installed, but disabled in Windows, so it does not run ({TASK}). Enable it \
+                     in the Task Scheduler, or run schedule install again."
+                )
+            } else {
+                format!("installed ({TASK})")
+            },
+        ),
         ("Project folder", task.root.display().to_string()),
         ("Interval", format!("every {} minutes", task.minutes)),
         ("Time limit", format!("{} seconds", task.limit_seconds)),
@@ -434,7 +493,9 @@ const AFTER_ROOT: &str = "\" --scheduled";
 
 impl Task {
     /// The XML definition: current user, no raised rights, no stored password, one
-    /// run at a time, a missed run is made up for, also on battery power.
+    /// run at a time, a missed run is made up for, also on battery power. The order of the
+    /// elements in `TimeTrigger` is that of the schema (`triggerBaseType`, a sequence):
+    /// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema>
     fn definition(&self, program: &Path, start: &str) -> Result<String, &'static str> {
         let text = |path: &Path| {
             path.to_str()
@@ -453,10 +514,10 @@ impl Task {
             r#"<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
     <TimeTrigger>
+      <StartBoundary>{start}</StartBoundary>
       <Repetition>
         <Interval>PT{minutes}M</Interval>
       </Repetition>
-      <StartBoundary>{start}</StartBoundary>
     </TimeTrigger>
   </Triggers>
   <Principals>
@@ -601,6 +662,7 @@ try {
         $at = 'read'
         $answer.definition = [string]$task.Xml
         $answer.lastResult = [long]$task.LastTaskResult
+        $answer.enabled = [bool]$task.Enabled
     } elseif ($request.do -ceq 'delete') {
         $at = 'task'
         $service.GetFolder('\' + $request.folder).DeleteTask($request.name, 0)
@@ -753,15 +815,18 @@ fn ascii(json: &str) -> String {
 impl TaskScheduler for WindowsTaskScheduler {
     fn find(&self, task: &str) -> Result<Found, Problem> {
         let answer = self.ask(task, json!({ "do": "find" }))?;
-        let (Some(definition), Some(last_result)) =
-            (answer["definition"].as_str(), answer["lastResult"].as_i64())
-        else {
+        let (Some(definition), Some(last_result), Some(enabled)) = (
+            answer["definition"].as_str(),
+            answer["lastResult"].as_i64(),
+            answer["enabled"].as_bool(),
+        ) else {
             return Err(Problem::NoAnswer("the task could not be read"));
         };
         Ok(Found {
             definition: definition.into(),
             // Windows reports the same 32 bits as a signed number.
             last_result: last_result as u32,
+            enabled,
         })
     }
 
@@ -834,7 +899,7 @@ function Get-FakeFolder($path) {
         GetTask = { param($name) Stop-At 'GetTask'
             $file = Join-Path $this.Dir $name
             Stop-Unless (Test-Path -LiteralPath $file)
-            [pscustomobject]@{ Xml = [IO.File]::ReadAllText($file); LastTaskResult = -2147020576 } }
+            [pscustomobject]@{ Xml = [IO.File]::ReadAllText($file); LastTaskResult = -2147020576; Enabled = -not (Test-Path (Join-Path $store 'off')) } }
         RegisterTask = { param($name, $xml, $flags, $user, $password, $logon) Stop-At 'RegisterTask'
             if (($null -ne $user) -or ($null -ne $password) -or ($logon -ne 3)) { throw 'logon' }
             $file = Join-Path $this.Dir $name
@@ -903,6 +968,9 @@ function Get-FakeService {
         let found = s.find(TASK).unwrap();
         assert_eq!(found.definition, second);
         assert_eq!(found.last_result, 0x8007_10E0);
+        assert!(found.enabled);
+        fs::write(com.0.join("off"), "").unwrap();
+        assert!(!s.find(TASK).unwrap().enabled);
         assert_eq!(Task::read(&found.definition).unwrap().root, root);
         assert_eq!(s.delete(TASK), Ok(()));
         assert_eq!(s.delete(TASK), Err(Problem::NotFound));

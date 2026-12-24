@@ -12,19 +12,21 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(30);
 const MAIN: &str = "refs/heads/main";
-const REMOTE_MAIN: &str = "refs/remotes/origin/main";
-const BOARD: &str = "docs/board.json";
+pub(crate) const REMOTE_MAIN: &str = "refs/remotes/origin/main";
+pub(crate) const BOARD: &str = "docs/board.json";
 
-/// The only fetch there is.
-const FETCH_MAIN: [&str; 7] = [
+/// Without the empty `--refmap` it would also move whatever
+/// refs the Owner's `remote.origin.fetch` names.
+const FETCH_MAIN: [&str; 8] = [
     "fetch",
+    "--refmap=",
     "--no-tags",
     "--no-write-fetch-head",
     "--no-recurse-submodules",
@@ -33,13 +35,35 @@ const FETCH_MAIN: [&str; 7] = [
     "+refs/heads/main:refs/remotes/origin/main",
 ];
 
+/// Brings the branches of GitHub to a place of the monitor's own. `--prune` removes
+/// from there what is gone on GitHub; no other ref moves.
+pub(crate) const FETCH_BRANCHES: [&str; 9] = [
+    "fetch",
+    "--refmap=",
+    "--prune",
+    "--no-tags",
+    "--no-write-fetch-head",
+    "--no-recurse-submodules",
+    "--no-auto-maintenance",
+    "origin",
+    "+refs/heads/*:refs/alert-monitor/heads/*",
+];
+pub(crate) const LOCAL_BRANCHES: &str = "refs/heads";
+pub(crate) const GITHUB_BRANCHES: &str = "refs/alert-monitor/heads";
+pub(crate) const NOT_IN_MAIN: &str = "--no-merged=refs/remotes/origin/main";
+pub(crate) const IN_MAIN: &str = "--merged=refs/remotes/origin/main";
+/// Other formats could have signatures checked, by a program the repository names.
+pub(crate) const BRANCH_FORMAT: &str = "--format=%(objectname)|%(committerdate:unix)|%(refname)";
+
 /// Set for every call.
-const SETTINGS: [&str; 5] = [
+const SETTINGS: [&str; 6] = [
     "core.fsmonitor=false",
     "core.hooksPath=/dev/null",
     // Asked for the refs of borrowed object folders; `true` answers "none".
     "core.alternateRefsCommand=true",
     "protocol.ext.allow=never",
+    // `reflog show` would check signatures, with a program the repository names.
+    "log.showSignature=false",
     // A fetch may otherwise also write one.
     "fetch.writeCommitGraph=false",
 ];
@@ -59,7 +83,15 @@ const KEPT_GIT_VARS: [&str; 5] = [
 pub fn is_allowed(args: &[&str]) -> bool {
     let name = |a: &&str| !a.is_empty() && !a.starts_with('-');
     match args {
-        ["fetch", ..] => args == FETCH_MAIN,
+        ["fetch", ..] => args == FETCH_MAIN || args == FETCH_BRANCHES,
+        ["for-each-ref", which, format, refs] => {
+            [NOT_IN_MAIN, IN_MAIN].contains(which)
+                && *format == BRANCH_FORMAT
+                && [LOCAL_BRANCHES, GITHUB_BRANCHES].contains(refs)
+        }
+        ["reflog", "show", "-n", "1", "--date=unix", "--format=%gd", branch] => {
+            branch.starts_with("refs/heads/")
+        }
         ["rev-parse", "--show-toplevel"] | ["symbolic-ref", "-q", "HEAD"] => true,
         ["rev-parse", "--verify", "-q", object] => name(object),
         ["rev-parse", rest @ ..] => {
@@ -185,13 +217,22 @@ fn is_withheld(key: &OsStr) -> bool {
 /// is ended with it. (`github.rs` has the same for `gh` and is not to be changed.)
 fn run_bounded(mut cmd: Command, limit: Duration) -> Result<Done, GitError> {
     let deadline = Instant::now() + limit;
+    watch(start(&mut cmd)?, deadline)
+}
+
+fn start(cmd: &mut Command) -> Result<Child, GitError> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    process_tree::prepare(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| GitError::NotStarted(e.kind()))?;
+    process_tree::prepare(cmd);
+    cmd.spawn().map_err(|e| GitError::NotStarted(e.kind()))
+}
+
+fn watch(mut child: Child, deadline: Instant) -> Result<Done, GitError> {
     let tree = match ProcessTree::adopt(&child) {
-        Ok(tree) => tree,
+        Ok(tree) => Some(tree),
+        // A program that has ended cannot be taken charge of, and need not be.
+        Err(_) if ends_within(&mut child, Duration::from_secs(1)) => None,
         Err(e) => {
             let _ = child.kill();
             let _ = child.wait();
@@ -215,12 +256,26 @@ fn run_bounded(mut cmd: Command, limit: Duration) -> Result<Done, GitError> {
             });
         }
         if Instant::now() >= deadline {
-            tree.kill();
+            if let Some(tree) = &tree {
+                tree.kill();
+            }
             let _ = child.kill();
             let _ = child.wait();
             return Err(GitError::TimedOut);
         }
         thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Whether `child` has ended, or does so within `limit`.
+fn ends_within(child: &mut Child, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            _ => return false,
+        }
     }
 }
 
@@ -543,6 +598,46 @@ mod tests {
         let bare = "fatal: this operation must be run in a work tree\n";
         assert_eq!(no_top(bare), NOT_TOP);
         assert_eq!(no_top("fatal: bad config line 1"), NO_ANSWER);
+    }
+
+    /// `cmd /c line`, started the way git is.
+    #[cfg(windows)]
+    fn started(line: &str) -> Child {
+        start(Command::new("cmd").args(["/c", line])).unwrap()
+    }
+
+    /// A fast git can be done before it is taken charge of (T21 acceptance).
+    #[cfg(windows)]
+    #[test]
+    fn should_report_the_result_of_a_program_that_ended_at_once() {
+        let mut child = started("echo out& echo err>&2& exit 3");
+        while child.try_wait().unwrap().is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let done = watch(child, Instant::now() + LIMIT).expect("its result");
+        assert_eq!(done.code, Some(3));
+        assert_eq!((done.out.trim(), done.err.trim()), ("out", "err"));
+    }
+
+    /// `ping` keeps the file open; Windows refuses to delete it until `ping` is gone.
+    #[cfg(windows)]
+    #[test]
+    fn should_end_what_git_started_when_the_time_is_up() {
+        let held = env::temp_dir().join(format!("alert-guard-held-{}", std::process::id()));
+        let child = start(
+            Command::new("cmd")
+                .args(["/c", "ping -n 60 127.0.0.1 > %HELD%"])
+                .env("HELD", &held),
+        )
+        .unwrap();
+        let done = watch(child, Instant::now() + Duration::from_secs(3));
+        assert_eq!(done, Err(GitError::TimedOut));
+        assert!(held.exists(), "ping was started");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while fs::remove_file(&held).is_err() {
+            assert!(Instant::now() < deadline, "ping is still running");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

@@ -534,10 +534,46 @@ fn s_alert_07_3_git_state_unchanged() {
     assert_eq!(status, expected.trim());
 }
 
+/// The Owner's own fetch settings also move other refs; the monitor's fetch must not.
+#[test]
+fn s_alert_07_3_fetch_settings_move_no_other_ref() {
+    let r = Repo::new("observe");
+    let w = r.work();
+    for (key, value) in [
+        ("remote.origin.fetch", "+refs/heads/*:refs/heads/copy/*"),
+        (
+            "remote.origin.fetch",
+            "+refs/heads/main:refs/remotes/mine/main",
+        ),
+    ] {
+        git(&w, &["config", "--add", key, value]);
+    }
+    git(&w, &["config", "fetch.prune", "true"]);
+    // It follows `origin/main` by itself.
+    git(&w, &["remote", "set-head", "origin", "--delete"]);
+    git(&w, &["branch", "copy/main"]);
+    git(&w, &["branch", "copy/kept"]);
+    let refs = || {
+        let all = git(&w, &["show-ref"]);
+        let others = all
+            .lines()
+            .filter(|l| !l.ends_with(" refs/remotes/origin/main"));
+        others.map(String::from).collect::<Vec<_>>()
+    };
+    let (before, remote) = (refs(), "refs/remotes/origin/main");
+    let old = git(&w, &["rev-parse", remote]);
+    r.put("other", "README", "x");
+    r.push("other file");
+    let (code, text) = r.launch();
+    assert_eq!(code, 0, "{text}");
+    assert_ne!(git(&w, &["rev-parse", remote]), old, "it was fetched");
+    assert_eq!(refs(), before);
+}
+
 #[test]
 fn s_alert_07_3_git_allow_list() {
     let nowhere = Git::new("C:/no such folder");
-    let fetch = "fetch --no-tags --no-write-fetch-head --no-recurse-submodules \
+    let fetch = "fetch --refmap= --no-tags --no-write-fetch-head --no-recurse-submodules \
                  --no-auto-maintenance origin +refs/heads/main:refs/remotes/origin/main";
     for line in [
         fetch,
@@ -578,6 +614,7 @@ fn s_alert_07_3_git_allow_list() {
         "fetch",
         "fetch origin",
         "fetch --all",
+        &fetch.replace("--refmap= ", ""),
         &fetch.replace("--no-tags", "--tags"),
         &fetch.replace("--no-write-fetch-head ", ""),
         &fetch.replace(" origin ", " upstream "),

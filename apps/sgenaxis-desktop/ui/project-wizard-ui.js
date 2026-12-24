@@ -123,18 +123,18 @@
     dialog.id = "project-wizard-dialog";
     dialog.setAttribute("aria-label", "新專案精靈");
     dialog.className = "arch-import-preview-dialog"; // shared dialog look; the rest is in styles.css
+    // No <form>: a lone text field would make the browser submit it on Enter and close the
+    // dialog behind our back. Enter is handled in onEnter below.
     dialog.innerHTML =
-      '<form method="dialog">' +
       '<h2 data-wiz="title"></h2>' +
       '<div data-wiz="fields"></div>' +
-      '<pre data-wiz="preview" class="project-wizard-preview" style="display:none"></pre>' +
+      '<pre data-wiz="preview" class="project-wizard-preview" tabindex="-1" style="display:none"></pre>' +
       '<p role="status" aria-live="polite" data-wiz="status" class="project-wizard-status"></p>' +
       '<menu class="project-wizard-actions">' +
       '<button type="button" class="tool-btn" data-wiz="cancel">取消建立</button>' +
       '<button type="button" class="tool-btn" data-wiz="back">上一步</button>' +
       '<button type="button" class="tool-btn primary" data-wiz="next">下一步</button>' +
-      "</menu>" +
-      "</form>";
+      "</menu>";
     document.body.appendChild(dialog);
 
     const q = (sel) => dialog.querySelector('[data-wiz="' + sel + '"]');
@@ -199,6 +199,8 @@
 
     return new Promise((resolve) => {
       let settled = false;
+      let closed = false; // the dialog went away before the wizard was settled
+      let released = false;
       const finish = (value) => {
         if (settled) return;
         settled = true;
@@ -207,15 +209,21 @@
         resolve(value);
       };
 
-      async function abort(reason) {
-        if (busy) return;
-        busy = true;
-        controls();
+      async function release() {
+        if (released) return;
+        released = true;
         try {
           await invoke("wizard_cancel", { args: { token } });
         } catch (_) {
           /* best-effort release; host drops unknown tokens anyway */
         }
+      }
+
+      async function abort(reason) {
+        if (busy) return;
+        busy = true;
+        controls();
+        await release();
         if (reason) setStatus(reason);
         finish(null);
       }
@@ -243,6 +251,7 @@
           }
           choice = picked;
         }
+        if (closed) return null;
         const prepareArgs = { token };
         if (choice.importedJson) {
           prepareArgs.choice = "import";
@@ -254,6 +263,7 @@
           prepareArgs.choice = "skip";
         }
         await invoke("wizard_prepare_preferences", { args: prepareArgs });
+        if (closed) return null;
         const receipt = await invoke("wizard_commit", { args: { token } });
         return { status: "ok", path: receipt.projectRoot };
       }
@@ -262,8 +272,10 @@
         if (busy) return;
         busy = true;
         controls();
+        let failure = null;
         try {
           const res = await applyCurrentStep();
+          if (closed) return;
           const last = index === STEPS.length - 1;
           if (!res.validation.ok) {
             const bad = res.validation.invalidField || "輸入";
@@ -286,13 +298,31 @@
             render();
           }
         } catch (err) {
+          failure = err;
           setStatus("步驟失敗：" + String(err));
         } finally {
-          if (!settled) {
+          if (closed && !settled) {
+            // Nobody can see the status line any more: let the caller report a failure.
+            await release();
+            finish(failure ? Promise.reject(failure) : null);
+          } else if (!settled) {
             busy = false;
             controls();
           }
         }
+      }
+
+      // Enter in a single-line field is the next button, except that it never creates the
+      // project. Text areas, buttons and IME composition (keyCode 229) keep native behaviour.
+      async function onEnter(e) {
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+        if (e.target.tagName !== "INPUT" || e.target.type !== "text") return;
+        e.preventDefault();
+        if (e.repeat || index === STEPS.length - 1) return;
+        const from = index;
+        await onNext();
+        // The field that had focus is gone; keep the keyboard inside the new step.
+        if (!settled && index !== from) (q("fields").querySelector("input, textarea") || q("preview")).focus();
       }
 
       q("next").onclick = onNext;
@@ -307,6 +337,14 @@
         // Esc / native dismiss → treat as abort (release host state).
         e.preventDefault();
         abort("已取消新增專案。");
+      });
+      dialog.addEventListener("keydown", onEnter);
+      dialog.addEventListener("close", () => {
+        // Closed by anything else (the browser forces it on repeated Esc). If a request is
+        // running, onNext / abort finish the wizard once the host has answered.
+        if (settled) return;
+        closed = true;
+        abort();
       });
 
       render();

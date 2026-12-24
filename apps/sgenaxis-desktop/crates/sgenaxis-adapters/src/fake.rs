@@ -2307,10 +2307,8 @@ impl GitWritePort for FakeGitWrite {
         }
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
         if let Some(s) = spec {
-            if crate::git_write::fetch_refspec_out_of_scope(name, s) {
-                return Err(PortError::Other(
-                    crate::git_write::FETCH_REFSPEC_OUT_OF_SCOPE_MSG.into(),
-                ));
+            if let Some(refusal) = crate::git_write::fetch_refspec_refusal(name, s) {
+                return Err(PortError::Other(refusal.into()));
             }
         }
         let mut st = self
