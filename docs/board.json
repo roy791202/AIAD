@@ -37307,6 +37307,7 @@
             "tests/diff_scope.rs::s_da_03_1_configured_list_cannot_shrink_defaults",
             "tests/diff_scope.rs::s_da_03_1_whatever_the_checks_run_or_read_is_protected",
             "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_script_the_checks_reach",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_generated_rule_file",
             "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides"
           ],
           "status": "Red"
@@ -38093,7 +38094,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T21:45:02+08:00",
-      "updatedAt": "2026-12-25T01:10:40+08:00",
+      "updatedAt": "2026-12-25T02:05:53+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -38130,6 +38131,11 @@
           "at": "2026-12-25T01:10:40+08:00",
           "by": "dev-agent",
           "text": "驗收退回後修正：內建清單改為涵蓋必要檢查與 hooks 會執行、載入或讀取設定的檔案（以資料夾為單位），並加入本 crate 與 AI 規則檔。新增 2 條測試（其一沿 workflow 與 hooks 的引用往下追，漏列即失敗），共 21 條全過。逐項理由見 PR #351。READY_FOR_TDD，待獨立驗證代理複驗。"
+        },
+        {
+          "at": "2026-12-25T02:05:53+08:00",
+          "by": "dev-agent",
+          "text": "內建清單補齊其餘 AI 規則檔；新增 1 條測試，從同步工具的原始碼讀出輸出目標，漏列即失敗。共 22 條全過。READY_FOR_TDD，待獨立驗證代理複驗。"
         }
       ],
       "history": [
