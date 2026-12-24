@@ -22,6 +22,7 @@ crates/authority/
     registry/  ← 真實授權登錄 + 撤銷
     identity/  ← 真實簽發者/核准驗證
     certification/ ← 真實憑證/指紋/摘要驗證
+    policy/    ← 真實政策讀取（旗標、白名單、預算、受保護清單；只讀）
     secrets/   ← 橫切：執行時從安全來源載入憑證（env / 祕密管理）；不落地明文
     （publish/ ← 延後，P3-D 不在本輪）
 ```
@@ -38,15 +39,24 @@ crates/authority/
 |---|---|---|---|
 | `MergeExecutorPort` | FakeMergeExecutor | **真實 GitHub 合併**（窄：只合併、帶 expected head、無 force/bypass 參數、僅白名單指令） | P3-B |
 | `PlatformStatusPort`／GitHubStatus | fake | **真實 GitHub 讀取**（PR 狀態/CI/review/保護規則，只讀；證據綁 head） | P3-A |
-| `RegistryPort` | InMemory 空 | **真實 registry**（登錄/撤銷/查詢） | P3-C |
+| `RegistryPort` | InMemory 空 | **真實 registry**（登錄/撤銷/查詢）；與 P2 同一規則：版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記 | P3-C |
 | `IdentityPort` | Mock | **真實簽發者/核准驗證** | P3-C |
 | `CertificationPort` | Fake | **真實憑證/指紋/摘要驗證** | P3-C |
 | `AuditStorePort` | File JSONL | 沿用（append-only；可續用 P2 檔案實作） | — |
-| `IdempotencyStorePort` | InMemory/File | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換） | — |
+| `IdempotencyStorePort` | InMemory/File | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換）；只以 operation key 去重，須支援 `in_flight` | — |
 | `ClockPort` | Fixed/System | SystemClock | — |
+| `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-B（清單，T06b）；P3-E（旗標 T15、白名單 T15b） |
 | `PublishExecutorPort` | FakePublish | **延後（P3-D，不在本輪）** | — |
 
 > 關鍵：所有對應都是「**換實作、不換契約**」。Port 介面一個字不改（INV-P3-6）。
+
+**P2 契約在 P3 的用法**（簽名與結果見 P2 的 03 §3.1.1、§3.1.2、§3.4）
+- **政策讀不到、旗標 off、標的不在白名單、清單讀不到** → 都得到 DENIED。旗標 off 時，即使手上有先前的 ALLOWED，`execute` 重跑判定也會擋下（S-P3-08-1）。
+- **合併 adapter 的錯誤**：只有確定請求沒有送出或被平台明確拒絕時才回 `Rejected`（→ BLOCKED）；逾時、斷線、不確定時一律回 `Unavailable`（→ RECONCILE），不重試。§6 UC-3 的「送出前不可用」因此要用 `Rejected` 回報，或在 preflight 讀平台狀態時就擋下。
+- **合併 adapter 只收 `AuthorizedMerge` 憑證**，它由 core 判定後簽發，只從 `execute` 傳入；repository、PR number、head、target 都用唯讀方法取得，不可從 operation key 反解。測試也要經 `authorize` 取得憑證。
+- **PR 實際的目標分支**：`gh pr merge` 沒有 target 參數，會合進 PR 當時的 base。所以狀態讀取 adapter 必須回報 base（`PlatformStatus.target`），合併 adapter 在送出前要再讀一次 base 與 head，任一不符 → `Rejected`、不送出。
+- **殘餘風險**：從最後一次讀取到平台合併之間，base 仍可能被改；match-head 只保護 head，擋不住這個空窗。合併後核對 target 只能發現、不能阻止。
+- **變更檔案清單**：分頁讀取前後都要核對 head，不同 → 回報清單不完整。
 
 ## 4. 真實世界關注點 → 只落在 adapter/app，不滲入 core
 
@@ -66,8 +76,8 @@ crates/authority/
         （driver）                         （driven ports，凍結）
    ┌───────────────┐   calls    ┌─────────────────────────────────────┐
    │   app         │──────────▶ │ MergeExecutor / PlatformStatus /    │
-   │ evaluate      │            │ Registry / Identity / Certification/│
-   │ execute       │            │ Audit / Idempotency / Clock         │
+   │ evaluate      │            │ Registry/Identity/Certification/    │
+   │ execute       │            │ Policy / Audit / Idempotency / Clock│
    │ reconcile     │            └───────────────▲─────────────────────┘
    └──────▲────────┘                            │ implements（DI 注入）
           │ uses                                │
@@ -101,6 +111,7 @@ crates/authority/
       github/   mod.rs  merge.rs  status.rs  cmd.rs  ← 真實 GitHub（cmd 白名單）
       registry/ mod.rs                               ← 真實登錄/撤銷
       identity/ mod.rs   certification/ mod.rs        ← 真實驗證
+      policy/   mod.rs                               ← 真實政策讀取（只讀）
       secrets/  mod.rs                                ← 憑證載入（env/祕密管理）
   tests/
     layering.rs（擴充：adapters/secrets 仍不得被內層 import；net/process 只經注入 seam，OQ-7 已決＝b）
@@ -142,4 +153,5 @@ crates/authority/
 ## 12. 待決（給 Owner/團隊）＋下一步
 
 - 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**專用拋棄式 private repo**。唯 **OQ-4 誤報率數值** 仍為 Prod 前待補。GitHub 存取採 `gh`（經 CommandRunner seam）。
+- **啟用任何真實能力前必備（未完成就不可開旗標）**：**撤銷要有 Owner 證明**。`RegistryPort::revoke` 只收 `grant_id`，不知道是誰撤銷；基線 `authority_revocation.yaml` 要求由已驗證的 Owner 授權並留稽核。P2 不實作。做法（由真實 registry 只接受已驗證的撤銷紀錄，或修訂 port）待定；若要改 port，須先由 Owner 核准修訂 INV-P3-6 的凍結。目前沒有工單負責，P3 派工前要補。
 - **下一步**：進步驟 4（Epic→Feature→Story）→ 已完成；見 `04-stories.md`。
