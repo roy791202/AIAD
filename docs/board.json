@@ -27306,6 +27306,59 @@
       ]
     },
     {
+      "id": "PD-GIT-FETCH-NAMES-01",
+      "level": "Task",
+      "title": "GIT：fetch 接受 git 允許的所有分支名，並擋下舊式 remote 檔與 bundle 寫入",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-24T17:28:00+08:00",
+      "updatedAt": "2026-12-24T18:18:00+08:00",
+      "startedAt": "2026-12-24T17:28:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/343",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 同意開這張卡，處理 PD-GIT-FETCH-HARDEN-01 驗收留下的三個低度項：A 合法分支名被拒且訊息誤導；B 空的 remote URL 會退回舊式 .git/remotes/<name>，改寫本機分支；C fetch.bundleURI 會寫入 refs/bundles/*。"
+        },
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "by": "dev-agent",
+          "text": "與 PD-GIT-FETCH-HARDEN-01 掛在同一個 Epic，理由相同：main 上沒有 fetch 的 Story。沒有對應的 BDD 情境，所以不填 scenarioIds。"
+        },
+        {
+          "at": "2026-12-24T18:18:00+08:00",
+          "by": "dev-agent",
+          "text": "三項都先用失敗測試在暫存 repo 證實；.git/branches/<name> 也有同樣退路，會建立與 remote 同名的本機分支，一併擋下。PD-GIT-FETCH-HARDEN-01 的 14 條測試沒有修改，全部通過。開發者自測不算驗收；READY_FOR_TDD，待獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T17:28:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡；開始實作。"
+        },
+        {
+          "at": "2026-12-24T18:18:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #343 已開；READY_FOR_TDD。"
+        }
+      ]
+    },
+    {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
       "level": "Task",
       "title": "AI Dev skills 重構：主索引＋按需 references，消除 13 項規則矛盾",
@@ -33479,6 +33532,51 @@
       ]
     },
     {
+      "id": "PD-UI-WIZARD-ENTER-CLOSE-01",
+      "level": "Task",
+      "title": "新專案精靈按 Enter 會誤關：Enter 改為下一步，任何關閉都釋放工作階段",
+      "parentId": "PRODUCT-UI-DESIGN-ALIGN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T18:03:37+08:00",
+      "startedAt": "2026-12-24T18:03:37+08:00",
+      "updatedAt": "2026-12-24T18:24:08+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "hours": 2,
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/344",
+      "notes": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "by": "dev-agent",
+          "text": "建卡：使用者 2026-12-24 同意開卡（由主控代理轉達）。來源：PD-UI-WIZARD-DIALOG-FIX-01（PR #336）驗收時發現的既有問題：第 1、3、4 步在單行輸入框按 Enter，精靈直接關閉且不送 wizard_cancel。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。已重現：誤關後 run() 不結束、host 工作階段不釋放、草稿無法取回，但可重新開啟精靈。只改 project-wizard-ui.js。RED：11 條中 9 條斷言失敗（另 2 條是守住原行為）；GREEN：project-wizard-enter.test.cjs 11/11、ui 全部 116 過。headless Chrome 實按 Enter 走完六步，含輸入法組字。原生 Tauri 視窗未驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T18:03:37+08:00",
+          "from": "new",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "使用者 2026-12-24 同意開卡。"
+        },
+        {
+          "at": "2026-12-24T18:24:08+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "EPIC-ALERT-MONITOR",
       "level": "Epic",
       "title": "ALERT / Pipeline Monitor（產線監控告警）",
@@ -37294,7 +37392,11 @@
           "given": "the MergeExecutorPort surface and its P2 adapter",
           "when": "inspected at type level, source scan and layering",
           "then": "no force/bypass parameter; only FakeMergeExecutor; adapters import no net/process",
-          "status": "None"
+          "tests": [
+            "tests/executor_structural.rs::s_da_04_2_executor_fake_only_structural",
+            "tests/executor_structural.rs::should_catch_another_executor_or_a_way_out"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-3",
@@ -38000,14 +38102,16 @@
       "level": "Task",
       "title": "T07 MergeExecutorPort＋FakeMergeExecutor（fake-only 結構保證）",
       "parentId": "S-DA-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T21:34:43+08:00",
+      "updatedAt": "2026-12-24T22:39:46+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/350",
       "estimate": {
         "hours": 2
       },
@@ -38024,6 +38128,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "FakeMergeExecutor 記憶體記錄＋驗 expected head；不 import net/process；port 無 force/bypass 參數（結構掃描＋layering 釘死＝到不了真實遠端）。"
+        },
+        {
+          "at": "2026-12-24T21:38:40+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。FakeMergeExecutor 只在記憶體記錄；head 不符一律 Rejected；可注入拒絕、結果不明（有合併／沒合併）與不相符的 receipt。RED：apply_merge 為 unimplemented 時 tests/executor_structural.rs 的 5 條行為測試失敗，2 條結構測試屬保護性；GREEN：7 條全過。未啟用任何真實能力。規格疑點見 PR #350。"
+        },
+        {
+          "at": "2026-12-24T22:39:46+08:00",
+          "by": "dev-agent",
+          "text": "併入最新 main（#338）並補測試缺口：head 不符時配 Report、注入回覆持續有效、set_answer 不清紀錄、先拒絕再合併的 receipt 編號、多種 target、含英文字母的 head 分大小寫。只改 tests/executor_structural.rs，merge_fake.rs 未動；7 種暫時變異都被抓到。"
         }
       ],
       "history": [
@@ -38033,6 +38147,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T21:38:40+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #350；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

@@ -3,6 +3,7 @@ pub mod audit_file;
 pub mod certification_fake;
 pub mod clock_fixed;
 pub mod identity_mock;
+pub mod merge_fake;
 pub mod platform_fake;
 pub mod policy_fake;
 pub mod registry_mem;
