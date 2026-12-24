@@ -26093,7 +26093,7 @@
       "status": "In Review",
       "light": "Green",
       "createdAt": "2026-12-24T23:04:33+08:00",
-      "updatedAt": "2026-12-24T23:39:04+08:00",
+      "updatedAt": "2026-12-25T01:17:07+08:00",
       "startedAt": "2026-12-24T23:04:33+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/354",
       "owner": "AIAD",
@@ -26153,7 +26153,7 @@
           "when": "有權限的同一呼叫者以相符的識別碼再關一次",
           "then": "回成功並顯示已關閉，不再呼叫 provider，不重複釋放名額；其他人只得到錯誤",
           "tests": [
-            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-01..07, VCC-24..28, VCO-08..10"
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-01..07, VCC-24..28, VCO-08..10, VCL-01..07"
           ],
           "status": "Red"
         },
@@ -26162,9 +26162,9 @@
           "title": "只有結果不明才顯示 CloseUncertain",
           "given": "已向 provider 送出關閉",
           "when": "結果缺失、無法採信或回應遺失",
-          "then": "顯示 CloseUncertain，不自動重試，使用者可再按一次關閉離開",
+          "then": "顯示 CloseUncertain，不自動重試；使用者可再按一次關閉離開，若被 Busy 拒絕則仍是 CloseUncertain",
           "tests": [
-            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-02, VCC-09, VCC-19..20, VCC-23"
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-02, VCC-09, VCC-19..20, VCC-23, VCO-18..19, VCS-01, VCS-10..12"
           ],
           "status": "Red"
         },
@@ -26173,9 +26173,9 @@
           "title": "關閉與 refresh 同時發生以關閉為準",
           "given": "同一個預覽同時有關閉與 refresh",
           "when": "關閉先開始，或 refresh 先成功提交",
-          "then": "關閉先開始則 refresh 一律拒絕；refresh 先提交則以新識別碼關閉更新後的預覽",
+          "then": "關閉先開始則 refresh 一律拒絕，不論成敗都不改預覽；refresh 先提交則以新識別碼關閉更新後的預覽",
           "tests": [
-            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-13..20, VCO-01..07, VCO-12"
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-13..25, VCO-01..07, VCO-12..17, VCS-02..09"
           ],
           "status": "Red"
         },
@@ -26206,6 +26206,16 @@
           "at": "2026-12-24T23:39:04+08:00",
           "by": "dev-agent",
           "text": "待使用者決定（見 viewer-close-correction/README.md）：OQ-1 refresh 剛提交時，close 帶舊識別碼是否應關閉更新後的預覽；OQ-2 介面如何分辨同一錯誤碼是「沒有關閉」或「可能已關閉」；OQ-3 已關閉的識別碼保留多久；OQ-4 refresh 的身分紀錄看不出專案已切換。"
+        },
+        {
+          "at": "2026-12-25T01:17:07+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（b581050d）已修正：關閉開始後 refresh 不論成敗都不改預覽；CloseUncertain 後再關被 Busy 拒絕仍是 CloseUncertain；取代索引改為全文搜尋比對，漏列就失敗；新增 M03 planning README 入口；推導的規則改標「依定案推導」。GREEN：596/596，87 個改壞的模型都被抓到。待重新獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T01:17:07+08:00",
+          "by": "dev-agent",
+          "text": "更新前一則的待決事項：OQ-3 已由主控代理決定（每個綁定保留最多 4 筆，視窗關閉即清除）；OQ-4 列為依賴 VIS-D1～D5 的已知限制；使用者 2026-12-25 決定 OQ-1、OQ-2（由主控代理轉達）。OQ-1：介面立即送出關閉，只有因 refresh 剛換掉識別碼而被拒時，才用新識別碼自動再送一次。OQ-2：關閉失敗的回應附上預覽目前狀態，欄位格式另開工單。"
         }
       ],
       "history": [

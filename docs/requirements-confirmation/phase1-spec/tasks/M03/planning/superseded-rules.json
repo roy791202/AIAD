@@ -1,249 +1,1542 @@
 {
-  "about": "M03 planning 中已被取代的舊規則。列出的檔案已封存或屬於較早的提案，內容不改；讀到這些位置時以 replaced_by 為準。viewer-close-correction/checker.py 會確認每個位置仍存在。",
-  "decided_by": "使用者 2026-12-24 的決定（由主控代理轉達）",
-  "not_covered": "H2-D1～D8、C1、VIS-D1～D5 的其餘內容仍未採納；本索引只取代列出的句子。",
-  "also_note": "同資料夾的 index.html、fixtures、結果檔是這些規則的副本，一併以 replaced_by 為準。viewer-refresh-review/checker.py 與 viewer-close-review/checker.py 綁定舊的 commit，且會改寫自己的資料夾，不要重跑。",
-  "rules": [
+ "about": "M03 預覽的舊規則索引。列出的檔案已封存、屬於較早的提案，或是它們的副本與快照，內容不改；讀到這些位置時以 replaced_by 為準。",
+ "decided_by": "使用者 2026-12-24 與 2026-12-25（S6）的決定，由主控代理轉達。推導部分見 viewer-close-correction/README.md。",
+ "not_covered": "H2-D1～D8、C1、VIS-D1～D5 的其餘內容仍未採納；本索引只取代列出的句子。",
+ "warning": "viewer-refresh-review/checker.py 與 viewer-close-review/checker.py 綁定舊的 commit，且會改寫自己的資料夾，不要重跑。",
+ "search": {
+  "root": "docs/requirements-confirmation/phase1-spec/tasks",
+  "suffixes": [
+   ".json",
+   ".md",
+   ".feature",
+   ".py",
+   ".html",
+   ".txt",
+   ".js"
+  ],
+  "skip": [
+   "M03/planning/viewer-close-correction/",
+   "M03/planning/viewer-refresh-correction/",
+   "M03/planning/superseded-rules.json",
+   "M03/planning/README.md"
+  ],
+  "how": "不分大小寫比對 phrases。viewer-close-correction/checker.py 每次重新搜尋，找到的檔案與行號必須和本索引完全相同，多一處或少一處都算失敗。more_lines 是未逐一列出的行數。"
+ },
+ "rules": [
+  {
+   "id": "S1",
+   "old_rule": "refresh 只要失敗，一律停用現有預覽",
+   "now": "請求有問題（未授權、格式錯誤、識別碼過期或不符、只有請求的版本不符、capture 時文件／session／generation 不符）只回錯誤，預覽不變。預覽本身有問題（已關閉或撤銷、身分紀錄損壞、處理途中綁定改變、版本已落後、相依或 codec 失敗）才停用。關閉開始後，refresh 不論成敗都不改預覽",
+   "replaced_by": [
+    "M03/planning/viewer-refresh-correction/before-after.json",
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：上述會停用的情況仍照舊。codec 或驗證失敗後保留舊投影並標示 stale，仍適用",
+   "phrases": [
+    "visibly stale",
+    "stale=true/can_act=false",
+    "stale=true,can_act=false",
+    "s['can_act']=false",
+    "stale/action-disabled",
+    "actions are disabled until",
+    "available and mark it stale",
+    "failure retains stale"
+   ],
+   "places": [
     {
-      "id": "S1",
-      "old_rule": "refresh 只要失敗，一律停用現有預覽",
-      "now": "請求有問題（未授權、格式錯誤、識別碼過期或不符、只有請求的版本不符、capture 時文件／session／generation 不符）只回錯誤，預覽不變。預覽本身有問題（已關閉或撤銷、身分紀錄損壞、處理途中綁定改變、版本已落後、相依或 codec 失敗）才停用",
-      "replaced_by": "viewer-refresh-correction/before-after.json",
-      "also": "viewer-close-correction/before-after.json",
-      "extent": "部分取代：上述會停用的情況仍照舊",
-      "places": [
-        {
-          "file": "viewer-refresh-integration/before-after.json",
-          "pointer": "/5/after",
-          "quote": "every unsuccessful model response sets stale=true/can_act=false"
-        },
-        {
-          "file": "viewer-refresh-integration/module-spec.json",
-          "pointer": "/intent",
-          "quote": "Failure retains visibly stale inert old projection"
-        },
-        {
-          "file": "viewer-refresh-integration/module-spec.json",
-          "pointer": "/architecture/mutation",
-          "quote": "failure stale/action-disabled UI status only"
-        },
-        {
-          "file": "viewer-refresh-integration/ui-schema.json",
-          "pointer": "/controls/0/error",
-          "quote": "all mock actions disabled"
-        },
-        {
-          "file": "viewer-refresh-integration/document_model.py",
-          "quote": "s['stale']=True;s['can_act']=False"
-        },
-        {
-          "file": "viewer-refresh-review/before-after-reviewed.json",
-          "pointer": "/5/after",
-          "quote": "every unsuccessful model response sets stale=true/can_act=false"
-        },
-        {
-          "file": "viewer-refresh-review/checker.py",
-          "quote": "expected.update(stale=True,can_act=False)"
-        },
-        {
-          "file": "h2-exact-design/viewer-capability.json",
-          "pointer": "/refresh",
-          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
-        },
-        {
-          "file": "h2-exact-design/module-spec.json",
-          "pointer": "/viewer/refresh",
-          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
-        },
-        {
-          "file": "cx-h2-revision-v1/module-spec.json",
-          "pointer": "/effective_spec/viewer/refresh",
-          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
-        },
-        {
-          "file": "cx-h2-revision-v2/module-spec.json",
-          "pointer": "/effective_spec/viewer/refresh",
-          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
-        },
-        {
-          "file": "cx-h2-revision-v3/module-spec.json",
-          "pointer": "/effective_spec/viewer/refresh",
-          "quote": "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
-        },
-        {
-          "file": "viewer-identity-seam-proposal/module-spec.json",
-          "pointer": "/decisions/3/choice",
-          "quote": "Refresh failure before exchange preserves old handle/mock/slot while disabling actions"
-        },
-        {
-          "file": "viewer-identity-seam-proposal/module.feature",
-          "quote": "And actions are disabled until a fresh preview is admitted"
-        },
-        {
-          "file": "preservation-contract/module-spec.json",
-          "pointer": "/preview_authority/refresh_transaction",
-          "quote": "Failed refresh retains previous projection visibly stale"
-        },
-        {
-          "file": "preservation-contract/preview-authority.json",
-          "pointer": "/refresh_transaction",
-          "quote": "Failed refresh retains previous projection visibly stale"
-        },
-        {
-          "file": "command-integration-correction/command-coverage.json",
-          "pointer": "/10/provider_IO_and_deviations/0/content/5/after",
-          "quote": "every unsuccessful model response sets stale=true/can_act=false"
-        },
-        {
-          "file": "command-integration-correction/command-coverage.json",
-          "pointer": "/10/provider_contract_pointers/0/value",
-          "quote": "failure stale/action-disabled UI status only"
-        },
-        {
-          "file": "command-integration-handoff/command-coverage.json",
-          "pointer": "/10/provider_IO_and_deviations/0/content/5/after",
-          "quote": "every unsuccessful model response sets stale=true/can_act=false"
-        },
-        {
-          "file": "command-integration-handoff/command-coverage.json",
-          "pointer": "/10/provider_contract_pointers/0/value",
-          "quote": "failure stale/action-disabled UI status only"
-        }
-      ]
+     "file": "M01/planning/current-action-blockers-20261103/actions.json",
+     "lines": [
+      3912
+     ]
     },
     {
-      "id": "S2",
-      "old_rule": "refresh 遇到 MissingBinding、StaleOwner 維持停用",
-      "now": "capture 時不符且預覽本身有效：只回錯誤，預覽不變。處理途中（delivery）才改變，或預覽已關閉：仍停用",
-      "replaced_by": "viewer-close-correction/before-after.json",
-      "extent": "部分取代：VRC-23、VRC-25 的預期改為不變；VRC-24 不變",
-      "places": [
-        {
-          "file": "viewer-refresh-correction/README.md",
-          "quote": "`MissingBinding`（文件或 session 不符）"
-        },
-        {
-          "file": "viewer-refresh-correction/README.md",
-          "quote": "`StaleOwner`（generation 不符）"
-        },
-        {
-          "file": "viewer-refresh-correction/before-after.json",
-          "pointer": "/2/cases/0",
-          "quote": "MissingBinding"
-        },
-        {
-          "file": "viewer-refresh-correction/before-after.json",
-          "pointer": "/2/cases/1",
-          "quote": "StaleOwner"
-        }
-      ]
+     "file": "M01/planning/current-action-blockers-20261103/index.html",
+     "lines": [
+      3895,
+      19461
+     ]
     },
     {
-      "id": "S3",
-      "old_rule": "close 只要沒有成功，一律顯示 CloseUncertain 並停用操作",
-      "now": "確定沒有執行關閉：只回錯誤，預覽不變。只有可能已執行但結果不明才是 CloseUncertain。預覽本身有問題則停用",
-      "replaced_by": "viewer-close-correction/before-after.json",
-      "extent": "部分取代：結果不明時的規則（不自動重試、不假報已關閉）照舊",
-      "places": [
-        {
-          "file": "viewer-close-integration/before-after.json",
-          "pointer": "/5/after",
-          "quote": "mark UI close uncertain and disable mock actions"
-        },
-        {
-          "file": "viewer-close-integration/module-spec.json",
-          "pointer": "/policy_rows/5/after",
-          "quote": "mark UI close uncertain and disable mock actions"
-        },
-        {
-          "file": "viewer-close-integration/document_model.py",
-          "quote": "ui='CloseUncertain'"
-        },
-        {
-          "file": "viewer-close-integration/fixtures_builder.py",
-          "quote": "else 'CloseUncertain'"
-        },
-        {
-          "file": "viewer-close-review/checker.py",
-          "quote": "'ui':'Closed' if delivered else 'CloseUncertain'"
-        },
-        {
-          "file": "viewer-close-review/findings.json",
-          "pointer": "",
-          "quote": "[]"
-        },
-        {
-          "file": "command-integration-correction/command-coverage.json",
-          "pointer": "/11/provider_IO_and_deviations/0/content/5/after",
-          "quote": "mark UI close uncertain and disable mock actions"
-        },
-        {
-          "file": "command-integration-handoff/command-coverage.json",
-          "pointer": "/11/provider_IO_and_deviations/0/content/5/after",
-          "quote": "mark UI close uncertain and disable mock actions"
-        }
-      ]
+     "file": "M03/planning/command-integration-correction-review/board-card-readonly.json",
+     "lines": [
+      174
+     ]
     },
     {
-      "id": "S4",
-      "old_rule": "對已關閉的預覽再關一次，回 PreviewClosed 錯誤，不留紀錄",
-      "now": "呼叫者有權限且識別碼相符時回成功「已關閉」，不再呼叫 provider，不重複釋放名額；其他人仍只回錯誤",
-      "replaced_by": "viewer-close-correction/before-after.json",
-      "extent": "取代。host 因此必須記得自己剛關閉的識別碼",
-      "places": [
-        {
-          "file": "viewer-close-integration/before-after.json",
-          "pointer": "/3/after",
-          "quote": "removed handle returns PreviewClosed, replayed=false"
-        },
-        {
-          "file": "viewer-close-integration/module-spec.json",
-          "pointer": "/policy_rows/3/after",
-          "quote": "removed handle returns PreviewClosed, replayed=false"
-        },
-        {
-          "file": "viewer-close-integration/README.md",
-          "quote": "Repeated removed references -> PreviewClosed"
-        },
-        {
-          "file": "viewer-close-review/review-spec.json",
-          "pointer": "/pending_owner/0",
-          "quote": "repeat returns PreviewClosed without tombstone"
-        },
-        {
-          "file": "viewer-close-review/checker.py",
-          "quote": "'PreviewClosed',retired=True)"
-        },
-        {
-          "file": "command-integration-correction/command-coverage.json",
-          "pointer": "/11/provider_IO_and_deviations/0/content/3/after",
-          "quote": "removed handle returns PreviewClosed, replayed=false"
-        },
-        {
-          "file": "command-integration-handoff/command-coverage.json",
-          "pointer": "/11/provider_IO_and_deviations/0/content/3/after",
-          "quote": "removed handle returns PreviewClosed, replayed=false"
-        }
-      ]
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "lines": [
+      305736,
+      305787,
+      305817,
+      305818,
+      307166,
+      307217,
+      307247,
+      307248,
+      308596,
+      308647,
+      308677,
+      308678
+     ],
+     "more_lines": 24
     },
     {
-      "id": "S5",
-      "old_rule": "關閉與 refresh 同時發生的先後未定（CIH-G1）",
-      "now": "以關閉為準：開始關閉後的 refresh 一律拒絕；refresh 先完成時，用新識別碼關閉更新後的預覽",
-      "replaced_by": "viewer-close-correction/before-after.json",
-      "extent": "只補上先後規則。同一項的其他缺口（身分資料、鎖定方式）仍未決定；帶舊識別碼的 close 見修正包 README 的 OQ-1",
-      "places": [
-        {
-          "file": "command-integration-correction/composition-gaps.json",
-          "pointer": "/0/missing_conditions/3",
-          "quote": "Atomic replacement/close race linearization"
-        },
-        {
-          "file": "command-integration-handoff/composition-gaps.json",
-          "pointer": "/0/missing_conditions/3",
-          "quote": "Atomic replacement/close race linearization"
-        }
-      ]
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "lines": [
+      34576,
+      34627,
+      34657,
+      34658
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "lines": [
+      15715,
+      15766,
+      15796,
+      15797
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "lines": [
+      2400,
+      4144
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "lines": [
+      662
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "lines": [
+      6357
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "lines": [
+      741
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "lines": [
+      6428
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "lines": [
+      2575
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "lines": [
+      40
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "lines": [
+      3
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "lines": [
+      650
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/viewer-capability.json",
+     "lines": [
+      55
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority-bdd-plan.json",
+     "lines": [
+      32
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority.feature",
+     "lines": [
+      26
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "lines": [
+      54,
+      87
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "lines": [
+      14
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "lines": [
+      144,
+      813
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "lines": [
+      28
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/index.html",
+     "lines": [
+      1
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/module-spec.json",
+     "lines": [
+      202
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/module.feature",
+     "lines": [
+      59
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/test-plan.json",
+     "lines": [
+      109
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "lines": [
+      2565
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "lines": [
+      37145,
+      37151,
+      37157,
+      37163
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "lines": [
+      82
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "lines": [
+      26
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "lines": [
+      80
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      176,
+      211
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "lines": [
+      47
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "lines": [
+      28
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "lines": [
+      100,
+      1421
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "lines": [
+      100
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/before-after.json",
+     "lines": [
+      10,
+      40,
+      41
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/build_packet.py",
+     "lines": [
+      36,
+      79,
+      81,
+      83,
+      86
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/document_model.py",
+     "lines": [
+      12
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/index.html",
+     "lines": [
+      1,
+      5,
+      1749
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/module-spec.json",
+     "lines": [
+      9,
+      14
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/ui-schema.json",
+     "lines": [
+      15
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/before-after-reviewed.json",
+     "lines": [
+      10,
+      40,
+      41
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/checker.py",
+     "lines": [
+      41
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/001-board.json",
+     "lines": [
+      21428
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/050-module-spec.json",
+     "lines": [
+      650
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/055-module-spec.json",
+     "lines": [
+      202
+     ]
+    },
+    {
+     "file": "decisions/G04-review/pointer-projections.json",
+     "lines": [
+      386
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "S2",
+   "old_rule": "refresh 遇到 MissingBinding、StaleOwner 維持停用",
+   "now": "capture 時不符且預覽本身有效：只回錯誤，預覽不變。處理途中（delivery）才改變，或預覽已關閉：仍停用",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：VRC-23、VRC-25 的預期改為不變；VRC-24 不變。不靠搜尋，位置固定",
+   "fixed_places": [
+    {
+     "file": "M03/planning/viewer-refresh-correction/README.md",
+     "quote": "`MissingBinding`（文件或 session 不符）"
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/README.md",
+     "quote": "`StaleOwner`（generation 不符）"
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/before-after.json",
+     "quote": "\"MissingBinding\""
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/before-after.json",
+     "quote": "\"StaleOwner\""
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/fixtures.json",
+     "quote": "StaleOwner keeps the sealed behavior"
+    }
+   ]
+  },
+  {
+   "id": "S3",
+   "old_rule": "close 只要沒有成功，一律顯示 CloseUncertain 並停用操作；等待中停用操作，失敗後如何未寫",
+   "now": "確定沒有執行關閉：只回錯誤，回到送出前的顯示。只有可能已執行但結果不明才是 CloseUncertain。預覽本身有問題則停用",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：結果不明時不自動重試、不假報已關閉，仍適用；等待中停用操作也仍適用",
+   "phrases": [
+    "mark ui close uncertain",
+    "ui='closeuncertain'",
+    "'closed' if delivered else 'closeuncertain'",
+    "'closed' if stage=='success' else 'closeuncertain'",
+    "retain prior display while pending"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "lines": [
+      318410,
+      320454,
+      322498,
+      324542,
+      326586,
+      328630,
+      330628,
+      332668,
+      334712
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "lines": [
+      35858
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "lines": [
+      16372
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "lines": [
+      35
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      50,
+      68
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/document_model.py",
+     "lines": [
+      12
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "lines": [
+      25
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "lines": [
+      64,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "lines": [
+      67
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "lines": [
+      12
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "lines": [
+      45
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      58616,
+      58763
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "lines": [
+      9941
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S4",
+   "old_rule": "對已關閉的預覽再關一次，回 PreviewClosed 錯誤，不留紀錄",
+   "now": "呼叫者有權限且識別碼相符時回成功「已關閉」，不再呼叫 provider，不重複釋放名額；其他人仍只回錯誤。host 因此要記住已關閉的識別碼",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "取代",
+   "phrases": [
+    "removed handle returns previewclosed",
+    "repeated removed references",
+    "without tombstone",
+    "'previewclosed',retired=true)",
+    "repeat removed handle"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "lines": [
+      318398,
+      320442,
+      322486,
+      324530,
+      326574,
+      328618,
+      330616,
+      332656,
+      334700
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "lines": [
+      35846
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "lines": [
+      16360
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/README.md",
+     "lines": [
+      42
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "lines": [
+      23
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      48
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures.json",
+     "lines": [
+      12533
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "lines": [
+      24,
+      44
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "lines": [
+      52,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "lines": [
+      55
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "lines": [
+      54,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      58604,
+      58751
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/index.html",
+     "lines": [
+      73,
+      80
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/review-spec.json",
+     "lines": [
+      45
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S5",
+   "old_rule": "關閉與 refresh 同時發生的先後未定（CIH-G1）",
+   "now": "以關閉為準：開始關閉後的 refresh 一律拒絕且不改預覽；refresh 先完成時，用新識別碼關閉更新後的預覽",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "只補上先後規則。同一項的其他缺口（身分資料、鎖定方式）仍未決定；帶舊識別碼的 close 見 S6",
+   "phrases": [
+    "close race linearization"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction/composition-gaps.json",
+     "lines": [
+      21
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/build_handoff.py",
+     "lines": [
+      83
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/composition-gaps.json",
+     "lines": [
+      21
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/index.html",
+     "lines": [
+      23
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S6",
+   "old_rule": "close 一律不自動重送，也不得關閉更新後的預覽",
+   "now": "唯一例外：因 refresh 剛提交、識別碼已更換而被拒時，介面改用新識別碼自動再送一次；再失敗就回錯誤。關閉失敗的回應要附上預覽目前狀態（格式另開工單）",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：其他情況仍不自動重送；導覽、重新載入、換視窗或 epoch 改變後，仍不得關閉替代的預覽",
+   "phrases": [
+    "close-5 no automatic retry",
+    "no success toast, no automatic retry",
+    "never close replacement",
+    "nothing retries automatically"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/README.md",
+     "lines": [
+      40
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      54,
+      68
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "lines": [
+      29,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "lines": [
+      31
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "lines": [
+      14,
+      15
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      58580,
+      58727
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "lines": [
+      9941,
+      36989
+     ]
+    }
+   ]
+  }
+ ],
+ "still_valid": [
+  {
+   "phrase": "failed refresh",
+   "reason": "只說失敗後保留舊投影，或是場景名稱；仍適用。要求標示 stale 的句子另列在 S1",
+   "places": [
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "lines": [
+      2471,
+      4144
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "lines": [
+      733
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "lines": [
+      6357
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "lines": [
+      812
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "lines": [
+      6428
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "lines": [
+      2646
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "lines": [
+      49
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "lines": [
+      3
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "lines": [
+      770
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/ui-schema.json",
+     "lines": [
+      19
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority-bdd-plan.json",
+     "lines": [
+      30
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority.feature",
+     "lines": [
+      24
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "lines": [
+      54,
+      59,
+      87
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "lines": [
+      14
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "lines": [
+      144,
+      196,
+      811
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "lines": [
+      28
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/ui-schema.json",
+     "lines": [
+      49
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "lines": [
+      2636
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      87
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/step-definition-stubs.json",
+     "lines": [
+      23
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/traceability.json",
+     "lines": [
+      46
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/050-module-spec.json",
+     "lines": [
+      770
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/051-ui-schema.json",
+     "lines": [
+      19
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/054-ui-schema.json",
+     "lines": [
+      49
+     ]
+    },
+    {
+     "file": "decisions/G04-review/pointer-projections.json",
+     "lines": [
+      414,
+      474
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "refresh failure",
+   "reason": "同上；VIS-D4 停用操作的部分列在 S1",
+   "places": [
+    {
+     "file": "M02/planning/exact-design/finalize.py",
+     "lines": [
+      25
+     ]
+    },
+    {
+     "file": "M02/planning/exact-design/module.feature",
+     "lines": [
+      54
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "lines": [
+      82
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "lines": [
+      26
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "lines": [
+      80
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      176,
+      211
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "lines": [
+      47
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "lines": [
+      24
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "lines": [
+      100,
+      1421
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "lines": [
+      100
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "stale badge",
+   "reason": "講的是 intent 被拒或畫面繪製失敗，不是 refresh／close 請求失敗",
+   "places": [
+    {
+     "file": "M03/planning/candidate-install-correction/effective-source.json",
+     "lines": [
+      22
+     ]
+    },
+    {
+     "file": "M03/planning/candidate-install-correction/index.html",
+     "lines": [
+      277
+     ]
+    },
+    {
+     "file": "M03/planning/candidate-install-integration/effective-source.json",
+     "lines": [
+      22
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/differences.json",
+     "lines": [
+      233,
+      253
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "lines": [
+      188,
+      207,
+      1815,
+      4144
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "lines": [
+      77,
+      2639,
+      2659
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "lines": [
+      6357
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "lines": [
+      83,
+      10696,
+      10716
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "lines": [
+      6428
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "lines": [
+      83
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "lines": [
+      21
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "lines": [
+      3
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "lines": [
+      66
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/owner-binding.json",
+     "lines": [
+      15
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "lines": [
+      53
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "lines": [
+      14
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "lines": [
+      138
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "lines": [
+      22
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "lines": [
+      73
+     ]
+    },
+    {
+     "file": "decisions/G04-review/cache/050-module-spec.json",
+     "lines": [
+      66
+     ]
+    },
+    {
+     "file": "integration-contract-revision-v1/all-differences.json",
+     "lines": [
+      7727,
+      7747
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "closeuncertain",
+   "reason": "狀態名稱，以及結果不明時的規則與紀錄；仍適用。「一律 CloseUncertain」的句子列在 S3，紀錄檔中的舊結果以修正包的案例為準",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/sequence-results.json",
+     "lines": [
+      117,
+      236
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/new-sequence-witness.json",
+     "lines": [
+      750,
+      965,
+      1084
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/new-sequence-witness.json",
+     "lines": [
+      749
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-review/sequence-results.json",
+     "lines": [
+      206,
+      324,
+      343
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      68
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/document_model.py",
+     "lines": [
+      12
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures.json",
+     "lines": [
+      1284,
+      1444,
+      1604,
+      1764,
+      1924,
+      2086,
+      2248,
+      2410,
+      2572,
+      2734,
+      2896,
+      3058
+     ],
+     "more_lines": 123
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "lines": [
+      25
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/traceability.json",
+     "lines": [
+      547,
+      615,
+      683,
+      751,
+      819,
+      889,
+      959,
+      1029,
+      1099,
+      1169,
+      1239,
+      1309
+     ],
+     "more_lines": 123
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "lines": [
+      10
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "lines": [
+      45
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      413,
+      422,
+      575,
+      795,
+      804,
+      957,
+      982,
+      991,
+      1152,
+      1169,
+      1178,
+      1338
+     ],
+     "more_lines": 711
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "lines": [
+      9941
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "lines": [
+      82
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "lines": [
+      26
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "lines": [
+      80
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/checker.py",
+     "lines": [
+      60
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      176,
+      211
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "lines": [
+      47
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "lines": [
+      33
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/sequence-witness.json",
+     "lines": [
+      2355,
+      2630
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/checker.py",
+     "lines": [
+      81
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "lines": [
+      100,
+      1421
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "lines": [
+      100
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/sequence-results.json",
+     "lines": [
+      934,
+      995
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "close uncertain",
+   "reason": "S3 句子的同一處",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "lines": [
+      318410,
+      320454,
+      322498,
+      324542,
+      326586,
+      328630,
+      330628,
+      332668,
+      334712
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "lines": [
+      35858
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "lines": [
+      16372
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "lines": [
+      35
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      50
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "lines": [
+      64,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "lines": [
+      67
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      58616,
+      58763
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "uncertain close",
+   "reason": "只說結果不明時停用；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      150,
+      152,
+      211
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "lines": [
+      98,
+      100
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "visibly uncertain",
+   "reason": "CLOSE-006、CLOSE-008 的情境；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "lines": [
+      47,
+      62
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "repeat closure",
+   "reason": "CLOSE-007「顯示已關閉」；與決定 (c) 一致",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "lines": [
+      52
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry occurs automatically",
+   "reason": "CLOSE-005、006、008 的情境，都不是 refresh 造成的拒絕；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "lines": [
+      41,
+      49,
+      64
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry, no false closed",
+   "reason": "只說結果不明時不重試；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "lines": [
+      82
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "lines": [
+      26
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "lines": [
+      80
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "lines": [
+      176,
+      211
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "lines": [
+      47
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "lines": [
+      100,
+      1421
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "lines": [
+      100
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry on missing/malformed",
+   "reason": "只說結果缺失、格式錯誤或回應遺失時不重試；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "lines": [
+      318410,
+      320454,
+      322498,
+      324542,
+      326586,
+      328630,
+      330628,
+      332668,
+      334712
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "lines": [
+      35858
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "lines": [
+      16372
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "lines": [
+      35
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "lines": [
+      50
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "lines": [
+      64,
+      134
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "lines": [
+      67
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "lines": [
+      58616,
+      58763
+     ]
+    }
+   ]
+  }
+ ]
 }

@@ -4,7 +4,7 @@
   python -B checker.py --model original  RED proof against the earlier models, must exit 1
 
 Uses explicit raises (not assert), so `python -O` cannot disable it. Needs no git, writes
-nothing, and reads only this folder and its siblings.
+nothing, and reads only the phase1-spec/tasks folder (the search takes some seconds).
 """
 import argparse, copy, hashlib, json, pathlib, sys, types
 
@@ -72,12 +72,12 @@ MODEL_TEXT = (P / 'document_model.py').read_text(encoding='utf8')
 
 
 def build(text):
-    """Return (close, refresh, order); text None means the earlier models, which have no order rule."""
+    """Return the rules; text None means the earlier models, which have no order, memory and click rules."""
     if text is None:
-        return (lambda c: sealed_close.close(c, *CLOSE_VALIDATORS)), prior.build(), None
+        return (lambda c: sealed_close.close(c, *CLOSE_VALIDATORS)), prior.build(), None, None, None
     m = module(P / 'document_model.py', text)
     return (lambda c: m.close(sealed_close, c, *CLOSE_VALIDATORS),
-            lambda c: m.refresh(sealed_refresh, prior_model.refresh, c, *prior.VALIDATORS), m.order)
+            lambda c: m.refresh(sealed_refresh, prior_model.refresh, c, *prior.VALIDATORS), m.order, m.remember, m.click)
 
 
 def compare_close(run, case, want):
@@ -196,24 +196,50 @@ def order_scenarios(order, fixtures):
     return out
 
 
+def memory_scenarios(remember, fixtures):
+    out = {}
+    for item in fixtures['memory_cases']:
+        memory, problems = [], []
+        for number, (*event, want) in enumerate(item['events'], 1):
+            snapshot = copy.deepcopy(memory)
+            code, after = remember(memory, event)
+            if code != want:
+                problems.append('event %d returned %s' % (number, code))
+            if memory != snapshot:
+                problems.append('event %d changed its input' % number)
+            memory = after
+        if memory != item['final']:
+            problems.append('final memory')
+        out[item['id']] = problems
+    return out
+
+
+def click_scenarios(click, fixtures):
+    out = {}
+    for item in fixtures['click_cases']:
+        got = click(copy.deepcopy(fixtures['order_start']), item['shown'], copy.deepcopy(item['attempts']))
+        out[item['id']] = [key for key, want in item['want'].items() if got[key] != want]
+    return out
+
+
 def evaluate(models, fixtures, close_sealed, refresh_cases, refresh_sealed, only=None):
     """`only` limits the work to one case id, so each mutant runs just the case that must catch it."""
-    close, refresh, order = models
+    close, refresh, order, remember, click = models
     if only:
         fixtures, refresh_cases = {**fixtures}, {**refresh_cases, 'sealed_replay': {}}
-        for key in ('close_cases', 'order_cases'):
+        for key in ('close_cases', 'order_cases', 'memory_cases', 'click_cases'):
             fixtures[key] = [c for c in fixtures[key] if c['id'] == only]
         refresh_cases['cases'] = [c for c in refresh_cases['cases'] if c['id'] == only]
         name = only.split('/')[0]
         fixtures['sealed_close_replay'] = {k: [i for i in v if i == name] for k, v in fixtures['sealed_close_replay'].items()}
         close_all, close_sealed, refresh_sealed = close_sealed, {k: v for k, v in close_sealed.items() if k == name}, {'VR-001': refresh_sealed['VR-001']}
         out = {**close_scenarios(close, fixtures, close_all['CLOSE-001']), **close_replay(close, fixtures, close_sealed),
-               **prior.scenarios(refresh, refresh_cases, refresh_sealed), **order_scenarios(order, fixtures)}
+               **prior.scenarios(refresh, refresh_cases, refresh_sealed), **order_scenarios(order, fixtures), **memory_scenarios(remember, fixtures), **click_scenarios(click, fixtures)}
         need(only in out, 'unknown case id ' + only)
         return out
     out = {**close_scenarios(close, fixtures, close_sealed['CLOSE-001']), **close_replay(close, fixtures, close_sealed),
            **prior.evaluate(refresh, refresh_cases, refresh_sealed)}
-    return {**out, **order_scenarios(order, fixtures)} if order else out
+    return {**out, **order_scenarios(order, fixtures), **memory_scenarios(remember, fixtures), **click_scenarios(click, fixtures)} if order else out
 
 
 def verify_replay():
@@ -236,19 +262,41 @@ def verify_replay():
 
 
 def verify_index():
-    """Every superseded rule still exists where the index says it does."""
+    """Search again for every old phrase; the index must list exactly the lines found."""
     index = load(PLANNING / 'superseded-rules.json')
-    for row in index['rules']:
-        for place in row['places']:
-            text = (PLANNING / place['file']).read_text(encoding='utf8')
-            if 'pointer' in place:
-                node = json.loads(text)
-                for key in place['pointer'].split('/')[1:]:
-                    node = node[int(key)] if isinstance(node, list) else node[key]
-                text = node if isinstance(node, str) else json.dumps(node, ensure_ascii=False)
-            need(place['quote'] in text, 'superseded-rules.json %s: quote not found in %s' % (row['id'], place['file']))
-        need((PLANNING / row['replaced_by']).exists(), 'superseded-rules.json %s: replacement missing' % row['id'])
-    return sum(len(r['places']) for r in index['rules'])
+    root = PLANNING.parents[1]
+    search = index['search']
+    groups = [(r['id'], r['phrases'], r['places']) for r in index['rules'] if 'phrases' in r]
+    groups += [(repr(r['phrase']), [r['phrase']], r['places']) for r in index['still_valid']]
+    phrases = {p: p.encode() for _, ps, _ in groups for p in ps}
+    found = {p: {} for p in phrases}
+    for path in root.rglob('*'):
+        name = path.relative_to(root).as_posix()
+        if path.suffix not in search['suffixes'] or name.startswith(tuple(search['skip'])):
+            continue
+        text = path.read_bytes().lower()
+        for phrase, raw in phrases.items():
+            if raw in text:
+                found[phrase][name] = [i for i, line in enumerate(text.split(b'\n'), 1) if raw in line]
+    for label, ps, places in groups:
+        actual = {}
+        for phrase in ps:
+            need(found[phrase], 'superseded-rules.json %s: phrase no longer found: %s' % (label, phrase))
+            for name, lines in found[phrase].items():
+                actual.setdefault(name, set()).update(lines)
+        listed = {p['file']: p for p in places}
+        need(set(listed) == set(actual), 'superseded-rules.json %s: missing %s, not found %s' % (
+            label, sorted(set(actual) - set(listed)), sorted(set(listed) - set(actual))))
+        for name, lines in actual.items():
+            place = listed[name]
+            need((place['lines'], place.get('more_lines', 0)) == (sorted(lines)[:12], max(0, len(lines) - 12)),
+                 'superseded-rules.json %s: lines differ in %s: %s' % (label, name, sorted(lines)[:12]))
+    for rule in index['rules']:
+        for place in rule.get('fixed_places', []):
+            need(place['quote'] in (root / place['file']).read_text(encoding='utf8'), 'superseded-rules.json %s: quote not found in %s' % (rule['id'], place['file']))
+        need(all((root / name).exists() for name in rule['replaced_by']), 'superseded-rules.json %s: replacement missing' % rule['id'])
+    need('superseded-rules.json' in (PLANNING / 'README.md').read_text(encoding='utf8'), 'planning README does not link the index')
+    return sum(len(r.get('places', r.get('fixed_places', []))) for r in index['rules'])
 
 
 def main():
@@ -288,7 +336,7 @@ def main():
     for m in mutations:
         run = evaluate(build(prior.mutate(MODEL_TEXT, m['old'], m['new'], m['name'])), *data, only=m['caught_by'])
         need(run[m['caught_by']], 'mutation %s: %s did not catch it' % (m['name'], m['caught_by']))
-    print('RED on earlier models: %d; mutations caught: %d/%d; review records replayed: %d; superseded places found: %d; files verified: %d pinned, %d own' % (
+    print('RED on earlier models: %d; mutations caught: %d/%d; review records replayed: %d; superseded files listed and found: %d; files verified: %d pinned, %d own' % (
         len(red), len(mutations), len(mutations), verify_replay(), verify_index(), sealed_count, own_count))
     print('PASS (author document check only; not acceptance)')
     return 0

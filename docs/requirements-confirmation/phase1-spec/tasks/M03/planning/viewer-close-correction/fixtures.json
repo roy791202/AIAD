@@ -1682,8 +1682,8 @@
     },
     {
       "id": "VCR-18",
-      "title": "close started first: a damaged observation still disables",
-      "original_model": "GREEN",
+      "title": "close started first: a damaged observation is reported but does not touch the preview",
+      "original_model": "RED",
       "steps": [
         {
           "set": [
@@ -1701,7 +1701,7 @@
             "details": {
               "dependency": "M01_NATIVE_IDENTITY"
             },
-            "state": "disabled",
+            "state": "unchanged",
             "calls": "none"
           }
         }
@@ -1730,8 +1730,8 @@
     },
     {
       "id": "VCR-20",
-      "title": "close started while refreshing: a codec failure keeps its own error",
-      "original_model": "GREEN",
+      "title": "close started while refreshing: a codec failure is refused too and does not touch the preview",
+      "original_model": "RED",
       "steps": [
         {
           "set": [
@@ -1745,12 +1745,162 @@
             ]
           ],
           "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "snapshot"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-21",
+      "title": "close started while refreshing: a binding change found at delivery does not touch the preview",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/provider/delivery/document",
+              "document-B"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "delivery"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-22",
+      "title": "close started while refreshing: a stale revision does not touch the preview",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/request/expected_revision",
+              "7"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-23",
+      "title": "close started while refreshing: a preview reported closed keeps its own error, state untouched",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/provider/capture/closed",
+              true
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
+            "calls": "resolve"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-24",
+      "title": "close started while refreshing: the preview's own damaged record is reported, state untouched",
+      "original_model": "RED",
+      "before": {
+        "generation": "01"
+      },
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ]
+          ],
+          "expect": {
             "code": "DependencyNotReady",
             "details": {
-              "dependency": "C1_CODEC"
+              "dependency": "M01_NATIVE_IDENTITY"
             },
-            "state": "disabled",
+            "state": "unchanged",
+            "calls": "none"
+          }
+        }
+      ]
+    },
+    {
+      "id": "VCR-25",
+      "title": "a refresh fails after close began, close is then refused as Busy: the preview was never disabled and refresh works",
+      "original_model": "RED",
+      "steps": [
+        {
+          "set": [
+            [
+              "/closing",
+              "before_commit"
+            ],
+            [
+              "/provider/outcome",
+              "Unknown"
+            ]
+          ],
+          "expect": {
+            "code": "PreviewClosed",
+            "details": {},
+            "state": "unchanged",
             "calls": "snapshot"
+          }
+        },
+        {
+          "set": [
+            [
+              "/request",
+              []
+            ]
+          ],
+          "expect": {
+            "code": "InvalidRequest",
+            "details": {
+              "field": "/",
+              "reason": "Type"
+            },
+            "state": "unchanged",
+            "calls": "none"
+          }
+        },
+        {
+          "set": [],
+          "expect": {
+            "code": "OK",
+            "details": {},
+            "state": "replaced",
+            "calls": "replace"
           }
         }
       ]
@@ -1772,7 +1922,9 @@
     "handle": "A",
     "phase": "Active",
     "refreshing": false,
-    "slots": 4
+    "slots": 4,
+    "usable": true,
+    "uncertain": false
   },
   "order_cases": [
     {
@@ -1804,7 +1956,9 @@
         "handle": "B",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -1836,7 +1990,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -1868,7 +2024,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -1895,7 +2053,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -1922,7 +2082,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -1959,7 +2121,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2001,7 +2165,9 @@
         "handle": "C",
         "phase": "Active",
         "refreshing": false,
-        "slots": 4
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2028,7 +2194,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2055,7 +2223,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2082,7 +2252,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 3
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2107,7 +2279,9 @@
         "handle": "A",
         "phase": "Closed",
         "refreshing": false,
-        "slots": 0
+        "slots": 0,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
@@ -2124,13 +2298,15 @@
         "handle": "A",
         "phase": "Active",
         "refreshing": false,
-        "slots": 4
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
       }
     },
     {
       "id": "VCO-13",
       "title": "close with the handle from before the refresh: treated as an expired handle",
-      "basis": "OPEN QUESTION OQ-1; expired-handle rule applied until the Owner decides",
+      "basis": "expired-handle rule at the host; whether the interface sends again is decided in click_cases (OQ-1)",
       "events": [
         [
           "refresh_start",
@@ -2152,7 +2328,1076 @@
         "handle": "B",
         "phase": "Active",
         "refreshing": false,
-        "slots": 4
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-14",
+      "title": "a running refresh fails after close began, close is refused as Busy: the preview is still usable",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fail",
+          null,
+          "PreviewClosed"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "B",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-15",
+      "title": "the same, without another refresh: active and usable",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fail",
+          null,
+          "PreviewClosed"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-16",
+      "title": "without a close, a failed refresh disables the preview",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fail",
+          null,
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "usable": false,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-17",
+      "title": "a valid refresh makes a disabled preview usable again",
+      "events": [
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_fail",
+          null,
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "OK"
+        ],
+        [
+          "refresh_commit",
+          "B",
+          "OK"
+        ]
+      ],
+      "final": {
+        "handle": "B",
+        "phase": "Active",
+        "refreshing": false,
+        "slots": 4,
+        "usable": true,
+        "uncertain": false
+      }
+    },
+    {
+      "id": "VCO-18",
+      "title": "outcome unknown, then refused as Busy: still CloseUncertain and refresh is refused",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "unknown",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ],
+        [
+          "refresh_start",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "CloseUncertain",
+        "refreshing": false,
+        "slots": 4,
+        "usable": true,
+        "uncertain": true
+      }
+    },
+    {
+      "id": "VCO-19",
+      "title": "outcome unknown, refused, then closed: ends as Closed with one slot released",
+      "events": [
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "unknown",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "refused",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "OK"
+        ],
+        [
+          "close_end",
+          "closed",
+          "OK"
+        ],
+        [
+          "close_start",
+          "A",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": {
+        "handle": "A",
+        "phase": "Closed",
+        "refreshing": false,
+        "slots": 3,
+        "usable": true,
+        "uncertain": false
+      }
+    }
+  ],
+  "memory_cases": [
+    {
+      "id": "VCL-01",
+      "title": "one window closes two previews, then closes the first again",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "B",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "A",
+          "AlreadyClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "B",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W1",
+          "A"
+        ],
+        [
+          "B1",
+          "W1",
+          "B"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-02",
+      "title": "four closed previews are all remembered",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "B",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "C",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "D",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "A",
+          "AlreadyClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "B",
+          "AlreadyClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "C",
+          "AlreadyClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "D",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W1",
+          "A"
+        ],
+        [
+          "B1",
+          "W1",
+          "B"
+        ],
+        [
+          "B1",
+          "W1",
+          "C"
+        ],
+        [
+          "B1",
+          "W1",
+          "D"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-03",
+      "title": "the fifth drops only the oldest",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "B",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "C",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "D",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "E",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "B",
+          "AlreadyClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "E",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W1",
+          "B"
+        ],
+        [
+          "B1",
+          "W1",
+          "C"
+        ],
+        [
+          "B1",
+          "W1",
+          "D"
+        ],
+        [
+          "B1",
+          "W1",
+          "E"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-04",
+      "title": "the limit is per binding, across its windows",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "closed",
+          "B2",
+          "W2",
+          "X",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W3",
+          "B",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "C",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "D",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W1",
+          "E",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "close_again",
+          "B2",
+          "W2",
+          "X",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B2",
+          "W2",
+          "X"
+        ],
+        [
+          "B1",
+          "W3",
+          "B"
+        ],
+        [
+          "B1",
+          "W1",
+          "C"
+        ],
+        [
+          "B1",
+          "W1",
+          "D"
+        ],
+        [
+          "B1",
+          "W1",
+          "E"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-05",
+      "title": "closing the window clears its handles only",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "closed",
+          "B1",
+          "W2",
+          "B",
+          "OK"
+        ],
+        [
+          "window_closed",
+          "W1",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W1",
+          "A",
+          "PreviewClosed"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W2",
+          "B",
+          "AlreadyClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W2",
+          "B"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-06",
+      "title": "another window is not told the preview was closed",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B1",
+          "W2",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W1",
+          "A"
+        ]
+      ]
+    },
+    {
+      "id": "VCL-07",
+      "title": "another binding is not told the preview was closed",
+      "events": [
+        [
+          "closed",
+          "B1",
+          "W1",
+          "A",
+          "OK"
+        ],
+        [
+          "close_again",
+          "B2",
+          "W1",
+          "A",
+          "PreviewClosed"
+        ]
+      ],
+      "final": [
+        [
+          "B1",
+          "W1",
+          "A"
+        ]
+      ]
+    }
+  ],
+  "click_cases": [
+    {
+      "id": "VCS-01",
+      "title": "no refresh: sent once and closed",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A"
+        ],
+        "result": "Closed",
+        "preview_now": "Closed",
+        "state": {
+          "handle": "A",
+          "phase": "Closed",
+          "refreshing": false,
+          "slots": 3,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-02",
+      "title": "refresh still running: sent at once without waiting, and the refresh loses",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ]
+          ],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A"
+        ],
+        "result": "Closed",
+        "preview_now": "Closed",
+        "state": {
+          "handle": "A",
+          "phase": "Closed",
+          "refreshing": false,
+          "slots": 3,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-03",
+      "title": "refresh just committed: refused, sent once more with the new handle, closed",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_commit",
+              "B"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A",
+          "B"
+        ],
+        "result": "Closed",
+        "preview_now": "Closed",
+        "state": {
+          "handle": "B",
+          "phase": "Closed",
+          "refreshing": false,
+          "slots": 3,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-04",
+      "title": "resent, then refused as Busy: error, not sent a third time",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_commit",
+              "B"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "refused"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A",
+          "B"
+        ],
+        "result": "Busy",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "B",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-05",
+      "title": "resent, but another refresh commits in between: error, not sent a third time",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_commit",
+              "B"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [
+            [
+              "refresh_start",
+              "B"
+            ],
+            [
+              "refresh_commit",
+              "C"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A",
+          "B"
+        ],
+        "result": "PreviewClosed",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "C",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-06",
+      "title": "resent, then the outcome is unknown: not sent again",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_commit",
+              "B"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "unknown"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A",
+          "B"
+        ],
+        "result": "ResultUnknown",
+        "preview_now": "Unknown",
+        "state": {
+          "handle": "B",
+          "phase": "CloseUncertain",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": true
+        }
+      }
+    },
+    {
+      "id": "VCS-07",
+      "title": "old handle, no refresh involved: error only, not sent again, preview still usable",
+      "shown": "X",
+      "attempts": [
+        {
+          "first": [],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "X"
+        ],
+        "result": "PreviewClosed",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "A",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-08",
+      "title": "a refresh committed, but the old handle is not the one it replaced: not sent again",
+      "shown": "X",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_commit",
+              "B"
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "X"
+        ],
+        "result": "PreviewClosed",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "B",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-09",
+      "title": "a failed refresh replaces nothing, so an old handle is not sent again",
+      "shown": "X",
+      "attempts": [
+        {
+          "first": [
+            [
+              "refresh_start",
+              "A"
+            ],
+            [
+              "refresh_fail",
+              null
+            ]
+          ],
+          "answer": "closed"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "X"
+        ],
+        "result": "PreviewClosed",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "A",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": false,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-10",
+      "title": "refused as Busy without a refresh: not sent again, told that it is not closed",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [],
+          "answer": "refused"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A"
+        ],
+        "result": "Busy",
+        "preview_now": "NotClosed",
+        "state": {
+          "handle": "A",
+          "phase": "Active",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-11",
+      "title": "closed but the response is lost: not sent again, told that it is closed",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [],
+          "answer": "response_lost"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A"
+        ],
+        "result": "ResponseLost",
+        "preview_now": "Closed",
+        "state": {
+          "handle": "A",
+          "phase": "Closed",
+          "refreshing": false,
+          "slots": 3,
+          "usable": true,
+          "uncertain": false
+        }
+      }
+    },
+    {
+      "id": "VCS-12",
+      "title": "outcome unknown: not sent again, told that it is unknown",
+      "shown": "A",
+      "attempts": [
+        {
+          "first": [],
+          "answer": "unknown"
+        },
+        {
+          "first": [],
+          "answer": "closed"
+        }
+      ],
+      "want": {
+        "sent": [
+          "A"
+        ],
+        "result": "ResultUnknown",
+        "preview_now": "Unknown",
+        "state": {
+          "handle": "A",
+          "phase": "CloseUncertain",
+          "refreshing": false,
+          "slots": 4,
+          "usable": true,
+          "uncertain": true
+        }
       }
     }
   ]

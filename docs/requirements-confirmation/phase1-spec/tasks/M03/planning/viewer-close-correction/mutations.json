@@ -217,8 +217,8 @@
   },
   {
     "name": "refresh: own damaged record leaves the preview active",
-    "old": "after.update(stale=True, can_act=False)",
-    "new": "pass",
+    "old": "            after.update(stale=True, can_act=False)",
+    "new": "            pass",
     "caught_by": "VCR-10"
   },
   {
@@ -247,15 +247,45 @@
   },
   {
     "name": "refresh allowed after close started",
-    "old": "if closing == 'started' and admitted:",
-    "new": "if False:",
+    "old": "    if closing and admitted:",
+    "new": "    if closing == 'before_commit' and admitted:",
     "caught_by": "VCR-13"
   },
   {
     "name": "refresh refusal replaces the caller's own error",
-    "old": "if closing == 'started' and admitted:",
-    "new": "if closing == 'started':",
+    "old": "    if closing and admitted:",
+    "new": "    if closing:",
     "caught_by": "VCR-17"
+  },
+  {
+    "name": "only a successful refresh is refused after close began",
+    "old": "    if closing and admitted:",
+    "new": "    if closing and (closing == 'started' and admitted or result['ok']):",
+    "caught_by": "VCR-20"
+  },
+  {
+    "name": "damaged observation disables after close began",
+    "old": "    if closing:\n        return result, copy.deepcopy(before), calls  # not admitted",
+    "new": "    if False:\n        return result, copy.deepcopy(before), calls  # not admitted",
+    "caught_by": "VCR-18"
+  },
+  {
+    "name": "own damaged record disables after close began",
+    "old": "        if not closing:\n            after.update",
+    "new": "        if True:\n            after.update",
+    "caught_by": "VCR-24"
+  },
+  {
+    "name": "work done before close began is not reported",
+    "old": "calls[:1] if closing == 'started' else",
+    "new": "calls[:1] if True else",
+    "caught_by": "VCR-19"
+  },
+  {
+    "name": "replacement reported although refused",
+    "old": "[c for c in calls if c != 'preview.atomic.replace']",
+    "new": "calls",
+    "caught_by": "VCR-19"
   },
   {
     "name": "closing: revision reported instead",
@@ -277,15 +307,9 @@
   },
   {
     "name": "refresh commits although close began",
-    "old": "if closing == 'before_commit' and result['ok']:",
-    "new": "if False:",
+    "old": "    if closing and admitted:",
+    "new": "    if closing == 'started' and admitted:",
     "caught_by": "VCR-19"
-  },
-  {
-    "name": "close during refresh hides the codec error",
-    "old": "if closing == 'before_commit' and result['ok']:",
-    "new": "if closing == 'before_commit':",
-    "caught_by": "VCR-20"
   },
   {
     "name": "order: refresh may start while closing",
@@ -307,8 +331,8 @@
   },
   {
     "name": "order: refresh does not change the handle",
-    "old": "s.update(refreshing=False, handle=value)",
-    "new": "s.update(refreshing=False)",
+    "old": "s.update(refreshing=False, handle=value, usable=True)",
+    "new": "s.update(refreshing=False, usable=True)",
     "caught_by": "VCO-01"
   },
   {
@@ -343,8 +367,158 @@
   },
   {
     "name": "order: unknown outcome counts as not closed",
-    "old": "'unknown': 'CloseUncertain'}",
-    "new": "'unknown': 'Active'}",
+    "old": "s.update(phase='CloseUncertain', uncertain=True)",
+    "new": "s.update(phase='Active')",
     "caught_by": "VCO-06"
+  },
+  {
+    "name": "order: a refusal ends an earlier unknown outcome",
+    "old": "'CloseUncertain' if s['uncertain'] else 'Active'",
+    "new": "'Active'",
+    "caught_by": "VCO-18"
+  },
+  {
+    "name": "order: a refusal always ends as uncertain",
+    "old": "'CloseUncertain' if s['uncertain'] else 'Active'",
+    "new": "'CloseUncertain'",
+    "caught_by": "VCO-07"
+  },
+  {
+    "name": "order: unknown outcome not remembered",
+    "old": "s.update(phase='CloseUncertain', uncertain=True)",
+    "new": "s.update(phase='CloseUncertain')",
+    "caught_by": "VCO-18"
+  },
+  {
+    "name": "order: closed preview stays marked uncertain",
+    "old": "s.update(phase='Closed', uncertain=False,",
+    "new": "s.update(phase='Closed',",
+    "caught_by": "VCO-06"
+  },
+  {
+    "name": "order: failed refresh leaves the preview usable",
+    "old": "s.update(refreshing=False, usable=False)",
+    "new": "s.update(refreshing=False)",
+    "caught_by": "VCO-16"
+  },
+  {
+    "name": "order: failed refresh disables although close began",
+    "old": "    elif kind == 'refresh_fail':  # a failure that would disable the preview\n        if not s['refreshing']:\n",
+    "new": "    elif kind == 'refresh_fail':  # a failure that would disable the preview\n        s['usable'] = False\n        if not s['refreshing']:\n",
+    "caught_by": "VCO-14"
+  },
+  {
+    "name": "order: refresh does not restore a disabled preview",
+    "old": "handle=value, usable=True)",
+    "new": "handle=value)",
+    "caught_by": "VCO-17"
+  },
+  {
+    "name": "click: never sent again",
+    "old": "RESENDS = 1",
+    "new": "RESENDS = 0",
+    "caught_by": "VCS-03"
+  },
+  {
+    "name": "click: sent a third time",
+    "old": "RESENDS = 1",
+    "new": "RESENDS = 2",
+    "caught_by": "VCS-05"
+  },
+  {
+    "name": "click: any old handle is sent again",
+    "old": " or handle not in replaced",
+    "new": "",
+    "caught_by": "VCS-07"
+  },
+  {
+    "name": "click: sent again whenever some refresh committed",
+    "old": "handle not in replaced",
+    "new": "not replaced",
+    "caught_by": "VCS-08"
+  },
+  {
+    "name": "click: every refusal is sent again",
+    "old": "if code != 'PreviewClosed' or handle not in replaced or",
+    "new": "if code == 'Closed' or",
+    "caught_by": "VCS-07"
+  },
+  {
+    "name": "click: sent again with the old handle",
+    "old": "        handle = state['handle']\n    now",
+    "new": "        pass\n    now",
+    "caught_by": "VCS-03"
+  },
+  {
+    "name": "click: a lost response is told as not closed",
+    "old": "{'Closed': 'Closed', 'CloseUncertain'",
+    "new": "{'CloseUncertain'",
+    "caught_by": "VCS-01"
+  },
+  {
+    "name": "click: an unknown outcome is told as not closed",
+    "old": "{'Closed': 'Closed', 'CloseUncertain': 'Unknown'}",
+    "new": "{'Closed': 'Closed'}",
+    "caught_by": "VCS-06"
+  },
+  {
+    "name": "click: a refusal is told as unknown",
+    "old": "state['phase'], 'NotClosed')",
+    "new": "state['phase'], 'Unknown')",
+    "caught_by": "VCS-04"
+  },
+  {
+    "name": "memory: only the last closed preview",
+    "old": "REMEMBERED = 4",
+    "new": "REMEMBERED = 1",
+    "caught_by": "VCL-01"
+  },
+  {
+    "name": "memory: one too few",
+    "old": "REMEMBERED = 4",
+    "new": "REMEMBERED = 3",
+    "caught_by": "VCL-02"
+  },
+  {
+    "name": "memory: one too many",
+    "old": "REMEMBERED = 4",
+    "new": "REMEMBERED = 5",
+    "caught_by": "VCL-03"
+  },
+  {
+    "name": "memory: newest dropped",
+    "old": "m.remove(same[0])",
+    "new": "m.remove(same[-1])",
+    "caught_by": "VCL-03"
+  },
+  {
+    "name": "memory: limit shared by all bindings",
+    "old": "[row for row in m if row[0] == value[0]]",
+    "new": "list(m)",
+    "caught_by": "VCL-04"
+  },
+  {
+    "name": "memory: window close keeps handles",
+    "old": "if row[1] != value[0]]",
+    "new": "]",
+    "caught_by": "VCL-05"
+  },
+  {
+    "name": "memory: window close clears everything",
+    "old": "m = [row for row in m if row[1] != value[0]]",
+    "new": "m = []",
+    "caught_by": "VCL-05"
+  },
+  {
+    "name": "memory: any window is told",
+    "old": "if value in m else",
+    "new": "if value[0::2] in [r[0::2] for r in m] else",
+    "caught_by": "VCL-06"
+  },
+  {
+    "name": "memory: any binding is told",
+    "old": "if value in m else",
+    "new": "if value[1:] in [r[1:] for r in m] else",
+    "caught_by": "VCL-07"
   }
 ]
