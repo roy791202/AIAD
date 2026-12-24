@@ -660,6 +660,39 @@ impl GitWritePort for GatedGitWrite {
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
+
+    fn lock_worktree(
+        &self,
+        _repo: &str,
+        _dest: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+}
+
+/// Dest paths that would become flags or mutate worktrees beyond lock.
+pub(crate) fn worktree_dest_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.is_empty()
+        || t.starts_with('-')
+        || t.contains('\0')
+        || t.contains('\n')
+        || t.split(['/', '\\'])
+            .any(|part| part.eq_ignore_ascii_case(".git") || part == ".." || part == ".")
+        || matches!(
+            lower.as_str(),
+            "--force"
+                | "-f"
+                | "unlock"
+                | "remove"
+                | "prune"
+                | "checkout"
+                | "reset"
+                | "--hard"
+                | "--"
+        )
 }
 
 /// Redact credentials / tokens from git or auth error text (BDD-PD-GIT-02).

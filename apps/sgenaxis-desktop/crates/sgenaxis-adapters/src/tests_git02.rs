@@ -45,6 +45,8 @@ fn gated_git_write_blocks_even_when_approved() {
     assert!(matches!(c, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let p = w.push("/any", "origin", Some("main"), GitWriteApproval::granted());
     assert!(matches!(p, Err(PortError::PermissionDenied(_))));
+    let l = w.lock_worktree("/any", "/wt", GitWriteApproval::granted());
+    assert!(matches!(l, Err(PortError::PermissionDenied(_))));
 }
 
 #[test]
@@ -112,6 +114,83 @@ fn fake_approved_push_clears_fail_flag() {
     )
     .expect("push ok");
     assert_eq!(w.push_count("/r"), 1);
+}
+
+#[test]
+fn pd_git_worktree_lock_01_1_fake_denied_does_not_lock() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/wt-linked", false, false);
+    let err = w
+        .lock_worktree("/r", "/wt-linked", GitWriteApproval::denied())
+        .expect_err("denied must fail");
+    assert!(
+        matches!(err, PortError::PermissionDenied(_)),
+        "expected PermissionDenied, got {err}"
+    );
+    assert!(
+        !w.worktree_locked("/r", "/wt-linked"),
+        "dest must remain unlocked"
+    );
+    assert!(w.last_lock_argv("/r").is_none());
+}
+
+#[test]
+fn pd_git_worktree_lock_01_2_fake_approved_locks_without_force() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/wt-linked", false, false);
+    w.lock_worktree("/r", "/wt-linked", GitWriteApproval::granted())
+        .expect("approved lock");
+    assert!(w.worktree_locked("/r", "/wt-linked"));
+    let argv = w.last_lock_argv("/r").expect("argv");
+    assert_eq!(
+        argv,
+        vec![
+            "worktree".to_string(),
+            "lock".to_string(),
+            "--".to_string(),
+            "/wt-linked".to_string()
+        ]
+    );
+    let joined = argv.join(" ");
+    for banned in [
+        "--force", "-f", "unlock", "remove", "prune", "reset", "--hard", "checkout",
+    ] {
+        assert!(
+            !argv.iter().any(|a| a == banned),
+            "banned {banned} in {joined}"
+        );
+    }
+}
+
+#[test]
+fn pd_git_worktree_lock_01_3_fake_main_missing_already_option_fail() {
+    let w = FakeGitWrite::new();
+    w.register_worktree("/r", "/wt-main", true, false);
+    w.register_worktree("/r", "/wt-linked", false, false);
+    w.register_worktree("/r", "/wt-locked", false, true);
+    let remaining_before = w.registered_worktrees("/r");
+
+    let main_err = w
+        .lock_worktree("/r", "/wt-main", GitWriteApproval::granted())
+        .expect_err("main");
+    assert!(!matches!(main_err, PortError::PermissionDenied(_)));
+    assert!(!w.worktree_locked("/r", "/wt-main"));
+
+    w.lock_worktree("/r", "/missing-wt", GitWriteApproval::granted())
+        .expect_err("missing");
+
+    w.lock_worktree("/r", "/wt-locked", GitWriteApproval::granted())
+        .expect_err("already locked");
+    assert!(w.worktree_locked("/r", "/wt-locked"));
+
+    for dest in ["-f", "--force", "foo/.git/bar", ""] {
+        w.lock_worktree("/r", dest, GitWriteApproval::granted())
+            .expect_err(dest);
+        assert!(w.last_lock_argv("/r").is_none(), "{dest} must not run git");
+    }
+
+    assert_eq!(w.registered_worktrees("/r"), remaining_before);
+    assert!(!w.worktree_locked("/r", "/wt-linked"));
 }
 
 #[cfg(feature = "std-adapters")]
@@ -3569,4 +3648,157 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn worktree_list(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "worktree", "list", "--porcelain"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn porcelain_locked(list: &str, dest: &str) -> bool {
+        let dest_line = format!("worktree {dest}");
+        let mut in_block = false;
+        for line in list.lines() {
+            if line.starts_with("worktree ") {
+                in_block =
+                    line == dest_line || line.replace('\\', "/") == dest_line.replace('\\', "/");
+            } else if in_block && (line == "locked" || line.starts_with("locked ")) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn make_linked_worktree() -> (PathBuf, PathBuf) {
+        let root = unique_temp("wt-lock");
+        fs::create_dir_all(&root).unwrap();
+        let main = root.join("main");
+        let linked = root.join("linked");
+        fs::create_dir_all(&main).unwrap();
+        git(&main, &["init", "-b", "main"]);
+        init_identity(&main);
+        fs::write(main.join("a.txt"), "seed\n").unwrap();
+        git(&main, &["add", "a.txt"]);
+        git(&main, &["commit", "-m", "seed"]);
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "linked-branch",
+                linked.to_str().unwrap(),
+            ],
+        );
+        (main, linked)
+    }
+
+    fn argv_wrapper(log: &Path) -> PathBuf {
+        let wrapper = log.parent().unwrap().join("git-wrapper.sh");
+        let body = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"{log}\"\nexec git \"$@\"\n",
+            log = log.display()
+        );
+        fs::write(&wrapper, body).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&wrapper).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&wrapper, perms).unwrap();
+        }
+        wrapper
+    }
+
+    #[test]
+    fn pd_git_worktree_lock_01_1_std_denied_does_not_lock() {
+        let (main, linked) = make_linked_worktree();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let before = fs::read_to_string(linked.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .lock_worktree(repo, dest, GitWriteApproval::denied())
+            .expect_err("denied");
+        assert!(matches!(err, PortError::PermissionDenied(_)));
+        let list = worktree_list(repo);
+        assert!(!porcelain_locked(&list, dest), "must stay unlocked: {list}");
+        assert_eq!(fs::read_to_string(linked.join("a.txt")).unwrap(), before);
+        let _ = fs::remove_dir_all(main.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_lock_01_2_std_approved_lock_argv_and_files() {
+        let (main, linked) = make_linked_worktree();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let before = fs::read_to_string(linked.join("a.txt")).unwrap();
+        let log = main.parent().unwrap().join("argv.log");
+        let wrapper = argv_wrapper(&log);
+        let w = StdGitWrite::with_program(wrapper.to_str().unwrap());
+        w.lock_worktree(repo, dest, GitWriteApproval::granted())
+            .expect("approved lock");
+        let list = worktree_list(repo);
+        assert!(porcelain_locked(&list, dest), "must be locked: {list}");
+        assert_eq!(fs::read_to_string(linked.join("a.txt")).unwrap(), before);
+        let argv = fs::read_to_string(&log).unwrap();
+        assert!(
+            argv.contains("worktree") && argv.contains("lock") && argv.contains("--"),
+            "expected git worktree lock -- dest, got {argv}"
+        );
+        for banned in [
+            "--force", " -f ", "unlock", "remove", "prune", "reset", "--hard", "checkout",
+        ] {
+            assert!(
+                !argv.contains(banned),
+                "banned {banned} in argv log: {argv}"
+            );
+        }
+        let _ = fs::remove_dir_all(main.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_worktree_lock_01_3_std_fail_honestly_keep_registered() {
+        let (main, linked) = make_linked_worktree();
+        let repo = main.to_str().unwrap();
+        let dest = linked.to_str().unwrap();
+        let extra = main.parent().unwrap().join("extra");
+        git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "extra-branch",
+                extra.to_str().unwrap(),
+            ],
+        );
+        let w = StdGitWrite::new();
+        let listed_before = worktree_list(repo);
+
+        w.lock_worktree(repo, repo, GitWriteApproval::granted())
+            .expect_err("main worktree");
+        w.lock_worktree(
+            repo,
+            extra.join("missing").to_str().unwrap(),
+            GitWriteApproval::granted(),
+        )
+        .expect_err("missing dest");
+        git(&main, &["worktree", "lock", "--", dest]);
+        w.lock_worktree(repo, dest, GitWriteApproval::granted())
+            .expect_err("already locked");
+        w.lock_worktree(repo, "-f", GitWriteApproval::granted())
+            .expect_err("option-like");
+        w.lock_worktree(repo, "foo/.git/bar", GitWriteApproval::granted())
+            .expect_err(".git component");
+
+        let listed_after = worktree_list(repo);
+        assert!(
+            listed_after.contains(dest) && listed_after.contains(extra.to_str().unwrap()),
+            "remaining worktrees must stay registered\nbefore={listed_before}\nafter={listed_after}"
+        );
+        let _ = fs::remove_dir_all(main.parent().unwrap());
+    }
 }

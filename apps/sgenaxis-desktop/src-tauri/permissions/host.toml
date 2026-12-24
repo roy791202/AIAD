@@ -151,6 +151,11 @@ description = "Approval-gated git pull --ff-only -- remote [branch] via GitWrite
 commands.allow = ["git_write_pull_ff_only"]
 
 [[permission]]
+identifier = "allow-git-worktree-lock"
+description = "Approval-gated git worktree lock -- dest via GitWritePort (never --force/-f/unlock/remove/prune/reset --hard/checkout; never locks the main worktree)"
+commands.allow = ["git_write_worktree_lock"]
+
+[[permission]]
 identifier = "allow-git-conflict"
 description = "Approval-gated conflict save/continue/abort/skip via GitWritePort (git add -- path; git merge|rebase|cherry-pick --continue/--abort; git rebase|cherry-pick --skip; never add -A, -X, reset --hard; skip never falls back to continue/abort)"
 commands.allow = [
@@ -229,6 +234,7 @@ permissions = [
   "allow-git-stage-hunk",
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
+  "allow-git-worktree-lock",
   "allow-git-conflict",
   "allow-deploy-status",
   "allow-deploy-check",

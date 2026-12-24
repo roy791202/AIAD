@@ -825,6 +825,16 @@ pub struct GitWriteConflictOpArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git worktree lock -- dest`. Never --force/unlock/remove/prune.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteWorktreeLockArgs {
+    pub repo: Option<String>,
+    /// Linked worktree dest path. Never the main worktree; never flags.
+    pub dest: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Result of a gated write attempt (commit／push).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GitWriteResultDto {

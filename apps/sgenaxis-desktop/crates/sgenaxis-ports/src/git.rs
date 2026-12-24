@@ -276,6 +276,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Worktree lock requires approval (no skip default). Distinct from add /
+///   move / remove / prune / unlock: `git worktree lock -- <dest>`. Never
+///   `--force` / `-f`. Never unlock / remove / prune / `reset --hard` /
+///   checkout as this method. Main worktree, missing dest, already locked
+///   dest, dest with `.git` as a path component, and option-like dest fail
+///   honestly. Occupying Run/lease still allows lock of a linked dest.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -684,6 +690,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Lock a linked worktree. Requires approval.
+    /// `git worktree lock -- <dest>` (argv, no shell). Never `--force` / `-f` /
+    /// unlock / remove / prune / `reset --hard` / checkout as this method.
+    /// Never locks the main worktree. Occupying Run/lease must not block lock
+    /// of a linked dest. Missing dest, already locked dest, dest containing
+    /// `.git` as a path component, and option-like dest fail honestly.
+    /// Distinct from add / move / remove / prune / unlock.
+    fn lock_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

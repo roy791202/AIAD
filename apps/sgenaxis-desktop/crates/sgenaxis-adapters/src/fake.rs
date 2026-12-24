@@ -649,6 +649,10 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → registered worktrees `(dest, is_main, locked)`.
+    worktrees: HashMap<String, Vec<(String, bool, bool)>>,
+    /// repo → last approved lock argv (`worktree lock -- dest`).
+    last_lock_argv: HashMap<String, Vec<String>>,
     next_hash: u64,
 }
 
@@ -1054,6 +1058,43 @@ impl FakeGitWrite {
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
+    }
+
+    fn dest_key(dest: &str) -> String {
+        dest.replace('\\', "/")
+    }
+
+    /// Register a worktree for Fake lock tests (`is_main` cannot be locked).
+    pub fn register_worktree(&self, repo: &str, dest: &str, is_main: bool, locked: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.worktrees.entry(Self::key(repo)).or_default().push((
+            Self::dest_key(dest),
+            is_main,
+            locked,
+        ));
+    }
+
+    pub fn worktree_locked(&self, repo: &str, dest: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        let dest = Self::dest_key(dest);
+        st.worktrees
+            .get(&Self::key(repo))
+            .into_iter()
+            .flatten()
+            .any(|(d, _, locked)| *d == dest && *locked)
+    }
+
+    pub fn registered_worktrees(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.worktrees
+            .get(&Self::key(repo))
+            .map(|rows| rows.iter().map(|(d, _, _)| d.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn last_lock_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_lock_argv.get(&Self::key(repo)).cloned()
     }
 }
 
@@ -2472,6 +2513,52 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn lock_worktree(
+        &self,
+        repo: &str,
+        dest: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let dest = dest.trim();
+        if crate::git_write::worktree_dest_out_of_scope(dest) {
+            return Err(PortError::Other(
+                "force/unlock/remove/prune worktree dest is out of scope".into(),
+            ));
+        }
+        let dest_key = Self::dest_key(dest);
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        let trees = st.worktrees.entry(key.clone()).or_default();
+        let idx = trees.iter().position(|(d, _, _)| *d == dest_key);
+        let Some(idx) = idx else {
+            return Err(PortError::Git(format!(
+                "worktree dest not found: '{dest_key}'"
+            )));
+        };
+        if trees[idx].1 {
+            return Err(PortError::Git("the main worktree cannot be locked".into()));
+        }
+        if trees[idx].2 {
+            return Err(PortError::Git(format!(
+                "the worktree at '{dest_key}' is already locked"
+            )));
+        }
+        trees[idx].2 = true;
+        st.last_lock_argv.insert(
+            key,
+            vec!["worktree".into(), "lock".into(), "--".into(), dest_key],
+        );
         Ok(())
     }
 }
