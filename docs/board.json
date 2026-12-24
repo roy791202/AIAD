@@ -25599,11 +25599,11 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式移除本地 remote，以免誤 prune",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T16:20:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-18T16:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -25643,6 +25643,11 @@
           "at": "2026-11-15T08:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T00:08Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -25659,8 +25664,22 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Child Task PD-GIT-REMOVE-REMOTE-01 tdd Green; bdd Green; ahead of closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-M03-VIEWER-REFRESH-REVIEW-01",
@@ -25829,17 +25848,17 @@
       "level": "Task",
       "title": "GIT：審核式 remove_remote（不 prune／不 fetch）",
       "parentId": "S-GIT-WRITE-REMOVE-REMOTE-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T08:12:00+08:00",
-      "updatedAt": "2026-12-18T16:20:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/247",
       "startedAt": "2026-12-18T16:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -25858,6 +25877,11 @@
           "at": "2026-12-18T16:00:00+08:00",
           "by": "dev-agent",
           "text": "remove_remote adapter/fake already on main; 3 scenario tests added in tests_git02.rs. No real RED (impl pre-exists); product code untouched."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/247 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -25881,8 +25905,22 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR opened; 3 scenario tests GREEN (no real RED, impl pre-existed). READY_FOR_TDD."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/247 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-P1-M03-VIEWER-REFRESH-REVIEW-01",
@@ -26089,11 +26127,11 @@
       "level": "Story",
       "title": "作為開發者，我想要審核式修改本地 remote URL，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T23:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "Green",
@@ -26133,6 +26171,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T01:11Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26149,19 +26192,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Task PD-GIT-SET-REMOTE-URL-01 tests GREEN; awaiting independent verification."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-RENAME-REMOTE-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式重新命名本地 remote，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T23:40:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "Green",
@@ -26201,6 +26258,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T01:11Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26217,19 +26279,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Task PD-GIT-RENAME-REMOTE-01 tests GREEN; awaiting independent verification."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-SET-UPSTREAM-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式設定上游追蹤，以免誤 fetch",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T12:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-18T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -26269,6 +26345,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T01:11Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26285,19 +26366,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Advanced with Task PD-GIT-SET-UPSTREAM-01 (PR #262); awaiting independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-UNSET-UPSTREAM-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式清除上游追蹤，以免誤 checkout",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-19T10:30:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T10:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -26337,6 +26432,11 @@
           "at": "2026-11-15T09:12:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T01:11Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26353,23 +26453,37 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Child task PD-GIT-UNSET-UPSTREAM-01 tests GREEN; awaiting independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-SET-REMOTE-URL-01",
       "level": "Task",
       "title": "GIT：審核式 set_remote_url（不 fetch／不 --push）",
       "parentId": "S-GIT-WRITE-SET-REMOTE-URL-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T23:20:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "startedAt": "2026-12-18T23:00:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/256",
       "estimate": {
@@ -26390,6 +26504,11 @@
           "at": "2026-12-18T23:00:00+08:00",
           "by": "dev-agent",
           "text": "Dev-agent started. set_remote_url adapter/fake already on main; 3 scenario tests added, first run GREEN (no genuine RED); implementation not weakened."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/256 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26413,23 +26532,37 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "3 scenario tests GREEN (cargo test -p sgenaxis-adapters pd_git_set_remote_url_01); awaiting independent TDD verification."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/256 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-RENAME-REMOTE-01",
       "level": "Task",
       "title": "GIT：審核式 rename_remote（不 fetch／不 set-url）",
       "parentId": "S-GIT-WRITE-RENAME-REMOTE-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T23:40:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "startedAt": "2026-12-18T23:30:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/258",
       "estimate": {
@@ -26450,6 +26583,11 @@
           "at": "2026-12-18T23:40:00+08:00",
           "by": "dev-agent",
           "text": "rename_remote port/adapter/fake already on main: no real RED. 3 scenario tests added in tests_git02.rs; first run had 1 failure from a test-side URL-form bug (fixed in test, no impl change, no assertion weakened). GREEN: 3 passed; lib 213 passed."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/258 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26466,25 +26604,39 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests GREEN; PR #258 opened; awaiting independent verification."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/258 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-SET-UPSTREAM-01",
       "level": "Task",
       "title": "GIT：審核式 set_upstream（不 fetch／不 checkout）",
       "parentId": "S-GIT-WRITE-SET-UPSTREAM-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-18T12:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-18T12:00:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/262",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -26503,6 +26655,11 @@
           "at": "2026-12-18T12:00:00+08:00",
           "by": "dev-agent",
           "text": "No real RED: set_upstream impl already on main; 3 scenario tests (pd_git_set_upstream_01_1/2/3) GREEN on first run, nothing weakened. Lib suite 213 passed. Evidence: reports/dispatch-pd/PD-GIT-SET-UPSTREAM-01.md (local)."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/262 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26519,25 +26676,39 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests added; PR opened; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/262 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-UNSET-UPSTREAM-01",
       "level": "Task",
       "title": "GIT：審核式 unset_upstream（不 checkout／不 --force）",
       "parentId": "S-GIT-WRITE-UNSET-UPSTREAM-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T09:12:00+08:00",
-      "updatedAt": "2026-12-19T10:30:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T10:00:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/267",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -26556,6 +26727,11 @@
           "at": "2026-12-19T10:30:00+08:00",
           "by": "dev-agent",
           "text": "No real RED: unset_upstream impl already on main; 3 scenario tests (pd_git_unset_upstream_01_1/2/3) GREEN on first run, nothing weakened. Lib suite 219 passed. Evidence: reports/dispatch-pd/PD-GIT-UNSET-UPSTREAM-01.md (local)."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/267 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26572,19 +26748,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests added; PR opened; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/267 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-CHERRY-PICK-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式 cherry-pick 既有提交，以免誤 rebase／force",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T11:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T10:30:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -26624,6 +26814,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T02:09Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26640,19 +26835,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Advanced with Task PD-GIT-CHERRY-PICK-01 (PR #268); awaiting independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-MERGE-FF-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式快轉合併本機分支，以免誤 --no-ff／-X",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T12:30:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -26692,6 +26901,11 @@
           "at": "2026-11-15T10:10:00+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-11-15T02:09Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26708,19 +26922,33 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Child task PD-GIT-MERGE-FF-01 READY_FOR_TDD (PR #270); awaiting independent acceptance. Not Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "S-GIT-WRITE-REPO-INIT-01",
       "level": "Story",
       "title": "作為開發者，我想要審核式初始化空資料夾為 Git 儲存庫，以免誤 clone",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T12:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
@@ -26765,6 +26993,11 @@
           "at": "2026-12-19T12:00:00+08:00",
           "by": "dev-agent",
           "text": "Child task PD-GIT-REPO-INIT-01 READY_FOR_TDD (PR #273); awaiting independent acceptance. Not Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26781,25 +27014,39 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Child task PD-GIT-REPO-INIT-01 READY_FOR_TDD (PR #273)."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: child Task Done/Blue; all bdd Green. Dev PR merged + independent acceptance + high-tier review. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-CHERRY-PICK-01",
       "level": "Task",
       "title": "GIT：審核式 cherry_pick（不 rebase／不 --ff／不 push）",
       "parentId": "S-GIT-WRITE-CHERRY-PICK-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T11:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T10:30:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/268",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -26818,6 +27065,11 @@
           "at": "2026-12-19T11:00:00+08:00",
           "by": "dev-agent",
           "text": "Real RED: cherry_pick absent on main; added port method + stubs, 3/5 pd_git_cherry_pick_01 tests FAILED (denied->PermissionDenied, approved applies commit, fake records), then GREEN 5 passed (3 std scenarios + fake + gated). Scenario 3 passes vacuously vs the always-erroring stub; real impl keeps it green with HEAD/worktree unchanged. Lib suite 224 passed. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-CHERRY-PICK-01.* (local)."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/268 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26834,25 +27086,39 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl added; PR #268 opened; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/268 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-MERGE-FF-01",
       "level": "Task",
       "title": "GIT：審核式 merge --ff-only 本機分支（不 -X／不 --no-ff）",
       "parentId": "S-GIT-WRITE-MERGE-FF-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T12:30:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T12:00:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/270",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 4
       },
@@ -26871,6 +27137,11 @@
           "at": "2026-12-19T12:30:00+08:00",
           "by": "dev-agent",
           "text": "Real RED: merge_ff_only absent on main; added port method + always-erroring stubs, 2/3 std pd_git_merge_ff_01 tests FAILED (denied->PermissionDenied, approved ff). Scenario 3 passes vacuously vs the erroring stub; real impl keeps it green with HEAD unchanged. GREEN: 5 passed (3 std + fake + gated); lib 230 passed; cargo build --workspace ok. Impl: git merge --ff-only -- <branch> after refs/heads existence check + branch-name guard; no --no-ff/-X/pull/rebase/push. UI/host wiring not done (not required). Evidence: reports/dispatch-pd/PD-GIT-MERGE-FF-01.md (local)."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/270 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26887,24 +27158,38 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl added; PR #270 opened; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/270 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-GIT-REPO-INIT-01",
       "level": "Task",
       "title": "GIT：審核式 git init（不 clone／不 --bare）",
       "parentId": "S-GIT-WRITE-REPO-INIT-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "",
       "createdAt": "2026-11-15T10:10:00+08:00",
-      "updatedAt": "2026-12-19T12:00:00+08:00",
+      "updatedAt": "2026-12-19T12:45:00+08:00",
       "startedAt": "2026-12-19T12:00:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/273",
       "estimate": {
         "hours": 4
@@ -26924,6 +27209,11 @@
           "at": "2026-12-19T12:00:00+08:00",
           "by": "dev-agent",
           "text": "RED 3/5 failed (stub) -> GREEN 5 passed; --lib 235 passed; PR #273 opened; READY_FOR_TDD for independent acceptance. Not Done."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/273 merged to main with rust-windows green. Owner-authorized batch closeout."
         }
       ],
       "history": [
@@ -26940,8 +27230,22 @@
           "from": "Todo",
           "to": "In Review",
           "note": "Tests+impl added; PR #273 opened; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "by": "roy791202 (Owner)",
+          "text": "Closeout: independent acceptance PASS (all scenarios GREEN; mutation experiments proved tests discriminating), high-tier review APPROVE, PR https://github.com/roy791202/AIAD/pull/273 merged to main with rust-windows green. Owner-authorized batch closeout."
+        },
+        {
+          "at": "2026-12-19T12:45:00+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "roy791202 (Owner)",
+          "note": "Owner-authorized Blue/Done closeout after PR merge + independent acceptance + high-tier review."
         }
-      ]
+      ],
+      "completedAt": "2026-12-19T12:45:00+08:00",
+      "approvedBy": "roy791202 (Owner)"
     },
     {
       "id": "PD-AIDEV-SKILLS-INDEX-01",
