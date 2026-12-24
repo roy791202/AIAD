@@ -7,6 +7,7 @@ pub mod clock;
 pub mod config;
 pub mod github;
 pub mod instance_lock;
+pub mod observe;
 mod process_tree;
 pub mod runner;
 pub mod state;

@@ -232,10 +232,6 @@ fn s_alert_06_1_enable_refuses_unusable_config() {
             with("alert_monitor.enabled", json!("true")),
             "alert_monitor.enabled",
         ),
-        (
-            with("alert_monitor.mode", json!("observe")),
-            "alert_monitor.mode",
-        ),
         ("{".to_string(), "JSON"),
     ] {
         let r = Root::new(&text);
@@ -395,7 +391,6 @@ fn should_reject_an_unknown_setting_at_any_level_by_its_full_name() {
     for path in [
         "github_token",
         "Repo",
-        "alert_monitor.mode",
         "alert_monitor.secret",
         "thresholds.in_qa",
         "thresholds.in_progress.token",
