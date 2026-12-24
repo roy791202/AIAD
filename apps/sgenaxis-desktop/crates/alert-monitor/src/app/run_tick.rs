@@ -1,5 +1,5 @@
-//! run-tick: read cards → judge (core) → write Yellow/Red through the narrow port.
-//! De-duplication and convergence across ticks are PD-ALERT-CONVERGE-01.
+//! run-tick: read cards → judge (core) → stage Yellow/Red through the narrow
+//! port → commit once. A card already at that light (or Red) is not touched.
 use crate::core::snapshot::{CardStatus, SignalSnapshot, WatchedCard};
 use crate::core::verdict::{Light, Verdict};
 use crate::core::{judge, TickVerdicts};
@@ -23,6 +23,8 @@ pub struct TickOutcome {
     pub skipped: Vec<CardIssue>,
     /// Verdicts that could not be written.
     pub errors: Vec<CardIssue>,
+    /// Housekeeping problems that did not stop the tick.
+    pub warnings: Vec<String>,
     /// The whole tick could not run.
     pub failure: Option<PortError>,
 }
@@ -113,23 +115,49 @@ fn aged_status(status: &str) -> Option<CardStatus> {
     }
 }
 
-/// Run one tick against injected ports.
+/// Run one tick against injected ports. If the board changes under the tick,
+/// it is read and judged once more; a second conflict waits for the next tick.
 pub fn run_tick(
     read: &dyn BoardReadPort,
     write: &mut dyn BoardWritePort,
     clock: &dyn ClockPort,
     thresholds: &dyn ThresholdConfigPort,
 ) -> TickOutcome {
+    let mut warnings = Vec::new();
+    for _ in 0..2 {
+        let (mut out, conflict) = attempt(read, write, clock, thresholds);
+        warnings.append(&mut out.warnings);
+        if !conflict {
+            out.warnings = warnings;
+            return out;
+        }
+    }
+    TickOutcome {
+        warnings,
+        failure: Some(PortError::Rejected(
+            "board changed again; left for the next tick".into(),
+        )),
+        ..TickOutcome::default()
+    }
+}
+
+/// One read-judge-commit pass; the flag says the board changed before the write.
+fn attempt(
+    read: &dyn BoardReadPort,
+    write: &mut dyn BoardWritePort,
+    clock: &dyn ClockPort,
+    thresholds: &dyn ThresholdConfigPort,
+) -> (TickOutcome, bool) {
     let mut out = TickOutcome::default();
     let Some(now) = parse_rfc3339(&clock.now_rfc3339()) else {
         out.failure = Some(PortError::Rejected("clock time is not RFC 3339".into()));
-        return out;
+        return (out, false);
     };
     let cards = match read.cards() {
         Ok(cards) => cards,
         Err(e) => {
             out.failure = Some(e);
-            return out;
+            return (out, false);
         }
     };
 
@@ -180,7 +208,16 @@ pub fn run_tick(
             _ => {}
         }
     }
-    out
+    let report = write.commit();
+    out.errors.extend(
+        report
+            .rejected
+            .into_iter()
+            .map(|(card_id, message)| CardIssue { card_id, message }),
+    );
+    out.warnings = report.warnings;
+    out.failure = report.failure;
+    (out, report.conflict)
 }
 
 fn apply_light(
@@ -194,8 +231,11 @@ fn apply_light(
         Light::Yellow => WritableLight::Yellow,
         Light::Red => WritableLight::Red,
     };
-    // Never soften a Red someone else raised (and keep their lightReason).
-    if light == WritableLight::Yellow && cards.iter().any(|c| c.id == card_id && c.light == "Red") {
+    // Same colour or a downgrade: leave the card, and whoever's reason, alone.
+    let settled =
+        |c: &CardView| c.light == "Red" || (light == WritableLight::Yellow && c.light == "Yellow");
+    // Judged per card object, so duplicate ids still reach the adapter's check.
+    if cards.iter().filter(|c| c.id == card_id).all(settled) {
         return Ok(());
     }
     write.set_light(card_id, light, reason)?;

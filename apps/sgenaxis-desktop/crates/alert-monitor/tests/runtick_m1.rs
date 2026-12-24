@@ -61,7 +61,7 @@ enum Write {
 }
 
 #[derive(Default)]
-struct RecordingBoardWrite(Vec<Write>);
+struct RecordingBoardWrite(Vec<Write>, usize);
 impl BoardWritePort for RecordingBoardWrite {
     fn set_light(&mut self, id: &str, l: WritableLight, reason: &str) -> Result<(), PortError> {
         self.0.push(Write::Light(id.into(), l, reason.into()));
@@ -78,6 +78,10 @@ impl BoardWritePort for RecordingBoardWrite {
     fn create_fix_card(&mut self, _: &FixCardSpec) -> Result<String, PortError> {
         self.0.push(Write::FixCard);
         Ok("FIX-1".into())
+    }
+    fn commit(&mut self) -> CommitReport {
+        self.1 += 1;
+        CommitReport::default()
     }
 }
 
@@ -142,11 +146,52 @@ fn board_text(items: Vec<Value>) -> String {
 }
 
 fn file_tick(path: &Path) -> TickOutcome {
-    let read = BoardJsonFile::new(path, Rc::new(FakeClock(NOW)));
+    file_tick_at(path, NOW)
+}
+
+fn file_tick_at(path: &Path, now: &'static str) -> TickOutcome {
+    let read = BoardJsonFile::new(path, Rc::new(FakeClock(now)));
     let mut write = read.clone();
     ScheduledTick::new()
-        .run(&read, &mut write, &FakeClock(NOW), &FakeThreshold)
+        .run(&read, &mut write, &FakeClock(now), &FakeThreshold)
         .unwrap()
+}
+
+/// Reads through the real adapter, then lets "someone else" edit the file.
+struct Meddler<F: Fn(usize)> {
+    inner: BoardJsonFile,
+    reads: std::cell::Cell<usize>,
+    after_read: F,
+}
+impl<F: Fn(usize)> BoardReadPort for Meddler<F> {
+    fn cards(&self) -> Result<Vec<CardView>, PortError> {
+        let cards = self.inner.cards()?;
+        self.reads.set(self.reads.get() + 1);
+        (self.after_read)(self.reads.get());
+        Ok(cards)
+    }
+}
+
+fn meddled_tick(path: &Path, after_read: impl Fn(usize)) -> (TickOutcome, usize) {
+    let inner = BoardJsonFile::new(path, Rc::new(FakeClock(NOW)));
+    let mut write = inner.clone();
+    let read = Meddler {
+        inner,
+        reads: Default::default(),
+        after_read,
+    };
+    let out = run_tick(&read, &mut write, &FakeClock(NOW), &FakeThreshold);
+    (out, read.reads.get())
+}
+
+fn stale(id: &str, extra: Value) -> Value {
+    item(
+        id,
+        "In Progress",
+        "Green",
+        "2026-12-19T09:00:00+08:00",
+        extra,
+    )
 }
 
 fn load(path: &Path) -> Value {
@@ -460,11 +505,9 @@ fn should_refuse_to_overwrite_a_board_changed_after_reading() {
     assert_eq!(read.cards().unwrap().len(), 1);
     let theirs = text.replace("\"t\"", "\"edited by someone else\"");
     fs::write(&p, &theirs).unwrap();
-    let r = write
-        .set_light("T-1", WritableLight::Yellow, "r")
-        .and_then(|()| write.append_history("T-1", "r"));
-    assert!(matches!(r, Err(PortError::Rejected(_))), "{r:?}");
-    assert!(write.append_note("T-1", "r").is_err());
+    write.set_light("T-1", WritableLight::Yellow, "r").unwrap();
+    write.append_history("T-1", "r").unwrap();
+    assert!(write.commit().conflict);
     assert_eq!(fs::read_to_string(&p).unwrap(), theirs);
 }
 
@@ -478,7 +521,8 @@ fn should_reject_missing_or_overlong_light_reason() {
     for bad in ["  ".to_string(), "x".repeat(201)] {
         assert!(b.set_light("T-1", WritableLight::Red, &bad).is_err());
     }
-    assert!(b.set_light("nope", WritableLight::Red, "r").is_err());
+    b.set_light("nope", WritableLight::Red, "r").unwrap();
+    assert_eq!(b.commit().rejected[0].0, "nope");
     assert_eq!(fs::read_to_string(&p).unwrap(), text);
 }
 
@@ -570,4 +614,285 @@ fn should_write_boards_that_pass_validate_board_rules() {
         "{stdout}{}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+// ---- acceptance findings on fd5f97df ----
+
+#[test]
+fn should_remove_only_its_own_stale_temp_files() {
+    let d = TempDir::new();
+    let p = d.board("board.json", &board_text(vec![]));
+    d.board("board.json.monitor-123.tmp", "stale");
+    let keep = [
+        "board.json.monitor-.tmp",
+        "board.json.monitor-12a.tmp",
+        "board.json.monitor-1.tmp.bak",
+        "other.json.monitor-1.tmp",
+        "old-board.json.monitor-1.tmp",
+        "board.json.tmp",
+    ];
+    for name in keep {
+        d.board(name, "keep");
+    }
+    let out = file_tick(&p);
+    assert!(out.is_success() && out.warnings.is_empty(), "{out:?}");
+    assert!(!d.0.join("board.json.monitor-123.tmp").exists());
+    for name in keep {
+        assert!(d.0.join(name).exists(), "removed {name}");
+    }
+}
+
+#[test]
+fn should_report_temp_cleanup_failure_without_stopping_the_tick() {
+    let d = TempDir::new();
+    let p = d.board("board.json", &board_text(vec![stale("T-1", json!({}))]));
+    fs::create_dir(d.0.join("board.json.monitor-9.tmp")).unwrap();
+    let out = file_tick(&p);
+    assert_eq!(out.warnings.len(), 1, "{out:?}");
+    assert!(out.is_success());
+    assert_eq!(load(&p)["items"][0]["light"], "Yellow");
+}
+
+#[test]
+fn should_not_touch_the_board_before_commit_and_commit_once_per_tick() {
+    let d = TempDir::new();
+    let text = board_text(vec![stale("A", json!({})), stale("B", json!({}))]);
+    let p = d.board("board.json", &text);
+    let mut b = BoardJsonFile::new(&p, Rc::new(FakeClock(NOW)));
+    b.cards().unwrap();
+    for id in ["A", "B"] {
+        b.set_light(id, WritableLight::Yellow, "r").unwrap();
+        b.append_note(id, "r").unwrap();
+        b.append_history(id, "r").unwrap();
+        assert_eq!(
+            fs::read_to_string(&p).unwrap(),
+            text,
+            "written before commit"
+        );
+    }
+    assert_eq!(b.commit(), CommitReport::default());
+    let v = load(&p);
+    assert_eq!(
+        (&v["items"][0]["light"], &v["items"][1]["light"]),
+        (&json!("Yellow"), &json!("Yellow"))
+    );
+
+    let mut w = RecordingBoardWrite::default();
+    let cards = vec![
+        card("A", "In Progress", "2026-12-19T09:00:00+08:00"),
+        card("B", "In Progress", "2026-12-19T09:00:00+08:00"),
+    ];
+    run_tick(&FakeBoard(cards), &mut w, &FakeClock(NOW), &FakeThreshold);
+    assert_eq!(w.1, 1);
+}
+
+#[test]
+fn should_skip_only_the_violating_card() {
+    let d = TempDir::new();
+    let dup = stale("DUP", json!({}));
+    let p = d.board(
+        "board.json",
+        &board_text(vec![
+            dup.clone(),
+            stale(
+                "FULL",
+                json!({ "notes": vec![json!({ "text": "n" }); 100] }),
+            ),
+            stale("BAD", json!({ "notes": "not an array" })),
+            stale("GOOD", json!({})),
+            dup,
+        ]),
+    );
+    let before = load(&p);
+    let out = file_tick(&p);
+    let after = load(&p);
+    for i in [0, 1, 2, 4] {
+        assert_eq!(after["items"][i], before["items"][i], "card {i} changed");
+    }
+    assert_eq!(after["items"][3]["light"], "Yellow");
+    let mut ids: Vec<&str> = out.errors.iter().map(|e| e.card_id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["BAD", "DUP", "FULL"]);
+}
+
+#[test]
+fn should_accept_exactly_the_last_free_note_and_history_slot() {
+    let d = TempDir::new();
+    let p = d.board(
+        "board.json",
+        &board_text(vec![stale(
+            "T-1",
+            json!({
+                "notes": vec![json!({ "text": "n" }); 99],
+                "history": vec![json!({ "at": NOW }); 199]
+            }),
+        )]),
+    );
+    let out = file_tick(&p);
+    assert!(out.is_success(), "{out:?}");
+    let c = load(&p)["items"][0].clone();
+    assert_eq!(c["notes"].as_array().unwrap().len(), 100);
+    assert_eq!(c["history"].as_array().unwrap().len(), 200);
+}
+
+#[test]
+fn should_replace_atomically_leaving_the_old_file_intact() {
+    let d = TempDir::new();
+    let text = board_text(vec![stale("T-1", json!({}))]);
+    let p = d.board("board.json", &text);
+    // A second name for the old file: an in-place write would change it too.
+    let witness = d.0.join("witness.json");
+    fs::hard_link(&p, &witness).unwrap();
+    assert!(file_tick(&p).is_success());
+    assert_ne!(fs::read_to_string(&p).unwrap(), text);
+    assert_eq!(fs::read_to_string(&witness).unwrap(), text);
+}
+
+#[test]
+fn should_recompute_once_when_the_board_changes_before_the_replace() {
+    let d = TempDir::new();
+    let text = board_text(vec![stale("T-1", json!({}))]);
+    let p = d.board("board.json", &text);
+    let theirs = text.replace("\"t\"", "\"edited by someone else\"");
+    let (out, reads) = meddled_tick(&p, |n| {
+        if n == 1 {
+            fs::write(&p, &theirs).unwrap();
+        }
+    });
+    assert!(out.is_success(), "{out:?}");
+    assert_eq!(reads, 2);
+    let c = load(&p)["items"][0].clone();
+    assert_eq!(c["title"], "edited by someone else");
+    assert_eq!(c["light"], "Yellow");
+    assert_eq!(c["notes"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn should_give_up_after_a_second_conflict_without_overwriting() {
+    let d = TempDir::new();
+    let text = board_text(vec![stale("T-1", json!({}))]);
+    let p = d.board("board.json", &text);
+    let theirs = |n: usize| text.replace("\"t\"", &format!("\"edit {n}\""));
+    let (out, reads) = meddled_tick(&p, |n| fs::write(&p, theirs(n)).unwrap());
+    assert!(!out.is_success() && out.failure.is_some(), "{out:?}");
+    assert_eq!(reads, 2);
+    assert_eq!(fs::read_to_string(&p).unwrap(), theirs(2));
+    assert_eq!(
+        fs::read_dir(&d.0).unwrap().count(),
+        1,
+        "temp file left behind"
+    );
+}
+
+#[test]
+fn should_write_nothing_when_the_light_is_already_there_or_higher() {
+    let d = TempDir::new();
+    let theirs = json!({ "lightReason": "written by a human" });
+    let text = board_text(vec![
+        item(
+            "Y",
+            "In Progress",
+            "Yellow",
+            "2026-12-19T09:00:00+08:00",
+            theirs.clone(),
+        ),
+        item(
+            "R",
+            "In Progress",
+            "Red",
+            "2026-12-01T00:00:00+08:00",
+            theirs.clone(),
+        ),
+        item(
+            "R2",
+            "In Progress",
+            "Red",
+            "2026-12-19T09:00:00+08:00",
+            theirs,
+        ),
+    ]);
+    let p = d.board("board.json", &text);
+    assert!(file_tick(&p).is_success());
+    assert_eq!(fs::read_to_string(&p).unwrap(), text);
+}
+
+// ---- the monitor's own write must not reset the stall timer ----
+
+/// Last real progress 10:00; Yellow is due 12:00, Red 14:00.
+fn yellowed_at_noon(d: &TempDir) -> PathBuf {
+    let p = d.board(
+        "board.json",
+        &board_text(vec![item(
+            "T-1",
+            "In Progress",
+            "Green",
+            "2026-12-19T10:00:00+08:00",
+            json!({}),
+        )]),
+    );
+    assert!(file_tick_at(&p, NOW).is_success());
+    assert_eq!(load(&p)["items"][0]["light"], "Yellow");
+    p
+}
+
+#[test]
+fn should_turn_red_240_minutes_after_the_original_progress() {
+    let d = TempDir::new();
+    let p = yellowed_at_noon(&d);
+    let c = load(&p)["items"][0].clone();
+    assert!(c["history"][0]["note"]
+        .as_str()
+        .unwrap()
+        .ends_with("; progress-at=2026-12-19T10:00:00+08:00"));
+    file_tick_at(&p, "2026-12-19T13:59:00+08:00");
+    assert_eq!(load(&p)["items"][0]["light"], "Yellow");
+    assert!(file_tick_at(&p, "2026-12-19T14:00:00+08:00").is_success());
+    let c = load(&p)["items"][0].clone();
+    assert_eq!(c["light"], "Red");
+    assert!(c["history"][1]["note"]
+        .as_str()
+        .unwrap()
+        .ends_with("; progress-at=2026-12-19T10:00:00+08:00"));
+}
+
+#[test]
+fn should_restart_the_timer_when_someone_else_updates() {
+    let d = TempDir::new();
+    let p = yellowed_at_noon(&d);
+    let mut v = load(&p);
+    v["items"][0]["updatedAt"] = json!("2026-12-19T13:00:00+08:00");
+    v["items"][0]["light"] = json!("Green");
+    fs::write(&p, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    let before = fs::read_to_string(&p).unwrap();
+    file_tick_at(&p, "2026-12-19T14:00:00+08:00");
+    assert_eq!(fs::read_to_string(&p).unwrap(), before);
+    file_tick_at(&p, "2026-12-19T15:00:00+08:00");
+    assert_eq!(load(&p)["items"][0]["light"], "Yellow");
+}
+
+#[test]
+fn should_trust_only_a_well_formed_monitor_history_entry() {
+    let old = "progress-at=2026-12-01T00:00:00+08:00";
+    let entry = |by: &str, at: &str, note: &str| json!({ "by": by, "at": at, "note": note });
+    let untrusted = [
+        entry("monitor", NOW, "stalled; progress-at=yesterday"),
+        entry("monitor", NOW, &format!("{old} trailing")),
+        entry("monitor", NOW, "stalled"),
+        entry("monitor", NOW, &format!("stalled {old}")),
+        entry("dev-agent", NOW, &format!("x; {old}")),
+        entry("monitor", "2026-12-18T00:00:00+08:00", &format!("x; {old}")),
+    ];
+    for h in untrusted {
+        let d = TempDir::new();
+        let text = board_text(vec![item(
+            "T-1",
+            "In Progress",
+            "Green",
+            NOW,
+            json!({ "history": [h], "title": old, "notes": [{ "by": "monitor", "at": NOW, "text": format!("x; {old}") }] }),
+        )]);
+        let p = d.board("board.json", &text);
+        assert!(file_tick(&p).is_success());
+        assert_eq!(fs::read_to_string(&p).unwrap(), text, "{h}");
+    }
 }

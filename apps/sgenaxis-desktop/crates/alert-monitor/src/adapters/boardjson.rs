@@ -1,17 +1,22 @@
 //! `board.json` adapter behind `BoardReadPort` / `BoardWritePort`.
 //!
-//! Writes edit only the target card's text in place (field order, encoding, BOM
-//! and line endings stay as they were) and replace the file atomically. A write
-//! is refused when the file differs from what this adapter last read or wrote.
-//! The compare and the rename are not one OS operation: a writer landing between
-//! them is not detected.
+//! One read and one write per tick: `cards` reads the file, the write methods
+//! stage changes in memory, and `commit` applies them all with one atomic
+//! replace. Only the text of changed cards is edited, so field order, encoding,
+//! BOM and line endings stay as they were. A card that breaks a rule is left out
+//! and reported; the others are still written.
 //!
-//! A light change is one atomic write: `set_light` stages it, `append_note` for
-//! the same card joins it, and `append_history` commits it. A staged change that
-//! is never committed is not written.
+//! `commit` compares the file with what `cards` read right before the rename and
+//! writes nothing if it differs. The compare and the rename are two separate OS
+//! operations: a change landing between them is overwritten without notice.
+//!
+//! The monitor's own light write moves `updatedAt`, so the history entry it adds
+//! records the last real progress as a trailing `; progress-at=<RFC 3339>`, and
+//! `cards` reports that time while the entry is still the card's latest update.
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
-    BoardReadPort, BoardWritePort, CardView, ClockPort, FixCardSpec, PortError, WritableLight,
+    BoardReadPort, BoardWritePort, CardView, ClockPort, CommitReport, FixCardSpec, PortError,
+    WritableLight,
 };
 use serde_json::Value;
 use std::cell::RefCell;
@@ -27,19 +32,42 @@ const MAX_HISTORY: usize = 200;
 const MAX_REASON: usize = 200;
 const MAX_NOTE: usize = 2000;
 const MAX_HISTORY_NOTE: usize = 1000;
+const TEMP_MARK: &str = ".monitor-";
 
+const PROGRESS_MARK: &str = "; progress-at=";
+
+/// Changes waiting for `commit` on one card.
+#[derive(Default)]
 struct Staged {
     card_id: String,
-    light: &'static str,
-    reason: String,
+    light: Option<(&'static str, String)>,
     notes: Vec<String>,
+    history: Vec<String>,
 }
 
 #[derive(Default)]
 struct State {
-    /// File content as last read or written: the conflict baseline.
+    /// File content as last read or written: what staged changes are based on.
     baseline: Option<String>,
-    staged: Option<Staged>,
+    staged: Vec<Staged>,
+    warnings: Vec<String>,
+}
+
+impl State {
+    fn staged_for(&mut self, card_id: &str) -> &mut Staged {
+        let at = self
+            .staged
+            .iter()
+            .position(|s| s.card_id == card_id)
+            .unwrap_or_else(|| {
+                self.staged.push(Staged {
+                    card_id: card_id.into(),
+                    ..Staged::default()
+                });
+                self.staged.len() - 1
+            });
+        &mut self.staged[at]
+    }
 }
 
 /// Clones share the baseline, so one clone can read and another write.
@@ -102,6 +130,57 @@ fn find_card<'a>(board: &'a Value, card_id: &str) -> Result<(usize, &'a Value), 
         (None, _) => Err(rejected(format!("unknown card {card_id}"))),
         _ => Err(rejected(format!("duplicate card id {card_id}"))),
     }
+}
+
+/// When the card last made real progress: `updatedAt`, unless that stamp is the
+/// monitor's own latest history entry carrying a well-formed `progress-at`.
+/// Notes and titles are never consulted.
+fn progress_at(card: &Value) -> &str {
+    let updated = str_of(card, "updatedAt");
+    card.get("history")
+        .and_then(Value::as_array)
+        .and_then(|h| h.last())
+        .filter(|h| str_of(h, "by") == ACTOR && str_of(h, "at") == updated)
+        .and_then(|h| str_of(h, "note").rsplit_once(PROGRESS_MARK))
+        .map(|(_, time)| time)
+        .filter(|time| parse_rfc3339(time).is_some())
+        .unwrap_or(updated)
+}
+
+/// Remove temp files an interrupted write left next to this board: exactly
+/// `<board file name>.monitor-<digits>.tmp`. Returns what could not be done.
+fn remove_stale_temps(path: &Path) -> Vec<String> {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return Vec::new();
+    };
+    let prefix = format!("{name}{TEMP_MARK}");
+    let dir = match path.parent() {
+        Some(d) if !d.as_os_str().is_empty() => d,
+        _ => Path::new("."),
+    };
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => return vec![format!("temp cleanup skipped: {:?}", e.kind())],
+    };
+    let mut warnings = Vec::new();
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let stale = file
+            .to_str()
+            .and_then(|f| f.strip_prefix(&prefix))
+            .and_then(|f| f.strip_suffix(".tmp"))
+            .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|c| c.is_ascii_digit()));
+        if stale {
+            if let Err(e) = fs::remove_file(entry.path()) {
+                warnings.push(format!(
+                    "could not remove {}: {:?}",
+                    file.to_string_lossy(),
+                    e.kind()
+                ));
+            }
+        }
+    }
+    warnings
 }
 
 // ---- span scanning over text already validated as JSON ----
@@ -269,19 +348,78 @@ fn push_object(text: &mut String, open: usize, key: &str, fields: &[(&str, &str)
     }
 }
 
-/// Byte span of the `index`-th card object. Edits then work on that slice only.
-fn card_span(text: &str, index: usize) -> Result<Range<usize>, PortError> {
+/// Byte spans of the card objects, in `items` order.
+fn card_spans(text: &str) -> Vec<Range<usize>> {
     let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
     let root = skip_ws(text.as_bytes(), bom);
     member(text, root, "items")
-        .and_then(|items| children(text, items.start).into_iter().nth(index))
-        .map(|(_, span)| span)
-        .ok_or_else(|| rejected("card not found in board text"))
+        .map(|items| {
+            children(text, items.start)
+                .into_iter()
+                .map(|(_, span)| span)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
-fn replace_atomically(path: &Path, content: &str, expected: &str) -> Result<(), PortError> {
+/// The new text of one card (its opening brace at offset 0), or why it may not
+/// be written.
+fn edit_card(
+    card: &Value,
+    mut edited: String,
+    staged: &Staged,
+    now: &str,
+    at: i64,
+    nl: &str,
+) -> Result<String, PortError> {
+    if count_of(card, "notes")? + staged.notes.len() > MAX_NOTES {
+        return Err(rejected(format!("notes are full ({MAX_NOTES})")));
+    }
+    if count_of(card, "history")? + staged.history.len() > MAX_HISTORY {
+        return Err(rejected(format!("history is full ({MAX_HISTORY})")));
+    }
+    let old_light = str_of(card, "light");
+    let mut new_light = old_light;
+    let mut progress = None;
+    if let Some((light, reason)) = &staged.light {
+        new_light = light;
+        set_string(&mut edited, 0, "light", light, nl);
+        set_string(&mut edited, 0, "lightReason", reason, nl);
+        if *light != old_light {
+            if parse_rfc3339(str_of(card, "createdAt")).is_some_and(|c| at < c) {
+                return Err(rejected("clock is earlier than the card's createdAt"));
+            }
+            progress = Some(progress_at(card)).filter(|p| parse_rfc3339(p).is_some());
+            set_string(&mut edited, 0, "updatedAt", now, nl);
+        }
+    }
+    for note in &staged.notes {
+        let fields = [("at", now), ("by", ACTOR), ("text", note)];
+        push_object(&mut edited, 0, "notes", &fields, nl);
+    }
+    for note in &staged.history {
+        let note = match progress {
+            Some(p) => format!("{note}{PROGRESS_MARK}{p}"),
+            None => note.clone(),
+        };
+        check_text("history note", &note, MAX_HISTORY_NOTE)?;
+        let fields = [
+            ("at", now),
+            ("from", old_light),
+            ("to", new_light),
+            ("by", ACTOR),
+            ("note", &note),
+        ];
+        push_object(&mut edited, 0, "history", &fields, nl);
+    }
+    serde_json::from_str::<Value>(&edited).map_err(|_| rejected("edit would corrupt the card"))?;
+    Ok(edited)
+}
+
+/// `Ok(false)`: the board no longer matches `expected`; nothing was replaced.
+fn replace_atomically(path: &Path, content: &str, expected: &str) -> Result<bool, PortError> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".monitor-{}.tmp", std::process::id()));
+    name.push(format!("{TEMP_MARK}{}.tmp", std::process::id()));
     let tmp = path.with_file_name(name);
     let result = (|| {
         let mut f = fs::File::create(&tmp).map_err(|e| io_err("create temp board", e))?;
@@ -291,21 +429,15 @@ fn replace_atomically(path: &Path, content: &str, expected: &str) -> Result<(), 
         drop(f);
         // Last look right before the swap.
         if fs::read_to_string(path).map_err(|e| io_err("read board", e))? != expected {
-            return Err(rejected("board changed since it was read; not overwritten"));
+            return Ok(false);
         }
-        fs::rename(&tmp, path).map_err(|e| io_err("replace board", e))
+        fs::rename(&tmp, path).map_err(|e| io_err("replace board", e))?;
+        Ok(true)
     })();
-    if result.is_err() {
+    if !matches!(result, Ok(true)) {
         let _ = fs::remove_file(&tmp);
     }
     result
-}
-
-/// What one commit changes on a card.
-struct Change<'a> {
-    light: Option<(&'a str, &'a str)>,
-    notes: &'a [String],
-    history_note: Option<&'a str>,
 }
 
 impl BoardJsonFile {
@@ -321,79 +453,56 @@ impl BoardJsonFile {
         fs::read_to_string(&self.path).map_err(|e| io_err("read board", e))
     }
 
-    /// Current content, refused if it moved away from the baseline.
-    fn unchanged_text(&self) -> Result<String, PortError> {
-        let text = self.read_text()?;
-        match &self.state.borrow().baseline {
-            Some(b) if *b != text => Err(rejected("board changed since it was read")),
-            _ => Ok(text),
-        }
-    }
-
-    fn commit(&self, card_id: &str, change: Change<'_>) -> Result<(), PortError> {
-        let original = self.unchanged_text()?;
+    fn write_staged(&self, staged: &[Staged], report: &mut CommitReport) -> Result<(), PortError> {
+        let original = self
+            .state
+            .borrow()
+            .baseline
+            .clone()
+            .ok_or_else(|| rejected("the board was not read"))?;
         let board = parse_board(&original)?;
-        let (index, card) = find_card(&board, card_id)?;
-
-        if count_of(card, "notes")? + change.notes.len() > MAX_NOTES {
-            return Err(rejected(format!("notes are full ({MAX_NOTES})")));
-        }
-        if change.history_note.is_some() && count_of(card, "history")? >= MAX_HISTORY {
-            return Err(rejected(format!("history is full ({MAX_HISTORY})")));
-        }
+        let spans = card_spans(&original);
         let now = self.clock.now_rfc3339();
         let at = parse_rfc3339(&now).ok_or_else(|| rejected("clock time is not RFC 3339"))?;
-
-        let old_light = str_of(card, "light");
-        let new_light = change.light.map_or(old_light, |(l, _)| l);
         let nl = if original.contains("\r\n") {
             "\r\n"
         } else {
             "\n"
         };
-        let span = card_span(&original, index)?;
-        // The card object alone; its opening brace is at offset 0.
-        let mut edited = original[span.clone()].to_string();
-        if let Some((light, reason)) = change.light {
-            set_string(&mut edited, 0, "light", light, nl);
-            set_string(&mut edited, 0, "lightReason", reason, nl);
-            if light != old_light {
-                if parse_rfc3339(str_of(card, "createdAt")).is_some_and(|c| at < c) {
-                    return Err(rejected("clock is earlier than the card's createdAt"));
-                }
-                set_string(&mut edited, 0, "updatedAt", &now, nl);
+
+        let mut edits = Vec::new();
+        for change in staged {
+            let edit = find_card(&board, &change.card_id).and_then(|(index, card)| {
+                let span = spans
+                    .get(index)
+                    .cloned()
+                    .ok_or_else(|| rejected("card not found in board text"))?;
+                let slice = original[span.clone()].to_string();
+                edit_card(card, slice, change, &now, at, nl).map(|new| (span, new))
+            });
+            match edit {
+                Ok(edit) => edits.push(edit),
+                Err(e) => report
+                    .rejected
+                    .push((change.card_id.clone(), e.to_string())),
             }
         }
-        for note in change.notes {
-            let fields = [("at", now.as_str()), ("by", ACTOR), ("text", note)];
-            push_object(&mut edited, 0, "notes", &fields, nl);
+        if edits.is_empty() {
+            return Ok(());
         }
-        if let Some(note) = change.history_note {
-            let fields = [
-                ("at", now.as_str()),
-                ("from", old_light),
-                ("to", new_light),
-                ("by", ACTOR),
-                ("note", note),
-            ];
-            push_object(&mut edited, 0, "history", &fields, nl);
-        }
-
-        serde_json::from_str::<Value>(&edited)
-            .map_err(|_| rejected("edit would corrupt the board"))?;
+        // Back to front, so earlier spans stay valid.
+        edits.sort_by_key(|(span, _)| std::cmp::Reverse(span.start));
         let mut text = original.clone();
-        text.replace_range(span, &edited);
-        replace_atomically(&self.path, &text, &original)?;
-        self.state.borrow_mut().baseline = Some(text);
-        Ok(())
-    }
-
-    fn take_staged(&self, card_id: &str) -> Option<Staged> {
-        let mut state = self.state.borrow_mut();
-        match &state.staged {
-            Some(s) if s.card_id == card_id => state.staged.take(),
-            _ => None,
+        for (span, new) in edits {
+            text.replace_range(span, &new);
         }
+        parse_board(&text).map_err(|_| rejected("edit would corrupt the board"))?;
+        if replace_atomically(&self.path, &text, &original)? {
+            self.state.borrow_mut().baseline = Some(text);
+        } else {
+            report.conflict = true;
+        }
+        Ok(())
     }
 }
 
@@ -411,12 +520,14 @@ impl BoardReadPort for BoardJsonFile {
                 id: str_of(c, "id").into(),
                 status: str_of(c, "status").into(),
                 light: str_of(c, "light").into(),
-                updated_at: str_of(c, "updatedAt").into(),
+                updated_at: progress_at(c).into(),
             })
             .collect();
+        let warnings = remove_stale_temps(&self.path);
         let mut state = self.state.borrow_mut();
         state.baseline = Some(text);
-        state.staged = None;
+        state.staged.clear();
+        state.warnings = warnings;
         Ok(cards)
     }
 }
@@ -428,57 +539,52 @@ impl BoardWritePort for BoardJsonFile {
         light: WritableLight,
         reason: &str,
     ) -> Result<(), PortError> {
-        self.state.borrow_mut().staged = None;
         check_text("lightReason", reason, MAX_REASON)?;
-        let board = parse_board(&self.unchanged_text()?)?;
-        find_card(&board, card_id)?;
-        self.state.borrow_mut().staged = Some(Staged {
-            card_id: card_id.into(),
-            light: match light {
-                WritableLight::Yellow => "Yellow",
-                WritableLight::Red => "Red",
-            },
-            reason: reason.into(),
-            notes: Vec::new(),
-        });
+        let light = match light {
+            WritableLight::Yellow => "Yellow",
+            WritableLight::Red => "Red",
+        };
+        self.state.borrow_mut().staged_for(card_id).light = Some((light, reason.into()));
         Ok(())
     }
 
     fn append_note(&mut self, card_id: &str, text: &str) -> Result<(), PortError> {
         check_text("note", text, MAX_NOTE)?;
-        if let Some(s) = self.state.borrow_mut().staged.as_mut() {
-            if s.card_id == card_id {
-                s.notes.push(text.into());
-                return Ok(());
-            }
-        }
-        let notes = [text.to_string()];
-        self.commit(
-            card_id,
-            Change {
-                light: None,
-                notes: &notes,
-                history_note: None,
-            },
-        )
+        let mut state = self.state.borrow_mut();
+        state.staged_for(card_id).notes.push(text.into());
+        Ok(())
     }
 
     fn append_history(&mut self, card_id: &str, note: &str) -> Result<(), PortError> {
         check_text("history note", note, MAX_HISTORY_NOTE)?;
-        let staged = self.take_staged(card_id);
-        self.commit(
-            card_id,
-            Change {
-                light: staged.as_ref().map(|s| (s.light, s.reason.as_str())),
-                notes: staged.as_ref().map_or(&[], |s| &s.notes),
-                history_note: Some(note),
-            },
-        )
+        let mut state = self.state.borrow_mut();
+        state.staged_for(card_id).history.push(note.into());
+        Ok(())
     }
 
     fn create_fix_card(&mut self, _fix: &FixCardSpec) -> Result<String, PortError> {
         Err(rejected(
             "FIX cards are not implemented (PD-ALERT-FIXCARD-01)",
         ))
+    }
+
+    fn commit(&mut self) -> CommitReport {
+        let (staged, warnings) = {
+            let mut state = self.state.borrow_mut();
+            (
+                std::mem::take(&mut state.staged),
+                std::mem::take(&mut state.warnings),
+            )
+        };
+        let mut report = CommitReport {
+            warnings,
+            ..CommitReport::default()
+        };
+        if !staged.is_empty() {
+            if let Err(e) = self.write_staged(&staged, &mut report) {
+                report.failure = Some(e);
+            }
+        }
+        report
     }
 }

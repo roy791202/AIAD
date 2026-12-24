@@ -27,6 +27,9 @@ impl BoardWritePort for RecordingBoardWrite {
     fn create_fix_card(&mut self, _fix: &FixCardSpec) -> Result<String, PortError> {
         Ok("FIX-1".into())
     }
+    fn commit(&mut self) -> CommitReport {
+        CommitReport::default()
+    }
 }
 
 #[test]
