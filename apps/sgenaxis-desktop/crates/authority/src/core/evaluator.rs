@@ -1,8 +1,8 @@
 //! Pure decision rule, and the only way to turn an allowed decision into a token.
 use super::contracts::{
-    is_blank, is_hash, utc_instant, Action, Authorization, AuthorizedOperation, Decision,
-    GateState, Grant, GrantMode, GrantStatus, PolicyStatus, Rationale, Refusal, RemoteState,
-    RequestSnapshot, RequiredEvidence, AUDIT_DIGEST_PLACEHOLDER,
+    is_blank, is_hash, known_head, plain_name, utc_instant, Action, Authorization,
+    AuthorizedOperation, Decision, GateState, Grant, GrantMode, GrantStatus, PolicyStatus,
+    Rationale, Refusal, RemoteState, RequestSnapshot, RequiredEvidence, AUDIT_DIGEST_PLACEHOLDER,
 };
 
 /// Marks evidence that could not be used. The audit rules look for this exact spelling.
@@ -110,6 +110,23 @@ fn check_grant(findings: &mut Findings, snapshot: &RequestSnapshot, grant: &Gran
         let wildcard = format!("grant {field} holds a wildcard, which matches nothing");
         findings.require(!granted.contains('*'), Severity::Deny, &wildcard);
     }
+    for (field, text) in [
+        ("grant_id", &grant.grant_id),
+        ("issuer", &grant.issuer),
+        ("subject", &grant.subject),
+        ("action", &grant.action),
+        ("resource", &grant.resource),
+        ("target", &grant.target),
+        ("approval_ref", &grant.approval_ref),
+    ] {
+        let blank = format!("grant {field} is blank");
+        findings.require(!is_blank(text), Severity::Deny, &blank);
+    }
+    findings.require(
+        grant.version >= 1,
+        Severity::Deny,
+        "grant version is not valid",
+    );
     let status = match grant.status {
         GrantStatus::Active => None,
         GrantStatus::Revoked => Some("grant is revoked"),
@@ -122,7 +139,7 @@ fn check_grant(findings: &mut Findings, snapshot: &RequestSnapshot, grant: &Gran
         "grant mode cannot be used; only A4 can",
     );
     findings.require(
-        grant.issuer != grant.subject,
+        plain_name(&grant.issuer) != plain_name(&grant.subject),
         Severity::Deny,
         "grant issuer and subject are the same",
     );
@@ -219,18 +236,26 @@ fn check_policy(findings: &mut Findings, snapshot: &RequestSnapshot) {
     );
 }
 
-/// What a merge needs besides the gates: the lists to compare the diff with, and the
-/// branch the pull request really goes to.
+/// What a merge needs besides the gates: the two lists of paths to compare, the heads, and
+/// the branch the pull request really goes to.
 fn check_merge_scope(findings: &mut Findings, snapshot: &RequestSnapshot) {
     if let Some(policy) = &snapshot.policy {
         if policy.protected_paths.iter().all(|entry| is_blank(entry)) {
             findings.missing(Severity::Deny, "protected_paths");
         }
     }
+    if known_head(&snapshot.request.head_sha).is_none() {
+        findings.missing(Severity::Block, "request_head");
+    }
     let Some(platform) = &snapshot.platform else {
         return;
     };
-    if platform.diff_paths.is_none() {
+    if known_head(&platform.head_sha).is_none() {
+        findings.missing(Severity::Block, "platform_head");
+    }
+    // An empty list, or one with a blank entry, does not tell what changes.
+    let diff = platform.diff_paths.as_deref().unwrap_or_default();
+    if diff.is_empty() || diff.iter().any(|path| is_blank(path)) {
         findings.missing(Severity::Deny, "diff_paths");
     }
     match &platform.target {

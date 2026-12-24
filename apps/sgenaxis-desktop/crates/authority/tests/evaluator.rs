@@ -97,6 +97,24 @@ fn assert_decision(change: Change, expected: &str, phrase: &str, missing: &[&str
 
 /// Every single reason to refuse: the change, a phrase of its reason, what is missing.
 const DENIED: &[(Change, &str, &[&str])] = &[
+    (|s| grant(s).grant_id.clear(), "grant_id is blank", &[]),
+    (|s| grant(s).issuer.clear(), "issuer is blank", &[]),
+    (
+        |s| grant(s).approval_ref.clear(),
+        "approval_ref is blank",
+        &[],
+    ),
+    (|s| grant(s).version = 0, "version", &[]),
+    (
+        |s| platform(s).diff_paths = Some(vec![]),
+        "diff_paths",
+        &["missing:diff_paths"],
+    ),
+    (
+        |s| platform(s).diff_paths = Some(vec!["a.rs".into(), " ".into()]),
+        "diff_paths",
+        &["missing:diff_paths"],
+    ),
     (
         |s| s.grant = None,
         "no active grant (default-deny)",
@@ -276,9 +294,17 @@ const BLOCKED: &[(Change, &str, &[&str])] = &[
         "head",
         &[],
     ),
-    (|s| platform(s).head_sha = None, "head", &[]),
+    (
+        |s| platform(s).head_sha = None,
+        "head",
+        &["missing:platform_head"],
+    ),
     (|s| s.request.head_sha = Some(OLD_HEAD.into()), "head", &[]),
-    (|s| s.request.head_sha = None, "head", &[]),
+    (
+        |s| s.request.head_sha = None,
+        "head",
+        &["missing:request_head"],
+    ),
 ];
 
 const WAIT: &[(Change, &str, &[&str])] = &[
@@ -827,23 +853,207 @@ fn s_da_02_1_authorize_only_when_allowed_and_not_applied() {
 
 /// The decision passes for these: only building the token can notice.
 #[test]
-fn s_da_02_1_authorize_needs_every_operation_field() {
-    let without_number = changed(|s| s.request.pr_number = None);
-    assert!(is_refused_as(&authorize(&without_number), "BLOCKED"));
+fn s_da_02_1_authorize_needs_a_pull_request_number() {
+    for number in [None, Some(0)] {
+        let result = authorize(&changed(|s| s.request.pr_number = number));
+        assert!(is_refused_as(&result, "BLOCKED"), "{number:?}: {result:?}");
+    }
+}
+
+/// Every text of a grant. The pattern has no `..`: a new field of `Grant` stops this from
+/// compiling until it is decided here what makes it unusable.
+fn grant_texts(grant: &mut Grant) -> [(&'static str, &mut String); 11] {
+    let Grant {
+        grant_id,
+        issuer,
+        subject,
+        action,
+        resource,
+        target,
+        approval_ref,
+        version: _, // a number, see s_da_02_1_every_grant_field_is_mandatory
+        mode: _,    // see s_da_02_1_mode_other_than_a4_denied
+        status: _,  // see s_da_02_5_revoked_denied and `DENIED` for the draft
+        valid_from,
+        expires_at,
+        loop_fingerprint,
+        policy_digest,
+    } = grant;
+    [
+        ("grant_id", grant_id),
+        ("issuer", issuer),
+        ("subject", subject),
+        ("action", action),
+        ("resource", resource),
+        ("target", target),
+        ("approval_ref", approval_ref),
+        ("valid_from", valid_from),
+        ("expires_at", expires_at),
+        ("loop_fingerprint", loop_fingerprint),
+        ("policy_digest", policy_digest),
+    ]
+}
+
+/// Makes request, policy and platform say what the grant says, so that no comparison
+/// between them can be what refuses.
+fn agree_with_grant(s: &mut RequestSnapshot) {
+    let grant = s.grant.clone().unwrap();
+    s.request.subject = grant.subject;
+    s.request.resource = grant.resource;
+    s.request.target = grant.target.clone();
+    platform(s).target = Some(grant.target);
+}
+
+#[test]
+fn s_da_02_1_every_grant_field_is_mandatory() {
     for blank in BLANKS {
-        let resource = changed(|s| {
-            s.request.resource = blank.into();
-            grant(s).resource = blank.into();
-        });
-        let target = changed(|s| {
-            s.request.target = blank.into();
-            grant(s).target = blank.into();
-            platform(s).target = Some(blank.into());
-        });
-        for snapshot in [resource, target] {
+        for index in 0..grant_texts(&mut qualified_merge_snapshot().grant.unwrap()).len() {
+            let mut field = "";
+            let mut snapshot = qualified_merge_snapshot();
+            for (i, (name, text)) in grant_texts(grant(&mut snapshot)).into_iter().enumerate() {
+                if i == index {
+                    field = name;
+                    *text = blank.to_owned();
+                }
+            }
+            agree_with_grant(&mut snapshot);
+            // A digest that is no digest differs from the running policy, which blocks.
+            let is_hash = ["loop_fingerprint", "policy_digest"].contains(&field);
+            let expected = if is_hash { "BLOCKED" } else { "DENIED" };
+            let decision = evaluate_core(&snapshot);
+            assert_eq!(kind(&decision), expected, "{field} {blank:?}");
             let result = authorize(&snapshot);
-            assert!(is_refused_as(&result, "BLOCKED"), "{blank:?}: {result:?}");
+            assert!(is_refused_as(&result, expected), "{field}: {result:?}");
+            let is_time = ["valid_from", "expires_at"].contains(&field);
+            if !is_hash && !is_time {
+                let reason = &rationale(&decision).reason;
+                assert!(reason.contains(&format!("{field} is blank")), "{reason}");
+            }
         }
+    }
+    assert_decision(|s| grant(s).version = 0, "DENIED", "version", &[]);
+    assert!(is_allowed(|s| grant(s).version = 1));
+}
+
+/// Another spelling of the same name is still the same one granting to itself.
+#[test]
+fn s_da_02_11_issuer_equal_to_subject_in_another_spelling_denied() {
+    for issuer in [
+        "agent-x",
+        "agent-x ",
+        "\tagent-x",
+        "AGENT-X",
+        " Agent-X\n",
+        "agent-x\u{200b}",
+        "\u{feff}agent-x",
+        "agent\u{200d}-x",
+        "\u{3000}\u{200b} aGent-x",
+    ] {
+        let decision = evaluate_core(&changed(|s| grant(s).issuer = issuer.into()));
+        assert_eq!(kind(&decision), "DENIED", "{issuer:?}");
+        let reason = &rationale(&decision).reason;
+        assert!(reason.contains("issuer and subject"), "{reason}");
+    }
+    let spelled_in_subject = changed(|s| {
+        grant(s).subject = "Owner ".into();
+        s.request.subject = "Owner ".into();
+    });
+    assert_eq!(kind(&evaluate_core(&spelled_in_subject)), "DENIED");
+    for other in ["agent-y", "agent x", "agent-xx"] {
+        assert!(is_allowed(|s| grant(s).issuer = other.into()), "{other}");
+    }
+}
+
+#[test]
+fn s_da_02_1_unusable_diff_list_denied() {
+    let blank_paths = BLANKS.iter().map(|b| Some(vec![(*b).to_owned()]));
+    let mixed = ["src/lib.rs", "\u{200b}"].map(str::to_owned).to_vec();
+    for diff in blank_paths.chain([None, Some(vec![]), Some(mixed)]) {
+        let decision = evaluate_core(&changed(|s| platform(s).diff_paths = diff.clone()));
+        assert_eq!(kind(&decision), "DENIED", "{diff:?}");
+        let refs = &rationale(&decision).evidence_refs;
+        assert_eq!(refs, &["missing:diff_paths"], "{diff:?}");
+    }
+}
+
+/// Every head that is not known is listed by name.
+#[test]
+fn s_da_02_10_unknown_heads_are_listed_as_missing() {
+    for head in BLANKS.iter().map(|b| Some((*b).to_owned())).chain([None]) {
+        let requested = changed(|s| s.request.head_sha = head.clone());
+        let current = changed(|s| platform(s).head_sha = head.clone());
+        for (snapshot, expected) in [
+            (requested, "missing:request_head"),
+            (current, "missing:platform_head"),
+        ] {
+            let decision = evaluate_core(&snapshot);
+            assert_eq!(kind(&decision), "BLOCKED", "{head:?}");
+            assert_eq!(rationale(&decision).evidence_refs, [expected], "{head:?}");
+        }
+        for name in GATES {
+            let decision = evaluate_core(&changed(|s| gate(s, name).head_sha = head.clone()));
+            assert_eq!(kind(&decision), "BLOCKED", "{name} {head:?}");
+            let expected = format!("missing:{name}");
+            assert_eq!(rationale(&decision).evidence_refs, [expected]);
+        }
+    }
+}
+
+/// Lesser findings would hide what has to be solved first.
+#[test]
+fn s_da_02_13_only_the_most_severe_reasons_are_given() {
+    let blocked_and_waiting: Change = |s| {
+        platform(s).ci.state = GateState::Pending;
+        platform(s).review.state = GateState::Failed;
+    };
+    let decision = evaluate_core(&changed(blocked_and_waiting));
+    assert_eq!(kind(&decision), "BLOCKED");
+    assert_eq!(rationale(&decision).reason, "review did not pass");
+    let decision = evaluate_core(&changed(|s| {
+        blocked_and_waiting(s);
+        grant(s).status = GrantStatus::Revoked;
+    }));
+    assert_eq!(kind(&decision), "DENIED");
+    assert_eq!(rationale(&decision).reason, "grant is revoked");
+}
+
+#[test]
+fn s_da_02_1_allowed_lists_all_its_evidence() {
+    let basis = ["grant", "identity", "certification", "clock", "policy"];
+    let expected: Vec<&str> = basis.into_iter().chain(GATES).collect();
+    let decision = evaluate_core(&qualified_merge_snapshot());
+    assert_eq!(kind(&decision), "ALLOWED");
+    assert_eq!(rationale(&decision).evidence_refs, expected);
+}
+
+#[test]
+fn s_da_02_3_wildcard_anywhere_in_a_field_denied() {
+    for text in ["*velop", "dev*op", "develo*", "**"] {
+        let decision = evaluate_core(&changed(|s| {
+            grant(s).target = text.into();
+            agree_with_grant(s);
+        }));
+        assert_eq!(kind(&decision), "DENIED", "{text}");
+        assert!(rationale(&decision)
+            .reason
+            .contains("target holds a wildcard"));
+    }
+}
+
+/// The branch name is compared as it is, without trimming or folding.
+#[test]
+fn s_da_02_10_base_branch_is_compared_exactly() {
+    for base in [
+        " develop",
+        "develop ",
+        "develop\n",
+        "Develop",
+        "develop\u{200b}",
+        "",
+    ] {
+        let decision = evaluate_core(&changed(|s| platform(s).target = Some(base.into())));
+        assert_eq!(kind(&decision), "DENIED", "{base:?}");
+        assert!(rationale(&decision).reason.contains("base branch"));
     }
 }
 

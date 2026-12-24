@@ -433,7 +433,7 @@ impl AuthorizedOperation {
                 operation_key: OperationKey::for_request(request),
                 grant_version,
                 repository: filled(&request.resource)?,
-                pr_number: request.pr_number?,
+                pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
             })),
@@ -611,10 +611,13 @@ impl RequestSnapshot {
         let head = self.current_head();
         let evidence = gates.map(|(name, gate)| {
             let found = self.platform.as_ref().map(gate);
-            let bound_to = found.and_then(|e| e.head_sha.as_deref());
+            let bound_to = found.and_then(|e| known_head(&e.head_sha));
             RequiredEvidence {
                 name,
-                state: found.map_or(GateState::Unknown, |e| e.state),
+                // A result for no known head is no result.
+                state: found
+                    .filter(|_| bound_to.is_some())
+                    .map_or(GateState::Unknown, |e| e.state),
                 revision_matches: head.is_some() && bound_to == head,
             }
         });
@@ -623,10 +626,15 @@ impl RequestSnapshot {
 
     /// The requested head, if it says something and is what the platform has now.
     fn current_head(&self) -> Option<&str> {
-        let requested = self.request.head_sha.as_deref()?;
-        let current = self.platform.as_ref()?.head_sha.as_deref()?;
-        (requested == current && !is_blank(requested)).then_some(requested)
+        let requested = known_head(&self.request.head_sha)?;
+        let current = known_head(&self.platform.as_ref()?.head_sha)?;
+        (requested == current).then_some(requested)
     }
+}
+
+/// The head, unless it is absent or says nothing.
+pub(in crate::core) fn known_head(head: &Option<String>) -> Option<&str> {
+    head.as_deref().filter(|text| !is_blank(text))
 }
 
 /// A parsed JSON value, independent of any JSON library. A number that is not an integer
@@ -723,6 +731,13 @@ fn is_invisible(c: char) -> bool {
 /// Whether nothing in the text can be seen.
 pub(in crate::core) fn is_blank(text: &str) -> bool {
     text.chars().all(|c| c.is_whitespace() || is_invisible(c))
+}
+
+/// A name without what the eye cannot tell apart: outer blanks, invisible characters and
+/// letter case.
+pub(in crate::core) fn plain_name(text: &str) -> String {
+    let visible: String = text.chars().filter(|c| !is_invisible(*c)).collect();
+    visible.trim().to_lowercase()
 }
 
 /// What an `ALLOWED` event may refer to: visible text that does not say `missing` in any

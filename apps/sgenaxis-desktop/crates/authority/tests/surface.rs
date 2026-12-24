@@ -905,7 +905,7 @@ impl AuthorizedOperation {
                 operation_key: OperationKey::for_request(request),
                 grant_version,
                 repository: filled(&request.resource)?,
-                pr_number: request.pr_number?,
+                pr_number: request.pr_number.filter(|number| *number != 0)?,
                 expected_head_sha: filled(request.head_sha.as_deref()?)?,
                 target: filled(&request.target)?,
             })),
