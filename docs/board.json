@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T11:50:34+08:00",
+  "updatedAt": "2026-12-24T12:50:38+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33162,7 +33162,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T10:58:20+08:00",
+      "updatedAt": "2026-12-24T12:24:24+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33209,7 +33209,7 @@
           "given": "card \"T-1\" is In Progress and stale",
           "when": "a monitor tick runs",
           "then": "no card light that depends on the GitHub signal is changed",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-6",
@@ -33233,7 +33233,7 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "a monitor tick runs and writes notes",
           "then": "no note, lightReason or history text contains the token or any secret",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-02-9",
@@ -33241,7 +33241,7 @@
           "given": "the only signals the use case reads are card updatedAt (via BoardRead) and PR/CI (via GitHubStatus)",
           "when": "a monitor tick runs",
           "then": "the use case requires no dev-agent heartbeat and no change to the implementation skill",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -33254,6 +33254,11 @@
           "at": "2026-12-24T10:58:20+08:00",
           "by": "dev-agent",
           "text": "情境 02-1～02-4 標 Red：PD-ALERT-CORE-STALLFULL-01 的單元測試已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "by": "dev-agent",
+          "text": "情境 02-5、02-8、02-9 標 Red：PD-ALERT-RUNTICK-M2-01 的整合測試已存在，尚未獨立驗收。02-6／02-7 未動。"
         }
       ],
       "history": [
@@ -33853,14 +33858,16 @@
       "level": "Task",
       "title": "T07 run-tick 兩訊號＋門檻＋MonitorState＋降級",
       "parentId": "S-ALERT-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-24T12:24:24+08:00",
+      "updatedAt": "2026-12-24T12:50:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/324",
       "estimate": {
         "hours": 3
       },
@@ -33879,6 +33886,21 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：Q2 門檻數值（Examples 佔位）。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。RED：可編譯後 23 條斷言失敗（逾時 1、adapter 4、runtick_m2 18）；GREEN：eluslot-alert-monitor 全過。情境 S-ALERT-02-5/8/9 標 Red（測試已存在、尚未獨立驗收）。依管理者裁定另改 ports、github／boardjson adapter、config 與 state adapter。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（a8eb53d9）後依裁定修正：無法辨識的 check＝Unavailable；PR 編號限 1..i64 且無前導零；單卡問題與 GitHub 整體問題分開（未分類連續 3 次才算整體）；逾時含輸出管線並結束整個行程樹；不再查已合併 PR 的 main run；每 tick 查詢總時限（設定，至少 30 秒）。重新 READY_FOR_TDD。"
+        },
+        {
+          "at": "2026-12-24T12:50:38+08:00",
+          "by": "dev-agent",
+          "text": "07-tasks T07 允許清單外的改動（管理者已接受範圍），路徑相對 apps/sgenaxis-desktop/crates/alert-monitor：src/ports/mod.rs（依 PR 編號查詢、時限、PortError::Unclassified、checks_running、CardView.pr_url、degraded 記錄、查詢時限設定）；src/adapters/github.rs（查詢、嚴格判讀、逾時）；src/adapters/process_tree.rs（新，job object 結束子行程）；src/adapters/boardjson.rs（讀 prUrl）；src/adapters/config.rs（新，門檻與時限設定）；src/adapters/mod.rs（掛模組）；src/adapters/tick_scheduled.rs（傳入 GitHub 與 state port）；src/core/rules/stall.rs（只改理由字串，守住 M1 的 stalled: 斷言）；src/lib.rs（forbid(unsafe_code) 改 deny，僅 job object 模組 allow，同 sgenaxis-adapters 做法）；Cargo.toml（windows-sys =0.61.2，已在 lock 內）；alert-monitor.example.json（設定範例）；tests/runtick_m1.rs（只改呼叫端與 fake，未改斷言）；tests/github_adapter.rs；另 apps/sgenaxis-desktop/Cargo.lock（一行）。"
         }
       ],
       "history": [
@@ -33888,6 +33910,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T12:24:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

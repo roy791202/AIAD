@@ -2,6 +2,9 @@
 //! Concrete adapters are added by later tasks.
 
 pub mod boardjson;
+pub mod config;
 pub mod github;
+mod process_tree;
+pub mod state;
 pub mod telegram;
 pub mod tick_scheduled;

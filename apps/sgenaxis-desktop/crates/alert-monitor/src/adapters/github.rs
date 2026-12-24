@@ -2,15 +2,99 @@
 //!
 //! The token is read from `GH_TOKEN`/`GITHUB_TOKEN` only, handed to the child
 //! process through its environment (never argv) and scrubbed from every error.
-//! Any failure (no token, no `gh`, network, bad JSON) is `Err(Unavailable)`.
+//! Any failure (no token, no `gh`, network, timeout, bad JSON) is an `Err`;
+//! `Rejected` is kept for failures that concern one pull request only.
+use crate::adapters::process_tree::{self, ProcessTree};
 use crate::ports::{CiState, GitHubStatus, GitHubStatusPort, PortError};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::io::Read;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// Runs `gh <args>` with the token in the child's environment; returns stdout.
 pub trait GhRunner {
     fn run(&self, args: &[&str], token: &str) -> Result<String, String>;
+    /// [`Self::run`] that ends the call after `limit` at the latest.
+    fn run_within(&self, args: &[&str], token: &str, _limit: Duration) -> Result<String, String> {
+        self.run(args, token)
+    }
+}
+
+const GH_TIMEOUT: Duration = Duration::from_secs(30);
+const PR_FIELDS: &str = "number,state,mergedAt,mergeCommit,author,statusCheckRollup";
+
+/// Run `cmd` and return its stdout, or its stderr as the error. The limit covers
+/// the process and both pipes; at the limit the whole process tree is ended.
+fn run_bounded(mut cmd: Command, limit: Duration) -> Result<String, String> {
+    let deadline = Instant::now() + limit;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    process_tree::prepare(&mut cmd);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("gh could not be started: {:?}", e.kind()))?;
+    let tree = match ProcessTree::adopt(&child) {
+        Ok(tree) => tree,
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("gh could not be started: {:?}", e.kind()));
+        }
+    };
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let (mut status, mut out, mut err) = (None, None, None);
+    let outcome = loop {
+        if status.is_none() {
+            match child.try_wait() {
+                Ok(s) => status = s,
+                Err(e) => break Err(format!("gh could not be awaited: {:?}", e.kind())),
+            }
+        }
+        out = out.or_else(|| stdout.try_recv().ok());
+        err = err.or_else(|| stderr.try_recv().ok());
+        if let (Some(status), Some(_), Some(_)) = (status, &out, &err) {
+            break Ok(status);
+        }
+        if Instant::now() >= deadline {
+            break Err("gh timed out".into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    let status = match outcome {
+        Ok(status) => status,
+        Err(why) => {
+            // The readers are left behind; they end once the pipes close.
+            tree.kill();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(why);
+        }
+    };
+    let text =
+        |bytes: Option<Vec<u8>>| String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();
+    if status.success() {
+        Ok(text(out))
+    } else {
+        Err(text(err))
+    }
+}
+
+/// Read a pipe on its own thread so a chatty child never blocks on a full one.
+fn drain(pipe: Option<impl Read + Send + 'static>) -> Receiver<Vec<u8>> {
+    let (send, receive) = mpsc::channel();
+    thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        let _ = send.send(bytes);
+    });
+    receive
 }
 
 /// Real runner: spawns the `gh` binary.
@@ -18,23 +102,21 @@ pub struct ProcessGhRunner;
 
 impl GhRunner for ProcessGhRunner {
     fn run(&self, args: &[&str], token: &str) -> Result<String, String> {
-        let out = Command::new("gh")
-            .args(args)
+        self.run_within(args, token, GH_TIMEOUT)
+    }
+
+    fn run_within(&self, args: &[&str], token: &str, limit: Duration) -> Result<String, String> {
+        let mut cmd = Command::new("gh");
+        cmd.args(args)
             .env("GH_TOKEN", token)
-            .env_remove("GITHUB_TOKEN")
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|e| format!("gh could not be started: {:?}", e.kind()))?;
-        if out.status.success() {
-            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).into_owned())
-        }
+            .env_remove("GITHUB_TOKEN");
+        run_bounded(cmd, limit.min(GH_TIMEOUT))
     }
 }
 
 /// `GitHubStatusPort` over the `gh` CLI.
 pub struct GhCliGitHub<R: GhRunner = ProcessGhRunner> {
+    repo: String,
     runner: R,
     token: Option<String>,
 }
@@ -52,7 +134,17 @@ impl GhCliGitHub<ProcessGhRunner> {
 
 impl<R: GhRunner> GhCliGitHub<R> {
     pub fn new(runner: R, token: Option<String>) -> Self {
-        Self { runner, token }
+        Self {
+            repo: String::new(),
+            runner,
+            token,
+        }
+    }
+
+    /// The `owner/name` that `pr_status` reads.
+    pub fn with_repo(mut self, repo: &str) -> Self {
+        self.repo = repo.to_string();
+        self
     }
 
     pub fn runner(&self) -> &R {
@@ -68,12 +160,137 @@ impl<R: GhRunner> GhCliGitHub<R> {
         PortError::Unavailable(m)
     }
 
+    fn token(&self) -> Result<&str, PortError> {
+        self.token
+            .as_deref()
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| PortError::Unavailable("GitHub token not set".into()))
+    }
+
+    /// Facts of one PR object; `main_ci` also looks up `main` after a merge.
+    fn status_of(&self, token: &str, pr: &Value, main_ci: bool) -> Result<GitHubStatus, PortError> {
+        let merged = pr.get("mergedAt").is_some_and(|v| !v.is_null())
+            || str_of(pr, "state").eq_ignore_ascii_case("merged");
+        let checks: Vec<CiState> = pr
+            .get("statusCheckRollup")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(rollup_item_state).collect())
+            .unwrap_or_default();
+        let main_ci_after_merge = if merged && main_ci {
+            let oid = pr
+                .get("mergeCommit")
+                .map(|c| str_of(c, "oid"))
+                .unwrap_or("");
+            if oid.is_empty() {
+                Some(CiState::None)
+            } else {
+                let runs = self.run_json(
+                    token,
+                    &[
+                        "run",
+                        "list",
+                        "--branch",
+                        "main",
+                        "--commit",
+                        oid,
+                        "--limit",
+                        "1",
+                        "--json",
+                        "status,conclusion",
+                    ],
+                )?;
+                let state = fold_checks(
+                    runs.as_array()
+                        .map(|a| {
+                            a.iter()
+                                .map(|r| {
+                                    conclusion_state(str_of(r, "status"), str_of(r, "conclusion"))
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                        .unwrap_or_default()
+                        .into_iter(),
+                );
+                Some(state)
+            }
+        } else {
+            None
+        };
+        Ok(GitHubStatus {
+            pr_number: pr.get("number").and_then(Value::as_u64),
+            pr_merged: merged,
+            checks_running: checks.contains(&CiState::Running),
+            ci: fold_checks(checks.into_iter()),
+            main_ci_after_merge,
+            branch_owner: pr
+                .get("author")
+                .map(|a| str_of(a, "login"))
+                .filter(|l| !l.is_empty())
+                .map(String::from),
+        })
+    }
+
     fn run_json(&self, token: &str, args: &[&str]) -> Result<Value, PortError> {
         let out = self
             .runner
             .run(args, token)
             .map_err(|e| self.unavailable(&format!("gh failed: {e}")))?;
         serde_json::from_str(&out).map_err(|_| self.unavailable("gh returned unparseable output"))
+    }
+}
+
+/// Failures that affect every pull request, matched in lower case.
+const OUTAGE_SIGNS: [&str; 24] = [
+    "gh could not be",
+    "gh timed out",
+    "gh auth login",
+    "authentication",
+    "bad credentials",
+    "http 401",
+    "http 403",
+    "http 429",
+    "http 500",
+    "http 502",
+    "http 503",
+    "http 504",
+    "rate limit",
+    "resource not accessible",
+    "could not resolve to a repository",
+    "could not resolve host",
+    "no such host",
+    "error connecting",
+    "dial tcp",
+    "connection refused",
+    "connection reset",
+    "network is unreachable",
+    "i/o timeout",
+    "tls handshake",
+];
+
+/// What the item says about its check; `None` when that is not clear.
+fn known_item_state(item: &Value) -> Option<CiState> {
+    let field = |key: &str| item.get(key).and_then(Value::as_str);
+    if let Some(state) = field("state") {
+        return match state {
+            "SUCCESS" => Some(CiState::Green),
+            "PENDING" | "EXPECTED" => Some(CiState::Running),
+            "FAILURE" | "ERROR" => Some(CiState::Red),
+            _ => None,
+        };
+    }
+    match (field("status")?, field("conclusion")) {
+        ("QUEUED" | "IN_PROGRESS" | "WAITING" | "PENDING" | "REQUESTED", _) => {
+            Some(CiState::Running)
+        }
+        ("COMPLETED", Some("SUCCESS" | "NEUTRAL" | "SKIPPED")) => Some(CiState::Green),
+        (
+            "COMPLETED",
+            Some(
+                "FAILURE" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
+                | "STALE",
+            ),
+        ) => Some(CiState::Red),
+        _ => None,
     }
 }
 
@@ -119,27 +336,15 @@ fn rollup_item_state(item: &Value) -> CiState {
 
 impl<R: GhRunner> GitHubStatusPort for GhCliGitHub<R> {
     fn ci_status(&self, branch: &str) -> Result<GitHubStatus, PortError> {
-        let token = self
-            .token
-            .as_deref()
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| PortError::Unavailable("GitHub token not set".into()))?;
+        let token = self.token()?;
         if branch.is_empty() || branch.starts_with('-') {
             return Err(PortError::Rejected("invalid branch name".into()));
         }
         let prs = self.run_json(
             token,
             &[
-                "pr",
-                "list",
-                "--head",
-                branch,
-                "--state",
-                "all",
-                "--limit",
-                "1",
-                "--json",
-                "number,state,mergedAt,mergeCommit,author,statusCheckRollup",
+                "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json",
+                PR_FIELDS,
             ],
         )?;
         let Some(pr) = prs.as_array().and_then(|a| a.first()) else {
@@ -147,70 +352,85 @@ impl<R: GhRunner> GitHubStatusPort for GhCliGitHub<R> {
                 pr_number: None,
                 pr_merged: false,
                 ci: CiState::None,
+                checks_running: false,
                 main_ci_after_merge: None,
                 branch_owner: None,
             });
         };
-        let merged = pr.get("mergedAt").is_some_and(|v| !v.is_null())
-            || str_of(pr, "state").eq_ignore_ascii_case("merged");
-        let ci = fold_checks(
-            pr.get("statusCheckRollup")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().map(rollup_item_state).collect::<Vec<_>>())
-                .unwrap_or_default()
-                .into_iter(),
-        );
-        let main_ci_after_merge = if merged {
-            let oid = pr
-                .get("mergeCommit")
-                .map(|c| str_of(c, "oid"))
-                .unwrap_or("");
-            if oid.is_empty() {
-                Some(CiState::None)
-            } else {
-                let runs = self.run_json(
-                    token,
-                    &[
-                        "run",
-                        "list",
-                        "--branch",
-                        "main",
-                        "--commit",
-                        oid,
-                        "--limit",
-                        "1",
-                        "--json",
-                        "status,conclusion",
-                    ],
-                )?;
-                let state = fold_checks(
-                    runs.as_array()
-                        .map(|a| {
-                            a.iter()
-                                .map(|r| {
-                                    conclusion_state(str_of(r, "status"), str_of(r, "conclusion"))
-                                })
-                                .collect::<Vec<_>>()
-                        })
-                        .unwrap_or_default()
-                        .into_iter(),
-                );
-                Some(state)
-            }
-        } else {
-            None
-        };
+        self.status_of(token, pr, true)
+    }
+
+    fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    fn pr_status(&self, number: u64) -> Result<GitHubStatus, PortError> {
+        self.pr_status_within(number, GH_TIMEOUT)
+    }
+
+    /// The PR head's checks only; `main` CI is not looked up.
+    fn pr_status_within(&self, number: u64, limit: Duration) -> Result<GitHubStatus, PortError> {
+        let token = self.token()?;
+        if self.repo.is_empty() {
+            return Err(PortError::Unavailable(
+                "GitHub repository not configured".into(),
+            ));
+        }
+        let number_arg = number.to_string();
+        let args = [
+            "pr",
+            "view",
+            &number_arg,
+            "--repo",
+            &self.repo,
+            "--json",
+            PR_FIELDS,
+        ];
+        let out = self
+            .runner
+            .run_within(&args, token, limit)
+            .map_err(|e| self.classify(&e))?;
+        let unexpected = || PortError::Rejected("gh returned an unexpected answer".into());
+        let pr = serde_json::from_str::<Value>(&out)
+            .ok()
+            .filter(|pr| pr.get("number").and_then(Value::as_u64) == Some(number))
+            .ok_or_else(unexpected)?;
+        // A missing check list must not read as "no checks", nor an odd item as done.
+        let checks: Vec<Option<CiState>> = pr
+            .get("statusCheckRollup")
+            .and_then(Value::as_array)
+            .ok_or_else(unexpected)?
+            .iter()
+            .map(known_item_state)
+            .collect();
+        let running = checks.contains(&Some(CiState::Running));
+        if !running && checks.contains(&None) {
+            return Err(PortError::Rejected(
+                "a check could not be recognised".into(),
+            ));
+        }
+        let status = self.status_of(token, &pr, false)?;
         Ok(GitHubStatus {
-            pr_number: pr.get("number").and_then(Value::as_u64),
-            pr_merged: merged,
-            ci,
-            main_ci_after_merge,
-            branch_owner: pr
-                .get("author")
-                .map(|a| str_of(a, "login"))
-                .filter(|l| !l.is_empty())
-                .map(String::from),
+            checks_running: running,
+            ..status
         })
+    }
+}
+
+impl<R: GhRunner> GhCliGitHub<R> {
+    /// Sort a failed `gh pr view`: this PR, every PR, or impossible to tell.
+    fn classify(&self, stderr: &str) -> PortError {
+        if stderr.contains("Could not resolve to a PullRequest") {
+            return PortError::Rejected("pull request not found".into());
+        }
+        let lower = stderr.to_lowercase();
+        let scrubbed = self.unavailable(&format!("gh failed: {stderr}"));
+        match scrubbed {
+            PortError::Unavailable(m) if !OUTAGE_SIGNS.iter().any(|s| lower.contains(s)) => {
+                PortError::Unclassified(m)
+            }
+            other => other,
+        }
     }
 }
 
@@ -233,6 +453,9 @@ pub enum FakeScenario {
 /// integration tests of other tasks can reuse it). Unknown branches have no PR.
 #[derive(Default)]
 pub struct FakeGitHub {
+    repo: String,
+    prs: HashMap<u64, FakeScenario>,
+    queries: std::cell::RefCell<Vec<u64>>,
     scenarios: HashMap<String, FakeScenario>,
     token: Option<String>,
 }
@@ -248,6 +471,21 @@ impl FakeGitHub {
         self
     }
 
+    pub fn with_repo(mut self, repo: &str) -> Self {
+        self.repo = repo.to_string();
+        self
+    }
+
+    pub fn set_pr(&mut self, number: u64, s: FakeScenario) -> &mut Self {
+        self.prs.insert(number, s);
+        self
+    }
+
+    /// PR numbers asked for, in order.
+    pub fn queries(&self) -> Vec<u64> {
+        self.queries.borrow().clone()
+    }
+
     pub fn set(&mut self, branch: &str, s: FakeScenario) -> &mut Self {
         self.scenarios.insert(branch.to_string(), s);
         self
@@ -261,10 +499,26 @@ impl GitHubStatusPort for FakeGitHub {
             .get(branch)
             .copied()
             .unwrap_or(FakeScenario::None);
+        self.answer(scenario)
+    }
+
+    fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    fn pr_status(&self, number: u64) -> Result<GitHubStatus, PortError> {
+        self.queries.borrow_mut().push(number);
+        self.answer(self.prs.get(&number).copied().unwrap_or(FakeScenario::None))
+    }
+}
+
+impl FakeGitHub {
+    fn answer(&self, scenario: FakeScenario) -> Result<GitHubStatus, PortError> {
         let mk = |ci, merged, main| GitHubStatus {
             pr_number: Some(1),
             pr_merged: merged,
             ci,
+            checks_running: ci == CiState::Running,
             main_ci_after_merge: main,
             branch_owner: Some("fake-owner".into()),
         };
@@ -275,6 +529,7 @@ impl GitHubStatusPort for FakeGitHub {
                 pr_number: None,
                 pr_merged: false,
                 ci: CiState::None,
+                checks_running: false,
                 main_ci_after_merge: None,
                 branch_owner: None,
             }),
@@ -289,5 +544,70 @@ impl GitHubStatusPort for FakeGitHub {
 impl std::fmt::Debug for FakeGitHub {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "FakeGitHub")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn should_give_up_on_a_gh_call_that_hangs() {
+        // A program that takes about 9 s and needs no shell in between.
+        let mut cmd = Command::new(if cfg!(windows) { "ping" } else { "sleep" });
+        if cfg!(windows) {
+            cmd.args(["-n", "10", "127.0.0.1"]);
+        } else {
+            cmd.arg("9");
+        }
+        let start = Instant::now();
+        let err = run_bounded(cmd, Duration::from_millis(300)).expect_err("timed out");
+        assert!(err.contains("timed out"), "{err}");
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            start.elapsed()
+        );
+    }
+
+    /// `gh` is gone at once, but something it started keeps the pipes open.
+    #[test]
+    fn should_end_the_whole_process_tree_at_the_time_limit() {
+        let dir = std::env::temp_dir().join(format!("alert-tree-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("survived");
+        let mut cmd;
+        if cfg!(windows) {
+            std::fs::write(
+                dir.join("child.bat"),
+                "@ping -n 4 127.0.0.1 >nul\r\n@echo x> \"%~dp0survived\"\r\n",
+            )
+            .unwrap();
+            std::fs::write(
+                dir.join("parent.bat"),
+                "@start \"\" /b cmd /c \"%~dp0child.bat\"\r\n",
+            )
+            .unwrap();
+            cmd = Command::new("cmd");
+            cmd.arg("/c").arg(dir.join("parent.bat"));
+        } else {
+            cmd = Command::new("sh");
+            cmd.arg("-c")
+                .arg("(sleep 3; echo x > \"$0\") & exit 0")
+                .arg(&marker);
+        }
+        let start = Instant::now();
+        let result = run_bounded(cmd, Duration::from_millis(600));
+        let took = start.elapsed();
+        thread::sleep(Duration::from_secs(5));
+        let survived = marker.exists();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            result.as_ref().is_err_and(|e| e.contains("timed out")),
+            "{result:?}"
+        );
+        assert!(took < Duration::from_secs(2), "{took:?}");
+        assert!(!survived, "a child of gh kept running");
     }
 }
