@@ -1159,3 +1159,24 @@ fn s_da_02_10_hidden_characters_in_the_head_blocked() {
         assert_eq!(kind(&evaluate_core(&snapshot)), "BLOCKED", "{head:?}");
     }
 }
+
+/// The rule itself, which the grant registry shares.
+#[test]
+fn s_da_02_1_clear_text_is_visible_throughout() {
+    for text in [
+        "a",
+        "agent-x",
+        "example/repo",
+        "two words",
+        " outer ",
+        "\u{4e2d}\u{6587}",
+    ] {
+        assert!(is_clear_text(text), "{text:?}");
+    }
+    for text in BLANKS {
+        assert!(!is_clear_text(text), "{text:?}");
+    }
+    for text in with_hidden_characters("agent-x") {
+        assert!(!is_clear_text(&text), "{text:?}");
+    }
+}

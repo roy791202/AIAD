@@ -422,12 +422,12 @@ pub enum AuthorizedOperation {
 
 impl AuthorizedOperation {
     /// The only place that builds a token; only `core::evaluator::authorize` may call it.
-    /// `None` when a needed field is missing or blank, or the action has no operation.
+    /// `None` when a needed field is missing or unclear, or the action has no operation.
     pub(in crate::core) fn for_allowed_request(
         request: &AuthorityRequest,
         grant_version: u64,
     ) -> Option<Self> {
-        let filled = |text: &str| (!is_blank(text)).then(|| text.to_owned());
+        let filled = |text: &str| is_clear_text(text).then(|| text.to_owned());
         match request.action {
             Action::PrMerge => Some(Self::Merge(AuthorizedMerge {
                 operation_key: OperationKey::for_request(request),
@@ -634,7 +634,7 @@ impl RequestSnapshot {
 
 /// The head, unless it is absent, blank or holds invisible characters.
 pub(in crate::core) fn known_head(head: &Option<String>) -> Option<&str> {
-    head.as_deref().filter(|text| is_visible_text(text))
+    head.as_deref().filter(|text| is_clear_text(text))
 }
 
 /// A parsed JSON value, independent of any JSON library. A number that is not an integer
@@ -718,7 +718,7 @@ pub(in crate::core) fn is_hash(text: &str) -> bool {
 }
 
 /// Control characters, and those that show as nothing or as an unusual space.
-pub(crate) fn is_invisible(c: char) -> bool {
+fn is_invisible(c: char) -> bool {
     c.is_control()
         || (c.is_whitespace() && c != ' ')
         || matches!(c,
@@ -729,13 +729,14 @@ pub(crate) fn is_invisible(c: char) -> bool {
 }
 
 /// Whether nothing in the text can be seen.
-pub(crate) fn is_blank(text: &str) -> bool {
+pub(in crate::core) fn is_blank(text: &str) -> bool {
     text.chars().all(|c| c.is_whitespace() || is_invisible(c))
 }
 
-/// Whether the text says something and holds nothing that cannot be seen. For names that
-/// are compared or recorded: a hidden character makes two of them only look alike.
-pub(crate) fn is_visible_text(text: &str) -> bool {
+/// Whether the text says something and holds no control or invisible character anywhere.
+/// The one rule for names that are compared or recorded: a hidden character would make two
+/// of them only look alike.
+pub fn is_clear_text(text: &str) -> bool {
     !is_blank(text) && !text.contains(is_invisible)
 }
 

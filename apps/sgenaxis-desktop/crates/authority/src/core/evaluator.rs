@@ -1,6 +1,6 @@
 //! Pure decision rule, and the only way to turn an allowed decision into a token.
 use super::contracts::{
-    is_blank, is_hash, is_visible_text, known_head, plain_name, utc_instant, Action,
+    is_blank, is_clear_text, is_hash, known_head, plain_name, utc_instant, Action,
     AuthorityRequest, Authorization, AuthorizedOperation, Decision, GateState, Grant, GrantMode,
     GrantStatus, PolicyStatus, Rationale, Refusal, RemoteState, RequestSnapshot, RequiredEvidence,
     AUDIT_DIGEST_PLACEHOLDER,
@@ -104,7 +104,7 @@ pub fn evaluate_core(snapshot: &RequestSnapshot) -> Decision {
 
 fn check_text(findings: &mut Findings, owner: &str, field: &str, text: &str) {
     let reason = format!("{owner} {field} is blank or holds invisible characters");
-    findings.require(is_visible_text(text), Severity::Deny, &reason);
+    findings.require(is_clear_text(text), Severity::Deny, &reason);
 }
 
 fn check_request(findings: &mut Findings, request: &AuthorityRequest) {
