@@ -6,6 +6,7 @@ pub mod boardjson;
 pub mod clock;
 pub mod config;
 pub mod github;
+pub mod instance_lock;
 mod process_tree;
 pub mod runner;
 pub mod state;

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T15:37:10+08:00",
+  "updatedAt": "2026-12-24T16:29:25+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34628,7 +34628,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T15:37:10+08:00",
+      "updatedAt": "2026-12-24T16:29:25+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34691,7 +34691,7 @@
           "given": "one run of the monitor is still working on this project folder",
           "when": "the program is launched again for the same folder",
           "then": "the second run exits with code 4 without waiting",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-8",
@@ -34699,7 +34699,7 @@
           "given": "a run of the monitor was ended by force while it was working",
           "when": "the program is launched again",
           "then": "it runs a tick normally without any manual clean-up",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-9",
@@ -34707,7 +34707,7 @@
           "given": "the GitHub token is set only in the environment of the account that runs the monitor",
           "when": "the program runs, whether GitHub answers, refuses the token or is unreachable",
           "then": "the token appears in no output, last-run record, monitor file or board text",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-06-10",
@@ -34817,6 +34817,11 @@
           "at": "2026-12-24T15:37:10+08:00",
           "by": "dev-agent",
           "text": "情境 06-4～06-6 標 Red：PD-ALERT-RUNNER-01 的測試已存在（tests/runner.rs），尚未獨立驗收。06-4：s_alert_06_4_one_tick_then_exit_code、s_alert_06_4_failure_wins_over_degraded、s_alert_06_4_last_run_is_overwritten；06-5：s_alert_06_5_off_touches_nothing、s_alert_06_5_off_ignores_other_settings；06-6：s_alert_06_6_unusable_settings_exit_1、s_alert_06_6_unusable_arguments_exit_1、s_alert_06_6_working_directory_is_not_used。其他情境未動。"
+        },
+        {
+          "at": "2026-12-24T16:29:25+08:00",
+          "by": "dev-agent",
+          "text": "情境 06-7～06-9 標 Red：PD-ALERT-SINGLE-RUN-01 的測試已存在（tests/unattended.rs），尚未獨立驗收。06-7：s_alert_06_7_second_run_exits_4、s_alert_06_7_first_run_finishes_normally、s_alert_06_7_other_root_is_independent、s_alert_06_7_bad_settings_keep_running_record；06-8：s_alert_06_8_killed_run_does_not_block、s_alert_06_8_killed_program_does_not_block；06-9：s_alert_06_9_token_never_leaves_environment、s_alert_06_9_missing_token_matters_only_when_needed。其他情境未動。"
         }
       ],
       "history": [
@@ -34968,14 +34973,16 @@
       "level": "Task",
       "title": "T17 單一執行鎖＋token 不外洩",
       "parentId": "S-ALERT-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T16:10:04+08:00",
+      "updatedAt": "2026-12-24T16:29:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/335",
       "estimate": {
         "hours": 3
       },
@@ -35004,6 +35011,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。"
+        },
+        {
+          "at": "2026-12-24T16:29:25+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。tick 執行期間以獨占方式開著 monitor.lock：被占用回 exit 4，打不開回 exit 2，兩者都不讀看板、不寫檔。exit 3 指出 ALERT_MONITOR_GH_TOKEN 與原因；token 值無效時明確回報、不帶出值（#332 驗收低度項）。last-run.json 多一欄 tokenUsable。RED：空殼時 13 條中 10 條失敗；GREEN：eluslot-alert-monitor 全過，unattended 連跑 20 次無失敗。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -35013,6 +35025,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T16:29:25+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
