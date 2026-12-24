@@ -37305,7 +37305,8 @@
             "tests/diff_scope.rs::s_da_03_1_protected_path_diff_denied",
             "tests/diff_scope.rs::s_da_03_1_unreadable_diff_denied",
             "tests/diff_scope.rs::s_da_03_1_configured_list_cannot_shrink_defaults",
-            "tests/diff_scope.rs::s_da_03_1_defaults_cover_what_enforces_the_rules_here",
+            "tests/diff_scope.rs::s_da_03_1_whatever_the_checks_run_or_read_is_protected",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_script_the_checks_reach",
             "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides"
           ],
           "status": "Red"
@@ -38092,7 +38093,7 @@
       "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
       "startedAt": "2026-12-24T21:45:02+08:00",
-      "updatedAt": "2026-12-24T21:47:35+08:00",
+      "updatedAt": "2026-12-25T01:10:40+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -38124,6 +38125,11 @@
           "at": "2026-12-24T21:47:35+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。classify_diff 逐段比對受保護路徑，讀不懂的一律命中；evaluate_core 命中即 DENIED，不論有無 grant。清單＝內建預設加設定，設定只能增加。RED：未實作時 tests/diff_scope.rs 20 條中 19 條失敗（diff_paths 為 None 或空已由 T03 擋下）；GREEN：20 條全過。改名的新舊路徑由 PlatformStatusPort 的 adapter 都列入。未改 guard，未啟用任何真實能力。已知限制見 PR #351。"
+        },
+        {
+          "at": "2026-12-25T01:10:40+08:00",
+          "by": "dev-agent",
+          "text": "驗收退回後修正：內建清單改為涵蓋必要檢查與 hooks 會執行、載入或讀取設定的檔案（以資料夾為單位），並加入本 crate 與 AI 規則檔。新增 2 條測試（其一沿 workflow 與 hooks 的引用往下追，漏列即失敗），共 21 條全過。逐項理由見 PR #351。READY_FOR_TDD，待獨立驗證代理複驗。"
         }
       ],
       "history": [
