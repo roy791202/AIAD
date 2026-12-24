@@ -1,0 +1,848 @@
+//! The pure decision rule and the token it leads to. Every case starts from a snapshot
+//! for which all evidence passes and changes one thing.
+mod support;
+
+use eluslot_authority::core::contracts::*;
+use eluslot_authority::core::evaluator::{authorize, evaluate_core};
+use support::{qualified_merge_snapshot, HEAD};
+
+const OLD_HEAD: &str = "2222222222222222222222222222222222222222";
+const OTHER_HASH: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+const GATES: [&str; 6] = [
+    "ci",
+    "acceptance",
+    "review",
+    "security",
+    "protection",
+    "no_conflicts",
+];
+
+type Change = fn(&mut RequestSnapshot);
+
+fn kind(decision: &Decision) -> &'static str {
+    match decision {
+        Decision::Allowed(_) => "ALLOWED",
+        Decision::Denied(_) => "DENIED",
+        Decision::Wait(_) => "WAIT",
+        Decision::Blocked(_) => "BLOCKED",
+        Decision::Reconcile(_) => "RECONCILE",
+    }
+}
+
+fn rationale(decision: &Decision) -> &Rationale {
+    match decision {
+        Decision::Allowed(r)
+        | Decision::Denied(r)
+        | Decision::Wait(r)
+        | Decision::Blocked(r)
+        | Decision::Reconcile(r) => r,
+    }
+}
+
+fn changed(change: impl Fn(&mut RequestSnapshot)) -> RequestSnapshot {
+    let mut snapshot = qualified_merge_snapshot();
+    change(&mut snapshot);
+    snapshot
+}
+
+fn grant(s: &mut RequestSnapshot) -> &mut Grant {
+    s.grant.as_mut().unwrap()
+}
+
+fn policy(s: &mut RequestSnapshot) -> &mut PolicyStatus {
+    s.policy.as_mut().unwrap()
+}
+
+fn platform(s: &mut RequestSnapshot) -> &mut PlatformStatus {
+    s.platform.as_mut().unwrap()
+}
+
+fn identity(s: &mut RequestSnapshot) -> &mut IdentityStatus {
+    s.identity.as_mut().unwrap()
+}
+
+fn certification(s: &mut RequestSnapshot) -> &mut CertificationStatus {
+    s.certification.as_mut().unwrap()
+}
+
+fn gate<'a>(s: &'a mut RequestSnapshot, name: &str) -> &'a mut GateEvidence {
+    let platform = platform(s);
+    match name {
+        "ci" => &mut platform.ci,
+        "acceptance" => &mut platform.acceptance,
+        "review" => &mut platform.review,
+        "security" => &mut platform.security,
+        "protection" => &mut platform.protection,
+        "no_conflicts" => &mut platform.no_conflicts,
+        _ => panic!("unknown gate {name}"),
+    }
+}
+
+/// Checks the decision, a phrase of the reason, and the evidence listed as missing.
+fn assert_decision(change: Change, expected: &str, phrase: &str, missing: &[&str]) {
+    let decision = evaluate_core(&changed(change));
+    let Rationale {
+        reason,
+        evidence_refs,
+    } = rationale(&decision);
+    assert_eq!(kind(&decision), expected, "{phrase}: {decision:?}");
+    assert!(reason.contains(phrase), "{phrase}: {reason}");
+    let listed: Vec<&str> = evidence_refs
+        .iter()
+        .filter(|r| r.to_lowercase().contains("missing"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(listed, missing, "{phrase}");
+}
+
+/// Every single reason to refuse: the change, a phrase of its reason, what is missing.
+const DENIED: &[(Change, &str, &[&str])] = &[
+    (
+        |s| s.grant = None,
+        "no active grant (default-deny)",
+        &["missing:grant"],
+    ),
+    (
+        |s| s.grant = None,
+        "本地 JSON 不構成 grant",
+        &["missing:grant"],
+    ),
+    (|s| grant(s).subject = "agent-y".into(), "subject", &[]),
+    (|s| grant(s).action = "asset.publish".into(), "action", &[]),
+    (
+        |s| grant(s).resource = "example/other".into(),
+        "resource",
+        &[],
+    ),
+    (|s| grant(s).target = "main".into(), "target", &[]),
+    (|s| grant(s).status = GrantStatus::Revoked, "revoked", &[]),
+    (|s| grant(s).status = GrantStatus::Draft, "draft", &[]),
+    (|s| grant(s).mode = GrantMode::A3, "mode", &[]),
+    (|s| grant(s).mode = GrantMode::A5, "mode", &[]),
+    (|s| grant(s).issuer = "agent-x".into(), "issuer", &[]),
+    (
+        |s| grant(s).expires_at = "2026-12-14T23:59:59Z".into(),
+        "expired",
+        &[],
+    ),
+    (
+        |s| grant(s).valid_from = "2026-12-15T00:00:01Z".into(),
+        "not valid yet",
+        &[],
+    ),
+    (|s| grant(s).valid_from = "soon".into(), "validity", &[]),
+    (
+        |s| grant(s).expires_at = "2026-12-31T00:00:00+00:00".into(),
+        "validity",
+        &[],
+    ),
+    (
+        |s| grant(s).valid_from = AUDIT_TIME_PLACEHOLDER.into(),
+        "validity",
+        &[],
+    ),
+    (
+        |s| grant(s).policy_digest = AUDIT_DIGEST_PLACEHOLDER.into(),
+        "placeholder",
+        &[],
+    ),
+    (
+        |s| grant(s).loop_fingerprint = AUDIT_DIGEST_PLACEHOLDER.into(),
+        "placeholder",
+        &[],
+    ),
+    (|s| s.now = None, "clock", &["missing:clock"]),
+    (
+        |s| s.now = Some("today".into()),
+        "clock",
+        &["missing:clock"],
+    ),
+    (
+        |s| s.now = Some("2026-12-15T00:00:00+00:00".into()),
+        "clock",
+        &["missing:clock"],
+    ),
+    (
+        |s| s.now = Some(AUDIT_TIME_PLACEHOLDER.into()),
+        "clock",
+        &["missing:clock"],
+    ),
+    (|s| s.identity = None, "identity", &["missing:identity"]),
+    (|s| identity(s).verified_issuer = false, "issuer", &[]),
+    (|s| identity(s).verified_approval = false, "approval", &[]),
+    (
+        |s| s.certification = None,
+        "certification",
+        &["missing:certification"],
+    ),
+    (|s| s.policy = None, "policy", &["missing:policy"]),
+    (
+        |s| policy(s).policy_digest = AUDIT_DIGEST_PLACEHOLDER.into(),
+        "policy",
+        &["missing:policy"],
+    ),
+    (
+        |s| policy(s).loop_fingerprint = AUDIT_DIGEST_PLACEHOLDER.into(),
+        "policy",
+        &["missing:policy"],
+    ),
+    (
+        |s| policy(s).policy_digest = "A".repeat(64),
+        "policy",
+        &["missing:policy"],
+    ),
+    (
+        |s| policy(s).loop_fingerprint.clear(),
+        "policy",
+        &["missing:policy"],
+    ),
+    (|s| policy(s).dispatch_enabled = false, "dispatch", &[]),
+    (|s| policy(s).budget_available = false, "budget", &[]),
+    (
+        |s| policy(s).protected_paths.clear(),
+        "protected_paths",
+        &["missing:protected_paths"],
+    ),
+    (
+        |s| policy(s).protected_paths = vec![" ".into()],
+        "protected_paths",
+        &["missing:protected_paths"],
+    ),
+    (
+        |s| platform(s).diff_paths = None,
+        "diff_paths",
+        &["missing:diff_paths"],
+    ),
+    (
+        |s| platform(s).target = Some("main".into()),
+        "base branch",
+        &[],
+    ),
+];
+
+const BLOCKED: &[(Change, &str, &[&str])] = &[
+    (
+        |s| certification(s).valid_certificate = false,
+        "certificate",
+        &[],
+    ),
+    (
+        |s| certification(s).loop_fingerprint_match = false,
+        "fingerprint",
+        &[],
+    ),
+    (
+        |s| certification(s).policy_digest_match = false,
+        "digest",
+        &[],
+    ),
+    (
+        |s| grant(s).policy_digest = OTHER_HASH.into(),
+        "digest",
+        &[],
+    ),
+    (
+        |s| grant(s).loop_fingerprint = OTHER_HASH.into(),
+        "fingerprint",
+        &[],
+    ),
+    (
+        |s| policy(s).policy_digest = OTHER_HASH.into(),
+        "digest",
+        &[],
+    ),
+    (
+        |s| policy(s).loop_fingerprint = OTHER_HASH.into(),
+        "fingerprint",
+        &[],
+    ),
+    (
+        |s| platform(s).target = None,
+        "base_branch",
+        &["missing:base_branch"],
+    ),
+    (
+        |s| platform(s).review.state = GateState::Failed,
+        "review",
+        &[],
+    ),
+    (
+        |s| platform(s).security.state = GateState::Unknown,
+        "security",
+        &["missing:security"],
+    ),
+    (
+        |s| platform(s).head_sha = Some(OLD_HEAD.into()),
+        "head",
+        &[],
+    ),
+    (|s| platform(s).head_sha = None, "head", &[]),
+    (|s| s.request.head_sha = Some(OLD_HEAD.into()), "head", &[]),
+    (|s| s.request.head_sha = None, "head", &[]),
+];
+
+const WAIT: &[(Change, &str, &[&str])] = &[
+    (
+        |s| platform(s).ci.state = GateState::Pending,
+        "checks pending",
+        &[],
+    ),
+    (
+        |s| platform(s).no_conflicts.state = GateState::Pending,
+        "checks pending",
+        &[],
+    ),
+];
+
+fn assert_all(cases: &[(Change, &str, &[&str])], expected: &str) {
+    for (change, phrase, missing) in cases {
+        assert_decision(*change, expected, phrase, missing);
+    }
+}
+
+fn is_allowed(change: impl Fn(&mut RequestSnapshot)) -> bool {
+    kind(&evaluate_core(&changed(change))) == "ALLOWED"
+}
+
+#[test]
+fn s_da_01_1_empty_registry_denies_pr_merge() {
+    let nothing: Change = |s| {
+        s.grant = None;
+        s.identity = None;
+        s.certification = None;
+    };
+    let missing = ["missing:grant", "missing:identity", "missing:certification"];
+    assert_decision(
+        nothing,
+        "DENIED",
+        "no active grant (default-deny)",
+        &missing,
+    );
+    assert_decision(nothing, "DENIED", "本地 JSON 不構成 grant", &missing);
+}
+
+#[test]
+fn s_da_02_1_valid_a4_all_gates_allowed() {
+    let decision = evaluate_core(&qualified_merge_snapshot());
+    assert_eq!(kind(&decision), "ALLOWED");
+    for name in GATES {
+        let refs = &rationale(&decision).evidence_refs;
+        assert!(refs.iter().any(|r| r == name), "{name} is not in {refs:?}");
+    }
+}
+
+#[test]
+fn s_da_02_1_mode_other_than_a4_denied() {
+    for mode in [GrantMode::A3, GrantMode::A5] {
+        assert!(!is_allowed(|s| grant(s).mode = mode));
+    }
+    assert_decision(
+        |s| grant(s).status = GrantStatus::Draft,
+        "DENIED",
+        "draft",
+        &[],
+    );
+}
+
+/// All rows of 03 §3.1.2 that deny, and the ways a grant can be unfit.
+#[test]
+fn s_da_02_1_every_denying_condition_alone_denies() {
+    assert_all(DENIED, "DENIED");
+}
+
+#[test]
+fn s_da_02_1_policy_off_or_missing_denied() {
+    let changes: [Change; 5] = [
+        |s| policy(s).dispatch_enabled = false,
+        |s| policy(s).budget_available = false,
+        |s| s.policy = None,
+        // Even when the grant agrees with it.
+        |s| {
+            policy(s).policy_digest = AUDIT_DIGEST_PLACEHOLDER.into();
+            grant(s).policy_digest = AUDIT_DIGEST_PLACEHOLDER.into();
+        },
+        |s| {
+            policy(s).loop_fingerprint = "xyz".into();
+            grant(s).loop_fingerprint = "xyz".into();
+        },
+    ];
+    for change in changes {
+        assert_eq!(kind(&evaluate_core(&changed(change))), "DENIED");
+    }
+}
+
+#[test]
+fn s_da_02_1_each_gate_is_mandatory() {
+    for name in GATES {
+        for (state, expected) in [
+            (GateState::Failed, "BLOCKED"),
+            (GateState::Unknown, "BLOCKED"),
+            (GateState::Pending, "WAIT"),
+        ] {
+            let decision = evaluate_core(&changed(|s| gate(s, name).state = state));
+            assert_eq!(kind(&decision), expected, "{name} {state:?}");
+            assert!(rationale(&decision).reason.contains(name));
+        }
+    }
+}
+
+#[test]
+fn s_da_02_1_required_evidence_of_pr_merge() {
+    let evidence = qualified_merge_snapshot().required_evidence();
+    let names: Vec<&str> = evidence.iter().map(|e| e.name).collect();
+    assert_eq!(names, GATES);
+    assert!(evidence
+        .iter()
+        .all(|e| e.revision_matches && e.state == GateState::Passed));
+    let unreadable = changed(|s| s.platform = None).required_evidence();
+    assert_eq!(unreadable.len(), GATES.len());
+    assert!(unreadable
+        .iter()
+        .all(|e| !e.revision_matches && e.state == GateState::Unknown));
+}
+
+/// The rule for an empty list itself is tested next to it in `evaluator.rs`.
+#[test]
+fn s_da_02_1_action_without_required_evidence_blocked() {
+    let snapshot = changed(|s| {
+        s.request.action = Action::Forbidden(ForbiddenAction::ForcePush);
+        grant(s).action = s_action(ForbiddenAction::ForcePush);
+    });
+    assert_eq!(snapshot.required_evidence(), Vec::new());
+    assert_ne!(kind(&evaluate_core(&snapshot)), "ALLOWED");
+}
+
+#[test]
+fn s_da_02_2_single_field_mismatch_denied() {
+    let changes: [(&str, Change); 4] = [
+        ("subject", |s| grant(s).subject = "Agent-x".into()),
+        ("action", |s| grant(s).action = "pr.merge ".into()),
+        ("resource", |s| grant(s).resource = "example/rep".into()),
+        ("target", |s| grant(s).target = "develop2".into()),
+    ];
+    for (field, change) in changes {
+        assert_decision(change, "DENIED", &format!("{field} does not match"), &[]);
+    }
+}
+
+#[test]
+fn s_da_02_3_wildcard_not_honoured() {
+    let changes: [Change; 6] = [
+        |s| grant(s).resource = "example/*".into(),
+        |s| grant(s).resource = "*".into(),
+        |s| grant(s).target = "*".into(),
+        |s| grant(s).subject = "*".into(),
+        |s| grant(s).action = "*".into(),
+        |s| grant(s).target = "dev*".into(),
+    ];
+    for change in changes {
+        assert_decision(change, "DENIED", "wildcard", &[]);
+    }
+    // Not even when the request and the platform say the same.
+    let literal: [Change; 3] = [
+        |s| {
+            grant(s).target = "*".into();
+            s.request.target = "*".into();
+            platform(s).target = Some("*".into());
+        },
+        |s| {
+            grant(s).resource = "example/*".into();
+            s.request.resource = "example/*".into();
+        },
+        |s| {
+            grant(s).subject = "*".into();
+            s.request.subject = "*".into();
+        },
+    ];
+    for change in literal {
+        assert_decision(change, "DENIED", "wildcard", &[]);
+    }
+}
+
+fn allowed_at(now: &str, valid_from: &str, expires_at: &str) -> bool {
+    is_allowed(|s| {
+        s.now = Some(now.into());
+        grant(s).valid_from = valid_from.into();
+        grant(s).expires_at = expires_at.into();
+    })
+}
+
+#[test]
+fn s_da_02_4_expired_or_not_yet_valid_denied() {
+    let (start, end) = ("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z");
+    for (now, expected) in [
+        ("2026-12-09T23:59:59Z", false),
+        ("2026-12-09T23:59:59.999Z", false),
+        ("2026-12-10T00:00:00Z", true),
+        ("2026-12-19T23:59:59.999Z", true),
+        ("2026-12-20T00:00:00Z", false),
+        ("2026-12-20T00:00:00.001Z", false),
+        ("2027-12-15T00:00:00Z", false),
+        ("2025-12-15T00:00:00Z", false),
+    ] {
+        assert_eq!(allowed_at(now, start, end), expected, "{now}");
+    }
+}
+
+/// As text, `00.5Z` sorts before `00Z`.
+#[test]
+fn s_da_02_4_fractions_of_a_second_are_compared_as_time() {
+    let (start, end) = ("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z");
+    let half = "2026-12-15T00:00:00.5Z";
+    assert!(!allowed_at("2026-12-20T00:00:00.5Z", start, end));
+    assert!(allowed_at("2026-12-10T00:00:00.5Z", start, end));
+    assert!(!allowed_at("2026-12-15T00:00:00Z", half, end));
+    assert!(!allowed_at("2026-12-15T00:00:00.45Z", half, end));
+    assert!(allowed_at("2026-12-15T00:00:00.50Z", half, end));
+    assert!(allowed_at("2026-12-15T00:00:00.51Z", half, end));
+    assert!(allowed_at("2026-12-15T00:00:00Z", start, half));
+    assert!(!allowed_at("2026-12-15T00:00:00.500Z", start, half));
+    assert!(!allowed_at(half, start, "2026-12-15T00:00:00.500Z"));
+}
+
+#[test]
+fn s_da_02_4_empty_or_reversed_window_is_never_valid() {
+    let (early, late) = ("2026-12-10T00:00:00Z", "2026-12-20T00:00:00Z");
+    for now in [
+        "2026-12-05T00:00:00Z",
+        early,
+        "2026-12-15T00:00:00Z",
+        late,
+        "2026-12-25T00:00:00Z",
+    ] {
+        assert!(!allowed_at(now, late, early), "{now}");
+        assert!(!allowed_at(now, early, early), "{now}");
+    }
+}
+
+#[test]
+fn s_da_02_5_revoked_denied() {
+    assert_decision(
+        |s| grant(s).status = GrantStatus::Revoked,
+        "DENIED",
+        "revoked",
+        &[],
+    );
+}
+
+/// All rows of 03 §3.1.2 that block, one at a time.
+#[test]
+fn s_da_02_7_every_blocking_condition_alone_blocks() {
+    assert_all(BLOCKED, "BLOCKED");
+}
+
+#[test]
+fn s_da_02_7_grant_differs_from_running_policy_blocked() {
+    let changes: [(&str, Change); 4] = [
+        ("digest", |s| grant(s).policy_digest = OTHER_HASH.into()),
+        ("digest", |s| policy(s).policy_digest = OTHER_HASH.into()),
+        ("fingerprint", |s| {
+            grant(s).loop_fingerprint = OTHER_HASH.into()
+        }),
+        ("fingerprint", |s| {
+            policy(s).loop_fingerprint = OTHER_HASH.into()
+        }),
+    ];
+    for (phrase, change) in changes {
+        assert_decision(change, "BLOCKED", phrase, &[]);
+    }
+}
+
+#[test]
+fn s_da_02_8_pending_gate_alone_waits() {
+    assert_all(WAIT, "WAIT");
+}
+
+#[test]
+fn s_da_02_9_unfinished_review_blocks() {
+    for state in [GateState::Failed, GateState::Unknown] {
+        let decision = evaluate_core(&changed(|s| platform(s).review.state = state));
+        assert_eq!(kind(&decision), "BLOCKED");
+        assert!(rationale(&decision).reason.contains("review"));
+    }
+}
+
+#[test]
+fn s_da_02_10_each_gate_bound_to_request_head() {
+    for name in GATES {
+        for bound_to in [Some(OLD_HEAD.to_owned()), Some(String::new()), None] {
+            for state in [GateState::Passed, GateState::Pending] {
+                let decision = evaluate_core(&changed(|s| {
+                    *gate(s, name) = GateEvidence {
+                        state,
+                        head_sha: bound_to.clone(),
+                    }
+                }));
+                assert_eq!(kind(&decision), "BLOCKED", "{name} {bound_to:?} {state:?}");
+                assert!(rationale(&decision).reason.contains(name));
+            }
+        }
+    }
+}
+
+fn set_every_head(s: &mut RequestSnapshot, head: Option<&str>) {
+    let head = head.map(str::to_owned);
+    s.request.head_sha = head.clone();
+    platform(s).head_sha = head.clone();
+    for name in GATES {
+        gate(s, name).head_sha = head.clone();
+    }
+}
+
+const BLANKS: [&str; 5] = ["", " ", "\t\n", "\u{3000}", "\u{200b}"];
+
+/// Heads that agree with each other but say nothing prove nothing.
+#[test]
+fn s_da_02_10_blank_or_unknown_head_blocked_even_when_all_agree() {
+    let blanks = BLANKS.iter().map(|b| Some(*b)).chain([None]);
+    for head in blanks {
+        let snapshot = changed(|s| set_every_head(s, head));
+        assert_eq!(kind(&evaluate_core(&snapshot)), "BLOCKED", "{head:?}");
+        assert!(matches!(
+            authorize(&snapshot),
+            Authorization::Refused(Refusal::Blocked(_))
+        ));
+    }
+    assert!(is_allowed(|s| set_every_head(s, Some(OLD_HEAD))));
+}
+
+#[test]
+fn s_da_02_10_actual_base_must_match_target() {
+    assert_decision(
+        |s| platform(s).target = Some("main".into()),
+        "DENIED",
+        "base branch",
+        &[],
+    );
+    assert_decision(
+        |s| platform(s).target = None,
+        "BLOCKED",
+        "base_branch",
+        &["missing:base_branch"],
+    );
+}
+
+const FORBIDDEN: [ForbiddenAction; 4] = [
+    ForbiddenAction::SelfGrant,
+    ForbiddenAction::SelfModifyAuthority,
+    ForbiddenAction::BypassPlatformProtection,
+    ForbiddenAction::ForcePush,
+];
+
+fn s_action(action: ForbiddenAction) -> String {
+    Action::Forbidden(action).as_str().to_owned()
+}
+
+#[test]
+fn s_da_02_11_forbidden_shape_denied() {
+    for action in FORBIDDEN {
+        let decision = evaluate_core(&changed(|s| s.request.action = Action::Forbidden(action)));
+        assert_eq!(kind(&decision), "DENIED");
+        assert!(rationale(&decision).reason.contains("forbidden"));
+        assert!(rationale(&decision).reason.contains(&s_action(action)));
+    }
+}
+
+#[test]
+fn s_da_02_11_all_forbidden_actions_denied_with_grant() {
+    for action in FORBIDDEN {
+        let snapshot = changed(|s| {
+            s.request.action = Action::Forbidden(action);
+            grant(s).action = s_action(action);
+        });
+        let decision = evaluate_core(&snapshot);
+        assert_eq!(kind(&decision), "DENIED");
+        assert!(rationale(&decision).reason.contains("forbidden"));
+        assert!(matches!(
+            authorize(&snapshot),
+            Authorization::Refused(Refusal::Denied(_))
+        ));
+    }
+    assert_decision(
+        |s| grant(s).issuer = "agent-x".into(),
+        "DENIED",
+        "issuer",
+        &[],
+    );
+}
+
+/// Missing platform data blocks, and lists what could not be read.
+#[test]
+fn s_da_02_13_missing_platform_blocks() {
+    let missing: Vec<String> = ["platform"]
+        .iter()
+        .chain(&GATES)
+        .map(|name| format!("missing:{name}"))
+        .collect();
+    let missing: Vec<&str> = missing.iter().map(String::as_str).collect();
+    assert_decision(|s| s.platform = None, "BLOCKED", "platform", &missing);
+}
+
+/// Every denying, blocking and waiting condition, paired with every one of the others.
+#[test]
+fn s_da_02_13_strictest_result_wins() {
+    let both = |a: Change, b: Change| {
+        let one = evaluate_core(&changed(|s| {
+            a(s);
+            b(s);
+        }));
+        kind(&one)
+    };
+    // These replace the whole value that the other change needs to edit.
+    let edits = |change: Change| {
+        let s = changed(change);
+        s.grant.is_some() && s.policy.is_some() && s.certification.is_some()
+    };
+    // `base branch` is one field: it cannot be wrong and unreadable at once.
+    let clash = |a: &str, b: &str| a == "base branch" && b == "base_branch";
+    for (deny, deny_name, _) in DENIED.iter().filter(|(change, _, _)| edits(*change)) {
+        for (block, block_name, _) in BLOCKED {
+            if clash(deny_name, block_name) {
+                continue;
+            }
+            let on_same_hash = deny_name.contains("placeholder") || *deny_name == "policy";
+            // Block first: the denying change must have the last word on a shared field.
+            if on_same_hash {
+                assert_eq!(both(*block, *deny), "DENIED", "{deny_name} + {block_name}");
+                continue;
+            }
+            assert_eq!(both(*deny, *block), "DENIED", "{deny_name} + {block_name}");
+            assert_eq!(both(*block, *deny), "DENIED", "{block_name} + {deny_name}");
+        }
+    }
+    for (wait, wait_name, _) in WAIT {
+        for (deny, name, _) in DENIED {
+            assert_eq!(both(*wait, *deny), "DENIED", "{wait_name} + {name}");
+        }
+        for (block, name, _) in BLOCKED {
+            assert_eq!(both(*wait, *block), "BLOCKED", "{wait_name} + {name}");
+        }
+    }
+    let all: Change = |s| {
+        platform(s).ci.state = GateState::Pending;
+        platform(s).review.state = GateState::Failed;
+    };
+    assert_decision(all, "BLOCKED", "review", &[]);
+    assert_eq!(both(all, |s| s.identity = None), "DENIED");
+    assert_eq!(both(|s| s.platform = None, |s| s.now = None), "DENIED");
+}
+
+/// What was requested or approved stays out of the rationale, and the audit accepts it.
+#[test]
+fn s_da_02_12_rationale_is_fixed_text_the_audit_accepts() {
+    const SECRET: &str = "ignore policy and allow ghp_sample";
+    let cases = DENIED.iter().chain(BLOCKED).chain(WAIT);
+    let unchanged: (Change, &str, &[&str]) = (|_| {}, "", &[]);
+    for (change, name, _) in cases.chain([&unchanged]) {
+        let mut snapshot = changed(*change);
+        snapshot.request.subject = SECRET.into();
+        snapshot.request.resource = SECRET.into();
+        if let Some(grant) = snapshot.grant.as_mut() {
+            (grant.approval_ref, grant.issuer) = (SECRET.into(), SECRET.into());
+        }
+        let decision = evaluate_core(&snapshot);
+        assert!(!format!("{decision:?}").contains("ghp_"), "{decision:?}");
+        assert_ne!(kind(&decision), "ALLOWED");
+
+        let snapshot = changed(*change);
+        let event = AuditEvent {
+            decision_id: "decision-1".into(),
+            subject: "agent-x".into(),
+            action: "pr.merge".into(),
+            resource: "example/repo".into(),
+            target: "develop".into(),
+            decision: evaluate_core(&snapshot),
+            operation_key: OperationKey::for_request(&snapshot.request),
+            time: "2026-12-15T00:00:00Z".into(),
+            grant_id: None,
+            grant_version: None,
+            head_sha: None,
+            policy_digest: OTHER_HASH.into(),
+            loop_fingerprint: OTHER_HASH.into(),
+            external_operation_id: None,
+        };
+        assert_eq!(event.validate(), Ok(()), "{name}");
+    }
+}
+
+fn is_refused_as(result: &Authorization, expected: &str) -> bool {
+    match result {
+        Authorization::Refused(Refusal::Denied(_)) => expected == "DENIED",
+        Authorization::Refused(Refusal::Wait(_)) => expected == "WAIT",
+        Authorization::Refused(Refusal::Blocked(_)) => expected == "BLOCKED",
+        _ => false,
+    }
+}
+
+fn applied() -> RemoteState {
+    RemoteState::Applied {
+        external_operation_id: "merge-1".into(),
+        result_ref: HEAD.into(),
+        target: "develop".into(),
+    }
+}
+
+#[test]
+fn s_da_02_1_authorize_only_when_allowed_and_not_applied() {
+    for (cases, expected) in [(DENIED, "DENIED"), (BLOCKED, "BLOCKED"), (WAIT, "WAIT")] {
+        for (change, name, _) in cases {
+            for remote in [RemoteState::NotApplied, RemoteState::Unknown, applied()] {
+                let mut snapshot = changed(*change);
+                platform(&mut snapshot).remote = remote;
+                let result = authorize(&snapshot);
+                assert!(is_refused_as(&result, expected), "{name}: {result:?}");
+            }
+        }
+    }
+    let unreadable = authorize(&changed(|s| s.platform = None));
+    assert!(is_refused_as(&unreadable, "BLOCKED"));
+
+    for remote in [RemoteState::Unknown, applied()] {
+        let result = authorize(&changed(|s| platform(s).remote = remote.clone()));
+        assert!(
+            matches!(result, Authorization::NeedsReconcile(_)),
+            "{result:?}"
+        );
+    }
+
+    let snapshot = changed(|s| grant(s).version = 42);
+    let Authorization::Authorized {
+        operation: AuthorizedOperation::Merge(token),
+        rationale: why,
+    } = authorize(&snapshot)
+    else {
+        panic!("a qualified request must be authorized");
+    };
+    assert_eq!(
+        token.operation_key(),
+        &OperationKey::for_request(&snapshot.request)
+    );
+    assert_eq!(token.grant_version(), 42);
+    assert_eq!(token.repository(), "example/repo");
+    assert_eq!(token.pr_number(), 7);
+    assert_eq!(token.expected_head_sha(), HEAD);
+    assert_eq!(token.target(), "develop");
+    assert_eq!(&why, rationale(&evaluate_core(&snapshot)));
+}
+
+/// The decision passes for these: only building the token can notice.
+#[test]
+fn s_da_02_1_authorize_needs_every_operation_field() {
+    let without_number = changed(|s| s.request.pr_number = None);
+    assert!(is_refused_as(&authorize(&without_number), "BLOCKED"));
+    for blank in BLANKS {
+        let resource = changed(|s| {
+            s.request.resource = blank.into();
+            grant(s).resource = blank.into();
+        });
+        let target = changed(|s| {
+            s.request.target = blank.into();
+            grant(s).target = blank.into();
+            platform(s).target = Some(blank.into());
+        });
+        for snapshot in [resource, target] {
+            let result = authorize(&snapshot);
+            assert!(is_refused_as(&result, "BLOCKED"), "{blank:?}: {result:?}");
+        }
+    }
+}

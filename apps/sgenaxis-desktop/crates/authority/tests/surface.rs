@@ -899,7 +899,7 @@ impl AuthorizedOperation {
         request: &AuthorityRequest,
         grant_version: u64,
     ) -> Option<Self> {
-        let filled = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        let filled = |text: &str| (!is_blank(text)).then(|| text.to_owned());
         match request.action {
             Action::PrMerge => Some(Self::Merge(AuthorizedMerge {
                 operation_key: OperationKey::for_request(request),

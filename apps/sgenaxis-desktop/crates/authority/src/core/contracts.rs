@@ -422,12 +422,12 @@ pub enum AuthorizedOperation {
 
 impl AuthorizedOperation {
     /// The only place that builds a token; only `core::evaluator::authorize` may call it.
-    /// `None` when a needed field is missing or empty, or the action has no operation.
+    /// `None` when a needed field is missing or blank, or the action has no operation.
     pub(in crate::core) fn for_allowed_request(
         request: &AuthorityRequest,
         grant_version: u64,
     ) -> Option<Self> {
-        let filled = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+        let filled = |text: &str| (!is_blank(text)).then(|| text.to_owned());
         match request.action {
             Action::PrMerge => Some(Self::Merge(AuthorizedMerge {
                 operation_key: OperationKey::for_request(request),
@@ -596,7 +596,36 @@ impl RequestSnapshot {
     /// Evidence the request's action needs. An empty list means "not defined", never
     /// "everything passed".
     pub fn required_evidence(&self) -> Vec<RequiredEvidence> {
-        unimplemented!("PD-DA-EVAL-CORE-01")
+        type Gate = fn(&PlatformStatus) -> &GateEvidence;
+        let gates: [(&'static str, Gate); 6] = match self.request.action {
+            Action::PrMerge => [
+                ("ci", |p| &p.ci),
+                ("acceptance", |p| &p.acceptance),
+                ("review", |p| &p.review),
+                ("security", |p| &p.security),
+                ("protection", |p| &p.protection),
+                ("no_conflicts", |p| &p.no_conflicts),
+            ],
+            Action::Forbidden(_) => return Vec::new(),
+        };
+        let head = self.current_head();
+        let evidence = gates.map(|(name, gate)| {
+            let found = self.platform.as_ref().map(gate);
+            let bound_to = found.and_then(|e| e.head_sha.as_deref());
+            RequiredEvidence {
+                name,
+                state: found.map_or(GateState::Unknown, |e| e.state),
+                revision_matches: head.is_some() && bound_to == head,
+            }
+        });
+        evidence.to_vec()
+    }
+
+    /// The requested head, if it says something and is what the platform has now.
+    fn current_head(&self) -> Option<&str> {
+        let requested = self.request.head_sha.as_deref()?;
+        let current = self.platform.as_ref()?.head_sha.as_deref()?;
+        (requested == current && !is_blank(requested)).then_some(requested)
     }
 }
 
@@ -676,7 +705,7 @@ fn require(holds: bool, name: &str) -> Result<(), ContractError> {
 }
 
 /// `^[a-f0-9]{64}$`
-fn is_hash(text: &str) -> bool {
+pub(in crate::core) fn is_hash(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -689,6 +718,11 @@ fn is_invisible(c: char) -> bool {
             | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
             | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// Whether nothing in the text can be seen.
+pub(in crate::core) fn is_blank(text: &str) -> bool {
+    text.chars().all(|c| c.is_whitespace() || is_invisible(c))
 }
 
 /// What an `ALLOWED` event may refer to: visible text that does not say `missing` in any
@@ -739,6 +773,16 @@ fn is_utc_time(text: &str) -> bool {
         && hour <= 23
         && minute <= 59
         && (second <= 59 || leap_second)
+}
+
+/// A time in a form that sorts by time: the seconds, then the fraction without closing
+/// zeros. `None` when it cannot be read or is the audit placeholder.
+pub(in crate::core) fn utc_instant(text: &str) -> Option<(&str, &str)> {
+    if !is_utc_time(text) || text.starts_with(EPOCH_SECOND) {
+        return None;
+    }
+    let (seconds, fraction) = text.strip_suffix('Z')?.split_at(EPOCH_SECOND.len());
+    Some((seconds, fraction.trim_end_matches(['0', '.'])))
 }
 
 /// Fields of one contract, none of them unknown or repeated.
