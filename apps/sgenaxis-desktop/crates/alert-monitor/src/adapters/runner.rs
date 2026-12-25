@@ -13,7 +13,7 @@ use crate::adapters::git_guard::{Git, GuardedWrite};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
 use crate::adapters::github_prs::GhPulls;
 use crate::adapters::instance_lock::{InstanceLock, LockError};
-use crate::adapters::marks::{MarkedBoard, Memory, WriteClock};
+use crate::adapters::marks::{HeldState, MarkedBoard, Memory, WriteClock};
 use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
@@ -491,6 +491,9 @@ fn tick<O: Outside>(
             let mut memory =
                 Memory::load(&files.marks).map_err(|e| (e, "marks.json is not usable"))?;
             if config.mode() == Mode::Write {
+                for problem in memory.remove_leftovers() {
+                    let _ = writeln!(err, "warning: {problem}");
+                }
                 memory
                     .recover(&files.board)
                     .map_err(|e| (e, "an interrupted write could not be finished"))?;
@@ -717,6 +720,7 @@ fn check_board<O: Outside>(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
+    let mut state = HeldState::new(StateFile::new(&files.state));
     let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(
             read,
@@ -724,11 +728,11 @@ fn check_board<O: Outside>(
             &*outside.clock(),
             config,
             &outside.github(config.repo(), token),
-            &mut StateFile::new(&files.state),
+            &mut state,
         )
     };
     const NOT_CHECKED: &str = "the board could not be checked";
-    let (outcome, stopped, failed) = match config.mode() {
+    let (mut outcome, stopped, failed) = match config.mode() {
         Mode::Observe => {
             let _ = writeln!(
                 out,
@@ -768,6 +772,13 @@ fn check_board<O: Outside>(
             (outcome, write.stopped, failed)
         }
     };
+    if outcome.failure.is_none() {
+        if let Err(e) = state.save() {
+            outcome
+                .warnings
+                .push(format!("monitor state not saved: {e}"));
+        }
+    }
     // Card ids come from the board: no control characters may reach a terminal.
     let mut say = |line: String| {
         let _ = writeln!(err, "{}", line.escape_debug());

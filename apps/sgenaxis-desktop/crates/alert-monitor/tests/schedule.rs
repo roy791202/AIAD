@@ -638,6 +638,35 @@ fn s_alert_06_10_too_long_program_path_is_refused() {
     }
 }
 
+/// Characters are counted as Windows counts them (UTF-16), not as bytes and not as
+/// written signs: 資 is one of them and three bytes, 𠮷 is two of them and four bytes.
+#[test]
+fn s_alert_06_10_program_path_length_counts_utf16() {
+    let folder = Folder::new();
+    let root = folder.project("project");
+    let units = |p: &Path| p.to_str().unwrap().encode_utf16().count();
+    for sign in ['資', '𠮷'] {
+        for (length, code) in [(259, 0), (260, 0), (261, 1)] {
+            let mut m = Machine::new(&folder);
+            let mut bin = folder.0.join("signs");
+            for _ in 0..2 {
+                bin.push(String::from(sign).repeat(20));
+            }
+            bin.push("e".repeat(length - units(&bin.join(PROGRAM)) - 1));
+            let program = bin.join(PROGRAM);
+            assert_eq!(units(&program), length);
+            let text = program.to_str().unwrap();
+            assert!(text.len() > 261 && (sign == '資' || text.chars().count() < 260));
+            fs::create_dir_all(&bin).unwrap();
+            fs::write(&program, "").unwrap();
+            m.program = bin.join("alert-monitor.exe");
+            let (ended, text) = m.schedule(&["install"], Some(&root));
+            assert_eq!(ended, code, "{sign}, {length}: {text}");
+            assert_eq!(m.changes().is_empty(), code == 1, "{sign}, {length}");
+        }
+    }
+}
+
 /// Child elements in the order of the official schema, `sequence` where the order
 /// counts and `all` where it does not:
 /// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema>

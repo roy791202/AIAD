@@ -10,11 +10,12 @@
 //! is. Starting over would report everything again.
 use crate::adapters::baseline::Baseline;
 use crate::adapters::config::replace_file;
+use crate::adapters::process_tree::is_running;
 use crate::app::run_tick::{parse_rfc3339, TickOutcome};
 use crate::core::verdict::{Light, Verdict};
 use crate::ports::{
-    BoardReadPort, BoardWritePort, CardView, ClockPort, CommitReport, FixCardSpec, PortError,
-    WritableLight,
+    BoardReadPort, BoardWritePort, CardView, ClockPort, CommitReport, FixCardSpec,
+    MonitorStatePort, PortError, WritableLight,
 };
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -241,14 +242,18 @@ impl Marks {
 
     /// Move the pending marks that are on the board to the written ones and drop the
     /// others. A card set to Red has been Red since that write, unless the same stall
-    /// was Red before.
+    /// was Red before. A card set to Yellow is not Red any more.
     fn settle(&mut self, is_written: impl Fn(&Mark) -> bool) {
         for mark in std::mem::take(&mut self.pending) {
             if !is_written(&mark) {
                 continue;
             }
-            if mark.light.as_ref().is_some_and(|(light, _)| light == RED) {
-                self.start(&mark.card_id, &mark.progress_at, &mark.status, &mark.at);
+            match &mark.light {
+                Some((light, _)) if light == RED => {
+                    self.start(&mark.card_id, &mark.progress_at, &mark.status, &mark.at);
+                }
+                Some(_) => self.red_starts.retain(|r| r.card_id != mark.card_id),
+                None => {}
             }
             self.written.push(mark);
         }
@@ -345,6 +350,42 @@ impl Memory {
         Ok(())
     }
 
+    /// Remove the temporary files that ended runs left next to `marks.json`: only files
+    /// named `marks.json.<pid>.tmp` for a process that does not exist any more. Returns
+    /// what could not be done.
+    pub fn remove_leftovers(&self) -> Vec<String> {
+        let names = self.path.parent().zip(self.path.file_name());
+        let Some((folder, own)) = names.and_then(|(d, n)| Some((d, n.to_str()?))) else {
+            return Vec::new();
+        };
+        let is_leftover = |name: &str| {
+            name.strip_prefix(own)
+                .and_then(|n| n.strip_prefix('.'))
+                .and_then(|n| n.strip_suffix(".tmp"))
+                .and_then(|pid| Some((pid, pid.parse::<u32>().ok()?)))
+                // Written the way the monitor writes it. 0 is never a program.
+                .is_some_and(|(text, pid)| pid != 0 && pid.to_string() == text && !is_running(pid))
+        };
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) => return vec![format!("no leftovers were removed: {:?}", e.kind())],
+        };
+        let mut problems = Vec::new();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str().filter(|n| is_leftover(n)) else {
+                continue;
+            };
+            if !entry.file_type().is_ok_and(|t| t.is_file()) {
+                continue;
+            }
+            if let Err(e) = fs::remove_file(entry.path()) {
+                problems.push(format!("could not remove {name}: {:?}", e.kind()));
+            }
+        }
+        problems
+    }
+
     /// Finish what an interrupted write left open, by comparing with the board. It
     /// only reads the board. Without a readable board everything stays as it is.
     pub fn recover(&mut self, board: &Path) -> Result<(), PortError> {
@@ -388,6 +429,51 @@ impl Memory {
     /// Everything the monitor wrote, oldest first.
     pub fn written(&self) -> &[Mark] {
         &self.marks.written
+    }
+}
+
+/// Keeps what a tick records about itself until [`Self::save`]: the check is a success
+/// only once `marks.json` is saved as well.
+pub struct HeldState<S> {
+    state: S,
+    held: Option<Held>,
+}
+
+enum Held {
+    Success(String),
+    Degraded(String, String),
+}
+
+impl<S: MonitorStatePort> HeldState<S> {
+    pub fn new(state: S) -> Self {
+        Self { state, held: None }
+    }
+
+    /// Record what was kept, if anything.
+    pub fn save(mut self) -> Result<(), PortError> {
+        match self.held {
+            Some(Held::Success(at)) => self.state.record_success_tick(&at),
+            Some(Held::Degraded(at, reason)) => self.state.record_degraded_tick(&at, &reason),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Reading gives what is saved.
+impl<S: MonitorStatePort> MonitorStatePort for HeldState<S> {
+    fn last_success_tick(&self) -> Result<Option<String>, PortError> {
+        self.state.last_success_tick()
+    }
+    fn record_success_tick(&mut self, at: &str) -> Result<(), PortError> {
+        self.held = Some(Held::Success(at.into()));
+        Ok(())
+    }
+    fn record_degraded_tick(&mut self, at: &str, reason: &str) -> Result<(), PortError> {
+        self.held = Some(Held::Degraded(at.into(), reason.into()));
+        Ok(())
+    }
+    fn degraded(&self) -> Result<Option<(String, String)>, PortError> {
+        self.state.degraded()
     }
 }
 
