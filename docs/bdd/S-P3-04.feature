@@ -62,3 +62,41 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
     Given an operation was dispatched and the process restarted before the response was recorded
     When the engine starts again and sees the same operation key
     Then it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)
+
+  @S-P3-04-9
+  Scenario: Two processes with the same operation key send at most once
+    Given two processes that execute the same operation key at the same time
+    When both try to reserve it
+    Then one reserves and sends, the other finds the record and sends nothing
+
+  # Pending Owner decision: D-P3-10 (09-open-decisions.md)
+  @S-P3-04-10
+  Scenario: A stuck operation is reconciled first, then reported to the Owner
+    Given an in-flight operation, also when the platform never reports a result
+    When the periodic check runs
+    Then it reconciles first, never sends the merge again, and notifies the Owner once the deadline has passed
+
+  @S-P3-04-11
+  Scenario: An in-flight record without a reliable time goes to the Owner at once
+    Given an in-flight record whose reservation time is missing, malformed or in the future, or no current time
+    When the periodic check runs
+    Then it is reported to the Owner without waiting for the deadline
+
+  # Pending Owner decision: D-P3-8/10 (09-open-decisions.md)
+  @S-P3-04-12
+  Scenario: A manual settlement is recorded apart and never resends or releases
+    Given an in-flight operation that the Owner has settled by hand, with proof
+    When the periodic check and a replay of the operation run
+    Then notifications stop, the idempotency record is unchanged, nothing is sent and downstream is not released
+
+  @S-P3-04-13
+  Scenario: Two processes cannot write the audit file at the same time
+    Given two processes that append to the same audit file
+    When both write
+    Then every event is stored whole, and a writer that cannot get the lock returns an error and nothing is merged
+
+  @S-P3-04-14
+  Scenario: Appending does not read the whole audit file, and damage is still refused
+    Given a large audit file, and one that was damaged or changed from outside
+    When an event is appended
+    Then the healthy file is not read as a whole for each event, and the damaged or changed one is refused

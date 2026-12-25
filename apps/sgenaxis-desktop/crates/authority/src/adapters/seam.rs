@@ -27,7 +27,8 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// What a program that ran to its end left behind.
+/// What a program that was started left behind. Neither a failing exit code nor `None` says
+/// that it had no effect: whoever asked for a write has to look.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutput {
     /// `None` when it was ended from outside.

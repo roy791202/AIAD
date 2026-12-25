@@ -14,3 +14,4 @@ pub mod publish_fake;
 pub mod registry_mem;
 pub mod seam;
 pub mod secret_fake;
+pub mod secrets;

@@ -48,3 +48,30 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     Given a registration attempt not backed by a verified issuer
     When it is submitted
     Then the registry rejects it
+
+  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  @S-P3-05-7
+  Scenario: A revocation without proof from the Owner is refused and recorded (security)
+    Given a revocation whose proof is missing, malformed or does not cover its content
+    When it is submitted
+    Then it is refused, the grant is unchanged and the refusal is recorded
+
+  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  @S-P3-05-8
+  Scenario: A proven revocation blocks new dispatch and is recorded
+    Given a revocation with a valid proof from the Owner
+    When a matching request is evaluated afterwards
+    Then the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled
+
+  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  @S-P3-05-9
+  Scenario: An approval covers exactly the content of its grant (security)
+    Given an approved grant of which any field was changed afterwards
+    When it is registered or evaluated
+    Then the approval is not verified and the request is DENIED
+
+  @S-P3-05-10
+  Scenario: Another spelling of the repository name is not accepted
+    Given a grant or a request that names the repository in another case or Unicode form than the platform reports
+    When it is registered or evaluated
+    Then the grant is refused, and the request matches no grant and is DENIED

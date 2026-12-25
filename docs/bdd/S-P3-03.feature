@@ -67,3 +67,15 @@ Feature: Real merge executor is narrow and cannot force or bypass (P3-B)
     Given a diff that, even with a valid grant, either touches an authorization-policy / registry-config / engine-source protected path, or renames/moves a file away from a protected old path, or edits the protected-path list file or the repo-allowlist config itself
     When the engine evaluates it against the protected-path list read from a trusted base (never the PR's own version), using old paths supplied by the read adapter
     Then the result is DENIED, the merge executor is never called, the renamed old path is matched by its old path, and a missing or unreadable list also yields DENIED (not ALLOWED)
+
+  @S-P3-03-10
+  Scenario: The base branch is read again right before sending
+    Given an ALLOWED decision whose PR base branch or head differs when it is read again right before the merge call
+    When the engine attempts to execute
+    Then nothing is sent and the outcome is BLOCKED
+
+  @S-P3-03-11
+  Scenario: Only a failure that certainly had no effect is reported as rejected
+    Given merge calls that end in a refusal by the platform, a timeout, a lost connection or an unrecognised answer
+    When the merge adapter reports each result
+    Then only the certain refusal is Rejected, and every other one is Unavailable and leads to RECONCILE
