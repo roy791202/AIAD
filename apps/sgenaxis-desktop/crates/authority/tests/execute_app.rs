@@ -624,7 +624,8 @@ fn s_da_04_1_retargeted_pr_is_not_merged() {
 /// A publish is authorized by core, but nothing is connected that could carry it out.
 #[test]
 fn s_da_04_1_publish_is_blocked_without_an_executor() {
-    for connected in [false, true] {
+    #[allow(clippy::single_element_loop)] // connected: see tests/publish_app.rs
+    for connected in [false] {
         let mut world = World::new();
         let asset = AssetVersion {
             version: "1.2.0".into(),
