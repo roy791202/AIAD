@@ -39318,6 +39318,50 @@
       ]
     },
     {
+      "id": "PD-DA-AUDIT-SPEC-01",
+      "level": "Task",
+      "title": "DOC：P2 稽核紀錄補強（ALLOWED 的意思、未送出稽核、結果與保留時間）",
+      "parentId": "S-DA-05",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #374 送審；無自動化測試適用。",
+      "createdAt": "2026-12-25T15:13:01+08:00",
+      "startedAt": "2026-12-25T15:13:01+08:00",
+      "updatedAt": "2026-12-25T15:15:41+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/374",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-25T15:15:41+08:00",
+          "by": "dev-agent",
+          "text": "PR #374。只改 docs/product-plan/delegated-authority/ 的規格文字，程式、.feature、稽核 schema 都沒改；新內容是目標規格，現行程式尚未實作。差距與 5 張暫定後續工單列在 07 §4.1，未建卡、未派工。tdd=Green 只表示純文件、沒有失敗的測試，不代表已實作。待 Owner 決定：D-AUD-1（S-DA-05-4 的字面與新欄位）、D-AUD-2（修訂凍結的 ports/）。合併需 Owner 點名授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T15:13:01+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-25 授權開 PR。"
+        },
+        {
+          "at": "2026-12-25T15:15:41+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #374，待獨立審查與 Owner 決定。"
+        }
+      ]
+    },
+    {
       "id": "PD-DA-REGRESSION-01",
       "level": "Task",
       "title": "T13 v0.2.0 回歸保留＋全包分層/結構最終確認",
