@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T21:33:23+08:00",
+  "updatedAt": "2026-12-25T23:17:26+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -38264,13 +38264,15 @@
       "level": "Story",
       "title": "S-DA-05 冪等：重複事件無重複副作用（M-B）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "completedAt": "2026-12-25T23:17:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T23:17:26+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -38347,6 +38349,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-05-1～S-DA-05-4 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 25 個測試都有執行且通過。05-3：進行中的重放得 RECONCILE、不重送，對帳結案後得已記錄的結果（06 的註解）。05-4 依修訂後的情境文字驗收。冪等紀錄目前只有記憶體版本，跨重啟保存未測。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #386，762815eb），4 個情境全 Green，4 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38356,6 +38368,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #386 已合併（762815eb）。"
         }
       ]
     },
@@ -38519,13 +38545,15 @@
       "level": "Story",
       "title": "S-DA-07 asset.publish 第二 domain＋兩 domain 一 core＋v0.2.0 回歸（M-C）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "completedAt": "2026-12-25T23:17:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T23:17:26+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 5
@@ -38635,6 +38663,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-07-1～S-DA-07-6 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 36 個 Rust 測試都有執行且通過。07-5 在本機重新執行 v0.2.0 基線套件：Python 3.12、3.14 各 36/36、無略過，validate_static.py 通過；zip 的 SHA-256 前後都是 3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d。07-5 只在本機驗，CI 不涵蓋。NOT RUN：本機未跑 Linux、macOS；真實發布端未驗；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #386，762815eb），6 個情境全 Green，4 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38644,6 +38682,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #386 已合併（762815eb）。"
         }
       ]
     },
@@ -39517,15 +39569,17 @@
       "level": "Task",
       "title": "冪等紀錄保存保留時間 reserved_at",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T19:41:49+08:00",
       "startedAt": "2026-12-25T19:41:49+08:00",
-      "updatedAt": "2026-12-25T19:41:49+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/381",
       "estimate": {
         "hours": 3
@@ -39544,6 +39598,11 @@
           "at": "2026-12-25T19:41:49+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（28 個測試因斷言失敗），再 GREEN。新增 4 個測試；S-DA-05-4 的斷言只再放寬 reserved_at 一個文字欄位，並要求它等於稽核的時間。故意改壞 15 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #381 已 squash 合併（bfd002bc），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39553,6 +39612,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #381 已合併（bfd002bc）。"
         }
       ]
     },
@@ -39561,15 +39627,17 @@
       "level": "Task",
       "title": "冪等紀錄保存結案稽核的 decision_id",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T18:41:10+08:00",
       "startedAt": "2026-12-25T17:35:00+08:00",
-      "updatedAt": "2026-12-25T18:41:10+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/379",
       "estimate": {
         "hours": 5
@@ -39590,6 +39658,11 @@
           "at": "2026-12-25T18:41:10+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（18 個測試因斷言失敗），再 GREEN。新增 5 個測試，其中 s_da_05_3_one_settles_with_its_own_audit 與 s_da_07_3_existing_record_records_not_sent 描述既有行為，一加上就通過；後者補 #377 驗證時指出的 publish 測試缺口。S-DA-05-4 的斷言只放寬到 decision_id 一個文字欄位。s_da_06_3_only_the_one_that_settles_reports_its_result 改為：沒結案的稽核即使結論相同也不算數。故意改壞 16 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #379 已 squash 合併（c8c86b9e），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39599,6 +39672,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #379 已合併（c8c86b9e）。"
         }
       ]
     },
@@ -39823,15 +39903,17 @@
       "level": "Task",
       "title": "發布執行端的契約寫明三項要求",
       "parentId": "S-DA-07",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T21:18:16+08:00",
       "startedAt": "2026-12-25T21:18:16+08:00",
-      "updatedAt": "2026-12-25T21:18:16+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/383",
       "estimate": {
         "hours": 1
@@ -39851,6 +39933,11 @@
           "at": "2026-12-25T21:18:16+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。前兩項要求原本就有測試。第三項缺「寫入後核對不符」，所以 fake 多一種回答 ChangedWhilePublishing，並補 2 個測試；先 RED（2 個測試因斷言失敗），再 GREEN。故意改壞 11 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #383 已 squash 合併（ab29db19），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39860,6 +39947,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #383 已合併（ab29db19）。"
         }
       ]
     },
