@@ -5,6 +5,7 @@
 
 use crate::core::rules::branch_task::{Branch, MainTask};
 use crate::core::snapshot::{CardStatus, Thresholds};
+use crate::core::verdict::EscalationKey;
 use std::fmt;
 use std::time::Duration;
 
@@ -211,8 +212,34 @@ pub trait ClockPort {
     fn now_rfc3339(&self) -> String;
 }
 
+/// `Rejected` may concern this message only; after any other error the next one would
+/// most likely fail as well.
 pub trait NotifierPort {
     fn escalate(&mut self, message: &str) -> Result<(), PortError>;
+}
+
+/// What the board says about a card besides its light, as written there.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardFacts {
+    pub title: String,
+    pub owner: String,
+    pub light_reason: String,
+    /// Times it went back from review or QA to development.
+    pub returned_count: u32,
+    pub reslice_required: bool,
+}
+
+/// What has to be known, and must not be lost, to notify a person once per event.
+pub trait EscalationPort {
+    /// An `Err` also if the card is no longer Red or has another status than `card`.
+    fn facts(&self, card: &CardView) -> Result<CardFacts, PortError>;
+    /// Since when this very stall of the card has been Red (RFC 3339).
+    fn red_since(&self, card: &CardView) -> Option<String>;
+    fn is_reported(&self, key: &EscalationKey) -> bool;
+    /// Whether [`Self::record_reported`] can work now.
+    fn check_recording(&mut self) -> Result<(), PortError>;
+    /// Remember for good that somebody was notified. An `Err` means it is not remembered.
+    fn record_reported(&mut self, key: &EscalationKey, at: &str) -> Result<(), PortError>;
 }
 
 pub trait MonitorStatePort {

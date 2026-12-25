@@ -131,7 +131,7 @@ pub fn parse_rfc3339(text: &str) -> Option<i64> {
 }
 
 /// Statuses whose age matters; which of them are flagged is the core rule's call.
-fn aged_status(status: &str) -> Option<CardStatus> {
+pub(super) fn aged_status(status: &str) -> Option<CardStatus> {
     match status {
         "In Progress" => Some(CardStatus::InProgress),
         "In Review" => Some(CardStatus::InReview),
@@ -141,7 +141,7 @@ fn aged_status(status: &str) -> Option<CardStatus> {
 }
 
 /// PR number of `url`, only if it is exactly a pull request of `repo`.
-fn pr_number(url: &str, repo: &str) -> Option<u64> {
+pub(super) fn pr_number(url: &str, repo: &str) -> Option<u64> {
     let (path, number) = url
         .strip_prefix("https://github.com/")?
         .split_once("/pull/")?;
@@ -159,7 +159,7 @@ fn pr_number(url: &str, repo: &str) -> Option<u64> {
 
 /// Why a card has no PR/CI signal.
 #[derive(Debug, Clone, Copy)]
-enum Unread {
+pub(super) enum Unread {
     /// This card's own problem: reported, GitHub is fine.
     Card(&'static str),
     /// GitHub as a whole: the tick is degraded.
@@ -168,11 +168,19 @@ enum Unread {
     Budget,
 }
 
+/// What GitHub says about a card's pull request.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PrSignal {
+    pub ci: PrCi,
+    /// It exists and is not merged, so somebody can still rebase it and try again.
+    pub is_unmerged: bool,
+}
+
 /// What one tick learned from GitHub. It outlives a recompute, so each PR is
 /// asked at most once, an outage stops all further queries and the time budget
 /// is granted once.
-struct GitHubReads {
-    by_pr: HashMap<u64, Result<PrCi, &'static str>>,
+pub(super) struct GitHubReads {
+    by_pr: HashMap<u64, Result<PrSignal, &'static str>>,
     stopped: Option<Unread>,
     unclassified_in_a_row: u32,
     started: Option<i64>,
@@ -186,6 +194,22 @@ impl GitHubReads {
             stopped: None,
             unclassified_in_a_row: 0,
             started: parse_rfc3339(&clock.now_rfc3339()),
+            budget_seconds: thresholds.github_budget_seconds(),
+        }
+    }
+
+    /// For more questions of the tick that began at `started`. If it could not read
+    /// GitHub, nothing more is asked.
+    pub(super) fn after(
+        started: Option<i64>,
+        is_down: bool,
+        thresholds: &dyn ThresholdConfigPort,
+    ) -> Self {
+        Self {
+            by_pr: HashMap::new(),
+            stopped: is_down.then_some(Unread::Outage(GITHUB_DOWN)),
+            unclassified_in_a_row: 0,
+            started,
             budget_seconds: thresholds.github_budget_seconds(),
         }
     }
@@ -206,8 +230,20 @@ impl GitHubReads {
         clock: &dyn ClockPort,
         pr_url: Option<&str>,
     ) -> Result<PrCi, Unread> {
+        self.pull(github, clock, pr_url).map(|pr| pr.ci)
+    }
+
+    pub(super) fn pull(
+        &mut self,
+        github: &dyn GitHubStatusPort,
+        clock: &dyn ClockPort,
+        pr_url: Option<&str>,
+    ) -> Result<PrSignal, Unread> {
         let Some(url) = pr_url else {
-            return Ok(PrCi::NoProgress);
+            return Ok(PrSignal {
+                ci: PrCi::NoProgress,
+                is_unmerged: false,
+            });
         };
         let number = pr_number(url, github.repo()).ok_or(Unread::Card(PR_URL_NOT_OURS))?;
         if let Some(known) = self.by_pr.get(&number) {
@@ -227,8 +263,14 @@ impl GitHubReads {
             self.unclassified_in_a_row = 0;
         }
         let read = match answer {
-            Ok(s) if s.checks_running || s.ci == CiState::Running => Ok(PrCi::Running),
-            Ok(_) => Ok(PrCi::NoProgress),
+            Ok(s) => Ok(PrSignal {
+                ci: if s.checks_running || s.ci == CiState::Running {
+                    PrCi::Running
+                } else {
+                    PrCi::NoProgress
+                },
+                is_unmerged: !s.pr_merged,
+            }),
             Err(PortError::Rejected(_)) => Err(PR_UNREADABLE),
             Err(PortError::Unclassified(_)) => {
                 self.unclassified_in_a_row += 1;

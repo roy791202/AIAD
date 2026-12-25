@@ -17,11 +17,14 @@ use crate::adapters::marks::{HeldState, MarkedBoard, Memory, WriteClock};
 use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
+use crate::adapters::telegram::{ChannelError, TelegramNotifier};
+use crate::adapters::telegram_send::{self, TelegramSend};
 use crate::adapters::tick_scheduled::ScheduledTick;
 use crate::app::branch_watch::{stalled, survey, Sources, GITHUB_DOWN};
+use crate::app::escalate::{escalate, Escalating, EscalationOutcome};
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
-    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError, PullPage,
+    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, NotifierPort, PortError, PullPage,
     PullRequestPort, ThresholdConfigPort,
 };
 use serde_json::{json, Value};
@@ -109,7 +112,14 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/observed.json  cards that would be marked
   tools/board/runtime/alert-monitor/branches.json  branches that stand still
 
+With alert_monitor.telegram_escalate.enabled in config.json, tick in write mode
+also sends one Telegram message for each card that has been red for an hour and
+needs a person. In observe mode it sends nothing about cards.
+
 Environment:
+  ALERT_MONITOR_TELEGRAM_TOKEN, ALERT_MONITOR_TELEGRAM_CHAT_ID
+                          The Telegram bot and who gets the messages. Needed only
+                          for those messages. They cannot be given as options.
   ALERT_MONITOR_GH_TOKEN  Read-only GitHub token. Needed only when a stale card
                           has a pull request, or a Task that is not Done has a
                           branch. It cannot be given as an option.
@@ -122,7 +132,8 @@ Exit codes:
      or branches.json cannot be written; or the schedule could not be read or
      changed
   3  done, but GitHub was needed and could not be read, or the branches could
-     not be judged
+     not be judged, or a Telegram message could not be delivered; the next
+     check tries again
   4  another tick is still working on this project; nothing was done
   5  the project folder is not fit: main is not checked out, has a commit that
      is not on GitHub, or a merge or rebase is not finished; the output says
@@ -161,6 +172,10 @@ pub trait Outside {
     fn pulls(&self, _repo: &str, _token: Option<String>) -> Box<dyn PullRequestPort> {
         Box::new(NoPulls)
     }
+    /// Who tells a person. Only the real machine has anybody.
+    fn notifier(&self) -> Result<Box<dyn NotifierPort>, PortError> {
+        Err(PortError::Unavailable("there is no Telegram here".into()))
+    }
     /// The Task Scheduler. Only the real machine has one.
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
         Box::new(NoScheduler)
@@ -177,6 +192,22 @@ impl PullRequestPort for NoPulls {
     fn pulls(&self, _: Option<&str>, _: u32, _: Duration) -> Result<PullPage, PortError> {
         Err(PortError::Unavailable("there is no GitHub here".into()))
     }
+}
+
+/// Stands in when there is no usable notifier; only a card to report makes that a problem.
+struct NoNotifier(PortError);
+impl NotifierPort for NoNotifier {
+    fn escalate(&mut self, _message: &str) -> Result<(), PortError> {
+        Err(PortError::Unavailable(message(&self.0).into()))
+    }
+}
+
+/// Everything that must not be in a message or an error: token and chat, and the part of
+/// each that says as much without the rest.
+pub fn telegram_secrets(token: &str, chat: &str) -> Vec<String> {
+    let secret = token.split_once(':').map_or(token, |(_, secret)| secret);
+    let name = chat.trim_start_matches(['@', '-']);
+    [token, secret, chat, name].map(String::from).to_vec()
 }
 
 /// The real machine.
@@ -202,6 +233,17 @@ impl Outside for System {
     }
     fn pulls(&self, repo: &str, token: Option<String>) -> Box<dyn PullRequestPort> {
         Box::new(GhPulls::new(ProcessGhRunner, token, repo))
+    }
+    fn notifier(&self) -> Result<Box<dyn NotifierPort>, PortError> {
+        let channel = TelegramSend::from_env().map_err(|e| match e {
+            ChannelError::Unavailable(m) | ChannelError::Rejected(m) => PortError::Rejected(m),
+        })?;
+        let value = |name| std::env::var(name).unwrap_or_default();
+        let secrets = telegram_secrets(
+            &value(telegram_send::TOKEN_VAR),
+            &value(telegram_send::CHAT_VAR),
+        );
+        Ok(Box::new(TelegramNotifier::new(channel, secrets)))
     }
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
         Box::new(WindowsTaskScheduler::new())
@@ -420,6 +462,10 @@ struct Report {
     degraded: bool,
     skipped: usize,
     not_written: usize,
+    /// Telegram messages about cards that were not delivered.
+    not_delivered: usize,
+    /// Seconds the Telegram messages took.
+    delivery_seconds: i64,
     /// `None` if the branches were not looked at.
     branches: Option<Summary>,
 }
@@ -533,6 +579,7 @@ fn tick<O: Outside>(
         "degraded": report.degraded,
         "skippedCards": report.skipped,
         "notWrittenCards": report.not_written,
+        "notDeliveredMessages": report.not_delivered,
         "branches": report.branches.as_ref().map(|b| json!({
             // As in branches.json, also if that is an earlier result.
             "stalled": b.stalled.map(|(all, _)| all),
@@ -659,6 +706,7 @@ fn check_branches<O: Outside>(
     let now = clock.now_rfc3339();
     // GitHub was asked for the cards within the same budget.
     let spent = parse_rfc3339(&now).zip(start.at).map(|(now, at)| now - at);
+    let spent = spent.map(|s| s - report.delivery_seconds);
     let spent = spent.map_or(0, |s| u64::try_from(s).unwrap_or(0));
     let found = survey(&Sources {
         branches: git,
@@ -727,15 +775,11 @@ fn check_board<O: Outside>(
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
     let mut state = HeldState::new(StateFile::new(&files.state));
-    let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
-        ScheduledTick::new().run(
-            read,
-            write,
-            &*outside.clock(),
-            config,
-            &outside.github(config.repo(), token),
-            &mut state,
-        )
+    let began = parse_rfc3339(&outside.clock().now_rfc3339());
+    let github = outside.github(config.repo(), token);
+    let mut escalated = EscalationOutcome::default();
+    let mut tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
+        ScheduledTick::new().run(read, write, &*outside.clock(), config, &github, &mut state)
     };
     const NOT_CHECKED: &str = "the board could not be checked";
     let (mut outcome, stopped, failed) = match config.mode() {
@@ -768,6 +812,28 @@ fn check_board<O: Outside>(
                 let now = outside.clock().now_rfc3339();
                 outcome.failure = board.review(&outcome, &baseline, &now).err();
             }
+            // Only once everything about the check itself is saved.
+            if let (None, Some(after_red_minutes)) =
+                (&outcome.failure, config.escalate_after_red_minutes())
+            {
+                let mut notifier = outside
+                    .notifier()
+                    .unwrap_or_else(|e| Box::new(NoNotifier(e)));
+                escalated = escalate(Escalating {
+                    read: &read,
+                    write: &mut write,
+                    memory: &mut board.clone(),
+                    notifier: &mut *notifier,
+                    clock: &*outside.clock(),
+                    thresholds: config,
+                    github: &github,
+                    after_red_minutes,
+                    began,
+                    is_github_down: outcome.degraded.is_some(),
+                });
+                outcome.failure = escalated.failure.take();
+                outcome.errors.append(&mut escalated.not_noted);
+            }
             let failed = if board.is_not_saved() {
                 "marks.json could not be written"
             } else if write.write_failed {
@@ -795,6 +861,12 @@ fn check_board<O: Outside>(
     for issue in &outcome.errors {
         say(format!("not written {}: {}", issue.card_id, issue.message));
     }
+    for issue in &escalated.undecided {
+        say(format!("not decided {}: {}", issue.card_id, issue.message));
+    }
+    for issue in &escalated.not_delivered {
+        say(format!("not sent {}: {}", issue.card_id, issue.message));
+    }
     for warning in &outcome.warnings {
         say(format!("warning: {warning}"));
     }
@@ -803,7 +875,10 @@ fn check_board<O: Outside>(
     }
     if let Some(why) = &outcome.degraded {
         say(format!("degraded: {why}. {}", token_state.github_unread()));
+    } else if escalated.is_degraded {
+        say(format!("degraded: {}", token_state.github_unread()));
     }
+    let is_degraded = outcome.degraded.is_some() || escalated.is_degraded;
     let (code, reason) = if let Some(why) = stopped {
         say(why.advice.into());
         (why.code, why.reason)
@@ -811,8 +886,10 @@ fn check_board<O: Outside>(
         (FAILED, failed)
     } else if !outcome.errors.is_empty() {
         (FAILED, "some cards could not be written or recorded")
-    } else if outcome.degraded.is_some() {
+    } else if is_degraded {
         (DEGRADED, token_state.github_unread())
+    } else if !escalated.not_delivered.is_empty() {
+        (DEGRADED, "a Telegram message could not be delivered")
     } else {
         (DONE, "the check was completed")
     };
@@ -820,9 +897,11 @@ fn check_board<O: Outside>(
         code,
         reason,
         judged: outcome.failure.is_none(),
-        degraded: outcome.degraded.is_some(),
+        degraded: is_degraded || !escalated.not_delivered.is_empty(),
         skipped: outcome.skipped.len(),
         not_written: outcome.errors.len(),
+        not_delivered: escalated.not_delivered.len(),
+        delivery_seconds: escalated.seconds,
         branches: None,
     })
 }

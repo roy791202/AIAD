@@ -1,8 +1,8 @@
 //! Monitor configuration file (PD-ALERT-RUNTICK-M2-01): repository and thresholds.
 //! There are no defaults: anything missing, unusable or not supported is reported by
-//! name and never with its value, which could be a misplaced token. Two settings may be
-//! absent, and then mean the safe choice: `alert_monitor.enabled` (off) and
-//! `alert_monitor.mode` (observe).
+//! name and never with its value, which could be a misplaced token. These may be absent
+//! and then mean the safe choice: `alert_monitor.enabled` (off), `alert_monitor.mode`
+//! (observe) and `alert_monitor.telegram_escalate` (off).
 //! See `alert-monitor.example.json` for the shape.
 use crate::core::snapshot::{CardStatus, Thresholds};
 use crate::ports::{PortError, ThresholdConfigPort, MIN_GITHUB_BUDGET_SECONDS};
@@ -83,7 +83,8 @@ fn supported(object: &str) -> Option<&'static [&'static str]> {
             "thresholds",
             "alert_monitor",
         ]),
-        "alert_monitor" => Some(&["enabled", "mode"]),
+        "alert_monitor" => Some(&["enabled", "mode", "telegram_escalate"]),
+        "alert_monitor.telegram_escalate" => Some(&["enabled", "escalate_after_red_minutes"]),
         "thresholds" => Some(&["in_progress", "review_qa"]),
         "thresholds.in_progress" | "thresholds.review_qa" => {
             Some(&["warn_minutes", "severe_minutes"])
@@ -284,9 +285,19 @@ fn mode(root: &Value) -> Result<Mode, PortError> {
     }
 }
 
+/// Decided by the Owner on 2026-12-20.
+const ESCALATE_AFTER_RED_MINUTES: u64 = 60;
+
+/// Minutes a card has to be Red before a person is notified; `None` if that is off.
+fn escalate_after(root: &Value) -> Result<Option<u64>, PortError> {
+    let on = &root["alert_monitor"]["telegram_escalate"]["enabled"];
+    Ok((*on == Value::Bool(true)).then_some(ESCALATE_AFTER_RED_MINUTES))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFile {
     mode: Mode,
+    escalate_after: Option<u64>,
     repo: String,
     in_progress: Thresholds,
     review_qa: Thresholds,
@@ -316,6 +327,7 @@ impl ConfigFile {
             })?;
         Ok(Self {
             mode,
+            escalate_after: escalate_after(&root)?,
             github_budget_seconds: budget,
             repo: repo.to_string(),
             in_progress: pair(&root, "in_progress")?,
@@ -325,6 +337,12 @@ impl ConfigFile {
 
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+
+    /// Minutes a card has to be Red before a person is notified through Telegram; `None`
+    /// if that is off.
+    pub fn escalate_after_red_minutes(&self) -> Option<u64> {
+        self.escalate_after
     }
 
     pub fn repo(&self) -> &str {
