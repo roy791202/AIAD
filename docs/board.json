@@ -40432,7 +40432,12 @@
           "given": "a token is present in the configured secure source",
           "when": "an adapter that needs it is constructed",
           "then": "it obtains the credential without the value being written anywhere",
-          "status": "None"
+          "tests": [
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_loads_from_source",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_each_source_has_its_own_variable",
+            "tests/seam.rs::s_p3_02_1_credential_reaches_the_program_unseen"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-2",
@@ -40440,7 +40445,12 @@
           "given": "the secure source has no token",
           "when": "an adapter that needs it runs",
           "then": "the port returns Unavailable and no error message contains the missing value",
-          "status": "None"
+          "tests": [
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_2_missing_is_unavailable_no_leak",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_2_unreadable_text_is_unavailable",
+            "tests/seam.rs::s_p3_02_2_secret_cannot_be_copied_or_shown"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-3",
@@ -40950,6 +40960,7 @@
           "then": "core, ports and app do not import adapters, and adapters do not import one another",
           "tests": [
             "tests/layering.rs::s_p3_06_2_layering",
+            "tests/layering.rs::s_p3_06_2_adapters_do_not_overstep",
             "tests/layering.rs::s_p3_06_2_should_catch_one_adapter_using_another",
             "tests/layering.rs::s_p3_06_2_seams_have_only_fakes",
             "tests/seam.rs::s_p3_06_2_command_fake_answers_in_order",
@@ -41374,14 +41385,16 @@
       "level": "Task",
       "title": "T02 憑證安全載入／缺→Unavailable",
       "parentId": "S-P3-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-25T23:49:43+08:00",
+      "updatedAt": "2026-12-26T00:14:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/390",
       "estimate": {
         "hours": 3
       },
@@ -41404,6 +41417,26 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：環境變數名稱建議：測試 ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN、正式 ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN。兩者不可互相替代，也不退回讀 GH_TOKEN 或 gh 既有的登入。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "範圍：adapters/secrets/mod.rs 的 EnvSecretSource 實作 SecretSource，是唯一可以讀環境變數的地方。變數名稱集中在兩個常數，採 PD-P3-SPEC-GAPS-01（#385，已合併）建議的測試、正式各一個；兩者不互相替代，也不退回讀其他變數或 gh 既有的登入。缺值、空白、格式不合都回同一個 Unavailable，只寫變數名稱，不寫內容。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "格式只接受 fine-grained token（P3-OQ-2：只授權單一 repo）；前後有空白也拒絕，不自動修剪。權限是否過大由 T12c 檢查。測試只用假來源，沒有讀取或要求任何真的 token；目前沒有任何程式會建立這個來源，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "補 T01 驗證找到的檢查缺口：Secret 不可複製、顯示或比較；seam 與 port 不可改名後再實作；seam.rs 只能有 Secret 自己的實作；adapter 不可引用 app；環境變數只能在一處讀取。只新增檢查，既有檢查沒有放寬，S-DA-04.feature 與既有結構測試沒改。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 34 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -41413,6 +41446,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -41593,6 +41633,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：加上指名的執行端與結構測試；Owner 已決（2026-12-25） D-P3-6＝D：S-DA-04-2 只改「唯一執行端」一句，由本張連同 tests/executor_structural.rs 一起改，需要 spec-change。引擎的 net／process 禁令不放寬。沒有任何真實合併。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "給 T05 的備註（來自 T01 驗證）：CommandRunner 在程式被外部中止時回 Ok 且 exit_code 為 None，非零結束碼也是 Ok。兩者都不代表「沒有生效」，合併可能已經發生，不可一律當成 Rejected；無法確定時要當成 Unavailable，再讀平台狀態核對。"
         }
       ],
       "history": [

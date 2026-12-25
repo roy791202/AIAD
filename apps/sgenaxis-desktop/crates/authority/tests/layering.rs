@@ -163,12 +163,58 @@ fn uses_another_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
     hits
 }
 
-/// Types that implement a seam, as `file: seam for type`.
+/// Adapters are called by `app` and know nothing of it. Reading the environment is left to
+/// the one module that loads credentials.
+fn oversteps_as_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
+    let is_adapter = layer(file) == "adapters";
+    let reads_credentials = file == "adapters/secrets/mod.rs";
+    let hits = tokens.iter().filter(|t| {
+        (is_adapter && t.is("app")) || (!reads_credentials && t.is("env")) || t.is("option_env")
+    });
+    hits.map(|t| format!("{file}:{}: {}", t.line, t.text))
+        .collect()
+}
+
+/// What is implemented in a file, as `trait for type` or `type`.
+fn implementations(tokens: &[Token]) -> Vec<String> {
+    let starts_item = |i: usize| i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t));
+    let impls = (0..tokens.len()).filter(|i| tokens[*i].is("impl") && starts_item(*i));
+    impls
+        .map(|i| {
+            let mut at = i + 1;
+            if tokens.get(at).is_some_and(|t| t.is("<")) {
+                let mut depth = 0;
+                while let Some(token) = tokens.get(at) {
+                    depth += i32::from(token.is("<")) - i32::from(token.is(">"));
+                    at += 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            let header = tokens[at..].iter().take_while(|t| !t.is("{"));
+            let words = header.map(|t| if t.is("for") { " for " } else { &t.text });
+            words.collect()
+        })
+        .collect()
+}
+
+/// Types that implement a seam, as `file: seam for type`, and seams or ports that get
+/// another name.
 fn seam_implementations(file: &str, tokens: &[Token]) -> Vec<String> {
     const SEAMS: [&str; 3] = ["CommandRunner", "HttpClient", "SecretSource"];
+    let is_contract = |t: &Token| SEAMS.iter().any(|s| t.is(s));
+    // Another name for one would hide what is implemented, so it counts as well.
+    let is_renamed = |i: usize| {
+        (is_contract(&tokens[i])
+            || (tokens[i].kind == Kind::Ident && tokens[i].text.ends_with("Port")))
+            && tokens.get(i + 1).is_some_and(|t| t.is("as"))
+            && !tokens.get(i + 2).is_some_and(|t| t.is("_"))
+    };
+    let implements =
+        |i: usize| is_contract(&tokens[i]) && tokens.get(i + 1).is_some_and(|t| t.is("for"));
     (0..tokens.len())
-        .filter(|i| SEAMS.iter().any(|s| tokens[*i].is(s)))
-        .filter(|i| tokens.get(i + 1).is_some_and(|t| t.is("for")))
+        .filter(|i| implements(*i) || is_renamed(*i))
         .map(|i| {
             let name = tokens[i + 1..].iter().take_while(|t| !t.is("{"));
             let name: Vec<&str> = name.map(|t| t.text.as_str()).collect();
@@ -231,7 +277,8 @@ fn s_p3_06_2_layering() {
     assert!(hits.is_empty(), "{hits:#?}");
 }
 
-/// Starting a program, reading the web and reading a credential: so far nothing does.
+/// Starting a program and reading the web: so far nothing does. A credential is read in one
+/// place.
 #[test]
 fn s_p3_06_2_seams_have_only_fakes() {
     let mut found: Vec<String> = source_files()
@@ -245,6 +292,7 @@ fn s_p3_06_2_seams_have_only_fakes() {
             "adapters/command_fake.rs: CommandRunner for FakeCommandRunner",
             "adapters/http_fake.rs: HttpClient for FakeHttpClient",
             "adapters/secret_fake.rs: SecretSource for FakeSecretSource",
+            "adapters/secrets/mod.rs: SecretSource for EnvSecretSource",
         ]
     );
     // The seams themselves are contracts, with nothing to do anything with.
@@ -255,13 +303,81 @@ fn s_p3_06_2_seams_have_only_fakes() {
     let std_paths = (0..tokens.len()).filter(|i| tokens[*i].is("std"));
     let used: Vec<&str> = std_paths.flat_map(|i| std_names(&tokens, i)).collect();
     assert_eq!(used, ["fmt"]);
+    // No seam, no port and nothing else is implemented there.
+    assert_eq!(
+        implementations(&tokens),
+        ["Secret", "fmt::Debug for Secret"]
+    );
     for code in [
         "impl CommandRunner for Real { }",
         "impl crate::adapters::seam::HttpClient for Real { }",
         "impl<T> SecretSource for Box<T> { }",
+        // Under another name it could not be told apart below.
+        "use crate::adapters::seam::SecretSource as S; impl S for Real { }",
+        "use crate::adapters::seam::{HttpClient as _H, Secret};",
+        "use crate::ports::MergeExecutorPort as M; impl M for Real { }",
     ] {
         let found = seam_implementations("adapters/x.rs", &tokenize(code));
         assert_eq!(found.len(), 1, "{code}");
+    }
+    let harmless = "use crate::adapters::seam::{HttpClient as _, Secret as S}; let x = 1 as u8;";
+    let found = seam_implementations("adapters/x.rs", &tokenize(harmless));
+    assert!(found.is_empty(), "{found:?}");
+    let code = "impl<T: Into<X>> ports::P for Box<T> { fn f() -> impl Sized { 1 } } impl A<u8> { }";
+    let expected = ["ports::P for Box<T>", "A<u8>"];
+    assert_eq!(implementations(&tokenize(code)), expected);
+}
+
+#[test]
+fn s_p3_06_2_adapters_do_not_overstep() {
+    let files = source_files();
+    let hits: Vec<String> = files
+        .iter()
+        .flat_map(|(file, tokens)| oversteps_as_adapter(file, tokens))
+        .collect();
+    assert!(hits.is_empty(), "{hits:#?}");
+    // The one read there is.
+    let secrets = files.iter().find(|(f, _)| f == "adapters/secrets/mod.rs");
+    let (_, tokens) = secrets.expect("the module that loads credentials");
+    let reads: Vec<usize> = (0..tokens.len()).filter(|i| tokens[*i].is("env")).collect();
+    assert_eq!(reads.len(), 1);
+    let read = ["std", ":", ":", "env", ":", ":", "var_os", "("];
+    assert!(starts_with(&tokens[reads[0] - 3..], &read));
+    for (file, code) in [
+        ("adapters/a.rs", "use crate::app::execute::execute;"),
+        ("adapters/a.rs", "use crate::{app, ports::X};"),
+        ("adapters/a.rs", "use crate as c; use c::app::execute;"),
+        (
+            "adapters/a/x.rs",
+            "fn f() { super::super::super::app::go(); }",
+        ),
+        ("adapters/seam.rs", "use crate::app::X;"),
+        ("adapters/secrets/mod.rs", "use crate::app::X;"),
+        ("adapters/a.rs", "let t = std::env::var(\"X\");"),
+        ("adapters/a.rs", "use std::{env, fmt};"),
+        ("adapters/a.rs", "use std::env as e;"),
+        ("adapters/a.rs", "let t = env!(\"X\");"),
+        ("adapters/a.rs", "let t = option_env!(\"X\");"),
+        ("adapters/secrets/x.rs", "let t = std::env::var(\"X\");"),
+        ("adapters/secrets/mod.rs", "let t = option_env!(\"X\");"),
+        ("adapters/secret_fake.rs", "let t = std::env::var(\"X\");"),
+        ("core/a.rs", "let t = std::env::var(\"X\");"),
+        ("ports/a.rs", "let t = std::env::var(\"X\");"),
+        ("app/a.rs", "let t = std::env::var(\"X\");"),
+        ("lib.rs", "let t = std::env::var(\"X\");"),
+    ] {
+        let hits = oversteps_as_adapter(file, &tokenize(code));
+        assert!(!hits.is_empty(), "missed in {file}: {code}");
+    }
+    for (file, code) in [
+        ("adapters/secrets/mod.rs", "std::env::var_os(name);"),
+        ("adapters/a.rs", "// env, crate::app\nlet s = \"env app\";"),
+        ("adapters/a.rs", "let (environment, apply) = (1, 2);"),
+        ("app/a.rs", "use crate::app::execute::execute;"),
+        ("lib.rs", "pub mod app;"),
+    ] {
+        let hits = oversteps_as_adapter(file, &tokenize(code));
+        assert!(hits.is_empty(), "false alarm: {hits:?}");
     }
 }
 
