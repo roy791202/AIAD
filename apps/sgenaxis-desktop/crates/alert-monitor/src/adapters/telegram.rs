@@ -58,6 +58,10 @@ impl<C: TelegramChannel> NotifierPort for TelegramNotifier<C> {
             ChannelError::Rejected(m) => PortError::Rejected(self.scrub(&m)),
         })
     }
+
+    fn redacted(&self, text: &str) -> String {
+        self.scrub(text)
+    }
 }
 
 /// Test fake (also for T13): records pushes; `fail_next` fails exactly one call.
@@ -85,5 +89,9 @@ impl NotifierPort for RecordingNotifier {
         }
         self.pushed.push(message.to_string());
         Ok(())
+    }
+
+    fn redacted(&self, text: &str) -> String {
+        text.to_string()
     }
 }

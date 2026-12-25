@@ -12,10 +12,10 @@ use crate::adapters::baseline::Baseline;
 use crate::adapters::config::replace_file;
 use crate::adapters::process_tree::is_running;
 use crate::app::run_tick::{parse_rfc3339, TickOutcome};
-use crate::core::verdict::{Light, Verdict};
+use crate::core::verdict::{EscalationKey, Light, Verdict};
 use crate::ports::{
-    BoardReadPort, BoardWritePort, CardView, ClockPort, CommitReport, FixCardSpec,
-    MonitorStatePort, PortError, WritableLight,
+    BoardReadPort, BoardWritePort, CardFacts, CardView, ClockPort, CommitReport, EscalationPort,
+    FixCardSpec, MonitorStatePort, PortError, WritableLight,
 };
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -26,6 +26,9 @@ use std::rc::Rc;
 
 const VERSION: u64 = 1;
 const RED: &str = "Red";
+/// `kind` of the events about cards of the board. Other kinds are carried along.
+const CARD_EVENT: &str = "card";
+const RESLICE: &str = "RESLICE_REQUIRED";
 
 /// What the monitor writes to one card in one go.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +73,7 @@ struct Marks {
     /// On the board, or was until somebody put the board back.
     written: Vec<Mark>,
     red_starts: Vec<RedStart>,
-    /// Reported events, filled by T13 and T28.
+    /// Reported events: those of cards by [`EscalationPort`], others by T28.
     events: Vec<Value>,
     /// Created FIX cards, filled by T10.
     fix_cards: Vec<Value>,
@@ -95,6 +98,15 @@ fn time(v: &Value) -> Option<String> {
 
 fn list<T>(v: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     v.as_array()?.iter().map(read).collect()
+}
+
+/// An event about a card has to be complete: overlooked, it would be reported again.
+fn event(v: &Value) -> Option<Value> {
+    if v.as_object()?.get("kind").and_then(Value::as_str) == Some(CARD_EVENT) {
+        let [_, key, at] = values(v, ["kind", "key", "at"])?;
+        text(key).and(time(at))?;
+    }
+    Some(v.clone())
 }
 
 impl Mark {
@@ -210,7 +222,7 @@ impl Marks {
             pending: list(pending, Mark::read)?,
             written: list(written, Mark::read)?,
             red_starts,
-            events: events.as_array()?.clone(),
+            events: list(events, event)?,
             fix_cards: fix_cards.as_array()?.clone(),
         })
     }
@@ -594,6 +606,90 @@ impl<B> MarkedBoard<B> {
         if marks == pass.memory.marks {
             return Ok(());
         }
+        pass.save(marks)
+    }
+}
+
+/// What the raw card says.
+fn facts(card: &Value) -> CardFacts {
+    let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_string();
+    let entries = |key: &str| card[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    let is_return = |h: &&Value| {
+        ["In Review", "In QA"].contains(&text(h, "from").as_str())
+            && ["Backlog", "Todo", "In Progress"].contains(&text(h, "to").as_str())
+    };
+    // A report counts until the card gets another status; it may come with the change.
+    // Where it is only mentioned, it is not a report.
+    let at = |v: &Value| parse_rfc3339(&text(v, "at"));
+    let changed = entries("history")
+        .iter()
+        .filter(|h| text(h, "by") != "monitor" && h["from"] != h["to"])
+        .filter_map(at)
+        .max();
+    let is_report = |v: &Value, key: &str| {
+        text(v, key).trim_start().starts_with(RESLICE) && at(v).is_some() && at(v) >= changed
+    };
+    CardFacts {
+        title: text(card, "title"),
+        owner: text(card, "owner"),
+        light_reason: text(card, "lightReason"),
+        returned_count: u32::try_from(entries("history").iter().filter(is_return).count())
+            .unwrap_or(u32::MAX),
+        reslice_required: text(card, "lightReason").contains(RESLICE)
+            || entries("notes").iter().any(|n| is_report(n, "text"))
+            || entries("history").iter().any(|h| is_report(h, "note")),
+    }
+}
+
+impl<B> EscalationPort for MarkedBoard<B> {
+    fn facts(&self, card: &CardView) -> Result<CardFacts, PortError> {
+        let board = fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
+            .ok_or_else(|| unavailable("the board cannot be read"))?;
+        let mut same = board["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| c["id"].as_str() == Some(&card.id));
+        match (same.next(), same.next()) {
+            (Some(c), None)
+                if c["light"].as_str() == Some(RED)
+                    && c["status"].as_str() == Some(&card.status) =>
+            {
+                Ok(facts(c))
+            }
+            (Some(_), None) => Err(unavailable("the card was changed just now")),
+            _ => Err(unavailable("the card is not on the board exactly once")),
+        }
+    }
+
+    fn red_since(&self, card: &CardView) -> Option<String> {
+        let marks = &self.pass.borrow().memory.marks;
+        let this = |r: &&RedStart| r.is_stall_of(&card.id, &card.updated_at, &card.status);
+        marks.red_starts.iter().find(this).map(|r| r.since.clone())
+    }
+
+    fn is_reported(&self, key: &EscalationKey) -> bool {
+        let key = key.to_string();
+        let marks = &self.pass.borrow().memory.marks;
+        marks.events.iter().any(|e| {
+            e["kind"].as_str() == Some(CARD_EVENT) && e["key"].as_str() == Some(key.as_str())
+        })
+    }
+
+    fn check_recording(&mut self) -> Result<(), PortError> {
+        let pass = &mut *self.pass.borrow_mut();
+        let same = pass.memory.marks.clone();
+        pass.save(same)
+    }
+
+    fn record_reported(&mut self, key: &EscalationKey, at: &str) -> Result<(), PortError> {
+        let pass = &mut *self.pass.borrow_mut();
+        let mut marks = pass.memory.marks.clone();
+        marks
+            .events
+            .push(json!({ "kind": CARD_EVENT, "key": key.to_string(), "at": at }));
         pass.save(marks)
     }
 }

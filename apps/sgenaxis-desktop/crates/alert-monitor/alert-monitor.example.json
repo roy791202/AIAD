@@ -1,6 +1,10 @@
 {
   "repo": "owner/name",
-  "alert_monitor": { "enabled": false, "mode": "observe" },
+  "alert_monitor": {
+    "enabled": false,
+    "mode": "observe",
+    "telegram_escalate": { "enabled": false, "escalate_after_red_minutes": 60 }
+  },
   "github_tick_budget_seconds": 120,
   "thresholds": {
     "in_progress": { "warn_minutes": 120, "severe_minutes": 240 },

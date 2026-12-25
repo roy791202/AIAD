@@ -34174,7 +34174,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T13:22:13+08:00",
+      "updatedAt": "2026-12-25T14:45:09+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34189,7 +34189,7 @@
           "given": "card \"T-1\" is \"Red\" and classified as a no-retry position",
           "when": "a monitor tick runs",
           "then": "exactly one Telegram message is pushed for \"T-1\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-04-2",
@@ -34197,7 +34197,7 @@
           "given": "card \"T-1\" is still \"Red\" and was already escalated on a previous tick",
           "when": "a monitor tick runs",
           "then": "no Telegram is pushed for \"T-1\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-04-3",
@@ -34213,7 +34213,7 @@
           "given": "card \"T-1\" is escalated",
           "when": "the Telegram message is built",
           "then": "it contains the card id, title, current Red lightReason, the no-retry reason, the owner, and a timestamp",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-04-5",
@@ -34221,7 +34221,7 @@
           "given": "card \"T-1\" is classified no-retry position",
           "when": "a monitor tick runs",
           "then": "the tick still completes and records the delivery failure",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-04-6",
@@ -34242,6 +34242,11 @@
           "at": "2026-12-24T13:22:13+08:00",
           "by": "dev-agent",
           "text": "情境 04-3/04-6 標 Red：PD-ALERT-ESCALATE-CORE-01 單元測試已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-25T14:45:09+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-1/04-2/04-4/04-5 標 Red：PD-ALERT-ESCALATE-RUNTICK-01 測試已存在，尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -35026,14 +35031,16 @@
       "level": "Task",
       "title": "T13 run-tick escalate＋去抖動＋訊息＋降級",
       "parentId": "S-ALERT-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-25T11:10:13+08:00",
+      "updatedAt": "2026-12-25T19:17:30+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/373",
       "estimate": {
         "hours": 3
       },
@@ -35048,6 +35055,21 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-25T14:45:09+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。write 模式且明確開啟後，紅燈滿 1 小時且需人介入的卡片各推一則 Telegram；observe 與 off 一律不推。每推成功一則就先存進 marks.json，存不進去就停止其餘推送；推送成功但存檔前中止會重推一次，已有測試。訊息以 UTF-16 單位計，最多 4096；看板文字的網址、指令、提及與控制字元已處理；token 與 chat id 都列入 secrets。推送失敗、逾時或被限流時 exit 3，不影響看板寫入與最近成功。待確認：退回次數取自 history、RESLICE_REQUIRED 取自 lightReason、note 或 history、未合併即關閉的 PR 視為可 rebase。已知可接受：某些存檔失敗後 Red 起始偏早，可能提早通報。只用假傳輸，沒有真的送出，也沒有啟用監控。見 PR #373。"
+        },
+        {
+          "at": "2026-12-25T16:23:52+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD（獨立驗證退回後修正）。看板文字中「.」及等同句點的字元、:、@、#、$、+、指令的 /，後面不是空白或結尾就一律加括號；切斷處不留句點。沒有 + 的電話號碼不加括號，否則 chat id 的機密檢查會失效。Owner 2026-12-25 決定：(a) 退回只算 In Review／In QA 退到 In Progress、Todo、Backlog；(b) RESLICE_REQUIRED 取自 lightReason，或最後一次狀態變更後、開頭就寫明的備註或歷程；(c) 關閉但沒合併的 PR 暫不報停滯，為已知限制，由後續工單補；(d) 讀不到 GitHub 但已退回兩次或標 RESLICE_REQUIRED 時照樣通知。見 PR #373。"
+        },
+        {
+          "at": "2026-12-25T19:17:30+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD（第二次獨立驗證退回後修正）。指令的 / 只在前一字是 ASCII 英數、_ 或 /，或後一字是 / 時不加括號，不再比對 Unicode 字元類別；測試把每個 Unicode 字元放在 /、.、@ 前後逐一檢查，其他符號查第 0、1、14 平面。「not sent <id>」會遮蔽卡片 id 內的機密。已知限制：marks.json 以 id 當鍵，id 內的機密照原樣留著；看板原文已把機密拆開時認不出來。見 PR #373。"
         }
       ],
       "history": [
@@ -35057,6 +35079,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T14:45:09+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #373；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
