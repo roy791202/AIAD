@@ -1,0 +1,49 @@
+{
+  "about": "../viewer-refresh-review/fixtures.json (sealed, unchanged) saved two inputs after later steps had modified them. These are the inputs that were actually run; every other record replays as saved.",
+  "records": [
+    {
+      "index": 49,
+      "id": "combined-auth-before-request",
+      "cause": "the next probe set provider.delivery.revision to true on the same object",
+      "set": [
+        [
+          "/provider/delivery/revision",
+          "9007199254740993"
+        ]
+      ]
+    },
+    {
+      "index": 52,
+      "id": "replay-first",
+      "cause": "the next probe replaced the before state with the state after this refresh",
+      "set": [
+        [
+          "/before",
+          {
+            "consumer": "native-A",
+            "window": "viewer-instance-A",
+            "document": "document-A",
+            "session": "owner-A",
+            "generation": "3",
+            "revision": "7",
+            "closed": false,
+            "preview_session": "11111111-1111-4111-8111-111111111111",
+            "sequence": "8",
+            "stale": true,
+            "can_act": false,
+            "projection": {
+              "old_mock": "retained"
+            },
+            "retired": [],
+            "preview_count": 4,
+            "content": "immutable-original",
+            "history": "9",
+            "dirty": true,
+            "saved_baseline": "unchanged",
+            "owner_sessions": 1
+          }
+        ]
+      ]
+    }
+  ]
+}

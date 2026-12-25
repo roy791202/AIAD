@@ -23,13 +23,14 @@
 
 ## 維持原設計的情況
 
-以下情況維持原設計（停用預覽），使用者未另作決定：
+以下情況在本包維持原設計（停用預覽）。
+
+**第 1、2 項已被取代**：使用者 2026-12-24 後續決定，文件、session 或 generation 在 capture 時不符，而預覽本身有效時，只回錯誤、預覽不變。以 `../viewer-close-correction/` 為準。本包的模型與案例保留當時的規則，其中 VRC-23、VRC-25 的預期已不適用。同一決定也確認第 4 項維持停用。
 
 1. `MissingBinding`（文件或 session 不符）。
 2. `StaleOwner`（generation 不符）。
 3. 預覽本身已關閉時的 `PreviewClosed`。
 4. 身分紀錄格式錯誤時的 `DependencyNotReady`。這項檢查早於呼叫者檢查，所以當時還不知道呼叫者是誰。
-
 5. 預覽的 revision 比 capture 觀察到的新，且請求版本不符時的 `StaleRevision`。
 
 前三項的新案例標有 `basis`，第 4 項由原包案例與 VRC-41、42 涵蓋，第 5 項由 VRC-43、46 涵蓋。

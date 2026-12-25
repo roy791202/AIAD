@@ -1,0 +1,1449 @@
+{
+ "about": "M03 預覽的舊規則索引。列出的檔案已封存、屬於較早的提案，或是它們的副本與快照，內容不改；讀到這些位置時以 replaced_by 為準。",
+ "decided_by": "使用者 2026-12-24 與 2026-12-25（S6）的決定，由主控代理轉達。推導部分見 viewer-close-correction/README.md。",
+ "not_covered": "H2-D1～D8、C1、VIS-D1～D5 的其餘內容仍未採納；本索引只取代列出的句子。",
+ "warning": "viewer-refresh-review/checker.py 與 viewer-close-review/checker.py 綁定舊的 commit，且會改寫自己的資料夾，不要重跑。",
+ "search": {
+  "root": "docs/requirements-confirmation/phase1-spec/tasks",
+  "suffixes": [
+   ".json",
+   ".md",
+   ".feature",
+   ".py",
+   ".html",
+   ".txt",
+   ".js"
+  ],
+  "skip": [
+   "M03/planning/viewer-close-correction/",
+   "M03/planning/viewer-refresh-correction/",
+   "M03/planning/superseded-rules.json",
+   "M03/planning/README.md"
+  ],
+  "folders": [
+   "command-integration-",
+   "cx-h2-revision-",
+   "h2-",
+   "preservation-contract/",
+   "preview-",
+   "undo-response-integration/",
+   "viewer-"
+  ],
+  "how": "不分大小寫比對 phrases，空白與換行不影響。viewer-close-correction/checker.py 每次重新搜尋：在 M03/planning 的 folders 與該層檔案中，句子內容必須和本索引相同；其他位置的命中只提示，不算失敗。"
+ },
+ "rules": [
+  {
+   "id": "S1",
+   "old_rule": "refresh 只要失敗，一律停用現有預覽",
+   "now": "請求有問題（未授權、格式錯誤、識別碼過期或不符、只有請求的版本不符、capture 時文件／session／generation 不符）只回錯誤，預覽不變。預覽本身有問題（已關閉或撤銷、身分紀錄損壞、處理途中綁定改變、版本已落後、相依或 codec 失敗）才停用。關閉期間查到的停用原因先記下，關閉被拒時才停用，關閉成功就隨預覽清除",
+   "replaced_by": [
+    "M03/planning/viewer-refresh-correction/before-after.json",
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：上述會停用的情況仍照舊。codec 或驗證失敗後保留舊投影並標示 stale，仍適用",
+   "phrases": [
+    "visibly stale",
+    "stale=true/can_act=false",
+    "stale=true,can_act=false",
+    "s['can_act']=false",
+    "stale/action-disabled",
+    "actions are disabled until",
+    "available and mark it stale",
+    "failure retains stale"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/board-card-readonly.json",
+     "sentences": [
+      "successful new UUID/sequence1 replaces only after validation, failure retains stale old mock"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "sentences": [
+      "every unsuccessful model response sets stale=true/can_act=false",
+      "failure old visibly stale",
+      "failure stale/action-disabled UI status only",
+      "old mock visibly stale cannot act"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "sentences": [
+      "every unsuccessful model response sets stale=true/can_act=false",
+      "failure old visibly stale",
+      "failure stale/action-disabled UI status only",
+      "old mock visibly stale cannot act"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "sentences": [
+      "every unsuccessful model response sets stale=true/can_act=false",
+      "failure old visibly stale",
+      "failure stale/action-disabled UI status only",
+      "old mock visibly stale cannot act"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/viewer-capability.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority-bdd-plan.json",
+     "sentences": [
+      "previous preview retained and visibly stale, not reported current"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority.feature",
+     "sentences": [
+      "resh candidate When refresh validation fails Then previous preview retained and visibly stale, not reported current"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale",
+      "didate','When':'refresh validation fails','Then':'previous preview retained and visibly stale, not reported current'"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale",
+      "previous preview retained and visibly stale, not reported current"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale",
+      "previous preview retained and visibly stale, not reported current"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale"
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/index.html",
+     "sentences": [
+      "retain last verified preview if available and mark it stale"
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/module-spec.json",
+     "sentences": [
+      "retain last verified preview if available and mark it stale"
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/module.feature",
+     "sentences": [
+      "rified or build failed When refresh Viewer Then retain last verified preview if available and mark it stale"
+     ]
+    },
+    {
+     "file": "M03/planning/preview-contract-review/test-plan.json",
+     "sentences": [
+      "retain last verified preview if available and mark it stale"
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "sentences": [
+      "Failure leaves previous mock projection visibly stale, cannot act until valid refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "sentences": [
+      "Failure retains visibly stale inert old projection",
+      "failure old visibly stale','after':spec['contracts'],'status':'PROPOSED_PENDING_OWNER'",
+      "failure stale/action-disabled UI status only",
+      "ity closed','success':'replace mock, sequence1, fresh UUID','error':'retain old visibly stale projection",
+      "no new slot allocation'),('/effective_spec/viewer/refresh/failure','old mock visibly stale cannot act','every unsuccessful model response sets stale=true/can_act=false",
+      "re','old mock visibly stale cannot act','every unsuccessful model response sets stale=true/can_act=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "sentences": [
+      "fails before replacement commits Then the old handle, mock and slot remain And actions are disabled until a fresh preview is admitted @BDD-VIS-5 Scenario: Close acknowledgement is lost"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "sentences": [
+      "failure before exchange preserves old handle/mock/slot while disabling actions (stale=true,can_act=false)"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/before-after.json",
+     "sentences": [
+      "every unsuccessful model response sets stale=true/can_act=false",
+      "failure old visibly stale",
+      "old mock visibly stale cannot act"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/build_packet.py",
+     "sentences": [
+      "Failure retains visibly stale inert old projection",
+      "failure old visibly stale','after':spec['contracts'],'status':'PROPOSED_PENDING_OWNER'",
+      "failure stale/action-disabled UI status only",
+      "ity closed','success':'replace mock, sequence1, fresh UUID','error':'retain old visibly stale projection",
+      "no new slot allocation'),('/effective_spec/viewer/refresh/failure','old mock visibly stale cannot act','every unsuccessful model response sets stale=true/can_act=false",
+      "re','old mock visibly stale cannot act','every unsuccessful model response sets stale=true/can_act=false",
+      "update(stale=True,can_act=False) c['expected_after']=after"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/document_model.py",
+     "sentences": [
+      "s['can_act']=False return"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/index.html",
+     "sentences": [
+      "Failure retains visibly stale inert old projection",
+      "failure stale/action-disabled UI status only"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/module-spec.json",
+     "sentences": [
+      "Failure retains visibly stale inert old projection",
+      "failure stale/action-disabled UI status only"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-integration/ui-schema.json",
+     "sentences": [
+      "retain old visibly stale projection"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/before-after-reviewed.json",
+     "sentences": [
+      "every unsuccessful model response sets stale=true/can_act=false",
+      "failure old visibly stale",
+      "old mock visibly stale cannot act"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/checker.py",
+     "sentences": [
+      "update(stale=True,can_act=False)"
+     ]
+    }
+   ],
+   "fixed_places": [
+    {
+     "file": "M03/planning/viewer-refresh-integration/new-fixtures.json",
+     "what": "expected_after 的 stale=true、can_act=false",
+     "quotes": [
+      "\"id\": \"VR-005\"",
+      "\"id\": \"VR-006\"",
+      "\"id\": \"VR-007\"",
+      "\"id\": \"VR-008\"",
+      "\"id\": \"VR-020\"",
+      "\"id\": \"VR-022\"",
+      "\"id\": \"VR-055\"",
+      "\"id\": \"VR-056\"",
+      "\"id\": \"VR-057\"",
+      "\"id\": \"VR-058\"",
+      "\"id\": \"VR-059\"",
+      "\"id\": \"VR-060\"",
+      "\"id\": \"VR-061\"",
+      "\"id\": \"VR-062\"",
+      "\"id\": \"VR-063\"",
+      "\"id\": \"VR-064\"",
+      "\"id\": \"VR-065\"",
+      "\"id\": \"VR-066\"",
+      "\"id\": \"VR-067\"",
+      "\"id\": \"VR-068\"",
+      "\"id\": \"VR-069\"",
+      "\"id\": \"VR-081\"",
+      "\"id\": \"VR-082\"",
+      "\"id\": \"VR-083\""
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/fixtures.json",
+     "what": "after 的 stale=true、can_act=false",
+     "quotes": [
+      "\"id\": \"capture-consumer\"",
+      "\"id\": \"capture-window\"",
+      "\"id\": \"delivery-consumer\"",
+      "\"id\": \"delivery-window\"",
+      "\"id\": \"invalid-u64-None\"",
+      "\"id\": \"invalid-u64-True\"",
+      "\"id\": \"invalid-u64-0\"",
+      "\"id\": \"invalid-u64-1.0\"",
+      "\"id\": \"invalid-u64-''\"",
+      "\"id\": \"invalid-u64-'00'\"",
+      "\"id\": \"invalid-u64-'-1'\"",
+      "\"id\": \"invalid-u64-'1\\\\n'\"",
+      "\"id\": \"invalid-u64-'18446744073709551616'\"",
+      "\"id\": \"combined-unknown-before-type\"",
+      "\"id\": \"replay-old-handle\""
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S2",
+   "old_rule": "refresh 遇到 MissingBinding、StaleOwner 維持停用",
+   "now": "capture 時不符且預覽本身有效：只回錯誤，預覽不變。處理途中（delivery）才改變，或預覽已關閉：仍停用",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：VRC-23、VRC-25 的預期改為不變；VRC-24 不變。不靠搜尋，位置固定",
+   "fixed_places": [
+    {
+     "file": "M03/planning/viewer-refresh-integration/new-fixtures.json",
+     "what": "expected_after 的 stale=true、can_act=false",
+     "quotes": [
+      "\"id\": \"VR-009\"",
+      "\"id\": \"VR-011\"",
+      "\"id\": \"VR-013\""
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-review/fixtures.json",
+     "what": "after 的 stale=true、can_act=false",
+     "quotes": [
+      "\"id\": \"capture-document\"",
+      "\"id\": \"capture-session\"",
+      "\"id\": \"capture-generation\""
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/README.md",
+     "quotes": [
+      "`MissingBinding`（文件或 session 不符）"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/README.md",
+     "quotes": [
+      "`StaleOwner`（generation 不符）"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/before-after.json",
+     "quotes": [
+      "\"MissingBinding\""
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/before-after.json",
+     "quotes": [
+      "\"StaleOwner\""
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-refresh-correction/fixtures.json",
+     "quotes": [
+      "StaleOwner keeps the sealed behavior"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S3",
+   "old_rule": "close 只要沒有成功，一律顯示 CloseUncertain 並停用操作；等待中停用操作，失敗後如何未寫",
+   "now": "確定沒有執行關閉：只回錯誤，回到送出前的顯示。只有可能已執行但結果不明才是 CloseUncertain。預覽本身有問題則停用",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：結果不明時不自動重試、不假報已關閉，仍適用；等待中停用操作也仍適用",
+   "phrases": [
+    "mark ui close uncertain",
+    "ui='closeuncertain'",
+    "'closed' if delivered else 'closeuncertain'",
+    "'closed' if stage=='success' else 'closeuncertain'",
+    "retain prior display while pending"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "'PreviewActive','PreviewStale','Closing','Closed','CloseUncertain'],'defaults':'retain prior display while pending, disable mock actions','success':'Only admitted typed closed observation transi",
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/document_model.py",
+     "sentences": [
+      "observe'] ui='CloseUncertain' def finish(code=None,details=None,delivered=False): response="
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "sentences": [
+      "'response':response,'state':s,'calls':calls,'ui':'Closed' if stage=='success' else 'CloseUncertain','delivered':stage=='success','automatic_retry':False"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "sentences": [
+      "retain prior display while pending, disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "sentences": [
+      "vered,'automatic_retry':False,'protected_equal':True,'response_valid':True,'ui':'Closed' if delivered else 'CloseUncertain'"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "sentences": [
+      "'PreviewActive','PreviewStale','Closing','Closed','CloseUncertain'],'defaults':'retain prior display while pending, disable mock actions','success':'Only admitted typed closed observation transi"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S4",
+   "old_rule": "對已關閉的預覽再關一次，回 PreviewClosed 錯誤，不留紀錄",
+   "now": "呼叫者有權限且識別碼相符時回成功「已關閉」，不再呼叫 provider，不重複釋放名額；其他人仍只回錯誤。host 因此要記住已關閉的識別碼",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "取代",
+   "phrases": [
+    "removed handle returns previewclosed",
+    "repeated removed references",
+    "without tombstone",
+    "'previewclosed',retired=true)",
+    "repeat removed handle",
+    "repeat/tombstone/capacity"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/README.md",
+     "sentences": [
+      "Repeated removed references -"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "','PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures.json",
+     "sentences": [
+      "repeat removed handle"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "sentences": [
+      "bdd=8 if stage=='lost' else (7 if name=='repeat removed handle' else (2 if 'four-slot' in name else (5 if stage=='late' or name",
+      "update(preview_session=V),'PreviewClosed',stage='resolve') add('repeat removed handle',lambda c:c['before']"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/README.md",
+     "sentences": [
+      "Repeat/tombstone/capacity/lexical/precedence decisions remain proposals"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "sentences": [
+      "deepcopy(a['state'])),'PreviewClosed',retired=True) record('repeat never calls provider '+str(slots),'repeat',False,'provider",
+      "e does not prove real rollback'],'pending_owner':['repeat returns PreviewClosed without tombstone','capacity releases one slot','strict-end lexical amendments','eager observatio"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: removed handle returns PreviewClosed, replayed=false"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/index.html",
+     "sentences": [
+      "repeat returns PreviewClosed without tombstone",
+      "repeat returns PreviewClosed without tombstone&quot"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/review-spec.json",
+     "sentences": [
+      "repeat returns PreviewClosed without tombstone"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S5",
+   "old_rule": "關閉與 refresh 同時發生的先後未定（CIH-G1）",
+   "now": "以關閉為準：開始關閉後的 refresh 一律拒絕，當下不改預覽，但查到預覽本身有問題時先記下，關閉被拒時立即停用；refresh 先完成時，用新識別碼關閉更新後的預覽",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "只補上先後規則。同一項的其他缺口（身分資料、鎖定方式）仍未決定；帶舊識別碼的 close 見 S6",
+   "phrases": [
+    "close race linearization"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction/composition-gaps.json",
+     "sentences": [
+      "Atomic replacement/close race linearization, old intent/close result ordering and slot count invariants"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/build_handoff.py",
+     "sentences": [
+      "','Atomic replacement/close race linearization, old intent/close result ordering and slot count invariants"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/composition-gaps.json",
+     "sentences": [
+      "Atomic replacement/close race linearization, old intent/close result ordering and slot count invariants"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/index.html",
+     "sentences": [
+      "Atomic replacement/close race linearization, old intent/close result ordering and slot count invariants"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S6",
+   "old_rule": "close 一律不自動重送，也不得關閉更新後的預覽",
+   "now": "唯一例外：因 refresh 剛提交、識別碼已更換而被拒時，介面改用新識別碼自動再送一次；再失敗就回錯誤。關閉失敗的回應要附上預覽目前狀態（格式另開工單）",
+   "replaced_by": [
+    "M03/planning/viewer-close-correction/before-after.json"
+   ],
+   "extent": "部分取代：其他情況仍不自動重送；導覽、重新載入、換視窗或 epoch 改變後，仍不得關閉替代的預覽",
+   "phrases": [
+    "close-5 no automatic retry",
+    "no success toast, no automatic retry",
+    "never close replacement",
+    "nothing retries automatically"
+   ],
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/README.md",
+     "sentences": [
+      "Nothing retries automatically, reopens a preview or restores provider state"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "ires detached mock only','CLOSE-4 no stale/revoked/late response installation','CLOSE-5 no automatic retry or fabricated success'], 'policy_rows':[",
+      "never close replacement preview','validation':'no raw identity input or privilege carried in UI payload",
+      "no success toast, no automatic retry, no close of new preview','late':'ignore old capture after navigation/reload/re"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "sentences": [
+      "CLOSE-5 no automatic retry or fabricated success",
+      "CLOSE-5 no automatic retry or fabricated success&quot"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "sentences": [
+      "CLOSE-5 no automatic retry or fabricated success"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "sentences": [
+      "never close replacement preview",
+      "no success toast, no automatic retry, no close of new preview"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "CLOSE-5 no automatic retry or fabricated success"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "sentences": [
+      "never close replacement preview','validation':'no raw identity input or privilege carried in UI payload",
+      "never close replacement preview\\",
+      "no success toast, no automatic retry, no close of new preview','late':'ignore old capture after navigation/reload/re"
+     ]
+    }
+   ]
+  }
+ ],
+ "still_valid": [
+  {
+   "phrase": "failed refresh",
+   "reason": "只說失敗後保留舊投影，或是場景名稱；仍適用。要求標示 stale 的句子另列在 S1",
+   "places": [
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/ui-schema.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority-bdd-plan.json",
+     "sentences": [
+      "previous valid preview and failed refresh candidate"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/authority.feature",
+     "sentences": [
+      "never guess from label Scenario: M03-A05 Given previous valid preview and failed refresh candidate When refresh validation fails Then previous preview retained and visi"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "sentences": [
+      "'id':'M03-A05','Given':'previous valid preview and failed refresh candidate','When':'refresh validation fails','Then':'previous preview retained",
+      "Failed refresh retains previous projection visibly stale",
+      "mock':'M03-A02','stale intent':'M03-A03','missing/ambiguous mapping':'M03-A04','failed refresh':'M03-A05'"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale",
+      "failed refresh",
+      "previous valid preview and failed refresh candidate"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale",
+      "failed refresh",
+      "previous valid preview and failed refresh candidate"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "sentences": [
+      "Failed refresh retains previous projection visibly stale"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/ui-schema.json",
+     "sentences": [
+      "failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "sentences": [
+      "retained prior projection on failed refresh"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "failed refresh preserves slot and old projection&quot"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/step-definition-stubs.json",
+     "sentences": [
+      "failed refresh preserves slot and old projection"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/traceability.json",
+     "sentences": [
+      "failed refresh preserves slot and old projection"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "refresh failure",
+   "reason": "同上；VIS-D4 停用操作的部分列在 S1",
+   "places": [
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "sentences": [
+      "operation is admitted Then DependencyNotReady is reported @BDD-VIS-4 Scenario: Refresh failure preserves the existing preview slot Given a live preview with an existing mock"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "sentences": [
+      "Refresh failure before exchange preserves old handle/mock/slot while disabling actions (stale=t"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "stale badge",
+   "reason": "講的是 intent 被拒或畫面繪製失敗，不是 refresh／close 請求失敗",
+   "places": [
+    {
+     "file": "M03/planning/cx-h2-revision-v1/differences.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/index.html",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v1/module-spec.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/index.html",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v2/module-spec.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/index.html",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/cx-h2-revision-v3/module-spec.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/build_packet.py",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/index.html",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/module-spec.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/h2-exact-design/owner-binding.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/build_proposal.py",
+     "sentences": [
+      "retain existing projection with stale badge, no source mutation','MissingBinding':'disable dependent action and explain mis"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/index.html",
+     "sentences": [
+      "retain existing projection with stale badge, no source mutation"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/module-spec.json",
+     "sentences": [
+      "retain existing projection with stale badge, no source mutation"
+     ]
+    },
+    {
+     "file": "M03/planning/preservation-contract/preview-authority.json",
+     "sentences": [
+      "retain existing projection with stale badge, no source mutation"
+     ]
+    },
+    {
+     "file": "M03/planning/undo-response-integration/effective-source-extracts.json",
+     "sentences": [
+      "rendering failure leaves old display with stale badge and authority remains HOST"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "closeuncertain",
+   "reason": "狀態名稱，以及結果不明時的規則與紀錄；仍適用。「一律 CloseUncertain」的句子列在 S3，紀錄檔中的舊結果以修正包的案例為準",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/sequence-results.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/new-sequence-witness.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/new-sequence-witness.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-review/sequence-results.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "plicit click only','states':['PreviewActive','PreviewStale','Closing','Closed','CloseUncertain'],'defaults':'retain prior display while pending, disable mock actions','succes"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/document_model.py",
+     "sentences": [
+      "observe'] ui='CloseUncertain' def finish(code=None,details=None,delivered=False): response="
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/fixtures_builder.py",
+     "sentences": [
+      "ponse':response,'state':s,'calls':calls,'ui':'Closed' if stage=='success' else 'CloseUncertain','delivered':stage=='success','automatic_retry':False"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/traceability.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/ui-schema.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/checker.py",
+     "sentences": [
+      "e,'protected_equal':True,'response_valid':True,'ui':'Closed' if delivered else 'CloseUncertain'"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/definition-reference-audit.json",
+     "sentences": [
+      "plicit click only','states':['PreviewActive','PreviewStale','Closing','Closed','CloseUncertain'],'defaults':'retain prior display while pending, disable mock actions','succes"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/checker.py",
+     "sentences": [
+      "onse']['ok'] and ur['state']['slots']==0 and not ur['delivered'] and ur['ui']=='CloseUncertain' and not ur['automatic_retry']) late=copy"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module.feature",
+     "sentences": [
+      "lost When close completes without trustworthy confirmation Then the UI remains CloseUncertain without automatic retry And retirement is not falsely rolled back @BDD-VIS-6 Sc"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/sequence-witness.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/checker.py",
+     "sentences": [
+      "ed-or-rollback',not ur['delivered'] and not ur['response']['ok'] and ur['ui']=='CloseUncertain' and ur['state']['slots']==0 and not ur['automatic_retry']) late=copy"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/sequence-results.json",
+     "sentences": [
+      "CloseUncertain"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "close uncertain",
+   "reason": "S3 句子的同一處",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "mark UI close uncertain and disable mock actions"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "uncertain close",
+   "reason": "只說結果不明時停用；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "stale,closed,unknown identity or uncertain close",
+      "stale,closed,unknown identity or uncertain close&quot",
+      "uncertain close disables actions",
+      "uncertain close disables actions&quot"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "sentences": [
+      "stale,closed,unknown identity or uncertain close",
+      "uncertain close disables actions"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "visibly uncertain",
+   "reason": "CLOSE-006、CLOSE-008 的情境；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "sentences": [
+      "was lost When the interface observes the missing response Then closure remains visibly uncertain And the document remains bound and open with unchanged content and history And",
+      "without a valid closed observation When the result arrives Then closure remains visibly uncertain And no success is reported And no retry occurs automatically @CLOSE-007 Scenari"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "repeat closure",
+   "reason": "CLOSE-007「顯示已關閉」；與決定 (c) 一致",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "sentences": [
+      "d no success is reported And no retry occurs automatically @CLOSE-007 Scenario: Repeat closure of a removed preview Given the preview reference was removed by a successful cl"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry occurs automatically",
+   "reason": "CLOSE-005、006、008 的情境，都不是 refresh 造成的拒絕；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-close-integration/module.feature",
+     "sentences": [
+      "And the document remains bound and open with unchanged content and history And no retry occurs automatically # Entire precision packet PROPOSED_PENDING_OWNER",
+      "nse arrives Then that response is not installed in the replacement instance And no retry occurs automatically @CLOSE-006 Scenario: Closure proof is malformed Given a closure result without",
+      "t arrives Then closure remains visibly uncertain And no success is reported And no retry occurs automatically @CLOSE-007 Scenario: Repeat closure of a removed preview Given the preview refe"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry, no false closed",
+   "reason": "只說結果不明時不重試；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/module-spec.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-schema-correction/traceability.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-proposal/module-spec.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/index.html",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-identity-seam-review/results.json",
+     "sentences": [
+      "Close unknown after commit stays CloseUncertain, no retry, no false Closed"
+     ]
+    }
+   ]
+  },
+  {
+   "phrase": "no retry on missing/malformed",
+   "reason": "只說結果缺失、格式錯誤或回應遺失時不重試；仍適用",
+   "places": [
+    {
+     "file": "M03/planning/command-integration-correction-review/negative-fixtures.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-correction/command-coverage.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/command-integration-handoff/command-coverage.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/before-after.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/build_packet.py",
+     "sentences": [
+      "','PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/index.html",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-integration/module-spec.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    },
+    {
+     "file": "M03/planning/viewer-close-review/fixtures-results.json",
+     "sentences": [
+      "PROPOSED_PENDING_OWNER: no retry on missing/malformed/postcommit lost observation"
+     ]
+    }
+   ]
+  }
+ ],
+ "outside_known": [
+  "M01/planning/current-action-blockers-20261103/actions.json",
+  "M01/planning/current-action-blockers-20261103/index.html",
+  "M02/planning/exact-design/finalize.py",
+  "M02/planning/exact-design/module.feature",
+  "M03/planning/candidate-install-correction/effective-source.json",
+  "M03/planning/candidate-install-correction/index.html",
+  "M03/planning/candidate-install-integration/effective-source.json",
+  "decisions/G04-review/cache/001-board.json",
+  "decisions/G04-review/cache/050-module-spec.json",
+  "decisions/G04-review/cache/051-ui-schema.json",
+  "decisions/G04-review/cache/054-ui-schema.json",
+  "decisions/G04-review/cache/055-module-spec.json",
+  "decisions/G04-review/pointer-projections.json",
+  "integration-contract-revision-v1/all-differences.json"
+ ],
+ "outside_note": "搜尋時已知的範圍外檔案：副本、快照或只是用到相同字詞，不檢查內容。"
+}
