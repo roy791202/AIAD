@@ -74,6 +74,7 @@ impl Repo {
         fs::write(files.config, config.to_string()).unwrap();
         let baseline = json!({ "enabledAt": BASELINE }).to_string();
         fs::write(files.baseline, baseline).unwrap();
+        common::empty_marks(&files.marks);
         fs::write(files.state, LAST_SUCCESS).unwrap();
         r
     }
@@ -220,8 +221,8 @@ impl Outside for Fake {
     fn git(&self, root: &Path) -> Git {
         Git::new(root).within(self.limit)
     }
-    fn board(&self, path: &Path) -> Board {
-        Board(BoardJsonFile::new(path, self.clock()), self.event.clone())
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Board {
+        Board(BoardJsonFile::new(path, clock), self.event.clone())
     }
     fn github(&self, repo: &str, _token: Option<String>) -> FakeGitHub {
         FakeGitHub::new().with_repo(repo)
@@ -469,6 +470,7 @@ fn should_refuse_a_linked_working_folder_on_another_branch() {
     fs::create_dir_all(own.config.parent().unwrap()).unwrap();
     fs::copy(r.files().config, &own.config).unwrap();
     fs::copy(r.files().baseline, &own.baseline).unwrap();
+    common::empty_marks(&own.marks);
     let (code, text) = r.finish(&mut r.command(&linked));
     assert_eq!(code, 5, "{text}");
     assert!(text.contains("another branch"), "{text}");
@@ -498,18 +500,63 @@ fn snapshot(root: &Path) -> BTreeMap<String, (Vec<u8>, SystemTime)> {
     out
 }
 
+/// Commit and name below `place` of every ref there.
+fn refs_in(repo: &Path, place: &str) -> Vec<String> {
+    let all = git(
+        repo,
+        &["for-each-ref", "--format=%(objectname) %(refname)", place],
+    );
+    all.lines().map(|l| l.replacen(place, "", 1)).collect()
+}
+
+/// Where refs are: of the Owner, and the monitor's own copy of GitHub's branches.
+const HEADS: &str = "refs/heads/";
+const REMOTES: &str = "refs/remotes/";
+const TAGS: &str = "refs/tags/";
+const OWN_COPY: &str = "refs/alert-monitor/heads/";
+
+/// The refs of `work`. After a run only `origin/main` and the copy may differ, and both
+/// are exactly what GitHub has.
+struct Refs([Vec<String>; 3]);
+impl Refs {
+    fn of(r: &Repo) -> Self {
+        Self([HEADS, REMOTES, TAGS].map(|place| refs_in(&r.work(), place)))
+    }
+    fn assert_kept(&self, r: &Repo, name: &str) {
+        let [heads, remotes, tags] = &self.0;
+        let (w, github) = (r.work(), r.0.join("origin.git"));
+        assert_eq!(refs_in(&w, HEADS), *heads, "{name}");
+        assert_eq!(refs_in(&w, TAGS), *tags, "{name}");
+        let main = git(&github, &["rev-parse", "refs/heads/main"]);
+        let current = |line: &String| match line.ends_with(" origin/main") {
+            true => format!("{main} origin/main"),
+            false => line.clone(),
+        };
+        let expected: Vec<String> = remotes.iter().map(current).collect();
+        assert_eq!(refs_in(&w, REMOTES), expected, "{name}");
+        assert_eq!(refs_in(&w, OWN_COPY), refs_in(&github, HEADS), "{name}");
+        let places = [HEADS, REMOTES, TAGS, OWN_COPY];
+        for line in refs_in(&w, "refs/") {
+            let line = line.replacen(' ', " refs/", 1);
+            let known = |place: &&str| line.contains(&format!(" {place}"));
+            assert!(places.iter().any(known), "{name}: {line}");
+        }
+    }
+}
+
 #[test]
 fn s_alert_07_3_git_state_unchanged() {
     let r = Repo::new("write");
     let w = r.work();
     git(&w, &["branch", "topic"]);
+    git(&w, &["tag", "kept"]);
     git(&w, &["remote", "set-head", "origin", "--delete"]);
     r.put("work", ".gitignore", "tools/board/runtime/\nchanged\n");
     r.put("work", "staged.txt", "x");
     git(&w, &["add", "staged.txt"]);
     r.put("work", "untracked.txt", "x");
     let start = snapshot(&w);
-    let refs = git(&w, &["show-ref"]);
+    let (refs, all) = (git(&w, &["show-ref"]), Refs::of(&r));
     let mut moved = false;
     for (name, code) in [("marks", 0), ("degraded", 3), ("out of date", 6)] {
         match name {
@@ -540,6 +587,8 @@ fn s_alert_07_3_git_state_unchanged() {
             let expected = file == "docs/board.json"
                 || file.starts_with("tools/board/runtime/alert-monitor/")
                 || file.starts_with(".git/objects/") && now.contains_key(file)
+                // What is in them is compared below.
+                || file.starts_with(&format!(".git/{OWN_COPY}"))
                 || moved && file.ends_with("refs/remotes/origin/main");
             assert!(
                 expected || start.get(file) == now.get(file),
@@ -547,6 +596,7 @@ fn s_alert_07_3_git_state_unchanged() {
             );
         }
         assert!(!w.join(".git/FETCH_HEAD").exists());
+        all.assert_kept(&r, name);
     }
     assert_ne!(git(&w, &["show-ref"]), refs, "only here origin/main moved");
     let status = git(&w, &["status", "--porcelain"]);
@@ -573,21 +623,15 @@ fn s_alert_07_3_fetch_settings_move_no_other_ref() {
     git(&w, &["remote", "set-head", "origin", "--delete"]);
     git(&w, &["branch", "copy/main"]);
     git(&w, &["branch", "copy/kept"]);
-    let refs = || {
-        let all = git(&w, &["show-ref"]);
-        let others = all
-            .lines()
-            .filter(|l| !l.ends_with(" refs/remotes/origin/main"));
-        others.map(String::from).collect::<Vec<_>>()
-    };
-    let (before, remote) = (refs(), "refs/remotes/origin/main");
+    git(&w, &["tag", "kept"]);
+    let (before, remote) = (Refs::of(&r), "refs/remotes/origin/main");
     let old = git(&w, &["rev-parse", remote]);
     r.put("other", "README", "x");
     r.push("other file");
     let (code, text) = r.launch();
     assert_eq!(code, 0, "{text}");
     assert_ne!(git(&w, &["rev-parse", remote]), old, "it was fetched");
-    assert_eq!(refs(), before);
+    before.assert_kept(&r, "own settings");
 }
 
 #[test]

@@ -145,6 +145,7 @@ fn is_ancestor(git: &Git, older: &str, newer: &str) -> Option<bool> {
 }
 
 /// The branches of GitHub after a fetch.
+#[derive(Debug, PartialEq, Eq)]
 struct Fetched {
     /// Name on this computer to name on GitHub, which may differ in case.
     names: BTreeMap<String, String>,
@@ -153,22 +154,34 @@ struct Fetched {
 
 /// Windows keeps names that differ only in case in one file or folder. Git then
 /// keeps the one or the other, often without an error, so what it announced is
-/// compared with what is there. Of names that differ only in the case of letters
-/// beyond ASCII, git 2.56 keeps none and fails, which is [`ScanError::NotStored`].
+/// compared with what is there. A ref that git 2.56 could not lock, also because of a name
+/// that differs only in the case of letters beyond ASCII, is [`ScanError::NotStored`]:
+/// the others are up to date then, but nothing is concluded.
 fn fetch(git: &Git) -> Result<Fetched, ScanError> {
-    let mut expected = stored(git)?;
+    let before = stored(git)?;
     let done = match git.run(&FETCH_BRANCHES) {
         Ok(done) => done,
         Err(GitError::TimedOut) => return Err(ScanError::FetchTimedOut),
         Err(_) => return Err(ScanError::NotFetched),
     };
-    if done.code != Some(0) && !only_names_clash(&done) {
+    let expected = expected(before, &done)?;
+    settle(&expected, &stored(git)?, &done)
+}
+
+/// Name and id of every branch of GitHub, from what was there `before` a fetch and
+/// what it announced. The id is cut short, empty if git did not say it, or `!` if
+/// git refused to write it.
+fn expected(
+    mut expected: BTreeMap<String, String>,
+    done: &Done,
+) -> Result<BTreeMap<String, String>, ScanError> {
+    if done.code != Some(0) && !only_names_clash(done) {
         return Err(match unkept(&done.err) {
             Some(name) => ScanError::NotStored(name.into()),
             None => ScanError::NotFetched,
         });
     }
-    // Ids are empty or cut short where git does not say more. It removes first.
+    // It removes first.
     let mut announced = Vec::new();
     for (what, name) in done.err.lines().filter_map(announcement) {
         if what.starts_with('-') {
@@ -185,8 +198,15 @@ fn fetch(git: &Git) -> Result<Fetched, ScanError> {
         }
     }
     expected.extend(announced);
-    let there = stored(git)?;
+    Ok(expected)
+}
 
+/// Which of the `expected` branches are `there` as GitHub has them.
+fn settle(
+    expected: &BTreeMap<String, String>,
+    there: &BTreeMap<String, String>,
+    done: &Done,
+) -> Result<Fetched, ScanError> {
     let lower: Vec<(&String, String)> = expected.keys().map(|n| (n, n.to_lowercase())).collect();
     // Of the same name but for the case, or the folder of another one.
     let clashes = |name: &String, low: &String| {
@@ -326,4 +346,91 @@ fn tasks_of_main(git: &Git) -> Result<(Vec<MainTask>, Vec<String>), ScanError> {
         }
     }
     Ok((tasks, unusable))
+}
+
+/// What git 2.53 and 2.56 print differs, so both are kept here word for word, but for
+/// shorter paths. Every rule is then tested whichever git is installed.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const A: &str = "501d0d5927d24a284ff4edcf82b7bb85b99615e6";
+    const B: &str = "ba54836fc587d12d62251ccc37fe6e5f4189ed30";
+    const CASE: &str = "error: You're on a case-insensitive filesystem, and the remote you are\n\
+                        trying to fetch from has references that only differ in casing. It\n";
+
+    fn refs(list: &[(&str, &str)]) -> BTreeMap<String, String> {
+        let own = |(name, id): &(&str, &str)| (name.to_string(), id.to_string());
+        list.iter().map(own).collect()
+    }
+
+    fn fetched(
+        before: &[(&str, &str)],
+        err: &str,
+        code: i32,
+        there: &[(&str, &str)],
+    ) -> Result<(Vec<String>, Vec<String>), ScanError> {
+        let done = Done {
+            code: Some(code),
+            out: String::new(),
+            err: err.into(),
+        };
+        let expected = expected(refs(before), &done)?;
+        let found = settle(&expected, &refs(there), &done)?;
+        let used = found.names.into_values().collect();
+        Ok((used, found.skipped.into_iter().collect()))
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|n| n.to_string()).collect()
+    }
+
+    /// `x` moved from A to B on GitHub, but its place here is locked. `other` moved too,
+    /// and both versions write that.
+    #[test]
+    fn should_not_use_the_old_commit_of_a_locked_branch() {
+        let before = [("other", A), ("x", A)];
+        let there = [("other", B), ("x", A)];
+        let v2_53 = "From ../o\n   \
+            501d0d5..ba54836  other      -> refs/alert-monitor/heads/other\n   \
+            501d0d5..ba54836  x          -> refs/alert-monitor/heads/x\n\
+            error: fetching ref refs/alert-monitor/heads/x failed: reference already exists\n";
+        let only_other = Ok((names(&["other"]), names(&["x"])));
+        assert_eq!(fetched(&before, v2_53, 1, &there), only_other);
+        // Not even if git did not say that anything failed.
+        let lines: Vec<&str> = v2_53.lines().take(3).collect();
+        assert_eq!(fetched(&before, &lines.join("\n"), 0, &there), only_other);
+
+        let v2_56 = "error: cannot lock ref 'refs/alert-monitor/heads/x': Unable to create \
+            'C:/w/.git/refs/alert-monitor/heads/x.lock': File exists.\n\n\
+            Another git process seems to be running in this repository, or the lock file may \
+            be stale\nFrom ../o\n   \
+            501d0d5..ba54836  other      -> refs/alert-monitor/heads/other\n \
+            ! 501d0d5..ba54836  x          -> refs/alert-monitor/heads/x  \
+            (unable to update local ref)\n";
+        let not_stored = Err(ScanError::NotStored("x".into()));
+        assert_eq!(fetched(&before, v2_56, 1, &there), not_stored);
+        // Its line alone is enough, also next to an error that is no obstacle.
+        let lines: Vec<&str> = v2_56.lines().skip(3).collect();
+        for (err, code) in [(lines.join("\n"), 0), (lines.join("\n") + "\n" + CASE, 1)] {
+            assert_eq!(fetched(&before, &err, code, &there), only_other);
+        }
+    }
+
+    /// The line of a new branch names no commit. Whatever lies at its place, here the
+    /// branch that differed in case and could not be removed, is not what GitHub has.
+    #[test]
+    fn should_not_use_what_lies_at_the_place_of_a_refused_branch() {
+        let gone = " - [deleted]         (none)     -> refs/alert-monitor/heads/Dup\n";
+        let line = "[new branch]      dup        -> refs/alert-monitor/heads/dup";
+        let refused = format!("{gone} ! {line}  (unable to update local ref)\n{CASE}");
+        let before = [("Dup", A), ("other", A)];
+        let found = fetched(&before, &refused, 1, &before);
+        assert_eq!(found, Ok((names(&["other"]), names(&["dup"]))));
+        // Not refused, it is the new one, which Windows shows under the old name.
+        let taken = format!("{gone} * {line}\n");
+        let there = [("Dup", B), ("other", A)];
+        let found = fetched(&before, &taken, 0, &there);
+        assert_eq!(found, Ok((names(&["dup", "other"]), names(&[]))));
+    }
 }

@@ -42,6 +42,7 @@ impl Project {
         p.write_config(mode);
         let baseline = json!({ "enabledAt": BASELINE });
         fs::write(p.files().baseline, baseline.to_string()).unwrap();
+        common::empty_marks(&p.files().marks);
         p
     }
     fn files(&self) -> Files {
@@ -220,9 +221,9 @@ impl Outside for Fake {
         }
         InstanceLock::acquire(path)
     }
-    fn board(&self, path: &Path) -> GuardedBoard {
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> GuardedBoard {
         GuardedBoard {
-            inner: BoardJsonFile::new(path, self.clock()),
+            inner: BoardJsonFile::new(path, clock),
             touched: self.touched.clone(),
         }
     }
@@ -406,6 +407,7 @@ fn should_exit_2_when_the_record_cannot_be_replaced() {
     assert!(text.contains("observed.json"), "{text}");
     fs::remove_file(folder.files().last_run).unwrap();
     fs::remove_file(folder.files().lock).unwrap();
+    fs::remove_file(folder.files().branches).unwrap();
     let read_only = Project::new(observe());
     let empty = json!({ "cards": [] }).to_string();
     fs::write(read_only.files().observed, &empty).unwrap();
@@ -417,13 +419,17 @@ fn should_exit_2_when_the_record_cannot_be_replaced() {
     fs::set_permissions(read_only.files().observed, locked).unwrap();
     for p in [&folder, &read_only] {
         p.write_board(vec![item("S", SEVERE)]);
-        let (board, count) = (p.board(), p.own_files().len());
+        let (board, before) = (p.board(), p.own_files());
         let (code, text) = p.launch("tick");
         assert_eq!(code, Some(2), "{text}");
         assert!(text.contains("observed.json"), "{text}");
         assert_eq!(p.board(), board);
-        // The lock and the last run are new; no temporary file is left.
-        assert_eq!(p.own_files().len(), count + 2);
+        // No other file is new, so no temporary one is left either.
+        let mut new = p.own_files();
+        new.retain(|path, _| !before.contains_key(path));
+        let new: Vec<_> = new.into_keys().collect();
+        let own = p.files();
+        assert_eq!(new, [own.branches, own.last_run, own.lock]);
     }
     let kept = fs::read_to_string(read_only.files().observed).unwrap();
     assert_eq!(kept, empty);

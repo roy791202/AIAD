@@ -563,8 +563,8 @@ fn should_always_leave_out_the_same_branches_that_differ_only_in_case() {
     }
 }
 
-/// Git itself compares only ASCII letters without case. With others 2.53 keeps one of
-/// the two, 2.56 none at all; that must never look like a complete list.
+/// Git itself compares only ASCII letters without case. With others it keeps one of
+/// the two and fails, 2.56 as if for a lock; that must never look like a complete list.
 #[test]
 fn should_never_silently_choose_between_names_in_other_letters() {
     let r = Repo::new();
@@ -618,8 +618,9 @@ fn should_know_the_real_names_of_branches_whose_folders_differ_in_case() {
     }
 }
 
-/// Git cannot update a branch, here because of a lock. 2.53 leaves its old commit and
-/// updates the others, 2.56 updates none.
+/// Git cannot update a branch, here because of a lock. Its old commit stays and the others
+/// are updated; only 2.56 says that a lock was the reason. What each version prints is
+/// tested in `git_branches.rs`.
 #[test]
 fn should_not_use_an_old_commit_of_a_branch_that_moved() {
     let r = Repo::new();

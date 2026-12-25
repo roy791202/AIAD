@@ -1,5 +1,5 @@
 //! A child process together with everything it starts, so all of it can be ended.
-pub(crate) use imp::{prepare, ProcessTree};
+pub(crate) use imp::{is_running, prepare, ProcessTree};
 
 /// Windows job object. Closing it (on drop) also ends whatever is still in it.
 #[cfg(windows)]
@@ -9,13 +9,35 @@ mod imp {
     use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
     use std::process::{Child, Command};
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, HANDLE, WAIT_OBJECT_0,
+    };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
         SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
-    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_SYNCHRONIZE,
+    };
+
+    /// `false` only if there is certainly no such process any more.
+    pub(crate) fn is_running(pid: u32) -> bool {
+        // SAFETY: no pointers; the handle is checked before it is used.
+        let process = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        if process.is_null() {
+            // SAFETY: always callable. Any other error, like a refused access, means
+            // that there is one.
+            return unsafe { GetLastError() } != ERROR_INVALID_PARAMETER;
+        }
+        // An ended process stays known while somebody holds a handle to it.
+        // SAFETY: the handle is open, and closed exactly once.
+        unsafe {
+            let ended = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+            CloseHandle(process);
+            !ended
+        }
+    }
 
     pub(crate) struct ProcessTree(HANDLE);
 
@@ -76,6 +98,11 @@ mod imp {
     use std::process::{Child, Command};
 
     pub(crate) struct ProcessTree(u32);
+
+    /// Not told apart here, so nothing is taken for ended.
+    pub(crate) fn is_running(_pid: u32) -> bool {
+        true
+    }
 
     pub(crate) fn prepare(cmd: &mut Command) {
         cmd.process_group(0);

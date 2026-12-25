@@ -46,6 +46,7 @@ impl Project {
         p.write_config(&settings());
         let baseline = json!({ "enabledAt": BASELINE });
         fs::write(p.files().baseline, baseline.to_string()).unwrap();
+        common::empty_marks(&p.files().marks);
         p.write_board(vec![item("T-1", STALE, None)]);
         p
     }
@@ -383,8 +384,8 @@ impl Outside for Fake {
     fn token(&self) -> Option<String> {
         Some(TOKEN.into())
     }
-    fn board(&self, path: &Path) -> BoardJsonFile {
-        BoardJsonFile::new(path, self.clock())
+    fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> BoardJsonFile {
+        BoardJsonFile::new(path, clock)
     }
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub {
         GhCliGitHub::new(FakeGh(self.0.clone()), token).with_repo(repo)

@@ -1,4 +1,4 @@
-//! Git folders for the tests (PD-ALERT-BOARD-GUARD-01). Everything stays on this
+//! Git folders and files for the tests (PD-ALERT-BOARD-GUARD-01). Everything stays on this
 //! disk, with a made-up author and without the git settings of whoever runs them.
 #![allow(dead_code)] // Not every test file needs all of it.
 use std::fs;
@@ -54,6 +54,14 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     text
 }
 
+/// The memory of a monitor that is on and has marked nothing yet, as `enable` makes it
+/// (PD-ALERT-MARKS-01).
+pub fn empty_marks(path: &Path) {
+    let empty =
+        r#"{"version":1,"pending":[],"written":[],"redStarts":[],"events":[],"fixCards":[]}"#;
+    fs::write(path, empty).unwrap();
+}
+
 /// Every folder (`None`) and file below a folder, by relative path.
 type Tree = Vec<(PathBuf, Option<Vec<u8>>)>;
 
@@ -82,7 +90,7 @@ pub fn plain_main(root: &Path) {
         fs::create_dir_all(made.join("docs")).unwrap();
         git(&made, &["init", "-q"]);
         git(&made, &["init", "-q", "--bare", ".git/origin.git"]);
-        fs::write(made.join("docs/board.json"), "{}").unwrap();
+        fs::write(made.join("docs/board.json"), r#"{"items":[]}"#).unwrap();
         git(&made, &["add", "docs/board.json"]);
         git(&made, &["commit", "-q", "-m", "board"]);
         git(&made, &["remote", "add", "origin", "./.git/origin.git"]);
