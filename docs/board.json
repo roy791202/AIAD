@@ -40696,7 +40696,16 @@
           "given": "the crate's layering test",
           "when": "it is run",
           "then": "core, ports and app do not import adapters, and adapters do not import one another",
-          "status": "None"
+          "tests": [
+            "tests/layering.rs::s_p3_06_2_layering",
+            "tests/layering.rs::s_p3_06_2_should_catch_one_adapter_using_another",
+            "tests/layering.rs::s_p3_06_2_seams_have_only_fakes",
+            "tests/seam.rs::s_p3_06_2_command_fake_answers_in_order",
+            "tests/seam.rs::s_p3_06_2_http_fake_answers_in_order",
+            "tests/seam.rs::s_p3_06_2_secret_fake_has_one_or_none",
+            "tests/seam.rs::s_p3_06_2_secret_is_never_printed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-3",
@@ -40950,14 +40959,15 @@
       "level": "Task",
       "title": "T01 P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（本張交付即 GREEN）",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-25T22:43:17+08:00",
+      "updatedAt": "2026-12-25T23:01:30+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 3
       },
@@ -40974,6 +40984,21 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "範圍（依派工限制）：只有 seam 介面、假實作與分層測試。adapters/seam.rs 定義 CommandRunner、HttpClient、SecretSource 與憑證型別 Secret；三個 fake 只回錄好的答案，不啟動程式、不連網、不讀真的憑證。沒有新增 MergeExecutorPort 實作，ports/、core/、app/ 都沒改。不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "seam 放在 adapters/ 而不是 ports/：ports/ 凍結，而且內層不可看到憑證型別。因此 adapters/seam.rs 是唯一可以被其他 adapter 引用的模組，本身只有契約。新增檢查：adapter 不可互相引用；seam 目前只能有 fake 實作。既有的分層、執行端與 surface 檢查沒有放寬，adapter 仍全面禁止 process 與 net。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 28 種行為，每種都有測試失敗，內容已還原。S-P3-06-2 的狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -40983,6 +41008,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
