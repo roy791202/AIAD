@@ -90,4 +90,8 @@ impl NotifierPort for RecordingNotifier {
         self.pushed.push(message.to_string());
         Ok(())
     }
+
+    fn redacted(&self, text: &str) -> String {
+        text.to_string()
+    }
 }

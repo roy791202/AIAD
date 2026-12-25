@@ -222,6 +222,10 @@ impl NotifierPort for NoNotifier {
     fn escalate(&mut self, _message: &str) -> Result<(), PortError> {
         Err(PortError::Unavailable(message(&self.0).into()))
     }
+    /// Which parts are secret is not known here.
+    fn redacted(&self, _text: &str) -> String {
+        "[not shown]".into()
+    }
 }
 
 /// Everything that must not be in a message or an error: token and chat, and the part of
@@ -934,6 +938,11 @@ fn check_board<O: Outside>(
                     began,
                     is_github_down: outcome.degraded.is_some(),
                 });
+                // These are printed.
+                let unsent = escalated.not_delivered.iter_mut();
+                for issue in unsent.chain(&mut escalated.undecided) {
+                    issue.card_id = notifier.redacted(&issue.card_id);
+                }
                 outcome.failure = escalated.failure.take();
                 outcome.errors.append(&mut escalated.not_noted);
             }

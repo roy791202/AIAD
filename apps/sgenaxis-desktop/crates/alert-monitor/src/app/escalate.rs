@@ -139,10 +139,6 @@ pub fn escalate(with: Escalating) -> EscalationOutcome {
             }
         }
     }
-    // These are printed.
-    for issue in &mut out.not_delivered {
-        issue.card_id = with.notifier.redacted(&issue.card_id);
-    }
     let text = format!("已 escalate 到 Telegram，時間 {now}");
     note(with.read, with.write, &text, &mut out);
     out

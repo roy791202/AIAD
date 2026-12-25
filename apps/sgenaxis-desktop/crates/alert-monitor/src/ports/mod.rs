@@ -216,10 +216,8 @@ pub trait ClockPort {
 /// most likely fail as well.
 pub trait NotifierPort {
     fn escalate(&mut self, message: &str) -> Result<(), PortError>;
-    /// `text` without the secrets this notifier knows, to be printed.
-    fn redacted(&self, text: &str) -> String {
-        text.into()
-    }
+    /// `text` as it may be printed: without the secrets of this notifier.
+    fn redacted(&self, text: &str) -> String;
 }
 
 /// What the board says about a card besides its light, as written there.
