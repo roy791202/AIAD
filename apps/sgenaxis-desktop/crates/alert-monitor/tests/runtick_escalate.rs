@@ -1078,6 +1078,24 @@ fn s_alert_04_4_no_secret_in_the_name_of_a_card() {
         assert_eq!((code, fake.told()), (3, vec!["T-2".into()]), "{text}");
         assert!(text.contains("not sent T_[redacted]: "), "{text}");
         assert!(!text.contains(secret), "{text}");
+
+        // Nor of one that was not decided.
+        let card = with(red(&format!("T_{secret}")), pull(1));
+        let p = Project::red_at_3(vec![card.clone()]);
+        let (_, text) = p.tick(&Fake::at(AT_4).github(&[(1, FakeScenario::Unavailable)]));
+        assert!(text.contains("not decided T_[redacted]: "), "{text}");
+        assert!(!text.contains(secret), "{text}");
+
+        // Without usable settings nobody knows what is secret: no id at all.
+        let other = red(&format!("U_{secret}"));
+        let p = Project::red_at_3(vec![card, other]);
+        let mut fake = Fake::at(AT_4).github(&[(1, FakeScenario::Unavailable)]);
+        fake.has_telegram = false;
+        let (_, text) = p.tick(&fake);
+        for line in ["not decided [not shown]: ", "not sent [not shown]: "] {
+            assert!(text.contains(line), "{text}");
+        }
+        assert!(!text.contains(secret), "{text}");
     }
 }
 
