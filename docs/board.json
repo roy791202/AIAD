@@ -38156,6 +38156,10 @@
             "tests/idempotency.rs::s_da_05_3_store_rejects_invalid_transitions",
             "tests/idempotency.rs::s_da_05_3_result_and_its_audit_are_stored_together",
             "tests/idempotency.rs::s_da_05_3_one_settles_with_its_own_audit",
+            "tests/idempotency.rs::s_da_05_3_reserved_at_is_set_once",
+            "tests/idempotency.rs::s_da_05_3_reserving_needs_a_real_time",
+            "tests/idempotency.rs::s_da_05_3_reserved_at_is_when_it_was_allowed",
+            "tests/idempotency.rs::s_da_05_3_later_allowed_does_not_move_reserved_at",
             "tests/reconcile.rs::s_da_05_3_completed_record_names_its_audit",
             "tests/idempotency.rs::s_da_05_3_in_flight_lists_stuck_operations",
             "tests/idempotency.rs::s_da_05_3_unavailable_is_never_no_record",
@@ -39320,6 +39324,49 @@
           "to": "Done",
           "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #368 已合併（ba6bb6a7）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-RECORD-TIME-01",
+      "level": "Task",
+      "title": "冪等紀錄保存保留時間 reserved_at",
+      "parentId": "S-DA-05",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T19:41:49+08:00",
+      "startedAt": "2026-12-25T19:41:49+08:00",
+      "updatedAt": "2026-12-25T19:41:49+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-05-3",
+        "S-DA-05-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T19:41:49+08:00",
+          "by": "dev-agent",
+          "text": "規格：03 §3.5「保留時間」、§3.4「卡住的操作」、06 §6.1、07 §4.1 差距 3。reserve 多收 reserved_at，值是步驟 3 快照的時間，也就是 ALLOWED 稽核的時間；不是真實的 UTC 時間（含佔位值）回 Rejected，不改動。重放、重新核發 grant、complete 與之後的 ALLOWED 都不改它，release 後重新保留才更新；in_flight 會帶出時間。ports/ 只改 OperationRecord 與 reserve，屬 Owner 2026-12-25 核准的例外（D-AUD-2）。規格文字只更新實作狀態與 03 §3.1.1 的簽名，規則沒改；含規格文字，合併需 Owner 點名。"
+        },
+        {
+          "at": "2026-12-25T19:41:49+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（28 個測試因斷言失敗），再 GREEN。新增 4 個測試；S-DA-05-4 的斷言只再放寬 reserved_at 一個文字欄位，並要求它等於稽核的時間。故意改壞 15 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T19:41:49+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
