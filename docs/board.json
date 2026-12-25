@@ -35916,6 +35916,53 @@
       ]
     },
     {
+      "id": "PD-ALERT-MARKS-02",
+      "level": "Task",
+      "title": "T22 後續：marks.json 存檔成功才算檢查成功",
+      "parentId": "S-ALERT-07",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T06:17:16+08:00",
+      "startedAt": "2026-12-25T06:17:16+08:00",
+      "updatedAt": "2026-12-25T06:51:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/365",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-07-4",
+        "S-ALERT-07-5",
+        "S-ALERT-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。marks.json 存檔成功後才寫 state.json，run_tick 未改；存檔失敗時 exit 2、最近成功不前進，已寫入看板的內容不遺失也不重複。轉 Yellow 時，Red 起始隨該次寫入一起刪除。write 模式的 tick 會清掉已結束程序留下的 marks.json.<pid>.tmp，無法確定時保留。補上比對、起始重複、skipped 卡、離開 Red、非 ASCII 路徑長度的測試；33 種產品變異都抓得到。剩餘限制：卡片由他人改離 Red 且當次存檔失敗，若下一次檢查時又以相同進展時間與狀態是 Red，仍會沿用舊起始。沒有啟用監控，也沒有碰真的看板或排程。見 PR #365。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:17:16+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #365；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-ALERT-BOARD-RESTORE-01",
       "level": "Task",
       "title": "T23 手動還原看板，讓 git 可以更新",
