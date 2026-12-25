@@ -24,6 +24,12 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
+const CHANGED: &str = "docs/board.json or the last commit changed meanwhile. The board was not \
+     put back. Close programs that use it and try again";
+const LOCKED: &str = "git's index.lock is there: a git command is at work in this folder, or one \
+     was ended before it was done. The board was not put back. Make sure that no git is running \
+     here, also none of an editor. If index.lock is still there then, delete it, and try again";
+
 const CLOSE_FIRST: &str = "Close programs that are editing docs/board.json first, and do not \
      use git in this folder meanwhile: what happens at the very moment of the change is not \
      noticed, and what is saved then would be lost.";
@@ -182,15 +188,13 @@ fn restore<O: Outside>(
     // Reading the cards removes what an interrupted write of the board left behind.
     let _ = BoardJsonFile::new(&files.board, outside.clock()).cards();
     let is_unchanged = || {
-        let now = last_commit(&outside.git(&files.root), &files.root);
-        now.is_ok_and(|now| {
-            let is_same = || fs::read(&files.board).is_ok_and(|now| now == bytes);
-            now.id == head.id
-                && !now.is_board_staged
-                && is_same()
-                && is_still(&now, &outside.git(&files.root))
-                && is_same()
-        })
+        let is_same = || fs::read(&files.board).is_ok_and(|now| now == bytes);
+        let now = last_commit(&outside.git(&files.root), &files.root).map_err(|_| CHANGED)?;
+        if now.id != head.id || now.is_board_staged || !is_same() {
+            return Err(CHANGED);
+        }
+        is_still(&now, &outside.git(&files.root))?;
+        is_same().then_some(()).ok_or(CHANGED)
     };
     put_in_place(&files.board, &content, is_unchanged)?;
     if is_certain {
@@ -199,7 +203,9 @@ fn restore<O: Outside>(
         say(
             "docs/board.json has the contents of the last commit again. Git did not note which \
              line ends it wrote there, so they were kept. If git status still shows the board \
-             as changed, run git restore docs/board.json.",
+             as changed, first run git diff --ignore-cr-at-eol docs/board.json. If that shows \
+             any change, somebody made it since: stop there, because it is not in the backup \
+             and would be lost. Only if it shows none, run git restore docs/board.json.",
         );
     }
     say(
@@ -225,12 +231,17 @@ struct LastCommit {
 /// Whether nothing was staged or committed since `then`, as quickly as that can be told:
 /// one call of git, then its index. `git add` and `git commit` hold a lock on that until
 /// they are done. What starts after this is not seen.
-fn is_still(then: &LastCommit, git: &Git) -> bool {
+fn is_still(then: &LastCommit, git: &Git) -> Result<(), &'static str> {
     let head = git.run(&["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
-    let lock = then.index_file.with_file_name("index.lock");
-    head.is_ok_and(|now| now.code == Some(0) && now.out.trim() == then.id)
-        && fs::symlink_metadata(lock).is_err_and(|e| e.kind() == ErrorKind::NotFound)
-        && fs::read(&then.index_file).ok() == then.index
+    if !head.is_ok_and(|now| now.code == Some(0) && now.out.trim() == then.id) {
+        return Err(CHANGED);
+    }
+    match fs::symlink_metadata(then.index_file.with_file_name("index.lock")) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        _ => return Err(LOCKED),
+    }
+    let is_same = fs::read(&then.index_file).ok() == then.index;
+    is_same.then_some(()).ok_or(CHANGED)
 }
 
 /// Which branch is checked out does not matter, only that nothing is half done.
@@ -562,7 +573,7 @@ fn back_up(files: &Files, text: &str, clock: &dyn ClockPort) -> Result<PathBuf, 
 fn put_in_place(
     board: &Path,
     content: &str,
-    is_unchanged: impl FnOnce() -> bool,
+    is_unchanged: impl FnOnce() -> Result<(), &'static str>,
 ) -> Result<(), Refusal> {
     let mut name = board.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".monitor-{}.tmp", std::process::id()));
@@ -583,13 +594,7 @@ fn put_in_place(
         file.sync_all()
     };
     let result = write().map_err(failed).and_then(|()| {
-        if !is_unchanged() {
-            return Err(refuse(
-                FAILED,
-                "docs/board.json or the last commit changed meanwhile. The board was not put \
-                 back. Close programs that use it and try again",
-            ));
-        }
+        is_unchanged().map_err(|why| refuse(FAILED, why))?;
         fs::rename(&new, board).map_err(failed)
     });
     if result.is_err() {
