@@ -599,6 +599,35 @@ fn s_da_07_6_fake_can_refuse_or_leave_the_result_unknown() {
     assert_eq!(unknown[0], unknown[1]);
 }
 
+/// Something is published, so this is not a refusal, even though it is the wrong content.
+#[test]
+fn s_da_07_6_fake_does_not_refuse_what_changed_while_publishing() {
+    let mut executor = FakePublishExecutor::new(ASSET_DIGEST);
+    executor.set_answer(PublishAnswer::UnavailablePublished);
+    let unknown = executor.publish_asset(token(|_, channel| *channel = "stable".into()));
+
+    let mut executor = FakePublishExecutor::new(ASSET_DIGEST);
+    executor.set_answer(PublishAnswer::ChangedWhilePublishing(OTHER_DIGEST.into()));
+    let answer = executor.publish_asset(token(|_, _| ()));
+    assert!(matches!(answer, Err(PortError::Unavailable(_))));
+    // The caller must not learn from the text what happened.
+    assert_eq!(answer, unknown);
+    assert_eq!(executor.calls(), [expected_call()]);
+    let other_content = PublishCall {
+        digest: OTHER_DIGEST.into(),
+        ..expected_call()
+    };
+    assert_eq!(executor.published(), [other_content.clone()]);
+
+    // The version is taken by what is there, in every channel.
+    executor.set_answer(PublishAnswer::Publish);
+    for name in ["preview", "stable"] {
+        let result = executor.publish_asset(token(|_, channel| *channel = name.into()));
+        assert!(is_rejected(result), "{name}");
+    }
+    assert_eq!(executor.published(), [other_content]);
+}
+
 // --- S-DA-07-1 -----------------------------------------------------------------------
 
 #[test]
@@ -1058,6 +1087,29 @@ fn s_da_07_6_ambiguous_publish_reconciles_no_secret() {
         // The next try does not send it again.
         assert_eq!(world.run().outcome, Ok(ExecutorOutcome::Reconcile));
         assert_eq!(world.calls(), 1, "{listed}");
+    }
+}
+
+/// Published, but not what was allowed: it stays in flight and is not sent again, whatever
+/// the registry says about it.
+#[test]
+fn s_da_07_6_content_changed_while_publishing_reconciles() {
+    for remote in [
+        Ok(published(|p| p.remote = applied(OTHER_DIGEST, "preview"))),
+        Ok(status(|_| ())),
+        unavailable(),
+    ] {
+        let case = format!("{remote:?}");
+        let world = World::new();
+        let answer = PublishAnswer::ChangedWhilePublishing(OTHER_DIGEST.into());
+        lock(&world.executor).set_answer(answer);
+        world.answers([Ok(status(|_| ())), remote]);
+        let run = world.run();
+        assert_unsettled(&world, &run, &case);
+        assert_eq!(kinds(&run.events), ["ALLOWED", "RECONCILE"], "{case}");
+        lock(&world.executor).set_answer(PublishAnswer::Publish);
+        assert_eq!(world.run().outcome, Ok(ExecutorOutcome::Reconcile));
+        assert_eq!((world.calls(), world.published().len()), (1, 1), "{case}");
     }
 }
 
