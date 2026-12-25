@@ -242,7 +242,7 @@
 **回歸**
 | 情境 | 測試 | 斷言 |
 |---|---|---|
-| 07-5 | `s_da_07_5_v020_regression_green` | 保留的 v0.2.0 回歸套件：全綠；基線原始碼未改。**待 Owner 決定**：基線檔不在版控，CI 讀不到（07 的 T13）；決定前不可標 Green |
+| 07-5 | 無 Rust 測試；在本機的基線套件執行 `python -m unittest discover -s runtime_tests -v` 與 `python tests/validate_static.py`（設 `PYTHONUTF8=1`） | 保留的 v0.2.0 回歸套件：全綠、無略過；基線原始碼未改（zip 的 SHA-256 為 `3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d`）。依 Owner 2026-12-25 決定，基線不進版控，由獨立驗證者在本機執行並以紀錄驗收，CI 不涵蓋（07 的 T13） |
 
 ## 9. 分層依賴檢查 ＋ 有效 RED 策略（greenfield Rust）
 

@@ -35974,7 +35974,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-25T00:11:53+08:00",
+      "updatedAt": "2026-12-25T08:05:28+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36037,7 +36037,7 @@
           "given": "the only uncommitted changes in the board were made by the monitor",
           "when": "the Owner runs the restore command",
           "then": "a backup of the board is kept",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-8",
@@ -36045,7 +36045,7 @@
           "given": "the board has marks of the monitor and <change>",
           "when": "the Owner runs the restore command",
           "then": "it stops with a failure and names the cards or fields",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-9",
@@ -36053,7 +36053,7 @@
           "given": "the board has marks of the monitor",
           "when": "the Owner runs the restore command as a dry run",
           "then": "every mark that would be removed is listed, and every change by a person if there is one",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-10",
@@ -36110,6 +36110,11 @@
           "at": "2026-12-25T00:11:53+08:00",
           "by": "dev-agent",
           "text": "情境 07-4～07-6 標 Red：PD-ALERT-MARKS-01 的測試已存在（tests/marks.rs），尚未獨立驗收。07-4：s_alert_07_4_red_start_survives、s_alert_07_4_red_on_main_first_seen、s_alert_07_4_yellow_is_not_a_red_start、s_alert_07_4_one_time_for_board_and_memory、s_alert_07_4_killed_at_each_step、s_alert_07_4_killed_and_board_out_of_date、s_alert_07_4_recovery_does_not_get_around_the_folder_check、s_alert_07_4_only_what_is_on_the_board_is_kept、s_alert_07_4_unreadable_board_keeps_the_interrupted_write、s_alert_07_4_a_conflict_leaves_no_trace、s_alert_07_4_a_refused_card_is_not_remembered；07-5：s_alert_07_5_new_stall_new_start、s_alert_07_5_leaving_red_ends_the_stall；07-6：s_alert_07_6_unusable_memory_stops、s_alert_07_6_missing_memory_tells_what_to_do、s_alert_07_6_enable_creates_once、s_alert_07_6_off_and_on_keeps_the_memory、s_alert_07_6_no_intent_no_write、s_alert_07_6_observe_does_not_change_the_memory。其他情境未動。"
+        },
+        {
+          "at": "2026-12-25T08:05:28+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-7～07-9 標 Red：PD-ALERT-BOARD-RESTORE-01 的測試已存在（tests/board_restore.rs），尚未獨立驗收。07-7：s_alert_07_7_restore_marks_only、s_alert_07_7_then_update_and_judge、s_alert_07_7_edge_states、s_alert_07_7_after_interrupted_write、s_alert_07_7_killed_at_each_step；07-8：s_alert_07_8_person_changes_stop、s_alert_07_8_person_changes_below_a_mark_stop、s_alert_07_8_change_during_restore_stops；07-9：s_alert_07_9_dry_run。其他情境未動。"
         }
       ],
       "history": [
@@ -36308,14 +36313,16 @@
       "level": "Task",
       "title": "T23 手動還原看板，讓 git 可以更新",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-25T07:00:35+08:00",
+      "updatedAt": "2026-12-25T08:05:28+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/367",
       "estimate": {
         "hours": 4
       },
@@ -36344,6 +36351,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第三批，在本地看板亮燈時才需要；第一批完成後由使用者決定。"
+        },
+        {
+          "at": "2026-12-25T08:05:28+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。board restore 只去掉 marks.json 記得的標記：把標記重寫到 HEAD 的卡片上，仍不同的一律當成人的改動並拒絕。換檔前先補回中斷的寫入（觀察模式也做，否則 Red 起始會遺失）並留備份；換檔前再比對 HEAD、暫存與看板內容。merge、rebase 等未完成時拒絕（exit 5）。只用既有允許清單的 git 指令，不連網；換行格式由 git 暫存區記錄的檔案大小判斷。RED 與 GREEN 分開 commit。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -36353,6 +36365,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T08:05:28+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -38408,7 +38427,11 @@
           "given": "the retained Universal Loop Runtime v0.2.0 regression suite",
           "when": "it is run",
           "then": "it remains green; the v0.2.0 baseline source is unmodified",
-          "status": "None"
+          "tests": [
+            "本機基線套件：python -m unittest discover -s runtime_tests -v",
+            "本機基線套件：python tests/validate_static.py（PYTHONUTF8=1）"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-DA-07-6",
@@ -39285,18 +39308,68 @@
       ]
     },
     {
+      "id": "PD-DA-TESTGAP-01",
+      "level": "Task",
+      "title": "補測試：對帳失敗結案、稽核標記、publish fake 發布紀錄",
+      "parentId": "S-DA-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T13:03:00+08:00",
+      "startedAt": "2026-12-25T13:03:00+08:00",
+      "updatedAt": "2026-12-25T14:26:47+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/371",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-DA-06-5",
+        "S-DA-06-7",
+        "S-DA-07-3",
+        "S-DA-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T14:26:47+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。獨立驗證時發現的測試缺口，只加測試，產品碼不變。tests/reconcile.rs：s_da_06_5_failure_counts_without_the_head_or_the_commit、s_da_06_7_audit_names_the_remote_state_and_the_check；tests/publish_app.rs：s_da_07_3_fake_publishes_what_was_asked_whatever_it_reports、s_da_07_6_audit_names_the_remote_state_and_the_check。現有行為符合規格，所以一加上就通過；另用 17 種改壞的行為確認，每種都會讓對應的新測試失敗。authority 285 過、workspace 1935 過，0 失敗。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T13:03:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "補獨立驗證時發現的測試缺口。"
+        },
+        {
+          "at": "2026-12-25T14:26:47+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-DA-REGRESSION-01",
       "level": "Task",
       "title": "T13 v0.2.0 回歸保留＋全包分層/結構最終確認",
       "parentId": "S-DA-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T12:30:00+08:00",
+      "updatedAt": "2026-12-25T14:33:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/372",
       "estimate": {
         "hours": 2
       },
@@ -39313,6 +39386,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "確認保留的 v0.2.0 回歸全綠、基線原始碼未改；跑全包 cargo test＋layering＋structural＋clippy 作最終保護性確認。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：v0.2.0 基線不進版控，07-5 由獨立驗證者在本機執行，以紀錄驗收。獨立驗證 PASS（2026-12-25，驗證者 a59776213a637434d，非本卡開發者），07-5 依此標 Green：zip SHA-256 3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d 前後相同；Python 3.12 與 3.14 各 36/36、無略過；validate_static.py 設 PYTHONUTF8=1 後通過；跑完後檔案雜湊不變。限制：本機驗收，CI 未涵蓋；基線未改的依據是與本機交付包內同名檔雜湊相同，git 沒有更早的紀錄，從這次起以上述 SHA-256 為比對基準；Linux、macOS 未測。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #372，只改規格文字與看板。main c8002c42 的全包確認：authority 281 過、0 失敗（含 layering、structural、surface），fmt、clippy 無警告。不啟用任何真實能力。合併需 Owner 點名授權。"
         }
       ],
       "history": [
@@ -39322,6 +39405,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #372；READY_FOR_TDD。07-5 依獨立驗證結果標 Green。"
         }
       ]
     },

@@ -257,8 +257,17 @@
 ### T13 PD-DA-REGRESSION-01：v0.2.0 回歸保留＋全包分層/結構最終確認
 - **所屬**：S-DA-07 / **層級**：回歸/保護
 - **scenarioIds**：07-5（v0.2.0 回歸綠）
-- **允許修改**：`tests/regression.rs`（新，掛/引用保留的 v0.2.0 回歸）；不改 v0.2.0 基線原始碼
-- **待 Owner 決定（派工前）**：v0.2.0 基線套件（`ReferencePackages/AIAD_UniversalLoopRuntime_v0.2.0.zip`）**不在版控**，CI 讀不到，07-5 無法在 CI 驗證。本 repo 是公開的，所以不自行加入。Owner 決定前，本張只能做全包最終確認，**07-5 不可標 Green，也不可用空測試或略過代替**。
+- **允許修改**：本文件的 T13 與 §7、06 §8 的 07-5、看板的本卡與 07-5；不改 v0.2.0 基線原始碼，不加 `tests/regression.rs`（CI 讀不到基線，加了只會是空測試）
+- **Owner 決定（2026-12-25）**：v0.2.0 基線套件（`AIAD_UniversalLoopRuntime_v0.2.0.zip`）與其內容**不進版控**。07-5 由**獨立驗證者在本機執行**，以紀錄驗收，CI 不涵蓋；仍不可用空測試或略過代替。
+- **驗收方式**：
+  1. 核對 zip 的 SHA-256 是 `3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d`。從 2026-12-25 起以此為「基線未改」的比對基準；不符就停下回報。
+  2. 複製到版控外的空暫存資料夾解開，不動原檔。需要 Python 與套件 `requirements.txt` 列的相依。
+  3. 在解開後的套件根目錄執行，兩個都要通過，而且不可有略過的測試：
+     - `python -m unittest discover -s runtime_tests -v`
+     - `python tests/validate_static.py`（要設環境變數 `PYTHONUTF8=1`，否則在預設編碼不是 UTF-8 的 Windows 會讀檔失敗）
+  4. 跑完再核對一次雜湊，把日期、驗證者、Python 版本與結果記在看板卡。
+- **驗收紀錄（2026-12-25，獨立驗證者，非本卡開發者）**：PASS。Python 3.12 與 3.14 各 36/36、無略過；`validate_static.py` 通過；zip 與解開的檔案前後雜湊不變。
+- **已知限制**：只在 Windows 本機驗證，Linux、macOS 未測。「基線未改」的依據是與本機交付包內同名檔的雜湊相同；版控沒有更早的紀錄可比對。
 - **要做的事**：確認保留的 Universal Loop Runtime v0.2.0 回歸套件全綠、基線原始碼未改；跑一次全包 `cargo test -p eluslot-authority`＋layering＋structural＋clippy 作最終保護性確認。
 - **完成定義**：共通＋07-5 Green；全包所有 AT 測試與保護性測試 Green。
 - **工時**：2 h
@@ -304,5 +313,6 @@
 ## 7. 本步驟交付與下一步
 
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
-- **仍待 Owner**：**T13 的 v0.2.0 基線檔要不要、以什麼方式讓 CI 讀到**；**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
+- **已決定（Owner 2026-12-25）**：T13 的 v0.2.0 基線檔不進版控；07-5 由獨立驗證者在本機執行並留紀錄，見 T13。
+- **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。
