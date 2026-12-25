@@ -66,7 +66,9 @@ Commands:
            it. Only you run this; tick and the schedule never do. A backup is
            kept. It refuses if the board has any other change, if it is staged,
            or while a merge or rebase is not finished. Which branch is checked
-           out does not matter. Close programs that edit the board first.
+           out does not matter. Close programs that edit the board first and do
+           not use git meanwhile: what happens at the very moment of the change
+           is not noticed.
   schedule install
            Let Windows run tick at an interval, as the current user and only
            while signed in. Installing again changes the interval. There is one

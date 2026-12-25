@@ -24,8 +24,9 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-const CLOSE_FIRST: &str = "Close programs that are editing docs/board.json first: what they \
-     save at the moment of the change would be lost.";
+const CLOSE_FIRST: &str = "Close programs that are editing docs/board.json first, and do not \
+     use git in this folder meanwhile: what happens at the very moment of the change is not \
+     noticed, and what is saved then would be lost.";
 
 /// Why nothing was put back.
 struct Refusal {
@@ -136,7 +137,7 @@ fn restore<O: Outside>(
          monitor's. Nothing was changed. Put that right yourself first";
     let text = std::str::from_utf8(&bytes).map_err(|_| refuse(UNUSABLE, not_json))?;
     let board = read_json(text).ok_or_else(|| refuse(UNUSABLE, not_json))?;
-    let content = as_checked_out(&head, text);
+    let (content, is_certain) = as_checked_out(&head, text);
     if text == content {
         say("Nothing to put back: docs/board.json is the one of the last commit.");
         return Ok(());
@@ -182,11 +183,25 @@ fn restore<O: Outside>(
     let _ = BoardJsonFile::new(&files.board, outside.clock()).cards();
     let is_unchanged = || {
         let now = last_commit(&outside.git(&files.root), &files.root);
-        now.is_ok_and(|now| now.id == head.id && !now.is_board_staged)
-            && fs::read(&files.board).is_ok_and(|now| now == bytes)
+        now.is_ok_and(|now| {
+            let is_same = || fs::read(&files.board).is_ok_and(|now| now == bytes);
+            now.id == head.id
+                && !now.is_board_staged
+                && is_same()
+                && is_still(&now, &outside.git(&files.root))
+                && is_same()
+        })
     };
     put_in_place(&files.board, &content, is_unchanged)?;
-    say("docs/board.json is the one of the last commit again.");
+    if is_certain {
+        say("docs/board.json is the one of the last commit again.");
+    } else {
+        say(
+            "docs/board.json has the contents of the last commit again. Git did not note which \
+             line ends it wrote there, so they were kept. If git status still shows the board \
+             as changed, run git restore docs/board.json.",
+        );
+    }
     say(
         "Next: run git pull --ff-only in the project folder. The next check sets the lights again.",
     );
@@ -202,6 +217,20 @@ struct LastCommit {
     /// Size of the board file when git last found it unchanged, if that is known.
     size: Option<usize>,
     is_board_staged: bool,
+    index_file: PathBuf,
+    /// Read before the staged changes, so that it tells of every later one.
+    index: Option<Vec<u8>>,
+}
+
+/// Whether nothing was staged or committed since `then`, as quickly as that can be told:
+/// one call of git, then its index. `git add` and `git commit` hold a lock on that until
+/// they are done. What starts after this is not seen.
+fn is_still(then: &LastCommit, git: &Git) -> bool {
+    let head = git.run(&["rev-parse", "--verify", "-q", "HEAD^{commit}"]);
+    let lock = then.index_file.with_file_name("index.lock");
+    head.is_ok_and(|now| now.code == Some(0) && now.out.trim() == then.id)
+        && fs::symlink_metadata(lock).is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        && fs::read(&then.index_file).ok() == then.index
 }
 
 /// Which branch is checked out does not matter, only that nothing is half done.
@@ -269,13 +298,14 @@ fn last_commit(git: &Git, root: &Path) -> Result<LastCommit, Refusal> {
     if size.out.trim().parse() != Ok(board.out.len()) {
         return Err(no_answer());
     }
+    let index_file = ask(&["rev-parse", "--git-path", "index"])?;
+    let index_file = root.join(index_file.out.trim_end_matches(['\r', '\n']));
+    let index = fs::read(&index_file).ok();
     let staged = ask(&["diff", "--cached", "--quiet", "--", BOARD])?;
     let blob = ask(&["rev-parse", "--verify", "-q", &object])?;
-    let index = ask(&["rev-parse", "--git-path", "index"])?;
-    let index = fs::read(root.join(index.out.trim_end_matches(['\r', '\n'])));
     let size = index
-        .ok()
-        .and_then(|index| size_in_index(&index, blob.out.trim()));
+        .as_ref()
+        .and_then(|index| size_in_index(index, blob.out.trim()));
     Ok(LastCommit {
         id,
         board: board.out,
@@ -285,6 +315,8 @@ fn last_commit(git: &Git, root: &Path) -> Result<LastCommit, Refusal> {
             Some(1) => true,
             _ => return Err(no_answer()),
         },
+        index_file,
+        index,
     })
 }
 
@@ -310,7 +342,12 @@ fn size_in_index(index: &[u8], blob: &str) -> Option<usize> {
 /// None of the git commands the monitor may use tells the settings for that, but the
 /// size git noted does, and only a file of that size counts as unchanged. If it tells
 /// nothing, the board that is there does: the monitor keeps its line ends.
-fn as_checked_out(head: &LastCommit, here: &str) -> String {
+///
+/// Also whether git then counts the board as unchanged: it must have the size git noted.
+/// Of size 0 git compares the content, for which LF is right with any setting. Without a
+/// size, no command the monitor may use tells. Known limit: nor is it noticed if the
+/// settings were changed after git noted the size.
+fn as_checked_out(head: &LastCommit, here: &str) -> (String, bool) {
     let lf = &head.board;
     let crlf = lf.replace('\n', "\r\n");
     let is_crlf = match head.size {
@@ -319,11 +356,9 @@ fn as_checked_out(head: &LastCommit, here: &str) -> String {
         Some(size) if size == lf.len() => false,
         _ => here.contains("\r\n"),
     };
-    if is_crlf {
-        crlf
-    } else {
-        lf.clone()
-    }
+    let content = if is_crlf { crlf } else { lf.clone() };
+    let is_certain = head.size == Some(content.len()) || head.size == Some(0) && !is_crlf;
+    (content, is_certain)
 }
 
 // ---- whose changes ----
@@ -522,7 +557,8 @@ fn back_up(files: &Files, text: &str, clock: &dyn ClockPort) -> Result<PathBuf, 
 }
 
 /// Replace the board in one step, like `replace_atomically` in `boardjson.rs`. Its last
-/// look is `is_unchanged`; a change between that and the rename is lost.
+/// look is `is_unchanged`; a change between that and the rename is lost, and what git does
+/// in that moment is not noticed.
 fn put_in_place(
     board: &Path,
     content: &str,
@@ -560,4 +596,40 @@ fn put_in_place(
         let _ = fs::remove_file(&new);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Git leaves the size out (0) for a file that changed as it wrote the index.
+    #[test]
+    fn should_keep_the_line_ends_only_if_git_noted_no_usable_size() {
+        let (lf, crlf) = ("{\n}\n", "{\r\n}\r\n");
+        let rows = [
+            (Some(lf.len()), crlf, (lf, true)),
+            (Some(crlf.len()), lf, (crlf, true)),
+            (None, lf, (lf, false)),
+            (None, crlf, (crlf, false)),
+            (Some(0), lf, (lf, true)),
+            (Some(0), crlf, (crlf, false)),
+            (Some(99), crlf, (crlf, false)),
+        ];
+        for (size, here, (content, is_certain)) in rows {
+            let mut head = LastCommit {
+                id: String::new(),
+                board: lf.into(),
+                size,
+                is_board_staged: false,
+                index_file: PathBuf::new(),
+                index: None,
+            };
+            let expected = (content.to_string(), is_certain);
+            assert_eq!(as_checked_out(&head, here), expected, "{size:?} {here:?}");
+            // With CRLF in the commit there is nothing to choose.
+            head.board = crlf.into();
+            let (content, _) = as_checked_out(&head, here);
+            assert_eq!(content, crlf, "{size:?} {here:?}");
+        }
+    }
 }
