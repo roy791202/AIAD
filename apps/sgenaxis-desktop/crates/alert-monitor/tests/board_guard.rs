@@ -141,11 +141,15 @@ impl Repo {
     }
     /// Not judged: nothing written but the record of the run.
     fn assert_not_judged(&self, before: &[u8], reason: &str) {
+        self.assert_judged("none", before, reason);
+    }
+    /// The board in the folder was not judged; `judged` says what was instead.
+    fn assert_judged(&self, judged: &str, before: &[u8], reason: &str) {
         assert_eq!(self.board(), before, "{reason}");
         assert_eq!(self.state(), LAST_SUCCESS, "{reason}");
         assert!(!self.files().observed.exists(), "{reason}");
         let run = self.last_run();
-        assert_eq!(run["judged"], "none", "{reason}");
+        assert_eq!(run["judged"], judged, "{reason}");
         let recorded = run["reason"].as_str().unwrap();
         assert!(recorded.contains(reason), "{recorded} / {reason}");
     }
@@ -255,7 +259,7 @@ fn s_alert_07_1_only_current_board_is_judged() {
                 fs::remove_file(r.0.join("other/docs/board.json")).unwrap();
                 r.push("gone");
             },
-            6,
+            2,
         ),
     ];
     for (name, change, code) in rows {
@@ -265,8 +269,13 @@ fn s_alert_07_1_only_current_board_is_judged() {
         let (got, text) = r.launch();
         assert_eq!(got, code, "{name}: {text}");
         assert_eq!(r.is_marked(), code == 0, "{name}");
-        if code == 6 {
-            r.assert_not_judged(&before, "the board is out of date");
+        if code != 0 {
+            // The board of main is judged instead (S-ALERT-07-10), if there is one (07-11).
+            let (judged, reason) = match code {
+                6 => ("main, read only", "the board is out of date"),
+                _ => ("none", "the board of main on GitHub could not be used"),
+            };
+            r.assert_judged(judged, &before, reason);
             assert!(text.contains("git pull --ff-only"), "{text}");
             // Once the Owner has updated, it goes on.
             if name == "different board" {
@@ -368,7 +377,7 @@ fn should_not_be_deceived_by_a_replaced_commit() {
     let before = r.board();
     let (code, text) = r.launch();
     assert_eq!(code, 6, "{text}");
-    r.assert_not_judged(&before, "out of date");
+    r.assert_judged("main, read only", &before, "out of date");
 }
 
 fn two_sides(r: &Repo) {
