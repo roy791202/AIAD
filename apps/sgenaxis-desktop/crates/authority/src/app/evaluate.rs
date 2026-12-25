@@ -59,19 +59,20 @@ pub(in crate::app) fn collect_snapshot(
 /// Records the decision made from the snapshot. The only place that fills in placeholders:
 /// where the clock or the policy gave nothing usable, the event says so, and a `WAIT` or
 /// `RECONCILE` is recorded as `BLOCKED`, because the format has no other way to keep it.
-/// An `ALLOWED` is refused then.
+/// An `ALLOWED` is refused then. Returns the decision ID of the event.
 pub(in crate::app) fn append_audit(
     ports: &mut EvaluatePorts<'_>,
     snapshot: &RequestSnapshot,
     decision: &Decision,
     external_operation_id: Option<&str>,
-) -> Result<(), PortError> {
+) -> Result<String, PortError> {
     let decision_id = ports.audit.next_decision_id()?;
     let event = audit_event(snapshot, decision, external_operation_id, decision_id);
     event
         .validate()
         .map_err(|_| PortError::Rejected("audit event is not valid".to_owned()))?;
-    ports.audit.append(&event)
+    ports.audit.append(&event)?;
+    Ok(event.decision_id)
 }
 
 fn audit_event(
@@ -253,7 +254,7 @@ mod tests {
         snapshot: &RequestSnapshot,
         decision: &Decision,
         external_operation_id: Option<&str>,
-    ) -> (Result<(), PortError>, Vec<AuditEvent>) {
+    ) -> (Result<String, PortError>, Vec<AuditEvent>) {
         let mut audit = Recording::default();
         let mut ports = EvaluatePorts {
             registry: &Untouched,
@@ -279,7 +280,8 @@ mod tests {
     fn s_da_04_6_append_audit_records_what_it_is_given() {
         let decision = Decision::Reconcile(rationale());
         let (result, events) = append(&snapshot(true), &decision, Some("fake-merge-1"));
-        assert_eq!(result, Ok(()));
+        assert_eq!(result, Ok("decision-1".to_owned()));
+        assert_eq!(events[0].decision_id, "decision-1");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].decision, decision);
         assert_eq!(
@@ -311,7 +313,7 @@ mod tests {
             (Decision::Reconcile(rationale()), Decision::Blocked(listed)),
         ] {
             let (result, events) = append(&snapshot(false), &decision, None);
-            assert_eq!(result, Ok(()));
+            assert!(result.is_ok());
             assert_eq!(events[0].decision, recorded);
             assert_eq!(events[0].time, AUDIT_TIME_PLACEHOLDER);
             assert_eq!(events[0].policy_digest, AUDIT_DIGEST_PLACEHOLDER);
@@ -332,6 +334,6 @@ mod tests {
             assert_eq!(events, []);
         }
         let (result, events) = append(&snapshot(true), &Decision::Allowed(clean), None);
-        assert_eq!((result, events.len()), (Ok(()), 1));
+        assert_eq!((result.is_ok(), events.len()), (true, 1));
     }
 }

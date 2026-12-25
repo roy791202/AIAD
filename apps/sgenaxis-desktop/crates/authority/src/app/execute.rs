@@ -69,12 +69,13 @@ pub fn execute(
         return Err(refuse(ports, &before, refusal));
     }
 
-    if append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None).is_err() {
+    let allowed = append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None);
+    let Ok(allowed_id) = allowed else {
         return Err(blocked(
             "the audit record could not be written",
             "missing:audit",
         ));
-    }
+    };
     let (key, version) = match &operation {
         AuthorizedOperation::Merge(token) => (token.operation_key().clone(), token.grant_version()),
         AuthorizedOperation::Publish(token) => {
@@ -83,8 +84,18 @@ pub fn execute(
     };
     match ports.idempotency.reserve(&key, version) {
         Ok(None) => {}
-        Ok(Some(record)) => return Ok(replayed(record)),
-        Err(_) => return Err(store_failed()),
+        Ok(Some(record)) => {
+            let cause = match record.state {
+                OperationState::InFlight => "record:in_flight",
+                OperationState::Completed(_) => "record:completed",
+            };
+            record_not_sent(ports, &before, cause, &allowed_id);
+            return Ok(replayed(record));
+        }
+        Err(_) => {
+            record_not_sent(ports, &before, "reserve:failed", &allowed_id);
+            return Err(store_failed());
+        }
     }
 
     let sent = match operation {
@@ -293,6 +304,25 @@ fn refuse(ports: &mut ExecutePorts<'_>, snapshot: &RequestSnapshot, refusal: Ref
     let decision = Decision::from(refusal.clone());
     let _ = append_audit(&mut ports.evidence, snapshot, &decision, None);
     refusal
+}
+
+/// Says that this call did not send what it had just recorded as `ALLOWED`; another call may
+/// have. The answer is the same whether or not it could be recorded.
+fn record_not_sent(
+    ports: &mut ExecutePorts<'_>,
+    snapshot: &RequestSnapshot,
+    cause: &str,
+    allowed_id: &str,
+) {
+    let why = rationale(
+        "NOT_SENT: allowed, but this call did not hand it to the executor",
+        &[
+            "dispatch:not_sent",
+            cause,
+            &format!("decision:{allowed_id}"),
+        ],
+    );
+    let _ = append_audit(&mut ports.evidence, snapshot, &Decision::Blocked(why), None);
 }
 
 fn store_failed() -> Refusal {

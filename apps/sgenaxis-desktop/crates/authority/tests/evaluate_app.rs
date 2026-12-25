@@ -525,6 +525,34 @@ fn s_da_02_10_stale_head_blocked() {
 }
 
 #[test]
+fn s_da_02_1_allowed_audit_names_the_grant_the_head_and_the_digests() {
+    let world = World::qualified();
+    let (decision, event) = world.evaluate();
+    assert_eq!(kind(&decision), "ALLOWED");
+    assert_eq!(event.grant_id.as_deref(), Some("grant-1"));
+    assert_eq!(event.grant_version, Some(1));
+    assert_eq!(event.head_sha.as_deref(), Some(HEAD));
+    assert_eq!(event.policy_digest, "a".repeat(64));
+    assert_eq!(event.loop_fingerprint, "b".repeat(64));
+
+    // The stored line carries the same values, not only the event in memory.
+    let file = temp_file("allowed_digests");
+    let mut store = FileAuditStore::open(&file).unwrap();
+    world.evaluate_into(&mut store);
+    let written = lines(&file);
+    assert_eq!(written.len(), 1);
+    for (name, value) in [
+        ("policy_digest", "a".repeat(64)),
+        ("loop_fingerprint", "b".repeat(64)),
+    ] {
+        assert!(
+            written[0].contains(&format!("\"{name}\":\"{value}\"")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn s_da_02_12_all_outcomes_audited_no_secret() {
     let mut waiting = World::qualified();
     waiting.set_platform(|p| p.ci.state = GateState::Pending);
