@@ -632,6 +632,16 @@ fn should_change_nothing_unless_switched_on() {
     }
 }
 
+/// Then `marks.json` stays one that an older program can read as well.
+#[test]
+fn should_keep_the_older_marks_file_unless_switched_on() {
+    let r = Repo::new(vec![item("STALE", "2026-01-05T20:00:00Z")]);
+    r.set("write", Value::Null);
+    r.tick(AT_3, 0);
+    assert_eq!(r.marks()["written"].as_array().unwrap().len(), 1);
+    assert_eq!(r.marks().get("shown"), None);
+}
+
 #[test]
 fn should_refuse_an_unusable_switch() {
     let cases = [

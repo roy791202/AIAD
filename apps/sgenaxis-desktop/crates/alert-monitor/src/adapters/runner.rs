@@ -972,7 +972,7 @@ fn check_board<O: Outside>(
     if outcome.failure.is_none() {
         let saved = state.save();
         // Whatever is in the way of this, the check itself is done.
-        if config.mode() == Mode::Write && (saved.is_ok() || !config.shows_on_board()) {
+        if config.mode() == Mode::Write {
             let shown = show_state(files, config.shows_on_board(), git, checked_at, outside);
             if let Err(e) = shown {
                 outcome.warnings.push(format!(
