@@ -31,9 +31,10 @@
 | T11 | PD-DA-ASSET-CONTRACTS-01 | contracts Action::AssetPublish＋asset 證據映射（同 core 泛型） | S-DA-07 | 領域 | T03 | 2 h |
 | T12 | PD-DA-PUBLISH-FAKE-01 | PublishExecutorPort＋FakePublishExecutor＋app 發布路徑 | S-DA-07 | 應用＋adapter | T08,T11 | 3 h |
 | T13 | PD-DA-REGRESSION-01 | v0.2.0 回歸保留＋全包分層/結構最終確認 | S-DA-07 | 回歸/保護 | T01(及全部) | 2 h |
+| T14 | PD-DA-DIFFSCOPE-02 | core/diff_scope 產品資料夾判定（Owner 2026-12-25 追加） | S-DA-03 | 領域 | T06 | 2 h |
 
-- 合計約 **44 小時**（不含 PR 驗收；T01、T03 因 2026-12-24 修訂上調，為估計值）。
-- **合併順序與並行**：T01 先。T01 後可並行 T02、T04。T03 需 T02；T06、T07、T11 需 T03（T07 的測試要經 `authorize` 取得憑證）。T05 需 T01,T03,T04。T08 需 T05,T06,T07（受保護路徑規則接上之前，不可有能執行的路徑）。T09、T10 需 T08。T12 需 T08,T11。T13 最後。
+- 合計約 **46 小時**（含 2026-12-25 追加的 T14，共 14 張）（不含 PR 驗收；T01、T03 因 2026-12-24 修訂上調，為估計值）。
+- **合併順序與並行**：T01 先。T01 後可並行 T02、T04。T03 需 T02；T06、T07、T11 需 T03（T07 的測試要經 `authorize` 取得憑證）。T05 需 T01,T03,T04。T08 需 T05,T06,T07（受保護路徑規則接上之前，不可有能執行的路徑）。T09、T10 需 T08。T12 需 T08,T11。T13 最後。T14 需 T06，P3 啟用前必須合併。
 - **T01 不拆**：憑證型別、port 簽名與掃描互相依賴，掃描要釘住的正是這些簽名；6 h 與 T03 相同，仍是一輪。拆開還會多出一段「型別已合併、掃描還沒有」的空窗。萬一一輪內做不完，才拆出 `PD-DA-SHELL-GUARD-01`（只含 06 §9 的 `tests/surface.rs`，約 3 h），**T02–T13 必須等兩張都合併**。
 - **看板待同步的欄位（本次不改看板）**：`PD-DA-SHELL-01` 的 `estimate.hours` 3→6；`PD-DA-EVAL-CORE-01` 的 `estimate.hours` 5→6；`PD-DA-IDEMPOTENCY-01` 的說明「operation key＋grant 版本去重」→「只以 operation key 去重」。看板沒有相依欄位，T07（加 T03）與 T08（加 T06）的新相依以本表為準，可在 `PD-DA-EXECUTOR-FAKE-01`、`PD-DA-EXECUTE-APP-01` 各追加一筆 note。
 - **日後獨立的 `spec-change`**：S-DA-05 的 Background 寫「keyed by operation key and grant version」，宜改為「keyed by operation key, recording the grant version」。只改用字，不影響情境結果，本次不改 `.feature`。
@@ -169,6 +170,7 @@
   - 清單來自 `PolicyStatus.protected_paths`，寫法見 03 §3.1.1。實際清單＝內建預設**加上**設定，**設定只能增加、不能縮減**；設定為空 → DENIED。
   - `diff_paths` 為 `None` → DENIED，不可當成空清單。無法正規化的路徑視為命中。
   - 沒有任何輸入欄位承載 PR 內文；03-6 以「請求文字欄位含該句，結果不變」測。
+  - Owner 2026-12-25 決定：逐項清單無法保證完整，另加「產品資料夾」判定（03 §3.1.1），由 T14 實作。本張範圍不變。
 - **治理標注**：**不碰 guard**。
 - **完成定義**：共通＋03-* Green；02-* 不退步。
 - **工時**：3 h
@@ -259,6 +261,21 @@
 - **待 Owner 決定（派工前）**：v0.2.0 基線套件（`ReferencePackages/AIAD_UniversalLoopRuntime_v0.2.0.zip`）**不在版控**，CI 讀不到，07-5 無法在 CI 驗證。本 repo 是公開的，所以不自行加入。Owner 決定前，本張只能做全包最終確認，**07-5 不可標 Green，也不可用空測試或略過代替**。
 - **要做的事**：確認保留的 Universal Loop Runtime v0.2.0 回歸套件全綠、基線原始碼未改；跑一次全包 `cargo test -p eluslot-authority`＋layering＋structural＋clippy 作最終保護性確認。
 - **完成定義**：共通＋07-5 Green；全包所有 AT 測試與保護性測試 Green。
+- **工時**：2 h
+
+### T14 PD-DA-DIFFSCOPE-02：產品資料夾判定（Owner 2026-12-25 追加）
+- **所屬**：S-DA-03 / **層級**：領域（純）
+- **scenarioIds**：03-1、03-2、03-3、03-4
+- **允許修改**：`src/core/diff_scope.rs`、`src/core/evaluator.rs`（掛鉤）、`tests/diff_scope.rs`；`tests/support/mod.rs` 與 `tests/evaluator.rs` 只換 fixture 路徑，不動斷言；03 §3.1.1、§3.1.2 與本檔的對應段落
+- **要做的事**：`pr.merge` 的 `diff_paths` 只要有一個路徑不在 `apps/`、`docs/` 內 → DENIED，用獨立的 verdict 與理由。規則見 03 §3.1.1「產品資料夾」。
+- **補充**：
+  - 逐項清單與它的比對不變，兩個判定都要通過。03-4 表的「不命中」只指逐項清單，`.feature` 不改。
+  - 改名的新舊路徑都要在資料夾內。設定不可放寬。`asset.publish` 不受影響。
+  - 判定只會變嚴：原本 DENIED 的仍是 DENIED。
+  - **已知限制**：`apps/` 內的 `Cargo.toml`、`build.rs` 與測試檔本身就是檢查的內容，本規則不攔，只能靠獨立驗收把關。
+- **測試（unit）**：`s_da_03_3_diff_outside_product_folders_denied`、`s_da_03_3_only_two_folders_of_the_repository_are_open`、`s_da_03_3_rename_across_the_product_folders_denied`、`s_da_03_3_settings_cannot_open_other_folders`、`s_da_03_3_folder_rule_is_for_merges_only`、`s_da_03_1_protected_path_comes_before_the_folder_rule`
+- **治理標注**：**不碰 guard**。含規格文字，PR 的合併需 Owner 點名授權。
+- **完成定義**：共通＋03-* Green；02-*、07-* 不退步。
 - **工時**：2 h
 
 ## 5. 切片規則檢查

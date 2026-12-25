@@ -57,7 +57,7 @@ def _run_pr_gate() -> str:
     print(f"PD-M4-CI-MATRIX-01 invoke PD-CI-01: {sys.executable} {PR_GATE}", flush=True)
     env = os.environ.copy()
     env.setdefault("PYTHONUNBUFFERED", "1")
-    proc = subprocess.run([sys.executable, str(PR_GATE)], cwd=str(ROOT), env=env, check=False)
+    proc = subprocess.run([sys.executable, "-I", str(PR_GATE)], cwd=str(ROOT), env=env, check=False)
     return "PASS" if proc.returncode == 0 else "FAIL"
 
 
