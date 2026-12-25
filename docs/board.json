@@ -37260,6 +37260,53 @@
       ]
     },
     {
+      "id": "PD-GUARD-HARDEN-01",
+      "level": "Task",
+      "title": "guard：檢查不受 PR 內設定檔與同名檔影響，補齊保護清單",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T01:25:03+08:00",
+      "startedAt": "2026-12-25T01:25:03+08:00",
+      "updatedAt": "2026-12-25T04:09:56+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/358",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T01:47:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。1) 檢查不受 PR 內設定檔與同名檔影響。2) scripts/、tools/skills/、各層 .gitattributes 的變更需要 guard-change 標籤。測試：tests/test_guard_isolated_checks.py 用暫存 repo 執行真的 guard.ps1，RED 31 條中 21 條失敗，GREEN 全過，並加入 PR gate。最近 20 個已合併 PR 的檢查結果不變。沒有改 .githooks/、.github/workflows/、.ai-hooks/ 與任何 .feature。guard 紅燈只因缺 guard-change 標籤；標籤由 Owner 審查後加，代理不加、不合併。需要獨立 TDD 驗證與獨立高階審查。無 BDD 情境（CI 工具卡）。"
+        },
+        {
+          "at": "2026-12-25T04:09:56+08:00",
+          "by": "dev-agent",
+          "text": "依驗收意見補強，READY_FOR_TDD（第 2 輪）。檢查不受檔名、git 設定與 PR 內其他檔案影響；PR gate 用自己的測試設定，每個測試檔有條數下限；pytest 設定檔的變更也需要 guard-change 標籤。tests/test_guard_isolated_checks.py 88 條全過（RED 有實際失敗輸出）；最近 40 個已合併 PR 的檢查結果不變。仍未改 .githooks/、.github/workflows/、.ai-hooks/ 與 .feature。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T01:25:03+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T01:47:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "EPIC-P2-DELAUTH",
       "level": "Epic",
       "title": "P2.0 Delegated Authority：委派授權核心引擎（P2，fake-only，不啟用真實合併）",
