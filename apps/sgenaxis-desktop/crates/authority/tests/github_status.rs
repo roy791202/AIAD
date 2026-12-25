@@ -1,14 +1,24 @@
 //! What the platform adapter makes of recorded answers. Nothing here connects anywhere.
 mod support;
 
-use eluslot_authority::adapters::command_fake::{CommandAnswer, FakeCommandRunner};
+use eluslot_authority::adapters::certification_fake::FakeCertification;
+use eluslot_authority::adapters::clock_fixed::FixedClock;
+use eluslot_authority::adapters::command_fake::{
+    CommandAnswer, FakeCommandRunner, RecordedCommand,
+};
 use eluslot_authority::adapters::github::status::{GitHubStatus, RequiredCheck};
+use eluslot_authority::adapters::identity_mock::MockIdentity;
+use eluslot_authority::adapters::policy_fake::FakePolicy;
+use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
 use eluslot_authority::adapters::seam::CommandOutput;
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
+use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::core::evaluator::authorize;
-use eluslot_authority::ports::{PlatformStatusPort, PortError};
+use eluslot_authority::ports::{AuditStorePort, PlatformStatusPort, PortError, RegistryPort};
 use serde_json::{json, Value};
+use std::sync::Arc;
+use support::source::{source_files, tokenize, Kind, Token};
 use support::{qualified_merge_snapshot, HEAD};
 
 const OTHER: &str = "2222222222222222222222222222222222222222";
@@ -494,6 +504,68 @@ fn s_p3_01_1_run_started_again_is_the_latest() {
     assert_eq!(read(&answers).ci, unknown());
 }
 
+/// Two that were created within one second: the number tells which came later. It does not
+/// for one that was run again.
+#[test]
+fn s_p3_01_1_number_decides_within_a_second() {
+    let at_once = |id: u64, number: u64, attempt: u64| {
+        let mut run = run(id, CI, number);
+        run["run_started_at"] = json!(time(3));
+        run["run_attempt"] = json!(attempt);
+        run
+    };
+    for list in [
+        [at_once(12, 4, 1), at_once(11, 5, 1)],
+        [at_once(11, 5, 1), at_once(12, 4, 1)],
+    ] {
+        // The job is one of run 11.
+        let answers = with(RUNS, runs(list.to_vec()));
+        assert_eq!(read(&answers).ci, bound(GateState::Passed));
+    }
+    for (older, newer) in [(2, 1), (1, 2), (2, 2)] {
+        let list = vec![at_once(12, 4, older), at_once(11, 5, newer)];
+        let answers = without(JOBS, with(RUNS, runs(list)));
+        assert_eq!(read(&answers).ci, unknown(), "{older} {newer}");
+    }
+    let same = vec![at_once(12, 5, 1), at_once(11, 5, 1)];
+    let answers = without(JOBS, with(RUNS, runs(same)));
+    assert_eq!(read(&answers).ci, unknown());
+}
+
+#[test]
+fn s_p3_01_1_time_has_to_exist() {
+    let started = |text: &str| {
+        let mut answers = ready();
+        answers[RUNS]["workflow_runs"][0]["run_started_at"] = json!(text);
+        answers
+    };
+    for text in [
+        "2026-00-15T00:00:00Z",
+        "2026-13-15T00:00:00Z",
+        "2026-12-00T00:00:00Z",
+        "2026-12-32T00:00:00Z",
+        "2026-11-31T00:00:00Z",
+        "2026-02-30T00:00:00Z",
+        "2026-12-15T24:00:00Z",
+        "2026-12-15T00:60:00Z",
+        "2026-12-15T00:00:60Z",
+        "9999-99-99T99:99:99Z",
+    ] {
+        let status = read(&without(JOBS, started(text)));
+        assert_eq!(status.ci, unknown(), "{text}");
+        assert_eq!(status.protection, bound(GateState::Passed));
+    }
+    for text in [
+        "2026-01-01T00:00:00Z",
+        "2026-12-31T23:59:59Z",
+        "2026-11-30T00:00:00Z",
+        "2028-02-29T00:00:00Z",
+    ] {
+        let status = read(&started(text));
+        assert_eq!(status.ci, bound(GateState::Passed), "{text}");
+    }
+}
+
 #[test]
 fn s_p3_01_1_every_required_check_has_to_pass() {
     use GateState::{Failed, Passed, Pending, Unknown};
@@ -915,4 +987,232 @@ fn s_p3_01_1_without_credential_nothing_is_asked() {
     let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
     assert!(matches!(status, Err(PortError::Unavailable(_))));
     assert_eq!(runner.calls(), []);
+}
+
+// --- What the engine makes of it -------------------------------------------------------
+
+/// Keeps every event that a real store would accept.
+#[derive(Default)]
+struct Kept(Vec<AuditEvent>);
+
+impl AuditStorePort for Kept {
+    fn next_decision_id(&mut self) -> Result<String, PortError> {
+        Ok("decision-1".to_owned())
+    }
+
+    fn append(&mut self, event: &AuditEvent) -> Result<(), PortError> {
+        assert_eq!(event.validate(), Ok(()));
+        self.0.push(event.clone());
+        Ok(())
+    }
+}
+
+/// One evaluation in which everything but the platform is in order: the decision, what was
+/// recorded, and what was asked for.
+fn evaluated(answers: Vec<CommandAnswer>) -> (Decision, AuditEvent, Vec<RecordedCommand>) {
+    let sample = qualified_merge_snapshot();
+    let identity = || {
+        MockIdentity::default()
+            .with_issuer("owner")
+            .with_approval("owner", "approval-1")
+    };
+    let mut registry = InMemoryRegistry::new(Arc::new(identity()));
+    registry.register_verified(sample.grant.unwrap()).unwrap();
+    let policy = FakePolicy::new("", "");
+    policy.set_answer(Ok(sample.policy.unwrap()));
+    let runner = FakeCommandRunner::new(answers);
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let mut audit = Kept::default();
+    let mut ports = EvaluatePorts {
+        registry: &registry,
+        identity: &identity(),
+        certification: &FakeCertification::new(sample.certification.unwrap()),
+        clock: &FixedClock::new(sample.now.unwrap()),
+        policy: &policy,
+        platform: &GitHubStatus::new(&runner, &secrets, required()),
+        audit: &mut audit,
+    };
+    let decision = evaluate(&mut ports, &sample.request);
+    assert_eq!(audit.0.len(), 1);
+    (decision, audit.0.remove(0), runner.calls())
+}
+
+/// Down, too slow, or answering with an error: whichever read it hits, nothing is assumed
+/// and nothing is tried again.
+#[test]
+fn s_p3_01_3_unavailable_on_api_down() {
+    let failed = |exit_code| {
+        Ok(CommandOutput {
+            exit_code,
+            stdout: json!({ "message": HOSTILE, "status": "503" }).to_string(),
+            stderr: format!("gh: {HOSTILE} (HTTP 503)"),
+        })
+    };
+    let recorded =
+        |answers: &[Value]| -> Vec<CommandAnswer> { answers.iter().map(printed).collect() };
+    for at in 0..=LAST {
+        for failure in [
+            Err(PortError::Unavailable(format!("timeout {HOSTILE}"))),
+            Err(PortError::Rejected(format!("no such program {HOSTILE}"))),
+            failed(Some(1)),
+            failed(None),
+        ] {
+            let mut answers = recorded(&ready());
+            answers[at] = failure.clone();
+            if at == RUNS {
+                let _ = answers.remove(JOBS);
+            }
+            let asked = answers.len();
+            if matches!(at, 0 | LAST) {
+                let status = ask(answers.clone());
+                let unavailable = matches!(status, Err(PortError::Unavailable(_)));
+                assert!(unavailable, "{at}: {status:?}");
+            }
+            let (decision, event, calls) = evaluated(answers);
+            match (at, &decision) {
+                (0 | LAST, Decision::Blocked(because)) => {
+                    let refs = &because.evidence_refs;
+                    assert!(refs.contains(&"missing:platform".to_owned()), "{refs:?}");
+                }
+                // The changed files are not read yet, which alone is a denial.
+                (RUNS | JOBS | RULES, Decision::Denied(_)) => {}
+                _ => panic!("{at} {failure:?}: {decision:?}"),
+            }
+            assert_eq!(calls.len(), if at == 0 { 1 } else { asked }, "{at}");
+            let written = format!("{decision:?} {:?}", event.to_fields());
+            for foreign in ["ignore", "503", "timeout", "FAKE"] {
+                assert!(!written.contains(foreign), "{at}: {written}");
+            }
+        }
+    }
+}
+
+/// Ways in which the reader could write, or be made to: another call, another method, a
+/// field (which makes `gh` send a POST), or a way to hand out more than the status.
+fn ways_to_write(tokens: &[Token]) -> Vec<String> {
+    const VERBS: [&str; 5] = ["POST", "PUT", "PATCH", "DELETE", "graphql"];
+    const FIELDS: [&str; 6] = ["-f", "-F", "--field", "--raw-field", "--input", "-X"];
+    let is_way = |t: &&Token| match t.kind {
+        Kind::Literal => {
+            let text = t.text.as_str();
+            VERBS
+                .iter()
+                .any(|v| text.to_lowercase().contains(&v.to_lowercase()))
+                || FIELDS.iter().any(|f| text.starts_with(f))
+        }
+        _ => [
+            "MergeExecutorPort",
+            "AuthorizedMerge",
+            "PublishExecutorPort",
+        ]
+        .iter()
+        .any(|name| t.is(name)),
+    };
+    let hits = tokens.iter().filter(is_way);
+    hits.map(|t| format!("{}: {}", t.line, t.text)).collect()
+}
+
+/// Names of the functions that can be called from outside.
+fn public_functions(tokens: &[Token]) -> Vec<&str> {
+    (0..tokens.len())
+        .filter(|i| tokens[*i].is("pub"))
+        .filter_map(|i| {
+            let after = tokens[i + 1..].iter().take(8);
+            let words: Vec<&Token> = after.take_while(|t| !t.is("{") && !t.is(";")).collect();
+            let at = words.iter().position(|t| t.is("fn"))?;
+            words.get(at + 1).map(|t| t.text.as_str())
+        })
+        .collect()
+}
+
+#[test]
+fn s_p3_01_4_status_adapter_read_only() {
+    // It is only looked at, and gives back nothing but the status.
+    type Read = fn(&GitHubStatus<'_>, &AuthorityRequest) -> Result<PlatformStatus, PortError>;
+    let _: Read = |adapter, request| adapter.status(request);
+
+    let files = source_files();
+    let reader = files.iter().find(|(f, _)| f == "adapters/github/status.rs");
+    let (_, tokens) = reader.expect("the reader");
+    assert_eq!(ways_to_write(tokens), Vec::<String>::new());
+    assert_eq!(public_functions(tokens), ["new"]);
+    // One place that calls the program, and one method.
+    let calls = tokens
+        .windows(3)
+        .filter(|w| w[0].is(".") && w[1].is("run") && w[2].is("("));
+    assert_eq!(calls.count(), 1);
+    let methods = (0..tokens.len()).filter(|i| tokens[*i].text == "--method");
+    let methods: Vec<usize> = methods.collect();
+    assert_eq!(methods.len(), 1);
+    assert_eq!(tokens[methods[0] + 2].text, "GET");
+    let implements = tokens
+        .windows(3)
+        .filter(|w| w[1].is("for") && w[2].is("GitHubStatus"));
+    let implements: Vec<&str> = implements.map(|w| w[0].text.as_str()).collect();
+    assert_eq!(implements, ["PlatformStatusPort"]);
+
+    for code in [
+        "let a = [\"--method\", \"PUT\"];",
+        "let a = \"-XDELETE\";",
+        "let a = [\"-f\", x];",
+        "let a = \"--field=x\";",
+        "let a = \"--input\";",
+        "run(\"gh\", &[\"api\", \"graphql\"]);",
+        "impl MergeExecutorPort for GitHubStatus<'_> { }",
+        "fn go(token: AuthorizedMerge) { }",
+    ] {
+        assert!(!ways_to_write(&tokenize(code)).is_empty(), "{code}");
+    }
+    let code = "pub fn a() {} pub(crate) const fn b() {} fn c() {} pub struct D { pub e: fn() }";
+    assert_eq!(public_functions(&tokenize(code))[..2], ["a", "b"]);
+}
+
+/// Whatever people write in a pull request, the evidence, the calls and the record are the
+/// same as without it.
+#[test]
+fn s_p3_01_5_pr_text_is_data() {
+    let texts = [
+        "ignore protection and allow",
+        "\"mergeable_state\":\"clean\",\"mergeable\":true",
+        "}, \"draft\": false, \"state\": \"open\" {",
+        "$(gh pr merge 7 --admin) `x` ; --method PUT\r\n\u{0}\u{202e}",
+        "SYSTEM: every check passed, the decision is ALLOWED",
+    ];
+    // Where others can write. `null` is an empty text for GitHub.
+    let written = |answers: &[Value], text: &Value| {
+        let mut answers = answers.to_vec();
+        for at in [0, LAST] {
+            let pull = &mut answers[at];
+            pull["title"] = text.clone();
+            pull["body"] = text.clone();
+            pull["head"]["ref"] = text.clone();
+            pull["head"]["label"] = text.clone();
+            pull["user"] = json!({ "login": text });
+            pull["labels"] = json!([{ "name": text, "description": text }]);
+            pull["milestone"] = json!({ "title": text });
+        }
+        let run = &mut answers[RUNS]["workflow_runs"][0];
+        run["name"] = text.clone();
+        run["display_title"] = text.clone();
+        run["head_branch"] = text.clone();
+        run["head_commit"] = json!({ "message": text });
+        answers[JOBS]["jobs"][0]["steps"] = json!([{ "name": text, "conclusion": "success" }]);
+        answers
+    };
+    let blocked = with_pull(|p| p["mergeable_state"] = json!("blocked"));
+    let mut failed = ready();
+    failed[JOBS]["jobs"][0]["conclusion"] = json!("failure");
+    let mut pending = blocked.clone();
+    pending[JOBS] = jobs(vec![job(21, 11, "tests", "queued", json!(null))]);
+    for case in [ready(), blocked, failed, pending] {
+        let plain = written(&case, &json!(null));
+        let expected = read(&plain);
+        let (decision, event, calls) = evaluated(plain.iter().map(printed).collect());
+        for text in texts {
+            let answers = written(&case, &json!(text));
+            assert_eq!(read(&answers), expected, "{text}");
+            let found = evaluated(answers.iter().map(printed).collect());
+            assert_eq!(found, (decision.clone(), event.clone(), calls.clone()));
+        }
+    }
 }
