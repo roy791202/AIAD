@@ -40298,6 +40298,8 @@
             "tests/github_status.rs::s_p3_01_1_only_success_passes",
             "tests/github_status.rs::s_p3_01_1_check_counts_only_from_its_source",
             "tests/github_status.rs::s_p3_01_1_only_the_latest_run_counts",
+            "tests/github_status.rs::s_p3_01_1_run_started_again_is_the_latest",
+            "tests/github_status.rs::s_p3_01_1_repeated_key_spoils_the_answer",
             "tests/github_status.rs::s_p3_01_1_every_required_check_has_to_pass",
             "tests/github_status.rs::s_p3_01_1_no_required_check_is_unknown",
             "tests/github_status.rs::s_p3_01_1_incomplete_answers_do_not_pass",
@@ -41531,7 +41533,7 @@
         {
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
-          "text": "證據：ci 逐項核對 workflow 檔路徑、pull_request 事件、head、所屬執行與工作名稱，只看最新一次執行；protection 要平台說可以合併，而且目標分支真的有合併規則；no_conflicts 看平台的可合併狀態。acceptance、review、security、post_merge 還沒有指定來源（D-P3-2～5 待 Owner），一律 Unknown；變更檔案清單由 T04b 讀，現在是 None。所以單靠本張，引擎不會得到 ALLOWED。"
+          "text": "證據：ci 逐項核對 workflow 檔路徑、pull_request 事件、head、所屬執行與工作名稱，只看最後開始的一次執行；protection 要平台說可以合併，而且目標分支真的有合併規則；no_conflicts 看平台的可合併狀態。acceptance、review、security、post_merge 還沒有指定來源（D-P3-2～5 待 Owner），一律 Unknown；變更檔案清單由 T04b 讀，現在是 None。所以單靠本張，引擎不會得到 ALLOWED。"
         },
         {
           "at": "2026-12-26T02:29:09+08:00",
@@ -41552,6 +41554,11 @@
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（22 個測試因斷言失敗），再 GREEN。新增 22 個測試。故意改壞 67 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正：① 同一來源改看最後開始的一次執行（舊的重跑也算），順序不清楚或時間缺漏就是 Unknown，其他執行還在跑就不算通過；② 回應任何一層有重複的欄位名稱，整份不採用。先 RED（3 個測試因斷言失敗）再 GREEN。S-P3-01-1 的審查部分要等 D-P3-5，不可只憑本張標 Green。"
         }
       ],
       "history": [
@@ -42767,6 +42774,11 @@
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
           "text": "給 T20 的備註（來自 T03）：ci 的來源核對（workflow 檔路徑、事件、head）已在 T03 完成，必要檢查清單由建構時傳入。本張剩下 acceptance、review、security、post_merge，以及情境 S-P3-01-11、S-P3-01-12 的測試；S-P3-01-1 的審查部分也要等 D-P3-5 決定後在這裡完成。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "待辦：啟用前要能確認 ci 的執行屬於被判定的目標分支。執行清單的回應不足以可靠核對，做法由本張提出並交 Owner 決定。"
         }
       ],
       "history": [
