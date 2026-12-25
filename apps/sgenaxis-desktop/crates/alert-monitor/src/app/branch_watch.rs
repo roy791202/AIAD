@@ -1,6 +1,6 @@
 //! When something last happened on a Task that is being worked on, from its branches
-//! and pull requests (PD-ALERT-BRANCH-PR-01). Whether that is too long ago is not
-//! decided here.
+//! and pull requests (PD-ALERT-BRANCH-PR-01), and whether that is too long ago
+//! (PD-ALERT-BRANCH-STALL-01).
 //!
 //! A wrong "nothing happened" is worse than none, so whatever cannot be told apart is
 //! recorded and not judged.
@@ -8,11 +8,15 @@ use crate::app::run_tick::parse_rfc3339;
 use crate::core::rules::branch_task::{
     drop_unstarted, task_of_branch, Branch, MainTask, PullTitle,
 };
+use crate::core::rules::stall::{classify_stall, StallClass};
+use crate::core::snapshot::{CardStatus, PrCi};
+use crate::core::verdict::Light;
 use crate::ports::{
     BranchPort, BranchScan, CiState, ClockPort, GitHubStatusPort, PortError, PullRequest,
-    PullRequestPort, PullState, Skipped,
+    PullRequestPort, PullState, Skipped, ThresholdConfigPort,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::time::Duration;
 
 /// Where to look, and what is known from before.
@@ -100,6 +104,38 @@ pub enum Why {
     TimeUnusable,
 }
 
+/// For the Owner; fixed text.
+impl fmt::Display for Why {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Why::Done => "the Task is Done on main",
+            Why::CardUnusable => "the card of the Task on main lacks a field",
+            Why::BranchNotKept => {
+                "a branch of the Task cannot be kept on this computer next to the others"
+            }
+            Why::Finished => {
+                "the pull request was merged or closed and nothing was added to the branch since"
+            }
+            Why::HeadMissing => {
+                "the pull request was merged or closed, and its last commit is not on this \
+                 computer, so it cannot be told whether the branch goes on"
+            }
+            Why::HeadDiverged => {
+                "the pull request was merged or closed, and the branch was rebased or amended, \
+                 so it cannot be told whether it goes on"
+            }
+            Why::Merged => {
+                "a pull request was merged from a branch that has the id of the Task in its name; \
+                 its card is judged from then on"
+            }
+            Why::NotInDevelopment => "by its status on main nobody is developing the Task",
+            Why::JudgedOnBoard => "the card itself is judged",
+            Why::BeforeBaseline => "nothing happened since the monitor was turned on",
+            Why::TimeUnusable => "a time cannot be read or is later than now",
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undecided {
     /// `None` if the name of the branch points to no Task: a title could.
@@ -115,9 +151,46 @@ const QUERY_SECONDS: u64 = 30;
 const FAILURE_LIMIT: u32 = 3;
 
 // Fixed text: nothing that GitHub said is repeated.
-const GITHUB_DOWN: &str = "GitHub unavailable";
+pub const GITHUB_DOWN: &str = "GitHub unavailable";
 const BUDGET_SPENT: &str = "GitHub query time budget used up";
 const NO_CLOCK: &str = "the time of this computer could not be read";
+
+/// A Task on which nothing happened for too long.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stalled<'a> {
+    pub work: &'a TaskActivity,
+    pub idle_minutes: u64,
+    pub light: Light,
+}
+
+/// Without an open pull request a Task is judged as In Progress, with one as In Review.
+pub fn stalled<'a>(found: &'a Survey, limits: &dyn ThresholdConfigPort) -> Vec<Stalled<'a>> {
+    let judge = |work: &'a TaskActivity| {
+        let status = if work.open_pulls.is_empty() {
+            CardStatus::InProgress
+        } else {
+            CardStatus::InReview
+        };
+        let ci = if work.ci_running {
+            PrCi::Running
+        } else {
+            PrCi::NoProgress
+        };
+        let idle = found.now.saturating_sub(work.last_activity) / 60;
+        let idle_minutes = u64::try_from(idle).unwrap_or(0);
+        let light = match classify_stall(idle_minutes, limits.thresholds(status), ci) {
+            StallClass::Quiet | StallClass::Hold => return None,
+            StallClass::YellowSlow | StallClass::YellowStalling => Light::Yellow,
+            StallClass::RedStuck => Light::Red,
+        };
+        Some(Stalled {
+            work,
+            idle_minutes,
+            light,
+        })
+    };
+    found.active.iter().filter_map(judge).collect()
+}
 
 /// Why a question has no answer.
 enum Unread {

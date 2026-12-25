@@ -1,0 +1,214 @@
+[
+  {
+    "pointer": "/effective_spec/viewer/close/failure",
+    "supersedes": "../viewer-close-integration/before-after.json#/5/after",
+    "before": "every response that is not a delivered success shows CloseUncertain and disables mock actions",
+    "after": {
+      "preview_unchanged": [
+        "UnauthorizedCaller, InvalidRequest",
+        "PreviewClosed caused by a handle that is retired or does not match",
+        "MissingBinding, StaleOwner found at capture while the preview is valid"
+      ],
+      "preview_disabled": [
+        "the preview's own identity record is damaged: whoever calls and whatever the request says",
+        "the document or project the preview is bound to was switched"
+      ],
+      "close_uncertain": "only when the close may have run and its result is not known"
+    },
+    "response": "unchanged: same error code and details",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/failure/details",
+    "before": "not distinguished",
+    "after": [
+      {
+        "rule": "provider not ready, so never asked: preview unchanged",
+        "derived_from": "關閉失敗只回錯誤；確定沒有執行關閉"
+      },
+      {
+        "rule": "typed provider refusal Busy or DependencyNotReady: preview unchanged",
+        "derived_from": "同上；原包把這類回覆列為 provider rejected，沒有退役預覽"
+      },
+      {
+        "rule": "typed provider refusal PreviewClosed, MissingBinding or StaleOwner after the request matched the preview: disabled",
+        "derived_from": "原則「預覽本身有問題才停用」；請求已核對相符，所以問題在預覽這邊"
+      },
+      {
+        "rule": "record marked revoked, observed by the preview's own consumer and window with the matching handle: disabled",
+        "derived_from": "「預覽綁定的文件或專案已切換，仍停用」；H2 revocation 規定切換時撤銷預覽"
+      },
+      {
+        "rule": "result missing, unusable or not deliverable to the same owner: CloseUncertain",
+        "derived_from": "「可能已執行但結果不明」；原包 CLOSE-005、CLOSE-006、CLOSE-008"
+      },
+      {
+        "rule": "certain that nothing was closed: the display returns to what it was; an earlier CloseUncertain stays, also when the next close is refused",
+        "derived_from": "「預覽不變」；被拒的這次不能說明前一次的結果"
+      },
+      {
+        "rule": "a second close while closing: Busy, no second provider call",
+        "derived_from": "「不重複釋放名額」"
+      }
+    ],
+    "status": "依定案推導"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/repeat",
+    "supersedes": "../viewer-close-integration/before-after.json#/3/after",
+    "before": "removed handle returns PreviewClosed; no record of the closed handle",
+    "after": "authorized caller with the matching handle: success, UI Closed, no slot released again; an unauthorized caller only gets an error",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/repeat/details",
+    "before": "not defined",
+    "after": [
+      {
+        "rule": "authorized means trusted, same consumer and same window; generation and document need not match any more",
+        "derived_from": "(c) 只要求有權限與識別碼相符；(a) 只適用於仍有效的預覽"
+      },
+      {
+        "rule": "provider is not asked again; delivery is still rechecked",
+        "derived_from": "「不重複釋放名額」；原包 CLOSE-005、CLOSE-007"
+      }
+    ],
+    "status": "依定案推導"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/repeat/memory",
+    "before": "no record",
+    "after": "the host remembers closed handles per binding, at most 4 (the preview limit), oldest dropped first; closing the window clears its handles",
+    "status": "主控代理 2026-12-24 決定",
+    "derived_from": "(c) 需要辨認已關閉的識別碼；上限沿用原規格每個綁定 4 個預覽"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/capacity",
+    "supersedes": "../viewer-close-integration/before-after.json#/4/after",
+    "before": "slot count minus one, without a lower limit",
+    "after": "one slot per preview, never below zero",
+    "status": "REVIEW_GAP_C7_FIXED"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh/failure",
+    "supersedes": "../viewer-refresh-correction/before-after.json#/2/cases/0 and /1",
+    "before": "MissingBinding and StaleOwner disable the preview",
+    "after": "request does not match but the preview is valid: error only, preview unchanged",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh/failure/details",
+    "before": "not distinguished",
+    "after": [
+      {
+        "rule": "a mismatch at capture is a request problem; a change first seen at delivery, or a preview reported closed, is a preview problem and disables",
+        "derived_from": "「預覽本身有效」與「預覽綁定的文件或專案已切換，仍停用」；delivery 前已核對相符，之後才改變表示預覽的綁定變了"
+      }
+    ],
+    "status": "依定案推導"
+  },
+  {
+    "pointer": "/effective_spec/viewer/identity_record",
+    "supersedes": "../viewer-refresh-correction/before-after.json#/2/cases/3",
+    "before": "damaged observation disables on refresh and is CloseUncertain on close; the preview's own record is not checked",
+    "after": "the preview's own damaged record disables it with DependencyNotReady, before caller and request are checked",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/identity_record/observation",
+    "before": "see above",
+    "after": [
+      {
+        "rule": "the whole trusted observation record counts: any malformed field in it has the same result",
+        "derived_from": "(b)；原包在同一道檢查中驗證整份紀錄，早於呼叫者檢查，格式錯誤時無法分辨是哪一方的身分"
+      }
+    ],
+    "status": "依定案推導"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order",
+    "supersedes": "../command-integration-correction/composition-gaps.json#/0 (ordering only)",
+    "before": "not defined",
+    "after": {
+      "close_first": "once close has started every refresh is refused",
+      "refresh_first": "close closes the updated preview"
+    },
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order/fault_while_closing",
+    "before": "not defined",
+    "after": {
+      "rule": "a refresh that finds a problem in the preview itself (any reason that disables the preview without a close) does not change it while the close is running; the fault is recorded",
+      "closed": "the record goes away with the preview",
+      "refused": "certainly not closed, Busy included: the preview is disabled at once",
+      "unknown": "stays CloseUncertain and the record is kept, also when a later close is refused",
+      "wrong_request": "never recorded"
+    },
+    "status": "主控代理 2026-12-25 決定",
+    "derived_from": "(b)「預覽身分紀錄損壞就停用」與 (d)「以關閉為準」同時成立的唯一做法：延後套用，不丟掉結果"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh_close_order/details",
+    "before": "not defined",
+    "after": [
+      {
+        "rule": "the handle changes only when a refresh commits (preview.atomic.replace); a failed refresh keeps it",
+        "derived_from": "H2 refresh 規則與 refresh 原包"
+      },
+      {
+        "rule": "the refusal code is PreviewClosed; a request that is itself unauthorized, malformed or mismatched keeps its own error, and nothing is recorded",
+        "derived_from": "refresh 的錯誤碼清單沒有 Busy，不新增錯誤碼；請求的問題照舊回報"
+      },
+      {
+        "rule": "after a refused close the preview accepts a new refresh, unless an earlier close outcome is still unknown; the interrupted refresh stays refused",
+        "derived_from": "以關閉為準；CloseUncertain 須由使用者再按關閉結束"
+      },
+      {
+        "rule": "a refresh refused at the start only looked at the capture, so only faults visible there are recorded; the codec and the delivery check never ran",
+        "derived_from": "拒絕發生在讀取快照之前，之後的步驟沒有執行，也就沒有查到"
+      }
+    ],
+    "status": "依定案推導"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/resend",
+    "supersedes": "../viewer-close-integration/module-spec.json CLOSE-5 (this one exception only)",
+    "before": "never retries automatically",
+    "after": {
+      "send": "the interface sends close at once and does not wait for a running refresh",
+      "resend": "only when the close is refused because a refresh just committed and replaced the handle: sent once more, automatically, with the new handle",
+      "resend_fails": "return the error; never a third send",
+      "other_old_handles": "error only, preview not disabled, not sent again"
+    },
+    "status": "OWNER_DECIDED_2026-12-25",
+    "question": "OQ-1"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/response_state",
+    "before": "the response has an error code only; the same code can mean not closed or already closed",
+    "after": "a failed close response carries the current state of the preview, so that the interface can tell \"not closed\" from \"closed but the response was lost\"",
+    "schema": "not defined here; separate Task",
+    "status": "OWNER_DECIDED_2026-12-25",
+    "question": "OQ-2"
+  },
+  {
+    "pointer": "/effective_spec/viewer/close/resend/details",
+    "before": "not defined",
+    "after": [
+      {
+        "rule": "a handle counts as replaced only if a committed refresh of the same preview replaced exactly that handle",
+        "derived_from": "OQ-1「因 refresh 剛提交、識別碼已更換而被拒」"
+      },
+      {
+        "rule": "Busy, a lost response and an unknown outcome are never sent again",
+        "derived_from": "OQ-1「唯一允許自動重送的情況」"
+      },
+      {
+        "rule": "an outcome that the host does not know either is told as unknown, not as closed or not closed",
+        "derived_from": "OQ-2 與原包 CLOSE-006：不得假報結果"
+      }
+    ],
+    "status": "依定案推導"
+  }
+]

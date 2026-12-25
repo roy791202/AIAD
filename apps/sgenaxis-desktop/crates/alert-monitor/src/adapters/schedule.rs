@@ -5,6 +5,7 @@
 //! `Schedule.Service`. Values travel through stdin and are never part of a command.
 //! Only error codes are looked at, because texts follow the language of Windows.
 use crate::adapters::baseline::Baseline;
+use crate::adapters::branch_results::{NoResults, Results};
 use crate::adapters::config::{read_switch, ConfigFile};
 use crate::adapters::process_tree::{self, ProcessTree};
 use crate::adapters::runner::{message, project_folder, Files, DONE, FAILED, TOKEN_VAR, UNUSABLE};
@@ -229,9 +230,11 @@ fn limit_seconds(config: &ConfigFile) -> Option<u64> {
 }
 
 /// The Task Scheduler replaces `$(Arg0)` to `$(Arg32)` in the arguments when it starts a
-/// task, and `%NAME%` may be replaced as well. No way to write them literally is
-/// documented, so the run could get another folder than the one shown.
+/// task. The path of the program and the arguments may contain environment variables, so
+/// `%NAME%` is replaced as well. No way to write them literally is documented, so the
+/// run could get another folder than the one shown.
 /// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-actions>
+/// <https://learn.microsoft.com/en-us/windows/win32/api/taskschd/nn-taskschd-iexecaction>
 fn refuse_variables(which: &str, path: &Path) -> Result<(), Failure> {
     let text = path.to_string_lossy();
     if text.contains("$(") || text.contains('%') {
@@ -239,6 +242,22 @@ fn refuse_variables(which: &str, path: &Path) -> Result<(), Failure> {
             "the path of the {which} folder contains $( or %. Windows may replace such parts \
              when it starts the task, and the run would then use another path. Nothing was \
              changed. Rename or move the folder, then install again."
+        )));
+    }
+    Ok(())
+}
+
+/// Longest `Command` of a task (`pathType` of the schema).
+/// <https://learn.microsoft.com/en-us/windows/win32/taskschd/task-scheduler-schema>
+const MAX_PROGRAM: usize = 260;
+
+fn refuse_long_program(program: &Path) -> Result<(), Failure> {
+    let length = program.to_string_lossy().encode_utf16().count();
+    if length > MAX_PROGRAM {
+        return Err(unusable(format!(
+            "the path of the program, {PROGRAM}, has {length} characters. Windows allows \
+             {MAX_PROGRAM} in a schedule. Nothing was changed. Move the program folder to a \
+             shorter path, then install again."
         )));
     }
     Ok(())
@@ -276,6 +295,7 @@ fn install(
         })?;
     refuse_variables("project", &root)?;
     refuse_variables("program", &program)?;
+    refuse_long_program(&program)?;
     let found = look_up(machine.scheduler)?;
     let disabled = found.as_ref().is_some_and(is_disabled);
     if let Some(found) = &found {
@@ -391,6 +411,12 @@ fn status(machine: &Machine) -> Result<String, Failure> {
         Ok(None) => "no".into(),
         Err(e) => why(e),
     };
+    let branches = match Results::load(&files.branches) {
+        Ok(results) => results.summarize().to_string(),
+        Err(NoResults::Missing) => "not looked at yet".into(),
+        Err(NoResults::Damaged) => "branches.json is damaged".into(),
+        Err(NoResults::Unreadable(_)) => "branches.json cannot be read".into(),
+    };
     let runs = last_runs(&files.last_run);
     let run = |slot: &str| match &runs {
         Ok(runs) => describe_run(&runs[slot]),
@@ -432,6 +458,7 @@ fn status(machine: &Machine) -> Result<String, Failure> {
         ("Last manual run", run("manual")),
         ("Last successful check", last_success),
         ("Degraded", degraded),
+        ("Stalled branches", branches),
         ("GitHub token in the last scheduled run", token.into()),
     ] {
         // Files can hold anything; no control character may reach a terminal.
@@ -1074,6 +1101,25 @@ function Get-FakeService {
         };
         assert!(matches!(s.find(TASK), Err(Problem::NoAnswer(_))));
         assert_eq!(s.delete(TASK), Ok(()));
+    }
+
+    /// Never taken for an enabled task, nor for a missing one.
+    #[test]
+    fn s_alert_06_10_answer_without_enabled_is_unreadable() {
+        for (enabled, is_read) in [("; enabled = $false", true), ("", false)] {
+            let answer =
+                format!("@{{ code = 0; definition = '<Task/>'; lastResult = 0{enabled} }}");
+            let s = WindowsTaskScheduler {
+                script: format!("[Console]::Out.Write(({answer} | ConvertTo-Json))"),
+                ..WindowsTaskScheduler::new()
+            };
+            let found = s.find(TASK);
+            if is_read {
+                assert!(!found.unwrap().enabled);
+            } else {
+                assert_eq!(found, Err(Problem::NoAnswer("the task could not be read")));
+            }
+        }
     }
 
     #[test]

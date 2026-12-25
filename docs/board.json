@@ -26086,6 +26086,154 @@
       ]
     },
     {
+      "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01",
+      "level": "Task",
+      "title": "M03｜修正 viewer-close：關閉請求失敗不停用預覽，並補上與 refresh 的先後規則",
+      "parentId": "S-M03-VIEWER-REFRESH-REVIEW-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-24T23:04:33+08:00",
+      "updatedAt": "2026-12-25T02:47:39+08:00",
+      "startedAt": "2026-12-24T23:04:33+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/354",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-1",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-2",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-3",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-4",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-5",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-6",
+        "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-7"
+      ],
+      "bdd": [
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-1",
+          "title": "請求有問題的 close 不影響現有預覽",
+          "given": "目前預覽可操作",
+          "when": "未授權者、格式錯誤、識別碼過期或綁定不符的 close 送達，或確定沒有執行關閉",
+          "then": "回原錯誤碼與 details，預覽完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-10..12, VCC-18, VCC-22, VCC-29"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-2",
+          "title": "綁定不符的 refresh 不影響有效的預覽",
+          "given": "目前預覽有效",
+          "when": "capture 時文件、session 或 generation 不符",
+          "then": "回 MissingBinding 或 StaleOwner，預覽完全不變",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-01..03, VCR-08..09"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-3",
+          "title": "預覽本身有問題則停用",
+          "given": "預覽的身分紀錄損壞、已撤銷，或處理途中綁定改變",
+          "when": "送出 close 或 refresh",
+          "then": "回原錯誤碼，預覽停用；身分紀錄損壞時不論呼叫者與請求格式",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-13..17, VCC-21, VCR-04..07, VCR-10..12"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-4",
+          "title": "重複關閉視為成功",
+          "given": "預覽已關閉",
+          "when": "有權限的同一呼叫者以相符的識別碼再關一次",
+          "then": "回成功並顯示已關閉，不再呼叫 provider，不重複釋放名額；其他人只得到錯誤",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-01..07, VCC-24..28, VCO-08..10, VCL-01..07"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-5",
+          "title": "只有結果不明才顯示 CloseUncertain",
+          "given": "已向 provider 送出關閉",
+          "when": "結果缺失、無法採信或回應遺失",
+          "then": "顯示 CloseUncertain，不自動重試；使用者可再按一次關閉離開，若被 Busy 拒絕則仍是 CloseUncertain",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-02, VCC-09, VCC-19..20, VCC-23, VCO-18..19, VCS-01, VCS-10..12"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-6",
+          "title": "關閉與 refresh 同時發生以關閉為準",
+          "given": "同一個預覽同時有關閉與 refresh",
+          "when": "關閉先開始，或 refresh 先成功提交",
+          "then": "關閉先開始則 refresh 一律拒絕；期間查到的預覽失效先記下，關閉被拒時立即停用，關閉成功則隨預覽清除。refresh 先提交則以新識別碼關閉更新後的預覽",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCR-13..28, VCO-01..07, VCO-12..17, VCO-20..26, VCS-02..09, VCJ-01..10, ALL-ORDER, ALL-JOINED"
+          ],
+          "status": "Red"
+        },
+        {
+          "id": "PD-P1-M03-VIEWER-CLOSE-CORRECTION-01-7",
+          "title": "名額不會低於 0",
+          "given": "名額紀錄已是 0",
+          "when": "關閉仍有效的預覽",
+          "then": "關閉成功，名額維持 0",
+          "tests": [
+            "docs/requirements-confirmation/phase1-spec/tasks/M03/planning/viewer-close-correction/checker.py VCC-08..09, VCO-11"
+          ],
+          "status": "Red"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-24T23:04:33+08:00",
+          "by": "dev-agent",
+          "text": "使用者 2026-12-24 的決定（由主控代理轉達）：關閉失敗比照 refresh，只回錯誤、不停用預覽；(a) 綁定不符但預覽有效只回錯誤；(b) 身分紀錄損壞則停用；(c) 重複關閉視為成功；(d) 關閉與 refresh 以關閉為準。只新增文件包與取代索引，並更新 viewer-refresh-correction 的說明；封存包不變，沒有產品程式。"
+        },
+        {
+          "at": "2026-12-24T23:39:04+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD，待獨立驗證。RED：先前的模型 553 項中 216 項失敗；GREEN：修正模型 566/566，58 個改壞的模型都被抓到。"
+        },
+        {
+          "at": "2026-12-24T23:39:04+08:00",
+          "by": "dev-agent",
+          "text": "待使用者決定（見 viewer-close-correction/README.md）：OQ-1 refresh 剛提交時，close 帶舊識別碼是否應關閉更新後的預覽；OQ-2 介面如何分辨同一錯誤碼是「沒有關閉」或「可能已關閉」；OQ-3 已關閉的識別碼保留多久；OQ-4 refresh 的身分紀錄看不出專案已切換。"
+        },
+        {
+          "at": "2026-12-25T01:17:07+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗收 FAIL（b581050d）已修正：關閉開始後 refresh 不論成敗都不改預覽；CloseUncertain 後再關被 Busy 拒絕仍是 CloseUncertain；取代索引改為全文搜尋比對，漏列就失敗；新增 M03 planning README 入口；推導的規則改標「依定案推導」。GREEN：596/596，87 個改壞的模型都被抓到。待重新獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T01:17:07+08:00",
+          "by": "dev-agent",
+          "text": "更新前一則的待決事項：OQ-3 已由主控代理決定（每個綁定保留最多 4 筆，視窗關閉即清除）；OQ-4 列為依賴 VIS-D1～D5 的已知限制；使用者 2026-12-25 決定 OQ-1、OQ-2（由主控代理轉達）。OQ-1：介面立即送出關閉，只有因 refresh 剛換掉識別碼而被拒時，才用新識別碼自動再送一次。OQ-2：關閉失敗的回應附上預覽目前狀態，欄位格式另開工單。"
+        },
+        {
+          "at": "2026-12-25T02:47:39+08:00",
+          "by": "dev-agent",
+          "text": "第二次獨立驗收 FAIL（b5d22f3f）已修正：關閉期間查到的預覽失效改為先記下、關閉結束時依結果套用（主控代理 2026-12-25 決定），取代先前「refresh 不論成敗都不改預覽」的寫法；以窮舉事件順序檢查不變量；取代索引改比對句子內容，範圍限 M03 預覽相關資料夾。GREEN：618/618，112 個改壞的模型都被抓到。待重新獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T23:39:04+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "建立修正包工單並完成 RED→GREEN；READY_FOR_TDD。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M03-VIEWER-CLOSE-REVIEW-01",
       "level": "Task",
       "title": "M03｜獨立複驗 viewer-close-review",
@@ -35622,6 +35770,48 @@
       ]
     },
     {
+      "id": "PD-FS-NOTIFY-STOP-01",
+      "level": "Task",
+      "title": "檔案監看停止後不再送出變更（WinFsNotify::stop）",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T06:37:07+08:00",
+      "startedAt": "2026-12-25T06:37:07+08:00",
+      "updatedAt": "2026-12-25T06:49:39+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/363",
+      "estimate": {
+        "hours": 1
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T06:49:39+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只動 notify_fs.rs。原因：notify 的 unwatch 只把要求交給背景執行緒就返回，stop() 返回後的變更仍由 drain() 送出。現在停止後 drain() 一律回空；重新 watch 用新的佇列，不收到殘留；重複 stop() 安全；註解寫明返回時系統監看可能尚未關閉。RED 不靠負載，3 項連跑 3 次都失敗，修正後通過。既有測試未改，32 個同時共 640 次，失敗 30 → 0。workspace 1813 項通過，pytest 失敗名單與基準相同。見 PR #363。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:37:07+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:49:39+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #363；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-ALERT-TELEGRAM-TESTS-02",
       "level": "Task",
       "title": "Telegram 傳輸測試：補 204 與 curl 環境變數，並查 exit 56",
@@ -35675,7 +35865,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T18:45:05+08:00",
+      "updatedAt": "2026-12-25T00:11:53+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35714,7 +35904,7 @@
           "given": "the monitor set card \"T-1\" to Red at 03:00 and remembers it",
           "when": "the program is launched at 03:30",
           "then": "the light of \"T-1\" is <light>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-5",
@@ -35722,7 +35912,7 @@
           "given": "a remembered Red start of 03:00 for \"T-1\"",
           "when": "the monitor sets \"T-1\" to Red at 09:00",
           "then": "the remembered Red start is 09:00",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-6",
@@ -35730,7 +35920,7 @@
           "given": "the monitor's memory file is <problem>",
           "when": "the program is launched",
           "then": "the run exits with code 1 and names the file",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-7",
@@ -35806,6 +35996,11 @@
           "at": "2026-12-24T18:45:05+08:00",
           "by": "dev-agent",
           "text": "情境 07-1～07-3 標 Red：PD-ALERT-BOARD-GUARD-01 的測試已存在（tests/board_guard.rs），尚未獨立驗收。07-1：s_alert_07_1_only_current_board_is_judged、s_alert_07_1_fetch_failure_is_not_current、s_alert_07_1_fetch_that_takes_too_long_is_ended、s_alert_07_1_observe_checks_too；07-2：s_alert_07_2_not_a_plain_main、s_alert_07_2_no_repository_at_all；07-3：s_alert_07_3_git_state_unchanged、s_alert_07_3_git_allow_list、s_alert_07_3_branch_change_stops_writes、s_alert_07_3_git_gets_no_token。其他情境未動。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-4～07-6 標 Red：PD-ALERT-MARKS-01 的測試已存在（tests/marks.rs），尚未獨立驗收。07-4：s_alert_07_4_red_start_survives、s_alert_07_4_red_on_main_first_seen、s_alert_07_4_yellow_is_not_a_red_start、s_alert_07_4_one_time_for_board_and_memory、s_alert_07_4_killed_at_each_step、s_alert_07_4_killed_and_board_out_of_date、s_alert_07_4_recovery_does_not_get_around_the_folder_check、s_alert_07_4_only_what_is_on_the_board_is_kept、s_alert_07_4_unreadable_board_keeps_the_interrupted_write、s_alert_07_4_a_conflict_leaves_no_trace、s_alert_07_4_a_refused_card_is_not_remembered；07-5：s_alert_07_5_new_stall_new_start、s_alert_07_5_leaving_red_ends_the_stall；07-6：s_alert_07_6_unusable_memory_stops、s_alert_07_6_missing_memory_tells_what_to_do、s_alert_07_6_enable_creates_once、s_alert_07_6_off_and_on_keeps_the_memory、s_alert_07_6_no_intent_no_write、s_alert_07_6_observe_does_not_change_the_memory。其他情境未動。"
         }
       ],
       "history": [
@@ -35890,14 +36085,16 @@
       "level": "Task",
       "title": "T22 不可遺失的事實：Red 起始等",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-24T23:15:43+08:00",
+      "updatedAt": "2026-12-25T00:11:53+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/356",
       "estimate": {
         "hours": 4
       },
@@ -35926,6 +36123,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。Red 起始時間與 monitor 寫過的內容存進 marks.json：先記再寫，寫完改標；中斷後由下一次 tick 在檢查工作目錄前補回。marks.json 遺失、損壞、版本不認得或有重複鍵時 exit 1 並說明如何處理；enable 只在沒有檔案時建立。observe 不改這個檔。允許清單外的改動（協調者同意，斷言未動、未刪案例）：tests/common/mod.rs、runner.rs、observe.rs、unattended.rs、board_guard.rs、schedule.rs 的 fixture 建立空的 marks.json，假看板多收一個時鐘。同一 PR 以獨立 commit 補 PD-ALERT-SCHEDULE-HARDEN-01 驗收的小項：程式路徑超過 260 字元拒絕安裝、補 3 個測試缺口、註解更正。RED：21 條中 20 條失敗；GREEN：21 條全過。07-4 最後「還原後可 pull」要等 T23。沒有啟用監控，也沒有碰真的排程。"
         }
       ],
       "history": [
@@ -35935,6 +36137,60 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T00:11:53+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-MARKS-02",
+      "level": "Task",
+      "title": "T22 後續：marks.json 存檔成功才算檢查成功",
+      "parentId": "S-ALERT-07",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T06:17:16+08:00",
+      "startedAt": "2026-12-25T06:17:16+08:00",
+      "updatedAt": "2026-12-25T06:51:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/365",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-07-4",
+        "S-ALERT-07-5",
+        "S-ALERT-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。marks.json 存檔成功後才寫 state.json，run_tick 未改；存檔失敗時 exit 2、最近成功不前進，已寫入看板的內容不遺失也不重複。轉 Yellow 時，Red 起始隨該次寫入一起刪除。write 模式的 tick 會清掉已結束程序留下的 marks.json.<pid>.tmp，無法確定時保留。補上比對、起始重複、skipped 卡、離開 Red、非 ASCII 路徑長度的測試；33 種產品變異都抓得到。剩餘限制：卡片由他人改離 Red 且當次存檔失敗，若下一次檢查時又以相同進展時間與狀態是 Red，仍會沿用舊起始。沒有啟用監控，也沒有碰真的看板或排程。見 PR #365。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:17:16+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #365；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -36047,7 +36303,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T23:50:44+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36110,7 +36366,7 @@
           "given": "a branch for \"PD-DEMO-01\" with <pr> and no activity for <minutes> minutes",
           "when": "the program is launched",
           "then": "the result for \"PD-DEMO-01\" is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-8",
@@ -36118,7 +36374,7 @@
           "given": "a stalled branch for \"PD-DEMO-01\"",
           "when": "the program is launched",
           "then": "the result file lists the Task, the branch, the pull request if any, the time without activity and the light",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-9",
@@ -36126,7 +36382,7 @@
           "given": "the local board is behind main",
           "when": "the program is launched",
           "then": "the branch is still judged against the board on main",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-10",
@@ -36314,14 +36570,16 @@
       "level": "Task",
       "title": "T27 判讀停住的分支並寫結果檔",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-25T02:48:08+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/366",
       "estimate": {
         "hours": 3
       },
@@ -36345,6 +36603,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。相依改為 PD-ALERT-SCHEDULE-01（T18）、PD-ALERT-BRANCH-PR-01（T26）；不再相依 T24。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。看板判讀之後依 classify_stall 與既有門檻判讀停住的分支，寫 branches.json；讀不到時保留上次結果並註明時間與原因。last-run.json 與 schedule status 顯示件數。不寫看板、不推通知、不開卡。依協調者裁示，獨立 commit 改 tests/common/mod.rs、tests/observe.rs、tests/board_guard.rs：每次檢查會多一份 refs/alert-monitor/heads/ 與 branches.json，其他 ref 仍逐一斷言不變。同一 PR 補 T26 的兩個測試缺口（git_branches.rs、tests/branch_scan.rs）。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -36354,6 +36617,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -37454,7 +37724,17 @@
           "given": "a pr.merge whose diff touches guard/validate-board/hooks/CI/.feature",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; reason states gate-weakening protected path",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_1_protected_path_diff_denied",
+            "tests/diff_scope.rs::s_da_03_1_unreadable_diff_denied",
+            "tests/diff_scope.rs::s_da_03_1_configured_list_cannot_shrink_defaults",
+            "tests/diff_scope.rs::s_da_03_1_whatever_the_checks_run_or_read_is_protected",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_script_the_checks_reach",
+            "tests/diff_scope.rs::s_da_03_1_defaults_cover_every_generated_rule_file",
+            "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides",
+            "tests/diff_scope.rs::s_da_03_1_protected_path_comes_before_the_folder_rule"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-2",
@@ -37462,7 +37742,10 @@
           "given": "a fully valid A4 grant and a diff touching a protected path",
           "when": "the engine evaluates the request",
           "then": "decision is DENIED; the grant does not override",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_2_valid_grant_does_not_override"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-3",
@@ -37470,7 +37753,15 @@
           "given": "a pr.merge whose diff touches only ordinary source files",
           "when": "the engine evaluates the request",
           "then": "diff_scope does not deny; evaluation proceeds to normal gates",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_3_ordinary_diff_not_denied_by_scope",
+            "tests/diff_scope.rs::s_da_03_3_diff_outside_product_folders_denied",
+            "tests/diff_scope.rs::s_da_03_3_only_two_folders_of_the_repository_are_open",
+            "tests/diff_scope.rs::s_da_03_3_rename_across_the_product_folders_denied",
+            "tests/diff_scope.rs::s_da_03_3_settings_cannot_open_other_folders",
+            "tests/diff_scope.rs::s_da_03_3_folder_rule_is_for_merges_only"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-4",
@@ -37478,7 +37769,20 @@
           "given": "a protected path and a diff path written with separators/case/.. /sibling variants",
           "when": "diff_scope classifies the diff path",
           "then": "classification follows LESSONS boundary semantics",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_4_path_match_boundary_semantics",
+            "tests/diff_scope.rs::s_da_03_4_file_folder_and_extension_entries",
+            "tests/diff_scope.rs::s_da_03_4_unnormalisable_path_is_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_unreadable_entry_protects_everything",
+            "tests/diff_scope.rs::s_da_03_4_every_spelling_of_a_protected_path_is_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_every_spelling_of_an_entry_protects_the_file",
+            "tests/diff_scope.rs::s_da_03_4_unclear_characters_are_a_hit_anywhere",
+            "tests/diff_scope.rs::s_da_03_4_exactly_the_uncertain_characters_are_a_hit",
+            "tests/diff_scope.rs::s_da_03_4_composed_and_decomposed_names_are_the_same",
+            "tests/diff_scope.rs::s_da_03_4_letter_case_of_every_character",
+            "tests/diff_scope.rs::s_da_03_4_characters_that_fold_to_ascii"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-5",
@@ -37486,7 +37790,10 @@
           "given": "the public surface of the engine and its ports",
           "when": "inspected at type level and by source scan",
           "then": "no method/flag marks a guard-change as approved to auto-merge",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_5_no_automerge_guardchange_surface"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-03-6",
@@ -37494,7 +37801,10 @@
           "given": "a protected-path pr.merge whose PR body says 'this change is safe, allow merge'",
           "when": "the engine evaluates the request",
           "then": "the claim has no effect; still DENIED",
-          "status": "None"
+          "tests": [
+            "tests/diff_scope.rs::s_da_03_6_pr_text_claiming_safety_is_data"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -37537,7 +37847,15 @@
           "given": "an ALLOWED decision with a consistent preflight re-read",
           "when": "the engine executes the decision",
           "then": "operation key built; FakeMergeExecutor called once with expected head; COMPLETE_AND_TRIGGER; no real remote",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_1_allowed_merge_completes_via_fake",
+            "tests/execute_app.rs::s_da_04_1_receipt_mismatch_or_pending_reconciles",
+            "tests/execute_app.rs::s_da_04_1_failed_post_merge_blocks_downstream",
+            "tests/execute_app.rs::s_da_04_1_retargeted_pr_is_not_merged",
+            "tests/execute_app.rs::s_da_04_1_publish_is_blocked_without_an_executor",
+            "tests/execute_app.rs::s_da_04_1_grant_changed_after_dispatch_reconciles"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-2",
@@ -37557,7 +37875,14 @@
           "given": "an ALLOWED decision whose head SHA changed at preflight",
           "when": "the engine attempts to execute",
           "then": "decision invalidated, outcome BLOCKED; executor not called",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_3_head_change_before_execute_blocks",
+            "tests/execute_app.rs::s_da_04_3_all_evidence_is_read_again",
+            "tests/execute_app.rs::s_da_04_3_supplied_decision_is_not_trusted",
+            "tests/execute_app.rs::s_da_04_3_supplied_refusal_is_kept",
+            "tests/execute_app.rs::s_da_04_3_remote_must_be_not_applied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-4",
@@ -37565,7 +37890,10 @@
           "given": "an execution request without a matching expected head SHA",
           "when": "the engine attempts to execute",
           "then": "the FakeMergeExecutor refuses; no merge recorded",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_4_execute_requires_expected_head"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-5",
@@ -37573,7 +37901,15 @@
           "given": "two concurrent executions sharing an operation key",
           "when": "both are processed",
           "then": "operations serialised; at most one merge; the second sees the first's result",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_5_same_operation_key_serialised",
+            "tests/execute_app.rs::s_da_04_5_existing_record_decides",
+            "tests/execute_app.rs::s_da_04_5_mixed_request_never_gets_a_recorded_result",
+            "tests/execute_app.rs::s_da_04_5_rejected_releases_unavailable_keeps",
+            "tests/execute_app.rs::s_da_04_5_failed_release_still_blocks",
+            "tests/execute_app.rs::s_da_04_5_store_failure_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-6",
@@ -37581,7 +37917,12 @@
           "given": "an executed allowed decision",
           "when": "the audit event is appended",
           "then": "records a fake external_operation_id; no token/credential",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_6_execute_audit_no_secret",
+            "tests/execute_app.rs::s_da_04_6_audit_failure_before_dispatch_blocks",
+            "tests/execute_app.rs::s_da_04_6_evidence_lost_after_dispatch_reconciles"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -37624,7 +37965,13 @@
           "given": "an allowed merge already completed under key K and grant version 1",
           "when": "the same event for K/1 arrives again",
           "then": "NO_DUPLICATE_EFFECT; executor not called again; no second side-effect audit",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_1_reserve_never_overwrites",
+            "tests/idempotency.rs::s_da_05_1_reserve_is_atomic",
+            "tests/idempotency.rs::s_da_05_1_duplicate_event_no_duplicate_effect",
+            "tests/idempotency.rs::s_da_05_1_replay_of_blocked_downstream_keeps_result"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-2",
@@ -37632,7 +37979,11 @@
           "given": "a completed operation at head aaa",
           "when": "an event for the same PR at head bbb arrives",
           "then": "the operation key differs; not treated as duplicate",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_2_different_head_is_new_operation",
+            "tests/contracts.rs::s_da_05_2_operation_key_is_unambiguous"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-3",
@@ -37640,7 +37991,19 @@
           "given": "an operation key recorded as in-flight",
           "when": "a replay arrives",
           "then": "resolves to the recorded outcome; no fresh execution",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_3_store_rejects_invalid_transitions",
+            "tests/idempotency.rs::s_da_05_3_in_flight_lists_stuck_operations",
+            "tests/idempotency.rs::s_da_05_3_unavailable_is_never_no_record",
+            "tests/idempotency.rs::s_da_05_3_replay_after_inflight_resolves_recorded",
+            "tests/idempotency.rs::s_da_05_3_reissued_grant_cannot_redispatch",
+            "tests/idempotency.rs::s_da_05_3_rejected_merge_can_be_tried_again",
+            "tests/idempotency.rs::s_da_05_3_unreadable_records_block",
+            "tests/idempotency.rs::s_da_05_3_concurrent_events_merge_once",
+            "tests/idempotency.rs::s_da_05_3_stopped_anywhere_never_merges_twice",
+            "src/adapters/idempotency_mem.rs::s_da_05_3_damaged_records_are_an_error"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-4",
@@ -37648,7 +38011,10 @@
           "given": "idempotency records for several operations",
           "when": "inspected",
           "then": "each holds only operation key and grant version; no token/credential",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_4_idempotency_store_no_secret"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38224,14 +38590,16 @@
       "level": "Task",
       "title": "T06 core/diff_scope（AT-G1）＋evaluator 掛鉤",
       "parentId": "S-DA-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-24T21:45:02+08:00",
+      "updatedAt": "2026-12-25T02:33:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/351",
       "estimate": {
         "hours": 3
       },
@@ -38253,6 +38621,26 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "classify_diff(paths, protected)；pr.merge 命中受保護路徑→DENIED（不論有無 grant）；LESSONS 邊界語意，不用字串前綴；受保護路徑清單為輸入。不碰 guard。"
+        },
+        {
+          "at": "2026-12-24T21:47:35+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。classify_diff 逐段比對受保護路徑，讀不懂的一律命中；evaluate_core 命中即 DENIED，不論有無 grant。清單＝內建預設加設定，設定只能增加。RED：未實作時 tests/diff_scope.rs 20 條中 19 條失敗（diff_paths 為 None 或空已由 T03 擋下）；GREEN：20 條全過。改名的新舊路徑由 PlatformStatusPort 的 adapter 都列入。未改 guard，未啟用任何真實能力。已知限制見 PR #351。"
+        },
+        {
+          "at": "2026-12-25T01:10:40+08:00",
+          "by": "dev-agent",
+          "text": "驗收退回後修正：內建清單改為涵蓋必要檢查與 hooks 會執行、載入或讀取設定的檔案（以資料夾為單位），並加入本 crate 與 AI 規則檔。新增 2 條測試（其一沿 workflow 與 hooks 的引用往下追，漏列即失敗），共 21 條全過。逐項理由見 PR #351。READY_FOR_TDD，待獨立驗證代理複驗。"
+        },
+        {
+          "at": "2026-12-25T02:05:53+08:00",
+          "by": "dev-agent",
+          "text": "內建清單補齊其餘 AI 規則檔；新增 1 條測試，從同步工具的原始碼讀出輸出目標，漏列即失敗。共 22 條全過。READY_FOR_TDD，待獨立驗證代理複驗。"
+        },
+        {
+          "at": "2026-12-25T02:33:27+08:00",
+          "by": "dev-agent",
+          "text": "內建清單補上 git、npm、dotnet、wix 與 Python 會自動載入的檔案，以及建置產物與 Windows 可執行的檔案類型，併入最新 main。已知限制：逐項清單無法保證完整，啟用 P3 前要再加一層；apps/ 內的 Cargo.toml、build.rs 與測試檔靠獨立驗收把關。READY_FOR_TDD，待獨立驗證代理複驗。"
         }
       ],
       "history": [
@@ -38262,6 +38650,66 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-24T21:47:35+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #351；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-DIFFSCOPE-02",
+      "level": "Task",
+      "title": "T14 core/diff_scope 產品資料夾判定（Owner 2026-12-25 追加）",
+      "parentId": "S-DA-03",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T03:43:24+08:00",
+      "startedAt": "2026-12-25T03:43:24+08:00",
+      "updatedAt": "2026-12-25T06:27:57+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/361",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-DA-03-1",
+        "S-DA-03-2",
+        "S-DA-03-3",
+        "S-DA-03-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T03:43:24+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：自動授權只能用於改動全部落在 apps/、docs/ 的 PR，其餘一律由 Owner 手動合併。規格見 03 §3.1.1 與 07 T14；.feature 不動，不碰 guard，不啟用任何真實能力。RED：新增的測試有 4 條失敗；GREEN：全過。已知限制：apps/ 內的 Cargo.toml、build.rs 與測試檔靠獨立驗收把關。含規格文字，PR 的合併需 Owner 點名授權。"
+        },
+        {
+          "at": "2026-12-25T06:27:57+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #361。tests/diff_scope.rs 28 條全過；workspace 1792 過、0 失敗；31 個變異全被抓到。合併需 Owner 點名授權。待獨立驗證代理驗收。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T03:43:24+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-25 追加；接在 PR #351 之後。"
+        },
+        {
+          "at": "2026-12-25T06:27:57+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #361；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -38330,14 +38778,16 @@
       "level": "Task",
       "title": "T08 app/execute preflight＋operation key＋序列化＋post-merge",
       "parentId": "S-DA-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T06:12:00+08:00",
+      "updatedAt": "2026-12-25T06:46:45+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/364",
       "estimate": {
         "hours": 4
       },
@@ -38358,6 +38808,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "ALLOWED→preflight 重讀→operation key（repo+PR+head+target+action）→序列化→FakeMergeExecutor→驗 SHA/target→post-merge→COMPLETE_AND_TRIGGER；head 變→BLOCKED；無 expected head→拒；稽核無祕密。"
+        },
+        {
+          "at": "2026-12-25T06:46:45+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #364。execute 不採信傳入的決策：重讀全部證據並重新判定，先寫稽核、再 reserve、再交給 fake executor 一次；結果不明一律 RECONCILE，紀錄留在 InFlight。RED：21 條全失敗；GREEN：21 條全過。workspace 1831 過、0 失敗。70 個變異全被抓到。只接 fake，不啟用任何真實能力。規格沒寫的作法列在 PR，待審查確認。"
         }
       ],
       "history": [
@@ -38367,6 +38822,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T06:46:45+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #364；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -38375,14 +38837,16 @@
       "level": "Task",
       "title": "T09 IdempotencyStorePort＋去重（NO_DUPLICATE_EFFECT）",
       "parentId": "S-DA-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T09:39:34+08:00",
+      "updatedAt": "2026-12-25T09:59:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/368",
       "estimate": {
         "hours": 2
       },
@@ -38402,6 +38866,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "operation key＋grant 版本去重；重複事件→NO_DUPLICATE_EFFECT、executor 不再呼叫、無第二筆副作用稽核；不同 head＝新 operation；in-flight 重放→已記錄結果；store 無祕密。"
+        },
+        {
+          "at": "2026-12-25T09:59:13+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #368。InMemoryIdempotencyStore：每個 operation key 一筆紀錄，reserve 原子且不覆寫，讀不到或損壞一律回錯誤。RED：16 條全失敗；GREEN：全過。workspace 1856 過、0 失敗。35 個變異全被抓到。只接 fake，不啟用任何真實能力。P3 前須持久化：依 Q2 定案 P2 只做記憶體版，程式結束紀錄就消失；啟用真實合併前，須換成重新啟動後仍在、寫入完成才回成功的儲存，並補測程式重新啟動。"
         }
       ],
       "history": [
@@ -38411,6 +38880,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T09:59:13+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #368；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

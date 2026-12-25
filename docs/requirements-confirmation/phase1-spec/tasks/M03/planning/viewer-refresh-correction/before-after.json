@@ -30,8 +30,10 @@
       "MissingBinding",
       "StaleOwner",
       "PreviewClosed when the preview itself is closed",
-      "DependencyNotReady from a malformed identity record, which is reported before the caller is checked"
+      "DependencyNotReady from a malformed identity record, which is reported before the caller is checked",
+      "StaleRevision when the request expected_revision is wrong and the preview revision is newer than the captured revision"
     ],
+    "superseded": "cases 0 and 1 (MissingBinding, StaleOwner) by ../viewer-close-correction/before-after.json, Owner decision 2026-12-24; case 3 confirmed by the same decision",
     "status": "SEALED_DESIGN_KEPT_NO_SEPARATE_OWNER_DECISION"
   }
 ]

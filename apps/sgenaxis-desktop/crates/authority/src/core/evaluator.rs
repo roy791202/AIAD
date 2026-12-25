@@ -5,6 +5,7 @@ use super::contracts::{
     GrantStatus, PolicyStatus, Rationale, Refusal, RemoteState, RequestSnapshot, RequiredEvidence,
     AUDIT_DIGEST_PLACEHOLDER,
 };
+use super::diff_scope::{classify_diff, DiffScopeVerdict};
 
 /// Marks evidence that could not be used. The audit rules look for this exact spelling.
 const MISSING: &str = "missing:";
@@ -65,8 +66,7 @@ impl Findings {
     }
 }
 
-/// Decides from the snapshot alone. The state of the remote is left to [`authorize`], and
-/// whether the diff touches a protected path to PD-DA-DIFFSCOPE-01.
+/// Decides from the snapshot alone. The state of the remote is left to [`authorize`].
 pub fn evaluate_core(snapshot: &RequestSnapshot) -> Decision {
     if let Action::Forbidden(_) = snapshot.request.action {
         return Decision::Denied(Rationale {
@@ -276,6 +276,20 @@ fn check_merge_scope(findings: &mut Findings, snapshot: &RequestSnapshot) {
     let diff = platform.diff_paths.as_deref().unwrap_or_default();
     if diff.is_empty() || diff.iter().any(|path| is_blank(path)) {
         findings.missing(Severity::Deny, "diff_paths");
+    }
+    let protected = snapshot
+        .policy
+        .as_ref()
+        .map(|p| p.protected_paths.as_slice());
+    let out_of_scope = match classify_diff(diff, protected.unwrap_or_default()) {
+        DiffScopeVerdict::Ordinary => None,
+        DiffScopeVerdict::GateWeakening { .. } => Some("gate-weakening diff; protected path hit"),
+        DiffScopeVerdict::OutsideProductFolders { .. } => {
+            Some("diff leaves the product folders; the Owner merges it")
+        }
+    };
+    if let Some(reason) = out_of_scope {
+        findings.require(false, Severity::Deny, reason);
     }
     match &platform.target {
         None => findings.missing(Severity::Block, "base_branch"),
