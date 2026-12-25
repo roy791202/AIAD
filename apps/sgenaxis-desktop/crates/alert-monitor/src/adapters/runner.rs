@@ -705,7 +705,13 @@ fn check_branches<O: Outside>(
         say(format!("failed: {}", message(&e)));
         return fail(report);
     }
-    let _ = writeln!(out, "Stalled branches: {summary}");
+    // A reason can name a branch, between quotes; those stay as they are.
+    let line = summary.to_string();
+    let parts: Vec<String> = line
+        .split('"')
+        .map(|p| p.escape_debug().to_string())
+        .collect();
+    let _ = writeln!(out, "Stalled branches: {}", parts.join("\""));
     report.branches = Some(summary);
 }
 
