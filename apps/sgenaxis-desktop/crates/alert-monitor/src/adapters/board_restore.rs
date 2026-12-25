@@ -8,7 +8,7 @@
 //!
 //! It can be ended at any step and started again: `marks.json` is finished before the
 //! board changes, and the board changes in one step.
-use crate::adapters::boardjson::BoardJsonFile;
+use crate::adapters::boardjson::{BoardJsonFile, MONITOR};
 use crate::adapters::config::replace_file;
 use crate::adapters::git_guard::{Git, BOARD};
 use crate::adapters::instance_lock::LockError;
@@ -158,7 +158,13 @@ fn restore<O: Outside>(
     // As in a tick, an interrupted write is finished first; saved only once it is clear
     // that the board will be put back.
     let settled = memory.recovered(&files.board)?;
-    let found = compare(&committed, &board, settled.written());
+    let mut found = compare(&committed, &board, settled.written());
+    let is_state = |field: &String| field == MONITOR;
+    if found.others.iter().any(is_state) && settled.has_shown(board.get(MONITOR)) {
+        found.others.retain(|field| !is_state(field));
+        let what = "the state of the monitor: how its last checks went";
+        found.marks.push(what.into());
+    }
     let would = if dry_run { "would be" } else { "are to be" };
     if !found.marks.is_empty() {
         say(&format!("Marks of the monitor that {would} removed:"));

@@ -5,7 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
-/// Monitor liveness kept in its own file, never on a card.
+/// Monitor liveness kept in its own file, never on a card. The board can show a copy.
 #[derive(Debug, Clone)]
 pub struct StateFile {
     path: PathBuf,
@@ -22,6 +22,11 @@ fn io_err(what: &str, e: std::io::Error) -> PortError {
 }
 
 impl StateFile {
+    /// What is saved, as the board shows it (PD-ALERT-LIVENESS-01).
+    pub fn to_json(&self) -> Result<Value, PortError> {
+        Ok(self.load()?.to_json())
+    }
+
     /// A file that does not exist yet is an empty state.
     fn load(&self) -> Result<MemoryState, PortError> {
         let text = match fs::read_to_string(&self.path) {
@@ -44,10 +49,7 @@ impl StateFile {
     fn update(&self, change: impl FnOnce(&mut MemoryState)) -> Result<(), PortError> {
         let mut state = self.load().unwrap_or_default();
         change(&mut state);
-        let degraded = state
-            .degraded
-            .map(|(at, reason)| json!({ "at": at, "reason": reason }));
-        let text = json!({ "lastSuccessTick": state.last_success, "degraded": degraded });
+        let text = state.to_json();
         let mut name = self.path.file_name().unwrap_or_default().to_os_string();
         name.push(format!(".{}.tmp", std::process::id()));
         let tmp = self.path.with_file_name(name);
@@ -83,6 +85,16 @@ impl MonitorStatePort for StateFile {
 pub struct MemoryState {
     last_success: Option<String>,
     degraded: Option<(String, String)>,
+}
+
+impl MemoryState {
+    fn to_json(&self) -> Value {
+        let degraded = self.degraded.as_ref();
+        json!({
+            "lastSuccessTick": self.last_success,
+            "degraded": degraded.map(|(at, reason)| json!({ "at": at, "reason": reason })),
+        })
+    }
 }
 
 impl MonitorStatePort for MemoryState {

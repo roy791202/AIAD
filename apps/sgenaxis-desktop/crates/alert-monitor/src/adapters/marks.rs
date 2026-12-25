@@ -77,6 +77,9 @@ struct Marks {
     events: Vec<Value>,
     /// Created FIX cards, filled by T10.
     fix_cards: Vec<Value>,
+    /// What the board may show about the monitor itself, by [`Memory::note_shown`]; null
+    /// is no such field. In the file only if there is any: older files do not have it.
+    shown: Vec<Value>,
 }
 
 /// The values of an object with exactly these keys.
@@ -189,8 +192,10 @@ impl Mark {
 impl Marks {
     /// `None` if anything is missing, unknown, impossible or given twice.
     fn read(v: &Value) -> Option<Self> {
+        let mut known = v.clone();
+        let shown = known.as_object_mut()?.remove("shown");
         let [_, pending, written, red_starts, events, fix_cards] = values(
-            v,
+            &known,
             [
                 "version",
                 "pending",
@@ -224,6 +229,10 @@ impl Marks {
             red_starts,
             events: list(events, event)?,
             fix_cards: fix_cards.as_array()?.clone(),
+            shown: match shown {
+                Some(shown) => shown.as_array()?.clone(),
+                None => Vec::new(),
+            },
         })
     }
 
@@ -241,7 +250,7 @@ impl Marks {
                 })
             })
             .collect();
-        let all = json!({
+        let mut all = json!({
             "version": VERSION,
             "pending": marks(&self.pending),
             "written": marks(&self.written),
@@ -249,6 +258,9 @@ impl Marks {
             "events": self.events,
             "fixCards": self.fix_cards,
         });
+        if !self.shown.is_empty() {
+            all["shown"] = json!(self.shown);
+        }
         format!("{all:#}\n")
     }
 
@@ -436,6 +448,31 @@ impl Memory {
             .iter()
             .find(of_card)
             .map(|r| r.since.as_str())
+    }
+
+    /// Note that `next` is about to replace `here` as what the board shows about the
+    /// monitor; `None` is no such field. Until the next time both count as the monitor's:
+    /// whether the board was written is not known for sure.
+    pub fn note_shown(
+        &mut self,
+        here: Option<&Value>,
+        next: Option<&Value>,
+    ) -> Result<(), PortError> {
+        let entry = |v: Option<&Value>| v.cloned().unwrap_or(Value::Null);
+        let next = entry(next);
+        let mut marks = self.marks.clone();
+        marks.shown.retain(|v| *v == entry(here) && *v != next);
+        marks.shown.push(next);
+        self.save(marks)
+    }
+
+    /// Whether the monitor made the board show this about itself, or was about to.
+    pub fn has_shown(&self, here: Option<&Value>) -> bool {
+        match here {
+            // The monitor writes no null: that is a person's.
+            Some(Value::Null) => false,
+            here => self.marks.shown.contains(here.unwrap_or(&Value::Null)),
+        }
     }
 
     /// Everything the monitor wrote, oldest first.
