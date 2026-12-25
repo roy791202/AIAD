@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — BDD（預製期步驟 5）
 
 > **層級：[L0 行為／驗收]**。每個 Story 的 Gherkin 情境（Given/When/Then），情境 ID `S-P3-0N-M`，含正常/負向/邊界/安全。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；預製審查是否結束待 Owner 確認（D-P3-15）。**未派工、未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > 合併後拆成 `docs/bdd/S-P3-01.feature … S-P3-08.feature`。承接 [步驟 4 Stories]。只寫可觀察行為，不寫實作。
 
 ## 涵蓋原則
@@ -344,10 +344,10 @@ Feature: Real adapters add no bypass surface (governance)
     Then only allowlisted merge/read commands are possible; no --admin, no "gh api" write verb, no force
 
   # Pending Owner decision: D-P3-6 (09-open-decisions.md)
-  Scenario: S-P3-06-6 Only the designated command runner may start a process (structure)
-    Given the adapters source
-    When it is scanned
-    Then only the one designated file uses a process facility and no adapter uses a network facility
+  Scenario: S-P3-06-6 The engine itself cannot start a program or reach the network (structure)
+    Given the sources of the engine crate and of the assembly crate
+    When they are scanned
+    Then no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program
 
   # Pending Owner decision: D-P3-6 (09-open-decisions.md)
   Scenario: S-P3-06-7 Only the designated adapters implement the merge port (structure)
@@ -442,7 +442,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
   Scenario: S-P3-08-4 The release requires a real approvedBy and a rollback plan (governance)
     Given the v0.2.0 Prod deployment card
     When it is validated
-    Then approvedBy is a real non-dev-agent approver and rollbackPlan is present
+    Then approvedBy is a real non-dev-agent approver and rollbackPlan is present, and neither the engine nor the Prod gate takes the card alone as proof of that approval
 
   Scenario: S-P3-08-5 Any unauthorized side effect is a hard health failure → rollback
     Given the health metrics after enablement
@@ -456,9 +456,9 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 
   # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   Scenario: S-P3-08-7 Observing records what would have been decided and nothing else
-    Given the policy mode is observe and a request that would otherwise be ALLOWED
+    Given a repository whose policy mode is observe and a request that would otherwise be ALLOWED
     When the engine observes it
-    Then the audit records DENIED together with the would-be result, and nothing is reserved or merged
+    Then the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged
 
   # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   Scenario: S-P3-08-8 The observing entry cannot reserve or send (structure)
@@ -483,6 +483,18 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     Given a budget, digest, fingerprint or time that is missing, used up or cannot be determined
     When a request is evaluated
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
+
+  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  Scenario: S-P3-08-12 Every repository has its own mode
+    Given one repository set to on, one set to observe and one that is not listed
+    When a request for each is evaluated
+    Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
+
+  # Pending Owner decision: D-P3-1/14 (09-open-decisions.md)
+  Scenario: S-P3-08-13 The observing assembly holds no executor
+    Given a repository whose mode is observe
+    When the assembly runs for it
+    Then it calls the observing entry only, builds neither a merge executor nor an idempotency store, and refuses a repository with any other mode
 ```
 
 ---
@@ -517,8 +529,9 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 送出前重讀 base、不確定就不算拒絕 | S-P3-03-10/-11 |
 | 卡住的操作看得見、人工結案 | S-P3-04-10/-11/-12 |
 | 撤銷與核准有證明並綁定內容 | S-P3-05-7/-8/-9 |
-| 只有指名的執行端；正式組裝沒有 fake | S-P3-06-6/-7/-8/-9 |
-| 觀察不產生作用 | S-P3-08-7/-8 |
+| 引擎不能啟動程序；只有指名的執行端；正式組裝沒有 fake | S-P3-06-6/-7/-8/-9 |
+| 觀察不產生作用 | S-P3-08-7/-8/-13 |
+| 每個 repo 各自的 mode | S-P3-08-12 |
 | 政策檔無效即拒絕、只讀可信 commit | S-P3-08-9/-10/-11 |
 | 稽核單一寫入者、無疑似憑證文字 | S-P3-04-13/-14、S-P3-02-6 |
 
@@ -533,5 +546,5 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | S-P3-05 | 10 | `s_p3_05_*` |
 | S-P3-06 | 9 | `s_p3_06_*` |
 | S-P3-07 | 9 | `s_p3_07_*` |
-| S-P3-08 | 11 | `s_p3_08_*` |
-| 合計 | 82 | — |
+| S-P3-08 | 13 | `s_p3_08_*` |
+| 合計 | 84 | — |

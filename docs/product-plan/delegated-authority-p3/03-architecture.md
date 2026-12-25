@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 架構骨架（預製期步驟 3）
 
 > **層級：[L1 架構]**（模組邊界、分層、Ports↔Adapters、依賴圖、跨層資料流、目錄；不含 L2 完整方法簽名與 L3 實作）。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；預製審查是否結束待 Owner 確認（D-P3-15）。**未派工、未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > 承接 [01-requirements.md](01-requirements.md)／[02-ui-ux.md](02-ui-ux.md)，並**沿用 P2 的 ports 與不變量設計**（詳見 `docs/product-plan/delegated-authority/03-architecture.md`）。**前置**：P2 已實作並合併（2026-12-25），P3 的真實 adapter 替換 P2 的 fake adapter。
 
 ## 1. 架構選型：沿用 P2 的六角（Ports & Adapters）＋洋蔥，P3 只加 adapter
@@ -23,15 +23,15 @@ crates/authority/
     identity/  ← 真實簽發者/核准驗證
     certification/ ← 真實憑證/指紋/摘要驗證
     policy/    ← 真實政策讀取（旗標、白名單、預算、受保護清單；只讀）
-    seam/      ← 共用介面（CommandRunner、SecretSource）與唯一可啟動程序的檔案（待 Owner 決定，D-P3-6）
+    seam.rs    ← 共用介面（CommandRunner、HttpClient、SecretSource），只有介面，由 T01 建立
     secrets/   ← 橫切：執行時從安全來源載入憑證（env / 祕密管理）；不落地明文
     （publish/ ← 延後，P3-D 不在本輪）
 ```
 
-- **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**（共用的 `seam` 除外）、不得 import app。現行 `layering.rs` 還沒有檢查互相 import，由 T01 補上。
+- **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**（共用的 `seam` 除外）、不得 import app。互相 import 的檢查由 T01 補上。
 - **分層規則的窄幅放寬（與 P2 的明確矛盾——P3-OQ-7，Owner 2026-12-24 已決＝選 b）**：P2 的 `layering.rs`（如 `s_da_layering_adapters_no_net_or_process`）**禁止任何 adapter 使用 net/process**（P2 adapter 全 fake）；P3 的真實 GitHub adapter 必須跑 `gh`／連網。
   - **決議（b）**：全 adapter 仍**禁直接 net/process**，一律經注入的 `CommandRunner`／`HttpClient` seam（實際 I/O 收斂在少數受審查的 seam 實作）；分層測試改為「只允許 seam 類型使用 process/net，其餘 adapter 與 core/ports/app 一律禁」。
-  - **OQ-7 沒有處理的部分**：S-DA-04-2 與 `tests/executor_structural.rs` 也禁止第二個合併執行端。只放行指名的一個執行端與一個啟動程序的檔案，待 Owner 決定（D-P3-6，[09 §3](09-open-decisions.md)）。
+  - **OQ-7 沒有處理的部分**：S-DA-04-2 與 `tests/executor_structural.rs` 也禁止第二個合併執行端。建議引擎保留全部 net／process 禁令，只放行指名的一個執行端，真正啟動 `gh` 的程式放組裝 crate 再注入；待 Owner 決定（D-P3-6，[09 §3](09-open-decisions.md)）。
   - （未採的 (a)＝「僅 `adapters/github` 整個模組放寬」，面積較大故不取。）b 維持「繞過面不可表達」與「可離線單元測試」，面積最小。
 - **祕密載入（secrets）**：屬基礎設施，注入到 github/registry 等 adapter 的建構；`core/ports/app` **看不到**憑證型別。
 
@@ -44,10 +44,10 @@ crates/authority/
 | `RegistryPort` | InMemory 空 | **真實 registry**（登錄/撤銷/查詢）；與 P2 同一規則：版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記 | P3-C |
 | `IdentityPort` | Mock | **真實簽發者/核准驗證** | P3-C |
 | `CertificationPort` | Fake | **真實憑證/指紋/摘要驗證** | P3-C |
-| `AuditStorePort` | File JSONL | 沿用 P2 檔案實作；跨程序寫入與整檔讀取由 T26 補強，疑似憑證的請求文字由 T27 處理 | — |
+| `AuditStorePort` | File JSONL | 沿用 P2 檔案實作；跨程序寫入由 T26 補強，疑似憑證的請求文字由 T27 處理；整檔讀取由 T31 處理 | — |
 | `IdempotencyStorePort` | InMemory（只有記憶體版） | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換）；只以 operation key 去重，須支援 `in_flight`，並保存 `reserved_at` 與 `decision_id`（P2 的 03 §3.5）；同時只能有一個程序保留成功 | P3-B（T07） |
 | `ClockPort` | Fixed（只有固定時鐘） | SystemClock | P3-E（T18） |
-| `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-E（讀檔 T17、數值 T18、清單 T06b、旗標 T15、白名單 T15b） |
+| `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-E（讀檔 T17、數值 T18，都在組裝 crate、清單 T06b、旗標 T15、白名單 T15b） |
 | `PublishExecutorPort` | FakePublish | **延後（P3-D，不在本輪）** | — |
 
 > 關鍵：所有對應都是「**換實作、不換契約**」。Port 介面一個字不改（INV-P3-6）。
@@ -116,8 +116,8 @@ crates/authority/
       registry/ mod.rs                               ← 真實登錄/撤銷
       identity/ mod.rs   certification/ mod.rs        ← 真實驗證
       policy/   mod.rs                               ← 真實政策讀取（只讀）
-      seam/     mod.rs  process_runner.rs             ← 共用介面；唯一可啟動程序的檔案（D-P3-6）
-      clock_system.rs  idempotency_file.rs            ← 系統時鐘、檔案式冪等紀錄
+      seam.rs                                         ← 共用介面（T01）
+      idempotency_file.rs                             ← 檔案式冪等紀錄（T07）
       secrets/  mod.rs                                ← 憑證載入（env/祕密管理）
   tests/
     layering.rs（擴充：adapters/secrets 仍不得被內層 import；net/process 只經注入 seam，OQ-7 已決＝b）

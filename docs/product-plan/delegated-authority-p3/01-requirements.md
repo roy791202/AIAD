@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 需求與規劃（預製期步驟 1）
 
 > **層級：[L0 範圍／需求]**。本步只談需求、情境、非功能需求、不變量、範圍外、里程碑、待決。不含 L1 架構、L2 介面、L3 實作。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；預製審查是否結束待 Owner 確認（D-P3-15）。**未派工、未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > **既定前提**：承接 P2.0 的 ports 與不變量設計；L0 決策 Q1–Q5（Owner 2026-12-24 核准，見 §9）。**P2 的 13 張 PD-DA 實作工單與稽核補強都已完成並合併（2026-12-25），P3 的實作前置已滿足；各工單自己的前置見 07。**
 
 ## 1. 背景與目標
@@ -109,10 +109,10 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **OQ-1**：test repo＝**專用拋棄式 private repo**，白名單預設只含它。
 - **OQ-2**：**環境變數注入**；fine-grained token 只授權 sandbox、**無 admin**；正式 token 另開、另命名。
 - **OQ-3**：**Prod 關卡前**收緊 main ruleset 並加 CODEOWNERS，權威核准者＝**Owner**。
-- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，建議第一次真實合併前）。
+- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，提議進入正式 repo 前，並同步改 08 的關卡）。
 - **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。如何證明尚待 Owner 決定（D-P3-8，[09 §5](09-open-decisions.md)）。
 - **OQ-6**：本輪止於「能力就緒、旗標 off」，**不發 v0.2.0**；發版留獨立 PR（T16）。
-- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時不需要 `HttpClient`；放行範圍見 D-P3-6。
+- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時 `HttpClient` 只有介面與 fake，不做真的；真正啟動 `gh` 的程式放哪裡見 D-P3-6。
 - **OQ-8**：test 期冪等/登錄＝**檔案式持久化、過 port**（跨重啟成立）；DB 後換。
 - **不在本授權內（只寫文件，執行前另請 Owner；token 由 Owner 自建）**：實際建立 test repo、建立/處理任何 token、改 main ruleset、加 CODEOWNERS 檔。
 

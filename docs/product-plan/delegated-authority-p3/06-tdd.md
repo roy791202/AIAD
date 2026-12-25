@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — TDD（預製期步驟 6）
 
 > **層級：[L2 介面→L3 測試]**。每情境列測試（名稱帶情境 ID、層級）、fixtures/seams、valid-RED、追溯。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；預製審查是否結束待 Owner 確認（D-P3-15）。**未派工、未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 
 ## 1. 測試策略（P3 和 P2 不同）
 
@@ -93,7 +93,7 @@
 | 06-3 | `s_p3_06_3_merge_port_narrow` | S | 型別：merge 無 force/target-override 等繞過參數 |
 | 06-4 | `s_p3_06_4_no_cred_type_leak` | S | core/ports/app 無憑證型別 |
 | 06-5 | `s_p3_06_5_gh_command_allowlist` | S | 掃描：github adapter 僅白名單指令，無 --admin/gh api 寫入/force |
-| 06-6 | `s_p3_06_6_one_process_file` | S | 只有指名的檔案可用 process；沒有網路 |
+| 06-6 | `s_p3_06_6_engine_has_no_process` | S | 引擎維持全部禁令；組裝 crate 只有一個檔案可啟動程序 |
 | 06-7 | `s_p3_06_7_designated_executors` | S | 完整清單比對，多一個或少一個都失敗 |
 | 06-8 | `s_p3_06_8_no_fakes_with_real_executor` | U＋S | 逐一換成 fake 或缺少 → 不啟動 |
 | 06-9 | `s_p3_06_9_request_stored_first` | U | 寫不進去 → 不送出；重啟後可對帳 |
@@ -116,11 +116,13 @@
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
 | 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15b 實作）**；預設只 test repo |
-| 08-7 | `s_p3_08_7_observe_records_would_be` | U | 一筆 DENIED＋`would_be:*`；`off` 時不觀察 |
+| 08-7 | `s_p3_08_7_observe_records_would_be` | U | 一筆 DENIED＋`would_be:*` 與原本的理由；`off` 時不觀察 |
 | 08-8 | `s_p3_08_8_observe_has_no_effect_ports` | S | 型別檢查 |
 | 08-9 | `s_p3_08_9_bad_policy_file_denies` | U | 表格逐一涵蓋 → DENIED |
 | 08-10 | `s_p3_08_10_trusted_commit_and_local_stop` | U | 其他版本不採用；停止檔只能關閉 |
 | 08-11 | `s_p3_08_11_running_values` | U | 逐一缺少／用盡 → DENIED；grant 不符 → BLOCKED |
+| 08-12 | `s_p3_08_12_mode_per_repository` | U | 逐 repo 判定；未列出等於 off |
+| 08-13 | `s_p3_08_13_observe_assembly` | U＋S | 沒有建立執行端；其他 mode 不觀察 |
 
 ## 4. valid-RED 策略（greenfield）
 
@@ -154,11 +156,11 @@
 | S-P3-01 | 01-1..12 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20 |
 | S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12b、T12c、T27 |
 | S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12b |
-| S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26 |
+| S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
 | S-P3-05 | 05-1..10 → `s_p3_05_*` | T10、T11、T21 |
-| S-P3-06 | 06-1..9 → `s_p3_06_*`（S） | T01、T05、T12、T12c、T24、T25 |
+| S-P3-06 | 06-1..9 → `s_p3_06_*`（S） | T01、T05、T12、T12c、T18、T24、T25 |
 | S-P3-07 | 07-1..9 → `s_p3_07_*`（I/U） | T13、T13b、T14、T14b |
-| S-P3-08 | 08-1..11 → `s_p3_08_*` | T15、T15b、T16、T17、T18、T19 |
+| S-P3-08 | 08-1..13 → `s_p3_08_*` | T15、T15b、T16、T17、T18、T19、T30 |
 
 ## 8. 下一步
 

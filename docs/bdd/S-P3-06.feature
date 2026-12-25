@@ -41,10 +41,10 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
 
   # Pending Owner decision: D-P3-6 (09-open-decisions.md)
   @S-P3-06-6
-  Scenario: Only the designated command runner may start a process (structure)
-    Given the adapters source
-    When it is scanned
-    Then only the one designated file uses a process facility and no adapter uses a network facility
+  Scenario: The engine itself cannot start a program or reach the network (structure)
+    Given the sources of the engine crate and of the assembly crate
+    When they are scanned
+    Then no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program
 
   # Pending Owner decision: D-P3-6 (09-open-decisions.md)
   @S-P3-06-7

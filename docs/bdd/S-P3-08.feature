@@ -35,7 +35,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
   Scenario: The release requires a real approvedBy and a rollback plan (governance)
     Given the v0.2.0 Prod deployment card
     When it is validated
-    Then approvedBy is a real non-dev-agent approver and a rollbackPlan is present
+    Then approvedBy is a real non-dev-agent approver and a rollbackPlan is present, and neither the engine nor the Prod gate takes the card alone as proof of that approval
 
   @S-P3-08-5
   Scenario: Any unauthorized side effect is a hard health failure that triggers rollback
@@ -52,9 +52,9 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
   # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   @S-P3-08-7
   Scenario: Observing records what would have been decided and nothing else
-    Given the policy mode is observe and a request that would otherwise be ALLOWED
+    Given a repository whose policy mode is observe and a request that would otherwise be ALLOWED
     When the engine observes it
-    Then the audit records DENIED together with the would-be result, and nothing is reserved or merged
+    Then the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged
 
   # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   @S-P3-08-8
@@ -83,3 +83,17 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     Given a budget, digest, fingerprint or time that is missing, used up or cannot be determined
     When a request is evaluated
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
+
+  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  @S-P3-08-12
+  Scenario: Every repository has its own mode
+    Given one repository set to on, one set to observe and one that is not listed
+    When a request for each is evaluated
+    Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
+
+  # Pending Owner decision: D-P3-1/14 (09-open-decisions.md)
+  @S-P3-08-13
+  Scenario: The observing assembly holds no executor
+    Given a repository whose mode is observe
+    When the assembly runs for it
+    Then it calls the observing entry only, builds neither a merge executor nor an idempotency store, and refuses a repository with any other mode

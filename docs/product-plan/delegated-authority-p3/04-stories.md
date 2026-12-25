@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — Epic→Feature→Story（預製期步驟 4）
 
 > **層級：[L0→work 切分]**。把需求/架構拆成 Epic→Feature→Story（流程/Owner 視角、1 Sprint 內完成、估 Story Point）。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；預製審查是否結束待 Owner 確認（D-P3-15）。**未派工、未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > 依 Q5 本輪只做 `pr.merge`（P3-A/B/C/E）；`asset.publish`（P3-D）延後。承接 [步驟 1–3 草稿]。
 
 ## 1. Epic（新開）
@@ -56,5 +56,5 @@ S-P3-06 結構治理（貫穿，隨各 adapter Story 一起）──────
 - **OQ-Epic-P3〔已決＝A〕**：新開 `EPIC-P3-DELAUTH`（Owner 2026-12-24 步驟 5 核准）。
 - Story 的真實標的（test repo）、憑證、簽發者等依 **P3-OQ-1~8 決議（Owner 2026-12-24，見 01 §9）**；不阻擋 Story 切分本身。
 - 獨立審查（2026-12-24）新增的需求（標的白名單、gh 指令白名單、合併不重試、證據綁 head、受保護路徑含政策/引擎原始碼）已反映到步驟 5 情境與步驟 7 工單。
-- 2026-12-25 盤點後新增 25 條情境與 11 張工單，Story 不變；見 [09](09-open-decisions.md) 與 07。SP 未重估。
+- 2026-12-25 盤點後新增 27 條情境與 15 張工單，Story 不變；見 [09](09-open-decisions.md) 與 07。SP 未重估。
 - **下一步**：步驟 5（BDD）→ 已完成；見 `05-bdd.md` 與 `docs/bdd/S-P3-0*.feature`。
