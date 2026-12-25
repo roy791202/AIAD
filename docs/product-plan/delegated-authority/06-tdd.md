@@ -190,6 +190,23 @@
 
 > 05-3：InFlight 沒有最終結果，「已記錄結果」指回 `Ok(RECONCILE)`，不重新執行。
 
+## 6.1 稽核補強（2026-12-25，**待實作**；規格見 03 §3.5，工單見 07 §4.1）
+
+測試名是預定名稱，現在都還不存在。
+
+| 情境 | 測試 | 設定 | 斷言 |
+|---|---|---|---|
+| 04-6 | `s_da_04_6_reserve_failure_records_not_sent` | `reserve` 失敗 | `Err(BLOCKED)`；稽核依序是 ALLOWED、BLOCKED（`NOT_SENT`、`reserve:failed`），後者指向前者的 `decision_id`；executor 0 次 |
+| 04-6 | `s_da_04_6_existing_record_records_not_sent` | 步驟 2 沒有紀錄，`reserve` 時已有 InFlight／Completed | 回覆依 §3.4 的表；補一筆「未送出」；executor 0 次 |
+| 04-6 | `s_da_04_6_not_sent_audit_failure_keeps_the_reply` | 上述各列，且「未送出」稽核寫入失敗 | 回覆與紀錄都不變；不重試 |
+| 05-1 | `s_da_05_1_known_replay_writes_no_audit` | 步驟 2 就查到紀錄 | 稽核 0 筆 |
+| 05-3 | `s_da_05_3_completed_record_names_its_audit` | `execute`、`reconcile` 各結案一次；另一組第一次 `complete` 失敗後再結案 | 紀錄的 `decision_id` 等於最後結案那筆稽核；空白的 `decision_id` → `Rejected` |
+| 06-3 | `s_da_06_3_only_the_named_audit_counts` | 兩個呼叫同時結案，得到不同結論 | 紀錄指到的稽核與紀錄的結果一致；另一筆不算數 |
+| 05-3 | `s_da_05_3_reserved_at_is_set_once` | 保留後重放、重新核發 grant、`complete`；另一組 `release` 後重新保留 | 前者 `reserved_at` 不變；後者更新；佔位或無法解析的時間 → `Rejected` |
+| 05-3 | `s_da_05_3_later_allowed_does_not_move_reserved_at` | InFlight 之後再 `evaluate` 一次得到 ALLOWED | `in_flight` 回傳的時間不變 |
+
+> 既有的 `s_da_05_4_idempotency_store_no_secret` 斷言紀錄沒有任何文字欄位，會與 `decision_id`、`reserved_at` 衝突；要先由 Owner 決定 07 §4.1 的 D-AUD-1，不可自行改斷言。
+
 ## 7. S-DA-06（撤銷/對帳/平台/post-merge）
 
 **整合（reconcile ╳ 假 Port）**

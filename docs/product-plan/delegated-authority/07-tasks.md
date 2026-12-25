@@ -287,6 +287,39 @@
 - **完成定義**：共通＋03-* Green；02-*、07-* 不退步。
 - **工時**：2 h
 
+## 4.1 稽核補強：現行程式與規格的差距（2026-12-25）
+
+規格見 03 §3.5。以下是 main `2f3827d6` 的程式與它的差距。**只列出後續工作：沒有建卡、沒有派工，本文件不代表已實作。**
+
+| # | 現況 | 目標 |
+|---|---|---|
+| 1 | `execute` 寫 ALLOWED 之後，`reserve` 失敗或回已有的紀錄時直接回覆，沒有第二筆稽核 | 補「未送出」稽核 |
+| 2 | `complete` 只存結果，紀錄沒有 `decision_id`；`append_audit` 也不回傳它。多筆結果稽核只能靠 reason 比對哪一筆算數 | 紀錄指到對應的稽核 |
+| 3 | 紀錄沒有任何時間；`in_flight` 只有 key、版本與狀態 | 紀錄含 `reserved_at` |
+| 4 | `FakePublishExecutor` 已拒絕內容 digest 改變與同 version 不同 digest；但 `ports/` 的說明只寫了後者 | port 說明補上前者與「不確定就回 `Unavailable`」 |
+
+**後續工單（依序）**
+
+| 暫定 ID | 內容 | 改動範圍 | 相依 | 工時 | P3 接真實執行端前必須完成 |
+|---|---|---|---|---|---|
+| PD-DA-NOTSENT-AUDIT-01 | 差距 1；`append_audit` 改為回傳 `decision_id` | `app/evaluate.rs`、`app/execute.rs`、`tests/execute_app.rs` | 無 | 3 h | **是** |
+| PD-DA-RECORD-SPEC-01 | 依 D-AUD-1、D-AUD-2 的決定修訂 S-DA-05-4 與凍結的契約（`spec-change`） | `.feature`、03 §3.1.1、06 | Owner 決定 | 1 h | **是** |
+| PD-DA-RECORD-AUDITID-01 | 差距 2 | `ports/`、`idempotency_mem.rs`、`app/execute.rs`、`app/reconcile.rs` 與相關測試 | 前兩張 | 4 h | **是** |
+| PD-DA-RECORD-TIME-01 | 差距 3 | 同上 | PD-DA-RECORD-AUDITID-01 | 3 h | **是** |
+| PD-DA-PUBLISH-CONTRACT-01 | 差距 4；只改說明，並確認 fake 的測試涵蓋三項要求 | `ports/`、`tests/publish_app.rs` | D-AUD-2 | 1 h | 合併端不需要；**接真實發布執行端前必須完成**（`asset.publish` 真實化不在 P3 範圍） |
+
+- 改 `ports/` 的簽名時，所有測試的 stub 要一起改才能編譯，所以 PD-DA-RECORD-AUDITID-01 與 PD-DA-RECORD-TIME-01 會超過 5 個檔；每張仍只有一個行為。
+- 要在 P3 的 `PD-P3-DA-RECON-01`（檔案式冪等紀錄）之前完成：P3 工單不改 `ports`，而且檔案格式一旦有資料，再加欄位就要遷移。
+- 「卡住操作的定期檢查與通知」（P3 07 的派工前必補項目）要用 `reserved_at`，所以排在 PD-DA-RECORD-TIME-01 之後。
+
+**待 Owner 決定**
+
+- **D-AUD-1：S-DA-05-4 與新欄位**。情境寫「each record holds an operation key and grant version only」，`decision_id` 與 `reserved_at` 與字面不符。
+  - A（建議）：修訂 `.feature`，改為「紀錄只含 key、grant 版本、狀態、保留時間與稽核 `decision_id`，沒有祕密，也沒有任意文字」。可與 S-DA-05 Background 的用字修訂（§2）一起做。
+  - B：不改 `.feature`，在 06 註明 05-4 只限制識別資料。改動小，但規格字面與實作不一致。
+  - C：不加欄位，把時間與 `decision_id` 存在另一個 port。不動 05-4，但兩份資料無法一起寫入，會有不一致的空窗。
+- **D-AUD-2：修訂凍結的 `ports/`**。T01 之後凍結；差距 2、3 必須改 `IdempotencyStorePort`、`OperationRecord`、`OperationState`，差距 4 只改說明文字。建議核准，限 03 §3.5 列出的契約。
+
 ## 5. 切片規則檢查
 
 | 規則 | T01 | T02 | T03 | T04 | T05 | T06 | T07 | T08 | T09 | T10 | T11 | T12 | T13 |
@@ -314,5 +347,6 @@
 
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
 - **已決定（Owner 2026-12-25）**：T13 的 v0.2.0 基線檔不進版控；07-5 由獨立驗證者在本機執行並留紀錄，見 T13。
+- **仍待 Owner（2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。決定前不派工需要它們的工單。
 - **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。
