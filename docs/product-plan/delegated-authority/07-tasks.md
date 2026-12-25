@@ -215,7 +215,7 @@
   - **重新核發 grant 不能重送**：同 key 已有任何版本的紀錄，`reserve` 就回該紀錄。`complete`／`release` 的版本不符 → `Rejected`。
   - 實作唯讀的 `in_flight`，讓卡住的操作查得到（03 §3.4「卡住的操作」）。
   - `complete` 只接受 `COMPLETE_AND_TRIGGER` 與 `BLOCK_DOWNSTREAM_AND_ESCALATE`；`release` 只能移除 InFlight。
-  - 05-4（Owner 2026-12-25 修訂）：每筆紀錄最多只有 operation key、grant 版本、狀態與稽核編號（`decision_id`）。`decision_id` 尚未實作（§4.1）；沒有任何自由文字欄位。
+  - 05-4（Owner 2026-12-25 修訂）：每筆紀錄最多只有 operation key、grant 版本、狀態、保留時間（`reserved_at`）與稽核編號（`decision_id`）。後兩項尚未實作（§4.1）；沒有任何自由文字欄位。
 - **完成定義**：共通＋05-* Green；T08 不退步。
 - **工時**：2 h
 
@@ -296,31 +296,27 @@
 | 1 | `execute` 寫 ALLOWED 之後，`reserve` 失敗或回已有的紀錄時直接回覆，沒有第二筆稽核 | 補「未送出」稽核 |
 | 2 | `complete` 只存結果，紀錄沒有 `decision_id`；`append_audit` 也不回傳它。多筆結果稽核只能靠 reason 比對哪一筆算數 | 紀錄指到對應的稽核 |
 | 3 | 紀錄沒有任何時間；`in_flight` 只有 key、版本與狀態 | 紀錄含 `reserved_at` |
-| 4 | `FakePublishExecutor` 已拒絕內容 digest 改變與同 version 不同 digest；但 `ports/` 的說明只寫了後者 | port 說明補上前者與「不確定就回 `Unavailable`」 |
+| 4 | `FakePublishExecutor` 已拒絕內容 digest 改變與同 version 不同 digest。`ports/` 的說明寫了後者，並以「錯誤的意思與 `MergeExecutorPort` 相同」間接涵蓋「不確定就回 `Unavailable`」；**沒有寫的是「內容 digest 已變就拒絕」** | port 說明補上「內容 digest 已變就拒絕」與寫入後核對的要求 |
 
 **後續工單（依序）**
 
 | 暫定 ID | 內容 | 改動範圍 | 相依 | 工時 | P3 接真實執行端前必須完成 |
 |---|---|---|---|---|---|
 | PD-DA-NOTSENT-AUDIT-01 | 差距 1；`append_audit` 改為回傳 `decision_id` | `app/evaluate.rs`、`app/execute.rs`、`tests/execute_app.rs` | 無 | 3 h | **是** |
-| PD-DA-RECORD-SPEC-01 | 依 D-AUD-1、D-AUD-2 的決定修訂凍結的契約；若 05-4 要加保留時間，也在這張（`spec-change`） | 03 §3.1.1、06，必要時 `.feature` | Owner 決定 | 1 h | **是** |
-| PD-DA-RECORD-AUDITID-01 | 差距 2 | `ports/`、`idempotency_mem.rs`、`app/execute.rs`、`app/reconcile.rs` 與相關測試 | 前兩張 | 4 h | **是** |
+| PD-DA-RECORD-AUDITID-01 | 差距 2；結果與 `decision_id` 一次寫入 | `ports/`、`idempotency_mem.rs`、`app/execute.rs`、`app/reconcile.rs`、03 §3.1.1 與相關測試 | PD-DA-NOTSENT-AUDIT-01 | 5 h | **是** |
 | PD-DA-RECORD-TIME-01 | 差距 3 | 同上 | PD-DA-RECORD-AUDITID-01 | 3 h | **是** |
-| PD-DA-PUBLISH-CONTRACT-01 | 差距 4；只改說明，並確認 fake 的測試涵蓋三項要求 | `ports/`、`tests/publish_app.rs` | D-AUD-2 | 1 h | 合併端不需要；**接真實發布執行端前必須完成**（`asset.publish` 真實化不在 P3 範圍） |
+| PD-DA-PUBLISH-CONTRACT-01 | 差距 4；只改說明，並確認 fake 的測試涵蓋三項要求 | `ports/`、03 §3.1.1、`tests/publish_app.rs` | 無 | 1 h | 合併端不需要；**接真實發布執行端前必須完成**（`asset.publish` 真實化不在 P3 範圍） |
 
 - 改 `ports/` 的簽名時，所有測試的 stub 要一起改才能編譯，所以 PD-DA-RECORD-AUDITID-01 與 PD-DA-RECORD-TIME-01 會超過 5 個檔；每張仍只有一個行為。
+- **`Copy` 的影響**：`OperationState`、`OperationRecord` 現在是 `Copy`，存入文字後就不是了。PD-DA-RECORD-AUDITID-01 要一起改：取值改成借用或 `clone`，四個測試檔用 `const` 定義的 `Completed` 狀態改成函式，`tests/surface.rs` 固定的簽名也要更新。所以工時由 4 h 改為 5 h；PD-DA-RECORD-TIME-01 排在它後面，不必再做一次，維持 3 h。
+- 原本規劃的 PD-DA-RECORD-SPEC-01（修訂規格）**不再需要**：Owner 已決定，規格由本次修訂完成；§3.1.1 的程式片段由上面各張在改程式時同步。
 - 要在 P3 的 `PD-P3-DA-RECON-01`（檔案式冪等紀錄）之前完成：P3 工單不改 `ports`，而且檔案格式一旦有資料，再加欄位就要遷移。
 - 「卡住操作的定期檢查與通知」（P3 07 的派工前必補項目）要用 `reserved_at`，所以排在 PD-DA-RECORD-TIME-01 之後。
 
-**已決定（Owner 2026-12-25）**：S-DA-05-4 改為每筆紀錄最多只有 operation key、grant 版本、狀態與稽核編號（`decision_id`），差距 2 因此符合情境文字。
+**已決定（Owner 2026-12-25）**
 
-**待 Owner 決定**
-
-- **D-AUD-1：保留時間 `reserved_at` 放哪裡**。修訂後的 05-4 列出紀錄「最多」有哪些欄位，不含時間，所以差距 3 仍不能照 03 §3.5 實作。
-  - A（建議）：05-4 再加一項「保留時間」，與 key 同一筆寫入，不會不一致。
-  - B：時間存在另一個 port。不動 05-4，但兩份資料無法一起寫入，會有不一致的空窗。
-  - C：不保存時間。引擎無法判斷卡了多久，所有 InFlight 一律交人處理。
-- **D-AUD-2：修訂凍結的 `ports/`**。T01 之後凍結；差距 2、3 必須改 `IdempotencyStorePort`、`OperationRecord`、`OperationState`，差距 4 只改說明文字。建議核准，限 03 §3.5 列出的契約。
+- **D-AUD-1＝A**：S-DA-05-4 改為每筆紀錄最多只有 operation key、grant 版本、狀態、保留時間（`reserved_at`）與稽核編號（`decision_id`）；「不存 token 或憑證」不變。保留時間與 key 存在同一筆，不會不一致。
+- **D-AUD-2＝核准修訂凍結的 `ports/`**：只限 03 §3.5 列出的契約（`IdempotencyStorePort` 的 `reserve`、`complete`，`OperationRecord`、`OperationState`，以及 `PublishExecutorPort` 的說明文字）。其他 `ports/` 內容仍凍結。
 
 ## 5. 切片規則檢查
 
@@ -349,6 +345,6 @@
 
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
 - **已決定（Owner 2026-12-25）**：T13 的 v0.2.0 基線檔不進版控；07-5 由獨立驗證者在本機執行並留紀錄，見 T13。
-- **仍待 Owner（2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。決定前不派工需要它們的工單。
+- **已決定（Owner 2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。後續工單仍未建卡、未派工。
 - **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。

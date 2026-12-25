@@ -4,7 +4,7 @@
 >
 > 依據：[01-requirements.md](01-requirements.md)、[02-ui-ux.md](02-ui-ux.md)（Owner 2026-12-21 皆核准；Q1＝crate `eluslot-authority` 放 `crates/`、比照 `alert-monitor` 自足式六角形；Q5＝純 library、無 CLI；D-UI-1 延後）。狀態：**草案，待 Owner 核准**（本文件同時把 Q2/Q3/Q4/Q6/Q7 提給 Owner 拍板，見 §0.5、§8）。
 >
-> **2026-12-24 契約修訂**：T01 實作時發現 ports 不夠後續工單使用。§3.1.1 是 ports 與型別的最終簽名，T01 以它為唯一依據，合併後凍結；與其他段落不一致時以 §3.1.1、§3.1.2、§3.4 為準。修訂只會更嚴，不放寬任何規則。
+> **2026-12-24 契約修訂**：T01 實作時發現 ports 不夠後續工單使用。§3.1.1 是 ports 與型別的最終簽名，T01 以它為唯一依據，合併後凍結；與其他段落不一致時以 §3.1.1、§3.1.2、§3.4 為準。修訂只會更嚴，不放寬任何規則。**2026-12-25**：Owner 核准再修訂一次，只限 §3.5「契約變更」與「發布執行端的要求」列出的項目；程式改好之前，§3.1.1 仍是現況，由實作的工單同步更新。
 
 ## 0. 本步驟最關鍵的設計主張（先講結論）
 
@@ -579,7 +579,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 ### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
 
-> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。動到 `ports/` 的部分（見下方契約）要先由 Owner 核准修訂凍結；`reserved_at` 不在 S-DA-05-4 目前列出的欄位內，另待 Owner 決定（07 §4.1 的 D-AUD-1）。`authority_audit.schema.json` 不必改。
+> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
 
 **稽核的 ALLOWED 代表什麼**
 
@@ -612,14 +612,14 @@ ALLOWED 只代表寫入當下**權限通過**，不代表已送出或已生效�
 
 **結果以冪等紀錄為準**
 
-- `complete` 保存對應的結果稽核的 `decision_id`。同一個操作有多筆結果稽核時，**只有紀錄指到的那一筆算數**；其他是重複或沒有結案的嘗試。
+- `complete` 保存對應的結果稽核的 `decision_id`。**結果與 `decision_id` 必須一次寫入**：要嘛兩者都存、要嘛都沒存（紀錄仍是 InFlight），不可只存一半；檔案或資料庫的實作在當機後重新讀取時也一樣。同一個操作有多筆結果稽核時，**只有紀錄指到的那一筆算數**；其他是重複或沒有結案的嘗試。
 - **可以重複**：稽核先寫、`complete` 後做，中間失敗或兩個呼叫同時結案，都會多一筆。
 - **不可缺漏**：沒有成功寫入結果稽核，就不可 `complete`。所以每一筆 Completed 都一定有對應的稽核。這項保證只涵蓋已結案的結果；「未送出」稽核盡力寫入，不在保證內。
 - 紀錄指到的稽核找不到或內容不符 → 結果仍以紀錄為準，交 Owner 查明，不可重送，也不可改紀錄。
 
 **保留時間 `reserved_at`**
 
-- 由 `reserve` 寫進紀錄，值取自步驟 3 快照的時間（UTC）。它一定早於送出，所以推算的等待時間只會偏長，不會漏報。
+- 由 `reserve` 寫進紀錄，值取自步驟 3 快照的時間（UTC）。只要時鐘沒有被調整，它一定早於送出，所以推算的等待時間只會偏長，不會漏報。**這個前提不成立時不能保證**：時鐘往回調，等待時間會偏短；`reserved_at` 晚於現在就視為沒有可靠時間，交 Owner 處理（§3.4）。
 - 之後的 `reserve`、重放、重新核發 grant 與 `complete` 都不改它。`release` 後重新保留才會有新的時間。
 
 **契約變更（目標，尚未套用到 `ports/`）**
@@ -632,7 +632,7 @@ pub struct OperationRecord { pub grant_version: u64, pub reserved_at: String, pu
 /// reserved_at 不是真實的 UTC 時間（含佔位值）→ Rejected，不改動。
 fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64, reserved_at: &str)
     -> Result<Option<OperationRecord>, PortError>;
-/// decision_id 空白 → Rejected，不改動；其餘規則不變。
+/// 結果與 decision_id 一次寫入，不可只存一半。decision_id 空白 → Rejected，不改動；其餘規則不變。
 fn complete(&mut self, operation_key: &OperationKey, grant_version: u64,
             outcome: ExecutorOutcome, decision_id: &str) -> Result<(), PortError>;
 
@@ -646,7 +646,7 @@ pub(in crate::app) fn append_audit(/* 參數不變 */) -> Result<String, PortErr
 
 - 送出當下用**實際要發布的內容**算 digest，與憑證的 digest 不同 → `Rejected`，不發布。preflight 之後內容仍可能改變，不可只靠前面的判定。
 - 同一素材同一 version 已有不同 digest 的內容，不論在哪個 channel → `Rejected`，不覆寫。
-- 兩項檢查與寫入之間不可留下空窗；平台做不到時，要在寫入後核對。已經寫入，或不確定有沒有寫入 → `Unavailable`，不可回 `Rejected`。
+- 兩項檢查與寫入之間不可留下空窗；平台做不到時，要在寫入後核對。**核對不符或無法核對 → `Unavailable`**，不可回 `Rejected`；不確定有沒有寫入也一樣。寫入成功且核對相符是正常成功，照常回 receipt，不在此列。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 
