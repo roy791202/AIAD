@@ -39266,6 +39266,54 @@
       ]
     },
     {
+      "id": "PD-DA-TESTGAP-01",
+      "level": "Task",
+      "title": "補測試：對帳失敗結案、稽核標記、publish fake 發布紀錄",
+      "parentId": "S-DA-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T13:03:00+08:00",
+      "startedAt": "2026-12-25T13:03:00+08:00",
+      "updatedAt": "2026-12-25T14:26:47+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/371",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-DA-06-5",
+        "S-DA-06-7",
+        "S-DA-07-3",
+        "S-DA-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T14:26:47+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。獨立驗證時發現的測試缺口，只加測試，產品碼不變。tests/reconcile.rs：s_da_06_5_failure_counts_without_the_head_or_the_commit、s_da_06_7_audit_names_the_remote_state_and_the_check；tests/publish_app.rs：s_da_07_3_fake_publishes_what_was_asked_whatever_it_reports、s_da_07_6_audit_names_the_remote_state_and_the_check。現有行為符合規格，所以一加上就通過；另用 17 種改壞的行為確認，每種都會讓對應的新測試失敗。authority 285 過、workspace 1935 過，0 失敗。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T13:03:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "補獨立驗證時發現的測試缺口。"
+        },
+        {
+          "at": "2026-12-25T14:26:47+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-DA-REGRESSION-01",
       "level": "Task",
       "title": "T13 v0.2.0 回歸保留＋全包分層/結構最終確認",
