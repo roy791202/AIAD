@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 const BASELINE: &str = "2026-01-05T09:00:00Z";
 /// The last real progress of the cards: Red is right from 00:00 on.
@@ -179,6 +180,9 @@ struct Fake {
     tried: Rc<Cell<usize>>,
     answer: Answer,
     github: Vec<(u64, FakeScenario)>,
+    asked: Rc<RefCell<Vec<u64>>>,
+    /// Seconds each question about the branches may take.
+    limits: Rc<RefCell<Vec<u64>>>,
     has_telegram: bool,
 }
 impl Fake {
@@ -189,6 +193,8 @@ impl Fake {
             tried: Rc::default(),
             answer: Rc::new(|_| Ok(())),
             github: Vec::new(),
+            asked: Rc::default(),
+            limits: Rc::default(),
             has_telegram: true,
         }
     }
@@ -212,9 +218,34 @@ impl Fake {
         self.sent().iter().map(id).collect()
     }
 }
+/// Notes which pull requests are asked for.
+struct GitHub(FakeGitHub, Rc<RefCell<Vec<u64>>>);
+impl GitHubStatusPort for GitHub {
+    fn ci_status(&self, branch: &str) -> Result<GitHubStatus, PortError> {
+        self.0.ci_status(branch)
+    }
+    fn repo(&self) -> &str {
+        self.0.repo()
+    }
+    fn pr_status(&self, number: u64) -> Result<GitHubStatus, PortError> {
+        self.1.borrow_mut().push(number);
+        self.0.pr_status(number)
+    }
+}
+/// Notes how long a question may take; there are no pull requests.
+struct Pulls(Rc<RefCell<Vec<u64>>>);
+impl PullRequestPort for Pulls {
+    fn pulls(&self, _: Option<&str>, _: u32, limit: Duration) -> Result<PullPage, PortError> {
+        self.0.borrow_mut().push(limit.as_secs());
+        Ok(PullPage {
+            pulls: Vec::new(),
+            is_last: true,
+        })
+    }
+}
 impl Outside for Fake {
     type Board = BoardJsonFile;
-    type GitHub = FakeGitHub;
+    type GitHub = GitHub;
     fn clock(&self) -> Rc<dyn ClockPort> {
         Rc::new(Clock(self.now.clone()))
     }
@@ -224,12 +255,15 @@ impl Outside for Fake {
     fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> BoardJsonFile {
         BoardJsonFile::new(path, clock)
     }
-    fn github(&self, repo: &str, _token: Option<String>) -> FakeGitHub {
+    fn github(&self, repo: &str, _token: Option<String>) -> GitHub {
         let mut github = FakeGitHub::new().with_repo(repo);
         for (number, answer) in &self.github {
             github.set_pr(*number, *answer);
         }
-        github
+        GitHub(github, self.asked.clone())
+    }
+    fn pulls(&self, _repo: &str, _token: Option<String>) -> Box<dyn PullRequestPort> {
+        Box::new(Pulls(self.limits.clone()))
     }
     fn notifier(&self) -> Result<Box<dyn NotifierPort>, PortError> {
         if !self.has_telegram {
@@ -489,6 +523,20 @@ fn s_alert_04_3_unknown_pull_request_is_not_pushed() {
     assert!(text.contains("not decided T-1"), "{text}");
 }
 
+/// The check could not read GitHub: it is not asked again for the messages. What needs a
+/// person in any case is still sent.
+#[test]
+fn should_not_ask_github_again_after_an_outage() {
+    let p = Project::red_at_3(vec![red("T-1")]);
+    let green = with(with(red("T-2"), pull(2)), json!({ "light": "Green" }));
+    let twice = json!({ "history": [moved("In QA", "Todo"), moved("In QA", "Todo")] });
+    p.write_board(vec![with(with(red("T-1"), pull(1)), twice), green]);
+    let fake = Fake::at(AT_4).github(&[(2, FakeScenario::Unavailable)]);
+    let (code, text) = p.tick(&fake);
+    assert_eq!((code, fake.told()), (3, vec!["T-1".into()]), "{text}");
+    assert_eq!(*fake.asked.borrow(), [2]);
+}
+
 // ---- when nothing is sent at all ----
 
 #[test]
@@ -687,6 +735,27 @@ fn s_alert_04_5_time_for_messages_is_limited() {
     let fake = Fake::at(AT_5);
     p.tick_ok(&fake);
     assert_eq!(fake.told(), ["T-3", "T-4", "T-5"]);
+}
+
+/// A slow Telegram takes nothing from the 120 seconds for GitHub: with 20 left, a question
+/// about the branches could not take the usual 30.
+#[test]
+fn should_leave_the_time_for_the_branches_alone() {
+    let p = Project::red_at_3(vec![red("T-1")]);
+    let new = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "work"];
+    let commit = common::git(&p.0, &new);
+    common::git(&p.0, &["branch", "x/pd-demo-01", &commit]);
+    let fake = Fake::at(AT_4);
+    let now = fake.now.clone();
+    let fake = fake.answering(move |_| {
+        *now.borrow_mut() = "2026-01-06T04:01:40Z".into();
+        Ok(())
+    });
+    let (_, text) = p.tick(&fake);
+    assert_eq!(fake.told(), ["T-1"], "{text}");
+    let limits = fake.limits.borrow();
+    assert!(!limits.is_empty(), "{text}");
+    assert!(limits.iter().all(|l| *l == 30), "{limits:?}");
 }
 
 #[test]
