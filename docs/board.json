@@ -37519,7 +37519,7 @@
             "tests/evaluator.rs::s_da_01_1_empty_registry_denies_pr_merge",
             "tests/evaluate_app.rs::s_da_01_1_tick_denied_no_executor_no_side_effect"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-01-2",
@@ -37542,7 +37542,7 @@
             "tests/evaluate_app.rs::s_da_01_2_concurrent_writers_keep_every_event_whole",
             "src/adapters/audit_file.rs::s_da_01_2_full_disk_is_an_error_and_stays_one"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-01-3",
@@ -37560,7 +37560,7 @@
             "tests/contracts.rs::s_da_01_3_audit_fields_round_trip",
             "tests/contracts.rs::s_da_01_3_errors_never_carry_a_value"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-01-4",
@@ -37578,7 +37578,7 @@
             "tests/surface.rs::s_da_structural_nothing_registers_grants",
             "tests/surface.rs::s_da_structural_call_sites_are_fixed"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-01-5",
@@ -37589,7 +37589,7 @@
           "tests": [
             "tests/evaluate_app.rs::s_da_01_5_local_json_is_not_a_grant"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-01-6",
@@ -37600,7 +37600,7 @@
           "tests": [
             "tests/evaluate_app.rs::s_da_01_6_request_text_is_data"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -37650,6 +37650,7 @@
           "then": "decision is ALLOWED (decision only; execution is S-DA-04)",
           "tests": [
             "tests/evaluator.rs::s_da_02_1_valid_a4_all_gates_allowed",
+            "tests/evaluate_app.rs::s_da_02_1_allowed_audit_names_the_grant_the_head_and_the_digests",
             "tests/evaluator.rs::s_da_02_1_mode_other_than_a4_denied",
             "tests/evaluator.rs::s_da_02_1_every_denying_condition_alone_denies",
             "tests/evaluator.rs::s_da_02_1_policy_off_or_missing_denied",
@@ -37677,7 +37678,7 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_2_single_field_mismatch_denied"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-3",
@@ -37689,7 +37690,7 @@
             "tests/evaluator.rs::s_da_02_3_wildcard_not_honoured",
             "tests/evaluator.rs::s_da_02_3_wildcard_anywhere_in_a_field_denied"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-4",
@@ -37703,7 +37704,7 @@
             "tests/evaluator.rs::s_da_02_4_empty_or_reversed_window_is_never_valid",
             "tests/evaluator.rs::s_da_02_4_impossible_times_are_not_compared"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-5",
@@ -37714,7 +37715,7 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_5_revoked_denied"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-6",
@@ -37748,7 +37749,7 @@
             "tests/evaluate_app.rs::s_da_02_6_forged_approval_no_grant",
             "tests/evaluate_app.rs::s_da_02_6_revoked_grant_is_denied_and_named_in_the_audit"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-7",
@@ -37760,7 +37761,7 @@
             "tests/evaluator.rs::s_da_02_7_every_blocking_condition_alone_blocks",
             "tests/evaluator.rs::s_da_02_7_grant_differs_from_running_policy_blocked"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-8",
@@ -37771,7 +37772,7 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_8_pending_gate_alone_waits"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-9",
@@ -37782,7 +37783,7 @@
           "tests": [
             "tests/evaluator.rs::s_da_02_9_unfinished_review_blocks"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-10",
@@ -37798,7 +37799,7 @@
             "tests/evaluator.rs::s_da_02_10_hidden_characters_in_the_head_blocked",
             "tests/evaluator.rs::s_da_02_10_base_branch_is_compared_exactly"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-11",
@@ -37811,7 +37812,7 @@
             "tests/evaluator.rs::s_da_02_11_all_forbidden_actions_denied_with_grant",
             "tests/evaluator.rs::s_da_02_11_issuer_equal_to_subject_in_another_spelling_denied"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-12",
@@ -37822,7 +37823,7 @@
           "tests": [
             "tests/evaluate_app.rs::s_da_02_12_all_outcomes_audited_no_secret"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-13",
@@ -37837,7 +37838,7 @@
             "tests/evaluate_app.rs::s_da_02_13_time_is_read_after_the_other_evidence",
             "tests/evaluate_app.rs::s_da_02_13_unreadable_diff_or_other_base_is_never_allowed"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -37890,7 +37891,7 @@
             "tests/diff_scope.rs::s_da_03_1_rename_counts_on_both_sides",
             "tests/diff_scope.rs::s_da_03_1_protected_path_comes_before_the_folder_rule"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-03-2",
@@ -37901,7 +37902,7 @@
           "tests": [
             "tests/diff_scope.rs::s_da_03_2_valid_grant_does_not_override"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-03-3",
@@ -37917,7 +37918,7 @@
             "tests/diff_scope.rs::s_da_03_3_settings_cannot_open_other_folders",
             "tests/diff_scope.rs::s_da_03_3_folder_rule_is_for_merges_only"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-03-4",
@@ -37938,7 +37939,7 @@
             "tests/diff_scope.rs::s_da_03_4_letter_case_of_every_character",
             "tests/diff_scope.rs::s_da_03_4_characters_that_fold_to_ascii"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-03-5",
@@ -37949,7 +37950,7 @@
           "tests": [
             "tests/diff_scope.rs::s_da_03_5_no_automerge_guardchange_surface"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-03-6",
@@ -37960,7 +37961,7 @@
           "tests": [
             "tests/diff_scope.rs::s_da_03_6_pr_text_claiming_safety_is_data"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -38011,7 +38012,7 @@
             "tests/execute_app.rs::s_da_04_1_publish_is_blocked_without_an_executor",
             "tests/execute_app.rs::s_da_04_1_grant_changed_after_dispatch_reconciles"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-04-2",
@@ -38023,7 +38024,7 @@
             "tests/executor_structural.rs::s_da_04_2_executor_fake_only_structural",
             "tests/executor_structural.rs::should_catch_another_executor_or_a_way_out"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-04-3",
@@ -38038,7 +38039,7 @@
             "tests/execute_app.rs::s_da_04_3_supplied_refusal_is_kept",
             "tests/execute_app.rs::s_da_04_3_remote_must_be_not_applied"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-04-4",
@@ -38049,7 +38050,7 @@
           "tests": [
             "tests/execute_app.rs::s_da_04_4_execute_requires_expected_head"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-04-5",
@@ -38065,7 +38066,7 @@
             "tests/execute_app.rs::s_da_04_5_failed_release_still_blocks",
             "tests/execute_app.rs::s_da_04_5_store_failure_blocks"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-04-6",
@@ -38078,7 +38079,7 @@
             "tests/execute_app.rs::s_da_04_6_audit_failure_before_dispatch_blocks",
             "tests/execute_app.rs::s_da_04_6_evidence_lost_after_dispatch_reconciles"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -38127,7 +38128,7 @@
             "tests/idempotency.rs::s_da_05_1_duplicate_event_no_duplicate_effect",
             "tests/idempotency.rs::s_da_05_1_replay_of_blocked_downstream_keeps_result"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-05-2",
@@ -38139,7 +38140,7 @@
             "tests/idempotency.rs::s_da_05_2_different_head_is_new_operation",
             "tests/contracts.rs::s_da_05_2_operation_key_is_unambiguous"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-05-3",
@@ -38159,7 +38160,7 @@
             "tests/idempotency.rs::s_da_05_3_stopped_anywhere_never_merges_twice",
             "src/adapters/idempotency_mem.rs::s_da_05_3_damaged_records_are_an_error"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-05-4",
@@ -38216,7 +38217,7 @@
           "tests": [
             "tests/reconcile.rs::s_da_06_1_revoke_before_commit_denies"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-2",
@@ -38232,7 +38233,7 @@
             "tests/reconcile.rs::s_da_06_2_unreadable_or_other_grant_does_not_settle",
             "tests/reconcile.rs::s_da_06_2_published_digest_must_be_the_requested_one"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-3",
@@ -38251,7 +38252,7 @@
             "tests/reconcile.rs::s_da_06_3_only_the_one_that_settles_reports_its_result",
             "tests/reconcile.rs::s_da_06_3_two_at_the_same_time_settle_once"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-4",
@@ -38262,7 +38263,7 @@
           "tests": [
             "tests/reconcile.rs::s_da_06_4_platform_reject_blocks_never_bypass"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-5",
@@ -38273,7 +38274,7 @@
           "tests": [
             "tests/reconcile.rs::s_da_06_5_post_merge_failure_blocks_downstream"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-6",
@@ -38285,7 +38286,7 @@
             "tests/reconcile.rs::s_da_06_6_no_unauthorized_remote_side_effect",
             "tests/reconcile.rs::s_da_06_6_only_a_refusal_by_the_executor_releases"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-06-7",
@@ -38298,7 +38299,7 @@
             "tests/reconcile.rs::s_da_06_7_placeholder_evidence_never_completes",
             "tests/reconcile.rs::s_da_06_7_nothing_is_settled_without_its_record"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -38348,7 +38349,7 @@
             "tests/publish_app.rs::s_da_07_1_platform_must_confirm_the_publish",
             "tests/publish_app.rs::s_da_07_1_failed_check_blocks_downstream"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-07-2",
@@ -38358,10 +38359,11 @@
           "then": "decision BLOCKED; no publish",
           "tests": [
             "tests/publish_app.rs::s_da_07_2_fake_refuses_changed_content",
+            "tests/asset_core.rs::s_da_07_2_version_or_digest_mismatch_blocked",
             "tests/publish_app.rs::s_da_07_2_changed_digest_blocked",
             "tests/publish_app.rs::s_da_07_2_all_evidence_is_read_again"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-07-3",
@@ -38377,7 +38379,7 @@
             "tests/publish_app.rs::s_da_07_3_mixed_request_never_gets_a_recorded_result",
             "tests/publish_app.rs::s_da_07_3_concurrent_requests_publish_once"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-07-4",
@@ -38400,7 +38402,7 @@
             "tests/asset_core.rs::s_da_07_4_operation_key_of_a_publish",
             "tests/asset_core.rs::s_da_07_4_no_field_is_forgotten"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-07-5",
@@ -38427,7 +38429,7 @@
             "tests/publish_app.rs::s_da_07_6_failures_around_the_publish",
             "tests/publish_app.rs::s_da_07_6_evidence_lost_or_changed_after_dispatch_reconciles"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -39285,6 +39287,48 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #370；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-P2-SCENARIOS-01",
+      "level": "Task",
+      "title": "P2 收尾：補 02-1 稽核斷言，已驗收情境轉 Green",
+      "parentId": "S-DA-02",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T15:40:01+08:00",
+      "startedAt": "2026-12-25T15:40:01+08:00",
+      "updatedAt": "2026-12-25T15:40:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-DA-02-1"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T15:40:01+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只加測試，產品碼不變。tests/evaluate_app.rs 新增 s_da_02_1_allowed_audit_names_the_grant_the_head_and_the_digests：ALLOWED 稽核的 grant_id、grant_version、head_sha、policy_digest、loop_fingerprint 都比對值，寫進檔案的那一行也比對兩個雜湊。現有行為符合規格，所以一加上就通過；另用 6 種只在 ALLOWED 時改壞兩個欄位的行為確認，每種都會讓這個測試失敗，其中 4 種（換成別的值或兩欄互換）只有這個測試抓得到。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T15:40:01+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）2026-12-25 在 main 2f3827d660368de53f01cb9e37078efd374ec542 的 P2 Story 驗收結果，authority 285 過、0 失敗、0 略過（Windows 本機）。48 個情境中 45 個 PASS，本 PR 由 Red 改 Green；S-DA-07-5 先前已是 Green。保持 Red 的兩個：S-DA-02-1 等獨立驗證確認新斷言；S-DA-05-4 等 PR #374 修訂的情境文字合併。另依驗收結果把 07-2 漏列的 tests/asset_core.rs 測試補進清單。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T15:40:01+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
