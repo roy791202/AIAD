@@ -52,8 +52,8 @@ struct State {
     /// File content as last read or written: what staged changes are based on.
     baseline: Option<String>,
     staged: Vec<Staged>,
-    /// The new content of [`MONITOR`].
-    monitor: Option<Value>,
+    /// The new content of [`MONITOR`]; `Some(None)` removes it.
+    monitor: Option<Option<Value>>,
     warnings: Vec<String>,
 }
 
@@ -323,6 +323,25 @@ fn styled(value: &Value, text: &str, open: usize, nl: &str) -> String {
     }
 }
 
+/// Remove the member with this value span and the comma that goes with it.
+fn remove_member(text: &mut String, open: usize, value: Range<usize>) {
+    let spans = children(text, open).into_iter().map(|(_, span)| span);
+    let before = spans.take_while(|span| span.start < value.start).last();
+    let range = match before {
+        Some(before) => before.end..value.end,
+        None => {
+            let b = text.as_bytes();
+            let next = skip_ws(b, value.end);
+            let end = match b.get(next) {
+                Some(b',') => skip_ws(b, next + 1),
+                _ => value.end,
+            };
+            skip_ws(b, open + 1)..end
+        }
+    };
+    text.replace_range(range, "");
+}
+
 fn set_string(text: &mut String, open: usize, key: &str, value: &str, nl: &str) {
     match member(text, open, key) {
         Some(span) => text.replace_range(span, &quote(value)),
@@ -469,8 +488,8 @@ impl BoardJsonFile {
         board.get(MONITOR).cloned()
     }
 
-    /// Stage new content of [`MONITOR`]; `commit` writes it.
-    pub fn set_monitor(&mut self, content: Value) {
+    /// Stage new content of [`MONITOR`], or its removal; `commit` writes it.
+    pub fn set_monitor(&mut self, content: Option<Value>) {
         self.state.borrow_mut().monitor = Some(content);
     }
 
@@ -481,7 +500,7 @@ impl BoardJsonFile {
     fn write_staged(
         &self,
         staged: &[Staged],
-        monitor: Option<&Value>,
+        monitor: Option<Option<Value>>,
         report: &mut CommitReport,
     ) -> Result<(), PortError> {
         let original = self
@@ -529,10 +548,12 @@ impl BoardJsonFile {
         if let Some(content) = monitor {
             let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
             let root = skip_ws(text.as_bytes(), bom);
-            let content = styled(content, &text, root, nl);
-            match member(&text, root, MONITOR) {
-                Some(span) => text.replace_range(span, &content),
-                None => insert_member(&mut text, root, MONITOR, &content, nl),
+            let content = content.map(|c| styled(&c, &text, root, nl));
+            match (member(&text, root, MONITOR), content) {
+                (Some(span), Some(content)) => text.replace_range(span, &content),
+                (None, Some(content)) => insert_member(&mut text, root, MONITOR, &content, nl),
+                (Some(span), None) => remove_member(&mut text, root, span),
+                (None, None) => {}
             }
         }
         parse_board(&text).map_err(|_| rejected("edit would corrupt the board"))?;
@@ -627,7 +648,7 @@ impl BoardWritePort for BoardJsonFile {
             ..CommitReport::default()
         };
         if !staged.is_empty() || monitor.is_some() {
-            if let Err(e) = self.write_staged(&staged, monitor.as_ref(), &mut report) {
+            if let Err(e) = self.write_staged(&staged, monitor, &mut report) {
                 report.failure = Some(e);
             }
         }

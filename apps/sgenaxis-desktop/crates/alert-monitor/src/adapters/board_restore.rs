@@ -16,7 +16,6 @@ use crate::adapters::marks::{Mark, Memory};
 use crate::adapters::runner::{
     exit_code, message, project_folder, Files, Outside, BUSY, DONE, FAILED, UNFIT, UNUSABLE,
 };
-use crate::adapters::state::StateFile;
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{BoardReadPort, ClockPort, PortError};
 use serde_json::{json, Value};
@@ -160,13 +159,11 @@ fn restore<O: Outside>(
     // that the board will be put back.
     let settled = memory.recovered(&files.board)?;
     let mut found = compare(&committed, &board, settled.written());
-    if let Some(shown) = board.get(MONITOR) {
-        let is_other = |field: &String| field == MONITOR;
-        if found.others.iter().any(is_other) && StateFile::new(&files.state).has_shown(shown) {
-            found.others.retain(|field| !is_other(field));
-            let what = "the state of the monitor: its last checks";
-            found.marks.push(what.into());
-        }
+    let is_state = |field: &String| field == MONITOR;
+    if found.others.iter().any(is_state) && settled.has_shown(board.get(MONITOR)) {
+        found.others.retain(|field| !is_state(field));
+        let what = "the state of the monitor: how its last checks went";
+        found.marks.push(what.into());
     }
     let would = if dry_run { "would be" } else { "are to be" };
     if !found.marks.is_empty() {

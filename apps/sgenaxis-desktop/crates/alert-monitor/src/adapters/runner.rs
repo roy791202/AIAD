@@ -96,8 +96,7 @@ Mode, the setting alert_monitor.mode in config.json:
   \"observe\"  The default. The board is not changed; the cards that would be
              marked are listed in observed.json.
   \"write\"    tick WRITES yellow and red lights, notes and history to
-             docs/board.json, and in its field \"monitor\" when the last check
-             succeeded and whether GitHub could not be read since then.
+             docs/board.json.
 
 Before each check, tick runs git fetch for main and reads the state of the
 project folder. It judges nothing unless main is checked out there without
@@ -121,8 +120,7 @@ Files, below the project folder:
                                                    tick wrote; made by enable; keep it
   tools/board/runtime/alert-monitor/backups/       boards kept by board restore; yours
                                                    to delete
-  tools/board/runtime/alert-monitor/state.json     last successful check, and what the
-                                                   board shows about it
+  tools/board/runtime/alert-monitor/state.json     last successful check
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
   tools/board/runtime/alert-monitor/observed.json  cards that would be marked
@@ -136,6 +134,18 @@ Files, below the project folder:
 With alert_monitor.telegram_escalate.enabled in config.json, tick in write mode
 also sends one Telegram message for each card that has been red for an hour and
 needs a person. In observe mode it sends nothing about cards.
+
+With alert_monitor.show_on_board.enabled in config.json, tick in write mode also
+writes to the field \"monitor\" of docs/board.json when the last check succeeded
+and whether GitHub could not be read since then. It is off unless you turn it on.
+Decide on this before you do:
+  - Every check then changes docs/board.json, so git always shows it as changed,
+    and git pull refuses once main has a newer board, until board restore.
+  - A program that commits the board by itself makes a commit of every check.
+    From then on tick ends with exit code 5: main has a commit of its own.
+  - The EluSlot app does not show this field yet.
+Turned off again, the next completed check in write mode takes the field off. In
+observe mode, or with the monitor off, board restore does.
 
 Environment:
   ALERT_MONITOR_TELEGRAM_TOKEN, ALERT_MONITOR_TELEGRAM_CHAT_ID
@@ -960,20 +970,21 @@ fn check_board<O: Outside>(
         }
     };
     if outcome.failure.is_none() {
-        match state.save() {
-            Err(e) => outcome
-                .warnings
-                .push(format!("monitor state not saved: {e}")),
-            // Whatever is in the way of this, the check itself is done.
-            Ok(()) if config.mode() == Mode::Write => {
-                if let Err(e) = show_state(files, git, checked_at, outside.clock()) {
-                    outcome.warnings.push(format!(
-                        "the board does not show how this check went: {}",
-                        message(&e)
-                    ));
-                }
+        let saved = state.save();
+        // Whatever is in the way of this, the check itself is done.
+        if config.mode() == Mode::Write && (saved.is_ok() || !config.shows_on_board()) {
+            let shown = show_state(files, config.shows_on_board(), git, checked_at, outside);
+            if let Err(e) = shown {
+                outcome.warnings.push(format!(
+                    "the state of the monitor on the board was not updated: {}",
+                    message(&e)
+                ));
             }
-            Ok(()) => {}
+        }
+        if let Err(e) = saved {
+            outcome
+                .warnings
+                .push(format!("monitor state not saved: {e}"));
         }
     }
     // Card ids come from the board: no control characters may reach a terminal.
@@ -1032,22 +1043,31 @@ fn check_board<O: Outside>(
     })
 }
 
-/// Copy what `state.json` says about the monitor to the board. Noted there first, so that
-/// `board restore` knows it as the monitor's.
-fn show_state(
+/// Copy what `state.json` says about the monitor to the board, or take the copy off if it
+/// is not wanted (any more). Noted first, so that `board restore` knows it as the
+/// monitor's.
+fn show_state<O: Outside>(
     files: &Files,
+    is_wanted: bool,
     git: &Git,
     head: String,
-    clock: Rc<dyn ClockPort>,
+    outside: &O,
 ) -> Result<(), PortError> {
-    let state = StateFile::new(&files.state);
-    let mut board = BoardJsonFile::new(&files.board, clock);
+    let mut board = BoardJsonFile::new(&files.board, outside.clock());
     board.cards()?;
-    let (here, next) = (board.monitor(), state.for_board()?);
-    if here.as_ref() == Some(&next) {
+    let mut memory = Memory::load(&files.marks)?;
+    let here = board.monitor();
+    let next = if is_wanted {
+        Some(StateFile::new(&files.state).to_json()?)
+    } else if memory.has_shown(here.as_ref()) {
+        None
+    } else {
+        return Ok(());
+    };
+    if here == next {
         return Ok(());
     }
-    state.note_shown(here.as_ref(), &next)?;
+    memory.note_shown(here.as_ref(), next.as_ref())?;
     board.set_monitor(next);
     let report = GuardedWrite::new(board, git, head).commit();
     if report.conflict {
