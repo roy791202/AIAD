@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T10:07:17+08:00",
+  "updatedAt": "2026-12-25T11:21:33+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33156,7 +33156,7 @@
       "light": "Green",
       "createdAt": "2026-12-25T01:52:24+08:00",
       "startedAt": "2026-12-25T01:52:24+08:00",
-      "updatedAt": "2026-12-25T10:07:17+08:00",
+      "updatedAt": "2026-12-25T11:21:33+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -33185,6 +33185,11 @@
           "at": "2026-12-25T10:07:17+08:00",
           "by": "dev-agent",
           "text": "依第 3 輪驗收意見縮小範圍，READY_FOR_TDD。1) main 原本的指令規則一字不改地保留，是所有結果的下限；讀懂指令只用來加嚴，沒有放寬的例外。2) 其他推送與遞迴刪除一律詢問。3) 看板檢查、逾時、BOM、設定檔損壞、NotebookEdit、解合併衝突的處理都保留。4) 減少日常誤擋另開後續工單。"
+        },
+        {
+          "at": "2026-12-25T11:21:33+08:00",
+          "by": "dev-agent",
+          "text": "依高階審查意見修正兩點，READY_FOR_TDD。1) commit 檢查需要的程式無法執行時拒絕提交。2) 讀指令發生例外時也經過同一個取較嚴結果的出口：Cursor 沿用原規則，原規則放行的改為詢問；Claude Code 擋下。已併入最新 main。"
         }
       ],
       "history": [
@@ -33222,6 +33227,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "第 3 輪驗收意見已修正，待複驗。"
+        },
+        {
+          "at": "2026-12-25T11:21:33+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "高階審查意見已修正，待複驗。"
         }
       ]
     },
