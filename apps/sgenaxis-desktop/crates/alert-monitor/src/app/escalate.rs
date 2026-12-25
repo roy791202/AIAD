@@ -462,40 +462,43 @@ mod tests {
         }
     }
 
-    /// Every character there is, before and after every sign. Nothing but the few that are
+    /// Every character there is, before and after a sign. Nothing but the few that are
     /// listed here may leave a sign as it is.
     #[test]
     fn should_leave_a_sign_alone_only_next_to_listed_characters() {
         let all: Vec<char> = ('\0'..=char::MAX).filter(|c| *c != ' ').collect();
-        // Some at a time, on all processors.
-        let check = |chars: &[char]| {
-            for sign in "/.。．｡․﹒:@#$+".chars() {
-                let (mut before, mut after) = (String::new(), String::new());
-                for &c in chars {
-                    before.extend([c, sign, 'a', ' ']);
-                    after.extend(['和', sign, c, ' ']);
-                }
-                let (before, after) = (plain(&before), plain(&after));
-                let (mut before, mut after) = (before.split(' '), after.split(' '));
-                let (end, start) = (format!("[{sign}]a"), format!("和[{sign}]"));
-                for &c in chars {
-                    let word = before.next().unwrap();
-                    let is_listed = sign == '/' && (c.is_ascii_alphanumeric() || "_/".contains(c));
-                    assert_eq!(!word.ends_with(&end), is_listed, "{c:?} before: {word}");
-                    let word = after.next().unwrap();
-                    // These became a space.
-                    let is_space = c.is_whitespace() || is_hidden(c);
-                    let is_listed = is_space || sign == '/' && c == '/';
-                    assert_eq!(!word.starts_with(&start), is_listed, "{c:?} after: {word}");
-                    assert!(!is_space || word.chars().eq(['和', sign]), "{c:?}: {word}");
-                }
-                assert_eq!((before.next(), after.next()), (None, None));
+        // For the other signs only where characters are assigned that are not Chinese.
+        let some = |c: &char| matches!(u32::from(*c) >> 16, 0 | 1 | 14);
+        let some: Vec<char> = all.iter().copied().filter(some).collect();
+        let check = |sign: char, chars: &[char]| {
+            let mut text = String::new();
+            for &c in chars {
+                text.extend(['和', sign, c, sign, 'a', ' ']);
             }
+            let text = plain(&text);
+            let mut words = text.split(' ');
+            let (start, end) = (format!("和[{sign}]"), format!("[{sign}]a"));
+            for &c in chars {
+                let mut word = words.next().unwrap();
+                // These became a space.
+                if c.is_whitespace() || is_hidden(c) {
+                    assert!(word.chars().eq(['和', sign]), "{c:?}: {word}");
+                    word = words.next().unwrap();
+                } else {
+                    let is_listed = sign == '/' && c == '/';
+                    assert_eq!(!word.starts_with(&start), is_listed, "{c:?} after: {word}");
+                }
+                let is_listed = sign == '/' && (c.is_ascii_alphanumeric() || "_/".contains(c));
+                assert_eq!(!word.ends_with(&end), is_listed, "{c:?} before: {word}");
+            }
+            assert_eq!(words.next(), None);
         };
-        let threads = std::thread::available_parallelism().map_or(4, usize::from);
         std::thread::scope(|scope| {
-            for chars in all.chunks(all.len().div_ceil(threads)) {
-                scope.spawn(|| check(chars));
+            for sign in "/.@。．｡․﹒:#$+".chars() {
+                let chars = if "/.@".contains(sign) { &all } else { &some };
+                for chars in chars.chunks(300_000) {
+                    scope.spawn(move || check(sign, chars));
+                }
             }
         });
     }
