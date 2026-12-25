@@ -90,7 +90,7 @@ pub fn plain_main(root: &Path) {
         fs::create_dir_all(made.join("docs")).unwrap();
         git(&made, &["init", "-q"]);
         git(&made, &["init", "-q", "--bare", ".git/origin.git"]);
-        fs::write(made.join("docs/board.json"), "{}").unwrap();
+        fs::write(made.join("docs/board.json"), r#"{"items":[]}"#).unwrap();
         git(&made, &["add", "docs/board.json"]);
         git(&made, &["commit", "-q", "-m", "board"]);
         git(&made, &["remote", "add", "origin", "./.git/origin.git"]);

@@ -3,6 +3,7 @@
 
 pub mod baseline;
 pub mod boardjson;
+pub mod branch_results;
 pub mod clock;
 pub mod config;
 pub mod git_branches;

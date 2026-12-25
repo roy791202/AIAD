@@ -5,6 +5,7 @@
 //! `Schedule.Service`. Values travel through stdin and are never part of a command.
 //! Only error codes are looked at, because texts follow the language of Windows.
 use crate::adapters::baseline::Baseline;
+use crate::adapters::branch_results::{NoResults, Results};
 use crate::adapters::config::{read_switch, ConfigFile};
 use crate::adapters::process_tree::{self, ProcessTree};
 use crate::adapters::runner::{message, project_folder, Files, DONE, FAILED, TOKEN_VAR, UNUSABLE};
@@ -410,6 +411,12 @@ fn status(machine: &Machine) -> Result<String, Failure> {
         Ok(None) => "no".into(),
         Err(e) => why(e),
     };
+    let branches = match Results::load(&files.branches) {
+        Ok(results) => results.summarize().to_string(),
+        Err(NoResults::Missing) => "not looked at yet".into(),
+        Err(NoResults::Damaged) => "branches.json is damaged".into(),
+        Err(NoResults::Unreadable(_)) => "branches.json cannot be read".into(),
+    };
     let runs = last_runs(&files.last_run);
     let run = |slot: &str| match &runs {
         Ok(runs) => describe_run(&runs[slot]),
@@ -451,6 +458,7 @@ fn status(machine: &Machine) -> Result<String, Failure> {
         ("Last manual run", run("manual")),
         ("Last successful check", last_success),
         ("Degraded", degraded),
+        ("Stalled branches", branches),
         ("GitHub token in the last scheduled run", token.into()),
     ] {
         // Files can hold anything; no control character may reach a terminal.
