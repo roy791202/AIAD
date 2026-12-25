@@ -4,7 +4,7 @@
 >
 > 依據：[01-requirements.md](01-requirements.md)、[02-ui-ux.md](02-ui-ux.md)（Owner 2026-12-21 皆核准；Q1＝crate `eluslot-authority` 放 `crates/`、比照 `alert-monitor` 自足式六角形；Q5＝純 library、無 CLI；D-UI-1 延後）。狀態：**草案，待 Owner 核准**（本文件同時把 Q2/Q3/Q4/Q6/Q7 提給 Owner 拍板，見 §0.5、§8）。
 >
-> **2026-12-24 契約修訂**：T01 實作時發現 ports 不夠後續工單使用。§3.1.1 是 ports 與型別的最終簽名，T01 以它為唯一依據，合併後凍結；與其他段落不一致時以 §3.1.1、§3.1.2、§3.4 為準。修訂只會更嚴，不放寬任何規則。
+> **2026-12-24 契約修訂**：T01 實作時發現 ports 不夠後續工單使用。§3.1.1 是 ports 與型別的最終簽名，T01 以它為唯一依據，合併後凍結；與其他段落不一致時以 §3.1.1、§3.1.2、§3.4 為準。修訂只會更嚴，不放寬任何規則。**2026-12-25**：Owner 核准再修訂一次，只限 §3.5「契約變更」與「發布執行端的要求」列出的項目；程式改好之前，§3.1.1 仍是現況，由實作的工單同步更新。
 
 ## 0. 本步驟最關鍵的設計主張（先講結論）
 
@@ -540,13 +540,13 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 3. **用 `collect_snapshot` 重新讀取全部證據，再呼叫 `authorize`**（它一定先跑 `evaluate_core`），不可沿用舊快照或傳入的決策。`Refused` → 寫一筆稽核並 `Err`。
 4. `NeedsReconcile`（`remote` 是 `Applied` 或 `Unknown`）→ 寫稽核、`Ok(RECONCILE)`，不呼叫 executor。asset.publish 但 `publish` 為 `None` → 寫稽核、`Err(BLOCKED)`。
 5. 先寫一筆 ALLOWED 稽核；寫不進去 → `Err(BLOCKED)`，不呼叫 executor。
-6. 用憑證裡的 key 與 grant 版本 `reserve`；失敗 → `Err(BLOCKED)`；已有紀錄 → 依下表。
+6. 用憑證裡的 key 與 grant 版本 `reserve`；失敗 → `Err(BLOCKED)`；已有紀錄 → 依下表。這兩種都沒有送出，要補一筆「未送出」稽核（§3.5，**待實作**）。
 7. 把憑證交給 executor **一次**；一次 `execute` 只呼叫一次 `authorize`。`Rejected` → `release`、寫 BLOCKED 稽核、`Err(BLOCKED)`；`release` 失敗也一樣回 `Err(BLOCKED)`，紀錄留在 InFlight。`Unavailable` → 查一次平台權威狀態並記入稽核 `evidence_refs`，然後 `Ok(RECONCILE)`，保留 InFlight，不重試；之後由 `reconcile` 結案。
 8. 有 receipt → 重讀平台狀態，receipt 的 SHA（或 version＋digest）與 target（或 asset ID＋channel）必須與請求及 `RemoteState::Applied` 一致：
    - 一致且 `post_merge` 通過 → `COMPLETE_AND_TRIGGER`。
    - 一致且 `post_merge` 失敗 → `BLOCK_DOWNSTREAM_AND_ESCALATE`。
    - 不一致、`Pending`、`Unknown` 或讀不到 → `RECONCILE`。
-9. 先寫結果稽核（帶 `external_operation_id`），再 `complete`。任一步失敗 → `Ok(RECONCILE)`，保留 InFlight。`RECONCILE` 不呼叫 `complete`。
+9. 先寫結果稽核（帶 `external_operation_id`），再 `complete`。任一步失敗 → `Ok(RECONCILE)`，保留 InFlight。`RECONCILE` 不呼叫 `complete`。`complete` 要一併保存這筆稽核的 `decision_id`（§3.5，**待實作**）。
 
 | 冪等紀錄 | 重放時回覆 |
 |---|---|
@@ -563,17 +563,90 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 - `Applied` 且 `target` 相符、`post_merge` 通過、head（或 `result_ref` 的 digest）等於請求的、registry 回傳的 grant 與紀錄同版本且仍是 active → `COMPLETE_AND_TRIGGER`，並 `complete`。
 - `NotApplied` 且平台保護拒絕 → `Err(BLOCKED)`。
 - 其他（派發後撤銷或重新核發、不明、讀不到、`NotApplied`、`Pending`）→ `Ok(RECONCILE)`。不承諾撤回。
-- 每次都先寫一筆稽核，再 `complete`；任一步失敗 → `Ok(RECONCILE)`。
+- 每次都先寫一筆稽核，再 `complete`；任一步失敗 → `Ok(RECONCILE)`。`complete` 一樣要保存這筆稽核的 `decision_id`（§3.5，**待實作**）。
 - 除了上面兩種 `complete`，紀錄一律留在 InFlight。**`reconcile` 絕不呼叫 `release`**：平台現在說沒套用，不代表已送出的請求不會晚到。
 
 **卡住的操作：怎麼看見、誰處理**
 - **成因**：`reserve` 後當機；逾時後平台一直是 `NotApplied`；派發後 grant 被撤銷或重新核發。這個 head 會一直停在 InFlight，引擎刻意不自動解開。
-- **看見**：`IdempotencyStorePort::in_flight()` 列出 key 與版本。派發時間看稽核中同一個 `operation_key` 最後一筆 ALLOWED 的 `time`（步驟 5 保證它在 `reserve` 之前寫入，而且不會是佔位值）。重放不寫稽核，所以**不能靠重放次數發現**。
+- **看見**：`IdempotencyStorePort::in_flight()` 列出 key 與版本。重放不寫稽核，所以**不能靠重放次數發現**。
+- **卡了多久**：看**冪等紀錄自己的保留時間** `reserved_at`（§3.5，**待實作**）。**不可用稽核中最後一筆 ALLOWED 的 `time` 推算**：同一個 key 在送出之後仍可能再出現 ALLOWED（例如又呼叫一次 `evaluate`、並行中沒有搶到保留的那一次、寫完結果稽核但 `complete` 失敗），推算出來的時間會太晚，讓卡住的操作看起來還很新。
+- **沒有可靠的時間就交人處理**：紀錄沒有 `reserved_at`、格式錯誤、晚於現在，或現在的時間讀不到，都直接交給 Owner，不可當成「還沒超過期限」。`reserved_at` 實作之前，所有 InFlight 都屬於這種情況。
 - **誰負責**：呼叫方要定期查 `in_flight()`，先呼叫 `reconcile`；超過期限仍在就交給 **Owner**。P2 沒有排程，只提供查詢；P3 開旗標前必須有定期檢查與通知，期限由 Owner 定（P3 的 08 §8）。
 - **怎麼解**：Owner 先看平台上的實際狀態。還沒合併 → 最安全是推一個新 head（asset 則用新 version），得到新的 key 與全新的判定。已合併 → 由 Owner 人工確認結案，下游的釋放也由 Owner 決定。**不可手動刪改冪等紀錄**來重送。
 - **平台已 `Applied` 但沒有紀錄**（別人合併，或紀錄遺失）：`execute` 回 RECONCILE、`reconcile` 回 BLOCKED，引擎永遠不會自動結案，一樣由 Owner 人工結案。
 
 **寫進稽核的值**：`COMPLETE_AND_TRIGGER` → ALLOWED；`BLOCK_DOWNSTREAM_AND_ESCALATE` → BLOCKED，reason 寫出全名；`RECONCILE` → RECONCILE。若此時只有佔位時間或 digest 可用（§3.1.2），結果一律改回 `Ok(RECONCILE)`，稽核寫 BLOCKED，reason 註明需要對帳。
+
+### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
+
+> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
+
+**稽核的 ALLOWED 代表什麼**
+
+ALLOWED 只代表寫入當下**權限通過**，不代表已送出或已生效。同一個 `operation_key` 可以有多筆 ALLOWED：
+
+| 由誰寫入 | 意思 |
+|---|---|
+| `evaluate` | 判定通過；沒有要求送出 |
+| `execute` 步驟 5 | 送出前重新判定通過；接著才 `reserve` 與送出，兩者都可能沒有發生 |
+| `execute` 步驟 9、`reconcile` | 結果是 `COMPLETE_AND_TRIGGER`，reason 以這個名稱開頭；是否結案仍看冪等紀錄 |
+
+- 只看到步驟 5 的 ALLOWED、後面沒有其他事件（例如中途當機）→ **不知道有沒有送出**，查冪等紀錄與平台，不可推定。
+- 釋放下游只看 `ExecutorOutcome`（§3.4），不可看稽核的 ALLOWED。
+
+**「未送出」稽核**
+
+步驟 5 已寫 ALLOWED、但這次呼叫沒有交給 executor 時，再補一筆：
+
+| 情況 | `evidence_refs` 的原因 | 回覆（不變） |
+|---|---|---|
+| `reserve` 失敗 | `reserve:failed` | `Err(BLOCKED)` |
+| `reserve` 回已有的 InFlight 紀錄 | `record:in_flight` | `Ok(RECONCILE)` |
+| `reserve` 回已有的 Completed 紀錄 | `record:completed` | 依 §3.4 的表 |
+
+- `decision` 一律是 BLOCKED，reason 以 `NOT_SENT` 開頭，只用固定字句；`evidence_refs` 另含 `dispatch:not_sent` 與 `decision:<步驟 5 那筆的 decision_id>`，並行時才分得出是哪一筆 ALLOWED 沒有送出。`external_operation_id` 為 null。
+- 它只說**這次呼叫**沒有送出，不說這個操作的結果：別的呼叫可能已經送出。`reserve` 失敗時也可能已留下 InFlight 紀錄，照「卡住的操作」處理。
+- 沿用步驟 5 的快照，不重讀證據。
+- **寫入失敗不改變回覆**，也不重試、不改動冪等紀錄。
+- 步驟 2 就查到紀錄的重放沒有寫 ALLOWED，所以維持不寫稽核（S-DA-05-1）。executor 回 `Rejected` 時已有 BLOCKED 稽核（步驟 7），不另外補。
+
+**結果以冪等紀錄為準**
+
+- `complete` 保存對應的結果稽核的 `decision_id`。**結果與 `decision_id` 必須一次寫入**：要嘛兩者都存、要嘛都沒存（紀錄仍是 InFlight），不可只存一半；檔案或資料庫的實作在當機後重新讀取時也一樣。同一個操作有多筆結果稽核時，**只有紀錄指到的那一筆算數**；其他是重複或沒有結案的嘗試。
+- **可以重複**：稽核先寫、`complete` 後做，中間失敗或兩個呼叫同時結案，都會多一筆。
+- **不可缺漏**：沒有成功寫入結果稽核，就不可 `complete`。所以每一筆 Completed 都一定有對應的稽核。這項保證只涵蓋已結案的結果；「未送出」稽核盡力寫入，不在保證內。
+- 紀錄指到的稽核找不到或內容不符 → 結果仍以紀錄為準，交 Owner 查明，不可重送，也不可改紀錄。
+
+**保留時間 `reserved_at`**
+
+- 由 `reserve` 寫進紀錄，值取自步驟 3 快照的時間（UTC）。只要時鐘沒有被調整，它一定早於送出，所以推算的等待時間只會偏長，不會漏報。**這個前提不成立時不能保證**：時鐘往回調，等待時間會偏短；`reserved_at` 晚於現在就視為沒有可靠時間，交 Owner 處理（§3.4）。
+- 之後的 `reserve`、重放、重新核發 grant 與 `complete` 都不改它。`release` 後重新保留才會有新的時間。
+
+**契約變更（目標，尚未套用到 `ports/`）**
+
+```rust
+pub enum OperationState { InFlight, Completed { outcome: ExecutorOutcome, decision_id: String } }
+pub struct OperationRecord { pub grant_version: u64, pub reserved_at: String, pub state: OperationState }
+
+// IdempotencyStorePort
+/// reserved_at 不是真實的 UTC 時間（含佔位值）→ Rejected，不改動。
+fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64, reserved_at: &str)
+    -> Result<Option<OperationRecord>, PortError>;
+/// 結果與 decision_id 一次寫入，不可只存一半。decision_id 空白 → Rejected，不改動；其餘規則不變。
+fn complete(&mut self, operation_key: &OperationKey, grant_version: u64,
+            outcome: ExecutorOutcome, decision_id: &str) -> Result<(), PortError>;
+
+// app/evaluate.rs：成功時回傳寫入的 decision_id
+pub(in crate::app) fn append_audit(/* 參數不變 */) -> Result<String, PortError>;
+```
+
+`state`、`release`、`in_flight` 的簽名不變；`in_flight` 因為回傳整筆紀錄，自然帶出 `reserved_at`。
+
+**發布執行端的要求**（每個 `PublishExecutorPort` 的 adapter 都要做到）
+
+- 送出當下用**實際要發布的內容**算 digest，與憑證的 digest 不同 → `Rejected`，不發布。preflight 之後內容仍可能改變，不可只靠前面的判定。
+- 同一素材同一 version 已有不同 digest 的內容，不論在哪個 channel → `Rejected`，不覆寫。
+- 兩項檢查與寫入之間不可留下空窗；平台做不到時，要在寫入後核對。**核對不符或無法核對 → `Unavailable`**，不可回 `Rejected`；不確定有沒有寫入也一樣。寫入成功且核對相符是正常成功，照常回 receipt，不在此列。
 
 ## 4. 依賴圖（由外往內，內層不引用外層）
 
