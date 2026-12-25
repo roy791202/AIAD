@@ -110,7 +110,10 @@ impl PublishExecutorPort for FakePublishExecutor {
                 self.publish(&call);
                 unknown()
             }
-            PublishAnswer::ChangedWhilePublishing(_) => rejected("the content has changed"),
+            PublishAnswer::ChangedWhilePublishing(digest) => {
+                self.publish(&PublishCall { digest, ..call });
+                unknown()
+            }
             PublishAnswer::Report(receipt) => {
                 self.publish(&call);
                 Ok(receipt)
