@@ -215,7 +215,7 @@
   - **重新核發 grant 不能重送**：同 key 已有任何版本的紀錄，`reserve` 就回該紀錄。`complete`／`release` 的版本不符 → `Rejected`。
   - 實作唯讀的 `in_flight`，讓卡住的操作查得到（03 §3.4「卡住的操作」）。
   - `complete` 只接受 `COMPLETE_AND_TRIGGER` 與 `BLOCK_DOWNSTREAM_AND_ESCALATE`；`release` 只能移除 InFlight。
-  - 05-4 的「只存 key＋版本」指識別資料；另外只存狀態列舉值，沒有任何自由文字欄位。
+  - 05-4（Owner 2026-12-25 修訂）：每筆紀錄最多只有 operation key、grant 版本、狀態與稽核編號（`decision_id`）。`decision_id` 尚未實作（§4.1）；沒有任何自由文字欄位。
 - **完成定義**：共通＋05-* Green；T08 不退步。
 - **工時**：2 h
 
@@ -303,7 +303,7 @@
 | 暫定 ID | 內容 | 改動範圍 | 相依 | 工時 | P3 接真實執行端前必須完成 |
 |---|---|---|---|---|---|
 | PD-DA-NOTSENT-AUDIT-01 | 差距 1；`append_audit` 改為回傳 `decision_id` | `app/evaluate.rs`、`app/execute.rs`、`tests/execute_app.rs` | 無 | 3 h | **是** |
-| PD-DA-RECORD-SPEC-01 | 依 D-AUD-1、D-AUD-2 的決定修訂 S-DA-05-4 與凍結的契約（`spec-change`） | `.feature`、03 §3.1.1、06 | Owner 決定 | 1 h | **是** |
+| PD-DA-RECORD-SPEC-01 | 依 D-AUD-1、D-AUD-2 的決定修訂凍結的契約；若 05-4 要加保留時間，也在這張（`spec-change`） | 03 §3.1.1、06，必要時 `.feature` | Owner 決定 | 1 h | **是** |
 | PD-DA-RECORD-AUDITID-01 | 差距 2 | `ports/`、`idempotency_mem.rs`、`app/execute.rs`、`app/reconcile.rs` 與相關測試 | 前兩張 | 4 h | **是** |
 | PD-DA-RECORD-TIME-01 | 差距 3 | 同上 | PD-DA-RECORD-AUDITID-01 | 3 h | **是** |
 | PD-DA-PUBLISH-CONTRACT-01 | 差距 4；只改說明，並確認 fake 的測試涵蓋三項要求 | `ports/`、`tests/publish_app.rs` | D-AUD-2 | 1 h | 合併端不需要；**接真實發布執行端前必須完成**（`asset.publish` 真實化不在 P3 範圍） |
@@ -312,12 +312,14 @@
 - 要在 P3 的 `PD-P3-DA-RECON-01`（檔案式冪等紀錄）之前完成：P3 工單不改 `ports`，而且檔案格式一旦有資料，再加欄位就要遷移。
 - 「卡住操作的定期檢查與通知」（P3 07 的派工前必補項目）要用 `reserved_at`，所以排在 PD-DA-RECORD-TIME-01 之後。
 
+**已決定（Owner 2026-12-25）**：S-DA-05-4 改為每筆紀錄最多只有 operation key、grant 版本、狀態與稽核編號（`decision_id`），差距 2 因此符合情境文字。
+
 **待 Owner 決定**
 
-- **D-AUD-1：S-DA-05-4 與新欄位**。情境寫「each record holds an operation key and grant version only」，`decision_id` 與 `reserved_at` 與字面不符。
-  - A（建議）：修訂 `.feature`，改為「紀錄只含 key、grant 版本、狀態、保留時間與稽核 `decision_id`，沒有祕密，也沒有任意文字」。可與 S-DA-05 Background 的用字修訂（§2）一起做。
-  - B：不改 `.feature`，在 06 註明 05-4 只限制識別資料。改動小，但規格字面與實作不一致。
-  - C：不加欄位，把時間與 `decision_id` 存在另一個 port。不動 05-4，但兩份資料無法一起寫入，會有不一致的空窗。
+- **D-AUD-1：保留時間 `reserved_at` 放哪裡**。修訂後的 05-4 列出紀錄「最多」有哪些欄位，不含時間，所以差距 3 仍不能照 03 §3.5 實作。
+  - A（建議）：05-4 再加一項「保留時間」，與 key 同一筆寫入，不會不一致。
+  - B：時間存在另一個 port。不動 05-4，但兩份資料無法一起寫入，會有不一致的空窗。
+  - C：不保存時間。引擎無法判斷卡了多久，所有 InFlight 一律交人處理。
 - **D-AUD-2：修訂凍結的 `ports/`**。T01 之後凍結；差距 2、3 必須改 `IdempotencyStorePort`、`OperationRecord`、`OperationState`，差距 4 只改說明文字。建議核准，限 03 §3.5 列出的契約。
 
 ## 5. 切片規則檢查

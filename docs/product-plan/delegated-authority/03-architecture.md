@@ -579,7 +579,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 ### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
 
-> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。動到 `ports/` 的部分（見下方契約）要先由 Owner 核准修訂凍結。`authority_audit.schema.json` 不必改。
+> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。動到 `ports/` 的部分（見下方契約）要先由 Owner 核准修訂凍結；`reserved_at` 不在 S-DA-05-4 目前列出的欄位內，另待 Owner 決定（07 §4.1 的 D-AUD-1）。`authority_audit.schema.json` 不必改。
 
 **稽核的 ALLOWED 代表什麼**
 

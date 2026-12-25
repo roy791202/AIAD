@@ -177,7 +177,7 @@
 | 05-1 | `s_da_05_1_duplicate_event_no_duplicate_effect` | 同 key「K」v1 已完成，再來一次 | `NO_DUPLICATE_EFFECT`；executor 不再被呼叫；無第二筆副作用稽核 |
 | 05-2 | `s_da_05_2_different_head_is_new_operation` | 同 PR、head aaa 已做；來 head bbb | operation key 不同；非重複 |
 | 05-3 | `s_da_05_3_replay_after_inflight_resolves_recorded` | key「K」記為 in-flight；重放 | 解析為已記錄結果；不重新執行 |
-| 05-4 | `s_da_05_4_idempotency_store_no_secret` | 多筆冪等記錄 | 只存 operation key＋版本；無祕密 |
+| 05-4 | `s_da_05_4_idempotency_store_no_secret` | 多筆冪等記錄 | 每筆最多只有 operation key、grant 版本、狀態與稽核編號（`decision_id`）；無祕密 |
 
 **補列（2026-12-24）**
 | 情境 | 測試 | 設定 | 斷言 |
@@ -205,7 +205,7 @@
 | 05-3 | `s_da_05_3_reserved_at_is_set_once` | 保留後重放、重新核發 grant、`complete`；另一組 `release` 後重新保留 | 前者 `reserved_at` 不變；後者更新；佔位或無法解析的時間 → `Rejected` |
 | 05-3 | `s_da_05_3_later_allowed_does_not_move_reserved_at` | InFlight 之後再 `evaluate` 一次得到 ALLOWED | `in_flight` 回傳的時間不變 |
 
-> 既有的 `s_da_05_4_idempotency_store_no_secret` 斷言紀錄沒有任何文字欄位，會與 `decision_id`、`reserved_at` 衝突；要先由 Owner 決定 07 §4.1 的 D-AUD-1，不可自行改斷言。
+> 既有的 `s_da_05_4_idempotency_store_no_secret` 斷言紀錄沒有任何文字欄位。Owner 2026-12-25 已把 05-4 改為可含 `decision_id`，實作 `decision_id` 時要同步更新這條斷言。`reserved_at` 不在 05-4 的欄位內，相關測試要等 07 §4.1 的 D-AUD-1 決定。
 
 ## 7. S-DA-06（撤銷/對帳/平台/post-merge）
 
