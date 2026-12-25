@@ -56,12 +56,12 @@ fn s_p3_06_2_http_fake_answers_in_order() {
             status: 200,
             body: "first".into(),
         }),
+        Err(PortError::Unavailable("timeout".into())),
         // A refusal is an answer.
         Ok(HttpResponse {
             status: 403,
             body: String::new(),
         }),
-        Err(PortError::Unavailable("timeout".into())),
     ];
     let fake = FakeHttpClient::new(answers.clone());
     let client: &dyn HttpClient = &fake;

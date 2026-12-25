@@ -285,6 +285,7 @@ fn s_p3_06_2_should_catch_one_adapter_using_another() {
         ("adapters/a.rs", "use super::*;"),
         ("adapters/a.rs", "use self::super::b;"),
         ("adapters/a.rs", "type B = super::b::B;"),
+        ("adapters/a.rs", "fn f() { super::b::go(); }"),
         ("adapters/a.rs", "mod tests { use super::super::b; }"),
         ("adapters/a.rs", "mod tests { use super::{super::b, X}; }"),
         ("adapters/a.rs", "mod tests { use super::{X, super::b}; }"),
