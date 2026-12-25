@@ -13,6 +13,7 @@ use crate::core::contracts::{
 };
 use crate::ports::{PlatformStatusPort, PortError};
 use serde_json::Value;
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
 /// A check that has to pass. The name alone proves nothing: it counts only as a job of this
@@ -289,12 +290,19 @@ impl Run {
     /// The one that started last, which can be an old one that was run again. `None` if
     /// there is none, or if the order is unclear.
     fn latest<'r>(runs: &[&'r Self]) -> Option<&'r Self> {
-        let latest = *runs.iter().max_by_key(|run| &run.started_at)?;
+        let latest = *runs
+            .iter()
+            .max_by_key(|run| (&run.started_at, run.number))?;
+        let is_first = |run: &Self| run.attempt == 1;
         let is_clear = runs.iter().all(|run| {
+            // On their first attempts they started in the order of their numbers.
+            let is_in_order = run.number < latest.number;
             run.id == latest.id
-                || (run.started_at < latest.started_at
-                    // On its first attempt it was created last as well.
-                    && (latest.attempt > 1 || run.number < latest.number))
+                || match run.started_at.cmp(&latest.started_at) {
+                    Ordering::Less => is_in_order || !is_first(latest),
+                    Ordering::Equal => is_in_order && is_first(run) && is_first(latest),
+                    Ordering::Greater => false,
+                }
         });
         is_clear.then_some(latest)
     }
@@ -322,14 +330,26 @@ impl Run {
 }
 
 /// `2026-12-15T00:00:00Z`, the one way in which GitHub writes a time. Only texts of one
-/// form can be compared.
+/// form can be compared, and only a time that exists is one.
 fn is_utc_second(text: &str) -> bool {
     let form = b"0000-00-00T00:00:00Z";
-    text.len() == form.len()
+    let has_form = text.len() == form.len()
         && text.bytes().zip(form).all(|(byte, form)| match form {
             b'0' => byte.is_ascii_digit(),
             _ => byte == *form,
-        })
+        });
+    // Two digits at a time; the form is checked first, so that they are there.
+    let number = |at: usize| text[at..at + 2].parse::<u32>().unwrap_or(u32::MAX);
+    has_form && {
+        let days = match number(5) {
+            // That a year has no 29th does not matter for the order.
+            2 => 29,
+            4 | 6 | 9 | 11 => 30,
+            1..=12 => 31,
+            _ => 0,
+        };
+        (1..=days).contains(&number(8)) && number(11) < 24 && number(14) < 60 && number(17) < 60
+    }
 }
 
 fn is_still_going(status: &str) -> bool {
