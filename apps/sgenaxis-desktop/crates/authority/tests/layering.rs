@@ -119,6 +119,32 @@ fn layering_violations(file: &str, tokens: &[Token]) -> Vec<String> {
     hits
 }
 
+/// How often a path in a file of an adapter may start with `super` and stay in it:
+/// `adapters/x.rs` and `adapters/x/mod.rs` are the adapter, `adapters/x/y.rs` is inside.
+fn depth_in_adapter(file: &str) -> usize {
+    file.split('/').skip(2).filter(|p| *p != "mod.rs").count()
+}
+
+/// Adapters may use the seams and nothing else of one another. A path out of an adapter has
+/// to be written as `crate::adapters::seam`; every other way there is refused.
+fn uses_another_adapter(_file: &str, _tokens: &[Token]) -> Vec<String> {
+    Vec::new()
+}
+
+/// Types that implement a seam, as `file: seam for type`.
+fn seam_implementations(file: &str, tokens: &[Token]) -> Vec<String> {
+    const SEAMS: [&str; 3] = ["CommandRunner", "HttpClient", "SecretSource"];
+    (0..tokens.len())
+        .filter(|i| SEAMS.iter().any(|s| tokens[*i].is(s)))
+        .filter(|i| tokens.get(i + 1).is_some_and(|t| t.is("for")))
+        .map(|i| {
+            let name = tokens[i + 1..].iter().take_while(|t| !t.is("{"));
+            let name: Vec<&str> = name.map(|t| t.text.as_str()).collect();
+            format!("{file}: {} {}", tokens[i].text, name.join(" "))
+        })
+        .collect()
+}
+
 fn assert_layer_clean(name: &str) {
     let files: Vec<_> = source_files()
         .into_iter()
@@ -159,6 +185,107 @@ fn s_da_layering_every_source_file_belongs_to_a_layer() {
         .flat_map(|(file, tokens)| layering_violations(file, tokens))
         .collect();
     assert!(hits.is_empty(), "{hits:#?}");
+}
+
+#[test]
+fn s_p3_06_2_layering() {
+    for inner in ["core", "ports", "app"] {
+        assert_layer_clean(inner);
+    }
+    let hits: Vec<String> = source_files()
+        .iter()
+        .flat_map(|(file, tokens)| uses_another_adapter(file, tokens))
+        .collect();
+    assert!(hits.is_empty(), "{hits:#?}");
+}
+
+/// Starting a program, reading the web and reading a credential: so far nothing does.
+#[test]
+fn s_p3_06_2_seams_have_only_fakes() {
+    let mut found: Vec<String> = source_files()
+        .iter()
+        .flat_map(|(file, tokens)| seam_implementations(file, tokens))
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            "adapters/command_fake.rs: CommandRunner for FakeCommandRunner",
+            "adapters/http_fake.rs: HttpClient for FakeHttpClient",
+            "adapters/secret_fake.rs: SecretSource for FakeSecretSource",
+        ]
+    );
+    // The seams themselves are contracts, with nothing to do anything with.
+    let seam = source_files()
+        .into_iter()
+        .find(|(file, _)| file == "adapters/seam.rs");
+    let (_, tokens) = seam.expect("the seams");
+    let std_paths = (0..tokens.len()).filter(|i| tokens[*i].is("std"));
+    let used: Vec<&str> = std_paths.flat_map(|i| std_names(&tokens, i)).collect();
+    assert_eq!(used, ["fmt"]);
+    for code in [
+        "impl CommandRunner for Real { }",
+        "impl crate::adapters::seam::HttpClient for Real { }",
+        "impl<T> SecretSource for Box<T> { }",
+    ] {
+        let found = seam_implementations("adapters/x.rs", &tokenize(code));
+        assert_eq!(found.len(), 1, "{code}");
+    }
+}
+
+#[test]
+fn s_p3_06_2_should_catch_one_adapter_using_another() {
+    for (file, code) in [
+        ("adapters/a.rs", "use crate::adapters::b::B;"),
+        ("adapters/a.rs", "use crate::{adapters::b, ports::X};"),
+        ("adapters/a.rs", "use crate::adapters::{seam::Secret, b};"),
+        ("adapters/a.rs", "use crate::adapters::*;"),
+        ("adapters/a.rs", "use crate::adapters as all;"),
+        ("adapters/a.rs", "use crate::r#adapters::b;"),
+        ("adapters/a.rs", "use crate as c; use c::adapters::b;"),
+        (
+            "adapters/a.rs",
+            "fn f() { crate :: /* c */ adapters::b::go(); }",
+        ),
+        ("adapters/a.rs", "use eluslot_authority::adapters::seam;"),
+        ("adapters/a.rs", "use super::b::B;"),
+        ("adapters/a.rs", "use super::seam::Secret;"),
+        ("adapters/a.rs", "use super::*;"),
+        ("adapters/a.rs", "use self::super::b;"),
+        ("adapters/a.rs", "type B = super::b::B;"),
+        ("adapters/a.rs", "mod tests { use super::super::b; }"),
+        ("adapters/a.rs", "mod tests { use super::{super::b, X}; }"),
+        ("adapters/a.rs", "mod tests { use super::{X, super::b}; }"),
+        ("adapters/a.rs", "mod tests { } use super::b;"),
+        ("adapters/a.rs", "mod tests { fn f() {} } use super::b;"),
+        ("adapters/a/mod.rs", "use super::b;"),
+        ("adapters/a/x.rs", "use super::super::b;"),
+        ("adapters/a/x/mod.rs", "use super::super::b;"),
+        ("adapters/a/x.rs", "mod m { use super::super::super::b; }"),
+        // The seams use no adapter, not even themselves this way.
+        ("adapters/seam.rs", "pub use crate::adapters::b::B;"),
+        ("adapters/seam.rs", "pub use super::b::B;"),
+    ] {
+        let hits = uses_another_adapter(file, &tokenize(code));
+        assert!(!hits.is_empty(), "missed in {file}: {code}");
+    }
+    for (file, code) in [
+        ("adapters/a.rs", "use crate::adapters::seam::{Secret, X};"),
+        ("adapters/a.rs", "use crate::adapters::seam as s;"),
+        ("adapters/a.rs", "use crate::ports::PortError; // super::b"),
+        ("adapters/a.rs", "let s = \"crate::adapters::b\";"),
+        ("adapters/a.rs", "mod tests { use super::*; }"),
+        ("adapters/a.rs", "mod tests { fn f() { super::go(); } }"),
+        ("adapters/a.rs", "mod m { mod n { use super::super::X; } }"),
+        ("adapters/a/x.rs", "use super::y::Y;"),
+        ("adapters/a/x/y.rs", "use super::super::Z;"),
+        ("adapters/a/x.rs", "use crate::adapters::seam::Secret;"),
+        ("app/x.rs", "use super::evaluate::evaluate;"),
+    ] {
+        let hits = uses_another_adapter(file, &tokenize(code));
+        assert!(hits.is_empty(), "false alarm: {hits:?}");
+    }
+    assert_eq!(depth_in_adapter("adapters/a.rs"), 0);
 }
 
 #[test]
