@@ -281,12 +281,16 @@ fn check_merge_scope(findings: &mut Findings, snapshot: &RequestSnapshot) {
         .policy
         .as_ref()
         .map(|p| p.protected_paths.as_slice());
-    let verdict = classify_diff(diff, protected.unwrap_or_default());
-    findings.require(
-        verdict == DiffScopeVerdict::Ordinary,
-        Severity::Deny,
-        "gate-weakening diff; protected path hit",
-    );
+    let out_of_scope = match classify_diff(diff, protected.unwrap_or_default()) {
+        DiffScopeVerdict::Ordinary => None,
+        DiffScopeVerdict::GateWeakening { .. } => Some("gate-weakening diff; protected path hit"),
+        DiffScopeVerdict::OutsideProductFolders { .. } => {
+            Some("diff leaves the product folders; the Owner merges it")
+        }
+    };
+    if let Some(reason) = out_of_scope {
+        findings.require(false, Severity::Deny, reason);
+    }
     match &platform.target {
         None => findings.missing(Severity::Block, "base_branch"),
         Some(base) => findings.require(

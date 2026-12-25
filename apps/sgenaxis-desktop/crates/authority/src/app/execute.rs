@@ -2,13 +2,13 @@
 use super::evaluate::{append_audit, collect_snapshot, EvaluatePorts};
 use crate::core::contracts::{
     is_clear_text, Action, AuditEvent, AuthorityRequest, Authorization, AuthorizedOperation,
-    Decision, ExecutorOutcome, GateState, OperationKey, Rationale, Refusal, RemoteState,
-    RequestSnapshot,
+    Decision, ExecutorOutcome, GateState, OperationKey, PlatformStatus, Rationale, Refusal,
+    RemoteState, RequestSnapshot,
 };
 use crate::core::evaluator::authorize;
 use crate::ports::{
     AuditStorePort, IdempotencyStorePort, MergeExecutorPort, MergeReceipt, OperationRecord,
-    OperationState, PortError, PublishExecutorPort,
+    OperationState, PortError, PublishExecutorPort, PublishReceipt,
 };
 
 pub struct ExecutePorts<'a> {
@@ -61,15 +61,13 @@ pub fn execute(
             return Ok(ExecutorOutcome::Reconcile);
         }
     };
-    let token = match operation {
-        AuthorizedOperation::Merge(token) => token,
-        AuthorizedOperation::Publish(token) => {
-            // PD-DA-PUBLISH-FAKE-01 connects it.
-            drop(token);
-            let refusal = blocked("publishing is not connected", "missing:publish_executor");
-            return Err(refuse(ports, &before, refusal));
-        }
-    };
+    if request.action == Action::AssetPublish && ports.publish.is_none() {
+        let refusal = blocked(
+            "no publish executor is connected",
+            "missing:publish_executor",
+        );
+        return Err(refuse(ports, &before, refusal));
+    }
 
     if append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None).is_err() {
         return Err(blocked(
@@ -77,19 +75,38 @@ pub fn execute(
             "missing:audit",
         ));
     }
-    let (key, version) = (token.operation_key().clone(), token.grant_version());
+    let (key, version) = match &operation {
+        AuthorizedOperation::Merge(token) => (token.operation_key().clone(), token.grant_version()),
+        AuthorizedOperation::Publish(token) => {
+            (token.operation_key().clone(), token.grant_version())
+        }
+    };
     match ports.idempotency.reserve(&key, version) {
         Ok(None) => {}
         Ok(Some(record)) => return Ok(replayed(record)),
         Err(_) => return Err(store_failed()),
     }
 
-    let receipt = match ports.merge.apply_merge(token) {
+    let sent = match operation {
+        AuthorizedOperation::Merge(token) => ports.merge.apply_merge(token).map(Receipt::Merge),
+        AuthorizedOperation::Publish(token) => match &mut ports.publish {
+            Some(publish) => publish.publish_asset(token).map(Receipt::Publish),
+            // Checked above. Nothing was sent, so nothing stays in flight.
+            None => Err(PortError::Rejected("not connected".to_owned())),
+        },
+    };
+    let receipt = match sent {
         Ok(receipt) => receipt,
         Err(PortError::Rejected(_)) => {
             // If this fails the record stays in flight, for the Owner to look at.
             let _ = ports.idempotency.release(&key, version);
-            let refusal = blocked("the executor refused the merge", "executor:rejected");
+            let refusal = blocked(
+                match request.action {
+                    Action::AssetPublish => "the executor refused the publish",
+                    _ => "the executor refused the merge",
+                },
+                "executor:rejected",
+            );
             return Err(refuse(ports, &before, refusal));
         }
         Err(PortError::Unavailable(_)) => {
@@ -109,7 +126,7 @@ pub fn execute(
     } else {
         ExecutorOutcome::Reconcile
     };
-    let id = Some(receipt.external_operation_id.as_str()).filter(|id| is_clear_text(id));
+    let id = Some(receipt.external_operation_id()).filter(|id| is_clear_text(id));
     let decision = result_decision(outcome, &after);
     let is_recorded = append_audit(&mut ports.evidence, &after, &decision, id).is_ok();
     let is_settled = outcome != ExecutorOutcome::Reconcile
@@ -146,24 +163,65 @@ fn replayed(record: OperationRecord) -> ExecutorOutcome {
     }
 }
 
-/// What came of a merge that the executor says it made. Anything unclear is `Reconcile`.
-fn judge(
-    before: &RequestSnapshot,
-    after: &RequestSnapshot,
-    receipt: &MergeReceipt,
-) -> ExecutorOutcome {
-    let request = &after.request;
+/// What the executor says it did.
+enum Receipt {
+    Merge(MergeReceipt),
+    Publish(PublishReceipt),
+}
+
+impl Receipt {
+    fn external_operation_id(&self) -> &str {
+        match self {
+            Receipt::Merge(receipt) => &receipt.external_operation_id,
+            Receipt::Publish(receipt) => &receipt.external_operation_id,
+        }
+    }
+
+    /// Whether the receipt, the request and the platform name the same operation.
+    fn is_confirmed(&self, request: &AuthorityRequest, platform: &PlatformStatus) -> bool {
+        let RemoteState::Applied {
+            result_ref, target, ..
+        } = &platform.remote
+        else {
+            return false;
+        };
+        let is_ours = match self {
+            Receipt::Merge(receipt) => {
+                *result_ref == receipt.merge_sha
+                    && receipt.target == request.target
+                    && platform.head_sha == request.head_sha
+            }
+            Receipt::Publish(receipt) => {
+                let is_asked = |version: &str, digest: &str| {
+                    request
+                        .asset
+                        .as_ref()
+                        .is_some_and(|a| a.version == version && a.digest == digest)
+                };
+                *result_ref == receipt.digest
+                    && receipt.channel == request.target
+                    && receipt.asset_id == request.resource
+                    && is_asked(&receipt.version, &receipt.digest)
+                    && platform
+                        .asset
+                        .as_ref()
+                        .is_some_and(|a| is_asked(&a.version, &a.digest))
+            }
+        };
+        is_ours
+            && *target == request.target
+            && is_clear_text(result_ref)
+            && is_clear_text(self.external_operation_id())
+    }
+}
+
+/// What came of an operation that the executor says it did. Anything unclear is
+/// `Reconcile`.
+fn judge(before: &RequestSnapshot, after: &RequestSnapshot, receipt: &Receipt) -> ExecutorOutcome {
     let Some(platform) = &after.platform else {
         return ExecutorOutcome::Reconcile;
     };
-    let is_applied = matches!(&platform.remote,
-        RemoteState::Applied { result_ref, target, .. }
-            if *result_ref == receipt.merge_sha && *target == receipt.target);
-    let is_ours = is_applied
-        && receipt.target == request.target
-        && platform.head_sha == request.head_sha
-        && is_clear_text(&receipt.merge_sha)
-        && is_clear_text(&receipt.external_operation_id);
+    let is_ours = receipt.is_confirmed(&after.request, platform);
     match platform.post_merge {
         GateState::Failed if is_ours => ExecutorOutcome::BlockDownstreamAndEscalate,
         // As in `reconcile`: a grant revoked or issued anew since then settles nothing.
@@ -205,14 +263,18 @@ fn result_decision(outcome: ExecutorOutcome, after: &RequestSnapshot) -> Decisio
         Some(GateState::Pending) => "post_merge:pending",
         _ => "post_merge:unknown",
     };
-    let because = |reason| rationale(reason, &[remote_ref(after), post_merge]);
+    let (name, done) = match after.request.action {
+        Action::AssetPublish => ("publish", "published"),
+        _ => ("merge", "merged"),
+    };
+    let because = |reason: &str| rationale(reason, &[remote_ref(after), post_merge]);
     match outcome {
-        ExecutorOutcome::CompleteAndTrigger => {
-            Decision::Allowed(because("COMPLETE_AND_TRIGGER: merged and checked"))
-        }
-        ExecutorOutcome::BlockDownstreamAndEscalate => Decision::Blocked(because(
-            "BLOCK_DOWNSTREAM_AND_ESCALATE: the check after the merge failed",
-        )),
+        ExecutorOutcome::CompleteAndTrigger => Decision::Allowed(because(&format!(
+            "COMPLETE_AND_TRIGGER: {done} and checked"
+        ))),
+        ExecutorOutcome::BlockDownstreamAndEscalate => Decision::Blocked(because(&format!(
+            "BLOCK_DOWNSTREAM_AND_ESCALATE: the check after the {name} failed"
+        ))),
         _ => Decision::Reconcile(because("the result is not certain; needs reconciling")),
     }
 }

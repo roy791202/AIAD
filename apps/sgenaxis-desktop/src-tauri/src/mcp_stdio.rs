@@ -32,7 +32,14 @@ struct StdioTarget {
     protocol_version: String,
     initialize_timeout: Duration,
     tool_timeout: Duration,
+    // How long closing waits for the child to leave by itself before killing it.
+    terminate_after: Duration,
     close_timeout: Duration,
+}
+
+/// The share of the close deadline a child gets to leave by itself.
+fn terminate_after(close_timeout: Duration) -> Duration {
+    close_timeout.mul_f32(0.75)
 }
 
 enum WriterMessage {
@@ -63,6 +70,8 @@ struct StdioMcpClient {
     target: StdioTarget,
     next_session: u64,
     session: Option<Session>,
+    /// When the last child had been created; the initialize deadline starts here.
+    spawned_at: Option<Instant>,
 }
 
 impl StdioMcpClient {
@@ -71,6 +80,7 @@ impl StdioMcpClient {
             target,
             next_session: 1,
             session: None,
+            spawned_at: None,
         }
     }
 
@@ -88,6 +98,7 @@ impl StdioMcpClient {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|_| ExecError::Mcp("owned fixture spawn failed".into()))?;
+        self.spawned_at = Some(Instant::now());
         let stdin = child
             .stdin
             .take()
@@ -256,14 +267,18 @@ impl StdioMcpClient {
         }
     }
 
-    fn close_session(session: &mut Session, close_timeout: Duration) -> Result<(), ExecError> {
+    fn close_session(
+        session: &mut Session,
+        terminate_after: Duration,
+        close_timeout: Duration,
+    ) -> Result<(), ExecError> {
         drop(session.writer.take()); // closes child stdin once queued writes finish
                                      // Wake a stdout worker blocked by the bounded response queue. The
                                      // session is already closing and no further response can be consumed.
         drop(session.responses.take());
         let started = Instant::now();
         let deadline = started + close_timeout;
-        let terminate_at = started + close_timeout.mul_f32(0.75);
+        let terminate_at = started + terminate_after;
         let mut killed = false;
         loop {
             match session.child.try_wait() {
@@ -372,7 +387,13 @@ impl McpClientPort for StdioMcpClient {
             Err(error) => Err(error),
         };
         if let Err(error) = result {
-            if Self::close_session(&mut session, self.target.close_timeout).is_err() {
+            if Self::close_session(
+                &mut session,
+                self.target.terminate_after,
+                self.target.close_timeout,
+            )
+            .is_err()
+            {
                 self.session = Some(session);
             }
             return Err(error);
@@ -416,7 +437,13 @@ impl McpClientPort for StdioMcpClient {
         });
         if result.is_err() {
             if let Some(session) = self.session.as_mut() {
-                if Self::close_session(session, self.target.close_timeout).is_ok() {
+                if Self::close_session(
+                    session,
+                    self.target.terminate_after,
+                    self.target.close_timeout,
+                )
+                .is_ok()
+                {
                     self.session.take();
                 }
             }
@@ -434,6 +461,7 @@ impl McpClientPort for StdioMcpClient {
         }
         let result = Self::close_session(
             self.session.as_mut().expect("checked session"),
+            self.target.terminate_after,
             self.target.close_timeout,
         );
         if result.is_ok() {
@@ -446,7 +474,8 @@ impl McpClientPort for StdioMcpClient {
 impl Drop for StdioMcpClient {
     fn drop(&mut self) {
         if let Some(session) = self.session.as_mut() {
-            if Self::close_session(session, CLOSE_TIMEOUT).is_err() {
+            if Self::close_session(session, terminate_after(CLOSE_TIMEOUT), CLOSE_TIMEOUT).is_err()
+            {
                 // No unbounded Drop wait: keep unresolved child/worker handles alive.
                 if let Some(session) = self.session.take() {
                     std::mem::forget(session);
@@ -537,13 +566,19 @@ mod tests {
 
     impl TestTemp {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!(
-                "elu-mcp-stdio-{}-{}",
-                std::process::id(),
-                NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir(&path).expect("create isolated fixture directory");
-            Self(path)
+            loop {
+                let path = std::env::temp_dir().join(format!(
+                    "elu-mcp-stdio-{}-{}",
+                    std::process::id(),
+                    NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
+                ));
+                match fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    // Left by an earlier run whose process id Windows has given out again.
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("create isolated fixture directory: {e}"),
+                }
+            }
         }
 
         fn path(&self) -> &Path {
@@ -594,6 +629,14 @@ mod tests {
                     "rustc helper failed: {}",
                     String::from_utf8_lossy(&output.stderr)
                 );
+                // Under load the first start of the new program took over a second to begin
+                // running, and a kill had to wait for it. Do that here, outside any deadline.
+                let first = Command::new(&program)
+                    .current_dir(&dir)
+                    .stdin(Stdio::null())
+                    .status()
+                    .expect("start the helper once");
+                assert!(first.success(), "helper: {first}");
                 program
             })
             .clone()
@@ -611,6 +654,7 @@ mod tests {
             protocol_version: "2025-11-25".into(),
             initialize_timeout: INITIALIZE_TIMEOUT,
             tool_timeout: TOOL_TIMEOUT,
+            terminate_after: terminate_after(CLOSE_TIMEOUT),
             close_timeout: CLOSE_TIMEOUT,
         };
         (temp, target)
@@ -684,19 +728,28 @@ mod tests {
 
     #[test]
     fn initialize_no_response_hits_its_deadline_and_closes_child() {
-        let (_temp, target) = fixture_with_all_timeouts(
+        let (temp, mut target) = fixture_with_all_timeouts(
             "hang_init",
             Duration::from_millis(60),
             Duration::from_millis(500),
             Duration::from_millis(500),
         );
+        killed_as_with(Duration::from_millis(500), &mut target);
         let mut client = StdioMcpClient::new(target);
         let started = Instant::now();
         assert!(matches!(
             client.connect(&settings()),
             Err(ExecError::Mcp(_))
         ));
-        assert!(started.elapsed() < Duration::from_secs(1));
+        // Creating the process is not under the deadline; under load it took up to 0.5s.
+        let spawned = client.spawned_at.expect("the fixture was started");
+        assert!(
+            spawned.elapsed() < Duration::from_secs(1),
+            "took {:?} after {:?} of creating the process; fixture began to run: {}",
+            spawned.elapsed(),
+            spawned - started,
+            temp.path().join("fixture-started.marker").exists()
+        );
         assert!(
             client.session.is_none(),
             "timed-out initialization closes child"
@@ -860,7 +913,9 @@ mod tests {
         // 1s leaves a 250ms window (production CLOSE_TIMEOUT leaves 500ms).
         let tool_timeout = Duration::from_millis(60);
         let close_timeout = Duration::from_millis(1_000);
-        let (_temp, target) = fixture_with_timeouts("hang_tool", tool_timeout, close_timeout);
+        let (_temp, mut target) = fixture_with_timeouts("hang_tool", tool_timeout, close_timeout);
+        // 250ms was still missed under load, for the same reason.
+        killed_as_with(close_timeout, &mut target);
         let mut client = StdioMcpClient::new(target);
         let session = client.connect(&settings()).expect("initialize fixture");
         let started = Instant::now();
@@ -886,11 +941,12 @@ mod tests {
 
     #[test]
     fn blocked_stdin_write_is_deadline_bounded_and_closes_the_child() {
-        let (_temp, target) = fixture_with_timeouts(
+        let (_temp, mut target) = fixture_with_timeouts(
             "no_read",
             Duration::from_millis(60),
             Duration::from_millis(500),
         );
+        killed_as_with(Duration::from_millis(500), &mut target);
         let mut client = StdioMcpClient::new(target);
         let session = client.connect(&settings()).expect("initialize fixture");
         // Keep the complete JSON-RPC frame within the approved 1 MiB cap while
@@ -1000,9 +1056,12 @@ mod tests {
 
     #[test]
     fn close_deadline_retains_unsettled_io_workers_without_joining_them() {
-        let (_temp, target) = fixture_with_timeouts(
+        // Before it answers initialize, the fixture starts a second program that keeps the
+        // pipes open until the file "hold-pipe" is gone, so the order does not depend on
+        // how fast either of them starts or ends.
+        let (temp, target) = fixture_with_timeouts(
             "hold_pipe",
-            Duration::from_millis(500),
+            TOOL_TIMEOUT, // the call only sets the scene
             Duration::from_millis(60),
         );
         let mut client = StdioMcpClient::new(target);
@@ -1013,13 +1072,25 @@ mod tests {
         let started = Instant::now();
         assert!(matches!(client.disconnect(session), Err(ExecError::Mcp(_))));
         assert!(started.elapsed() < Duration::from_millis(400));
-        assert!(client.session.is_some(), "unsettled workers remain owned");
+        let retained = client
+            .session
+            .as_ref()
+            .expect("unsettled workers remain owned");
+        assert!(
+            retained
+                .stdout_thread
+                .as_ref()
+                .is_some_and(|w| !w.is_finished()),
+            "the worker is still blocked on the held pipe"
+        );
         assert!(matches!(
             client.connect(&settings()),
             Err(ExecError::Busy(_))
         ));
-        thread::sleep(Duration::from_millis(400));
+        fs::remove_file(temp.path().join("hold-pipe")).expect("release the pipes");
+        wait_until_settled(client.session.as_mut().expect("still owned"));
         client.disconnect(session).expect("workers have settled");
+        assert!(client.session.is_none(), "settled session is given up");
     }
 
     fn fixture_with_timeouts(
@@ -1039,7 +1110,39 @@ mod tests {
         let (temp, mut target) = fixture(mode);
         target.initialize_timeout = initialize_timeout;
         target.tool_timeout = tool_timeout;
+        target.terminate_after = terminate_after(close_timeout);
         target.close_timeout = close_timeout;
         (temp, target)
+    }
+
+    /// The child is killed at the same moment as with the close deadline `usual`, but
+    /// seeing it gone may use the whole approved deadline instead of the quarter that was
+    /// left: under load Windows took longer than that to report the end of a killed
+    /// process. Closing still returns as soon as the child and its workers are gone.
+    fn killed_as_with(usual: Duration, target: &mut StdioTarget) {
+        target.terminate_after = terminate_after(usual);
+        target.close_timeout = CLOSE_TIMEOUT;
+    }
+
+    /// Wait for the event itself: the child has ended and no worker is running.
+    fn wait_until_settled(session: &mut Session) {
+        let guard = Instant::now() + Duration::from_secs(20);
+        loop {
+            let ended = session.child.try_wait().expect("child status").is_some();
+            let running = [
+                &session.writer_thread,
+                &session.stdout_thread,
+                &session.stderr_thread,
+            ]
+            .map(|worker| worker.as_ref().is_some_and(|w| !w.is_finished()));
+            if ended && running == [false; 3] {
+                return;
+            }
+            assert!(
+                Instant::now() < guard,
+                "never settled: child ended {ended}, writer/stdout/stderr running {running:?}"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }
