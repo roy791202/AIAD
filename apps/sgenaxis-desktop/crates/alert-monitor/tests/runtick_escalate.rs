@@ -539,6 +539,25 @@ fn should_send_nothing_when_the_folder_may_not_be_judged() {
     assert_eq!(fake.tried.get(), 0);
 }
 
+/// The board cannot be written: T-1 is due, but the check comes first.
+#[test]
+fn should_send_nothing_when_the_check_failed() {
+    let p = Project::red_at_3(vec![red("T-1")]);
+    let green = with(red("T-2"), json!({ "light": "Green" }));
+    p.write_board(vec![red("T-1"), green]);
+    let name = format!("board.json.monitor-{}.tmp", std::process::id());
+    let blocker = p.files().board.with_file_name(name);
+    fs::create_dir(&blocker).unwrap();
+    let fake = Fake::at(AT_4);
+    let (code, text) = p.tick(&fake);
+    assert_eq!((code, fake.tried.get()), (2, 0), "{text}");
+    assert_eq!(p.last_success(), AT_3);
+    fs::remove_dir(blocker).unwrap();
+    let fake = Fake::at(AT_5);
+    p.tick_ok(&fake);
+    assert_eq!(fake.told(), ["T-1"]);
+}
+
 /// Cards from before the monitor was turned on.
 #[test]
 fn should_send_nothing_about_cards_before_the_baseline() {
