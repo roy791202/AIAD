@@ -222,6 +222,22 @@ def test_should_refuse_when_a_check_throws(repo: Path) -> None:
     assert "deny" in log(repo)
 
 
+def test_should_keep_to_the_former_rules_when_reading_a_command_throws(repo: Path) -> None:
+    script = repo / ".ai-hooks/ai-hook.ps1"
+    text = script.read_text(encoding="utf-8-sig")
+    changed = re.sub(r"(function Test-Commands\([^{]*\{)", r"\1 throw 'broken';", text)
+    assert changed != text
+    script.write_text(changed, encoding="utf-8-sig")
+    # The other tool asks where the former rules would allow.
+    expected = {"git status": "ask", "git push origin feature/a": "ask", "rm -rf /": "deny"}
+    for command, result in expected.items():
+        data = {"command": command, "cwd": str(repo)}
+        code, out = run_hook(repo, "beforeShellExecution", data, tool="cursor")
+        assert (code, out["permission"]) == (0, result), command
+        assert decision(repo, command) == "deny", command
+    assert "broken" in log(repo)
+
+
 def test_should_stay_off_when_switched_off(repo: Path) -> None:
     config = repo / ".ai-hooks/config.json"
     data = json.loads(config.read_text(encoding="utf-8"))
@@ -387,6 +403,25 @@ def test_should_check_a_commit(repo: Path, shell: str) -> None:
     git(repo, "add", "docs/board.json")
     code, text = check(repo, shell)
     assert code == 1 and "PD-DEMO-01" in text, text
+
+
+@pytest.mark.parametrize("program", ["python", "git"])
+@pytest.mark.parametrize("shell", SHELLS)
+def test_should_refuse_a_commit_when_a_program_does_not_start(
+    repo: Path, tmp_path: Path, shell: str, program: str
+) -> None:
+    (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
+    git(repo, "add", "a.py")
+    assert check(repo, shell)[0] == 0
+    broken = tmp_path / "bin" / (f"{program}.exe" if os.name == "nt" else program)
+    broken.parent.mkdir()
+    broken.write_bytes(b"\0 no program")
+    broken.chmod(0o755)
+    path = f"{broken.parent}{os.pathsep}{os.environ['PATH']}"
+    code, out = check(repo, shell, PATH=path)
+    assert code == 1
+    # Without git nothing is known about the commit, so it ends there.
+    assert ("測試停用檢查失敗" in out) == (program == "python")
 
 
 @pytest.mark.parametrize("shell", SHELLS)
@@ -717,7 +752,8 @@ def test_should_check_a_board_of_real_size_in_time(repo: Path) -> None:
 
 # The rules of `main` before PD-GUARD-AIHOOK-01 looked at the text as a whole. The hook
 # keeps them word for word; this is the hash of what `git show 8fb2bca6:.ai-hooks/ai-hook.ps1`
-# has from `$Deny = @(` to `$Protected = `, and as `function Test-Shell`.
+# has from `$Deny = @(` to `$Protected = `, and as `function Test-Shell`. It changes only with
+# a `guard-change` that the Owner has reviewed; rules, hash and tests change in the same PR.
 OLD_RULES = "0272907fb2ff3f3df4e5cc58a709ea3eba02a68b9fce2135014cec188f49a143"
 RANK = {"none": 0, "ask": 1, "deny": 2}
 
