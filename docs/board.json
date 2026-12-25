@@ -37727,7 +37727,13 @@
           "given": "an allowed merge already completed under key K and grant version 1",
           "when": "the same event for K/1 arrives again",
           "then": "NO_DUPLICATE_EFFECT; executor not called again; no second side-effect audit",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_1_reserve_never_overwrites",
+            "tests/idempotency.rs::s_da_05_1_reserve_is_atomic",
+            "tests/idempotency.rs::s_da_05_1_duplicate_event_no_duplicate_effect",
+            "tests/idempotency.rs::s_da_05_1_replay_of_blocked_downstream_keeps_result"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-2",
@@ -37735,7 +37741,11 @@
           "given": "a completed operation at head aaa",
           "when": "an event for the same PR at head bbb arrives",
           "then": "the operation key differs; not treated as duplicate",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_2_different_head_is_new_operation",
+            "tests/contracts.rs::s_da_05_2_operation_key_is_unambiguous"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-3",
@@ -37743,7 +37753,19 @@
           "given": "an operation key recorded as in-flight",
           "when": "a replay arrives",
           "then": "resolves to the recorded outcome; no fresh execution",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_3_store_rejects_invalid_transitions",
+            "tests/idempotency.rs::s_da_05_3_in_flight_lists_stuck_operations",
+            "tests/idempotency.rs::s_da_05_3_unavailable_is_never_no_record",
+            "tests/idempotency.rs::s_da_05_3_replay_after_inflight_resolves_recorded",
+            "tests/idempotency.rs::s_da_05_3_reissued_grant_cannot_redispatch",
+            "tests/idempotency.rs::s_da_05_3_rejected_merge_can_be_tried_again",
+            "tests/idempotency.rs::s_da_05_3_unreadable_records_block",
+            "tests/idempotency.rs::s_da_05_3_concurrent_events_merge_once",
+            "tests/idempotency.rs::s_da_05_3_stopped_anywhere_never_merges_twice",
+            "src/adapters/idempotency_mem.rs::s_da_05_3_damaged_records_are_an_error"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-05-4",
@@ -37751,7 +37773,10 @@
           "given": "idempotency records for several operations",
           "when": "inspected",
           "then": "each holds only operation key and grant version; no token/credential",
-          "status": "None"
+          "tests": [
+            "tests/idempotency.rs::s_da_05_4_idempotency_store_no_secret"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38521,14 +38546,16 @@
       "level": "Task",
       "title": "T09 IdempotencyStorePort＋去重（NO_DUPLICATE_EFFECT）",
       "parentId": "S-DA-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T09:39:34+08:00",
+      "updatedAt": "2026-12-25T09:59:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/368",
       "estimate": {
         "hours": 2
       },
@@ -38548,6 +38575,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "operation key＋grant 版本去重；重複事件→NO_DUPLICATE_EFFECT、executor 不再呼叫、無第二筆副作用稽核；不同 head＝新 operation；in-flight 重放→已記錄結果；store 無祕密。"
+        },
+        {
+          "at": "2026-12-25T09:59:13+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #368。InMemoryIdempotencyStore：每個 operation key 一筆紀錄，reserve 原子且不覆寫，讀不到或損壞一律回錯誤。RED：16 條全失敗；GREEN：全過。workspace 1856 過、0 失敗。35 個變異全被抓到。只接 fake，不啟用任何真實能力。P3 前須持久化：依 Q2 定案 P2 只做記憶體版，程式結束紀錄就消失；啟用真實合併前，須換成重新啟動後仍在、寫入完成才回成功的儲存，並補測程式重新啟動。"
         }
       ],
       "history": [
@@ -38557,6 +38589,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T09:59:13+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #368；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
