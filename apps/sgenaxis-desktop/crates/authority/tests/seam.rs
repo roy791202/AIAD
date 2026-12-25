@@ -96,6 +96,61 @@ fn s_p3_06_2_secret_fake_has_one_or_none() {
     assert!(is_unavailable(none.secret()));
 }
 
+/// What a type can do, as constants: the inherent ones win where their bound holds.
+struct Can<T>(std::marker::PhantomData<T>);
+
+trait Cannot {
+    const CLONE: bool = false;
+    const DISPLAY: bool = false;
+    const COMPARE: bool = false;
+    const AS_TEXT: bool = false;
+    const DEREF: bool = false;
+}
+
+impl<T> Cannot for Can<T> {}
+
+impl<T: Clone> Can<T> {
+    const CLONE: bool = true;
+}
+
+impl<T: std::fmt::Display> Can<T> {
+    const DISPLAY: bool = true;
+}
+
+impl<T: PartialEq> Can<T> {
+    const COMPARE: bool = true;
+}
+
+impl<T: AsRef<str>> Can<T> {
+    const AS_TEXT: bool = true;
+}
+
+impl<T: std::ops::Deref> Can<T> {
+    const DEREF: bool = true;
+}
+
+/// Each of these would be a way to pass the credential on without `reveal`.
+#[test]
+fn s_p3_02_2_secret_cannot_be_copied_or_shown() {
+    type S = Can<Secret>;
+    let secret = [S::CLONE, S::DISPLAY, S::COMPARE, S::AS_TEXT, S::DEREF];
+    assert_eq!(secret, [false; 5]);
+    // The probe does see them.
+    type T = Can<String>;
+    let text = [T::CLONE, T::DISPLAY, T::COMPARE, T::AS_TEXT, T::DEREF];
+    assert_eq!(text, [true; 5]);
+}
+
+/// An adapter gets it from the source it is given; what is recorded does not show it.
+#[test]
+fn s_p3_02_1_credential_reaches_the_program_unseen() {
+    let source: &dyn SecretSource = &FakeSecretSource::with_secret(SECRET);
+    let runner = FakeCommandRunner::new(Vec::new());
+    let answer = runner.run("gh", &["pr", "view"], Some(&source.secret().unwrap()));
+    assert!(runner.calls()[0].has_credential);
+    assert!(!format!("{answer:?} {:?}", runner.calls()).contains(SECRET));
+}
+
 /// Not even as a part of something that is printed.
 #[test]
 fn s_p3_06_2_secret_is_never_printed() {
