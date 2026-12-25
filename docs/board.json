@@ -35728,6 +35728,48 @@
       ]
     },
     {
+      "id": "PD-FS-NOTIFY-STOP-01",
+      "level": "Task",
+      "title": "檔案監看停止後不再送出變更（WinFsNotify::stop）",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T06:37:07+08:00",
+      "startedAt": "2026-12-25T06:37:07+08:00",
+      "updatedAt": "2026-12-25T06:49:39+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/363",
+      "estimate": {
+        "hours": 1
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T06:49:39+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只動 notify_fs.rs。原因：notify 的 unwatch 只把要求交給背景執行緒就返回，stop() 返回後的變更仍由 drain() 送出。現在停止後 drain() 一律回空；重新 watch 用新的佇列，不收到殘留；重複 stop() 安全；註解寫明返回時系統監看可能尚未關閉。RED 不靠負載，3 項連跑 3 次都失敗，修正後通過。既有測試未改，32 個同時共 640 次，失敗 30 → 0。workspace 1813 項通過，pytest 失敗名單與基準相同。見 PR #363。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:37:07+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:49:39+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #363；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-ALERT-TELEGRAM-TESTS-02",
       "level": "Task",
       "title": "Telegram 傳輸測試：補 204 與 curl 環境變數，並查 exit 56",
