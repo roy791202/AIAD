@@ -4,6 +4,7 @@ pub mod audit_file;
 pub mod certification_fake;
 pub mod clock_fixed;
 pub mod command_fake;
+pub mod github;
 pub mod http_fake;
 pub mod idempotency_mem;
 pub mod identity_mock;

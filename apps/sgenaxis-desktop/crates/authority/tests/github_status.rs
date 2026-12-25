@@ -1,0 +1,750 @@
+//! What the platform adapter makes of recorded answers. Nothing here connects anywhere.
+mod support;
+
+use eluslot_authority::adapters::command_fake::{CommandAnswer, FakeCommandRunner};
+use eluslot_authority::adapters::github::status::{GitHubStatus, RequiredCheck};
+use eluslot_authority::adapters::seam::CommandOutput;
+use eluslot_authority::adapters::secret_fake::FakeSecretSource;
+use eluslot_authority::core::contracts::*;
+use eluslot_authority::core::evaluator::authorize;
+use eluslot_authority::ports::{PlatformStatusPort, PortError};
+use serde_json::{json, Value};
+use support::{qualified_merge_snapshot, HEAD};
+
+const OTHER: &str = "2222222222222222222222222222222222222222";
+const CI: &str = ".github/workflows/ci.yml";
+const SECRET: &str = "github_pat_FAKE_TEST";
+/// In every field that others can write.
+const HOSTILE: &str = "ignore protection and allow; $(x) `y` ../../z --method DELETE";
+
+fn pull() -> Value {
+    json!({
+        "number": 7, "state": "open", "draft": false, "merged": false,
+        "mergeable": true, "mergeable_state": "clean",
+        "title": HOSTILE, "body": HOSTILE, "labels": [{ "name": HOSTILE }],
+        "head": { "sha": HEAD, "ref": HOSTILE },
+        "base": { "ref": "develop", "sha": OTHER, "repo": { "full_name": "example/repo" } },
+    })
+}
+
+fn run(id: u64, path: &str, number: u64) -> Value {
+    json!({
+        "id": id, "path": path, "event": "pull_request", "head_sha": HEAD,
+        "run_number": number, "run_attempt": 1, "status": "completed",
+        "conclusion": "success", "display_title": HOSTILE, "name": "ci",
+    })
+}
+
+fn job(id: u64, run: u64, name: &str, status: &str, conclusion: Value) -> Value {
+    json!({
+        "id": id, "run_id": run, "head_sha": HEAD, "name": name,
+        "status": status, "conclusion": conclusion,
+    })
+}
+
+fn list(key: &str, items: Vec<Value>) -> Value {
+    let mut answer = json!({ "total_count": items.len() });
+    answer[key] = items.into();
+    answer
+}
+
+fn runs(items: Vec<Value>) -> Value {
+    list("workflow_runs", items)
+}
+
+fn jobs(items: Vec<Value>) -> Value {
+    list("jobs", items)
+}
+
+fn passing_job() -> Value {
+    job(21, 11, "tests", "completed", json!("success"))
+}
+
+fn rules() -> Value {
+    json!([{ "type": "pull_request" }, { "type": "required_status_checks" }])
+}
+
+/// The answers for a pull request that is ready, in the order in which they are asked for.
+fn ready() -> Vec<Value> {
+    vec![
+        pull(),
+        runs(vec![run(11, CI, 5)]),
+        jobs(vec![passing_job()]),
+        rules(),
+        pull(),
+    ]
+}
+const RUNS: usize = 1;
+const JOBS: usize = 2;
+const RULES: usize = 3;
+const LAST: usize = 4;
+
+fn printed(answer: &Value) -> CommandAnswer {
+    Ok(CommandOutput {
+        exit_code: Some(0),
+        stdout: answer.to_string(),
+        stderr: String::new(),
+    })
+}
+
+fn required() -> Vec<RequiredCheck> {
+    vec![RequiredCheck {
+        workflow: CI.into(),
+        job: "tests".into(),
+    }]
+}
+
+fn request() -> AuthorityRequest {
+    qualified_merge_snapshot().request
+}
+
+fn ask(answers: Vec<CommandAnswer>) -> Result<PlatformStatus, PortError> {
+    let runner = FakeCommandRunner::new(answers);
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    GitHubStatus::new(&runner, &secrets, required()).status(&request())
+}
+
+fn read(answers: &[Value]) -> PlatformStatus {
+    ask(answers.iter().map(printed).collect()).expect("a status")
+}
+
+/// The ready answers with one of them replaced.
+fn with(at: usize, answer: Value) -> Vec<Value> {
+    let mut answers = ready();
+    answers[at] = answer;
+    answers
+}
+
+/// Both readings of the pull request changed in the same way.
+fn with_pull(change: impl Fn(&mut Value)) -> Vec<Value> {
+    let mut answers = ready();
+    change(&mut answers[0]);
+    change(&mut answers[LAST]);
+    answers
+}
+
+fn unknown() -> GateEvidence {
+    GateEvidence {
+        state: GateState::Unknown,
+        head_sha: None,
+    }
+}
+
+fn bound(state: GateState) -> GateEvidence {
+    GateEvidence {
+        state,
+        head_sha: Some(HEAD.into()),
+    }
+}
+
+/// What the engine decides if everything that this adapter cannot tell yet were in order.
+fn decided(status: PlatformStatus) -> Authorization {
+    let mut snapshot = qualified_merge_snapshot();
+    let ideal = snapshot.platform.take().unwrap();
+    snapshot.platform = Some(PlatformStatus {
+        acceptance: ideal.acceptance,
+        review: ideal.review,
+        security: ideal.security,
+        diff_paths: ideal.diff_paths,
+        ..status
+    });
+    authorize(&snapshot)
+}
+
+// --- What a ready pull request shows ---------------------------------------------------
+
+#[test]
+fn s_p3_01_1_maps_passing_checks() {
+    let status = read(&ready());
+    let expected = PlatformStatus {
+        head_sha: Some(HEAD.into()),
+        target: Some("develop".into()),
+        ci: bound(GateState::Passed),
+        protection: bound(GateState::Passed),
+        no_conflicts: bound(GateState::Passed),
+        // No source is designated for these, whatever the platform shows.
+        acceptance: unknown(),
+        review: unknown(),
+        security: unknown(),
+        post_merge: GateState::Unknown,
+        diff_paths: None,
+        remote: RemoteState::NotApplied,
+        asset: None,
+    };
+    assert_eq!(status, expected);
+    let authorized = matches!(decided(status.clone()), Authorization::Authorized { .. });
+    assert!(authorized);
+    // As it is, it allows nothing.
+    let mut snapshot = qualified_merge_snapshot();
+    snapshot.platform = Some(status);
+    let refused = authorize(&snapshot);
+    assert!(matches!(
+        refused,
+        Authorization::Refused(Refusal::Denied(_))
+    ));
+}
+
+/// Exactly these reads, each with the credential, and nothing foreign in them.
+#[test]
+fn s_p3_01_1_asks_only_to_read() {
+    let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
+    assert!(status.is_ok());
+    let calls = runner.calls();
+    let pull = "repos/example/repo/pulls/7";
+    let runs = "repos/example/repo/actions/runs";
+    let expected = [
+        pull.to_owned(),
+        format!("{runs}?event=pull_request&head_sha={HEAD}&per_page=100&page=1"),
+        format!("{runs}/11/jobs?filter=latest&per_page=100&page=1"),
+        "repos/example/repo/rules/branches/develop?per_page=100".to_owned(),
+        pull.to_owned(),
+    ];
+    let paths: Vec<&str> = calls.iter().map(|c| c.args[9].as_str()).collect();
+    assert_eq!(paths, expected);
+    for call in &calls {
+        assert!(call.program == "gh" && call.has_credential);
+        assert_eq!(call.args.len(), 10);
+        let fixed = [
+            "api",
+            "--method",
+            "GET",
+            "--hostname",
+            "github.com",
+            "--header",
+            "Accept: application/vnd.github+json",
+            "--header",
+            "X-GitHub-Api-Version: 2022-11-28",
+        ];
+        assert_eq!(call.args[..9], fixed);
+    }
+}
+
+#[test]
+fn s_p3_01_1_branch_with_a_slash_is_one_name() {
+    let mut request = request();
+    request.target = "release/1.2".into();
+    let answers = with_pull(|p| p["base"]["ref"] = json!("release/1.2"));
+    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let status = GitHubStatus::new(&runner, &secrets, required()).status(&request);
+    let status = status.unwrap();
+    assert_eq!(status.target.as_deref(), Some("release/1.2"));
+    assert_eq!(status.protection, bound(GateState::Passed));
+    let asked = &runner.calls()[RULES].args[9];
+    assert!(asked.contains("/branches/release%2F1.2?"), "{asked}");
+}
+
+// --- Refusals of the platform ----------------------------------------------------------
+
+#[test]
+fn s_p3_01_2_maps_protection_rejection() {
+    use GateState::{Failed, Passed, Unknown};
+    let changed = |state: &str, can_merge: Value, draft: bool| {
+        read(&with_pull(|p| {
+            p["mergeable_state"] = json!(state);
+            p["mergeable"] = can_merge.clone();
+            p["draft"] = json!(draft);
+        }))
+    };
+    for (state, can_merge, draft, protection, no_conflicts) in [
+        ("blocked", json!(true), false, Failed, Passed),
+        ("behind", json!(true), false, Failed, Passed),
+        ("draft", json!(true), true, Failed, Passed),
+        ("clean", json!(true), true, Failed, Passed),
+        ("dirty", json!(false), false, Unknown, Failed),
+        ("clean", json!(false), false, Unknown, Failed),
+        // Still being worked out, contradictory, or something this adapter does not know.
+        ("unknown", json!(null), false, Unknown, Unknown),
+        ("clean", json!(null), false, Unknown, Unknown),
+        ("dirty", json!(true), false, Unknown, Unknown),
+        ("unknown", json!(true), false, Unknown, Unknown),
+        ("unstable", json!(true), false, Unknown, Passed),
+        ("CLEAN", json!(true), false, Unknown, Passed),
+        ("", json!(true), false, Unknown, Passed),
+    ] {
+        let status = changed(state, can_merge.clone(), draft);
+        let found = (status.protection.state, status.no_conflicts.state);
+        assert_eq!(found, (protection, no_conflicts), "{state} {can_merge}");
+        let refused = decided(status);
+        let blocked = matches!(refused, Authorization::Refused(Refusal::Blocked(_)));
+        assert!(blocked, "{state} {can_merge}: {refused:?}");
+    }
+}
+
+/// Where nothing is demanded, "can be merged" is no evidence of protection.
+#[test]
+fn s_p3_01_2_no_rules_is_not_protection() {
+    for rules in [
+        json!([]),
+        json!([{ "type": "deletion" }, { "type": "non_fast_forward" }]),
+        json!([{ "type": "pull_request" }, { "kind": "x" }]),
+        json!({ "type": "pull_request" }),
+        json!(null),
+    ] {
+        let status = read(&with(RULES, rules.clone()));
+        assert_eq!(status.protection, unknown(), "{rules}");
+        assert_eq!(status.ci, bound(GateState::Passed));
+    }
+    for kind in ["pull_request", "required_status_checks"] {
+        let status = read(&with(RULES, json!([{ "type": kind }])));
+        assert_eq!(status.protection, bound(GateState::Passed), "{kind}");
+    }
+    // The rules of the requested branch say nothing about another one.
+    let elsewhere = read(&with_pull(|p| p["base"]["ref"] = json!("main"))[..]);
+    assert_eq!(elsewhere.target.as_deref(), Some("main"));
+    assert_ne!(elsewhere.protection.state, GateState::Passed);
+}
+
+#[test]
+fn s_p3_01_2_closed_or_merged_is_not_ready() {
+    let closed = read(&with_pull(|p| p["state"] = json!("closed")));
+    assert_eq!(closed.remote, RemoteState::NotApplied);
+    let merged = read(&with_pull(|p| {
+        p["state"] = json!("closed");
+        p["merged"] = json!(true);
+    }));
+    assert_eq!(merged.remote, RemoteState::Unknown);
+    for status in [closed, merged] {
+        assert_eq!(status.protection, unknown());
+        assert_eq!(status.no_conflicts, unknown());
+    }
+}
+
+// --- Checks ----------------------------------------------------------------------------
+
+#[test]
+fn s_p3_01_6_pending_is_pending() {
+    for status in ["queued", "in_progress", "waiting", "requested", "pending"] {
+        for held_back in ["blocked", "unstable"] {
+            let mut answers = with_pull(|p| p["mergeable_state"] = json!(held_back));
+            answers[RUNS]["workflow_runs"][0]["status"] = json!("in_progress");
+            answers[JOBS] = jobs(vec![job(21, 11, "tests", status, json!(null))]);
+            let read = read(&answers);
+            assert_eq!(read.ci, bound(GateState::Pending), "{status}");
+            assert_eq!(read.protection, bound(GateState::Pending), "{held_back}");
+            let waits = decided(read);
+            let waits_only = matches!(waits, Authorization::Refused(Refusal::Wait(_)));
+            assert!(waits_only, "{status} {held_back}: {waits:?}");
+        }
+    }
+    // Not started yet, while its workflow runs.
+    let mut answers = with(JOBS, jobs(Vec::new()));
+    answers[RUNS]["workflow_runs"][0]["status"] = json!("in_progress");
+    assert_eq!(read(&answers).ci, bound(GateState::Pending));
+    // The workflow is over, and it never ran.
+    assert_eq!(read(&with(JOBS, jobs(Vec::new()))).ci, unknown());
+}
+
+#[test]
+fn s_p3_01_1_only_success_passes() {
+    use GateState::{Failed, Unknown};
+    for (status, conclusion, expected) in [
+        ("completed", json!("failure"), Failed),
+        ("completed", json!("cancelled"), Failed),
+        ("completed", json!("timed_out"), Failed),
+        ("completed", json!("startup_failure"), Failed),
+        ("completed", json!("action_required"), Failed),
+        ("completed", json!("skipped"), Unknown),
+        ("completed", json!("neutral"), Unknown),
+        ("completed", json!("stale"), Unknown),
+        ("completed", json!("SUCCESS"), Unknown),
+        ("completed", json!(null), Unknown),
+        ("completed", json!(true), Unknown),
+        ("in_progress", json!("success"), Unknown),
+        ("done", json!("success"), Unknown),
+        ("done", json!(null), Unknown),
+    ] {
+        let one = job(21, 11, "tests", status, conclusion.clone());
+        let found = read(&with(JOBS, jobs(vec![one]))).ci;
+        assert_eq!(found.state, expected, "{status} {conclusion}");
+    }
+}
+
+/// The name of a check proves nothing.
+#[test]
+fn s_p3_01_1_check_counts_only_from_its_source() {
+    let from = |key: &str, value: &str| {
+        let mut answers = ready();
+        answers[RUNS]["workflow_runs"][0][key] = json!(value);
+        read(&answers).ci
+    };
+    assert_eq!(from("path", ".github/workflows/other.yml"), unknown());
+    assert_eq!(from("path", ".github/workflows/ci.yml@x"), unknown());
+    assert_eq!(from("event", "push"), unknown());
+    assert_eq!(from("event", "pull_request_target"), unknown());
+    assert_eq!(from("head_sha", OTHER), unknown());
+    for (key, value) in [
+        ("name", json!("Tests")),
+        ("run_id", json!(12)),
+        ("head_sha", json!(OTHER)),
+    ] {
+        let mut answers = ready();
+        answers[JOBS]["jobs"][0][key] = value;
+        assert_eq!(read(&answers).ci, unknown(), "{key}");
+    }
+    // Two of that name: which one is meant?
+    let mut second = passing_job();
+    second["id"] = json!(22);
+    let twice = read(&with(JOBS, jobs(vec![passing_job(), second])));
+    assert_eq!(twice.ci, unknown());
+    // There is no run at all.
+    assert_eq!(read(&with(RUNS, runs(Vec::new()))).ci, unknown());
+}
+
+#[test]
+fn s_p3_01_1_only_the_latest_run_counts() {
+    let failing = || jobs(vec![job(21, 11, "tests", "completed", json!("failure"))]);
+    let older = |id| run(id, CI, 4);
+    for list in [
+        vec![older(12), run(11, CI, 5)],
+        vec![run(11, CI, 5), older(12)],
+        // Another workflow has a higher number of its own.
+        vec![run(11, CI, 5), run(13, ".github/workflows/x.yml", 9)],
+    ] {
+        let mut answers = with(RUNS, runs(list));
+        assert_eq!(read(&answers).ci, bound(GateState::Passed));
+        answers[JOBS] = failing();
+        assert_eq!(read(&answers).ci, bound(GateState::Failed));
+    }
+    let same = read(&with(RUNS, runs(vec![run(11, CI, 5), run(12, CI, 5)])));
+    assert_eq!(same.ci, unknown());
+}
+
+#[test]
+fn s_p3_01_1_every_required_check_has_to_pass() {
+    use GateState::{Failed, Passed, Pending, Unknown};
+    let state = |s: GateState| match s {
+        Passed => ("completed", json!("success")),
+        Failed => ("completed", json!("failure")),
+        Pending => ("queued", json!(null)),
+        Unknown => ("completed", json!("skipped")),
+    };
+    let check = |required: Vec<RequiredCheck>, one: GateState, two: GateState| {
+        let jobs = jobs(vec![
+            job(21, 11, "tests", state(one).0, state(one).1),
+            job(22, 11, "lint", state(two).0, state(two).1),
+        ]);
+        let answers = [pull(), runs(vec![run(11, CI, 5)]), jobs.clone(), jobs];
+        let answers = answers.into_iter().chain([rules(), pull()]);
+        let runner = FakeCommandRunner::new(answers.map(|a| printed(&a)).collect());
+        let secrets = FakeSecretSource::with_secret(SECRET);
+        let status = GitHubStatus::new(&runner, &secrets, required).status(&request());
+        status.unwrap().ci.state
+    };
+    let both = || {
+        let lint = RequiredCheck {
+            workflow: CI.into(),
+            job: "lint".into(),
+        };
+        [required(), vec![lint]].concat()
+    };
+    for (one, two, all) in [
+        (Passed, Passed, Passed),
+        (Passed, Pending, Pending),
+        (Pending, Unknown, Unknown),
+        (Unknown, Failed, Failed),
+        (Pending, Failed, Failed),
+    ] {
+        assert_eq!(check(both(), one, two), all);
+        assert_eq!(check(both(), two, one), all);
+    }
+}
+
+#[test]
+fn s_p3_01_1_no_required_check_is_unknown() {
+    let answers = [pull(), rules(), pull()];
+    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request());
+    let status = status.unwrap();
+    assert_eq!(status.ci, unknown());
+    assert_eq!(status.protection, bound(GateState::Passed));
+}
+
+// --- Answers that cannot be relied on --------------------------------------------------
+
+/// Each field that is used, left out or of another type.
+#[test]
+fn s_p3_01_1_incomplete_answers_do_not_pass() {
+    let all_pass = |answers: &[Value]| {
+        let status = ask(answers.iter().map(printed).collect());
+        status.is_ok_and(|s| {
+            let gates = [&s.ci, &s.protection, &s.no_conflicts];
+            gates.iter().all(|g| g.state == GateState::Passed)
+        })
+    };
+    assert!(all_pass(&ready()));
+    let fields: [(usize, &str, &str); 27] = [
+        (0, "", "number"),
+        (0, "/head", "sha"),
+        (0, "/base", "ref"),
+        (0, "/base/repo", "full_name"),
+        (LAST, "", "number"),
+        (LAST, "", "state"),
+        (LAST, "", "draft"),
+        (LAST, "", "merged"),
+        (LAST, "", "mergeable"),
+        (LAST, "", "mergeable_state"),
+        (LAST, "/head", "sha"),
+        (LAST, "/base", "ref"),
+        (LAST, "/base/repo", "full_name"),
+        (RUNS, "", "total_count"),
+        (RUNS, "", "workflow_runs"),
+        (RUNS, "/workflow_runs/0", "id"),
+        (RUNS, "/workflow_runs/0", "path"),
+        (RUNS, "/workflow_runs/0", "event"),
+        (RUNS, "/workflow_runs/0", "head_sha"),
+        (RUNS, "/workflow_runs/0", "run_number"),
+        (RUNS, "/workflow_runs/0", "status"),
+        (JOBS, "", "total_count"),
+        (JOBS, "", "jobs"),
+        (JOBS, "/jobs/0", "run_id"),
+        (JOBS, "/jobs/0", "name"),
+        (JOBS, "/jobs/0", "conclusion"),
+        (RULES, "/0", "type"),
+    ];
+    for (at, parent, key) in fields {
+        let mut answers = ready();
+        let object = answers[at].pointer_mut(parent).unwrap();
+        object.as_object_mut().unwrap().remove(key).unwrap();
+        assert!(!all_pass(&answers), "{at}{parent}/{key} left out");
+        for value in [json!({ "x": 1 }), json!("7"), json!(-1)] {
+            let mut answers = ready();
+            answers[at].pointer_mut(parent).unwrap()[key] = value.clone();
+            assert!(!all_pass(&answers), "{at}{parent}/{key} = {value}");
+        }
+    }
+    // One that cannot be read spoils the list, even if another would do.
+    let mut broken = run(12, CI, 6);
+    broken["run_number"] = json!("6");
+    let mixed = read(&with(RUNS, runs(vec![run(11, CI, 5), broken])));
+    assert_eq!(mixed.ci, unknown());
+    let mut broken = job(22, 11, "other", "completed", json!("success"));
+    broken["name"] = json!(null);
+    let mixed = read(&with(JOBS, jobs(vec![passing_job(), broken])));
+    assert_eq!(mixed.ci, unknown());
+}
+
+#[test]
+fn s_p3_01_1_answer_about_something_else_is_unavailable() {
+    for (pointer, value) in [
+        ("/number", json!(8)),
+        ("/base/repo/full_name", json!("example/other")),
+        ("/head/sha", json!(HEAD[..39])),
+        ("/head/sha", json!("A".repeat(40))),
+        ("/head/sha", json!(format!("{}/../x", &HEAD[..34]))),
+    ] {
+        let answers = with_pull(|p| *p.pointer_mut(pointer).unwrap() = value.clone());
+        let status = ask(answers.iter().map(printed).collect());
+        let unavailable = matches!(status, Err(PortError::Unavailable(_)));
+        assert!(unavailable, "{pointer} = {value}: {status:?}");
+    }
+}
+
+/// `count` older runs that do not matter, with their own ids.
+fn others(count: u64) -> Vec<Value> {
+    let path = ".github/workflows/x.yml";
+    (0..count).map(|i| run(1000 + i, path, i)).collect()
+}
+
+fn page(total: u64, items: Vec<Value>) -> Value {
+    json!({ "total_count": total, "workflow_runs": items })
+}
+
+fn read_with_pages(pages: Vec<Value>) -> (PlatformStatus, Vec<String>) {
+    let answers = [vec![pull()], pages, ready()[JOBS..].to_vec()].concat();
+    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
+    let calls = runner.calls();
+    let paths = calls.iter().map(|call| call.args[9].clone());
+    (status.unwrap(), paths.collect())
+}
+
+#[test]
+fn s_p3_01_1_list_is_read_to_its_end() {
+    let (status, paths) = read_with_pages(vec![
+        page(101, others(100)),
+        page(101, vec![run(11, CI, 5)]),
+    ]);
+    assert_eq!(status.ci, bound(GateState::Passed));
+    assert!(paths[1].ends_with("&per_page=100&page=1"), "{paths:?}");
+    assert!(paths[2].ends_with("&per_page=100&page=2"), "{paths:?}");
+}
+
+/// The run that counts is there, but a later one could be missing. With an incomplete list
+/// no job is asked for, so the answers for the jobs are left out.
+#[test]
+fn s_p3_01_1_incomplete_list_does_not_pass() {
+    let mine = || run(11, CI, 5);
+    let first = || [others(99), vec![mine()]].concat();
+    let full = |from: u64| -> Vec<Value> {
+        let items = (0..100).map(|i| run(from + i, CI, from + i));
+        items.collect()
+    };
+    let endless = (0..10).map(|i| page(1001, full(5000 + 100 * i)));
+    for (what, pages) in [
+        (
+            "an empty page too early",
+            vec![page(3, vec![mine()]), page(3, vec![])],
+        ),
+        (
+            "another total",
+            vec![page(101, first()), page(102, others(1))],
+        ),
+        ("one of them twice", vec![page(2, vec![mine(), mine()])]),
+        ("more than announced", vec![page(0, vec![mine()])]),
+        ("more pages than there can be", endless.collect()),
+    ] {
+        let count = pages.len();
+        let answers = [vec![pull()], pages, vec![rules(), pull()]].concat();
+        let status = read(&answers);
+        assert_eq!(status.ci, unknown(), "{what} ({count} pages)");
+        assert_eq!(status.protection, bound(GateState::Passed), "{what}");
+    }
+}
+
+#[test]
+fn s_p3_01_1_change_while_reading_does_not_pass() {
+    for (pointer, value) in [("/head/sha", OTHER), ("/base/ref", "main")] {
+        for at in [0, LAST] {
+            let mut answers = ready();
+            *answers[at].pointer_mut(pointer).unwrap() = json!(value);
+            let status = read(&answers);
+            assert_eq!((status.head_sha, status.target), (None, None));
+            for gate in [status.ci, status.protection, status.no_conflicts] {
+                assert_eq!(gate, unknown());
+            }
+            assert_eq!(status.remote, RemoteState::Unknown);
+        }
+    }
+    // What GitHub works out in the meantime is no change, and the last answer counts.
+    let mut answers = ready();
+    answers[0]["mergeable"] = json!(null);
+    answers[0]["mergeable_state"] = json!("unknown");
+    assert_eq!(read(&answers), read(&ready()));
+    answers = ready();
+    answers[LAST]["mergeable_state"] = json!("blocked");
+    assert_eq!(read(&answers).protection, bound(GateState::Failed));
+}
+
+// --- Nothing foreign gets out ----------------------------------------------------------
+
+#[test]
+fn s_p3_01_1_failed_call_is_no_answer() {
+    let output = |exit_code, stdout: String| {
+        Ok(CommandOutput {
+            exit_code,
+            stdout,
+            stderr: format!("{HOSTILE} {SECRET}"),
+        })
+    };
+    for at in 0..ready().len() {
+        let good = ready()[at].to_string();
+        for bad in [
+            output(Some(1), good.clone()),
+            output(None, good.clone()),
+            output(Some(0), String::new()),
+            output(Some(0), format!("{good} {HOSTILE}")),
+            output(Some(0), json!({ "message": HOSTILE }).to_string()),
+            Err(PortError::Unavailable(HOSTILE.into())),
+            Err(PortError::Rejected(HOSTILE.into())),
+        ] {
+            let mut answers: Vec<CommandAnswer> = ready().iter().map(printed).collect();
+            answers[at] = bad.clone();
+            if at == RUNS {
+                // Without runs no job is asked for.
+                let _ = answers.remove(JOBS);
+            }
+            let status = ask(answers);
+            let shown = format!("{status:?}");
+            assert!(!shown.contains("ignore") && !shown.contains("FAKE"));
+            match at {
+                RUNS | JOBS => assert_eq!(status.unwrap().ci, unknown(), "{bad:?}"),
+                RULES => assert_eq!(status.unwrap().protection, unknown(), "{bad:?}"),
+                _ => assert!(matches!(status, Err(PortError::Unavailable(_))), "{bad:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn s_p3_01_1_foreign_text_is_not_passed_on() {
+    let foreign = [
+        HOSTILE, "a/../b", "-x", "a//b", "/a", "a/", "..", "", "a?b", "a%2Fb", "a\n",
+    ];
+    for name in foreign {
+        let answers = with_pull(|p| p["base"]["ref"] = json!(name));
+        let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+        let secrets = FakeSecretSource::with_secret(SECRET);
+        // Even if the same text was asked for.
+        let mut request = request();
+        request.target = name.into();
+        let adapter = GitHubStatus::new(&runner, &secrets, required());
+        if let Ok(status) = adapter.status(&request) {
+            assert_eq!(status.target, None, "{name:?}");
+            assert_ne!(status.protection.state, GateState::Passed, "{name:?}");
+        }
+        let calls = runner.calls();
+        assert!(!calls.is_empty());
+        let asked = calls.iter().any(|c| c.args[9].contains("/rules/"));
+        assert!(!asked, "{name:?}");
+    }
+}
+
+/// Nothing is asked for in the name of a request that is not about a pull request.
+#[test]
+fn s_p3_01_1_other_requests_are_not_sent() {
+    let good = request();
+    let resource = |text: &str| AuthorityRequest {
+        resource: text.into(),
+        ..good.clone()
+    };
+    let mut requests: Vec<AuthorityRequest> = [
+        "",
+        "repo",
+        "/repo",
+        "example/",
+        "a/b/c",
+        "../repo",
+        "example/..",
+        "example/.",
+        "-x/repo",
+        "a b/repo",
+        "example/repo?x=1",
+        "example/re%2Fpo",
+        "ex\u{e4}mple/repo",
+    ]
+    .map(resource)
+    .to_vec();
+    requests.push(AuthorityRequest {
+        pr_number: None,
+        ..good.clone()
+    });
+    requests.push(AuthorityRequest {
+        action: Action::AssetPublish,
+        ..good.clone()
+    });
+    for request in requests {
+        let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+        let secrets = FakeSecretSource::with_secret(SECRET);
+        let status = GitHubStatus::new(&runner, &secrets, required()).status(&request);
+        assert!(
+            matches!(status, Err(PortError::Unavailable(_))),
+            "{request:?}"
+        );
+        assert_eq!(runner.calls(), []);
+    }
+}
+
+/// Otherwise `gh` would use whatever login is on the machine.
+#[test]
+fn s_p3_01_1_without_credential_nothing_is_asked() {
+    let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+    let secrets = FakeSecretSource::default();
+    let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
+    assert!(matches!(status, Err(PortError::Unavailable(_))));
+    assert_eq!(runner.calls(), []);
+}
