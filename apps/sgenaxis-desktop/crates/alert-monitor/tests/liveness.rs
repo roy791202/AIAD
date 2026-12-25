@@ -188,19 +188,22 @@ struct Fake {
     now: &'static str,
     /// Happens as soon as the check itself is done with the board.
     after_check: Event,
+    /// Writing what the check found fails, and nothing else.
+    check_fails: bool,
 }
 impl Fake {
     fn at(now: &'static str) -> Self {
         Self {
             now,
             after_check: Rc::new(|| {}),
+            check_fails: false,
         }
     }
 }
 
 /// Tells when the check has written the board.
 #[derive(Clone)]
-struct Board(BoardJsonFile, Event, Rc<Cell<bool>>);
+struct Board(BoardJsonFile, Event, Rc<Cell<bool>>, bool);
 impl BoardReadPort for Board {
     fn cards(&self) -> Result<Vec<CardView>, PortError> {
         self.0.cards()
@@ -220,6 +223,12 @@ impl BoardWritePort for Board {
         panic!("a FIX card")
     }
     fn commit(&mut self) -> CommitReport {
+        if self.3 {
+            return CommitReport {
+                failure: Some(PortError::Unavailable("disk".into())),
+                ..Default::default()
+            };
+        }
         let report = self.0.commit();
         if !self.2.replace(true) {
             (self.1)();
@@ -238,7 +247,12 @@ impl Outside for Fake {
     }
     fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Board {
         let board = BoardJsonFile::new(path, clock);
-        Board(board, self.after_check.clone(), Rc::default())
+        Board(
+            board,
+            self.after_check.clone(),
+            Rc::default(),
+            self.check_fails,
+        )
     }
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub {
         GhCliGitHub::new(Leaking, token).with_repo(repo)
@@ -415,6 +429,46 @@ fn should_not_write_when_the_check_failed() {
     assert_eq!(r.board(), before);
 }
 
+/// The board and `marks.json` could be written, and still are not.
+#[test]
+fn should_not_write_after_a_failure_that_is_over() {
+    let r = Repo::new(vec![fresh()]);
+    for show in [true, false] {
+        r.set("write", json!({ "enabled": true }));
+        r.tick(AT_3, 0);
+        r.set("write", json!({ "enabled": show }));
+        let before = (r.board(), r.marks());
+        let fake = Fake {
+            check_fails: true,
+            ..Fake::at(AT_4)
+        };
+        let (code, text) = r.run(&["tick"], &fake);
+        assert_eq!(code, 2, "{text}");
+        assert_eq!((r.board(), r.marks()), before, "{show}");
+    }
+}
+
+/// A card that could not be marked is exit code 2 as well, whatever GitHub says.
+#[test]
+fn should_not_write_when_a_card_could_not_be_marked() {
+    let mut broken = item("BROKEN", "2026-01-05T20:00:00Z");
+    broken["notes"] = json!("not a list");
+    for others in [vec![], vec![with_pull()]] {
+        let r = Repo::new([vec![broken.clone()], others.clone()].concat());
+        r.tick(AT_3, 2);
+        assert_eq!(r.json().get("monitor"), None);
+        // Nor does it change one from before.
+        r.edit(|b| b["items"] = json!([fresh()]));
+        r.tick(AT_3, 0);
+        r.edit(|b| b["items"] = json!([vec![broken.clone()], others].concat()));
+        for show in [true, false] {
+            r.set("write", json!({ "enabled": show }));
+            r.tick(AT_4, 2);
+            assert_eq!(r.json()["monitor"], alive(AT_3), "{show}");
+        }
+    }
+}
+
 /// The field says what is saved, never more.
 #[test]
 fn should_not_write_what_state_json_does_not_say() {
@@ -434,10 +488,10 @@ fn should_leave_the_board_alone_when_the_folder_changes_meanwhile() {
     let before = r.board();
     let there = r.work();
     let fake = Fake {
-        now: AT_3,
         after_check: Rc::new(move || {
             git(&there, &["checkout", "-q", "-b", "topic"]);
         }),
+        ..Fake::at(AT_3)
     };
     let (code, text) = r.run(&["tick"], &fake);
     assert_eq!((code, r.board()), (0, before), "{text}");
@@ -525,17 +579,35 @@ fn should_refuse_a_field_that_a_person_changed() {
     }
 }
 
-/// The next check replaces what a person put there.
+/// What `board restore` refuses to undo, a check does not replace either.
 #[test]
-fn should_know_the_field_again_after_the_next_check() {
-    let r = Repo::new(vec![fresh()]);
-    let main = r.board();
-    r.tick(AT_3, 0);
-    r.edit(|b| b["monitor"] = json!("mine"));
-    r.tick(AT_4, 0);
-    assert_eq!(r.json()["monitor"], alive(AT_4));
-    r.restore(0);
-    assert_eq!(r.board(), main);
+fn should_leave_what_a_person_put_there() {
+    let changes: [fn(&mut Value); 4] = [
+        |b| b["monitor"] = json!("mine"),
+        |b| b["monitor"] = Value::Null,
+        |b| b["monitor"]["note"] = json!("mine"),
+        |b| b["monitor"]["lastSuccessTick"] = json!(AT_5),
+    ];
+    for change in changes {
+        let r = Repo::new(vec![fresh()]);
+        let main = r.board();
+        r.tick(AT_3, 0);
+        r.edit(change);
+        let before = (r.board(), r.marks());
+        for at in [AT_4, AT_5] {
+            let text = r.tick(at, 0);
+            assert!(text.contains("the field was not written by it"), "{text}");
+            assert_eq!((r.board(), r.marks()), before);
+        }
+        // As the help says: once it is gone, the next check writes its own.
+        r.edit(|b| {
+            b.as_object_mut().unwrap().remove("monitor");
+        });
+        r.tick(AT_5, 0);
+        assert_eq!(r.json()["monitor"], alive(AT_5));
+        r.restore(0);
+        assert_eq!(r.board(), main);
+    }
 }
 
 /// Whichever came last, `state.json` or the board, an ended run leaves nothing that
@@ -561,17 +633,16 @@ fn should_know_the_field_when_a_check_ended_between_the_two_files() {
     assert_eq!(r.board(), main);
 }
 
-/// If somebody committed the field, it goes back to that one.
+/// Also if it was there before the monitor ever wrote one.
 #[test]
-fn should_put_back_a_committed_field() {
+fn should_leave_a_committed_field_of_somebody_else() {
     let mut board = board_value(vec![fresh()]);
     board["monitor"] = alive("2026-01-01T00:00:00Z");
     let r = Repo::with(&pretty(&board));
-    let main = r.board();
-    r.tick(AT_3, 0);
-    assert_eq!(r.json()["monitor"], alive(AT_3));
-    r.restore(0);
-    assert_eq!(r.board(), main);
+    let main = (r.board(), r.marks());
+    let text = r.tick(AT_3, 0);
+    assert!(text.contains("the field was not written by it"), "{text}");
+    assert_eq!((r.board(), r.marks()), main);
 }
 
 /// It is `marks.json` that knows what is the monitor's.
