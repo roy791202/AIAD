@@ -1,6 +1,6 @@
 //! In-memory records of what was sent. They end with the program, so they cannot protect
 //! a real merge: before P3 enables one, a store that survives a restart has to replace it.
-use crate::core::contracts::{ExecutorOutcome, OperationKey};
+use crate::core::contracts::{is_clear_text, ExecutorOutcome, OperationKey};
 use crate::ports::{IdempotencyStorePort, OperationRecord, OperationState, PortError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -52,7 +52,7 @@ impl Shared {
 
 impl IdempotencyStorePort for InMemoryIdempotencyStore {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
-        Ok(self.open()?.records.get(operation_key).copied())
+        Ok(self.open()?.records.get(operation_key).cloned())
     }
 
     fn reserve(
@@ -62,7 +62,7 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut shared = self.open()?;
         if let Some(record) = shared.records.get(operation_key) {
-            return Ok(Some(*record));
+            return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
@@ -77,14 +77,21 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError> {
         let mut shared = self.open()?;
         match outcome {
             ExecutorOutcome::CompleteAndTrigger | ExecutorOutcome::BlockDownstreamAndEscalate => {}
             _ => return Err(rejected("this outcome does not end an operation")),
         }
+        if !is_clear_text(decision_id) {
+            return Err(rejected("the result names no audit event"));
+        }
         let record = shared.in_flight(operation_key, grant_version)?;
-        record.state = OperationState::Completed(outcome);
+        record.state = OperationState::Completed {
+            outcome,
+            decision_id: decision_id.to_owned(),
+        };
         Ok(())
     }
 
@@ -105,7 +112,7 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         let stuck = shared.records.iter();
         let stuck = stuck.filter(|(_, record)| record.state == OperationState::InFlight);
         let mut stuck: Vec<_> = stuck
-            .map(|(key, record)| (key.as_str().to_owned(), *record))
+            .map(|(key, record)| (key.as_str().to_owned(), record.clone()))
             .collect();
         stuck.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(stuck)
@@ -148,7 +155,7 @@ mod tests {
         };
         failed(store.state(&key).map(|_| ()));
         failed(store.reserve(&key, 1).map(|_| ()));
-        failed(store.complete(&key, 1, ExecutorOutcome::CompleteAndTrigger));
+        failed(store.complete(&key, 1, ExecutorOutcome::CompleteAndTrigger, "decision-1"));
         failed(store.release(&key, 1));
         failed(store.in_flight().map(|_| ()));
     }

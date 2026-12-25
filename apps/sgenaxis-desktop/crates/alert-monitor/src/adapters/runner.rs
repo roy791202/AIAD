@@ -10,13 +10,14 @@ use crate::adapters::boardjson::BoardJsonFile;
 use crate::adapters::branch_results::{NoResults, Results, Summary};
 use crate::adapters::clock::SystemClock;
 use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
-use crate::adapters::git_guard::{Git, GuardedWrite};
+use crate::adapters::git_guard::{Git, GuardedWrite, Stop};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
 use crate::adapters::github_prs::GhPulls;
 use crate::adapters::instance_lock::{InstanceLock, LockError};
 use crate::adapters::marks::{HeldState, MarkedBoard, Memory, WriteClock};
 use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
+use crate::adapters::stale_read;
 use crate::adapters::state::StateFile;
 use crate::adapters::telegram::{ChannelError, TelegramNotifier};
 use crate::adapters::telegram_send::{self, TelegramSend};
@@ -99,7 +100,8 @@ Mode, the setting alert_monitor.mode in config.json:
 
 Before each check, tick runs git fetch for main and reads the state of the
 project folder. It judges nothing unless main is checked out there without
-commits of its own, and the board is the one of main on GitHub. It never
+commits of its own. If the board is not the one of main on GitHub, that one is
+judged instead, read only: the board in the folder is not changed. It never
 commits, switches branches or updates the folder.
 
 Then it looks at the branches of the Tasks and their pull requests, also while
@@ -122,6 +124,11 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
   tools/board/runtime/alert-monitor/observed.json  cards that would be marked
+  tools/board/runtime/alert-monitor/main-board.json
+  tools/board/runtime/alert-monitor/main-observed.json
+                                                   while the board is out of date:
+                                                   the board of main, and the cards
+                                                   on it that would be marked
   tools/board/runtime/alert-monitor/branches.json  branches that stand still
 
 With alert_monitor.telegram_escalate.enabled in config.json, tick in write mode
@@ -141,7 +148,8 @@ Exit codes:
   1  the arguments, the settings, the recorded time or marks.json are not
      usable; or board restore found changes that are not the monitor's
   2  the check failed, for example the board cannot be read or written, or
-     observed.json is damaged, or main on GitHub cannot be read, or marks.json
+     observed.json is damaged, or main on GitHub cannot be read, or its board
+     is needed and cannot be used, or marks.json
      or branches.json cannot be written; or the schedule could not be read or
      changed; or the board could not be put back
   3  done, but GitHub was needed and could not be read, or the branches could
@@ -152,7 +160,8 @@ Exit codes:
      is not on GitHub, or a merge or rebase is not finished; the output says
      what to do
   6  the board is out of date: run git pull --ff-only in the project folder;
-     the branches were still looked at
+     the board of main on GitHub was judged instead, read only, and the branches
+     were still looked at
 ";
 
 /// Until the Owner starts the first batch of the release plan (09 §4.1).
@@ -280,6 +289,8 @@ pub struct Files {
     pub last_run: PathBuf,
     pub lock: PathBuf,
     pub observed: PathBuf,
+    pub main_board: PathBuf,
+    pub main_observed: PathBuf,
     pub branches: PathBuf,
 }
 
@@ -296,6 +307,8 @@ impl Files {
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
             observed: own.join("observed.json"),
+            main_board: own.join("main-board.json"),
+            main_observed: own.join("main-observed.json"),
             branches: own.join("branches.json"),
         }
     }
@@ -472,6 +485,8 @@ impl TokenState {
 /// external service said is kept.
 #[derive(Default)]
 struct Report {
+    /// The commit of `main` on GitHub whose board was judged instead of the local one.
+    main: Option<String>,
     code: u8,
     reason: &'static str,
     judged: bool,
@@ -591,7 +606,12 @@ fn tick<O: Outside>(
         "at": outside.clock().now_rfc3339(),
         "exitCode": report.code,
         "reason": report.reason,
-        "judged": if report.judged { "local" } else { "none" },
+        "judged": match (report.judged, &report.main) {
+            (false, _) => "none",
+            (true, None) => "local",
+            (true, Some(_)) => "main, read only",
+        },
+        "commit": report.main,
         "degraded": report.degraded,
         "skippedCards": report.skipped,
         "notWrittenCards": report.not_written,
@@ -647,16 +667,17 @@ fn check<O: Outside>(
         }
         Err(why) => {
             let _ = writeln!(err, "alert-monitor: {}. {}", why.reason, why.advice);
-            let report = Report {
-                code: why.code,
-                reason: why.reason,
-                ..Report::default()
-            };
             // Only then is `main` of GitHub known.
             if why.code != OUT_OF_DATE {
-                return Ok(report);
+                return Ok(Report {
+                    code: why.code,
+                    reason: why.reason,
+                    ..Report::default()
+                });
             }
-            report
+            let token = (token.clone(), token_state);
+            let memory = (baseline, memory);
+            check_main(files, config, memory, token, (&git, why), outside, out, err)
         }
     };
     if report.code != UNFIT {
@@ -674,6 +695,69 @@ fn check<O: Outside>(
         );
     }
     Ok(report)
+}
+
+/// Judges the board of `main` on GitHub instead of the one in the folder.
+#[allow(clippy::too_many_arguments)]
+fn check_main<O: Outside>(
+    files: &Files,
+    config: &ConfigFile,
+    memory: (Baseline, Memory),
+    (token, token_state): (Option<String>, TokenState),
+    (git, why): (&Git, Stop),
+    outside: &O,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Report {
+    // Card ids come from the board: no control characters may reach a terminal.
+    let mut say = |line: String| {
+        let _ = writeln!(err, "{}", line.escape_debug());
+    };
+    let judged = stale_read::judge_main(files, config, memory, token, git, outside, &mut say);
+    let (commit, outcome) = match judged {
+        Ok(judged) => (judged.commit, judged.outcome),
+        Err(reason) => {
+            say(format!("alert-monitor: {reason}. Nothing was judged."));
+            return Report {
+                code: FAILED,
+                reason,
+                ..Report::default()
+            };
+        }
+    };
+    let _ = writeln!(
+        out,
+        "Judged the board of main on GitHub instead, read only, at commit {commit}. \
+         docs/board.json is not changed. Cards that would be marked are listed in \
+         main-observed.json."
+    );
+    for issue in &outcome.skipped {
+        say(format!("skipped {}: {}", issue.card_id, issue.message));
+    }
+    for issue in &outcome.errors {
+        say(format!("not recorded {}: {}", issue.card_id, issue.message));
+    }
+    if let Some(why) = &outcome.degraded {
+        say(format!("degraded: {why}. {}", token_state.github_unread()));
+    }
+    let (code, reason) = if outcome.errors.is_empty() {
+        (why.code, why.reason)
+    } else {
+        (
+            FAILED,
+            "some cards of the board of main could not be recorded",
+        )
+    };
+    Report {
+        main: Some(commit),
+        code,
+        reason,
+        judged: true,
+        degraded: outcome.degraded.is_some(),
+        skipped: outcome.skipped.len(),
+        not_written: outcome.errors.len(),
+        branches: None,
+    }
 }
 
 /// In epoch seconds: when the monitor was turned on, and when this check began.
@@ -910,6 +994,7 @@ fn check_board<O: Outside>(
         (DONE, "the check was completed")
     };
     Ok(Report {
+        main: None,
         code,
         reason,
         judged: outcome.failure.is_none(),

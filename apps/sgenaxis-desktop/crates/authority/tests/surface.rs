@@ -346,8 +346,8 @@ fn s_da_structural_port_signatures_are_pinned() {
         |p, k| p.state(k);
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<Option<OperationRecord>> =
         |p, k, v| p.reserve(k, v);
-    let _: fn(&mut dyn IdempotencyStorePort, &Key, u64, ExecutorOutcome) -> PortResult<()> =
-        |p, k, v, o| p.complete(k, v, o);
+    let _: fn(&mut dyn IdempotencyStorePort, &Key, u64, ExecutorOutcome, &str) -> PortResult<()> =
+        |p, k, v, o, id| p.complete(k, v, o, id);
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<()> =
         |p, k, v| p.release(k, v);
     let _: fn(&dyn IdempotencyStorePort) -> PortResult<InFlight> = |p| p.in_flight();
@@ -1011,6 +1011,7 @@ pub fn authorize(snapshot: &RequestSnapshot) -> Authorization {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError>;
 "#,
     ),

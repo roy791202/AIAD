@@ -111,7 +111,7 @@ impl IdempotencyStorePort for SharedStore {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
         let store = lock(&self.0);
         store.step("state")?;
-        Ok(store.records.get(operation_key.as_str()).copied())
+        Ok(store.records.get(operation_key.as_str()).cloned())
     }
     fn reserve(
         &mut self,
@@ -121,7 +121,7 @@ impl IdempotencyStorePort for SharedStore {
         let mut store = lock(&self.0);
         store.step("reserve")?;
         if let Some(record) = store.records.get(operation_key.as_str()) {
-            return Ok(Some(*record));
+            return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
@@ -135,10 +135,12 @@ impl IdempotencyStorePort for SharedStore {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
         store.in_flight_as(operation_key, grant_version)?;
+        assert!(!decision_id.trim().is_empty());
         assert!(
             matches!(
                 outcome,
@@ -148,7 +150,7 @@ impl IdempotencyStorePort for SharedStore {
         );
         let record = OperationRecord {
             grant_version,
-            state: OperationState::Completed(outcome),
+            state: settled_by(outcome, decision_id),
         };
         store.records.insert(operation_key.as_str().into(), record);
         Ok(())
@@ -166,6 +168,38 @@ impl IdempotencyStorePort for SharedStore {
     }
     fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError> {
         unreachable!("execute does not look for other operations")
+    }
+}
+
+/// Shows its record only when reserving, like one that another process just made.
+struct Late(SharedStore);
+
+impl IdempotencyStorePort for Late {
+    fn state(&self, _: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
+        lock(&self.0 .0).step("state")?;
+        Ok(None)
+    }
+    fn reserve(
+        &mut self,
+        operation_key: &OperationKey,
+        grant_version: u64,
+    ) -> Result<Option<OperationRecord>, PortError> {
+        self.0.reserve(operation_key, grant_version)
+    }
+    fn complete(
+        &mut self,
+        _: &OperationKey,
+        _: u64,
+        _: ExecutorOutcome,
+        _: &str,
+    ) -> Result<(), PortError> {
+        unreachable!("nothing was sent")
+    }
+    fn release(&mut self, _: &OperationKey, _: u64) -> Result<(), PortError> {
+        unreachable!("nothing was sent")
+    }
+    fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError> {
+        unreachable!("nothing was sent")
     }
 }
 
@@ -247,6 +281,8 @@ fn unavailable<T>() -> Result<T, PortError> {
 struct Run {
     outcome: Outcome,
     events: Vec<AuditEvent>,
+    /// How often an event was handed to the store, kept or not.
+    appends: usize,
 }
 
 impl World {
@@ -296,14 +332,29 @@ impl World {
         self.run_with(&allowed(), &self.platform, Box::new(after))
     }
 
+    /// Finds the record only when reserving.
+    fn run_late(&self) -> Run {
+        let mut store = Late(self.store.clone());
+        self.run_on(&mut store, &allowed(), &self.platform, Box::new(|| ()))
+    }
+
     fn run_with<'a>(
         &'a self,
         decision: &Decision,
         platform: &dyn PlatformStatusPort,
         after: Box<dyn FnMut() + 'a>,
     ) -> Run {
+        self.run_on(&mut self.store.clone(), decision, platform, after)
+    }
+
+    fn run_on<'a>(
+        &'a self,
+        store: &mut dyn IdempotencyStorePort,
+        decision: &Decision,
+        platform: &dyn PlatformStatusPort,
+        after: Box<dyn FnMut() + 'a>,
+    ) -> Run {
         let mut audit = self.audit();
-        let mut store = self.store.clone();
         let mut merge = Executor {
             inner: self.executor.clone(),
             log: self.log.clone(),
@@ -321,7 +372,7 @@ impl World {
                 platform,
                 audit: &mut audit,
             },
-            idempotency: &mut store,
+            idempotency: store,
             merge: &mut merge,
             publish: None,
         };
@@ -329,6 +380,7 @@ impl World {
         assert!(!format!("{outcome:?}").contains(SECRET), "{outcome:?}");
         Run {
             outcome,
+            appends: audit.appends,
             events: audit.events,
         }
     }
@@ -369,7 +421,7 @@ impl World {
 
     fn record(&self) -> Option<OperationRecord> {
         let key = OperationKey::for_request(&self.request);
-        lock(&self.store.0).records.get(key.as_str()).copied()
+        lock(&self.store.0).records.get(key.as_str()).cloned()
     }
 
     fn set_record(&self, state: OperationState) {
@@ -436,9 +488,49 @@ fn refusal(outcome: &Outcome) -> &'static str {
     }
 }
 
-const COMPLETED: OperationState = OperationState::Completed(ExecutorOutcome::CompleteAndTrigger);
-const ESCALATED: OperationState =
-    OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate);
+/// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
+fn settled(outcome: ExecutorOutcome) -> OperationState {
+    settled_by(outcome, "decision-2")
+}
+
+fn settled_by(outcome: ExecutorOutcome, decision_id: &str) -> OperationState {
+    OperationState::Completed {
+        outcome,
+        decision_id: decision_id.into(),
+    }
+}
+
+fn completed() -> OperationState {
+    settled(ExecutorOutcome::CompleteAndTrigger)
+}
+
+fn escalated() -> OperationState {
+    settled(ExecutorOutcome::BlockDownstreamAndEscalate)
+}
+
+/// The log of a call that was allowed and then found that it must not, or cannot, send.
+const UNSENT: [&str; 4] = ["state", "audit ALLOWED", "reserve", "audit BLOCKED"];
+
+/// Allowed, then a second event that says why it was not sent and which `ALLOWED` it means.
+#[track_caller]
+fn assert_not_sent(world: &World, run: &Run, cause: &str) {
+    assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"], "{cause}");
+    let [allowed, unsent] = &run.events[..] else {
+        unreachable!()
+    };
+    assert_ne!(allowed.decision_id, unsent.decision_id);
+    let named = format!("decision:{}", allowed.decision_id);
+    assert_eq!(refs(unsent), ["dispatch:not_sent", cause, named.as_str()]);
+    let Decision::Blocked(why) = &unsent.decision else {
+        unreachable!()
+    };
+    assert!(why.reason.starts_with("NOT_SENT"), "{}", why.reason);
+    assert_eq!(unsent.external_operation_id, None);
+    assert_eq!(unsent.operation_key, allowed.operation_key);
+    // From the evidence that was allowed; the platform is not asked again.
+    assert_eq!(world.platform.calls().len(), 1, "{cause}");
+    assert_eq!(world.calls(), [], "{cause}");
+}
 
 /// Sent once, not settled: the outcome is `RECONCILE` and the record stays in flight.
 #[track_caller]
@@ -470,7 +562,7 @@ fn s_da_04_1_allowed_merge_completes_via_fake() {
     assert_eq!(world.merged(), 1);
     let record = OperationRecord {
         grant_version: 1,
-        state: COMPLETED,
+        state: completed(),
     };
     assert_eq!(world.record(), Some(record));
     // Recorded before it is reserved, reserved before it is sent, and settled at the end.
@@ -485,6 +577,7 @@ fn s_da_04_1_allowed_merge_completes_via_fake() {
             "complete"
         ]
     );
+    assert_eq!(run.events[1].decision_id, "decision-2");
     let key = OperationKey::for_request(&world.request);
     assert!(run.events.iter().all(|e| e.operation_key == key));
 }
@@ -598,7 +691,8 @@ fn s_da_04_1_failed_post_merge_blocks_downstream() {
     ]);
     let run = world.run();
     assert_eq!(run.outcome, Ok(ExecutorOutcome::BlockDownstreamAndEscalate));
-    assert_eq!(world.record().unwrap().state, ESCALATED);
+    assert_eq!(world.record().unwrap().state, escalated());
+    assert_eq!(run.events[1].decision_id, "decision-2");
     assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"]);
     let id = run.events[1].external_operation_id.as_deref();
     assert_eq!(id, Some("fake-merge-1"));
@@ -922,82 +1016,32 @@ fn s_da_04_5_same_operation_key_serialised() {
 /// What a record answers, found at the start or only when reserving. Nothing is sent.
 #[test]
 fn s_da_04_5_existing_record_decides() {
-    /// Shows its record only when reserving, like one that another process just made.
-    struct Late(SharedStore);
-    impl IdempotencyStorePort for Late {
-        fn state(&self, _: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
-            Ok(None)
-        }
-        fn reserve(
-            &mut self,
-            operation_key: &OperationKey,
-            grant_version: u64,
-        ) -> Result<Option<OperationRecord>, PortError> {
-            self.0.reserve(operation_key, grant_version)
-        }
-        fn complete(
-            &mut self,
-            _: &OperationKey,
-            _: u64,
-            _: ExecutorOutcome,
-        ) -> Result<(), PortError> {
-            unreachable!()
-        }
-        fn release(&mut self, _: &OperationKey, _: u64) -> Result<(), PortError> {
-            unreachable!()
-        }
-        fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError> {
-            unreachable!()
-        }
-    }
     for (state, expected) in [
         (OperationState::InFlight, ExecutorOutcome::Reconcile),
-        (COMPLETED, ExecutorOutcome::NoDuplicateEffect),
-        (ESCALATED, ExecutorOutcome::BlockDownstreamAndEscalate),
+        (completed(), ExecutorOutcome::NoDuplicateEffect),
+        (escalated(), ExecutorOutcome::BlockDownstreamAndEscalate),
         // No store may keep these; they do not say that anything was completed.
         (
-            OperationState::Completed(ExecutorOutcome::Reconcile),
+            settled(ExecutorOutcome::Reconcile),
             ExecutorOutcome::Reconcile,
         ),
         (
-            OperationState::Completed(ExecutorOutcome::NoDuplicateEffect),
+            settled(ExecutorOutcome::NoDuplicateEffect),
             ExecutorOutcome::Reconcile,
         ),
     ] {
         let world = World::new();
-        world.set_record(state);
+        world.set_record(state.clone());
         // A newer grant does not make it another operation.
         lock(&world.registry).register_verified(grant(2)).unwrap();
         let run = world.run();
         assert_eq!(run.outcome, Ok(expected), "{state:?}");
         assert_eq!(world.take_log(), ["state"], "{state:?}");
 
-        let (mut audit, mut store) = (world.audit(), Late(world.store.clone()));
-        let mut merge = Executor {
-            inner: world.executor.clone(),
-            log: world.log.clone(),
-            after: Box::new(|| ()),
-        };
-        let registry = SharedRegistry(world.registry.clone());
-        let certification = FakeCertification::new(*lock(&world.certification));
-        let mut ports = ExecutePorts {
-            evidence: EvaluatePorts {
-                registry: &registry,
-                identity: &world.identity,
-                certification: &certification,
-                clock: &world.clock,
-                policy: &world.policy,
-                platform: &world.platform,
-                audit: &mut audit,
-            },
-            idempotency: &mut store,
-            merge: &mut merge,
-            publish: None,
-        };
         world.answers([Ok(status(|_| ())), Ok(merged(|_| ()))]);
-        let outcome = execute(&mut ports, &world.request, &allowed());
-        assert_eq!(outcome, Ok(expected), "late {state:?}");
-        assert_eq!(world.take_log(), ["audit ALLOWED", "reserve"], "{state:?}");
+        let run = world.run_late();
+        assert_eq!(run.outcome, Ok(expected), "late {state:?}");
+        assert_eq!(world.take_log(), UNSENT, "{state:?}");
         assert_eq!(world.record().unwrap().state, state);
         assert_eq!(world.calls(), []);
     }
@@ -1013,12 +1057,12 @@ fn s_da_04_5_mixed_request_never_gets_a_recorded_result() {
     };
     for state in [
         None,
-        Some(COMPLETED),
-        Some(ESCALATED),
+        Some(completed()),
+        Some(escalated()),
         Some(OperationState::InFlight),
     ] {
         let mut world = World::new();
-        if let Some(state) = state {
+        if let Some(state) = state.clone() {
             world.set_record(state);
         }
         let plain = OperationKey::for_request(&world.request);
@@ -1035,7 +1079,7 @@ fn s_da_04_5_mixed_request_never_gets_a_recorded_result() {
         world.request.asset = Some(asset.clone());
         world.request.pr_number = pr_number;
         world.request.head_sha = head;
-        world.set_record(COMPLETED);
+        world.set_record(completed());
         let run = world.run();
         // There is no grant for it either.
         assert_eq!(refusal(&run.outcome), "DENIED");
@@ -1111,10 +1155,7 @@ fn s_da_04_5_failed_release_still_blocks() {
 
 #[test]
 fn s_da_04_5_store_failure_blocks() {
-    for (step, log) in [
-        ("state", vec!["state"]),
-        ("reserve", vec!["state", "audit ALLOWED", "reserve"]),
-    ] {
+    for (step, log) in [("state", vec!["state"]), ("reserve", UNSENT.to_vec())] {
         let world = World::new();
         lock(&world.store.0).fail = Some(step);
         let run = world.run();
@@ -1181,6 +1222,74 @@ fn s_da_04_6_audit_failure_before_dispatch_blocks() {
     lock(&world.executor).set_answer(MergeAnswer::Reject);
     assert_eq!(refusal(&world.run().outcome), "BLOCKED");
     assert_eq!(world.record(), None);
+}
+
+#[test]
+fn s_da_04_6_reserve_failure_records_not_sent() {
+    let world = World::new();
+    lock(&world.store.0).fail = Some("reserve");
+    let run = world.run();
+    assert_eq!(refusal(&run.outcome), "BLOCKED");
+    assert_not_sent(&world, &run, "reserve:failed");
+    assert_eq!(world.take_log(), UNSENT);
+}
+
+/// Another call made the record after this one had looked for it.
+#[test]
+fn s_da_04_6_existing_record_records_not_sent() {
+    for (state, expected, cause) in [
+        (
+            OperationState::InFlight,
+            ExecutorOutcome::Reconcile,
+            "record:in_flight",
+        ),
+        (
+            completed(),
+            ExecutorOutcome::NoDuplicateEffect,
+            "record:completed",
+        ),
+        (
+            escalated(),
+            ExecutorOutcome::BlockDownstreamAndEscalate,
+            "record:completed",
+        ),
+    ] {
+        let world = World::new();
+        world.set_record(state.clone());
+        let run = world.run_late();
+        assert_eq!(run.outcome, Ok(expected), "{state:?}");
+        assert_not_sent(&world, &run, cause);
+        assert_eq!(world.record().unwrap().state, state);
+    }
+}
+
+/// The reply is the same without it, and it is not tried again.
+#[test]
+fn s_da_04_6_not_sent_audit_failure_keeps_the_reply() {
+    for state in [
+        None,
+        Some(OperationState::InFlight),
+        Some(completed()),
+        Some(escalated()),
+    ] {
+        let run = |audit_fails_from| {
+            let mut world = World::new();
+            world.audit_fails_from = audit_fails_from;
+            match state.clone() {
+                Some(state) => world.set_record(state),
+                None => lock(&world.store.0).fail = Some("reserve"),
+            }
+            let run = world.run_late();
+            assert_eq!(world.record().map(|r| r.state), state);
+            assert_eq!(world.calls(), [], "{state:?}");
+            (run, world.take_log())
+        };
+        let (recorded, _) = run(usize::MAX);
+        let (lost, log) = run(2);
+        assert_eq!(lost.outcome, recorded.outcome, "{state:?}");
+        assert_eq!((lost.appends, lost.events.len()), (2, 1), "{state:?}");
+        assert_eq!(log, UNSENT[..3], "{state:?}");
+    }
 }
 
 /// Without a real time or policy to record, no result is final, not even a known failure.

@@ -69,12 +69,13 @@ pub fn execute(
         return Err(refuse(ports, &before, refusal));
     }
 
-    if append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None).is_err() {
+    let allowed = append_audit(&mut ports.evidence, &before, &Decision::Allowed(why), None);
+    let Ok(allowed_id) = allowed else {
         return Err(blocked(
             "the audit record could not be written",
             "missing:audit",
         ));
-    }
+    };
     let (key, version) = match &operation {
         AuthorizedOperation::Merge(token) => (token.operation_key().clone(), token.grant_version()),
         AuthorizedOperation::Publish(token) => {
@@ -83,8 +84,18 @@ pub fn execute(
     };
     match ports.idempotency.reserve(&key, version) {
         Ok(None) => {}
-        Ok(Some(record)) => return Ok(replayed(record)),
-        Err(_) => return Err(store_failed()),
+        Ok(Some(record)) => {
+            let cause = match record.state {
+                OperationState::InFlight => "record:in_flight",
+                OperationState::Completed { .. } => "record:completed",
+            };
+            record_not_sent(ports, &before, cause, &allowed_id);
+            return Ok(replayed(record));
+        }
+        Err(_) => {
+            record_not_sent(ports, &before, "reserve:failed", &allowed_id);
+            return Err(store_failed());
+        }
     }
 
     let sent = match operation {
@@ -128,10 +139,14 @@ pub fn execute(
     };
     let id = Some(receipt.external_operation_id()).filter(|id| is_clear_text(id));
     let decision = result_decision(outcome, &after);
-    let is_recorded = append_audit(&mut ports.evidence, &after, &decision, id).is_ok();
-    let is_settled = outcome != ExecutorOutcome::Reconcile
-        && is_recorded
-        && ports.idempotency.complete(&key, version, outcome).is_ok();
+    // The record names the event of this result, so that one counts and no other does.
+    let is_settled = match append_audit(&mut ports.evidence, &after, &decision, id) {
+        Ok(decision_id) if outcome != ExecutorOutcome::Reconcile => ports
+            .idempotency
+            .complete(&key, version, outcome, &decision_id)
+            .is_ok(),
+        _ => false,
+    };
     Ok(if is_settled {
         outcome
     } else {
@@ -151,15 +166,14 @@ fn is_mixed(request: &AuthorityRequest) -> bool {
 
 /// The answer to an operation that is already on record.
 fn replayed(record: OperationRecord) -> ExecutorOutcome {
-    match record.state {
-        OperationState::Completed(ExecutorOutcome::CompleteAndTrigger) => {
-            ExecutorOutcome::NoDuplicateEffect
-        }
-        OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate) => {
-            ExecutorOutcome::BlockDownstreamAndEscalate
-        }
-        // The other outcomes are never a result to keep, so they settle nothing.
-        OperationState::Completed(_) | OperationState::InFlight => ExecutorOutcome::Reconcile,
+    let OperationState::Completed { outcome, .. } = record.state else {
+        return ExecutorOutcome::Reconcile;
+    };
+    match outcome {
+        ExecutorOutcome::CompleteAndTrigger => ExecutorOutcome::NoDuplicateEffect,
+        ExecutorOutcome::BlockDownstreamAndEscalate => outcome,
+        // Never a result to keep, so it settles nothing.
+        _ => ExecutorOutcome::Reconcile,
     }
 }
 
@@ -293,6 +307,25 @@ fn refuse(ports: &mut ExecutePorts<'_>, snapshot: &RequestSnapshot, refusal: Ref
     let decision = Decision::from(refusal.clone());
     let _ = append_audit(&mut ports.evidence, snapshot, &decision, None);
     refusal
+}
+
+/// Says that this call did not send what it had just recorded as `ALLOWED`; another call may
+/// have. The answer is the same whether or not it could be recorded.
+fn record_not_sent(
+    ports: &mut ExecutePorts<'_>,
+    snapshot: &RequestSnapshot,
+    cause: &str,
+    allowed_id: &str,
+) {
+    let why = rationale(
+        "NOT_SENT: allowed, but this call did not hand it to the executor",
+        &[
+            "dispatch:not_sent",
+            cause,
+            &format!("decision:{allowed_id}"),
+        ],
+    );
+    let _ = append_audit(&mut ports.evidence, snapshot, &Decision::Blocked(why), None);
 }
 
 fn store_failed() -> Refusal {
