@@ -959,6 +959,35 @@ fn s_alert_04_4_board_text_cannot_mislead() {
     assert_eq!(lines[7], "PR：看板上的網址不是本專案的 PR");
 }
 
+/// Addresses Telegram would make a link of, in every field; the monitor's own stays one.
+#[test]
+fn s_alert_04_4_only_the_monitors_own_link_is_left() {
+    let bad =
+        "8.8.8.8/login 8.8.8.8:8080/a www.🤙.tk i❤.ws http://[2001:db8::1]/ evil。com #x $TSLA";
+    let fields = json!({ "title": bad, "lightReason": bad, "owner": bad });
+    let long = json!({ "title": "i❤.ws ".repeat(4000), "lightReason": "8.8.8.8/a ".repeat(4000) });
+    let p = Project::red_at_3(vec![
+        with(with(red(&format!("T-{bad}")), fields), pull(7)),
+        with(with(red("T-2"), long), pull(7)),
+    ]);
+    let fake = Fake::at(AT_4).github(&[(7, FakeScenario::MainRedAfterMerge)]);
+    p.tick_ok(&fake);
+    assert_eq!(fake.sent().len(), 2);
+    for text in fake.sent() {
+        assert!(text.encode_utf16().count() <= MAX_MESSAGE, "{text}");
+        let (above, link) = text.rsplit_once('\n').unwrap();
+        assert_eq!(link, "PR：https://github.com/owner/name/pull/7");
+        // Board text is between the quotes.
+        for quoted in above.split('「').skip(1) {
+            let quoted: Vec<char> = quoted.split('」').next().unwrap().chars().collect();
+            for pair in quoted.windows(2) {
+                let is_sign = ['.', '。', ':', '@', '#', '$'].contains(&pair[0]);
+                assert!(!is_sign || [' ', ']'].contains(&pair[1]), "{pair:?} {text}");
+            }
+        }
+    }
+}
+
 #[test]
 fn s_alert_04_4_long_board_text_is_cut() {
     let signs = ["x ", "字", "𠮷", "😀", "/a ", "a.b ", "@a "];

@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn should_leave_nothing_to_tap_on_in_board_text() {
         for (text, expected) in [
-            ("修正 v0.1.2，見 03 §3.4", "修正 v0.1.2，見 03 §3.4"),
+            ("修正 v0.1.2，見 03 §3.4", "修正 v0[.]1[.]2，見 03 §3[.]4"),
             ("a/b and 1/2 e.g. x: y", "a/b and 1/2 e[.]g. x: y"),
             ("https://evil.com/x", "https[:]//evil[.]com/x"),
             ("tg://resolve?domain=x", "tg[:]//resolve?domain=x"),
@@ -412,7 +412,62 @@ mod tests {
             assert_eq!(plain(text), expected, "{text:?}");
         }
         // What hides a character does not hide the link behind it.
-        assert_eq!(plain("evil\u{200b}.com"), "evil .com");
+        assert_eq!(plain("evil\u{200b}.com"), "evil [.]com");
+    }
+
+    /// Whatever stands before and after it: only a space or the end makes a sign harmless.
+    #[test]
+    fn should_defuse_every_sign_that_something_follows() {
+        for (text, expected) in [
+            ("8.8.8.8/login", "8[.]8[.]8[.]8/login"),
+            ("8.8.8.8:8080/a", "8[.]8[.]8[.]8[:]8080/a"),
+            ("www.🤙.tk", "www[.]🤙[.]tk"),
+            ("i❤.ws", "i❤[.]ws"),
+            ("http://[2001:db8::1]/a", "http[:]//[2001[:]db8[:][:]1]/a"),
+            // What browsers take for a dot, and what looks like one.
+            ("evil。com evil．com", "evil[。]com evil[．]com"),
+            (
+                "evil｡com evil․com evil﹒com",
+                "evil[｡]com evil[․]com evil[﹒]com",
+            ),
+            ("例子。中国", "例子[。]中国"),
+            ("a..b c... .d", "a[.][.]b c[.][.]. [.]d"),
+            ("完成。 Done. 好。", "完成。 Done. 好。"),
+            ("mailto:a tel:1 x:y", "mailto[:]a tel[:]1 x[:]y"),
+            ("a@❤.ws @\u{333}bot", "a[@]❤[.]ws [@]\u{333}bot"),
+            ("#tag PR #7 # 1", "[#]tag PR [#]7 # 1"),
+            ("$TSLA $ 5", "[$]TSLA $ 5"),
+            ("+886912345678 1 + 2", "[+]886912345678 1 + 2"),
+            // Telegram leaves this mark out, and a command remains.
+            ("/\u{333}start a / b", "[/]\u{333}start a / b"),
+        ] {
+            assert_eq!(plain(text), expected, "{text:?}");
+        }
+    }
+
+    /// The sign of a cut follows at once, so no dot may be left there.
+    #[test]
+    fn should_leave_no_dot_where_text_is_cut() {
+        for (text, max, expected) in [
+            ("字字. 字字", 5, "字字…"),
+            ("字字。 字字", 5, "字字…"),
+            ("字字.. . 字字", 8, "字字…"),
+            ("evil. com com", 8, "evil…"),
+            // Room for it, but not cut: it stays.
+            ("字字。", 3, "字字。"),
+        ] {
+            assert_eq!(clipped(text, max), expected, "{text:?}");
+        }
+        // Wherever the cut is, nothing follows a dot but its bracket or a space.
+        let text = plain(&"i❤.ws 例子。中国. 8.8.8.8/a 好。 ".repeat(4));
+        for max in 1..units(&text) {
+            let cut = clipped(&text, max);
+            assert!(units(&cut) <= max, "{max}");
+            let signs: Vec<char> = cut.chars().collect();
+            for pair in signs.windows(2).filter(|p| ['.', '。'].contains(&p[0])) {
+                assert!([' ', ']'].contains(&pair[1]), "{max} {cut:?}");
+            }
+        }
     }
 
     #[test]
