@@ -74,17 +74,22 @@ impl Repo {
         }
         let files = r.files();
         fs::create_dir_all(files.config.parent().unwrap()).unwrap();
-        r.set("write");
+        r.set("write", json!({ "enabled": true }));
         let baseline = json!({ "enabledAt": BASELINE }).to_string();
         fs::write(files.baseline, baseline).unwrap();
         common::empty_marks(&files.marks);
         r
     }
-    fn set(&self, mode: &str) {
+    /// `show` is `alert_monitor.show_on_board`; null leaves it out.
+    fn set(&self, mode: &str, show: Value) {
+        let mut monitor = json!({ "enabled": true, "mode": mode });
+        if !show.is_null() {
+            monitor["show_on_board"] = show;
+        }
         let config = json!({
             "repo": "owner/name",
             "github_tick_budget_seconds": 120,
-            "alert_monitor": { "enabled": true, "mode": mode },
+            "alert_monitor": monitor,
             "thresholds": {
                 "in_progress": { "warn_minutes": 120, "severe_minutes": 240 },
                 "review_qa": { "warn_minutes": 240, "severe_minutes": 720 }
@@ -119,6 +124,9 @@ impl Repo {
     }
     fn state(&self) -> Value {
         serde_json::from_slice(&fs::read(self.files().state).unwrap()).unwrap()
+    }
+    fn marks(&self) -> Value {
+        serde_json::from_slice(&fs::read(self.files().marks).unwrap()).unwrap()
     }
     fn edit(&self, change: impl FnOnce(&mut Value)) {
         let mut board = self.json();
@@ -346,14 +354,15 @@ fn s_alert_05_4_liveness_text_no_secret() {
 #[test]
 fn s_alert_05_3_liveness_never_blue_no_false_alert() {
     let r = Repo::new(vec![fresh(), with_pull()]);
-    let (before, marks) = (r.json(), fs::read(r.files().marks).unwrap());
+    let (before, mut marks) = (r.json(), r.marks());
     // The fake panics if anybody is notified or a FIX card is made.
     r.tick(AT_3, 3);
     let mut after = r.json();
     let field = after.as_object_mut().unwrap().remove("monitor");
     assert!(field.is_some());
     assert_eq!(after, before, "no card and no other field");
-    assert_eq!(fs::read(r.files().marks).unwrap(), marks);
+    marks["shown"] = json!([field.unwrap()]);
+    assert_eq!(r.marks(), marks, "only what the board shows");
 }
 
 // ---- when the board is not written ----
@@ -361,7 +370,7 @@ fn s_alert_05_3_liveness_never_blue_no_false_alert() {
 #[test]
 fn should_not_write_the_board_when_observing() {
     let r = Repo::new(vec![fresh()]);
-    r.set("observe");
+    r.set("observe", json!({ "enabled": true }));
     let before = r.board();
     r.tick(AT_3, 0);
     assert_eq!(r.board(), before);
@@ -432,7 +441,10 @@ fn should_leave_the_board_alone_when_the_folder_changes_meanwhile() {
     };
     let (code, text) = r.run(&["tick"], &fake);
     assert_eq!((code, r.board()), (0, before), "{text}");
-    assert!(text.contains("warning: the board does not show"), "{text}");
+    assert!(
+        text.contains("warning: the state of the monitor on the board was not updated"),
+        "{text}"
+    );
     r.assert_no_leftovers();
 }
 
@@ -444,7 +456,10 @@ fn should_warn_only_when_the_board_cannot_be_written() {
     let blocker = r.files().board.with_file_name(blocker);
     fs::create_dir(&blocker).unwrap();
     let text = r.tick(AT_3, 0);
-    assert!(text.contains("warning: the board does not show"), "{text}");
+    assert!(
+        text.contains("warning: the state of the monitor on the board was not updated"),
+        "{text}"
+    );
     assert_eq!(r.board(), before);
     fs::remove_dir(blocker).unwrap();
     r.tick(AT_4, 0);
@@ -557,6 +572,201 @@ fn should_put_back_a_committed_field() {
     assert_eq!(r.json()["monitor"], alive(AT_3));
     r.restore(0);
     assert_eq!(r.board(), main);
+}
+
+/// It is `marks.json` that knows what is the monitor's.
+#[test]
+fn should_take_the_field_off_without_a_usable_state_file() {
+    for damage in [None, Some("{ not json"), Some("{}")] {
+        let r = Repo::new(vec![fresh()]);
+        let main = r.board();
+        r.tick(AT_3, 0);
+        match damage {
+            None => fs::remove_file(r.files().state).unwrap(),
+            Some(text) => fs::write(r.files().state, text).unwrap(),
+        }
+        r.restore(0);
+        assert_eq!(r.board(), main, "{damage:?}");
+    }
+}
+
+/// `marks.json` of before this field.
+#[test]
+fn should_read_the_older_marks_file() {
+    let r = Repo::new(vec![fresh()]);
+    assert_eq!(r.marks().get("shown"), None);
+    let main = r.board();
+    r.tick(AT_3, 0);
+    assert_eq!(r.marks()["shown"], json!([alive(AT_3)]));
+    r.restore(0);
+    assert_eq!(r.board(), main);
+}
+
+/// Without a note of it, it is not written.
+#[test]
+fn should_not_write_what_marks_json_cannot_note() {
+    let r = Repo::new(vec![fresh()]);
+    let before = r.board();
+    let blocker = format!("marks.json.{}.tmp", std::process::id());
+    fs::create_dir(r.files().marks.with_file_name(blocker)).unwrap();
+    let text = r.tick(AT_3, 0);
+    assert!(text.contains("was not updated"), "{text}");
+    assert_eq!(r.board(), before);
+}
+
+// ---- alert_monitor.show_on_board ----
+
+#[test]
+fn should_change_nothing_unless_switched_on() {
+    let off = json!({ "enabled": false });
+    for show in [Value::Null, json!({}), off] {
+        let r = Repo::new(vec![fresh()]);
+        r.set("write", show.clone());
+        let (board, marks) = (r.board(), r.marks());
+        let written = || fs::metadata(r.files().board).unwrap().modified().unwrap();
+        let before = written();
+        r.tick(AT_3, 0);
+        assert_eq!((r.board(), r.marks()), (board, marks), "{show}");
+        assert_eq!(written(), before, "{show}");
+        assert_eq!(r.state()["lastSuccessTick"], AT_3);
+    }
+}
+
+#[test]
+fn should_refuse_an_unusable_switch() {
+    let cases = [
+        (json!(true), "show_on_board must be an object"),
+        (json!({ "enabled": "yes" }), "show_on_board.enabled must be"),
+        (json!({ "enabled": null }), "show_on_board.enabled must be"),
+        (json!({ "on": true }), "show_on_board.on is not a supported"),
+    ];
+    for (show, why) in cases {
+        let r = Repo::new(vec![fresh()]);
+        r.set("write", show);
+        let before = r.board();
+        let text = r.tick(AT_3, 1);
+        assert!(text.contains(why), "{text}");
+        assert_eq!(r.board(), before);
+    }
+}
+
+#[test]
+fn should_be_off_in_the_example() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("alert-monitor.example.json");
+    let example: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let show = &example["alert_monitor"]["show_on_board"];
+    assert_eq!(show, &json!({ "enabled": false }));
+}
+
+/// The next finished check takes the old field off, also a degraded one, and leaves the
+/// file as it was before.
+#[test]
+fn should_take_the_field_off_once_switched_off() {
+    for (card, code) in [(fresh(), 0), (with_pull(), 3)] {
+        let r = Repo::new(vec![card]);
+        let main = r.board();
+        r.tick(AT_3, code);
+        assert!(r.json().get("monitor").is_some());
+        r.set("write", Value::Null);
+        r.tick(AT_4, code);
+        assert_eq!(r.board(), main);
+        let marks = r.marks();
+        r.tick(AT_5, code);
+        assert_eq!((r.board(), r.marks()), (main.clone(), marks));
+        // And on again.
+        r.set("write", json!({ "enabled": true }));
+        r.tick(AT_5, code);
+        r.restore(0);
+        assert_eq!(r.board(), main);
+    }
+}
+
+#[test]
+fn should_take_the_field_off_in_every_layout() {
+    let value = board_value(vec![fresh()]);
+    let boards = [
+        pretty(&value).replace('\n', "\r\n"),
+        format!("\u{feff}{}", pretty(&value)),
+        value.to_string(),
+    ];
+    for board in boards {
+        let r = Repo::with(&board);
+        r.tick(AT_3, 0);
+        assert_ne!(r.board(), board);
+        r.set("write", Value::Null);
+        r.tick(AT_4, 0);
+        assert_eq!(r.board(), board);
+    }
+}
+
+/// Wherever a program that sorts the fields put it.
+#[test]
+fn should_take_the_field_off_at_any_place() {
+    let r = Repo::new(vec![fresh()]);
+    r.tick(AT_3, 0);
+    let field = r.json()["monitor"].to_string();
+    let (items, project) = (json!([fresh()]).to_string(), r#""project":"p""#);
+    let places = [
+        format!(r#"{{ "monitor": {field}, "items":{items},{project} }}"#),
+        format!(r#"{{ "items":{items} , "monitor": {field},{project} }}"#),
+        format!(r#"{{ "items":{items},{project}, "monitor": {field} }}"#),
+    ];
+    let expected = [
+        format!(r#"{{ "items":{items},{project} }}"#),
+        format!(r#"{{ "items":{items},{project} }}"#),
+        format!(r#"{{ "items":{items},{project} }}"#),
+    ];
+    r.set("write", Value::Null);
+    for (place, expected) in places.iter().zip(expected) {
+        fs::write(r.files().board, place).unwrap();
+        r.tick(AT_4, 0);
+        assert_eq!(r.board(), expected);
+    }
+}
+
+/// What a person wrote there stays, and so does everything while observing.
+#[test]
+fn should_take_off_only_its_own_field() {
+    let r = Repo::new(vec![fresh()]);
+    r.tick(AT_3, 0);
+    let own = r.board();
+    for mode in ["observe", "write"] {
+        r.set(mode, Value::Null);
+        if mode == "write" {
+            r.edit(|b| b["monitor"]["lastSuccessTick"] = json!("mine"));
+        }
+        let before = r.board();
+        r.tick(AT_4, 0);
+        assert_eq!(r.board(), before, "{mode}");
+    }
+    // Observing, `board restore` takes it off.
+    fs::write(r.files().board, own).unwrap();
+    r.set("observe", Value::Null);
+    r.restore(0);
+    assert_eq!(r.json().get("monitor"), None);
+}
+
+/// A program that commits for the Owner may have committed the field.
+#[test]
+fn should_restore_after_taking_off_a_committed_field() {
+    let r = Repo::new(vec![fresh()]);
+    r.tick(AT_3, 0);
+    let committed = r.board();
+    r.push(&committed);
+    r.restore(0);
+    assert!(try_git(&r.work(), &["pull", "-q", "--ff-only"]).0);
+    assert_eq!(r.board(), committed);
+    r.set("write", Value::Null);
+    r.tick(AT_4, 0);
+    assert_eq!(r.json().get("monitor"), None);
+    r.restore(0);
+    assert_eq!(r.board(), committed);
+    // A person who removes it, before the monitor did, is not overruled.
+    let r = Repo::with(&committed);
+    r.edit(|b| {
+        b.as_object_mut().unwrap().remove("monitor");
+    });
+    r.restore(1);
 }
 
 /// `state.json` of before this field: the time is kept.
