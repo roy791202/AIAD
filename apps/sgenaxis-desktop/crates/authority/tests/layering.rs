@@ -165,21 +165,56 @@ fn uses_another_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
 
 /// Adapters are called by `app` and know nothing of it. Reading the environment is left to
 /// the one module that loads credentials.
-fn oversteps_as_adapter(_file: &str, _tokens: &[Token]) -> Vec<String> {
-    Vec::new()
+fn oversteps_as_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
+    let is_adapter = layer(file) == "adapters";
+    let reads_credentials = file == "adapters/secrets/mod.rs";
+    let hits = tokens.iter().filter(|t| {
+        (is_adapter && t.is("app")) || (!reads_credentials && t.is("env")) || t.is("option_env")
+    });
+    hits.map(|t| format!("{file}:{}: {}", t.line, t.text))
+        .collect()
 }
 
 /// What is implemented in a file, as `trait for type` or `type`.
-fn implementations(_tokens: &[Token]) -> Vec<String> {
-    Vec::new()
+fn implementations(tokens: &[Token]) -> Vec<String> {
+    let starts_item = |i: usize| i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t));
+    let impls = (0..tokens.len()).filter(|i| tokens[*i].is("impl") && starts_item(*i));
+    impls
+        .map(|i| {
+            let mut at = i + 1;
+            if tokens.get(at).is_some_and(|t| t.is("<")) {
+                let mut depth = 0;
+                while let Some(token) = tokens.get(at) {
+                    depth += i32::from(token.is("<")) - i32::from(token.is(">"));
+                    at += 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            let header = tokens[at..].iter().take_while(|t| !t.is("{"));
+            let words = header.map(|t| if t.is("for") { " for " } else { &t.text });
+            words.collect()
+        })
+        .collect()
 }
 
-/// Types that implement a seam, as `file: seam for type`.
+/// Types that implement a seam, as `file: seam for type`, and seams or ports that get
+/// another name.
 fn seam_implementations(file: &str, tokens: &[Token]) -> Vec<String> {
     const SEAMS: [&str; 3] = ["CommandRunner", "HttpClient", "SecretSource"];
+    let is_contract = |t: &Token| SEAMS.iter().any(|s| t.is(s));
+    // Another name for one would hide what is implemented, so it counts as well.
+    let is_renamed = |i: usize| {
+        (is_contract(&tokens[i])
+            || (tokens[i].kind == Kind::Ident && tokens[i].text.ends_with("Port")))
+            && tokens.get(i + 1).is_some_and(|t| t.is("as"))
+            && !tokens.get(i + 2).is_some_and(|t| t.is("_"))
+    };
+    let implements =
+        |i: usize| is_contract(&tokens[i]) && tokens.get(i + 1).is_some_and(|t| t.is("for"));
     (0..tokens.len())
-        .filter(|i| SEAMS.iter().any(|s| tokens[*i].is(s)))
-        .filter(|i| tokens.get(i + 1).is_some_and(|t| t.is("for")))
+        .filter(|i| implements(*i) || is_renamed(*i))
         .map(|i| {
             let name = tokens[i + 1..].iter().take_while(|t| !t.is("{"));
             let name: Vec<&str> = name.map(|t| t.text.as_str()).collect();

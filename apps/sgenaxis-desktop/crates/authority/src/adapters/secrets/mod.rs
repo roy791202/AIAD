@@ -23,7 +23,7 @@ impl EnvSecretSource {
     }
 
     pub fn for_production() -> Self {
-        Self::reading(TEST_VARIABLE)
+        Self::reading(PRODUCTION_VARIABLE)
     }
 
     fn reading(variable: &'static str) -> Self {
@@ -36,11 +36,24 @@ impl EnvSecretSource {
 
 impl SecretSource for EnvSecretSource {
     fn secret(&self) -> Result<Secret, PortError> {
-        let text = (self.read)(self.variable).unwrap_or_default();
-        text.into_string()
+        let text = (self.read)(self.variable).and_then(|text| text.into_string().ok());
+        // One answer for all that can be wrong: it must not tell anything about the content.
+        text.filter(|text| is_fine_grained_token(text))
             .map(Secret::new)
-            .map_err(|text| PortError::Unavailable(format!("{text:?}")))
+            .ok_or_else(|| {
+                PortError::Unavailable(format!("no usable credential in {}", self.variable))
+            })
     }
+}
+
+/// Only the kind of token that can be limited to one repository (P3-OQ-2). Nothing is
+/// trimmed: a value with anything around it was not set as intended.
+fn is_fine_grained_token(text: &str) -> bool {
+    const LONGEST: usize = 255;
+    let rest = text.strip_prefix("github_pat_").unwrap_or_default();
+    !rest.is_empty()
+        && text.len() <= LONGEST
+        && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Every source here reads from a stand-in, never from the real environment.
