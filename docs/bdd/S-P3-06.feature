@@ -38,3 +38,31 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
     Given the GitHub adapter's command construction
     When inspected at type level and by source scan
     Then it can run only allowlisted merge/read commands, with no "--admin", no "gh api" write verb (POST/PUT/PATCH/DELETE) and no force
+
+  # Pending Owner decision: D-P3-6 (09-open-decisions.md)
+  @S-P3-06-6
+  Scenario: Only the designated command runner may start a process (structure)
+    Given the adapters source
+    When it is scanned
+    Then only the one designated file uses a process facility and no adapter uses a network facility
+
+  # Pending Owner decision: D-P3-6 (09-open-decisions.md)
+  @S-P3-06-7
+  Scenario: Only the designated adapters implement the merge port (structure)
+    Given all implementations of the merge executor port
+    When they are listed by source scan
+    Then they are exactly the in-memory fake and the one designated GitHub merge adapter
+
+  # Pending Owner decision: D-P3-14 (09-open-decisions.md)
+  @S-P3-06-8
+  Scenario: A real assembly starts only with real adapters
+    Given an assembly with the real merge executor in which any other part is missing, a fake or in-memory only
+    When it is started
+    Then it refuses to start and does not fall back to a fake
+
+  # Pending Owner decision: D-P3-14 (09-open-decisions.md)
+  @S-P3-06-9
+  Scenario: The original request is stored before anything is sent
+    Given an allowed operation about to be sent
+    When the original request cannot be stored, or the process restarts after sending
+    Then in the first case nothing is sent, in the second the stored request is used to reconcile
