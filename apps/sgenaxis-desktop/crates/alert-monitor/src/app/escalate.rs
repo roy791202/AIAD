@@ -409,7 +409,7 @@ mod tests {
             ("例子.中国", "例子[.]中国"),
             (
                 "/start now (/stop) 請按/ack",
-                "[/]start now ([/]stop) 請按/ack",
+                "[/]start now ([/]stop) 請按[/]ack",
             ),
             ("@bot mail a@b.co", "[@]bot mail a[@]b[.]co"),
             ("one\r\ntwo\t\u{202e}three\u{200b}\u{0}", "one two three"),
@@ -446,11 +446,51 @@ mod tests {
             ("#tag PR #7 # 1", "[#]tag PR [#]7 # 1"),
             ("$TSLA $ 5", "[$]TSLA $ 5"),
             ("+886912345678 1 + 2", "[+]886912345678 1 + 2"),
+            ("Ⓐ/start 🅰/start की/stop", "Ⓐ[/]start 🅰[/]start की[/]stop"),
+            ("和/或 é/a a/b 1/2 _/a //a", "和[/]或 é[/]a a/b 1/2 _/a //a"),
             // Telegram leaves this mark out, and a command remains.
             ("/\u{333}start a / b", "[/]\u{333}start a / b"),
         ] {
             assert_eq!(plain(text), expected, "{text:?}");
         }
+    }
+
+    /// Every character there is, before and after every sign. Nothing but the few that are
+    /// listed here may leave a sign as it is.
+    #[test]
+    fn should_leave_a_sign_alone_only_next_to_listed_characters() {
+        let all: Vec<char> = ('\0'..=char::MAX).filter(|c| *c != ' ').collect();
+        // Some at a time, on all processors.
+        let check = |chars: &[char]| {
+            for sign in "/.。．｡․﹒:@#$+".chars() {
+                let (mut before, mut after) = (String::new(), String::new());
+                for &c in chars {
+                    before.extend([c, sign, 'a', ' ']);
+                    after.extend(['和', sign, c, ' ']);
+                }
+                let (before, after) = (plain(&before), plain(&after));
+                let (mut before, mut after) = (before.split(' '), after.split(' '));
+                let (end, start) = (format!("[{sign}]a"), format!("和[{sign}]"));
+                for &c in chars {
+                    let word = before.next().unwrap();
+                    let is_listed = sign == '/' && (c.is_ascii_alphanumeric() || "_/".contains(c));
+                    assert_eq!(!word.ends_with(&end), is_listed, "{c:?} before: {word}");
+                    let word = after.next().unwrap();
+                    // These became a space.
+                    let is_space = c.is_whitespace() || is_hidden(c);
+                    let is_listed = is_space || sign == '/' && c == '/';
+                    assert_eq!(!word.starts_with(&start), is_listed, "{c:?} after: {word}");
+                    assert!(!is_space || word.chars().eq(['和', sign]), "{c:?}: {word}");
+                }
+                assert_eq!((before.next(), after.next()), (None, None));
+            }
+        };
+        let threads = std::thread::available_parallelism().map_or(4, usize::from);
+        std::thread::scope(|scope| {
+            for chars in all.chunks(all.len().div_ceil(threads)) {
+                scope.spawn(|| check(chars));
+            }
+        });
     }
 
     /// The sign of a cut follows at once, so no dot may be left there.

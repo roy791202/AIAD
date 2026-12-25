@@ -1048,6 +1048,19 @@ fn s_alert_04_4_no_secret_leaves() {
     }
 }
 
+/// What is printed about a message that was not sent names the card.
+#[test]
+fn s_alert_04_4_no_secret_in_the_name_of_a_card() {
+    for secret in [TOKEN, SECRET, CHAT, &CHAT[1..]] {
+        let p = Project::red_at_3(vec![red(&format!("T-{secret}")), red("T-2")]);
+        let fake = Fake::at(AT_4);
+        let (code, text) = p.tick(&fake);
+        assert_eq!((code, fake.told()), (3, vec!["T-2".into()]), "{text}");
+        assert!(text.contains("not sent T-[redacted]: "), "{text}");
+        assert!(!text.contains(secret), "{text}");
+    }
+}
+
 #[test]
 fn should_know_every_form_of_the_secrets() {
     assert_eq!(
