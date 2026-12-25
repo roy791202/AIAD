@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T21:33:23+08:00",
+  "updatedAt": "2026-12-25T23:08:21+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34267,7 +34267,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-25T23:08:21+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34282,7 +34282,7 @@
           "given": "MonitorStatePort has no prior successful tick",
           "when": "a monitor tick completes successfully",
           "then": "the last-successful-tick time recorded is \"2026-12-19T03:00:00+08:00\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-2",
@@ -34290,7 +34290,7 @@
           "given": "GitHubStatusPort reports \"unavailable\" this tick",
           "when": "a monitor tick runs",
           "then": "the monitor records a degraded state with the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-3",
@@ -34298,7 +34298,7 @@
           "given": "",
           "when": "the monitor records its own last-tick or degrade state",
           "then": "it writes only its own liveness state, through MonitorStatePort",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-4",
@@ -34306,7 +34306,7 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "the monitor records a degraded state with a reason",
           "then": "the recorded reason contains no token and no secret",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -34314,6 +34314,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "情境 05-1～05-4 標 Red：PD-ALERT-LIVENESS-01 的測試已存在（tests/liveness.rs 的 s_alert_05_1～05_4），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -35094,14 +35099,16 @@
       "level": "Task",
       "title": "T14 monitor 自身 last-tick／降級記錄＋呈現",
       "parentId": "S-ALERT-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-25T23:08:21+08:00",
+      "updatedAt": "2026-12-25T23:08:21+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/389",
       "estimate": {
         "hours": 2
       },
@@ -35121,6 +35128,21 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：D-1-form（呈現 surface＝log／看板欄位，情境斷言 surface-agnostic）。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "決定：D-1-form 由 Owner 於 2026-12-20 定為看板最上層欄位；第三批 2026-12-25 核准「只開發不啟用」。欄位由 alert_monitor.show_on_board.enabled 控制，預設關閉（協調者裁決）。沒有啟用監控、沒有安裝排程。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。開關打開且為 write 模式時，每次完成檢查後把 state.json 的最近成功時間與降級原因抄到 docs/board.json 最上層的 monitor；observe、exit 2／5／6 不寫。寫過的內容先記在 marks.json，board restore 認得並去掉，state.json 損壞時也可以；人改過的值仍拒絕還原。關閉開關後由下一次完成的檢查（write 模式）或 board restore 去掉舊欄位。既有測試沒有修改。保護檔不必改。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "啟用前要 Owner 決定：打開後每次檢查都會改看板，git 一直顯示有未提交的變更，main 有新看板時 git pull 會被擋，要先跑 board restore；會自動 commit 看板的程式會讓 monitor 之後以 exit 5 停住（OQ-R7 未決）；EluSlot App 目前不顯示這個欄位。"
         }
       ],
       "history": [
@@ -35130,6 +35152,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
