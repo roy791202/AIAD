@@ -613,11 +613,11 @@ fn s_da_07_6_fake_does_not_refuse_what_changed_while_publishing() {
     // The caller must not learn from the text what happened.
     assert_eq!(answer, unknown);
     assert_eq!(executor.calls(), [expected_call()]);
-    let other_content = PublishCall {
+    let other_content = [PublishCall {
         digest: OTHER_DIGEST.into(),
         ..expected_call()
-    };
-    assert_eq!(executor.published(), [other_content.clone()]);
+    }];
+    assert_eq!(executor.published(), other_content);
 
     // The version is taken by what is there, in every channel.
     executor.set_answer(PublishAnswer::Publish);
@@ -625,7 +625,7 @@ fn s_da_07_6_fake_does_not_refuse_what_changed_while_publishing() {
         let result = executor.publish_asset(token(|_, channel| *channel = name.into()));
         assert!(is_rejected(result), "{name}");
     }
-    assert_eq!(executor.published(), [other_content]);
+    assert_eq!(executor.published(), other_content);
 }
 
 // --- S-DA-07-1 -----------------------------------------------------------------------
