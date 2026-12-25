@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T18:45:29+08:00",
+  "updatedAt": "2026-12-25T19:19:34+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35955,7 +35955,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-25T08:05:28+08:00",
+      "updatedAt": "2026-12-25T16:14:35+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36042,7 +36042,7 @@
           "given": "main on GitHub has a different board than the last commit",
           "when": "the program is launched",
           "then": "the card is judged from the board on main and recorded with the light and the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-11",
@@ -36050,7 +36050,7 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the exit code is <code> and the last-run record says <judged>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-07-12",
@@ -36058,7 +36058,7 @@
           "given": "write mode, and a read-only run at 03:00 that judged card \"T-1\" on main as Red",
           "when": "the program is launched at 08:15",
           "then": "\"T-1\" is set to Red on the local board",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -36096,6 +36096,11 @@
           "at": "2026-12-25T08:05:28+08:00",
           "by": "dev-agent",
           "text": "情境 07-7～07-9 標 Red：PD-ALERT-BOARD-RESTORE-01 的測試已存在（tests/board_restore.rs），尚未獨立驗收。07-7：s_alert_07_7_restore_marks_only、s_alert_07_7_then_update_and_judge、s_alert_07_7_edge_states、s_alert_07_7_after_interrupted_write、s_alert_07_7_killed_at_each_step；07-8：s_alert_07_8_person_changes_stop、s_alert_07_8_person_changes_below_a_mark_stop、s_alert_07_8_change_during_restore_stops；07-9：s_alert_07_9_dry_run。其他情境未動。"
+        },
+        {
+          "at": "2026-12-25T16:14:35+08:00",
+          "by": "dev-agent",
+          "text": "情境 07-10～07-12 標 Red：PD-ALERT-STALE-READ-01 的測試已存在（tests/stale_read.rs），尚未獨立驗收。07-10：s_alert_07_10_judges_main_read_only、s_alert_07_10_takes_the_board_of_the_commit、s_alert_07_10_records_once；07-11：s_alert_07_11_result_names_what_was_judged；07-12：s_alert_07_12_red_start_carries_over、s_alert_07_12_a_new_stall_has_a_new_start、s_alert_07_12_leaving_red_ends_it_and_no_answer_does_not。其他情境未動。"
         }
       ],
       "history": [
@@ -36361,14 +36366,16 @@
       "level": "Task",
       "title": "T24 看板過期時，唯讀判讀 origin/main",
       "parentId": "S-ALERT-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T16:40:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-25T16:14:35+08:00",
+      "updatedAt": "2026-12-25T16:14:35+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/376",
       "estimate": {
         "hours": 3
       },
@@ -36392,6 +36399,16 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第三批，在本地看板亮燈時才需要；第一批完成後由使用者決定。加相依 PD-ALERT-BRANCH-SCAN-01（T25）。"
+        },
+        {
+          "at": "2026-12-25T16:14:35+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：第三批「要，只開發不啟用」，也同意更新既有測試中因本張規格而變的預期。沒有啟用監控、沒有安裝排程、沒有改預設設定；OQ-R7、OQ-R11 仍未決。"
+        },
+        {
+          "at": "2026-12-25T16:14:35+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。看板過期時把 origin/main 那個 commit 的看板取到 main-board.json 唯讀判讀，結果寫到 main-observed.json，exit 6；last-run.json 記「main, read only」與 commit。看板讀不到、不完整或不是有效內容時 exit 2、沒有判讀。write 模式只在 marks.json 記 Red 起始，不記成寫過看板；observe 不記。本地看板、git 狀態、最近成功時間都不變。沒有 id 或 status 的卡列入略過張數。更新 3 個既有測試檔的預期：board_guard.rs、branch_stall.rs、marks.rs，逐條列在 PR。"
         }
       ],
       "history": [
@@ -36401,6 +36418,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T16:14:35+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

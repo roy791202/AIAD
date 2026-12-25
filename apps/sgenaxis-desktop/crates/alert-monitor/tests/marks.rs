@@ -497,7 +497,9 @@ fn s_alert_07_4_killed_and_board_out_of_date() {
             other.to_str().unwrap(),
         ],
     );
-    fs::write(other.join("docs/board.json"), "{ \"items\": [] }").unwrap();
+    // T-1 is as it was: were it gone from main, its Red start would be forgotten.
+    let newer = json!({ "items": [item("T-1", STALE), item("T-2", STALE)] });
+    fs::write(other.join("docs/board.json"), newer.to_string()).unwrap();
     common::git(&other, &["commit", "-q", "-a", "-m", "new board"]);
     common::git(&other, &["push", "-q", "origin", "main"]);
     let (code, text) = p.launch("tick");
