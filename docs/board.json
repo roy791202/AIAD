@@ -38389,7 +38389,11 @@
           "given": "the retained Universal Loop Runtime v0.2.0 regression suite",
           "when": "it is run",
           "then": "it remains green; the v0.2.0 baseline source is unmodified",
-          "status": "None"
+          "tests": [
+            "本機基線套件：python -m unittest discover -s runtime_tests -v",
+            "本機基線套件：python tests/validate_static.py（PYTHONUTF8=1）"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-DA-07-6",
@@ -39270,14 +39274,16 @@
       "level": "Task",
       "title": "T13 v0.2.0 回歸保留＋全包分層/結構最終確認",
       "parentId": "S-DA-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T12:30:00+08:00",
+      "updatedAt": "2026-12-25T14:33:07+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/372",
       "estimate": {
         "hours": 2
       },
@@ -39294,6 +39300,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "確認保留的 v0.2.0 回歸全綠、基線原始碼未改；跑全包 cargo test＋layering＋structural＋clippy 作最終保護性確認。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：v0.2.0 基線不進版控，07-5 由獨立驗證者在本機執行，以紀錄驗收。獨立驗證 PASS（2026-12-25，驗證者 a59776213a637434d，非本卡開發者），07-5 依此標 Green：zip SHA-256 3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d 前後相同；Python 3.12 與 3.14 各 36/36、無略過；validate_static.py 設 PYTHONUTF8=1 後通過；跑完後檔案雜湊不變。限制：本機驗收，CI 未涵蓋；基線未改的依據是與本機交付包內同名檔雜湊相同，git 沒有更早的紀錄，從這次起以上述 SHA-256 為比對基準；Linux、macOS 未測。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #372，只改規格文字與看板。main c8002c42 的全包確認：authority 281 過、0 失敗（含 layering、structural、surface），fmt、clippy 無警告。不啟用任何真實能力。合併需 Owner 點名授權。"
         }
       ],
       "history": [
@@ -39303,6 +39319,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T14:33:07+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #372；READY_FOR_TDD。07-5 依獨立驗證結果標 Green。"
         }
       ]
     },
