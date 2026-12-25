@@ -102,6 +102,10 @@ fn list<T>(v: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
 
 /// An event about a card has to be complete: overlooked, it would be reported again.
 fn event(v: &Value) -> Option<Value> {
+    if v.as_object()?.get("kind").and_then(Value::as_str) == Some(CARD_EVENT) {
+        let [_, key, at] = values(v, ["kind", "key", "at"])?;
+        text(key).and(time(at))?;
+    }
     Some(v.clone())
 }
 

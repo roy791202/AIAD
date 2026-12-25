@@ -290,8 +290,31 @@ const ESCALATE_AFTER_RED_MINUTES: u64 = 60;
 
 /// Minutes a card has to be Red before a person is notified; `None` if that is off.
 fn escalate_after(root: &Value) -> Result<Option<u64>, PortError> {
-    let on = &root["alert_monitor"]["telegram_escalate"]["enabled"];
-    Ok((*on == Value::Bool(true)).then_some(ESCALATE_AFTER_RED_MINUTES))
+    const NAME: &str = "alert_monitor.telegram_escalate";
+    let Some(group) = root
+        .get("alert_monitor")
+        .and_then(|g| g.get("telegram_escalate"))
+    else {
+        return Ok(None);
+    };
+    if !group.is_object() {
+        return Err(invalid(&format!("{NAME} must be an object")));
+    }
+    let is_on = match group.get("enabled") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| invalid(&format!("{NAME}.enabled must be true or false")))?,
+    };
+    let minutes = match group.get("escalate_after_red_minutes") {
+        None => ESCALATE_AFTER_RED_MINUTES,
+        Some(v) => v.as_u64().filter(|n| *n > 0).ok_or_else(|| {
+            invalid(&format!(
+                "{NAME}.escalate_after_red_minutes must be a whole number above 0"
+            ))
+        })?,
+    };
+    Ok(is_on.then_some(minutes))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
