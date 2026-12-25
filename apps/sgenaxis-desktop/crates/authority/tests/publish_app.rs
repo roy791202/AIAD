@@ -450,7 +450,11 @@ fn token(change: impl FnOnce(&mut AssetVersion, &mut String)) -> AuthorizedPubli
     snapshot.grant.as_mut().unwrap().target = request.target.clone();
     let current = snapshot.platform.as_mut().unwrap().asset.as_mut().unwrap();
     (current.version, current.digest) = (asset.version, asset.digest);
-    match authorize(&snapshot) {
+    token_from(&snapshot)
+}
+
+fn token_from(snapshot: &RequestSnapshot) -> AuthorizedPublish {
+    match authorize(snapshot) {
         Authorization::Authorized {
             operation: AuthorizedOperation::Publish(token),
             ..
@@ -494,7 +498,19 @@ fn s_da_07_3_fake_never_overwrites_a_version() {
         }
     }
     assert_eq!(executor.published(), before);
-    assert_eq!(executor.calls().len(), 4 + 9);
+    // That is about this version of this asset only.
+    executor.set_answer(PublishAnswer::Publish);
+    let new_version = token(|asset, _| {
+        (asset.version, asset.digest) = ("2.0.0".into(), OTHER_DIGEST.into());
+    });
+    assert!(executor.publish_asset(new_version).is_ok());
+    let mut other_asset = qualified_publish_snapshot();
+    other_asset.request.resource = "registry/chair".into();
+    other_asset.request.asset.as_mut().unwrap().digest = OTHER_DIGEST.into();
+    other_asset.grant.as_mut().unwrap().resource = "registry/chair".into();
+    asset(other_asset.platform.as_mut().unwrap()).digest = OTHER_DIGEST.into();
+    assert!(executor.publish_asset(token_from(&other_asset)).is_ok());
+    assert_eq!(executor.calls().len(), 4 + 9 + 2);
 }
 
 #[test]
@@ -598,13 +614,22 @@ fn s_da_07_1_receipt_must_match_asset_and_channel() {
         ("no operation ID", |r| r.external_operation_id.clear()),
     ];
     for (case, change) in rows {
-        // Not even when the check failed: it may be about another publish.
-        for post_merge in [GateState::Passed, GateState::Failed] {
+        // Whether the platform agrees with the receipt or with the request. Not even a
+        // failed check counts: it may be about another publish.
+        for (agrees, post_merge) in [
+            (true, GateState::Passed),
+            (true, GateState::Failed),
+            (false, GateState::Passed),
+            (false, GateState::Failed),
+        ] {
             let world = World::new();
             let mut report = receipt();
             change(&mut report);
-            // The platform agrees with the receipt as far as it can.
-            let remote = applied(&report.digest, &report.channel);
+            let remote = if agrees {
+                applied(&report.digest, &report.channel)
+            } else {
+                applied(ASSET_DIGEST, "preview")
+            };
             world.answers([
                 Ok(status(|_| ())),
                 Ok(published(|p| {
