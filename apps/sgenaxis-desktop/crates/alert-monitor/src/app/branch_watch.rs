@@ -1,10 +1,12 @@
 //! When something last happened on a Task that is being worked on, from its branches
 //! and pull requests (PD-ALERT-BRANCH-PR-01), and whether that is too long ago
-//! (PD-ALERT-BRANCH-STALL-01).
+//! (PD-ALERT-BRANCH-STALL-01). A person is notified once about each stall that stays red
+//! (PD-ALERT-BRANCH-NOTIFY-01).
 //!
 //! A wrong "nothing happened" is worse than none, so whatever cannot be told apart is
 //! recorded and not judged.
-use crate::app::run_tick::parse_rfc3339;
+use crate::app::escalate::{clipped, issue, plain, DELIVERY_SECONDS};
+use crate::app::run_tick::{parse_rfc3339, CardIssue};
 use crate::core::rules::branch_task::{
     drop_unstarted, task_of_branch, Branch, MainTask, PullTitle,
 };
@@ -12,8 +14,8 @@ use crate::core::rules::stall::{classify_stall, StallClass};
 use crate::core::snapshot::{CardStatus, PrCi};
 use crate::core::verdict::Light;
 use crate::ports::{
-    BranchPort, BranchScan, CiState, ClockPort, GitHubStatusPort, PortError, PullRequest,
-    PullRequestPort, PullState, Skipped, ThresholdConfigPort,
+    BranchPort, BranchScan, CiState, ClockPort, GitHubStatusPort, NotifierPort, PortError,
+    PullRequest, PullRequestPort, PullState, Skipped, ThresholdConfigPort,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -161,6 +163,8 @@ pub struct Stalled<'a> {
     pub work: &'a TaskActivity,
     pub idle_minutes: u64,
     pub light: Light,
+    /// Whole minutes since it became red; 0 as long as it is not.
+    pub red_minutes: u64,
 }
 
 /// Without an open pull request a Task is judged as In Progress, with one as In Review.
@@ -178,7 +182,8 @@ pub fn stalled<'a>(found: &'a Survey, limits: &dyn ThresholdConfigPort) -> Vec<S
         };
         let idle = found.now.saturating_sub(work.last_activity) / 60;
         let idle_minutes = u64::try_from(idle).unwrap_or(0);
-        let light = match classify_stall(idle_minutes, limits.thresholds(status), ci) {
+        let limits = limits.thresholds(status);
+        let light = match classify_stall(idle_minutes, limits, ci) {
             StallClass::Quiet | StallClass::Hold => return None,
             StallClass::YellowSlow | StallClass::YellowStalling => Light::Yellow,
             StallClass::RedStuck => Light::Red,
@@ -187,9 +192,135 @@ pub fn stalled<'a>(found: &'a Survey, limits: &dyn ThresholdConfigPort) -> Vec<S
             work,
             idle_minutes,
             light,
+            red_minutes: idle_minutes.saturating_sub(limits.severe_minutes),
         })
     };
     found.active.iter().filter_map(judge).collect()
+}
+
+/// Remembers for good which stalls a person was notified about.
+pub trait StallMemory {
+    /// Whether that was done for a stall of the Task that began at `last_activity` or
+    /// later, up to `now`. Later ones count because the time goes back when the branch that
+    /// was active last is deleted, and that is no new stall.
+    fn is_reported(&self, task: &str, last_activity: i64, now: i64) -> bool;
+    /// Whether [`Self::record_reported`] can work now.
+    fn check_recording(&mut self) -> Result<(), PortError>;
+    /// An `Err` means it is not remembered.
+    fn record_reported(
+        &mut self,
+        task: &str,
+        last_activity: i64,
+        at: &str,
+    ) -> Result<(), PortError>;
+}
+
+/// What [`notify`] works with.
+pub struct Notifying<'a> {
+    pub stalled: &'a [Stalled<'a>],
+    /// [`Survey::now`]
+    pub now: i64,
+    /// Minutes a stall has to be red first.
+    pub after_red_minutes: u64,
+    pub memory: &'a mut dyn StallMemory,
+    pub notifier: &'a mut dyn NotifierPort,
+    pub clock: &'a dyn ClockPort,
+    /// What earlier messages of this run took of the time for all of them.
+    pub spent_seconds: i64,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Notified {
+    /// By Task. Tried again by the next check.
+    pub not_delivered: Vec<CardIssue>,
+    /// A delivery cannot be remembered.
+    pub failure: Option<PortError>,
+}
+
+/// One message for each stall that has been red for long enough. Each is remembered before
+/// the next one is sent, as for the cards (`escalate`).
+pub fn notify(with: Notifying<'_>) -> Notified {
+    let mut out = Notified::default();
+    let due = |s: &&Stalled<'_>| {
+        s.light == Light::Red
+            && s.red_minutes >= with.after_red_minutes
+            && !with
+                .memory
+                .is_reported(&s.work.task, s.work.last_activity, with.now)
+    };
+    let due: Vec<&Stalled<'_>> = with.stalled.iter().filter(due).collect();
+    if due.is_empty() {
+        return out;
+    }
+    // Otherwise the same messages would be sent again and again.
+    if let Err(e) = with.memory.check_recording() {
+        out.failure = Some(e);
+        return out;
+    }
+    let time = || parse_rfc3339(&with.clock.now_rfc3339());
+    let began = time();
+    for stall in due {
+        let task = &stall.work.task;
+        let taken = time().zip(began).map_or(0, |(now, began)| now - began);
+        if with.spent_seconds.saturating_add(taken.max(0)) >= DELIVERY_SECONDS {
+            let why = "no time left; the next check goes on";
+            out.not_delivered.push(issue(task, why));
+            continue;
+        }
+        if let Err(e) = with.notifier.escalate(&message(stall)) {
+            out.not_delivered.push(issue(task, e.to_string()));
+            // Anything else would most likely stop the next one as well.
+            if matches!(e, PortError::Rejected(_)) {
+                continue;
+            }
+            break;
+        }
+        let at = with.clock.now_rfc3339();
+        let last_activity = stall.work.last_activity;
+        if let Err(e) = with.memory.record_reported(task, last_activity, &at) {
+            out.failure = Some(e);
+            break;
+        }
+    }
+    out
+}
+
+/// Names and numbers only: no title of a pull request or card.
+fn message(stall: &Stalled<'_>) -> String {
+    let work = stall.work;
+    let quoted = |text: &String| format!("「{}」", plain(text));
+    let branches: Vec<String> = work.branches.iter().map(quoted).collect();
+    let pulls: Vec<String> = work
+        .open_pulls
+        .iter()
+        .map(|p| p.number.to_string())
+        .collect();
+    let pulls = if pulls.is_empty() {
+        "沒有".into()
+    } else {
+        pulls.join("、")
+    };
+    // With several of them, only if all are: which one is meant could not be told.
+    let is_ready = |p: &OpenPull| !p.draft && p.ci == CiState::Green;
+    let is_waiting = !work.open_pulls.is_empty() && work.open_pulls.iter().all(is_ready);
+    // Each part is cut on its own, so that together they fit and the ending stays.
+    format!(
+        "【EluSlot 監控】工單的分支停住了\n\
+         工單：{}\n\
+         分支：{}\n\
+         PR：{}\n\
+         沒有活動：{} 分鐘\n\
+         {}",
+        clipped(&quoted(&work.task), 400),
+        clipped(&branches.join("、"), 3000),
+        clipped(&pulls, 400),
+        stall.idle_minutes,
+        if is_waiting {
+            "CI 綠，等你合併"
+        } else {
+            "沒有動靜"
+        },
+    )
 }
 
 /// Why a question has no answer.

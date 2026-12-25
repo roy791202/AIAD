@@ -22,7 +22,9 @@ use crate::adapters::state::StateFile;
 use crate::adapters::telegram::{ChannelError, TelegramNotifier};
 use crate::adapters::telegram_send::{self, TelegramSend};
 use crate::adapters::tick_scheduled::ScheduledTick;
-use crate::app::branch_watch::{stalled, survey, Sources, GITHUB_DOWN};
+use crate::app::branch_watch::{
+    notify, stalled, survey, Notified, Notifying, Sources, GITHUB_DOWN,
+};
 use crate::app::escalate::{escalate, Escalating, EscalationOutcome};
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
@@ -47,6 +49,8 @@ pub(super) const BUSY: u8 = 4;
 /// Also of [`Git::check`].
 pub(super) const UNFIT: u8 = 5;
 const OUT_OF_DATE: u8 = 6;
+
+const NOT_DELIVERED: &str = "a Telegram message could not be delivered";
 
 const HELP: &str = "\
 alert-monitor: checks the project board once and ends.
@@ -133,7 +137,9 @@ Files, below the project folder:
 
 With alert_monitor.telegram_escalate.enabled in config.json, tick in write mode
 also sends one Telegram message for each card that has been red for an hour and
-needs a person. In observe mode it sends nothing about cards.
+needs a person. In observe mode it sends nothing about cards. In both modes it
+sends one for each Task whose branches have stood still for so long that they
+have been red for an hour, also while the board is out of date.
 
 With alert_monitor.show_on_board.enabled in config.json, tick in write mode also
 writes to the field \"monitor\" of docs/board.json when the last check succeeded
@@ -234,7 +240,7 @@ impl PullRequestPort for NoPulls {
     }
 }
 
-/// Stands in when there is no usable notifier; only a card to report makes that a problem.
+/// Stands in when there is no usable notifier; only something to report makes that a problem.
 struct NoNotifier(PortError);
 impl NotifierPort for NoNotifier {
     fn escalate(&mut self, _message: &str) -> Result<(), PortError> {
@@ -515,9 +521,9 @@ struct Report {
     degraded: bool,
     skipped: usize,
     not_written: usize,
-    /// Telegram messages about cards that were not delivered.
+    /// Telegram messages that were not delivered.
     not_delivered: usize,
-    /// Seconds the Telegram messages took.
+    /// Seconds the Telegram messages about cards took.
     delivery_seconds: i64,
     /// `None` if the branches were not looked at.
     branches: Option<Summary>,
@@ -791,7 +797,8 @@ struct Start {
     at: Option<i64>,
 }
 
-/// Lists in `branches.json` which branches stand still, and adds to `report` how it went.
+/// Lists in `branches.json` which branches stand still, notifies a person about them, and
+/// adds to `report` how it went.
 #[allow(clippy::too_many_arguments)]
 fn check_branches<O: Outside>(
     files: &Files,
@@ -833,7 +840,7 @@ fn check_branches<O: Outside>(
     let spent = parse_rfc3339(&now).zip(start.at).map(|(now, at)| now - at);
     let spent = spent.map(|s| s - report.delivery_seconds);
     let spent = spent.map_or(0, |s| u64::try_from(s).unwrap_or(0));
-    let found = survey(&Sources {
+    let surveyed = survey(&Sources {
         branches: git,
         pulls: &*outside.pulls(config.repo(), token.clone()),
         ci: &outside.github(config.repo(), token),
@@ -842,9 +849,12 @@ fn check_branches<O: Outside>(
         budget_seconds: config.github_budget_seconds().saturating_sub(spent),
         ci_last_seen: &earlier.ci_last_seen(),
     });
+    let found = surveyed
+        .as_ref()
+        .map(|found| (found, stalled(found, config)));
     let mut degraded = None;
     let results = match &found {
-        Ok(found) => {
+        Ok((found, still)) => {
             if !found.undecided.is_empty() {
                 degraded = Some("GitHub gave no answer about some branches");
                 for u in &found.undecided {
@@ -852,10 +862,10 @@ fn check_branches<O: Outside>(
                     say(format!("not judged {which}: GitHub gave no answer"));
                 }
             }
-            earlier.refreshed(found, &stalled(found, config))
+            earlier.refreshed(found, still)
         }
         Err(why) => {
-            let (reason, why) = if why == GITHUB_DOWN {
+            let (reason, why) = if *why == GITHUB_DOWN {
                 let why = token_state.github_unread();
                 (why, why)
             } else {
@@ -886,6 +896,51 @@ fn check_branches<O: Outside>(
         .collect();
     let _ = writeln!(out, "Stalled branches: {}", parts.join("\""));
     report.branches = Some(summary);
+
+    // Only `telegram_escalate` decides, not the mode or whether the board is out of date.
+    let Ok((found, still)) = &found else {
+        return;
+    };
+    let Some(after_red_minutes) = config.escalate_after_red_minutes() else {
+        return;
+    };
+    let mut notifier = outside
+        .notifier()
+        .unwrap_or_else(|e| Box::new(NoNotifier(e)));
+    // As the check of the board left it.
+    let notified = Memory::load(&files.marks).map(|mut memory| {
+        notify(Notifying {
+            stalled: still,
+            now: found.now,
+            after_red_minutes,
+            memory: &mut memory,
+            notifier: &mut *notifier,
+            clock: &*clock,
+            spent_seconds: report.delivery_seconds,
+        })
+    });
+    let notified = notified.unwrap_or_else(|e| Notified {
+        failure: Some(e),
+        ..Notified::default()
+    });
+    for issue in &notified.not_delivered {
+        let task = notifier.redacted(&issue.card_id);
+        say(format!("not sent {task}: {}", issue.message));
+    }
+    if !notified.not_delivered.is_empty() {
+        report.not_delivered += notified.not_delivered.len();
+        report.degraded = true;
+        if report.code == DONE {
+            (report.code, report.reason) = (DEGRADED, NOT_DELIVERED);
+        }
+    }
+    if let Some(e) = &notified.failure {
+        say(format!("failed: {}", message(e)));
+        // Also if the board is out of date: the same message will come again.
+        if report.code != FAILED {
+            (report.code, report.reason) = (FAILED, "marks.json could not be written");
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1032,7 +1087,7 @@ fn check_board<O: Outside>(
     } else if is_degraded {
         (DEGRADED, token_state.github_unread())
     } else if !escalated.not_delivered.is_empty() {
-        (DEGRADED, "a Telegram message could not be delivered")
+        (DEGRADED, NOT_DELIVERED)
     } else {
         (DONE, "the check was completed")
     };
