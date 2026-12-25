@@ -37885,7 +37885,14 @@
           "given": "a verified grant for asset.publish with digest/manifest evidence passing",
           "when": "the engine evaluates and executes",
           "then": "ALLOWED; FakePublishExecutor publishes by version+digest; COMPLETE_AND_TRIGGER; no real registry",
-          "status": "None"
+          "tests": [
+            "tests/publish_app.rs::s_da_07_1_valid_asset_publish_completes",
+            "tests/publish_app.rs::s_da_07_1_no_publish_port_blocks",
+            "tests/publish_app.rs::s_da_07_1_receipt_must_match_asset_and_channel",
+            "tests/publish_app.rs::s_da_07_1_platform_must_confirm_the_publish",
+            "tests/publish_app.rs::s_da_07_1_failed_check_blocks_downstream"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-07-2",
@@ -37893,7 +37900,12 @@
           "given": "a grant bound to a digest and a differing current digest",
           "when": "the engine evaluates the request",
           "then": "decision BLOCKED; no publish",
-          "status": "None"
+          "tests": [
+            "tests/publish_app.rs::s_da_07_2_fake_refuses_changed_content",
+            "tests/publish_app.rs::s_da_07_2_changed_digest_blocked",
+            "tests/publish_app.rs::s_da_07_2_all_evidence_is_read_again"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-07-3",
@@ -37901,7 +37913,15 @@
           "given": "a version+digest already published",
           "when": "the same version+digest is published again",
           "then": "NO_DUPLICATE_EFFECT; the published version is not overwritten",
-          "status": "None"
+          "tests": [
+            "tests/publish_app.rs::s_da_07_3_fake_never_overwrites_a_version",
+            "tests/publish_app.rs::s_da_07_3_republish_same_version_digest_noop",
+            "tests/publish_app.rs::s_da_07_3_published_version_is_not_overwritten",
+            "tests/publish_app.rs::s_da_07_3_already_published_without_a_record_reconciles",
+            "tests/publish_app.rs::s_da_07_3_mixed_request_never_gets_a_recorded_result",
+            "tests/publish_app.rs::s_da_07_3_concurrent_requests_publish_once"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-07-4",
@@ -37940,7 +37960,14 @@
           "given": "the fake registry returns an ambiguous publish result",
           "when": "the engine handles it",
           "then": "outcome RECONCILE via a registry query; no token/credential in the audit event",
-          "status": "None"
+          "tests": [
+            "tests/publish_app.rs::s_da_07_6_fake_can_refuse_or_leave_the_result_unknown",
+            "tests/publish_app.rs::s_da_07_6_ambiguous_publish_reconciles_no_secret",
+            "tests/publish_app.rs::s_da_07_6_refused_publish_is_released",
+            "tests/publish_app.rs::s_da_07_6_failures_around_the_publish",
+            "tests/publish_app.rs::s_da_07_6_evidence_lost_or_changed_after_dispatch_reconciles"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38667,14 +38694,16 @@
       "level": "Task",
       "title": "T12 PublishExecutorPort＋FakePublishExecutor＋app 發布路徑",
       "parentId": "S-DA-07",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T10:24:12+08:00",
+      "updatedAt": "2026-12-25T10:43:40+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/370",
       "estimate": {
         "hours": 3
       },
@@ -38694,6 +38723,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "FakePublishExecutor version＋digest 為鍵、拒覆寫；ALLOWED asset→發布→COMPLETE_AND_TRIGGER（不接真實 registry）；digest 變更→BLOCKED；重發→NO_DUPLICATE_EFFECT；不明→RECONCILE；無祕密。"
+        },
+        {
+          "at": "2026-12-25T10:43:40+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #370。asset.publish 走 execute 的同一套步驟，由 FakePublishExecutor 模擬發布；receipt 的 asset ID、channel、version、digest 都要核對，已發布的版本不覆寫。RED：19 條中 15 條失敗；GREEN：全過。workspace 1883 過、0 失敗。41 個變異全被抓到。tests/execute_app.rs 刪一列 T08 的暫時行為，理由與取代的測試見 PR。只接 fake，不啟用任何真實能力。"
         }
       ],
       "history": [
@@ -38703,6 +38737,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T10:43:40+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #370；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
