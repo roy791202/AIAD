@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T23:23:29+08:00",
+  "updatedAt": "2026-12-25T23:26:25+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -41479,7 +41479,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -41507,7 +41507,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-SPEC-GAPS-01：加上指名的執行端與結構測試；S-DA-04-2 的修訂要 Owner 決定（D-P3-6）並加 spec-change。引擎的 net／process 禁令不放寬。沒有任何真實合併。規格見 07 與 09。仍是 Backlog、未派工。"
+          "text": "PD-P3-SPEC-GAPS-01：加上指名的執行端與結構測試；Owner 已決（2026-12-25） D-P3-6＝D：S-DA-04-2 只改「唯一執行端」一句，由本張連同 tests/executor_structural.rs 一起改，需要 spec-change。引擎的 net／process 禁令不放寬。沒有任何真實合併。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -42431,7 +42431,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42448,7 +42448,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T01、T02。允許改檔：新建 authority-runner/（Cargo.toml 相依 eluslot-authority、serde_json、sha2）、workspace Cargo.toml 與 Cargo.lock、settings/merge_policy.json（沒有任何 repo）、對應測試。完成定義：引擎 crate 的相依與 tests/surface.rs 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-7、D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T01、T02。允許改檔：新建 authority-runner/（Cargo.toml 相依 eluslot-authority、serde_json、sha2）、workspace Cargo.toml 與 Cargo.lock、settings/merge_policy.json（沒有任何 repo）、對應測試。完成定義：引擎 crate 的相依與 tests/surface.rs 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-7＝A、D-P3-14＝A。本機停止檔尚待 Owner 確認。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42690,7 +42690,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42705,7 +42705,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T02、T12c、T17。允許改檔：authority-runner/（一個啟動程序的檔案）與結構測試；引擎的 tests/layering.rs、tests/executor_structural.rs 不放寬。完成定義：只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-6、D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T02、T12c、T17。允許改檔：authority-runner/（一個啟動程序的檔案）與結構測試；引擎的 tests/layering.rs、tests/executor_structural.rs 不放寬。完成定義：只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-6＝D、D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42726,7 +42726,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42741,7 +42741,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T05b、T06、T07、T11、T15、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T05b、T06、T07、T11、T15、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42834,7 +42834,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42847,7 +42847,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T17。允許改檔：.github/ai-dev-guard/guard.ps1 與其測試；需 guard-change，由 Owner 核准並合併。完成定義：改這兩處的 PR 沒有 guard-change 標籤就不通過；**任何 repo 的 mode 離開 off 之前必須完成**；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-7、D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T17。允許改檔：.github/ai-dev-guard/guard.ps1 與其測試；需 guard-change，由 Owner 核准並合併。完成定義：改這兩處的 PR 沒有 guard-change 標籤就不通過；**任何 repo 的 mode 離開 off 之前必須完成**；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-7＝A、D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42902,7 +42902,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42917,7 +42917,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T19、T25。允許改檔：authority-runner/ 與對應測試。完成定義：誤放與誤擋分開統計；執行前 T28 必須完成；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1、D-P3-11、D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T19、T25。允許改檔：authority-runner/ 與對應測試。完成定義：誤放與誤擋分開統計；執行前 T28 必須完成；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1、D-P3-11。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42976,7 +42976,7 @@
       "lightReason": "純文件交付，PR #385 送審；無自動化測試適用。",
       "createdAt": "2026-12-25T22:44:56+08:00",
       "startedAt": "2026-12-25T22:44:56+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -43001,6 +43001,11 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "依第二輪獨立審查修改（只改文件）：T18 計數規則一致並加邊界測試；D-P3-7、14 移到「現在要定」；T12b、T13b、T15b 併入 T12、T13、T15；每日上限建議、憑證隔離前置、最短路徑。"
+        },
+        {
+          "at": "2026-12-25T23:26:25+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定 D-P3-6＝D、D-P3-7＝A、D-P3-14＝A，已同步 01～03、05、07～09 與相關卡片。其餘各題仍待 Owner 決定。S-DA-04.feature 沒有改，留給 T05。"
         }
       ],
       "history": [

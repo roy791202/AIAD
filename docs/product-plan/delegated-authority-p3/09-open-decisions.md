@@ -1,23 +1,23 @@
 # AIAD P3.0 Delegated Authority — 開工前的規格缺口與待決事項
 
 > **層級：[L1 架構／L2 介面]**。只補規格，不含程式。
-> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工；**沒有**核准以下任何一項選擇。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工。
-> 相關新情境在 `docs/bdd/S-P3-0*.feature` 以 `Pending Owner decision` 註明，工單見 [07](07-tasks.md)。
+> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工，且決定 **D-P3-6＝D、D-P3-7＝A、D-P3-14＝A**。**其餘各題都還沒有決定**。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工。
+> 相關新情境在 `docs/bdd/S-P3-0*.feature` 以 `Pending Owner decision` 註明，已決的改註 `Decided by the Owner`，工單見 [07](07-tasks.md)。
 
 ## 0. 請 Owner 決定
 
-以下全部是**建議，不是定案**。「卡住」＝決定之前不可開工的工單。
+§0.1 已由 Owner 決定；**§0.2、§0.3 全部是建議，不是定案**。「卡住」＝決定之前不可開工的工單。
 
-### 0.1 現在要定
+### 0.1 開工前要定的（Owner 已決（2026-12-25））
 
-| 編號 | 問題 | 選項 | 建議 | 卡住 |
+| 編號 | 問題 | 選項 | 決定 | 影響的工單 |
 |---|---|---|---|---|
-| D-P3-6 | 允許第二個合併執行端的規則，並修訂 S-DA-04-2？（§3） | A 引擎內指名一個執行端與一個啟動程序的檔案／B 整個 `adapters/github` 放寬／C 不放寬／**D 啟動 `gh` 的程式放組裝 crate 再注入，引擎保留全部 net／process 禁令（以 D-P3-14 選 A 為前提）** | D | T05、T24 |
-| D-P3-7 | 政策檔放哪裡、什麼格式？（§4） | A `crates/authority/settings/` 一個 JSON，**每個 repo 各自的 `mode`**／B repo 根目錄新資料夾／C 維持 YAML 多檔 | A | T17、T28 |
-| D-P3-14 | 組裝程式放哪裡？（§7） | A 新的 crate／B 在 `eluslot-authority` 裡加執行檔 | A | T17、T18、T24、T25、T28、T30 |
+| D-P3-6 | 允許第二個合併執行端的規則，並修訂 S-DA-04-2？（§3） | A 引擎內指名一個執行端與一個啟動程序的檔案／B 整個 `adapters/github` 放寬／C 不放寬／**D 啟動 `gh` 的程式放組裝 crate 再注入，引擎保留全部 net／process 禁令（以 D-P3-14 選 A 為前提）** | **D**，Owner 已決（2026-12-25） | T05、T24 |
+| D-P3-7 | 政策檔放哪裡、什麼格式？（§4） | A `crates/authority/settings/` 一個 JSON，**每個 repo 各自的 `mode`**／B repo 根目錄新資料夾／C 維持 YAML 多檔 | **A**，Owner 已決（2026-12-25）；讀不到或格式錯一律拒絕 | T17、T28 |
+| D-P3-14 | 組裝程式放哪裡？（§7） | A 新的 crate／B 在 `eluslot-authority` 裡加執行檔 | **A**，Owner 已決（2026-12-25） | T17、T18、T24、T25、T28、T30 |
 | D-P3-15 | P3 是否開工？ | — | **Owner 已於 2026-12-25 核准 P3 開工**，不必再問。決策卡 `PD-P3-DA-OQ-DECIDE-01` 的結案另走 closeout | — |
 
-D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選項 D 需要組裝 crate。D-P3-14 若選 B，引擎就會有執行檔並啟動程序，D-P3-6 只能改選 A。
+這三題的決定範圍就是上表的文字。§4 的 `observe` 值仍隨 D-P3-1；**本機停止檔**不在上表的決定文字內，仍是建議，請 Owner 在 T17 開工前確認。
 
 ### 0.2 第一次真實合併（T13）之前要定
 
@@ -122,7 +122,7 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 - **A 引擎內指名放行**：一個執行端，加上引擎內一個可以啟動程序的檔案。要在引擎的禁令開一個例外。
 - B 放寬整個 `adapters/github`：範圍較大，OQ-7 時已不採。
 - C 不放寬：P3 無法進行。
-- **D 放在組裝 crate（建議）**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句。
+- **D 放在組裝 crate（Owner 已決（2026-12-25））**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句。
 
 **D 的規格**
 - `MergeExecutorPort` 只能有兩個實作：`adapters/merge_fake.rs` 的 `FakeMergeExecutor`，與 `adapters/github/merge.rs` 的 `GitHubMergeExecutor`。測試以完整清單比對，多一個或少一個都失敗。
@@ -133,18 +133,18 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 - 順序：T01 只加「adapter 不可互相引用」並保留全部禁令，不加任何 `MergeExecutorPort` 實作；T05 加指名的執行端；T24 才在組裝 crate 加真的會啟動程序的檔案，而且要在 T12c 的指令白名單之後。
 - 代價：引擎的測試看不到組裝 crate，所以那個 crate 也要受保護（§4 的前置）並有自己的結構測試。
 
-**S-DA-04-2 的修訂提案**（待 Owner 決定；本 PR **沒有**修改 `docs/bdd/S-DA-04.feature`，核准後由 T05 套用，並需 `spec-change`）：
+**S-DA-04-2 的修訂**（D-P3-6，Owner 已決（2026-12-25），**只改「唯一執行端」一句**，其他文字不動）。本 PR 沒有修改 `docs/bdd/S-DA-04.feature`：`tests/executor_structural.rs` 現在要求清單恰好只有 `FakeMergeExecutor`，先改會不符，所以由 T05 與測試一起改，並需 `spec-change`：
 
 ```gherkin
   @S-DA-04-2
-  Scenario: Only the designated executors exist (INV-7, amended for P3)
-    Given the MergeExecutorPort surface and its adapters
+  Scenario: The executor is structurally fake-only (INV-7)
+    Given the MergeExecutorPort surface and its P2 adapter
     Then the port exposes no force-push or bypass-protection parameter
-    And the only adapters of the port are the in-memory FakeMergeExecutor and the one designated GitHub merge adapter
-    And no adapter imports a network or process facility
+    And the only adapters are the in-memory FakeMergeExecutor and the one designated GitHub merge adapter
+    And the adapters layer imports no network or process facility
 ```
 
-選 A 時，最後一句要另外寫明一個例外。
+改動的是第一個 `And` 那一句（原文：`And the only P2 adapter is the in-memory FakeMergeExecutor`）。標題與 `Given` 仍寫 fake-only、P2，依決定不動。
 
 **影響**：T05、T12、T24，以及 `tests/executor_structural.rs`（執行端清單）。`tests/layering.rs` 不放寬。
 
@@ -153,11 +153,11 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 **現況**：02 提到 `pr_merge_policy.yaml`、`authority_registry.yaml`，但 repo 沒有這些檔案；`eluslot-authority` 只允許相依 `serde_json`，不能讀 YAML。
 
 **選項**
-- **A `apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json`（建議）**：這個目錄已在引擎**內建**的受保護清單，設定無法解除。一個檔案就只有一個 digest，不會讀到新舊混合的設定。
+- **A `apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json`（Owner 已決（2026-12-25））**：這個目錄已在引擎**內建**的受保護清單，設定無法解除。一個檔案就只有一個 digest，不會讀到新舊混合的設定。
 - B repo 根目錄新資料夾：在產品資料夾之外，同樣不能自動合併，但要另外列入保護清單。
 - C 沿用 YAML 多檔：要新增相依，且多檔可能不一致。
 
-**格式**（範例值，不是定案）
+**格式**（A 的範例；欄位內的數值與來源不是定案）
 
 ```json
 {
@@ -191,7 +191,7 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 - 只讀 **AIAD 自己 repo 的 `main`**，先取得 commit SHA，再讀那個 commit 的檔案。不讀工作目錄，也不讀標的 repo 或 PR 的版本。測試 repo 的內容因此不能改變自己的權限。
 - 每次判定重新讀取。讀不到就 DENIED。
 
-**立刻停止**：改檔案要經過 PR，不夠快。另設**本機停止檔**：存在或無法確認時，所有 repo 的 `mode` 都視為 `off`。它只能關閉，不能開啟，也不能改其他設定。
+**立刻停止**（建議，尚待 Owner 確認）：改檔案要經過 PR，不夠快。另設**本機停止檔**：存在或無法確認時，所有 repo 的 `mode` 都視為 `off`。它只能關閉，不能開啟，也不能改其他設定。
 
 **執行中的數值（D-P3-12）**
 - `policy_digest`：上述檔案原始內容的 SHA-256。檔案任何改動（包括改另一個 repo）都會讓所有舊 grant 失效，要重新簽發。這樣較麻煩，但不會漏。
@@ -251,10 +251,10 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 - 通知只含操作編號的雜湊、等待時間與狀態，不含請求原文。測試期建議寫檔，並讓檢查程式以非 0 結束碼結束，由排程或執行的人看見；進正式 repo 前再接 ALERT。寫檔失敗也以非 0 結束碼結束。
 - **人工結案**：寫在另一份只能追加的紀錄（操作編號、Owner 的證明、結論、時間），**不改冪等紀錄**。結案後停止通知，但引擎仍不重送，也不釋放下游；下游由 Owner 處理。
 
-**正式組裝（T24、T25；D-P3-14）**
+**正式組裝（T24、T25；D-P3-14，Owner 已決（2026-12-25））**
 - 用真實執行端時，記憶體版與所有 fake 都不可出現。缺少任何一個真實 adapter 就不啟動，不可用 fake 補上。
 - 送出前先保存原請求，重啟後才能對帳（P2 的 03 §3.4）。寫不進去就不送出。這份請求紀錄由 T18 做，也用來算當日預算（§4）。
-- 建議放新的 crate `apps/sgenaxis-desktop/crates/authority-runner/`，引擎本身維持沒有執行檔。它**不在**引擎的內建受保護清單，所以要寫進 `protected_paths`（§4 範例已列），也要加進 guard 的清單（T28）。
+- 放新的 crate `apps/sgenaxis-desktop/crates/authority-runner/`，引擎本身維持沒有執行檔。它**不在**引擎的內建受保護清單，所以要寫進 `protected_paths`（§4 範例已列），也要加進 guard 的清單（T28）。
 
 **稽核檔（T26、T27、T31）**
 - 同一時間只有一個程序能寫；拿不到鎖就回錯誤，由 P2 規則擋下合併。
@@ -278,7 +278,7 @@ D-P3-7、14 列在這裡，是因為 T17 很早就要開工，而 D-P3-6 的選�
 | # | 內容 | 處理 |
 |---|---|---|
 | 1 | 旗標關閉「照常判定」與程式不符 | §1；08 改為每個 repo 各自的 `mode`（三態），標待決 |
-| 2 | S-DA-04-2 禁止第二個執行端 | §3；提案文字，未改 `.feature` |
+| 2 | S-DA-04-2 禁止第二個執行端 | §3；已決，由 T05 改 `.feature` |
 | 3 | `docs/board.json` 是否受保護 | §6，待決；01 已加註 |
 | 4 | YAML 設定檔不存在，且不能讀 YAML | §4；02 已加註 |
 | 5 | 結構測試禁止 `src/` 呼叫 `register_verified` | 07 的 T10 寫明：登記入口由組裝程式呼叫，引擎內仍不可呼叫 |

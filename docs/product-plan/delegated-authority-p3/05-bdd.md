@@ -343,25 +343,25 @@ Feature: Real adapters add no bypass surface (governance)
     When inspected at type level and by source scan
     Then only allowlisted merge/read commands are possible; no --admin, no "gh api" write verb, no force
 
-  # Pending Owner decision: D-P3-6 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-6 = D (09-open-decisions.md)
   Scenario: S-P3-06-6 The engine itself cannot start a program or reach the network (structure)
     Given the sources of the engine crate and of the assembly crate
     When they are scanned
     Then no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program
 
-  # Pending Owner decision: D-P3-6 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-6 = D (09-open-decisions.md)
   Scenario: S-P3-06-7 Only the designated adapters implement the merge port (structure)
     Given all implementations of the merge executor port
     When they are listed by source scan
     Then they are exactly the in-memory fake and the one designated GitHub merge adapter
 
-  # Pending Owner decision: D-P3-14 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-14 = A (09-open-decisions.md)
   Scenario: S-P3-06-8 A real assembly starts only with real adapters
     Given an assembly with the real merge executor in which any other part is missing, a fake or in-memory only
     When it is started
     Then it refuses to start and does not fall back to a fake
 
-  # Pending Owner decision: D-P3-14 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-14 = A (09-open-decisions.md)
   Scenario: S-P3-06-9 The original request is stored before anything is sent
     Given an allowed operation about to be sent
     When the original request cannot be stored, or the process restarts after sending
@@ -466,13 +466,14 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When it is inspected at type level
     Then it receives neither an idempotency store nor an executor, and its result cannot be passed to execution
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
   Scenario: S-P3-08-9 A missing or malformed policy file denies everything (security)
     Given a policy file that is missing, unreadable, malformed, or has a missing, unknown or repeated field
     When a request is evaluated
     Then the decision is DENIED, with no default and no earlier content used
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
+  # Not decided separately: the local stop file (09-open-decisions.md)
   Scenario: S-P3-08-10 The policy comes from one trusted commit and the local stop can only turn it off
     Given a policy file changed in the working copy, the target repository or the PR, or a local stop
     When the policy is read
@@ -484,13 +485,14 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When a request is evaluated
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
+  # Pending Owner decision: the observe value, D-P3-1 (09-open-decisions.md)
   Scenario: S-P3-08-12 Every repository has its own mode
     Given one repository set to on, one set to observe and one that is not listed
     When a request for each is evaluated
     Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
 
-  # Pending Owner decision: D-P3-1/14 (09-open-decisions.md)
+  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   Scenario: S-P3-08-13 The observing assembly holds no executor
     Given a repository whose mode is observe
     When the assembly runs for it

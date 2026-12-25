@@ -112,7 +112,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，提議進入正式 repo 前，並同步改 08 的關卡）。
 - **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。如何證明尚待 Owner 決定（D-P3-8，[09 §5](09-open-decisions.md)）。
 - **OQ-6**：本輪止於「能力就緒、旗標 off」，**不發 v0.2.0**；發版留獨立 PR（T16）。
-- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時 `HttpClient` 只有介面與 fake，不做真的；真正啟動 `gh` 的程式放哪裡見 D-P3-6。
+- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時 `HttpClient` 只有介面與 fake，不做真的；真正啟動 `gh` 的程式放在組裝 crate 再注入（D-P3-6，Owner 已決（2026-12-25））。
 - **OQ-8**：test 期冪等/登錄＝**檔案式持久化、過 port**（跨重啟成立）；DB 後換。
 - **不在本授權內（只寫文件，執行前另請 Owner；token 由 Owner 自建）**：實際建立 test repo、建立/處理任何 token、改 main ruleset、加 CODEOWNERS 檔。
 

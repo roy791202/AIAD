@@ -20,12 +20,12 @@
 
 | 旗標 | 作用 | 預設 | 定案/移除時機 | 負責人 |
 |---|---|---|---|---|
-| `pr_merge_policy.enabled` | **真實合併總開關**。off＝判定一律 DENIED；on＝真實執行。觀察（只記錄「如果開著會怎樣」）需要第三個狀態，待 Owner 決定（D-P3-1、D-P3-7） | **off** | 各階段健康綠＋Owner 核准才逐段開 | Owner |
+| `pr_merge_policy.enabled` | **真實合併總開關**。off＝判定一律 DENIED；on＝真實執行。觀察（只記錄「如果開著會怎樣」）需要第三個狀態，是否採用待 Owner 決定（D-P3-1）。旗標就是政策檔中每個 repo 各自的 `mode`（D-P3-7，Owner 已決（2026-12-25）） | **off** | 各階段健康綠＋Owner 核准才逐段開 | Owner |
 | 標的 repo 白名單（T15/INV-P3-11） | **真實執行的目標範圍**（不在清單即拒） | 空；測試 repo 建好後由 Owner 加入 | Prod 關卡 Owner 核准才把 prod repo 加入清單 | Owner |
 | `authority_registry.autonomous_enabled` | A5 自主 | **off（本輪不啟、不建）** | P4 另案 | Owner |
 
 - 每旗標寫負責人與定案時機；**沒有任何旗標能跳過關卡直接全開**。
-- **不另設重疊的開關**：狀態只有一個欄位（建議每個 repo 各自為 `off`／`observe`／`on`，見 [09 §4](09-open-decisions.md)），目標範圍由**標的白名單**單一控制。原寫「旗標關閉時照常判定」與程式不符，已更正。
+- **不另設重疊的開關**：狀態只有一個欄位（每個 repo 各自為 `off`／`on`，另有 `observe` 待 D-P3-1，見 [09 §4](09-open-decisions.md)），目標範圍由**標的白名單**單一控制。原寫「旗標關閉時照常判定」與程式不符，已更正。
 
 ## 4. 發布策略：Direct 到內部＋Canary（Q4），每階段健康 Gate
 
@@ -52,7 +52,7 @@
 
 ## 6. 回滾方式（含「真實合併不可回溯」的現實）
 
-1. **先關旗標**（反序）：把標的白名單收回只剩 test repo、`enabled`→off（之後一律 DENIED）。改設定要經過 PR；**要立刻停止就用本機停止檔**（只能關閉、免改碼；待決 D-P3-7）。
+1. **先關旗標**（反序）：把標的白名單收回只剩 test repo、`enabled`→off（之後一律 DENIED）。改設定要經過 PR；**要立刻停止就用本機停止檔**（只能關閉、免改碼；規格見 [09 §4](09-open-decisions.md)，尚待 Owner 確認）。
 2. 需要時 `git revert` adapter 變更（**不 force push、不改 main 歷史**）。
 3. **真實合併不可回溯**：已合併的 PR 是真的，回滾**不能** un-merge；只能**停止未來執行**＋對已發生的 post-merge 失敗走 **BLOCK_DOWNSTREAM_AND_ESCALATE**＋人工處置（例如開 revert PR 另案）。**永不 force-push**。
 4. Deployment 卡填 `rollbackPlan`（＋ `rollbackRef`）。

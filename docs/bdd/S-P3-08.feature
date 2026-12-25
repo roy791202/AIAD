@@ -63,14 +63,15 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     When it is inspected at type level
     Then it receives neither an idempotency store nor an executor, and its result cannot be passed to execution
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
   @S-P3-08-9
   Scenario: A missing or malformed policy file denies everything (security)
     Given a policy file that is missing, unreadable, malformed, or has a missing, unknown or repeated field
     When a request is evaluated
     Then the decision is DENIED, with no default and no earlier content used
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
+  # Not decided separately: the local stop file (09-open-decisions.md)
   @S-P3-08-10
   Scenario: The policy comes from one trusted commit and the local stop can only turn it off
     Given a policy file changed in the working copy, the target repository or the PR, or a local stop
@@ -84,14 +85,15 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     When a request is evaluated
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
 
-  # Pending Owner decision: D-P3-7 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
+  # Pending Owner decision: the observe value, D-P3-1 (09-open-decisions.md)
   @S-P3-08-12
   Scenario: Every repository has its own mode
     Given one repository set to on, one set to observe and one that is not listed
     When a request for each is evaluated
     Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
 
-  # Pending Owner decision: D-P3-1/14 (09-open-decisions.md)
+  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
   @S-P3-08-13
   Scenario: The observing assembly holds no executor
     Given a repository whose mode is observe

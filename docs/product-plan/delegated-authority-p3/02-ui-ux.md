@@ -22,7 +22,7 @@
 
 ## 3. 「介面」的實體（P3 不做畫面，介面＝這四樣）
 
-- **操作面＝設定/旗標檔**：真實合併的開關、白名單與保護清單。檔案目前不存在；位置與格式待 Owner 決定（D-P3-7，建議單一 JSON，見 [09 §4](09-open-decisions.md)），原寫的 `pr_merge_policy.yaml`、`authority_registry.yaml` 是 P2 基線的名稱，crate 不能讀 YAML。`autonomous_enabled` 維持 off；開關能力＝改設定＋過關卡，不是點按鈕。
+- **操作面＝設定/旗標檔**：真實合併的開關、白名單與保護清單。檔案目前不存在；位置與格式是 `crates/authority/settings/` 的單一 JSON（D-P3-7，Owner 已決（2026-12-25），見 [09 §4](09-open-decisions.md)），原寫的 `pr_merge_policy.yaml`、`authority_registry.yaml` 是 P2 基線的名稱，crate 不能讀 YAML。`autonomous_enabled` 維持 off；開關能力＝改設定＋過關卡，不是點按鈕。
 - **觀察面＝append-only 稽核**（JSONL）：每次決策/執行一筆完整事件（無祕密）；人／既有工具可讀。
 - **操作程序＝運維 runbook（文件）**：開啟/關閉能力、放量階梯、回滾（反序關旗標→git revert）、事故處置；內容見 P3 的 [08](08-release-plan.md)。
 - **健康面＝稽核衍生指標**：誤報率、降級率、0 未授權副作用判準、放量 %（階梯 OQ-4 已決＝test→canary→5/50/100%；**具體數值與期限待 Owner 決定，D-P3-11**）；不自建儀表板，數據源自稽核。

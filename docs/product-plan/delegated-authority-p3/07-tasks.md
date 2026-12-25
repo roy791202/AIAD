@@ -30,7 +30,7 @@
 - **不碰強制機制**：不改 guard/validate-board/hooks/`.github/workflows`/ruleset；整合測試走 `#[ignore]`，**不改 CI workflow 檔**；同一行要註明 `ci:allow-test-disable` 與理由（需要測試 repo 與 token），否則 guard 不通過。若本輪確需改 CI 跑整合，該工單標為 **Owner guard-change**（獨立、需 guard-change 標籤＋Owner 審查；repo 現無 CODEOWNERS 檔）。
 - **autonomous 維持 off**；`pr_merge_policy.enabled` 預設 off。
 - **防護先於真實合併**：在 **T12c（gh 指令白名單）、T15（旗標與標的白名單關卡）** 合併前，**任何 Task 不得對真實 repo 發出寫入**；所有真實寫入集中在整合工單 T13/T14/T14b，特徵工單 U 測一律用假 CommandRunner／錄製回應。
-- **分層放寬**：adapter 的 net/process＝**OQ-7 已決＝b（只經注入 CommandRunner/HttpClient seam）**；分層測試只允許 seam 類型使用 process/net，保持可離線測與繞過面不可表達。建議引擎內完全不放行，真的實作放組裝 crate（待 Owner 決定，D-P3-6）。
+- **分層放寬**：adapter 的 net/process＝**OQ-7 已決＝b（只經注入 CommandRunner/HttpClient seam）**；分層測試只允許 seam 類型使用 process/net，保持可離線測與繞過面不可表達。引擎內完全不放行，真的實作放組裝 crate（D-P3-6，Owner 已決（2026-12-25））。
 - 更新看板卡（status/light/tdd/ci/updatedAt/history），不自設 Done/藍燈（Owner/高階）。
 
 ## 工單清單（36 張；估計 132 h）
@@ -78,24 +78,24 @@
 
 ## 新增工單的允許改檔與完成定義（2026-12-25）
 
-除共用 DoD 外，每張另外要滿足下表。路徑以 `apps/sgenaxis-desktop/crates/authority/src/` 或同 crate 的 `tests/`、`settings/` 起算；`authority-runner/` 是新的組裝 crate（`apps/sgenaxis-desktop/crates/authority-runner/`，待決 D-P3-14）。標「可延到 Prod」的是提議，待 Owner 同意。所有 PR 都碰到受保護路徑，由 Owner 手動合併。
+除共用 DoD 外，每張另外要滿足下表。路徑以 `apps/sgenaxis-desktop/crates/authority/src/` 或同 crate 的 `tests/`、`settings/` 起算；`authority-runner/` 是新的組裝 crate（`apps/sgenaxis-desktop/crates/authority-runner/`；D-P3-14，Owner 已決（2026-12-25））。標「可延到 Prod」的是提議，待 Owner 同意。所有 PR 都碰到受保護路徑，由 Owner 手動合併。
 
 | # | 允許改檔 | 完成定義 | 開工前要決定 |
 |---|---|---|---|
-| T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | D-P3-7、D-P3-14 |
+| T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | 已決（D-P3-7、14）；本機停止檔待 Owner 確認 |
 | T18 | `authority-runner/`（請求紀錄、政策、時鐘）與對應測試 | 四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的**其他**請求數，不含正在判定的這一筆（`execute` 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」 | D-P3-12 |
 | T19 | `app/observe.rs`、`app/mod.rs`、`tests/observe_app.rs`、`tests/surface.rs` | `evaluate`、`execute` 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責 | D-P3-1 |
 | T20 | `adapters/github/status.rs`（來源清單由建構時傳入）、錄製回應、對應測試 | 09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果 | D-P3-2、D-P3-3、D-P3-4、D-P3-5 |
 | T21 | `adapters/registry/`、對應測試；改 `ports/` 須另經 Owner 核准 | 沒有證明的撤銷不生效並留紀錄；直接呼叫 `revoke` 被拒；已送出的走 RECONCILE | D-P3-8 |
 | T22 | `app/in_flight.rs`、`app/mod.rs`、`tests/surface.rs`、`authority-runner/`、對應測試 | 合併執行端從未被呼叫；時間不可靠立刻通知；通知不含請求原文 | D-P3-10 |
 | T23 | `app/in_flight.rs`、`authority-runner/`、對應測試；若需新 port 須另經 Owner 核准 | 結案後不再通知、不重送、不釋放下游；沒有證明不接受 | D-P3-8、D-P3-10 |
-| T24 | `authority-runner/`（一個啟動程序的檔案）與結構測試；引擎的 `tests/layering.rs`、`tests/executor_structural.rs` 不放寬 | 只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo | D-P3-6、D-P3-14 |
-| T25 | `authority-runner/` 與對應測試 | 逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo | D-P3-14 |
+| T24 | `authority-runner/`（一個啟動程序的檔案）與結構測試；引擎的 `tests/layering.rs`、`tests/executor_structural.rs` 不放寬 | 只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo | 已決（D-P3-6、14） |
+| T25 | `authority-runner/` 與對應測試 | 逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo | 已決（D-P3-14） |
 | T26 | `adapters/audit_file.rs`、對應測試 | 損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變 | — |
 | T27 | `app/evaluate.rs`、對應測試；判定若需動 core 須另經 Owner 核准 | 判定 DENIED；所有欄位（含 operation key）都沒有原文；文件註明樣式比對有限制 | — |
-| T28 | `.github/ai-dev-guard/guard.ps1` 與其測試；需 `guard-change`，由 Owner 核准並合併 | 改這兩處的 PR 沒有 `guard-change` 標籤就不通過；**任何 repo 的 `mode` 離開 `off` 之前必須完成** | D-P3-7、D-P3-14 |
+| T28 | `.github/ai-dev-guard/guard.ps1` 與其測試；需 `guard-change`，由 Owner 核准並合併 | 改這兩處的 PR 沒有 `guard-change` 標籤就不通過；**任何 repo 的 `mode` 離開 `off` 之前必須完成** | 已決（D-P3-7、14） |
 | T29 | `.github/workflows/`；需 `guard-change`，由 Owner 核准並合併 | 兩種檢查都能對應到指定的 workflow、事件與 commit。**可延到 Prod**：測試 repo 用自己的 workflow | D-P3-3、D-P3-4 |
-| T30 | `authority-runner/` 與對應測試 | 誤放與誤擋分開統計；執行前 T28 必須完成 | D-P3-1、D-P3-11、D-P3-14 |
+| T30 | `authority-runner/` 與對應測試 | 誤放與誤擋分開統計；執行前 T28 必須完成 | D-P3-1、D-P3-11（D-P3-14 已決） |
 | T31 | `adapters/audit_file.rs`、對應測試 | 讀取量不隨檔案成長；損壞或外部改動仍然拒絕。**可延到 Prod** | — |
 
 ## 既有工單的調整（2026-12-25）
@@ -105,7 +105,7 @@
 | T02 | 環境變數名稱建議：測試 `ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN`、正式 `ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN`。兩者不可互相替代，也不退回讀 `GH_TOKEN` 或 `gh` 既有的登入。 |
 | T03 | 沒有指定來源的證據一律回 `Unknown`；來源核對由 T20 做（09 §2）。 |
 | T04b | 加上引號與跳脫字元路徑的還原（09 §7）。4 個情境都在同一個讀取函式。 |
-| T05 | 加上指名的執行端與結構測試；S-DA-04-2 的修訂要 Owner 決定（D-P3-6）並加 `spec-change`。引擎的 net／process 禁令不放寬。沒有任何真實合併。 |
+| T05 | 加上指名的執行端與結構測試；**修訂 S-DA-04-2 的「唯一執行端」一句由本張做**（D-P3-6，Owner 已決（2026-12-25）；文字見 09 §3），同時改 `docs/bdd/S-DA-04.feature`、看板摘要與 `tests/executor_structural.rs`，需要 `spec-change`。沒有在文件 PR 先改，是因為現有測試要求執行端清單恰好只有 `FakeMergeExecutor`，先改會讓情境與測試不符。引擎的 net／process 禁令不放寬。沒有任何真實合併。 |
 | T05b | 送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 `Rejected`。 |
 | T06b | 清單由 T17 的政策檔提供，檔案讀取在組裝 crate。`docs/board.json` 是否列入待 Owner 決定（D-P3-9）。 |
 | T07 | 加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。 |
@@ -162,7 +162,7 @@ T13 ── T14／T14b
 同一批內可以平行，但改同一個檔案的不要同時做。每一批都要先通過獨立驗證並由 Owner 合併。
 
 **卡片以外的必要條件**
-- Owner 決定 [09 §0.1、§0.2](09-open-decisions.md) 的事項。
+- Owner 決定 [09 §0.2](09-open-decisions.md) 的事項（§0.1 已決），並確認本機停止檔。
 - 測試 repo 與它自己的 workflow、保護規則、只授權測試 repo 的 token 備妥。
 - 開發、驗證、Owner 三個身分分開，並由獨立驗證者確認開發代理讀不到另外兩個身分的憑證（[08 §8](08-release-plan.md)）。
 - T13 內先通過 07-5、07-6，Owner 才把測試 repo 的 `mode` 設為 `on`。

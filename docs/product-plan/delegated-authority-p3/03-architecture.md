@@ -31,7 +31,8 @@ crates/authority/
 - **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**（共用的 `seam` 除外）、不得 import app。互相 import 的檢查由 T01 補上。
 - **分層規則的窄幅放寬（與 P2 的明確矛盾——P3-OQ-7，Owner 2026-12-24 已決＝選 b）**：P2 的 `layering.rs`（如 `s_da_layering_adapters_no_net_or_process`）**禁止任何 adapter 使用 net/process**（P2 adapter 全 fake）；P3 的真實 GitHub adapter 必須跑 `gh`／連網。
   - **決議（b）**：全 adapter 仍**禁直接 net/process**，一律經注入的 `CommandRunner`／`HttpClient` seam（實際 I/O 收斂在少數受審查的 seam 實作）；分層測試改為「只允許 seam 類型使用 process/net，其餘 adapter 與 core/ports/app 一律禁」。
-  - **OQ-7 沒有處理的部分**：S-DA-04-2 與 `tests/executor_structural.rs` 也禁止第二個合併執行端。建議引擎保留全部 net／process 禁令，只放行指名的一個執行端，真正啟動 `gh` 的程式放組裝 crate 再注入；待 Owner 決定（D-P3-6，[09 §3](09-open-decisions.md)）。
+  - **OQ-7 沒有處理的部分**：S-DA-04-2 與 `tests/executor_structural.rs` 也禁止第二個合併執行端。**Owner 已決（2026-12-25），D-P3-6＝D、D-P3-14＝A**：引擎保留全部 net／process 禁令，只放行指名的一個執行端；真正啟動 `gh` 的程式放在新的組裝 crate `crates/authority-runner/`，實作 `CommandRunner` 再注入（[09 §3](09-open-decisions.md)）。
+  - **政策檔（D-P3-7＝A，Owner 已決（2026-12-25））**：`crates/authority/settings/` 單一 JSON，每個 repo 各自的 `mode`；讀不到或格式錯一律拒絕。由組裝 crate 讀取，經 `PolicyPort` 交給引擎（[09 §4](09-open-decisions.md)）。
   - （未採的 (a)＝「僅 `adapters/github` 整個模組放寬」，面積較大故不取。）b 維持「繞過面不可表達」與「可離線單元測試」，面積最小。
 - **祕密載入（secrets）**：屬基礎設施，注入到 github/registry 等 adapter 的建構；`core/ports/app` **看不到**憑證型別。
 
