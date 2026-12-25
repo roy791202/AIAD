@@ -285,6 +285,7 @@ ASKED = [
     "cd /somewhere && git push origin HEAD",
     "git -c alias.p=push p origin main",
     "echo feature/a | xargs git push origin",
+    "echo feature/a | xargs git -C /somewhere push origin",
     "git push origin --delete feature/a",
     "git push --tags origin",
 ]
@@ -479,6 +480,7 @@ ORDINARY = [
     "gh pr create --title t --body-file body.md",
     "cat .githooks/check.ps1",
     "grep -rn x .ai-hooks/",
+    "grep -rn no-verify docs",
     "python tests/run.py docs/bdd/a.feature",
     "cd docs && git status",
     "rm -f out.txt",
@@ -544,7 +546,7 @@ def test_should_read_commands_of_the_other_shell(repo: Path) -> None:
         "Remove-Item -Recurse -Force src": "ask",
         r"Set-Content -Path .\.githooks\a -Value x": "deny",
         "cd docs/x; Copy-Item a ../../.ai-hooks/config.json -Force": "deny",
-        "Set-Content a,.ai-hooks/config.json x": "deny",
+        "Clear-Content a,.ai-hooks/config.json": "deny",
     }
     for command, wanted in expected.items():
         data = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
@@ -604,6 +606,8 @@ def test_should_know_a_protected_file_by_any_of_its_names(repo: Path, shell: str
         # Without short names on this drive this is the long name once more.
         names.append(done.stdout.decode("utf-8-sig").strip() + "\\config.json")
     assert {n: edit(repo, n, shell=shell) for n in names} == dict.fromkeys(names, "deny")
+    # The name as it is written counts as well.
+    assert edit(repo, f"{base}/.githooks/../src/a.py", shell=shell) == "deny"
     assert edit(repo, f"{base}/src/a.py", shell=shell) == "none"
 
 
@@ -971,6 +975,8 @@ def test_should_check_what_another_shell_is_given(repo: Path) -> None:
         "cd .ai-hooks; cd $X; touch config.json": "deny",
         "touch b .ai-hooks/config.json": "deny",
         "git reset -q --hard": "deny",
+        "xargs git -C x commit --no-verify": "deny",
+        "grep -rn 'git hooks --no-verify' docs": "none",
     }
     assert many(repo, list(expected)) == expected
 
