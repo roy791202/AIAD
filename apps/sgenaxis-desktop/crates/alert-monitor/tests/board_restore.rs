@@ -667,7 +667,25 @@ fn should_not_promise_that_git_is_content_if_it_noted_no_size() {
             "{name}: {text}"
         );
         assert!(!text.contains("is the one of the last commit"), "{text}");
-        // What it says helps.
+        // What it says helps. The look it asks for first shows line ends alone as nothing,
+        // and whatever else was changed since.
+        let (look, restore) = ("git diff --ignore-cr-at-eol", "git restore");
+        let at = |words: &str| {
+            text.find(words)
+                .unwrap_or_else(|| panic!("{words}: {text}"))
+        };
+        assert!(at(look) < at(restore), "{text}");
+        assert!(text.contains("not in the backup"), "{text}");
+        let changed = || {
+            let shown = r.git(&["diff", "--ignore-cr-at-eol", "docs/board.json"]);
+            shown.lines().any(|l| l.starts_with("@@"))
+        };
+        assert!(!changed(), "{name}");
+        let back = r.board();
+        let edited = String::from_utf8(back.clone()).unwrap();
+        fs::write(r.files().board, edited.replacen("a note", "mine", 1)).unwrap();
+        assert!(changed(), "{name}");
+        fs::write(r.files().board, back).unwrap();
         r.git(&["restore", "docs/board.json"]);
         assert_eq!(r.git(&["status", "--porcelain"]), "", "{name}");
     }
@@ -992,6 +1010,38 @@ fn s_alert_07_8_change_after_the_long_look_stops() {
         assert_eq!(r.backups().len(), 1, "{name}: the backup stays");
         r.assert_no_leftovers();
     }
+}
+
+/// Left behind by a git that was ended, it stays until somebody removes it.
+#[test]
+fn should_name_the_lock_of_git() {
+    let r = Repo::marked();
+    let marked = r.board();
+    let lock = r.work().join(".git/index.lock");
+    fs::write(&lock, "").unwrap();
+    let (code, text) = r.restore();
+    assert_eq!(code, 2, "{text}");
+    for words in ["index.lock", "no git", "not put back"] {
+        assert!(text.contains(words), "{words}: {text}");
+    }
+    assert!(!text.contains("changed meanwhile"), "{text}");
+    assert_eq!(r.board(), marked);
+    assert!(lock.exists(), "not the monitor's to remove");
+    r.assert_no_leftovers();
+
+    // Any other reason does not blame it.
+    fs::remove_file(&lock).unwrap();
+    let root = r.work();
+    let fake = Fake::at(AT_5).on(Step::BeforeLastLook, move || {
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "x"]);
+    });
+    let args: Vec<OsString> = ["board", "restore", "--root"].map(OsString::from).into();
+    let args = [args, vec![r.work().into()]].concat();
+    let mut said = Vec::new();
+    assert_eq!(run(&args, &fake, &mut Vec::new(), &mut said), 2);
+    let said = String::from_utf8(said).unwrap();
+    assert!(said.contains("changed meanwhile"), "{said}");
+    assert!(!said.contains("index.lock"), "{said}");
 }
 
 #[test]
