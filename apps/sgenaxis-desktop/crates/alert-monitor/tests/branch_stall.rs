@@ -115,6 +115,8 @@ struct Project {
     token: Cell<Option<&'static str>>,
     limit: Cell<Duration>,
     task: Rc<RefCell<Option<Found>>>,
+    /// The Owner switches to this branch once the folder was found fit.
+    switch_to: Cell<Option<&'static str>>,
 }
 impl Project {
     /// With the Tasks PD-DEMO-01 to 04, all Todo.
@@ -140,6 +142,7 @@ impl Project {
             token: Cell::new(Some(TOKEN)),
             limit: Cell::new(Duration::from_secs(30)),
             task: Rc::default(),
+            switch_to: Cell::new(None),
         };
         fs::write(p.at("other/.gitignore"), "tools/board/runtime/\n").unwrap();
         p.push_board((1..5).map(|n| item(&format!("PD-DEMO-0{n}"), "Todo", 9000)));
@@ -327,6 +330,9 @@ impl Outside for Project {
         Git::new(root).within(self.limit.get())
     }
     fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> BoardJsonFile {
+        if let Some(branch) = self.switch_to.get() {
+            git(&self.at("work"), &["switch", "-q", branch]);
+        }
         BoardJsonFile::new(path, clock)
     }
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub<Runner> {
@@ -942,6 +948,50 @@ fn should_not_lose_a_result_that_cannot_be_replaced() {
     assert_eq!(code, 2, "{text}");
     assert!(text.contains("branches.json cannot be read"), "{text}");
     assert_eq!(p.status(), "branches.json cannot be read");
+}
+
+#[test]
+fn s_alert_08_9_not_after_the_folder_became_unfit() {
+    let p = with_a_stale_card();
+    p.switch_to.set(Some(TWO));
+    let board = fs::read(p.files().board).unwrap();
+    let (code, text) = p.tick();
+    assert_eq!(code, 5, "{text}");
+    assert_eq!(p.last_run()["branches"], Value::Null);
+    assert!(!p.files().branches.exists());
+    assert_eq!(p.gh.calls.borrow().len(), 0);
+    assert_eq!(fs::read(p.files().board).unwrap(), board);
+}
+
+#[test]
+fn s_alert_08_9_out_of_date_board_matters_more_than_an_unsaved_result() {
+    let p = Project::new();
+    p.branch(ONE, 300);
+    p.push_board([item("PD-DEMO-01", "Todo", 9000)]);
+    fs::create_dir(p.files().branches).unwrap();
+    let (code, text) = p.tick();
+    assert_eq!(code, 6, "{text}");
+    assert!(text.contains("branches.json cannot be read"), "{text}");
+    let run = p.last_run();
+    let reason = run["reason"].as_str().unwrap();
+    assert!(!reason.contains("branches.json"), "{reason}");
+    assert_eq!(run["branches"], Value::Null);
+}
+
+#[test]
+fn should_print_no_control_character_of_a_branch_name() {
+    let p = Project::new();
+    let id = git(&p.at("other"), &["rev-parse", "HEAD"]);
+    let refs = format!("{id} refs/heads/a|\u{9b}31m\n");
+    fs::write(p.at("origin.git/packed-refs"), refs).unwrap();
+    let (code, text) = p.tick();
+    assert_eq!(code, 3, "{text}");
+    let line = text.lines().find(|l| l.starts_with("Stalled branches: "));
+    assert!(line.unwrap().contains("a|\\u{9b}31m"), "{text:?}");
+    assert!(
+        !text.replace('\n', "").contains(char::is_control),
+        "{text:?}"
+    );
 }
 
 // ---- 08-6: what is remembered of CI ----
