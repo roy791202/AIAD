@@ -566,7 +566,9 @@ def test_should_still_stop_the_others(repo: Path) -> None:
 def test_should_read_commands_of_the_other_shell(repo: Path) -> None:
     expected = {
         "git commit -m 'a; git push origin main'": "none",
-        'git commit -m "use `git push`"': "none",
+        'git commit -m "use ``git push`` here"': "none",
+        # The last ` belongs to the quote, so the text has no end.
+        'git commit -m "use `git push`"': "ask",
         "git commit -m @'\ngit push origin main\n'@": "none",
         "if ($x) { git push origin main }": "deny",
         'Write-Output "$(git push origin main)"': "deny",
@@ -1170,6 +1172,8 @@ def test_should_let_a_conflict_in_the_board_be_solved(repo: Path) -> None:
     # Without a merge all of that is as before.
     git(repo, "merge", "--abort")
     assert "PD-DEMO-01" in write_reason(repo, solved)
+    assert "無法解析" in write_reason(repo, text)
+    (repo / "docs/board.json").write_text(text, encoding="utf-8")
     assert "無法解析" in write_reason(repo, text)
 
 

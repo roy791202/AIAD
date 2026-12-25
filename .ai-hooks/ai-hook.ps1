@@ -107,14 +107,15 @@ $Ask = @(
 # 看板有數百張卡，逐一套用全部規則要數十秒。這裡只檢查這次改到的卡，加上全檔可解析、ID 不重複、
 # 改到的卡引用的上層與情境存在；完整規則由 .githooks/check.ps1 與 CI 執行。
 function Test-BoardPath([string]$p) { $Cfg.boardGuard -and $p -and (Get-Name $p) -match '(^|/)board\.json$' }
-function Start-OldBoard([string]$file) {   # 比對基準：git HEAD 版本的文字。先在背景讀，與解析同時進行
+function Start-OldBoard([string]$file) { return @{ head = Start-Show $file 'HEAD'; merge = Start-Show $file 'MERGE_HEAD' } }   # 比對基準；解合併衝突時兩邊都算
+function Start-Show([string]$file, [string]$rev) {   # 先在背景讀，與解析同時進行
   # 直接讀輸出：經過 PowerShell 管線要多花好幾秒
   try {
     $full = [IO.Path]::GetFullPath($file)
-    $i = [Diagnostics.ProcessStartInfo]::new('git', "show --no-textconv `"HEAD:./$([IO.Path]::GetFileName($full))`"")
+    $i = [Diagnostics.ProcessStartInfo]::new('git', "show --no-textconv `"${rev}:./$([IO.Path]::GetFileName($full))`"")
     $i.WorkingDirectory = Split-Path $full; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
-    $i.RedirectStandardOutput = $true; $i.StandardOutputEncoding = [Text.Encoding]::UTF8
-    $p = [Diagnostics.Process]::Start($i); return @{ run = $p; text = $p.StandardOutput.ReadToEndAsync() }
+    $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true; $i.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $p = [Diagnostics.Process]::Start($i); $p.BeginErrorReadLine(); return @{ run = $p; text = $p.StandardOutput.ReadToEndAsync() }
   } catch { return $null }
 }
 function Get-OldBoard($job) {   # 沒有舊版就空白
@@ -156,18 +157,31 @@ function Read-Cards([string]$text) {   # 每張卡先只留原文，要檢查的
   return $r
 }
 function ConvertTo-Card($c) { if ($c.node -is [Collections.IDictionary] -or $c.node -isnot [ValueType]) { return ConvertFrom-Net $c.node }; return ConvertFrom-JsonElement $c.node }
-function Test-BoardText([string]$text, $job) {
+function Test-BoardText([string]$text, $job, [string]$current = '') {
   # 回傳錯誤清單；任何例外都當成錯誤（fail closed）
   # 換行方式不同不算改到
-  try { $new = Read-Cards ($text -replace "`r`n", "`n") } catch { return @("board.json 無法解析：$($_.Exception.Message)") }
-  $oldText = (Get-OldBoard $job) -replace "`r`n", "`n"
-  $old = $null; if ($oldText) { try { $old = Read-Cards $oldText } catch {} }
-  $errs = @(); $was = [Collections.Generic.Dictionary[string, object]]::new(); $now = [Collections.Generic.Dictionary[string, object]]::new()
-  if ($old) { foreach ($c in $old.cards) { if ($c.id) { $was[$c.id] = $c } } }
+  $oldText = (Get-OldBoard $job.head) -replace "`r`n", "`n"; $mergeText = (Get-OldBoard $job.merge) -replace "`r`n", "`n"
+  try { $new = Read-Cards ($text -replace "`r`n", "`n") } catch {
+    # 解衝突可以一處一處來；還有衝突標記的檔案 commit 時過不了
+    if ($mergeText -and $text -match '(?m)^<<<<<<< ' -and $text -match '(?m)^>>>>>>> ' -and $current -match '(?m)^<<<<<<< ') { return @() }
+    return @("board.json 無法解析：$($_.Exception.Message)")
+  }
+  $errs = @(); $sides = [Collections.Generic.List[object]]::new(); $now = [Collections.Generic.Dictionary[string, object]]::new()
+  foreach ($t in $oldText, $mergeText) {
+    if (-not $t) { continue }
+    $was = [Collections.Generic.Dictionary[string, object]]::new()
+    try { foreach ($c in (Read-Cards $t).cards) { if ($c.id) { $was[$c.id] = $c } }; $sides.Add($was) } catch {}
+  }
   foreach ($c in $new.cards) { if ($c.id) { if ($now.ContainsKey($c.id)) { $errs += "$($c.id): id 重複" }; $now[$c.id] = $c } }
   if ($errs.Count) { return $errs }
-  $changed = @($new.cards | Where-Object { -not ($_.id -and $was.ContainsKey($_.id) -and $was[$_.id].raw -ceq $_.raw) })
-  $cards = @(foreach ($c in $changed) { ConvertTo-Card $c }); $before = @(foreach ($c in $changed) { if ($c.id -and $was.ContainsKey($c.id)) { ConvertTo-Card $was[$c.id] } })
+  foreach ($was in $sides) {
+    if ($was.Count -and -not $new.cards.Count) { return @('不可刪除全部卡片') }
+    if ($Privileged) { continue }
+    foreach ($k in $was.Keys) { if (-not $now.ContainsKey($k) -and $was[$k].raw.Contains('Done') -and (Get-V (ConvertTo-Card $was[$k]) 'status') -ceq 'Done') { $errs += "${k}: 開發代理不可刪除已完成（Done）的卡片" } }
+  }
+  if ($errs.Count) { return @($errs | Select-Object -Unique) }
+  $changed = @(foreach ($c in $new.cards) { $same = $false; foreach ($was in $sides) { if ($c.id -and $was.ContainsKey($c.id) -and $was[$c.id].raw -ceq $c.raw) { $same = $true } }; if (-not $same) { $c } })
+  $cards = @(foreach ($c in $changed) { ConvertTo-Card $c })
   # 沒改到、但被引用的卡：只放檢查需要的欄位
   $have = [Collections.Generic.HashSet[string]]::new(); foreach ($c in $changed) { if ($c.id) { $null = $have.Add($c.id) } }
   $more = [ordered]@{}
@@ -185,10 +199,18 @@ function Test-BoardText([string]$text, $job) {
     if ((Get-V $c 'level') -ceq 'Deployment') { foreach ($k in $new.cards) { if ($k.id -and -not $have.Contains($k.id) -and $k.raw.Contains('"Deployment"')) { $more[$k.id] = ConvertTo-Card $k } } }
   }
   $board = $new.top; if ($new.list) { $board['items'] = [object[]](@($cards) + @($more.Values)) }
-  $base = @{ items = [object[]]$before }
   $errs = @(Test-Board $board)
-  if (-not $Privileged) { $errs += @(Test-BoardRole $base $board $Cfg.role) }
-  $errs += @(Test-BoardBookkeeping $base $board)
+  # 每張改過的卡跟舊版比；解合併衝突時，符合其中一邊就可以
+  if (-not $sides.Count) { $sides.Add([Collections.Generic.Dictionary[string, object]]::new()) }
+  for ($n = 0; $n -lt $changed.Count; $n++) {
+    $first = $null; $one = @{ items = [object[]]@(, $cards[$n]) }; $id = $changed[$n].id
+    foreach ($was in $sides) {
+      $base = @{ items = [object[]]@(if ($id -and $was.ContainsKey($id)) { , (ConvertTo-Card $was[$id]) }) }
+      $e = @(if (-not $Privileged) { Test-BoardRole $base $one $Cfg.role }) + @(Test-BoardBookkeeping $base $one)
+      if ($null -eq $first) { $first = $e }; if (-not $e.Count) { $first = $e; break }
+    }
+    $errs += $first
+  }
   return $errs
 }
 function Get-EditedText($ti, [string]$tool) {   # 算出 Edit / MultiEdit 之後的內容
@@ -205,58 +227,76 @@ function Get-EditedText($ti, [string]$tool) {   # 算出 Edit / MultiEdit 之後
   return $cur
 }
 # ---- 讀懂指令 ----
-# 把指令拆成個別指令再判斷：引號、heredoc、註解裡的文字不是指令，$( ) 與反引號裡的是。只求看懂常見寫法
+# 把指令拆成個別指令再判斷：引號、heredoc、註解裡的文字不是指令，$( ) 與反引號裡的是。只求看懂常見寫法，
+# 其餘記在 odd：不影響這裡的判斷，但 Test-Shell 不會因此放寬
 $TokenBash = [regex]'\G(?:(?<ws>[ \t]+|\\\r?\n)|(?<here><<-?(?!<))|(?<sub>\$\(|[<>]\()|(?<rd>(?:\d+|&)?(?:>>|>\||>&|<<<|<>|<&|<|>))|(?<sep>\r?\n|\r|&&|\|\||\|&|;;|[;|&()])|(?<sq>''[^'']*(?:''|$))|(?<dq>")|(?<bt>`)|(?<esc>\\[\s\S])|(?<cm>#)|(?<ch>[^\s''"\\;&|()<>`$#]+|[\s\S]))'
 $TokenPs = [regex]'\G(?:(?<ws>[ \t]+|`\r?\n)|(?<cm><#[\s\S]*?(?:#>|$)|#)|(?<hs>@''[ \t]*\r?\n[\s\S]*?(?:\n''@|$))|(?<hd>@"[ \t]*\r?\n)|(?<sub>[$@]\()|(?<rd>(?:\d|\*)?(?:>>|>&\d|>|<))|(?<sep>\r?\n|\r|&&|\|\||[;|&(){}])|(?<sq>''(?:[^'']|'''')*(?:''|$))|(?<dq>")|(?<esc>`[\s\S])|(?<ch>[^\s''"`;&|(){}<>$@#]+|[\s\S]))'
 function Read-Commands([string]$cmd, [bool]$ps) {
-  $st = @{ s = $cmd; i = 0; ps = $ps; re = $(if ($ps) { $TokenPs } else { $TokenBash }); segs = [Collections.Generic.List[object]]::new(); here = [Collections.Generic.List[object]]::new(); scope = 0; block = $false }
+  $st = @{ s = $cmd; i = 0; ps = $ps; re = $(if ($ps) { $TokenPs } else { $TokenBash }); segs = [Collections.Generic.List[object]]::new(); here = [Collections.Generic.List[object]]::new(); scope = 0; block = $false; odd = $false; idle = [Collections.Generic.List[object]]::new() }
   while ($st.i -lt $cmd.Length) { Read-List $st '' }
   return ,$st
 }
-function New-Segment([int]$scope, [string]$before) { @{ words = [Collections.Generic.List[string]]::new(); writes = [Collections.Generic.List[string]]::new(); bodies = [Collections.Generic.List[string]]::new(); scope = $scope; before = $before; after = ''; first = $false } }
+function New-Segment([int]$scope, [string]$before) { @{ words = [Collections.Generic.List[string]]::new(); writes = [Collections.Generic.List[string]]::new(); bodies = [Collections.Generic.List[string]]::new(); reads = [Collections.Generic.List[string]]::new(); plain = [Collections.Generic.List[string]]::new(); scope = $scope; before = $before; after = ''; first = $false } }
 function Read-List($st, [string]$close) {
   # 讀到 $close 為止；每個 ( )、$( ) 各是一個範圍，裡面換目錄不影響外面
   $st.scope++; $scope = $st.scope; $first = $true; $seg = New-Segment $scope ''
-  $word = [Text.StringBuilder]::new(); $open = $false; $rd = ''; $q = [char]34
+  $word = [Text.StringBuilder]::new(); $bare = [Text.StringBuilder]::new(); $open = $false; $rd = ''; $q = [char]34; $from = 0   # $bare：引號裡有空白的部分換成 TEXT
   while ($true) {
     $m = if ($st.i -lt $st.s.Length) { $st.re.Match($st.s, $st.i) } else { $null }
     $sep = if ($m -and $m.Groups['sep'].Success) { $m.Value } else { $null }
     if ($open -and (-not $m -or $null -ne $sep -or $m.Groups['ws'].Success -or $m.Groups['rd'].Success -or $m.Groups['here'].Success)) {
-      $w = $word.ToString(); $null = $word.Clear(); $open = $false
-      if ($rd) { if ($rd.Contains('>') -and -not ($rd.EndsWith('&') -and $w -match '^(\d+-?|-)$')) { $seg.writes.Add($w) }; $rd = '' } else { $seg.words.Add($w) }
+      $w = $word.ToString(); $null = $word.Clear(); $b = $bare.ToString(); $null = $bare.Clear(); $open = $false
+      if ($w -eq '--%') { $st.odd = $true }
+      if ($rd) {
+        $copy = $rd.EndsWith('&') -and $w -match '^(\d+-?|-)$'
+        if ($rd -eq '<') { $seg.reads.Add($w) } elseif ($rd.Contains('>') -and -not $copy) { $seg.writes.Add($w) }
+        if ($rd.Contains('>') -and ($copy -or $w -cin '/dev/null','$null')) { $st.idle.Add(@($from, ($st.i - $from))) }   # 沒有寫入任何檔案
+        $rd = ''
+      } else { $seg.words.Add($w); $seg.plain.Add($b) }
     }
+    if ($rd -and (-not $m -or $null -ne $sep)) { $st.odd = $true }
     if (-not $m -or $null -ne $sep) {
-      if ($seg.words.Count -or $seg.writes.Count) { $seg.after = "$sep" -replace '[\r\n]+', "`n"; $seg.first = $first; $first = $false; $st.segs.Add($seg) }
+      if ($seg.words.Count -or $seg.writes.Count -or $seg.reads.Count) { $seg.after = "$sep" -replace '[\r\n]+', "`n"; $seg.first = $first; $first = $false; $st.segs.Add($seg) }
       $rd = ''
     }
-    if (-not $m) { return }
-    $st.i += $m.Length
+    if (-not $m) { if ($close) { $st.odd = $true }; return }
+    $at = $st.i; $st.i += $m.Length
     if ($null -ne $sep) {
       if ($sep -match '[\r\n]') { Read-HereBodies $st }
+      if ($sep -in ';;','&','{','}',"`r" -or ($sep -eq ')' -and $sep -ne $close) -or ($sep -eq '(' -and $seg.words.Count)) { $st.odd = $true }
       if ($sep -eq $close) { return }
       $before = $sep -replace '[\r\n]+', "`n"
       if ($sep -eq '(') { Read-List $st ')' } elseif ($sep -eq '{') { $st.block = $true; Read-List $st '}' }
       $seg = New-Segment $scope $before
     }
-    elseif ($m.Groups['ws'].Success) { }
+    elseif ($m.Groups['ws'].Success) { if ($m.Value.Contains("`n")) { $st.odd = $true } }
     elseif ($m.Groups['cm'].Success) {
-      if ($open -and $m.Value -eq '#') { $null = $word.Append('#') }
+      if ($m.Value -ne '#') { $st.odd = $true }
+      if ($open -and $m.Value -eq '#') { $null = $word.Append('#'); $null = $bare.Append('#') }
       elseif ($m.Value -eq '#') { $n = $st.s.IndexOfAny([char[]]"`r`n", $st.i); $st.i = $(if ($n -lt 0) { $st.s.Length } else { $n }) }
     }
     elseif ($m.Groups['here'].Success) {
       $d = ([regex]'\G[ \t]*(?:''([^'']*)''|"([^"]*)"|(\\?[^\s''";&|()<>]+))').Match($st.s, $st.i)
       if ($d.Success) { $st.i += $d.Length; $name = $d.Groups[1].Value + $d.Groups[2].Value + $d.Groups[3].Value.TrimStart('\')
-        $st.here.Add(@{ name = $name; tabs = $m.Value.EndsWith('-'); plain = -not $d.Groups[3].Success -or $d.Groups[3].Value.StartsWith('\'); seg = $seg }) }
+        $st.here.Add(@{ name = $name; tabs = $m.Value.EndsWith('-'); plain = -not $d.Groups[3].Success -or $d.Groups[3].Value.StartsWith('\'); seg = $seg }) } else { $st.odd = $true }
     }
-    elseif ($m.Groups['rd'].Success) { $rd = $m.Value; if ($rd -match '&\d$') { $rd = '' } }
-    elseif ($m.Groups['sq'].Success) { $null = $word.Append($(if ($st.ps) { $m.Value.Trim("'") -replace "''", "'" } else { $m.Value.Trim("'") })); $open = $true }
-    elseif ($m.Groups['hs'].Success) { $null = $word.Append($m.Value); $open = $true }
-    elseif ($m.Groups['dq'].Success) { $null = $word.Append((Read-Quoted $st '"')); $open = $true }
-    elseif ($m.Groups['hd'].Success) { $null = $word.Append((Read-Quoted $st "`n$q@")); $open = $true }
-    elseif ($m.Groups['sub'].Success) { Read-List $st ')'; $null = $word.Append('$()'); $open = $true }
-    elseif ($m.Groups['bt'].Success) { $null = $word.Append((Read-Backtick $st)); $open = $true }
-    elseif ($m.Groups['esc'].Success) { $null = $word.Append($m.Value.Substring(1)); $open = $true }
-    else { $null = $word.Append($m.Value); $open = $true }
+    elseif ($m.Groups['rd'].Success) { $rd = $m.Value; $from = $at; if ($rd -match '&\d$') { $rd = ''; $st.idle.Add(@($at, $m.Length)) } elseif ($rd -in '<<<','<>','<&' -or ($st.ps -and $rd -eq '<')) { $st.odd = $true } }
+    else {
+      $quoted = $false
+      if ($m.Groups['sq'].Success) {
+        $x = $m.Value; $quoted = $true; if ($x.Length -lt 2 -or -not $x.EndsWith("'")) { $st.odd = $true }
+        $x = $x.Trim("'"); if ($st.ps) { $x = $x -replace "''", "'" }
+      }
+      elseif ($m.Groups['hs'].Success) { $x = $m.Value; $quoted = $true; if (-not $x.EndsWith("'@")) { $st.odd = $true } }
+      elseif ($m.Groups['dq'].Success) { $x = Read-Quoted $st '"'; $quoted = $true }
+      elseif ($m.Groups['hd'].Success) { $x = Read-Quoted $st "`n$q@"; $quoted = $true; $st.odd = $true }
+      elseif ($m.Groups['sub'].Success) { if ($m.Value -match '^[<>]') { $st.odd = $true }; Read-List $st ')'; $x = '$()' }
+      elseif ($m.Groups['bt'].Success) { $x = Read-Backtick $st; $st.odd = $true }
+      elseif ($m.Groups['esc'].Success) { $x = $m.Value.Substring(1); $st.odd = $true }
+      else { $x = $m.Value; if ($x -match '[^\x21-\x7e]|[{}\[\]*?~!^%]' -or ($x -eq '$' -and ([regex]'\G\w').Match($st.s, $st.i).Length -eq 0)) { $st.odd = $true } }
+      if ($quoted -and $st.ps -and $x -match '[\u2018-\u201f]') { $st.odd = $true }   # PowerShell 也把這些當成引號
+      $null = $word.Append($x); $null = $bare.Append($(if ($quoted -and $x -match '\s') { 'TEXT' } else { $x })); $open = $true
+    }
   }
 }
 function Read-Backtick($st) {   # bash 的 `指令`
@@ -267,7 +307,7 @@ function Read-Backtick($st) {   # bash 的 `指令`
 function Add-Nested($st, [string]$text) {
   $in = Read-Commands $text $st.ps
   foreach ($x in $in.segs) { $x.scope += $st.scope; $st.segs.Add($x) }
-  $st.scope += $in.scope; if ($in.block) { $st.block = $true }
+  $st.scope += $in.scope; $st.odd = $true; if ($in.block) { $st.block = $true }
 }
 function Read-Quoted($st, [string]$end) {   # 雙引號內：文字照抄，$( ) 與 bash 的反引號仍是指令；$end 空白＝讀到最後
   $out = [Text.StringBuilder]::new(); $esc = if ($st.ps) { '`' } else { '\' }
@@ -277,7 +317,7 @@ function Read-Quoted($st, [string]$end) {   # 雙引號內：文字照抄，$( )
     if ($end -and [string]::CompareOrdinal($st.s, $st.i, $end, 0, $end.Length) -eq 0) {
       $st.i += $end.Length
       if ($st.ps -and $end -eq '"' -and $st.i -lt $st.s.Length -and $st.s[$st.i] -eq '"') { $null = $out.Append('"'); $st.i++; continue }
-      break
+      $end = ''; break
     }
     $c = [string]$st.s[$st.i]; $st.i++
     if ($c -eq $esc -and $st.i -lt $st.s.Length) { $n = [string]$st.s[$st.i]; $st.i++; if ($n -eq "`n" -and -not $st.ps) { continue }; $null = $out.Append($(if ($st.ps -or '"\$`'.Contains($n)) { $n } else { "$c$n" })) }
@@ -285,6 +325,7 @@ function Read-Quoted($st, [string]$end) {   # 雙引號內：文字照抄，$( )
     elseif ($c -eq '`') { $null = $out.Append((Read-Backtick $st)) }
     else { $null = $out.Append($c) }
   }
+  if ($end) { $st.odd = $true }   # 沒有結尾
   return $out.ToString()
 }
 function Read-HereBodies($st) {
@@ -293,8 +334,8 @@ function Read-HereBodies($st) {
     $m = ([regex]("(?m)^$lead" + [regex]::Escape($h.name) + '\r?$')).Match($st.s, $st.i)
     $stop = if ($m.Success) { $m.Index } else { $st.s.Length }
     $body = $st.s.Substring($st.i, $stop - $st.i); $st.i = $stop + $m.Length
-    $h.seg.bodies.Add($body)
-    if (-not $h.plain) { $in = @{ s = $body; i = 0; ps = $false; re = $TokenBash; segs = $st.segs; here = [Collections.Generic.List[object]]::new(); scope = $st.scope; block = $false }; $null = Read-Quoted $in ''; $st.scope = $in.scope }
+    $h.seg.bodies.Add($body); if (-not $m.Success -or (-not $h.plain -and $body -match '[$`\\]')) { $st.odd = $true }
+    if (-not $h.plain) { $in = @{ s = $body; i = 0; ps = $false; re = $TokenBash; segs = $st.segs; here = [Collections.Generic.List[object]]::new(); scope = $st.scope; block = $false; odd = $false; idle = [Collections.Generic.List[object]]::new() }; $null = Read-Quoted $in ''; $st.scope = $in.scope }
   }
   $st.here.Clear()
 }
@@ -303,7 +344,8 @@ function Read-HereBodies($st) {
 $OnWindows = $IsWindows -ne $false
 function Resolve-Full([string]$p, [string]$dir) {   # 同一個檔案的各種寫法都變成同一個絕對路徑；看不懂就丟例外
   if ($OnWindows) {
-    $p = $p -replace '^[\\/]{2}[?.][\\/]', '' -replace '^/([A-Za-z])(?=/|$)', '$1:/' -replace '^/tmp(?=/|$)', ([IO.Path]::GetTempPath().TrimEnd('\') -replace '\$', '$$$$')
+    $p = $p -replace '^[\\/]{2}[?.][\\/]', ''
+    if (-not $script:Ps) { $p = $p -replace '^/([A-Za-z])(?=/|$)', '$1:/' -replace '^/tmp(?=/|$)', ([IO.Path]::GetTempPath().TrimEnd('\') -replace '\$', '$$$$') }   # 只有 bash 這樣解讀
     if ($p -match '^[A-Za-z]:$') { $p += '\' }
     $p = $p -replace '(?<!^[A-Za-z]):.*$', '' -replace '(?<=[^\\/. ])[. ]+(?=[\\/]|$)', ''
   }
@@ -314,16 +356,37 @@ function Resolve-Full([string]$p, [string]$dir) {   # 同一個檔案的各種�
 function Get-Name([string]$p) { try { return (Resolve-Full $p $script:Cwd) -replace '\\', '/' } catch { return $p -replace '\\', '/' } }
 function Test-Inside([string]$p, [string]$folder) { $c = if ($OnWindows) { 'OrdinalIgnoreCase' } else { 'Ordinal' }; return ($p + [IO.Path]::DirectorySeparatorChar).StartsWith($folder.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]$c) }
 function Test-Literal([string]$p) { return $p -and $p -notmatch '[$*?`%{}\[\],\x00-\x1f]|^~|^-$' }
+# 登記過的 git 工作目錄。查不到就回傳 $null，由呼叫者當成不確定
+$WorktreeMs = 3000
+function Get-Worktrees {
+  if ($null -eq $script:Trees) {
+    $script:Trees = @{ list = $null }
+    try {
+      $i = [Diagnostics.ProcessStartInfo]::new('git', 'worktree list --porcelain')
+      $i.WorkingDirectory = $Root; $i.UseShellExecute = $false; $i.CreateNoWindow = $true
+      $i.RedirectStandardOutput = $true; $i.StandardOutputEncoding = [Text.Encoding]::UTF8
+      $p = [Diagnostics.Process]::Start($i); $text = $p.StandardOutput.ReadToEndAsync()
+      if (-not $p.WaitForExit($WorktreeMs)) { try { $p.Kill() } catch {} }
+      elseif ($p.ExitCode -eq 0 -and $text.Wait($WorktreeMs)) {
+        $list = @(foreach ($l in $text.Result -split "`r?`n") { if ($l.StartsWith('worktree ')) { Resolve-Full $l.Substring(9) $Root } })
+        if ($list.Count) { $script:Trees.list = $list }
+      }
+    } catch {}
+  }
+  return $script:Trees.list
+}
 function Test-Temporary([string]$p, [string]$dir) {
-  # 只有確定在暫存區裡面的路徑才算；專案本身、另一份 git 工作目錄、經過連結的路徑都不算
+  # 只有確定在暫存區裡面的路徑才算；專案本身、git 工作目錄（本身、裡面、包含它的）、經過連結的路徑都不算
   if (-not (Test-Literal $p)) { return $false }
-  if ($OnWindows -and $p -match '^[\\/]' -and $p -notmatch '^/([A-Za-z]|tmp)/|^\\\\\?\\') { return $false }
+  if ($OnWindows -and $p -match '^[\\/]' -and ($script:Ps -or $p -notmatch '^/([A-Za-z]|tmp)/|^\\\\\?\\')) { return $false }
   if ($p -match '^[A-Za-z]:(?![\\/])') { return $false }
   if (-not $dir -and $p -notmatch '^([\\/]|[A-Za-z]:[\\/])') { return $false }
   try {
     $full = Resolve-Full $p $(if ($dir) { $dir } else { $Root }); $temp = Resolve-Full ([IO.Path]::GetTempPath()) $Root; $own = Resolve-Full $Root $Root
     if (-not (Test-Inside $full $temp) -or (Test-Inside $temp $full) -or (Test-Inside $full $own) -or (Test-Inside $own $full)) { return $false }
-    if (Test-Path -LiteralPath (Join-Path $full '.git')) { return $false }
+    for ($x = $full; $x; $x = Split-Path $x -Parent) { if (Test-Path -LiteralPath (Join-Path $x '.git')) { return $false } }
+    $trees = Get-Worktrees; if (-not $trees) { return $false }
+    foreach ($t in $trees) { if ((Test-Inside $full $t) -or (Test-Inside $t $full)) { return $false } }
     for ($x = $full; (Test-Inside $x $temp) -and -not (Test-Inside $temp $x); $x = Split-Path $x -Parent) {
       if (([IO.Directory]::Exists($x) -or [IO.File]::Exists($x)) -and ([IO.File]::GetAttributes($x) -band [IO.FileAttributes]::ReparsePoint)) { return $false }
     }
@@ -346,7 +409,7 @@ function Test-PushSettings([string]$dir) {   # 有設定會改變推送的目的
 }
 $ToMain = @('deny', '不可直接推送到 main，請推到自己的分支再開 PR'); $Forced = @('deny', '強制推送會覆寫遠端歷史')
 $Unclear = @('ask', 'git push，看不出推送到哪個分支（請寫明遠端與分支）'); $NoVerify = @('deny', '以 --no-verify 或其他設定跳過 git hooks')
-$NotYours = @('deny', '開發代理不可修改 BDD 情境（.feature）、hook 設定或 CI 流程'); $Deletes = @('ask', '遞迴刪除')
+$NotYours = @('deny', '開發代理不可修改 BDD 情境（.feature）、hook 設定或 CI 流程'); $Deletes = @('ask', '遞迴刪除'); $Secret = @('deny', '讀取機密檔（.env/金鑰）')
 function Test-Push([string[]]$w, [string]$at, [bool]$known, [bool]$clear) {
   $names = @(); $repoGiven = $false; $everything = $false; $tags = $false; $options = $true
   for ($i = 0; $i -lt $w.Count; $i++) {
@@ -450,6 +513,7 @@ function Skip-Prefix($words) {   # 前面可以有變數設定、sudo、if 之�
   return $w | Select-Object -Skip $i
 }
 function Test-Segment($seg, $next, [string]$dir, [bool]$ps, [int]$depth) {
+  foreach ($f in $seg.reads) { if (Test-SecretPath $f) { return $Secret } }
   foreach ($f in $seg.writes) { if ($f -notin '/dev/null','$null','NUL' -and (Test-ProtectedPath $f)) { return $NotYours } }
   $w = [string[]]@(Skip-Prefix $seg.words); if (-not $w.Count) { return $null }
   $exe = ($w[0] -split '[\\/]')[-1] -replace '\.(exe|cmd|bat)$', ''; $line = (@($exe) + @($w | Select-Object -Skip 1)) -join ' '
@@ -458,7 +522,9 @@ function Test-Segment($seg, $next, [string]$dir, [bool]$ps, [int]$depth) {
   if ($exe -in $Shells -and $depth -lt 4) {
     $isPs = $exe -in 'pwsh','powershell','iex','Invoke-Expression'; $text = $null
     if ($exe -in 'eval','iex','Invoke-Expression') { $text = $rest -join ' ' }
-    elseif ($exe -eq 'cmd') { $text = ($rest | Where-Object { $_ -notmatch '^/[a-z]$' }) -join ' ' }
+    elseif ($exe -eq 'cmd') {   # /c 之後整段是另一個指令，它自己的開關要留著
+      for ($k = 0; $k -lt $rest.Count; $k++) { if ($rest[$k] -match '^/[ckr](.*)$') { $text = (@($Matches[1]) + @($rest | Select-Object -Skip ($k + 1)) -join ' ').Trim(); break } }
+    }
     elseif ($exe -ne 'xargs') { for ($k = 0; $k -lt $rest.Count; $k++) { if ($rest[$k] -match $(if ($isPs) { '^-c(ommand)?$' } else { '^-[a-z]*c$' })) { $text = ($rest | Select-Object -Skip ($k + 1) -First $(if ($isPs) { 999 } else { 1 })) -join ' '; break } } }
     foreach ($t in @($text) + @($seg.bodies)) { if ($t) { $d = Test-Commands $t $dir $isPs ($depth + 1); if ($d) { return $d } } }
     if ($text) { return $null }
@@ -468,6 +534,7 @@ function Test-Segment($seg, $next, [string]$dir, [bool]$ps, [int]$depth) {
     $to = @(Skip-Prefix $next.words); $to = ("$($to[0])" -split '[\\/]')[-1] -replace '\.exe$', ''
     if ($to -in $Shells -or $to -in 'Remove-Item','ri','Move-Item','mi') { $d = Test-Unknown ("$line | $($next.words -join ' ') " + ($seg.bodies -join "`n")); if ($d) { return $d } }
   }
+  if ($exe -in 'rd','rmdir' -and $rest -match '^/s$') { $d = Test-Rules $line; return $(if ($d) { $d } else { $Deletes }) }
   if ($exe -match "^($Writers)$" -or ($exe -in 'sed','perl' -and $rest -match '^(-[a-z]*i|--in-place)')) {
     $paths = @($rest | ForEach-Object { $_ -replace '^--?[\w-]+[=:]', '' })
     if ($exe -in 'cp','copy','Copy-Item','cpi' -and $rest.Count -gt 1 -and -not ($rest -match '^(-t|--target-directory.*|-Destination)$')) { $paths = @($paths[-1]) }   # 只有目的地會被改
@@ -476,18 +543,19 @@ function Test-Segment($seg, $next, [string]$dir, [bool]$ps, [int]$depth) {
     if ($exe -in 'rm','rmdir','Remove-Item','ri','del','erase') { return Test-Delete $w $dir }
     return $null
   }
+  if ($exe -match '^(cat|type|more|less|head|tail|Get-Content|gc|bat)$') { foreach ($x in $rest) { if (Test-SecretPath $x) { return $Secret } } }
   if ($exe -in $Readers) { foreach ($r in $Deny) { if ($exe -match '^(cat|type|more|less|head|tail|Get-Content|gc|bat)$' -and $line -match $r[0]) { return @('deny', $r[1]) } }; return $null }
   if (-not $rest.Count -and $w[0] -match '\s') { return $null }   # 只是一段文字
   return Test-Unknown ($line + ' ' + ($seg.bodies -join "`n"))
 }
 function Test-Commands([string]$cmd, [string]$dir, [bool]$ps, [int]$depth) {
   # 逐一判斷；deny 優先於 ask，都沒有就回傳 $null
-  $st = Read-Commands $cmd $ps; $worst = $null; $moved = $false; $at = @{}; $only = @{}
+  $st = Read-Commands $cmd $ps; if (-not $depth) { $script:Parsed = $st }; $worst = $null; $moved = $false; $at = @{}; $only = @{}
   $isCd = { param($s) $s.words.Count -and $s.words[0] -in 'cd','pushd','popd','chdir','Set-Location','Push-Location','Pop-Location','sl' }
   # PowerShell 的 { } 裡換目錄會影響外面：看不出順序，就當成不知道在哪裡
   if ($st.block -and @($st.segs | Where-Object { & $isCd $_ }).Count) { $dir = ''; $moved = $true }
   for ($n = 0; $n -lt $st.segs.Count; $n++) {
-    $seg = $st.segs[$n]; $s = $seg.scope
+    $seg = $st.segs[$n]; $s = $seg.scope; $script:Ps = $ps
     if (-not $at.ContainsKey($s)) { $at[$s] = $(if ($moved) { '' } else { $dir }) }
     if ($only[$s] -and $seg.before -ne '&&') { $at[$s] = '' }   # cd 不一定有執行
     if (& $isCd $seg) {
@@ -507,10 +575,60 @@ function Test-Commands([string]$cmd, [string]$dir, [bool]$ps, [int]$depth) {
   }
   return $worst
 }
+
+# ---- 不比原本的規則寬鬆 ----
+# 原本的規則只比對整段文字，誤擋很多，但不會漏看。只有下列情況可以比它寬鬆，其他一律取兩者較嚴的結果：
+#   1. 整段都看懂，而且每個指令都在 Test-Known 裡：引號、heredoc、註解裡的文字不算指令，別的指令的選項不算；
+#      推送、遞迴刪除、略過 git hooks、改寫受保護檔照上面的判斷
+#   2. 看懂寫法但有不認得的程式：只有「不寫入檔案的轉向」（2>&1、>/dev/null）不算寫入
+$Before = @(
+  @('deny', 'push',   '\bgit\s+push\b.*(\s--force(?!-with-lease)\b|\s-f\b)', $Forced[1]),
+  @('deny', 'delete', $Deny[0][0], $Deny[0][1]),
+  @('deny', '',       '\bgit\s+reset\s+--hard\b', $Deny[1][1])
+) + @($Deny | Select-Object -Skip 2 | ForEach-Object { ,@('deny', '', $_[0], $_[1]) }) + @(
+  @('ask', 'push',   '\bgit\s+push\b', 'git push（推送到遠端）'),
+  @('ask', '',       $Ask[0][0], $Ask[0][1]), @('ask', '', $Ask[1][0], $Ask[1][1]),
+  @('ask', 'delete', $Ask[2][0], $Ask[2][1]),
+  @('ask', '',       $Ask[3][0], $Ask[3][1]), @('ask', '', $Ask[4][0], $Ask[4][1])
+)
+function Test-Before([string]$cmd, [bool]$known) {   # $known：上面已經逐一判斷過的項目不再比對
+  if (-not $known) {
+    if ($cmd -match '\bgit\b.*\s(--no-verify|-n)\b' -and $cmd -match '\bgit\s+(commit|push)\b') { return $NoVerify }
+    if (-not $Privileged -and $Cfg.protectSpecs -and ($cmd -replace '\\', '/') -match '(\.feature\b|\.ai-hooks/|\.cursor/hooks\.json|\.claude/settings|\.github/workflows|\.githooks|core\.hooksPath)' -and $cmd -match '(>|\b(Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|rm|mv|cp|del|sed\s+-i|tee|truncate|git\s+config)\b)') { return $NotYours }
+  }
+  foreach ($r in $Before) { if (-not ($known -and $r[1]) -and $cmd -match $r[2]) { return @($r[0], $r[3]) } }
+  return $null
+}
+$TextOnly = 'cat','type','head','tail','Get-Content','gc','grep','egrep','rg','sort','ls','dir','wc','diff','stat','file','echo','printf','Write-Output','Write-Host','Select-String','Get-ChildItem','gci','Test-Path','Get-Item','Get-FileHash','sha256sum','md5sum','cd','pushd','uniq','cut','tr','jq','true','false','test',
+  'Set-Content','Add-Content','Clear-Content','Out-File','New-Item','Remove-Item','Move-Item','Copy-Item','Rename-Item','Tee-Object','rm','rmdir','mv','cp','tee','truncate','touch','mkdir'
+function Test-Known($seg, [bool]$alone) {   # 認得的程式：參數裡的文字不會被當成指令執行
+  $w = $seg.words; if (-not $w.Count) { return $true }
+  if ($alone -and $w.Count -eq 3 -and $w[0] -match '^\$\w+$' -and $w[1] -eq '=') { return $true }   # $x = '文字'，後面沒有別的指令
+  $exe = $w[0] -replace '\.exe$', ''; $rest = [string[]]@($w | Select-Object -Skip 1)
+  if ($rest -match '^--?(pre|compress|host|upload|receive|exec|ext|textconv|open|no-index)|^-O|::') { return $false }
+  if ($exe -cin $TextOnly) { return $true }
+  if ($exe -ceq 'gh') { return $rest.Count -gt 1 -and $rest[0] -cin 'pr','issue','run' -and $rest[1] -cin 'create','edit','comment','view','list','checks','diff','status','ready' }
+  if ($exe -cne 'git') { return $false }
+  $i = 0; while ($i + 1 -lt $rest.Count -and $rest[$i] -ceq '-C' -and (Test-Literal $rest[$i + 1])) { $i += 2 }
+  return $i -lt $rest.Count -and $rest[$i] -cin 'commit','add','status','log','diff','show','push','fetch','branch','merge','switch','tag'
+}
 function Test-Shell([string]$cmd, [string]$dir, [bool]$ps) {
-  $d = Test-Commands $cmd $(if ($dir) { $dir } else { $Root }) $ps 0
   # 關掉 blockDangerousShell 也不放行略過 git hooks 與改寫受保護檔
-  if ($d -and ($Cfg.blockDangerousShell -or $d[1] -in $NoVerify[1], $NotYours[1])) { return $d }
+  $counts = { param($d) $d -and ($Cfg.blockDangerousShell -or $d[1] -in $NoVerify[1], $NotYours[1]) }
+  $script:Parsed = $null
+  $d = Test-Commands $cmd $(if ($dir) { $dir } else { $Root }) $ps 0
+  if (-not (& $counts $d)) { $d = $null }
+  if ($d -and $d[0] -eq 'deny') { return $d }
+  $st = $script:Parsed; $was = @()
+  if ($st.odd) { $was += ,(Test-Before $cmd $false) }
+  elseif (@($st.segs | Where-Object { -not (Test-Known $_ ($st.segs.Count -eq 1)) }).Count) {
+    $text = [Text.StringBuilder]::new($cmd)
+    foreach ($x in $st.idle) { for ($k = $x[0]; $k -lt $x[0] + $x[1]; $k++) { $text[$k] = ' ' } }
+    $was += ,(Test-Before $text.ToString() $false)
+  }
+  else { foreach ($seg in $st.segs) { $was += ,(Test-Before ($seg.plain -join ' ') $true) } }
+  foreach ($x in $was) { if ((& $counts $x) -and (-not $d -or $x[0] -eq 'deny')) { $d = $x; if ($d[0] -eq 'deny') { return $d } } }
+  if ($d) { return $d }
   return @('allow', '')
 }
 function Test-SecretPath([string]$p) { return ($Cfg.protectSecrets -and $p -and ((Get-Name $p) -match $SecretPath)) }
@@ -568,7 +686,7 @@ function Invoke-EditChecks([string]$file) {
   }
   if (Test-ProtectedPath $file) { $findings += "${name}：角色 $($Cfg.role) 不可修改 BDD 情境、hook 設定或 CI 流程，請用 git 還原這個檔案" }
   if (Test-BoardPath $file) {
-    $be = try { $job = Start-OldBoard $file; @(Test-BoardText ([IO.File]::ReadAllText($file)) $job) } catch { @("無法驗證 board.json：$($_.Exception.Message)") }   # fail closed
+    $be = try { $job = Start-OldBoard $file; $text = [IO.File]::ReadAllText($file); @(Test-BoardText $text $job $text) } catch { @("無法驗證 board.json：$($_.Exception.Message)") }   # fail closed
     $findings += @($be | ForEach-Object { "board.json：$_" })
   }
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
@@ -643,7 +761,7 @@ try {
         Write-Log "deny protected $path"
         Out-Json @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = "AI Dev hook：角色 $($Cfg.role) 不可修改 $path（BDD 情境、hook 設定與 CI 流程只能由高階模型或使用者修改；情境有問題請回報 SPEC_CONFLICT）。" } }
       } elseif ($in.tool_name -in 'Edit','Write','MultiEdit' -and (Test-BoardPath ([string]$ti.file_path))) {
-        $errs = try { $job = Start-OldBoard $path; @(Test-BoardText (Get-EditedText $ti $in.tool_name) $job) } catch { @("無法驗證 board.json 修改：$($_.Exception.Message)") }
+        $errs = try { $job = Start-OldBoard $path; @(Test-BoardText (Get-EditedText $ti $in.tool_name) $job $(if (Test-Path -LiteralPath $path) { [IO.File]::ReadAllText($path) })) } catch { @("無法驗證 board.json 修改：$($_.Exception.Message)") }
         if ($errs.Count) { Write-Log "deny board $($errs.Count)"; Out-Json @{ hookSpecificOutput = @{ hookEventName = 'PreToolUse'; permissionDecision = 'deny'; permissionDecisionReason = "AI Dev hook：board.json 修改不符規則（未寫入）：`n- " + (($errs | Select-Object -First 15) -join "`n- ") } } }
       } elseif (Test-SecretPath $path) {
         Write-Log "deny $($in.tool_name) $path"
