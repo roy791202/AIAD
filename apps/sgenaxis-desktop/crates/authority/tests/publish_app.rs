@@ -513,6 +513,30 @@ fn s_da_07_3_fake_never_overwrites_a_version() {
     assert_eq!(executor.calls().len(), 4 + 9 + 2);
 }
 
+/// A report changes what the caller is told, not what is published.
+#[test]
+fn s_da_07_3_fake_publishes_what_was_asked_whatever_it_reports() {
+    let mut executor = FakePublishExecutor::new(ASSET_DIGEST);
+    let report = PublishReceipt {
+        channel: "stable".into(),
+        digest: OTHER_DIGEST.into(),
+        external_operation_id: "reported-1".into(),
+        ..receipt()
+    };
+    executor.set_answer(PublishAnswer::Report(report.clone()));
+    for _ in 0..2 {
+        let answer = executor.publish_asset(token(|_, _| ()));
+        assert_eq!(answer.as_ref(), Ok(&report));
+        assert_eq!(executor.published(), [expected_call()]);
+    }
+    // So the version is taken from now on.
+    executor.set_digest(OTHER_DIGEST);
+    executor.set_answer(PublishAnswer::Publish);
+    let other_content = token(|asset, _| asset.digest = OTHER_DIGEST.into());
+    assert!(is_rejected(executor.publish_asset(other_content)));
+    assert_eq!(executor.published(), [expected_call()]);
+}
+
 #[test]
 fn s_da_07_2_fake_refuses_changed_content() {
     for digest in [OTHER_DIGEST, "", &ASSET_DIGEST.to_uppercase()] {
@@ -968,6 +992,26 @@ fn s_da_07_6_ambiguous_publish_reconciles_no_secret() {
         // The next try does not send it again.
         assert_eq!(world.run().outcome, Ok(ExecutorOutcome::Reconcile));
         assert_eq!(world.calls(), 1, "{listed}");
+    }
+}
+
+/// The executor answered, but the registry did not confirm it: the audit says what was open.
+#[test]
+fn s_da_07_6_audit_names_the_remote_state_and_the_check() {
+    let unknown = |p: &mut PlatformStatus| p.remote = RemoteState::Unknown;
+    let pending = |p: &mut PlatformStatus| p.post_merge = GateState::Pending;
+    for (after, refs) in [
+        (published(unknown), ["remote:unknown", "post_merge:passed"]),
+        (published(pending), ["remote:applied", "post_merge:pending"]),
+    ] {
+        let world = World::new();
+        world.answers([Ok(status(|_| ())), Ok(after)]);
+        let run = world.run();
+        assert_unsettled(&world, &run, refs[0]);
+        let Decision::Reconcile(why) = &run.events[1].decision else {
+            panic!("{:?}", run.events[1]);
+        };
+        assert_eq!(why.evidence_refs, refs);
     }
 }
 

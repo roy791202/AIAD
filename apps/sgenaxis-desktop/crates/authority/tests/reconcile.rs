@@ -943,6 +943,36 @@ fn s_da_06_5_post_merge_failure_blocks_downstream() {
     }
 }
 
+/// Whatever the platform says about the commit: only the target has to be the right one.
+#[test]
+fn s_da_06_5_failure_counts_without_the_head_or_the_commit() {
+    type Change = fn(&mut PlatformStatus);
+    let rows: [(&str, Change); 4] = [
+        ("another head", |p| p.head_sha = Some(OTHER_HEAD.into())),
+        ("no head", |p| p.head_sha = None),
+        ("no commit", |p| p.remote = applied("", "develop")),
+        ("neither", |p| {
+            p.head_sha = None;
+            p.remote = applied(" ", "develop");
+        }),
+    ];
+    for (case, change) in rows {
+        let world = World::sent(Ok(merged(|p| {
+            p.post_merge = GateState::Failed;
+            change(p);
+        })));
+        let escalate = Ok(ExecutorOutcome::BlockDownstreamAndEscalate);
+        assert_eq!(world.reconcile(), escalate, "{case}");
+        assert_eq!(world.record(), Some(record(1, ESCALATED)), "{case}");
+        let steps = ["state", "state", "audit BLOCKED", "complete"];
+        assert_eq!(world.log(), steps, "{case}");
+        let event = &world.events()[0];
+        assert!(is_recorded_as(event, recorded_as(world.record())), "{case}");
+        assert_eq!(world.execute(), escalate, "{case}");
+        assert_eq!(world.sends(), 1, "{case}");
+    }
+}
+
 // --- S-DA-06-6 -----------------------------------------------------------------------
 
 #[test]
@@ -1019,6 +1049,28 @@ fn s_da_06_7_reconcile_failure_audit_no_secret() {
     })));
     assert_eq!(world.reconcile(), Ok(ExecutorOutcome::CompleteAndTrigger));
     assert_eq!(world.events()[0].external_operation_id, None);
+}
+
+/// Neither may read as more certain than it was.
+#[test]
+fn s_da_06_7_audit_names_the_remote_state_and_the_check() {
+    let unknown = |p: &mut PlatformStatus| p.remote = RemoteState::Unknown;
+    for (answer, refs) in [
+        (merged(unknown), ["remote:unknown", "post_merge:passed"]),
+        (
+            checked(GateState::Pending),
+            ["remote:applied", "post_merge:pending"],
+        ),
+        (
+            checked(GateState::Unknown),
+            ["remote:applied", "post_merge:unknown"],
+        ),
+    ] {
+        let world = World::sent(Ok(answer));
+        let outcome = world.reconcile();
+        world.assert_stays_open(&outcome, refs[1]);
+        assert_eq!(rationale(&world.events()[0]).evidence_refs, refs);
+    }
 }
 
 /// Without a real time or policy to record, no result is final, not even a known failure.
