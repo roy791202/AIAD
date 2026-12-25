@@ -642,7 +642,7 @@ fn s_alert_08_9_out_of_date_board() {
     let run = p.last_run();
     assert_eq!(
         (&run["exitCode"], &run["judged"]),
-        (&json!(6), &json!("none"))
+        (&json!(6), &json!("main, read only"))
     );
     assert_eq!(run["branches"]["stalled"], 2);
     assert_eq!(run["degraded"], false);
