@@ -450,6 +450,129 @@ fn s_alert_08_10_reason_wording() {
     }
 }
 
+/// The checks have to be those of the latest commit, wherever it is. The pull request is
+/// open and green in every case, and `head` is what the list of GitHub gives as its head.
+#[test]
+fn should_only_call_the_latest_commit_green() {
+    /// Makes the branches and returns `head`.
+    type Prepare = fn(&Project) -> String;
+    const OTHER: &str = "feature/pd-demo-01-y";
+    fn push(p: &Project, id: &str) {
+        let to = format!("+{id}:refs/heads/{ONE}");
+        git(&p.at("work"), &["push", "-q", "origin", &to]);
+    }
+    fn delete(p: &Project, name: &str) {
+        git(&p.at("work"), &["branch", "-q", "-D", name]);
+    }
+    let cases: [(&str, &str, Prepare); 15] = [
+        ("pushed", MERGE, |p| {
+            let id = p.branch(ONE, -20);
+            push(p, &id);
+            id
+        }),
+        ("only on GitHub", MERGE, |p| {
+            let id = p.branch(ONE, -20);
+            push(p, &id);
+            delete(p, ONE);
+            id
+        }),
+        ("one more commit that is not pushed", QUIET, |p| {
+            let id = p.branch(ONE, -20);
+            push(p, &id);
+            p.commit(ONE, &id, -10);
+            id
+        }),
+        ("the list is behind", QUIET, |p| {
+            let id = p.branch(ONE, -20);
+            push(p, &p.commit(ONE, &id, -10));
+            delete(p, ONE);
+            id
+        }),
+        ("this computer is behind", MERGE, |p| {
+            let old = p.branch(ONE, -20);
+            let id = p.commit(OTHER, &old, -10);
+            delete(p, OTHER);
+            push(p, &id);
+            id
+        }),
+        ("the branches are behind the list", MERGE, |p| {
+            let old = p.branch(ONE, -20);
+            push(p, &old);
+            let id = p.commit(OTHER, &old, -10);
+            delete(p, OTHER);
+            id
+        }),
+        ("diverged, the newer one is here", QUIET, |p| {
+            let id = p.branch(ONE, -20);
+            push(p, &id);
+            p.branch(ONE, -10);
+            id
+        }),
+        ("diverged, the older one is here", QUIET, |p| {
+            let id = p.branch(ONE, -10);
+            push(p, &id);
+            p.branch(ONE, -20);
+            id
+        }),
+        ("a commit that is not here", QUIET, |p| {
+            p.branch(ONE, -20);
+            "1".repeat(40)
+        }),
+        ("git cannot tell", QUIET, |p| {
+            p.branch(ONE, -20);
+            "z".repeat(40)
+        }),
+        ("no such branch", QUIET, |p| {
+            let id = p.branch(ONE, -20);
+            delete(p, ONE);
+            p.branch(OTHER, -30);
+            id
+        }),
+        ("a newer branch without a pull request", QUIET, |p| {
+            p.branch(OTHER, -10);
+            p.branch(ONE, -20)
+        }),
+        ("one of the same second", QUIET, |p| {
+            let id = p.branch(ONE, -20);
+            p.commit(OTHER, &id, -20);
+            id
+        }),
+        ("an older branch without a pull request", MERGE, |p| {
+            p.branch(OTHER, -30);
+            p.branch(ONE, -20)
+        }),
+        ("a copy without a pull request", MERGE, |p| {
+            let id = p.branch(ONE, -20);
+            git(&p.at("work"), &["branch", "-q", OTHER, &id]);
+            id
+        }),
+    ];
+    for (name, ending, prepare) in cases {
+        let p = Project::new("observe");
+        let head = prepare(&p);
+        p.pulls.borrow_mut().push(pull(7, "open", ONE, &head, 0));
+        assert_eq!(p.count(DUE_WITH_PR), (0, 1), "{name}");
+        let text = p.sent.borrow()[0].clone();
+        assert!(text.contains("PR：7\n"), "{name}: {text}");
+        assert_eq!(text.lines().last(), Some(ending), "{name}: {text}");
+    }
+}
+
+/// Git is only asked while there is time left, and the stall is reported without it.
+#[test]
+fn should_not_call_it_green_without_time_to_check() {
+    for (seconds, ending) in [(59, MERGE), (60, QUIET)] {
+        let p = Project::new("observe");
+        let id = p.branch(ONE, 0);
+        p.pulls.borrow_mut().push(pull(7, "open", ONE, &id, 0));
+        // The list and the checks: 120 seconds are all there is.
+        p.seconds_per_call.set(seconds);
+        assert_eq!(p.count(DUE_WITH_PR), (0, 1));
+        let text = p.sent.borrow()[0].clone();
+        assert_eq!(text.lines().last(), Some(ending), "{seconds}: {text}");
+    }
+}
+
 /// Opening a pull request is activity; the longer limit counts from there.
 #[test]
 fn s_alert_08_10_pr_opened_later() {
@@ -810,6 +933,11 @@ fn should_explain_the_messages_about_branches() {
     assert_eq!(run(&["--help".into()], &p, &mut out, &mut err), 0);
     let help = String::from_utf8(out).unwrap();
     let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
-    let part = "In both modes it sends one for each Task whose branches have stood still";
-    assert!(help.contains(part), "{help}");
+    for part in [
+        "In both modes it sends one for each Task whose branches have stood still",
+        "If many stand still at once, several messages come in a row",
+        "If the clock of this computer was ahead for a while, one message may be left out",
+    ] {
+        assert!(help.contains(part), "{help}");
+    }
 }
