@@ -346,5 +346,5 @@
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
 - **已決定（Owner 2026-12-25）**：T13 的 v0.2.0 基線檔不進版控；07-5 由獨立驗證者在本機執行並留紀錄，見 T13。
 - **已決定（Owner 2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。四張後續工單都已實作。
-- **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
+- **已決定**：OQ-Epic＝A（`EPIC-P2-DELAUTH`，看板卡已建）；crate 路徑＝`crates/authority`（T01 已落地）；Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。
