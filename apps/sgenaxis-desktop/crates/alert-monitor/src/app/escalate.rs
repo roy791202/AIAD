@@ -139,6 +139,10 @@ pub fn escalate(with: Escalating) -> EscalationOutcome {
             }
         }
     }
+    // These are printed.
+    for issue in &mut out.not_delivered {
+        issue.card_id = with.notifier.redacted(&issue.card_id);
+    }
     let text = format!("已 escalate 到 Telegram，時間 {now}");
     note(with.read, with.write, &text, &mut out);
     out
@@ -349,11 +353,14 @@ fn plain(text: &str) -> String {
     for (i, &c) in line.iter().enumerate() {
         let before = i.checked_sub(1).map(|b| line[b]);
         let after = line.get(i + 1).copied();
-        let is_word = |c: char| c.is_alphanumeric() || c == '_';
         let is_sign = match c {
             ':' | '@' | '#' | '$' | '+' => true,
-            // Not within `and/or` or `//`.
-            '/' => after != Some('/') && !before.is_some_and(|b| is_word(b) || b == '/'),
+            // Not within `and/or` or `//`. Which other characters Telegram counts as part
+            // of a word is not known, so only these are listed.
+            '/' => {
+                after != Some('/')
+                    && !matches!(before, Some('a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '/'))
+            }
             c => is_dot(c),
         };
         if is_sign && after.is_some_and(|a| a != ' ') {
