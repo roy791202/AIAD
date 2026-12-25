@@ -35035,7 +35035,7 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-25T11:10:13+08:00",
-      "updatedAt": "2026-12-25T14:45:09+08:00",
+      "updatedAt": "2026-12-25T16:23:52+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -35060,6 +35060,11 @@
           "at": "2026-12-25T14:45:09+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。write 模式且明確開啟後，紅燈滿 1 小時且需人介入的卡片各推一則 Telegram；observe 與 off 一律不推。每推成功一則就先存進 marks.json，存不進去就停止其餘推送；推送成功但存檔前中止會重推一次，已有測試。訊息以 UTF-16 單位計，最多 4096；看板文字的網址、指令、提及與控制字元已處理；token 與 chat id 都列入 secrets。推送失敗、逾時或被限流時 exit 3，不影響看板寫入與最近成功。待確認：退回次數取自 history、RESLICE_REQUIRED 取自 lightReason、note 或 history、未合併即關閉的 PR 視為可 rebase。已知可接受：某些存檔失敗後 Red 起始偏早，可能提早通報。只用假傳輸，沒有真的送出，也沒有啟用監控。見 PR #373。"
+        },
+        {
+          "at": "2026-12-25T16:23:52+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD（獨立驗證退回後修正）。看板文字中「.」及等同句點的字元、:、@、#、$、+、指令的 /，後面不是空白或結尾就一律加括號；切斷處不留句點。沒有 + 的電話號碼不加括號，否則 chat id 的機密檢查會失效。Owner 2026-12-25 決定：(a) 退回只算 In Review／In QA 退到 In Progress、Todo、Backlog；(b) RESLICE_REQUIRED 取自 lightReason，或最後一次狀態變更後、開頭就寫明的備註或歷程；(c) 關閉但沒合併的 PR 暫不報停滯，為已知限制，由後續工單補；(d) 讀不到 GitHub 但已退回兩次或標 RESLICE_REQUIRED 時照樣通知。見 PR #373。"
         }
       ],
       "history": [
