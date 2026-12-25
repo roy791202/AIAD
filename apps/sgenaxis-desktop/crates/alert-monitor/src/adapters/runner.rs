@@ -7,23 +7,31 @@
 use crate::adapters::baseline::{disable, enable, Baseline, Enabled, SinceBaseline};
 use crate::adapters::board_restore;
 use crate::adapters::boardjson::BoardJsonFile;
+use crate::adapters::branch_results::{NoResults, Results, Summary};
 use crate::adapters::clock::SystemClock;
 use crate::adapters::config::{read_switch, replace_file, ConfigFile, Mode};
 use crate::adapters::git_guard::{Git, GuardedWrite};
 use crate::adapters::github::{GhCliGitHub, ProcessGhRunner};
+use crate::adapters::github_prs::GhPulls;
 use crate::adapters::instance_lock::{InstanceLock, LockError};
-use crate::adapters::marks::{MarkedBoard, Memory, WriteClock};
+use crate::adapters::marks::{HeldState, MarkedBoard, Memory, WriteClock};
 use crate::adapters::observe::ObservedBoard;
 use crate::adapters::schedule::{self, NoScheduler, TaskScheduler, WindowsTaskScheduler};
 use crate::adapters::state::StateFile;
 use crate::adapters::tick_scheduled::ScheduledTick;
-use crate::ports::{BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError};
+use crate::app::branch_watch::{stalled, survey, Sources, GITHUB_DOWN};
+use crate::app::run_tick::parse_rfc3339;
+use crate::ports::{
+    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, PortError, PullPage,
+    PullRequestPort, ThresholdConfigPort,
+};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 pub const TOKEN_VAR: &str = "ALERT_MONITOR_GH_TOKEN";
 
@@ -32,7 +40,9 @@ pub(super) const UNUSABLE: u8 = 1;
 pub(super) const FAILED: u8 = 2;
 const DEGRADED: u8 = 3;
 pub(super) const BUSY: u8 = 4;
+/// Also of [`Git::check`].
 pub(super) const UNFIT: u8 = 5;
+const OUT_OF_DATE: u8 = 6;
 
 const HELP: &str = "\
 alert-monitor: checks the project board once and ends.
@@ -87,6 +97,11 @@ project folder. It judges nothing unless main is checked out there without
 commits of its own, and the board is the one of main on GitHub. It never
 commits, switches branches or updates the folder.
 
+Then it looks at the branches of the Tasks and their pull requests, also while
+the board is out of date, and lists in branches.json which stand still. The
+board is not changed for that. For it, git fetch keeps a copy of the positions
+of the branches on GitHub in refs/alert-monitor/heads/.
+
 WARNING: Do not use it on a real board yet, in either mode. The steps before
 that are in docs/product-plan/alert-monitor/09-release-plan.md.
 
@@ -102,24 +117,29 @@ Files, below the project folder:
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
   tools/board/runtime/alert-monitor/observed.json  cards that would be marked
+  tools/board/runtime/alert-monitor/branches.json  branches that stand still
 
 Environment:
   ALERT_MONITOR_GH_TOKEN  Read-only GitHub token. Needed only when a stale card
-                          has a pull request. It cannot be given as an option.
+                          has a pull request, or a Task that is not Done has a
+                          branch. It cannot be given as an option.
 
 Exit codes:
   0  done, or the monitor is off
   1  the arguments, the settings, the recorded time or marks.json are not
      usable; or board restore found changes that are not the monitor's
   2  the check failed, for example the board cannot be read or written, or
-     marks.json cannot be written, or observed.json is damaged, or main on GitHub cannot be read; or the
-     schedule could not be read or changed; or the board could not be put back
-  3  done, but GitHub was needed and could not be read
+     observed.json is damaged, or main on GitHub cannot be read, or marks.json
+     or branches.json cannot be written; or the schedule could not be read or
+     changed; or the board could not be put back
+  3  done, but GitHub was needed and could not be read, or the branches could
+     not be judged
   4  another run is still working on this project; nothing was done
   5  the project folder is not fit: main is not checked out, has a commit that
      is not on GitHub, or a merge or rebase is not finished; the output says
      what to do
-  6  the board is out of date: run git pull --ff-only in the project folder
+  6  the board is out of date: run git pull --ff-only in the project folder;
+     the branches were still looked at
 ";
 
 /// Until the Owner starts the first batch of the release plan (09 §4.1).
@@ -148,6 +168,10 @@ pub trait Outside {
     /// The board at `path`; what it writes gets its time from `clock`.
     fn board(&self, path: &Path, clock: Rc<dyn ClockPort>) -> Self::Board;
     fn github(&self, repo: &str, token: Option<String>) -> Self::GitHub;
+    /// The pull requests of `repo`. Only the real machine has any.
+    fn pulls(&self, _repo: &str, _token: Option<String>) -> Box<dyn PullRequestPort> {
+        Box::new(NoPulls)
+    }
     /// The Task Scheduler. Only the real machine has one.
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
         Box::new(NoScheduler)
@@ -155,6 +179,14 @@ pub trait Outside {
     /// Path of the running program.
     fn program(&self) -> Option<PathBuf> {
         std::env::current_exe().ok()
+    }
+}
+
+/// No GitHub to ask.
+struct NoPulls;
+impl PullRequestPort for NoPulls {
+    fn pulls(&self, _: Option<&str>, _: u32, _: Duration) -> Result<PullPage, PortError> {
+        Err(PortError::Unavailable("there is no GitHub here".into()))
     }
 }
 
@@ -179,6 +211,9 @@ impl Outside for System {
     fn github(&self, repo: &str, token: Option<String>) -> GhCliGitHub {
         GhCliGitHub::new(ProcessGhRunner, token).with_repo(repo)
     }
+    fn pulls(&self, repo: &str, token: Option<String>) -> Box<dyn PullRequestPort> {
+        Box::new(GhPulls::new(ProcessGhRunner, token, repo))
+    }
     fn scheduler(&self) -> Box<dyn TaskScheduler> {
         Box::new(WindowsTaskScheduler::new())
     }
@@ -201,6 +236,7 @@ pub struct Files {
     pub last_run: PathBuf,
     pub lock: PathBuf,
     pub observed: PathBuf,
+    pub branches: PathBuf,
 }
 
 impl Files {
@@ -216,6 +252,7 @@ impl Files {
             last_run: own.join("last-run.json"),
             lock: own.join("monitor.lock"),
             observed: own.join("observed.json"),
+            branches: own.join("branches.json"),
         }
     }
 }
@@ -397,6 +434,8 @@ struct Report {
     degraded: bool,
     skipped: usize,
     not_written: usize,
+    /// `None` if the branches were not looked at.
+    branches: Option<Summary>,
 }
 
 fn tick<O: Outside>(
@@ -466,6 +505,9 @@ fn tick<O: Outside>(
             let mut memory =
                 Memory::load(&files.marks).map_err(|e| (e, "marks.json is not usable"))?;
             if config.mode() == Mode::Write {
+                for problem in memory.remove_leftovers() {
+                    let _ = writeln!(err, "warning: {problem}");
+                }
                 memory
                     .recover(&files.board)
                     .map_err(|e| (e, "an interrupted write could not be finished"))?;
@@ -473,7 +515,7 @@ fn tick<O: Outside>(
             Ok((config, baseline, memory))
         })
         .and_then(|(config, baseline, memory)| {
-            check_board(
+            check(
                 files,
                 &config,
                 (baseline, memory),
@@ -505,6 +547,13 @@ fn tick<O: Outside>(
         "degraded": report.degraded,
         "skippedCards": report.skipped,
         "notWrittenCards": report.not_written,
+        "branches": report.branches.as_ref().map(|b| json!({
+            // As in branches.json, also if that is an earlier result.
+            "stalled": b.stalled.map(|(all, _)| all),
+            "red": b.stalled.map(|(_, red)| red),
+            "undecided": b.undecided,
+            "refreshed": b.not_refreshed.is_none(),
+        })),
         "tokenSet": token_state != TokenState::Missing,
         "tokenUsable": token_state == TokenState::Set,
     });
@@ -518,7 +567,8 @@ fn tick<O: Outside>(
     report.code
 }
 
-fn check_board<O: Outside>(
+/// The board first, then the branches. Neither depends on how the other went.
+fn check<O: Outside>(
     files: &Files,
     config: &ConfigFile,
     (baseline, memory): (Baseline, Memory),
@@ -528,17 +578,169 @@ fn check_board<O: Outside>(
     err: &mut dyn Write,
 ) -> Result<Report, PortError> {
     let git = outside.git(&files.root);
-    let head = match git.check() {
-        Ok(head) => head,
+    let start = Start {
+        baseline: parse_rfc3339(baseline.enabled_at()),
+        at: parse_rfc3339(&outside.clock().now_rfc3339()),
+    };
+    let mut report = match git.check() {
+        Ok(head) => {
+            let token = (token.clone(), token_state);
+            check_board(
+                files,
+                config,
+                (baseline, memory),
+                token,
+                (&git, head),
+                outside,
+                out,
+                err,
+            )?
+        }
         Err(why) => {
             let _ = writeln!(err, "alert-monitor: {}. {}", why.reason, why.advice);
-            return Ok(Report {
+            let report = Report {
                 code: why.code,
                 reason: why.reason,
                 ..Report::default()
-            });
+            };
+            // Only then is `main` of GitHub known.
+            if why.code != OUT_OF_DATE {
+                return Ok(report);
+            }
+            report
         }
     };
+    if report.code != UNFIT {
+        let token = (token, token_state);
+        check_branches(
+            files,
+            config,
+            start,
+            token,
+            &git,
+            outside,
+            &mut report,
+            out,
+            err,
+        );
+    }
+    Ok(report)
+}
+
+/// In epoch seconds: when the monitor was turned on, and when this check began.
+struct Start {
+    baseline: Option<i64>,
+    at: Option<i64>,
+}
+
+/// Lists in `branches.json` which branches stand still, and adds to `report` how it went.
+#[allow(clippy::too_many_arguments)]
+fn check_branches<O: Outside>(
+    files: &Files,
+    config: &ConfigFile,
+    start: Start,
+    (token, token_state): (Option<String>, TokenState),
+    git: &Git,
+    outside: &O,
+    report: &mut Report,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) {
+    // Names of branches are among it: no control characters may reach a terminal.
+    let mut say = |line: String| {
+        let _ = writeln!(err, "{}", line.escape_debug());
+    };
+    const NOT_SAVED: &str = "branches.json could not be read or written";
+    let fail = |report: &mut Report| {
+        if [DONE, DEGRADED].contains(&report.code) {
+            (report.code, report.reason) = (FAILED, NOT_SAVED);
+        }
+    };
+    let earlier = match Results::load(&files.branches) {
+        Ok(earlier) => earlier,
+        Err(NoResults::Missing) => Results::default(),
+        Err(NoResults::Damaged) => {
+            say("warning: branches.json is damaged; it is started over".into());
+            Results::default()
+        }
+        // It may hold a result that must not get lost.
+        Err(NoResults::Unreadable(kind)) => {
+            say(format!("failed: branches.json cannot be read: {kind:?}"));
+            return fail(report);
+        }
+    };
+    let clock = outside.clock();
+    let now = clock.now_rfc3339();
+    // GitHub was asked for the cards within the same budget.
+    let spent = parse_rfc3339(&now).zip(start.at).map(|(now, at)| now - at);
+    let spent = spent.map_or(0, |s| u64::try_from(s).unwrap_or(0));
+    let found = survey(&Sources {
+        branches: git,
+        pulls: &*outside.pulls(config.repo(), token.clone()),
+        ci: &outside.github(config.repo(), token),
+        clock: &*clock,
+        baseline: start.baseline.unwrap_or(i64::MAX),
+        budget_seconds: config.github_budget_seconds().saturating_sub(spent),
+        ci_last_seen: &earlier.ci_last_seen(),
+    });
+    let mut degraded = None;
+    let results = match &found {
+        Ok(found) => {
+            if !found.undecided.is_empty() {
+                degraded = Some("GitHub gave no answer about some branches");
+                for u in &found.undecided {
+                    let which = u.task.as_ref().unwrap_or(&u.branches[0]);
+                    say(format!("not judged {which}: GitHub gave no answer"));
+                }
+            }
+            earlier.refreshed(found, &stalled(found, config))
+        }
+        Err(why) => {
+            let (reason, why) = if why == GITHUB_DOWN {
+                let why = token_state.github_unread();
+                (why, why)
+            } else {
+                let reason = "the branches could not be judged; branches.json says why";
+                (reason, why.as_str())
+            };
+            degraded = Some(reason);
+            say(format!("degraded: the branches were not judged: {why}"));
+            earlier.not_refreshed(&now, why)
+        }
+    };
+    if let Some(reason) = degraded {
+        report.degraded = true;
+        if report.code == DONE {
+            (report.code, report.reason) = (DEGRADED, reason);
+        }
+    }
+    let summary = results.summarize();
+    if let Err(e) = results.save(&files.branches) {
+        say(format!("failed: {}", message(&e)));
+        return fail(report);
+    }
+    // A reason can name a branch, between quotes; those stay as they are.
+    let line = summary.to_string();
+    let parts: Vec<String> = line
+        .split('"')
+        .map(|p| p.escape_debug().to_string())
+        .collect();
+    let _ = writeln!(out, "Stalled branches: {}", parts.join("\""));
+    report.branches = Some(summary);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_board<O: Outside>(
+    files: &Files,
+    config: &ConfigFile,
+    (baseline, memory): (Baseline, Memory),
+    (token, token_state): (Option<String>, TokenState),
+    (git, head): (&Git, String),
+    outside: &O,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<Report, PortError> {
+    let mut state = HeldState::new(StateFile::new(&files.state));
     let tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(
             read,
@@ -546,11 +748,11 @@ fn check_board<O: Outside>(
             &*outside.clock(),
             config,
             &outside.github(config.repo(), token),
-            &mut StateFile::new(&files.state),
+            &mut state,
         )
     };
     const NOT_CHECKED: &str = "the board could not be checked";
-    let (outcome, stopped, failed) = match config.mode() {
+    let (mut outcome, stopped, failed) = match config.mode() {
         Mode::Observe => {
             let _ = writeln!(
                 out,
@@ -559,7 +761,7 @@ fn check_board<O: Outside>(
             );
             let board = outside.board(&files.board, outside.clock());
             let observed = ObservedBoard::new(board, &files.observed, outside.clock());
-            let mut write = GuardedWrite::new(observed.clone(), &git, head);
+            let mut write = GuardedWrite::new(observed.clone(), git, head);
             let outcome = tick(&SinceBaseline::new(observed, baseline), &mut write)?;
             let failed = if write.write_failed {
                 "observed.json could not be read or updated"
@@ -573,7 +775,7 @@ fn check_board<O: Outside>(
             let board = outside.board(&files.board, clock.clone());
             let board = MarkedBoard::new(board, &files.board, clock, memory);
             // The guard comes first: once it stops, `marks.json` is not written either.
-            let mut write = GuardedWrite::new(board.clone(), &git, head);
+            let mut write = GuardedWrite::new(board.clone(), git, head);
             let read = SinceBaseline::new(board.clone(), baseline.clone());
             let mut outcome = tick(&read, &mut write)?;
             if outcome.failure.is_none() {
@@ -590,6 +792,13 @@ fn check_board<O: Outside>(
             (outcome, write.stopped, failed)
         }
     };
+    if outcome.failure.is_none() {
+        if let Err(e) = state.save() {
+            outcome
+                .warnings
+                .push(format!("monitor state not saved: {e}"));
+        }
+    }
     // Card ids come from the board: no control characters may reach a terminal.
     let mut say = |line: String| {
         let _ = writeln!(err, "{}", line.escape_debug());
@@ -628,6 +837,7 @@ fn check_board<O: Outside>(
         degraded: outcome.degraded.is_some(),
         skipped: outcome.skipped.len(),
         not_written: outcome.errors.len(),
+        branches: None,
     })
 }
 

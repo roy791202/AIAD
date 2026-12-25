@@ -4,6 +4,7 @@
 pub mod baseline;
 mod board_restore;
 pub mod boardjson;
+pub mod branch_results;
 pub mod clock;
 pub mod config;
 pub mod git_branches;

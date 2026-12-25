@@ -35921,6 +35921,53 @@
       ]
     },
     {
+      "id": "PD-ALERT-MARKS-02",
+      "level": "Task",
+      "title": "T22 後續：marks.json 存檔成功才算檢查成功",
+      "parentId": "S-ALERT-07",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T06:17:16+08:00",
+      "startedAt": "2026-12-25T06:17:16+08:00",
+      "updatedAt": "2026-12-25T06:51:21+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/365",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-ALERT-07-4",
+        "S-ALERT-07-5",
+        "S-ALERT-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。marks.json 存檔成功後才寫 state.json，run_tick 未改；存檔失敗時 exit 2、最近成功不前進，已寫入看板的內容不遺失也不重複。轉 Yellow 時，Red 起始隨該次寫入一起刪除。write 模式的 tick 會清掉已結束程序留下的 marks.json.<pid>.tmp，無法確定時保留。補上比對、起始重複、skipped 卡、離開 Red、非 ASCII 路徑長度的測試；33 種產品變異都抓得到。剩餘限制：卡片由他人改離 Red 且當次存檔失敗，若下一次檢查時又以相同進展時間與狀態是 Red，仍會沿用舊起始。沒有啟用監控，也沒有碰真的看板或排程。見 PR #365。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T06:17:16+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T06:51:21+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #365；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-ALERT-BOARD-RESTORE-01",
       "level": "Task",
       "title": "T23 手動還原看板，讓 git 可以更新",
@@ -36043,7 +36090,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T23:50:44+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36106,7 +36153,7 @@
           "given": "a branch for \"PD-DEMO-01\" with <pr> and no activity for <minutes> minutes",
           "when": "the program is launched",
           "then": "the result for \"PD-DEMO-01\" is <result>",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-8",
@@ -36114,7 +36161,7 @@
           "given": "a stalled branch for \"PD-DEMO-01\"",
           "when": "the program is launched",
           "then": "the result file lists the Task, the branch, the pull request if any, the time without activity and the light",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-9",
@@ -36122,7 +36169,7 @@
           "given": "the local board is behind main",
           "when": "the program is launched",
           "then": "the branch is still judged against the board on main",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-10",
@@ -36310,14 +36357,16 @@
       "level": "Task",
       "title": "T27 判讀停住的分支並寫結果檔",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-25T02:48:08+08:00",
+      "updatedAt": "2026-12-25T07:05:27+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/366",
       "estimate": {
         "hours": 3
       },
@@ -36341,6 +36390,11 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第一批，只觀察、不寫看板。相依改為 PD-ALERT-SCHEDULE-01（T18）、PD-ALERT-BRANCH-PR-01（T26）；不再相依 T24。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。看板判讀之後依 classify_stall 與既有門檻判讀停住的分支，寫 branches.json；讀不到時保留上次結果並註明時間與原因。last-run.json 與 schedule status 顯示件數。不寫看板、不推通知、不開卡。依協調者裁示，獨立 commit 改 tests/common/mod.rs、tests/observe.rs、tests/board_guard.rs：每次檢查會多一份 refs/alert-monitor/heads/ 與 branches.json，其他 ref 仍逐一斷言不變。同一 PR 補 T26 的兩個測試缺口（git_branches.rs、tests/branch_scan.rs）。沒有啟用監控，也沒有安裝排程。"
         }
       ],
       "history": [
@@ -36350,6 +36404,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T07:05:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -37567,7 +37628,15 @@
           "given": "an ALLOWED decision with a consistent preflight re-read",
           "when": "the engine executes the decision",
           "then": "operation key built; FakeMergeExecutor called once with expected head; COMPLETE_AND_TRIGGER; no real remote",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_1_allowed_merge_completes_via_fake",
+            "tests/execute_app.rs::s_da_04_1_receipt_mismatch_or_pending_reconciles",
+            "tests/execute_app.rs::s_da_04_1_failed_post_merge_blocks_downstream",
+            "tests/execute_app.rs::s_da_04_1_retargeted_pr_is_not_merged",
+            "tests/execute_app.rs::s_da_04_1_publish_is_blocked_without_an_executor",
+            "tests/execute_app.rs::s_da_04_1_grant_changed_after_dispatch_reconciles"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-2",
@@ -37587,7 +37656,14 @@
           "given": "an ALLOWED decision whose head SHA changed at preflight",
           "when": "the engine attempts to execute",
           "then": "decision invalidated, outcome BLOCKED; executor not called",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_3_head_change_before_execute_blocks",
+            "tests/execute_app.rs::s_da_04_3_all_evidence_is_read_again",
+            "tests/execute_app.rs::s_da_04_3_supplied_decision_is_not_trusted",
+            "tests/execute_app.rs::s_da_04_3_supplied_refusal_is_kept",
+            "tests/execute_app.rs::s_da_04_3_remote_must_be_not_applied"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-4",
@@ -37595,7 +37671,10 @@
           "given": "an execution request without a matching expected head SHA",
           "when": "the engine attempts to execute",
           "then": "the FakeMergeExecutor refuses; no merge recorded",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_4_execute_requires_expected_head"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-5",
@@ -37603,7 +37682,15 @@
           "given": "two concurrent executions sharing an operation key",
           "when": "both are processed",
           "then": "operations serialised; at most one merge; the second sees the first's result",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_5_same_operation_key_serialised",
+            "tests/execute_app.rs::s_da_04_5_existing_record_decides",
+            "tests/execute_app.rs::s_da_04_5_mixed_request_never_gets_a_recorded_result",
+            "tests/execute_app.rs::s_da_04_5_rejected_releases_unavailable_keeps",
+            "tests/execute_app.rs::s_da_04_5_failed_release_still_blocks",
+            "tests/execute_app.rs::s_da_04_5_store_failure_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-04-6",
@@ -37611,7 +37698,12 @@
           "given": "an executed allowed decision",
           "when": "the audit event is appended",
           "then": "records a fake external_operation_id; no token/credential",
-          "status": "None"
+          "tests": [
+            "tests/execute_app.rs::s_da_04_6_execute_audit_no_secret",
+            "tests/execute_app.rs::s_da_04_6_audit_failure_before_dispatch_blocks",
+            "tests/execute_app.rs::s_da_04_6_evidence_lost_after_dispatch_reconciles"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38389,14 +38481,16 @@
       "level": "Task",
       "title": "T08 app/execute preflight＋operation key＋序列化＋post-merge",
       "parentId": "S-DA-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T06:12:00+08:00",
+      "updatedAt": "2026-12-25T06:46:45+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/364",
       "estimate": {
         "hours": 4
       },
@@ -38417,6 +38511,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "ALLOWED→preflight 重讀→operation key（repo+PR+head+target+action）→序列化→FakeMergeExecutor→驗 SHA/target→post-merge→COMPLETE_AND_TRIGGER；head 變→BLOCKED；無 expected head→拒；稽核無祕密。"
+        },
+        {
+          "at": "2026-12-25T06:46:45+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #364。execute 不採信傳入的決策：重讀全部證據並重新判定，先寫稽核、再 reserve、再交給 fake executor 一次；結果不明一律 RECONCILE，紀錄留在 InFlight。RED：21 條全失敗；GREEN：21 條全過。workspace 1831 過、0 失敗。70 個變異全被抓到。只接 fake，不啟用任何真實能力。規格沒寫的作法列在 PR，待審查確認。"
         }
       ],
       "history": [
@@ -38426,6 +38525,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T06:46:45+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #364；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

@@ -5,6 +5,7 @@
 mod common;
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
 use eluslot_alert_monitor::adapters::github::{FakeGitHub, FakeScenario};
+use eluslot_alert_monitor::adapters::instance_lock::InstanceLock;
 use eluslot_alert_monitor::adapters::marks::Memory;
 use eluslot_alert_monitor::adapters::runner::{run, Files, Outside, TOKEN_VAR};
 use eluslot_alert_monitor::ports::*;
@@ -108,6 +109,11 @@ impl Project {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(&self.args("tick"), fake, &mut out, &mut err);
         (code, String::from_utf8([out, err].concat()).unwrap())
+    }
+    /// `state.json`, if there is one.
+    fn state(&self) -> Option<Value> {
+        let text = fs::read_to_string(self.files().state).ok()?;
+        Some(serde_json::from_str(&text).unwrap())
     }
     fn tick_at(&self, now: &'static str) {
         let (code, text) = self.tick(&Fake::at(now));
@@ -271,6 +277,20 @@ impl Fake {
         });
         self
     }
+}
+/// `fake`, but `marks.json` cannot be saved any more once the board was written and that
+/// was noted.
+fn blocked_after_commit(p: &Project, mut fake: Fake) -> (Fake, PathBuf) {
+    let (board, before) = (p.files().board, p.board());
+    let blocked = p.block_memory();
+    fs::remove_dir(&blocked).unwrap();
+    let made = blocked.clone();
+    fake = fake.on(Step::Committed, move || {
+        if fs::read(&board).unwrap() != before && !made.exists() {
+            fs::create_dir(&made).unwrap();
+        }
+    });
+    (fake, blocked)
 }
 impl Outside for Fake {
     type Board = Board;
@@ -916,6 +936,344 @@ fn s_alert_07_6_no_intent_no_write() {
     p.tick_at(AT_3_30);
     p.assert_in_step("noted by the next run");
     assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3));
+}
+
+// ---- the check is a success only when all of it is saved ----
+
+/// Since when a card has been Red could not be saved: the last success stays where it
+/// was, and the next run notes it.
+#[test]
+fn s_alert_07_6_unsaved_red_start_is_no_success() {
+    for was_successful in [false, true] {
+        let p = Project::new();
+        if was_successful {
+            p.write_board(vec![item("T-1", AT_3)]);
+            p.tick_at(AT_3);
+            assert_eq!(p.state().unwrap()["lastSuccessTick"], AT_3);
+        }
+        p.write_board(vec![with("T-1", STALE, "light", json!("Red"))]);
+        let (state, board, memory) = (p.state(), p.board(), p.memory());
+        let blocked = p.block_memory();
+        let (code, text) = p.tick(&Fake::at(AT_3_30));
+        assert_eq!(code, 2, "{text}");
+        assert!(text.contains("marks.json cannot be written"), "{text}");
+        assert_eq!(p.reason(), "marks.json could not be written");
+        assert_eq!(p.state(), state, "not a success");
+        assert_eq!((p.board(), p.memory()), (board, memory));
+        fs::remove_dir(blocked).unwrap();
+        p.tick_at(AT_9);
+        assert_eq!(p.red_since("T-1").as_deref(), Some(AT_9));
+        assert_eq!(p.state().unwrap()["lastSuccessTick"], AT_9);
+    }
+
+    // Without GitHub it is not recorded as degraded either; saved, it is.
+    let p = Project::new();
+    let red = with("T-1", STALE, "light", json!("Red"));
+    p.write_board(vec![red, with_pr("T-2")]);
+    let mut offline = Fake::at(AT_3);
+    offline.github = FakeScenario::Unavailable;
+    let blocked = p.block_memory();
+    assert_eq!(p.tick(&offline).0, 2);
+    assert_eq!(p.state(), None);
+    fs::remove_dir(blocked).unwrap();
+    assert_eq!(p.tick(&offline).0, 3);
+    let state = p.state().unwrap();
+    assert_eq!(state["degraded"]["at"], AT_3, "{state}");
+    assert_eq!(state["lastSuccessTick"], Value::Null);
+}
+
+/// What this run wrote to the board is neither lost nor written again.
+#[test]
+fn s_alert_07_6_unsaved_red_start_keeps_what_was_written() {
+    let p = Project::new();
+    let red = with("T-2", STALE, "light", json!("Red"));
+    p.write_board(vec![item("T-1", STALE), red]);
+    let (fake, blocked) = blocked_after_commit(&p, Fake::at(AT_3));
+    let (code, text) = p.tick(&fake);
+    assert_eq!(code, 2, "{text}");
+    assert_eq!(p.reason(), "marks.json could not be written");
+    assert_eq!(p.state(), None);
+    p.assert_in_step("written and noted");
+    assert_eq!(p.red_since("T-2"), None);
+    let board = p.board();
+    fs::remove_dir(blocked).unwrap();
+    p.tick_at(AT_3_30);
+    p.assert_in_step("next run");
+    assert_eq!(p.board(), board);
+    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3));
+    assert_eq!(p.red_since("T-2").as_deref(), Some(AT_3_30));
+    assert_eq!(p.state().unwrap()["lastSuccessTick"], AT_3_30);
+}
+
+/// Setting a card to Yellow ends its Red start together with that write, so a failure
+/// afterwards, or an interruption, cannot leave the old one for the next Red.
+#[test]
+fn s_alert_07_5_yellow_ends_the_red_start_at_once() {
+    let p = Project::new();
+    p.write_board(vec![
+        with_pr("T-1"),
+        with("T-2", STALE, "light", json!("Red")),
+    ]);
+    let main = p.board();
+    p.tick_at(AT_3);
+    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3));
+    // T-2 made progress: something to save after the write.
+    let mut cards = serde_json::from_slice::<Value>(&main).unwrap()["items"].clone();
+    cards[1]["updatedAt"] = json!("2026-01-06T03:10:00Z");
+    p.write_board(cards.as_array().unwrap().clone());
+    let mut running = Fake::at(AT_3_30);
+    running.github = FakeScenario::Running;
+    let (running, blocked) = blocked_after_commit(&p, running);
+    let (code, text) = p.tick(&running);
+    assert_eq!(code, 2, "{text}");
+    assert_eq!(p.card(0)["light"], "Yellow");
+    assert_eq!(p.red_since("T-1"), None);
+    assert_eq!(p.red_since("T-2").as_deref(), Some(AT_3), "not saved");
+    fs::remove_dir(blocked).unwrap();
+    p.tick_at(AT_9);
+    assert_eq!(p.card(0)["light"], "Red");
+    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_9));
+}
+
+// ---- what a killed run leaves in the folder ----
+
+/// Number of a process that has ended.
+fn ended_pid() -> u32 {
+    let mut child = Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    pid
+}
+
+#[test]
+fn should_remove_own_temporary_file_of_an_ended_process() {
+    let p = Project::new();
+    let own = p.files().marks.parent().unwrap().to_path_buf();
+    let (gone, other) = (ended_pid(), ended_pid());
+    let running = std::process::id();
+    let left = own.join(format!("marks.json.{gone}.tmp"));
+    fs::write(&left, "cut o").unwrap();
+    // Ended too, but Windows still knows it: this test holds a handle to it.
+    let mut held = Command::new("cmd").args(["/c", "exit"]).spawn().unwrap();
+    held.wait().unwrap();
+    let left_held = own.join(format!("marks.json.{}.tmp", held.id()));
+    fs::write(&left_held, "").unwrap();
+    let kept = [
+        own.join(format!("marks.json.{running}.tmp")),
+        own.join(format!("config.json.{gone}.tmp")),
+        own.join(format!("marks.json.{gone}.tmp.bak")),
+        own.join(format!("marks.json.0{gone}.tmp")),
+        own.join(format!("my-marks.json.{gone}.tmp")),
+        own.join("marks.json..tmp"),
+        own.join("marks.json.0.tmp"),
+        own.join("marks.json.+4.tmp"),
+        own.join("marks.json.copy.tmp"),
+        own.join("marks.json.tmp"),
+        p.0.join(format!("docs/marks.json.{gone}.tmp")),
+        p.0.join(format!("marks.json.{gone}.tmp")),
+    ];
+    for path in &kept {
+        fs::write(path, "keep").unwrap();
+    }
+    let folder = own.join(format!(
+        "marks.json.{}.tmp",
+        if other == gone { 4_000_000_000 } else { other }
+    ));
+    fs::create_dir(&folder).unwrap();
+
+    // The file may be all there is of a memory that cannot be used.
+    let memory = p.memory();
+    fs::write(p.files().marks, "damaged").unwrap();
+    assert_eq!(p.launch("tick").0, Some(1));
+    assert!(left.exists(), "unusable memory");
+    fs::write(p.files().marks, &memory).unwrap();
+    // Observing changes only its own files.
+    p.set_mode("observe");
+    assert_eq!(p.launch("tick").0, Some(0));
+    assert!(left.exists(), "observe");
+    // Another run is still working.
+    p.set_mode("write");
+    let lock = InstanceLock::acquire(&p.files().lock).unwrap();
+    assert_eq!(p.launch("tick").0, Some(4));
+    assert!(left.exists(), "locked");
+    drop(lock);
+
+    let (code, text) = p.launch("tick");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(!left.exists(), "left behind");
+    assert!(!left_held.exists(), "left behind, still known");
+    drop(held);
+    assert!(!text.contains("could not remove"), "{text}");
+    for path in &kept {
+        assert_eq!(fs::read(path).unwrap(), b"keep", "{}", path.display());
+    }
+    assert!(folder.is_dir());
+}
+
+/// It cannot be removed: said, and the check goes on.
+#[test]
+fn should_go_on_when_a_temporary_file_cannot_be_removed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let p = Project::new();
+    let left = p
+        .files()
+        .marks
+        .with_file_name(format!("marks.json.{}.tmp", ended_pid()));
+    let open = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .share_mode(0)
+        .open(&left)
+        .unwrap();
+    let (code, text) = p.launch("tick");
+    assert_eq!(code, Some(0), "{text}");
+    assert!(
+        text.contains("warning: could not remove marks.json."),
+        "{text}"
+    );
+    p.assert_in_step("not removed");
+    drop(open);
+}
+
+// ---- each part of the comparisons on its own ----
+
+/// One part of an interrupted write on the board is enough, but only the monitor's own,
+/// on that card, with that time.
+#[test]
+fn should_recognize_an_interrupted_write_by_any_one_part() {
+    let p = Project::new();
+    killed_at(&p, Step::AfterWrite);
+    let (card, open) = (p.card(0), Memory::load(&p.files().marks).unwrap());
+    let is_known = |card: &Value| {
+        p.write_board(vec![item("T-0", STALE), card.clone()]);
+        let recovered = open.recovered(&p.files().board).unwrap();
+        assert_eq!(
+            recovered.written().is_empty(),
+            recovered.red_since("T-1").is_none()
+        );
+        !recovered.written().is_empty()
+    };
+    let bare = item("T-1", STALE);
+    assert!(!is_known(&bare), "nothing of it");
+    let light: &[&str] = &["light", "lightReason", "updatedAt"];
+    for part in [light, &["history"], &["notes"]] {
+        let mut only = bare.clone();
+        for key in part {
+            only[*key] = card[*key].clone();
+        }
+        assert!(is_known(&only), "only {part:?}");
+        let mut elsewhere = only.clone();
+        elsewhere["id"] = json!("T-2");
+        assert!(!is_known(&elsewhere), "{part:?} of another card");
+        // Another time, with everything else the same.
+        let text = only.to_string();
+        let later = text.replace(AT_3, AT_3_30);
+        assert_ne!(later, text);
+        assert!(
+            !is_known(&serde_json::from_str(&later).unwrap()),
+            "{part:?} at another time"
+        );
+    }
+    // Only the time.
+    assert!(
+        !is_known(&with("T-1", AT_3, "comment", json!(""))),
+        "only the time"
+    );
+    let wrong = [
+        ("light", "light", json!("Yellow")),
+        ("light", "lightReason", json!("another")),
+        ("history", "by", json!("AIAD")),
+        ("history", "note", json!("another")),
+        ("notes", "by", json!("AIAD")),
+        ("notes", "text", json!("another")),
+    ];
+    for (part, key, value) in wrong {
+        let mut only = bare.clone();
+        if part == "light" {
+            for key in light {
+                only[*key] = card[*key].clone();
+            }
+            only[key] = value;
+        } else {
+            only[part] = card[part].clone();
+            only[part][0][key] = value;
+        }
+        assert!(!is_known(&only), "{part} with another {key}");
+    }
+}
+
+/// Two Red starts of one card: which one is right cannot be told.
+#[test]
+fn s_alert_07_6_repeated_red_start_is_unusable() {
+    let p = Project::new();
+    p.tick_at(AT_3);
+    let good = p.marks();
+    for key in ["same", "since", "progressAt", "status"] {
+        let mut marks = good.clone();
+        let mut again = marks["redStarts"][0].clone();
+        match key {
+            "status" => again[key] = json!("In Review"),
+            "same" => {}
+            _ => again[key] = json!(AT_3_30),
+        }
+        let starts = marks["redStarts"].as_array_mut().unwrap();
+        starts.push(again);
+        let bad = marks.to_string();
+        fs::write(p.files().marks, &bad).unwrap();
+        let board = p.board();
+        let (code, text) = p.tick(&Fake::at(AT_3_30));
+        assert_eq!(code, 1, "{key}: {text}");
+        assert!(text.contains("not readable"), "{key}: {text}");
+        assert_eq!((p.board(), p.memory()), (board, bad.into_bytes()), "{key}");
+    }
+    // Those of two cards are fine.
+    let mut marks = good;
+    let mut other = marks["redStarts"][0].clone();
+    other["cardId"] = json!("T-2");
+    marks["redStarts"].as_array_mut().unwrap().push(other);
+    fs::write(p.files().marks, marks.to_string()).unwrap();
+    p.tick_at(AT_3_30);
+}
+
+/// A card the check could not judge keeps its Red start; one that was judged and has no
+/// light to be set loses it, and so does one only its age made Red.
+#[test]
+fn s_alert_07_5_only_a_judgement_ends_the_red_start() {
+    let p = Project::new();
+    let in_review = || with("T-2", STALE, "status", json!("In Review"));
+    p.write_board(vec![item("T-1", STALE), in_review()]);
+    p.tick_at(AT_3);
+    assert_eq!(p.red_since("T-2").as_deref(), Some(AT_3));
+    let config = fs::read_to_string(p.files().config).unwrap();
+    // Far below longer thresholds there is no verdict.
+    let longer = |status: &str| {
+        let mut config: Value = serde_json::from_str(&config).unwrap();
+        let limits = &mut config["thresholds"][status];
+        assert!(limits.is_object(), "{status}");
+        *limits = json!({ "warn_minutes": 8000, "severe_minutes": 9000 });
+        fs::write(p.files().config, config.to_string()).unwrap();
+    };
+    longer("review_qa");
+    // T-1 is skipped: its pull request is not one of this repository.
+    let url = "https://github.com/other/name/pull/1";
+    let skipped = with("T-1", STALE, "prUrl", json!(url));
+    p.write_board(vec![skipped, in_review()]);
+    let (code, text) = p.tick(&Fake::at(AT_3_30));
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("skipped T-1"), "{text}");
+    assert_eq!(p.card(0)["light"], "Green");
+    assert_eq!(p.red_since("T-1").as_deref(), Some(AT_3), "skipped");
+    assert_eq!(p.red_since("T-2"), None, "judged");
+    // T-1 is judged as well.
+    longer("in_progress");
+    p.write_board(vec![item("T-1", STALE)]);
+    p.tick_at(AT_9);
+    assert_eq!(p.card(0)["light"], "Green");
+    assert_eq!(p.red_since("T-1"), None);
+    fs::write(p.files().config, config).unwrap();
+    p.tick_at("2026-01-06T10:00:00Z");
+    assert_eq!(p.red_since("T-1").as_deref(), Some("2026-01-06T10:00:00Z"));
 }
 
 // ---- observe mode, and what later tasks rely on ----
