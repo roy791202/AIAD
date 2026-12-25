@@ -215,7 +215,7 @@
   - **重新核發 grant 不能重送**：同 key 已有任何版本的紀錄，`reserve` 就回該紀錄。`complete`／`release` 的版本不符 → `Rejected`。
   - 實作唯讀的 `in_flight`，讓卡住的操作查得到（03 §3.4「卡住的操作」）。
   - `complete` 只接受 `COMPLETE_AND_TRIGGER` 與 `BLOCK_DOWNSTREAM_AND_ESCALATE`；`release` 只能移除 InFlight。
-  - 05-4（Owner 2026-12-25 修訂）：每筆紀錄最多只有 operation key、grant 版本、狀態、保留時間（`reserved_at`）與稽核編號（`decision_id`）。`decision_id` 已實作，`reserved_at` 尚未實作（§4.1）；沒有任何自由文字欄位。
+  - 05-4（Owner 2026-12-25 修訂）：每筆紀錄最多只有 operation key、grant 版本、狀態、保留時間（`reserved_at`）與稽核編號（`decision_id`）。兩者都已實作（§4.1）；沒有任何自由文字欄位。
 - **完成定義**：共通＋05-* Green；T08 不退步。
 - **工時**：2 h
 
@@ -289,13 +289,13 @@
 
 ## 4.1 稽核補強：現行程式與規格的差距（2026-12-25）
 
-規格見 03 §3.5。以下是 main `2f3827d6` 的程式與它的差距。**差距 1、2、4 已實作；差距 3 尚未實作。**
+規格見 03 §3.5。以下是 main `2f3827d6` 的程式與它的差距。**四項差距都已實作。**
 
 | # | 現況 | 目標 |
 |---|---|---|
 | 1（已實作） | `execute` 寫 ALLOWED 之後，`reserve` 失敗或回已有的紀錄時直接回覆，沒有第二筆稽核 | 補「未送出」稽核 |
 | 2（已實作） | `complete` 只存結果，紀錄沒有 `decision_id`；`append_audit` 也不回傳它。多筆結果稽核只能靠 reason 比對哪一筆算數 | 紀錄指到對應的稽核 |
-| 3 | 紀錄沒有任何時間；`in_flight` 只有 key、版本與狀態 | 紀錄含 `reserved_at` |
+| 3（已實作） | 紀錄沒有任何時間；`in_flight` 只有 key、版本與狀態 | 紀錄含 `reserved_at` |
 | 4（已實作） | `FakePublishExecutor` 已拒絕內容 digest 改變與同 version 不同 digest。`ports/` 的說明寫了後者，並以「錯誤的意思與 `MergeExecutorPort` 相同」間接涵蓋「不確定就回 `Unavailable`」；**沒有寫的是「內容 digest 已變就拒絕」** | port 說明補上「內容 digest 已變就拒絕」與寫入後核對的要求 |
 
 **後續工單（依序）**
@@ -304,7 +304,7 @@
 |---|---|---|---|---|---|
 | PD-DA-NOTSENT-AUDIT-01 | **已實作**。差距 1；`append_audit` 改為回傳 `decision_id` | `app/evaluate.rs`、`app/execute.rs`、`tests/execute_app.rs` | 無 | 3 h | **是** |
 | PD-DA-RECORD-AUDITID-01 | **已實作**。差距 2；結果與 `decision_id` 一次寫入 | `ports/`、`idempotency_mem.rs`、`app/execute.rs`、`app/reconcile.rs`、03 §3.1.1 與相關測試 | PD-DA-NOTSENT-AUDIT-01 | 5 h | **是** |
-| PD-DA-RECORD-TIME-01 | 差距 3 | 同上 | PD-DA-RECORD-AUDITID-01 | 3 h | **是** |
+| PD-DA-RECORD-TIME-01 | **已實作**。差距 3 | 同上 | PD-DA-RECORD-AUDITID-01 | 3 h | **是** |
 | PD-DA-PUBLISH-CONTRACT-01 | **已實作**。差距 4；只改說明，並確認 fake 的測試涵蓋三項要求 | `ports/`、03 §3.1.1、`publish_fake.rs`、`tests/publish_app.rs` | 無 | 1 h | 合併端不需要；**接真實發布執行端前必須完成**（`asset.publish` 真實化不在 P3 範圍） |
 
 - 改 `ports/` 的簽名時，所有測試的 stub 要一起改才能編譯，所以 PD-DA-RECORD-AUDITID-01 與 PD-DA-RECORD-TIME-01 會超過 5 個檔；每張仍只有一個行為。
@@ -345,6 +345,6 @@
 
 - **交付**：本工單文件（`docs/product-plan/delegated-authority/07-tasks.md`）；13 張 Task 定義，對應 06 §10 追溯表的 Task 欄。
 - **已決定（Owner 2026-12-25）**：T13 的 v0.2.0 基線檔不進版控；07-5 由獨立驗證者在本機執行並留紀錄，見 T13。
-- **已決定（Owner 2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。PD-DA-RECORD-TIME-01 尚未實作。
+- **已決定（Owner 2026-12-25 稽核補強）**：D-AUD-1、D-AUD-2，見 §4.1。四張後續工單都已實作。
 - **仍待 Owner**：**OQ-Epic（步驟 8 建卡前必定，建議 A＝`EPIC-P2-DELAUTH`）**、crate 確切路徑（T01 落地確認，建議 `crates/authority`）。其餘 Q1–Q7 已拍板。
 - **下一步需要 Owner**：核准本工單後才進步驟 8（建 Backlog 看板卡）。步驟 8 才會以**外科式最小 diff** 追加 `docs/board.json`（Epic→Feature→Story→Task，灰燈/Backlog），本機跑 `validate-board` 驗證後再提交，**絕不整檔重新序列化**。

@@ -365,7 +365,8 @@ pub trait AuditStorePort {
 
 /// 一個 operation key 只有一筆紀錄；grant 版本是紀錄內容，不是查詢條件。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OperationRecord { pub grant_version: u64, pub state: OperationState }
+/// reserved_at：保留的時間，寫入後不改（§3.5，PD-DA-RECORD-TIME-01）。
+pub struct OperationRecord { pub grant_version: u64, pub reserved_at: String, pub state: OperationState }
 
 /// decision_id：結案的那筆稽核；同一個操作有多筆時，只有它算數（§3.5，PD-DA-RECORD-AUDITID-01）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -374,7 +375,8 @@ pub enum OperationState { InFlight, Completed { outcome: ExecutorOutcome, decisi
 pub trait IdempotencyStorePort {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError>;
     /// 沒有紀錄 → 記為 InFlight 並回 None。**任何版本**已有紀錄 → 不改動，回該紀錄。
-    fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64)
+    /// reserved_at 不是真實的 UTC 時間（含佔位值）→ Rejected，不改動。
+    fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64, reserved_at: &str)
         -> Result<Option<OperationRecord>, PortError>;
     /// 只接受 InFlight 的紀錄、相同版本，以及 CompleteAndTrigger 或
     /// BlockDownstreamAndEscalate；其餘，以及空白的 decision_id，回 Rejected，不改動。
@@ -578,8 +580,8 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 **卡住的操作：怎麼看見、誰處理**
 - **成因**：`reserve` 後當機；逾時後平台一直是 `NotApplied`；派發後 grant 被撤銷或重新核發。這個 head 會一直停在 InFlight，引擎刻意不自動解開。
 - **看見**：`IdempotencyStorePort::in_flight()` 列出 key 與版本。重放不寫稽核，所以**不能靠重放次數發現**。
-- **卡了多久**：看**冪等紀錄自己的保留時間** `reserved_at`（§3.5，**待實作**）。**不可用稽核中最後一筆 ALLOWED 的 `time` 推算**：同一個 key 在送出之後仍可能再出現 ALLOWED（例如又呼叫一次 `evaluate`、並行中沒有搶到保留的那一次、寫完結果稽核但 `complete` 失敗），推算出來的時間會太晚，讓卡住的操作看起來還很新。
-- **沒有可靠的時間就交人處理**：紀錄沒有 `reserved_at`、格式錯誤、晚於現在，或現在的時間讀不到，都直接交給 Owner，不可當成「還沒超過期限」。`reserved_at` 實作之前，所有 InFlight 都屬於這種情況。
+- **卡了多久**：看**冪等紀錄自己的保留時間** `reserved_at`（§3.5）。**不可用稽核中最後一筆 ALLOWED 的 `time` 推算**：同一個 key 在送出之後仍可能再出現 ALLOWED（例如又呼叫一次 `evaluate`、並行中沒有搶到保留的那一次、寫完結果稽核但 `complete` 失敗），推算出來的時間會太晚，讓卡住的操作看起來還很新。
+- **沒有可靠的時間就交人處理**：紀錄沒有 `reserved_at`、格式錯誤、晚於現在，或現在的時間讀不到，都直接交給 Owner，不可當成「還沒超過期限」。
 - **誰負責**：呼叫方要定期查 `in_flight()`，先呼叫 `reconcile`；超過期限仍在就交給 **Owner**。P2 沒有排程，只提供查詢；P3 開旗標前必須有定期檢查與通知，期限由 Owner 定（P3 的 08 §8）。
 - **怎麼解**：Owner 先看平台上的實際狀態。還沒合併 → 最安全是推一個新 head（asset 則用新 version），得到新的 key 與全新的判定。已合併 → 由 Owner 人工確認結案，下游的釋放也由 Owner 決定。**不可手動刪改冪等紀錄**來重送。
 - **平台已 `Applied` 但沒有紀錄**（別人合併，或紀錄遺失）：`execute` 回 RECONCILE、`reconcile` 回 BLOCKED，引擎永遠不會自動結案，一樣由 Owner 人工結案。
@@ -588,7 +590,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 ### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
 
-> **狀態**：「未送出」稽核（PD-DA-NOTSENT-AUDIT-01）與 `complete` 保存 `decision_id`（PD-DA-RECORD-AUDITID-01）**已實作**；發布執行端的說明文字（PD-DA-PUBLISH-CONTRACT-01）**已實作**；`reserved_at` **尚未實作**。差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
+> **狀態**：「未送出」稽核（PD-DA-NOTSENT-AUDIT-01）、`complete` 保存 `decision_id`（PD-DA-RECORD-AUDITID-01）、`reserved_at`（PD-DA-RECORD-TIME-01）與發布執行端的說明文字（PD-DA-PUBLISH-CONTRACT-01）**都已實作**。差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
 
 **稽核的 ALLOWED 代表什麼**
 
@@ -631,7 +633,7 @@ ALLOWED 只代表寫入當下**權限通過**，不代表已送出或已生效�
 - 由 `reserve` 寫進紀錄，值取自步驟 3 快照的時間（UTC）。只要時鐘沒有被調整，它一定早於送出，所以推算的等待時間只會偏長，不會漏報。**這個前提不成立時不能保證**：時鐘往回調，等待時間會偏短；`reserved_at` 晚於現在就視為沒有可靠時間，交 Owner 處理（§3.4）。
 - 之後的 `reserve`、重放、重新核發 grant 與 `complete` 都不改它。`release` 後重新保留才會有新的時間。
 
-**契約變更**（`complete`、`OperationState` 與 `append_audit` 已套用；`reserved_at` 尚未套用）
+**契約變更**（已全部套用）
 
 ```rust
 pub enum OperationState { InFlight, Completed { outcome: ExecutorOutcome, decision_id: String } }

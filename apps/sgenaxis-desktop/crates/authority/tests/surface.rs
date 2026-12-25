@@ -344,8 +344,12 @@ fn s_da_structural_port_signatures_are_pinned() {
     let _: fn(&mut dyn AuditStorePort, &AuditEvent) -> PortResult<()> = |p, e| p.append(e);
     let _: fn(&dyn IdempotencyStorePort, &Key) -> PortResult<Option<OperationRecord>> =
         |p, k| p.state(k);
-    let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<Option<OperationRecord>> =
-        |p, k, v| p.reserve(k, v);
+    let _: fn(
+        &mut dyn IdempotencyStorePort,
+        &Key,
+        u64,
+        &str,
+    ) -> PortResult<Option<OperationRecord>> = |p, k, v, t| p.reserve(k, v, t);
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64, ExecutorOutcome, &str) -> PortResult<()> =
         |p, k, v, o, id| p.complete(k, v, o, id);
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<()> =
@@ -1000,6 +1004,7 @@ pub fn authorize(snapshot: &RequestSnapshot) -> Authorization {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError>;
 "#,
     ),

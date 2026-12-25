@@ -74,6 +74,7 @@ fn sent_version(
         Ok(Some(OperationRecord {
             grant_version,
             state: OperationState::InFlight,
+            ..
         })) => Ok(grant_version),
         Ok(Some(OperationRecord {
             state: OperationState::Completed { outcome, .. },

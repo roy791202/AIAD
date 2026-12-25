@@ -24,6 +24,9 @@ const SECRET: &str = "ghp_FAKE0SECRET0FOR0TESTS";
 const OTHER_DIGEST: &str =
     "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
+/// When the sample snapshot was taken.
+const NOW: &str = "2026-12-15T00:00:00Z";
+
 /// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
 fn settled(outcome: ExecutorOutcome) -> OperationState {
     settled_by(outcome, "decision-2")
@@ -113,14 +116,15 @@ impl Store {
         }
         Ok(())
     }
-    fn ensure_in_flight(&self, key: &OperationKey, grant_version: u64) -> Result<(), PortError> {
-        let expected = OperationRecord {
-            grant_version,
-            state: OperationState::InFlight,
-        };
-        let is_in_flight = self.records.get(key.as_str()) == Some(&expected);
-        let refused = || PortError::Rejected("not in flight".into());
-        is_in_flight.then_some(()).ok_or_else(refused)
+    fn in_flight_as(
+        &mut self,
+        key: &OperationKey,
+        version: u64,
+    ) -> Result<&mut OperationRecord, PortError> {
+        let record = self.records.get_mut(key.as_str());
+        record
+            .filter(|r| r.grant_version == version && r.state == OperationState::InFlight)
+            .ok_or_else(|| PortError::Rejected("not in flight".into()))
     }
 }
 
@@ -138,6 +142,7 @@ impl IdempotencyStorePort for SharedStore {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut store = lock(&self.0);
         store.step("reserve")?;
@@ -146,6 +151,7 @@ impl IdempotencyStorePort for SharedStore {
         }
         let record = OperationRecord {
             grant_version,
+            reserved_at: reserved_at.into(),
             state: OperationState::InFlight,
         };
         store.records.insert(operation_key.as_str().into(), record);
@@ -160,13 +166,9 @@ impl IdempotencyStorePort for SharedStore {
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
-        store.ensure_in_flight(operation_key, grant_version)?;
+        let record = store.in_flight_as(operation_key, grant_version)?;
         assert!(!decision_id.trim().is_empty());
-        let record = OperationRecord {
-            grant_version,
-            state: settled_by(outcome, decision_id),
-        };
-        store.records.insert(operation_key.as_str().into(), record);
+        record.state = settled_by(outcome, decision_id);
         Ok(())
     }
     fn release(
@@ -176,7 +178,7 @@ impl IdempotencyStorePort for SharedStore {
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("release")?;
-        store.ensure_in_flight(operation_key, grant_version)?;
+        store.in_flight_as(operation_key, grant_version)?;
         store.records.remove(operation_key.as_str());
         Ok(())
     }
@@ -401,6 +403,7 @@ impl World {
         let key = OperationKey::for_request(&self.request);
         let record = OperationRecord {
             grant_version: 1,
+            reserved_at: NOW.into(),
             state,
         };
         let mut store = lock(&self.store.0);

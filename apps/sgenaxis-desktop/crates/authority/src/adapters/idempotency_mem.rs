@@ -1,6 +1,6 @@
 //! In-memory records of what was sent. They end with the program, so they cannot protect
 //! a real merge: before P3 enables one, a store that survives a restart has to replace it.
-use crate::core::contracts::{is_clear_text, ExecutorOutcome, OperationKey};
+use crate::core::contracts::{is_clear_text, utc_instant, ExecutorOutcome, OperationKey};
 use crate::ports::{IdempotencyStorePort, OperationRecord, OperationState, PortError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -39,13 +39,9 @@ impl Shared {
         operation_key: &OperationKey,
         grant_version: u64,
     ) -> Result<&mut OperationRecord, PortError> {
-        let expected = OperationRecord {
-            grant_version,
-            state: OperationState::InFlight,
-        };
         let record = self.records.get_mut(operation_key);
         record
-            .filter(|record| **record == expected)
+            .filter(|r| r.grant_version == grant_version && r.state == OperationState::InFlight)
             .ok_or_else(|| rejected("the operation is not in flight for this grant version"))
     }
 }
@@ -59,13 +55,18 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut shared = self.open()?;
+        if utc_instant(reserved_at).is_none() {
+            return Err(rejected("this is not a real time"));
+        }
         if let Some(record) = shared.records.get(operation_key) {
             return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
+            reserved_at: reserved_at.to_owned(),
             state: OperationState::InFlight,
         };
         shared.records.insert(operation_key.clone(), record);
@@ -141,7 +142,7 @@ mod tests {
             asset: None,
         });
         let mut store = InMemoryIdempotencyStore::default();
-        store.reserve(&key, 1).unwrap();
+        store.reserve(&key, 1, "2026-12-15T00:00:00Z").unwrap();
         let other = store.clone();
         let panicked = std::thread::spawn(move || {
             let _held = other.shared.lock();
@@ -154,7 +155,7 @@ mod tests {
             assert!(matches!(result, Err(PortError::Unavailable(_))));
         };
         failed(store.state(&key).map(|_| ()));
-        failed(store.reserve(&key, 1).map(|_| ()));
+        failed(store.reserve(&key, 1, "2026-12-15T00:00:01Z").map(|_| ()));
         failed(store.complete(&key, 1, ExecutorOutcome::CompleteAndTrigger, "decision-1"));
         failed(store.release(&key, 1));
         failed(store.in_flight().map(|_| ()));
