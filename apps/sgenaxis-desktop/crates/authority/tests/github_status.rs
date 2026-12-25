@@ -528,6 +528,12 @@ fn s_p3_01_1_incomplete_answers_do_not_pass() {
         let mut answers = ready();
         let object = answers[at].pointer_mut(parent).unwrap();
         object.as_object_mut().unwrap().remove(key).unwrap();
+        if matches!(at, 0 | LAST) {
+            // Not the same as an answer that is not known yet.
+            let status = ask(answers.iter().map(printed).collect());
+            let unavailable = matches!(status, Err(PortError::Unavailable(_)));
+            assert!(unavailable, "{at}{parent}/{key} left out: {status:?}");
+        }
         check(at, answers, &format!("{parent}/{key} left out"));
         for value in [json!({ "x": 1 }), json!("7"), json!(-1)] {
             let mut answers = ready();
@@ -557,6 +563,11 @@ fn s_p3_01_1_answer_about_something_else_is_unavailable() {
         ("/head/sha", json!(format!("{}/../x", &HEAD[..34]))),
     ] {
         let answers = with_pull(|p| *p.pointer_mut(pointer).unwrap() = value.clone());
+        // If it were taken, there would be no run of that head, and no job to ask for.
+        let answers = match pointer {
+            "/head/sha" => without(JOBS, answers),
+            _ => answers,
+        };
         let status = ask(answers.iter().map(printed).collect());
         let unavailable = matches!(status, Err(PortError::Unavailable(_)));
         assert!(unavailable, "{pointer} = {value}: {status:?}");
@@ -614,7 +625,10 @@ fn s_p3_01_1_incomplete_list_does_not_pass() {
             "another total",
             vec![page(101, first()), page(102, others(1))],
         ),
-        ("one of them twice", vec![page(2, vec![mine(), mine()])]),
+        (
+            "one of them twice",
+            vec![page(3, [others(1), others(1), vec![mine()]].concat())],
+        ),
         ("more than announced", vec![page(0, vec![mine()])]),
         ("more pages than there can be", endless.collect()),
     ] {
