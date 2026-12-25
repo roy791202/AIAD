@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T23:57:30+08:00",
+  "updatedAt": "2026-12-26T02:05:01+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -35103,7 +35103,7 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-25T23:08:21+08:00",
-      "updatedAt": "2026-12-25T23:08:21+08:00",
+      "updatedAt": "2026-12-26T02:05:01+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -35143,6 +35143,11 @@
           "at": "2026-12-25T23:08:21+08:00",
           "by": "dev-agent",
           "text": "啟用前要 Owner 決定：打開後每次檢查都會改看板，git 一直顯示有未提交的變更，main 有新看板時 git pull 會被擋，要先跑 board restore；會自動 commit 看板的程式會讓 monitor 之後以 exit 5 停住（OQ-R7 未決）；EluSlot App 目前不顯示這個欄位。"
+        },
+        {
+          "at": "2026-12-26T02:05:01+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正（#389）：exit 2 一律不寫看板欄位，包括只有一張卡片寫不進去的情況；看板上的 monitor 若不是 monitor 自己上次寫的值，只警告、不覆蓋，與 board restore 一致，--help 寫明如何恢復。exit 3 仍顯示降級原因，不變。"
         }
       ],
       "history": [
