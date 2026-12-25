@@ -39517,15 +39517,17 @@
       "level": "Task",
       "title": "冪等紀錄保存保留時間 reserved_at",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T19:41:49+08:00",
       "startedAt": "2026-12-25T19:41:49+08:00",
-      "updatedAt": "2026-12-25T19:41:49+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/381",
       "estimate": {
         "hours": 3
@@ -39544,6 +39546,11 @@
           "at": "2026-12-25T19:41:49+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（28 個測試因斷言失敗），再 GREEN。新增 4 個測試；S-DA-05-4 的斷言只再放寬 reserved_at 一個文字欄位，並要求它等於稽核的時間。故意改壞 15 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #381 已 squash 合併（bfd002bc），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39553,6 +39560,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #381 已合併（bfd002bc）。"
         }
       ]
     },
@@ -39561,15 +39575,17 @@
       "level": "Task",
       "title": "冪等紀錄保存結案稽核的 decision_id",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T18:41:10+08:00",
       "startedAt": "2026-12-25T17:35:00+08:00",
-      "updatedAt": "2026-12-25T18:41:10+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/379",
       "estimate": {
         "hours": 5
@@ -39590,6 +39606,11 @@
           "at": "2026-12-25T18:41:10+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（18 個測試因斷言失敗），再 GREEN。新增 5 個測試，其中 s_da_05_3_one_settles_with_its_own_audit 與 s_da_07_3_existing_record_records_not_sent 描述既有行為，一加上就通過；後者補 #377 驗證時指出的 publish 測試缺口。S-DA-05-4 的斷言只放寬到 decision_id 一個文字欄位。s_da_06_3_only_the_one_that_settles_reports_its_result 改為：沒結案的稽核即使結論相同也不算數。故意改壞 16 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #379 已 squash 合併（c8c86b9e），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39599,6 +39620,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #379 已合併（c8c86b9e）。"
         }
       ]
     },
@@ -39823,15 +39851,17 @@
       "level": "Task",
       "title": "發布執行端的契約寫明三項要求",
       "parentId": "S-DA-07",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T21:18:16+08:00",
       "startedAt": "2026-12-25T21:18:16+08:00",
-      "updatedAt": "2026-12-25T21:18:16+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/383",
       "estimate": {
         "hours": 1
@@ -39851,6 +39881,11 @@
           "at": "2026-12-25T21:18:16+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。前兩項要求原本就有測試。第三項缺「寫入後核對不符」，所以 fake 多一種回答 ChangedWhilePublishing，並補 2 個測試；先 RED（2 個測試因斷言失敗），再 GREEN。故意改壞 11 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #383 已 squash 合併（ab29db19），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39860,6 +39895,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #383 已合併（ab29db19）。"
         }
       ]
     },
