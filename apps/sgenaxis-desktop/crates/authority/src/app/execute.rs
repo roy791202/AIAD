@@ -139,13 +139,14 @@ pub fn execute(
     };
     let id = Some(receipt.external_operation_id()).filter(|id| is_clear_text(id));
     let decision = result_decision(outcome, &after);
-    let is_recorded = append_audit(&mut ports.evidence, &after, &decision, id).is_ok();
-    let is_settled = outcome != ExecutorOutcome::Reconcile
-        && is_recorded
-        && ports
+    // The record names the event of this result, so that one counts and no other does.
+    let is_settled = match append_audit(&mut ports.evidence, &after, &decision, id) {
+        Ok(decision_id) if outcome != ExecutorOutcome::Reconcile => ports
             .idempotency
-            .complete(&key, version, outcome, "unlinked")
-            .is_ok();
+            .complete(&key, version, outcome, &decision_id)
+            .is_ok(),
+        _ => false,
+    };
     Ok(if is_settled {
         outcome
     } else {

@@ -1,6 +1,6 @@
 //! In-memory records of what was sent. They end with the program, so they cannot protect
 //! a real merge: before P3 enables one, a store that survives a restart has to replace it.
-use crate::core::contracts::{ExecutorOutcome, OperationKey};
+use crate::core::contracts::{is_clear_text, ExecutorOutcome, OperationKey};
 use crate::ports::{IdempotencyStorePort, OperationRecord, OperationState, PortError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -83,6 +83,9 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         match outcome {
             ExecutorOutcome::CompleteAndTrigger | ExecutorOutcome::BlockDownstreamAndEscalate => {}
             _ => return Err(rejected("this outcome does not end an operation")),
+        }
+        if !is_clear_text(decision_id) {
+            return Err(rejected("the result names no audit event"));
         }
         let record = shared.in_flight(operation_key, grant_version)?;
         record.state = OperationState::Completed {

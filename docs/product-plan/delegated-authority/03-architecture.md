@@ -326,7 +326,7 @@ pub fn authorize(snapshot: &RequestSnapshot) -> Authorization {
 
 ```rust
 // ports/mod.rs（PortError、RegistryPort、IdentityPort、CertificationPort、ClockPort、
-// PlatformStatusPort、MergeReceipt、OperationState 維持 T01 現況，不改）
+// PlatformStatusPort、MergeReceipt 維持 T01 現況，不改）
 
 /// 唯讀。沒有任何能改變開關、預算或清單的方法。
 pub trait PolicyPort {
@@ -360,8 +360,12 @@ pub trait AuditStorePort {
 }
 
 /// 一個 operation key 只有一筆紀錄；grant 版本是紀錄內容，不是查詢條件。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperationRecord { pub grant_version: u64, pub state: OperationState }
+
+/// decision_id：結案的那筆稽核；同一個操作有多筆時，只有它算數（§3.5，PD-DA-RECORD-AUDITID-01）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OperationState { InFlight, Completed { outcome: ExecutorOutcome, decision_id: String } }
 
 pub trait IdempotencyStorePort {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError>;
@@ -369,9 +373,10 @@ pub trait IdempotencyStorePort {
     fn reserve(&mut self, operation_key: &OperationKey, grant_version: u64)
         -> Result<Option<OperationRecord>, PortError>;
     /// 只接受 InFlight 的紀錄、相同版本，以及 CompleteAndTrigger 或
-    /// BlockDownstreamAndEscalate；其餘回 Rejected，不改動。
-    fn complete(&mut self, operation_key: &OperationKey, grant_version: u64, outcome: ExecutorOutcome)
-        -> Result<(), PortError>;
+    /// BlockDownstreamAndEscalate；其餘，以及空白的 decision_id，回 Rejected，不改動。
+    /// 結果與 decision_id 一次寫入，不可只存一半。
+    fn complete(&mut self, operation_key: &OperationKey, grant_version: u64,
+                outcome: ExecutorOutcome, decision_id: &str) -> Result<(), PortError>;
     /// 移除 InFlight 紀錄。只可在 executor 明確回 Rejected（確定沒有生效）後呼叫；
     /// 沒有紀錄、版本不符或已 Completed 時回 Rejected，不改動。
     fn release(&mut self, operation_key: &OperationKey, grant_version: u64) -> Result<(), PortError>;
@@ -453,7 +458,7 @@ pub(in crate::app) fn collect_snapshot(ports: &EvaluatePorts<'_>, request: &Auth
 pub(in crate::app) fn append_audit(
     ports: &mut EvaluatePorts<'_>, snapshot: &RequestSnapshot,
     decision: &Decision, external_operation_id: Option<&str>,
-) -> Result<(), PortError>;
+) -> Result<String, PortError>;     // 回傳寫入的 decision_id（PD-DA-NOTSENT-AUDIT-01）
 ```
 
 補充規則：
@@ -540,13 +545,13 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 3. **用 `collect_snapshot` 重新讀取全部證據，再呼叫 `authorize`**（它一定先跑 `evaluate_core`），不可沿用舊快照或傳入的決策。`Refused` → 寫一筆稽核並 `Err`。
 4. `NeedsReconcile`（`remote` 是 `Applied` 或 `Unknown`）→ 寫稽核、`Ok(RECONCILE)`，不呼叫 executor。asset.publish 但 `publish` 為 `None` → 寫稽核、`Err(BLOCKED)`。
 5. 先寫一筆 ALLOWED 稽核；寫不進去 → `Err(BLOCKED)`，不呼叫 executor。
-6. 用憑證裡的 key 與 grant 版本 `reserve`；失敗 → `Err(BLOCKED)`；已有紀錄 → 依下表。這兩種都沒有送出，要補一筆「未送出」稽核（§3.5，**待實作**）。
+6. 用憑證裡的 key 與 grant 版本 `reserve`；失敗 → `Err(BLOCKED)`；已有紀錄 → 依下表。這兩種都沒有送出，要補一筆「未送出」稽核（§3.5）。
 7. 把憑證交給 executor **一次**；一次 `execute` 只呼叫一次 `authorize`。`Rejected` → `release`、寫 BLOCKED 稽核、`Err(BLOCKED)`；`release` 失敗也一樣回 `Err(BLOCKED)`，紀錄留在 InFlight。`Unavailable` → 查一次平台權威狀態並記入稽核 `evidence_refs`，然後 `Ok(RECONCILE)`，保留 InFlight，不重試；之後由 `reconcile` 結案。
 8. 有 receipt → 重讀平台狀態，receipt 的 SHA（或 version＋digest）與 target（或 asset ID＋channel）必須與請求及 `RemoteState::Applied` 一致：
    - 一致且 `post_merge` 通過 → `COMPLETE_AND_TRIGGER`。
    - 一致且 `post_merge` 失敗 → `BLOCK_DOWNSTREAM_AND_ESCALATE`。
    - 不一致、`Pending`、`Unknown` 或讀不到 → `RECONCILE`。
-9. 先寫結果稽核（帶 `external_operation_id`），再 `complete`。任一步失敗 → `Ok(RECONCILE)`，保留 InFlight。`RECONCILE` 不呼叫 `complete`。`complete` 要一併保存這筆稽核的 `decision_id`（§3.5，**待實作**）。
+9. 先寫結果稽核（帶 `external_operation_id`），再 `complete`。任一步失敗 → `Ok(RECONCILE)`，保留 InFlight。`RECONCILE` 不呼叫 `complete`。`complete` 要一併保存這筆稽核的 `decision_id`（§3.5）。
 
 | 冪等紀錄 | 重放時回覆 |
 |---|---|
@@ -563,7 +568,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 - `Applied` 且 `target` 相符、`post_merge` 通過、head（或 `result_ref` 的 digest）等於請求的、registry 回傳的 grant 與紀錄同版本且仍是 active → `COMPLETE_AND_TRIGGER`，並 `complete`。
 - `NotApplied` 且平台保護拒絕 → `Err(BLOCKED)`。
 - 其他（派發後撤銷或重新核發、不明、讀不到、`NotApplied`、`Pending`）→ `Ok(RECONCILE)`。不承諾撤回。
-- 每次都先寫一筆稽核，再 `complete`；任一步失敗 → `Ok(RECONCILE)`。`complete` 一樣要保存這筆稽核的 `decision_id`（§3.5，**待實作**）。
+- 每次都先寫一筆稽核，再 `complete`；任一步失敗 → `Ok(RECONCILE)`。`complete` 一樣要保存這筆稽核的 `decision_id`（§3.5）。
 - 除了上面兩種 `complete`，紀錄一律留在 InFlight。**`reconcile` 絕不呼叫 `release`**：平台現在說沒套用，不代表已送出的請求不會晚到。
 
 **卡住的操作：怎麼看見、誰處理**
@@ -579,7 +584,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 ### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
 
-> **狀態**：這是目標規格，**現行程式尚未實作**；差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
+> **狀態**：「未送出」稽核（PD-DA-NOTSENT-AUDIT-01）與 `complete` 保存 `decision_id`（PD-DA-RECORD-AUDITID-01）**已實作**；`reserved_at` 與發布執行端的說明文字**尚未實作**。差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
 
 **稽核的 ALLOWED 代表什麼**
 
@@ -622,7 +627,7 @@ ALLOWED 只代表寫入當下**權限通過**，不代表已送出或已生效�
 - 由 `reserve` 寫進紀錄，值取自步驟 3 快照的時間（UTC）。只要時鐘沒有被調整，它一定早於送出，所以推算的等待時間只會偏長，不會漏報。**這個前提不成立時不能保證**：時鐘往回調，等待時間會偏短；`reserved_at` 晚於現在就視為沒有可靠時間，交 Owner 處理（§3.4）。
 - 之後的 `reserve`、重放、重新核發 grant 與 `complete` 都不改它。`release` 後重新保留才會有新的時間。
 
-**契約變更（目標，尚未套用到 `ports/`）**
+**契約變更**（`complete`、`OperationState` 與 `append_audit` 已套用；`reserved_at` 尚未套用）
 
 ```rust
 pub enum OperationState { InFlight, Completed { outcome: ExecutorOutcome, decision_id: String } }

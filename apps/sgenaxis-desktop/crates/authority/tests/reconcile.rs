@@ -630,7 +630,7 @@ fn s_da_06_2_published_digest_must_be_the_requested_one() {
         (
             DIGEST.to_owned(),
             ExecutorOutcome::CompleteAndTrigger,
-            completed(),
+            settled_by(ExecutorOutcome::CompleteAndTrigger, "decision-1"),
         ),
         (
             "d".repeat(64),
