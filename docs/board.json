@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T21:03:03+08:00",
+  "updatedAt": "2026-12-25T21:33:23+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -37521,10 +37521,12 @@
       "level": "Story",
       "title": "S-DA-01 空殼＋contracts＋default-deny 基線（M-A）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-25T19:30:00+08:00",
+      "completedAt": "2026-12-25T21:33:23+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T21:33:23+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "Green",
@@ -37642,6 +37644,11 @@
           "at": "2026-12-25T19:30:00+08:00",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "text": "Story 獨立驗收 TDD_PASS：S-DA-01-1～S-DA-01-6 全部 PASS，base 的子卡全部 Done、bdd 全 Green。main c8c86b9ee706f67c550f6c1c68a3862fdab1ea83（Windows，本機）。cargo test -p eluslot-authority --locked --no-fail-fast：295 過、0 失敗、0 略過；看板列在本 Story 的 33 個測試逐一核對，都有執行且通過。01-4 的「空 registry 只會 DENIED」另以自製探測 16,384 種證據組合確認（main 2f3827d6）。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #380，89d6147f），6 個情境全 Green，3 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -37658,6 +37665,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "note": "Story 獨立驗收 TDD_PASS（main c8c86b9e），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #380 已合併（89d6147f）。"
         }
       ]
     },
@@ -37666,10 +37680,12 @@
       "level": "Story",
       "title": "S-DA-02 完整 evaluator：精確比對、必要閘門、有效期/撤銷、forbidden（M-A）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-25T19:30:00+08:00",
+      "completedAt": "2026-12-25T21:33:23+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T21:33:23+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "Green",
@@ -37887,6 +37903,11 @@
           "at": "2026-12-25T19:30:00+08:00",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "text": "Story 獨立驗收 TDD_PASS：S-DA-02-1～S-DA-02-13 全部 PASS，base 的子卡全部 Done、bdd 全 Green。main c8c86b9ee706f67c550f6c1c68a3862fdab1ea83（Windows，本機）。cargo test -p eluslot-authority --locked --no-fail-fast：295 過、0 失敗、0 略過；看板列在本 Story 的 68 個測試逐一核對，都有執行且通過。02-1 先前缺的 ALLOWED 稽核 digest 值斷言已補上，把值改錯會失敗。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #380，89d6147f），13 個情境全 Green，3 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -37903,6 +37924,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "note": "Story 獨立驗收 TDD_PASS（main c8c86b9e），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #380 已合併（89d6147f）。"
         }
       ]
     },
@@ -37911,10 +37939,12 @@
       "level": "Story",
       "title": "S-DA-03 削弱閘門（AT-G1）：受保護路徑有無 grant 都 DENIED（M-A）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-25T19:30:00+08:00",
+      "completedAt": "2026-12-25T21:33:23+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T21:33:23+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "Green",
@@ -38022,6 +38052,11 @@
           "at": "2026-12-25T19:30:00+08:00",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "text": "Story 獨立驗收 TDD_PASS：S-DA-03-1～S-DA-03-6 全部 PASS，base 的子卡全部 Done、bdd 全 Green。main c8c86b9ee706f67c550f6c1c68a3862fdab1ea83（Windows，本機）。cargo test -p eluslot-authority --locked --no-fail-fast：295 過、0 失敗、0 略過；看板列在本 Story 的 28 個測試逐一核對，都有執行且通過。03-3 的「一般原始碼」指 apps/、docs/；其他路徑因產品資料夾規則被拒。03-6：引擎沒有 PR 內文輸入，測試把宣稱放進可放文字的欄位。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #380，89d6147f），6 個情境全 Green，2 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38038,6 +38073,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "note": "Story 獨立驗收 TDD_PASS（main c8c86b9e），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #380 已合併（89d6147f）。"
         }
       ]
     },
@@ -38046,10 +38088,12 @@
       "level": "Story",
       "title": "S-DA-04 fake executor＋preflight＋operation key（M-B）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-25T19:30:00+08:00",
+      "completedAt": "2026-12-25T21:33:23+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T21:33:23+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "Green",
@@ -38155,6 +38199,11 @@
           "at": "2026-12-25T19:30:00+08:00",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "text": "Story 獨立驗收 TDD_PASS：S-DA-04-1～S-DA-04-6 全部 PASS，base 的子卡全部 Done、bdd 全 Green。main c8c86b9ee706f67c550f6c1c68a3862fdab1ea83（Windows，本機）。cargo test -p eluslot-authority --locked --no-fail-fast：295 過、0 失敗、0 略過；看板列在本 Story 的 26 個測試逐一核對，都有執行且通過。04-5：同時到的第二個請求看到進行中，得 RECONCILE；結束後再試得 NO_DUPLICATE_EFFECT；只合併一次。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #380，89d6147f），6 個情境全 Green，3 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38171,6 +38220,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "note": "Story 獨立驗收 TDD_PASS（main c8c86b9e），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #380 已合併（89d6147f）。"
         }
       ]
     },
@@ -38275,10 +38331,12 @@
       "level": "Story",
       "title": "S-DA-06 撤銷、對帳、平台拒絕、post-merge 失敗（M-C）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-25T19:30:00+08:00",
+      "completedAt": "2026-12-25T21:33:23+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T21:33:23+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "Green",
@@ -38392,6 +38450,11 @@
           "at": "2026-12-25T19:30:00+08:00",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "text": "Story 獨立驗收 TDD_PASS：S-DA-06-1～S-DA-06-7 全部 PASS，base 的子卡全部 Done、bdd 全 Green。main c8c86b9ee706f67c550f6c1c68a3862fdab1ea83（Windows，本機）。cargo test -p eluslot-authority --locked --no-fail-fast：295 過、0 失敗、0 略過；看板列在本 Story 的 24 個測試逐一核對，都有執行且通過。06-4：分支保護與 CODEOWNERS 在引擎中是同一個 protection 證據。06-5：P2 沒有下游元件，「不放行」以結果值及事後不可改變為證。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #380，89d6147f），7 個情境全 Green，2 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38408,6 +38471,13 @@
           "to": "In Review",
           "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
           "note": "Story 獨立驗收 TDD_PASS（main c8c86b9e），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T21:33:23+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #380 已合併（89d6147f）。"
         }
       ]
     },
