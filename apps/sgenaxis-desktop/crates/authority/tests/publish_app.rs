@@ -1032,7 +1032,10 @@ fn s_da_07_6_failures_around_the_publish() {
     // Before it is sent: nothing is.
     for (step, log) in [
         ("state", vec!["state"]),
-        ("reserve", vec!["state", "audit ALLOWED", "reserve"]),
+        (
+            "reserve",
+            vec!["state", "audit ALLOWED", "reserve", "audit BLOCKED"],
+        ),
     ] {
         let world = World::new();
         lock(&world.store.0).fail = Some(step);

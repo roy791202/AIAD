@@ -484,6 +484,31 @@ fn s_da_05_1_duplicate_event_no_duplicate_effect() {
     assert_eq!(world.state(HEAD), Some(COMPLETED));
 }
 
+/// Nothing was allowed in this call, so there is nothing to add to the audit.
+#[test]
+fn s_da_05_1_known_replay_writes_no_audit() {
+    for (settled, expected) in [
+        (None, ExecutorOutcome::Reconcile),
+        (
+            Some(ExecutorOutcome::CompleteAndTrigger),
+            ExecutorOutcome::NoDuplicateEffect,
+        ),
+        (
+            Some(ExecutorOutcome::BlockDownstreamAndEscalate),
+            ExecutorOutcome::BlockDownstreamAndEscalate,
+        ),
+    ] {
+        let world = World::new();
+        let mut store = world.store.clone();
+        assert_eq!(store.reserve(&key(HEAD), 1), Ok(None));
+        if let Some(outcome) = settled {
+            store.complete(&key(HEAD), 1, outcome).unwrap();
+        }
+        assert_eq!(world.run(HEAD), Ok(expected));
+        assert_eq!((world.calls(), world.audited()), (0, 0), "{expected:?}");
+    }
+}
+
 #[test]
 fn s_da_05_1_replay_of_blocked_downstream_keeps_result() {
     let mut world = World::new();
