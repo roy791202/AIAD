@@ -856,7 +856,7 @@ fn is_utc_time(text: &str) -> bool {
 
 /// A time in a form that sorts by time: the seconds, then the fraction without closing
 /// zeros. `None` when it cannot be read or is the audit placeholder.
-pub(in crate::core) fn utc_instant(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn utc_instant(text: &str) -> Option<(&str, &str)> {
     if !is_utc_time(text) || text.starts_with(EPOCH_SECOND) {
         return None;
     }

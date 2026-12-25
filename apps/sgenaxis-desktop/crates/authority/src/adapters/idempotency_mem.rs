@@ -1,6 +1,6 @@
 //! In-memory records of what was sent. They end with the program, so they cannot protect
 //! a real merge: before P3 enables one, a store that survives a restart has to replace it.
-use crate::core::contracts::{is_clear_text, ExecutorOutcome, OperationKey};
+use crate::core::contracts::{is_clear_text, utc_instant, ExecutorOutcome, OperationKey};
 use crate::ports::{IdempotencyStorePort, OperationRecord, OperationState, PortError};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,15 +55,18 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
-        _reserved_at: &str,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut shared = self.open()?;
+        if utc_instant(reserved_at).is_none() {
+            return Err(rejected("this is not a real time"));
+        }
         if let Some(record) = shared.records.get(operation_key) {
             return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
-            reserved_at: String::new(),
+            reserved_at: reserved_at.to_owned(),
             state: OperationState::InFlight,
         };
         shared.records.insert(operation_key.clone(), record);
