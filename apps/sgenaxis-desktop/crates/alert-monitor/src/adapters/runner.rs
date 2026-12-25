@@ -144,8 +144,14 @@ Decide on this before you do:
   - A program that commits the board by itself makes a commit of every check.
     From then on tick ends with exit code 5: main has a commit of its own.
   - The EluSlot app does not show this field yet.
+A check that ends with exit code 2 leaves the field as it was. If the field holds
+anything else than what the monitor wrote last, for example after an edit, tick
+only warns and leaves it alone, and board restore refuses. To let the monitor
+write there again, remove the whole field \"monitor\" from docs/board.json; if it
+is on main, remove it there. The next completed check writes a new one.
 Turned off again, the next completed check in write mode takes the field off. In
-observe mode, or with the monitor off, board restore does.
+observe mode, or with the monitor off, board restore does. A field that somebody
+changed has to be removed by hand.
 
 Environment:
   ALERT_MONITOR_TELEGRAM_TOKEN, ALERT_MONITOR_TELEGRAM_CHAT_ID
@@ -971,8 +977,9 @@ fn check_board<O: Outside>(
     };
     if outcome.failure.is_none() {
         let saved = state.save();
-        // Whatever is in the way of this, the check itself is done.
-        if config.mode() == Mode::Write {
+        // Not after exit code 2, also if only one card could not be written. Whatever is in
+        // the way of this, the check itself is done.
+        if config.mode() == Mode::Write && outcome.is_success() {
             let shown = show_state(files, config.shows_on_board(), git, checked_at, outside);
             if let Err(e) = shown {
                 outcome.warnings.push(format!(
@@ -1045,7 +1052,7 @@ fn check_board<O: Outside>(
 
 /// Copy what `state.json` says about the monitor to the board, or take the copy off if it
 /// is not wanted (any more). Noted first, so that `board restore` knows it as the
-/// monitor's.
+/// monitor's; what is not known as that stays, as it does there.
 fn show_state<O: Outside>(
     files: &Files,
     is_wanted: bool,
@@ -1057,13 +1064,18 @@ fn show_state<O: Outside>(
     board.cards()?;
     let mut memory = Memory::load(&files.marks)?;
     let here = board.monitor();
-    let next = if is_wanted {
-        Some(StateFile::new(&files.state).to_json()?)
-    } else if memory.has_shown(here.as_ref()) {
-        None
-    } else {
-        return Ok(());
-    };
+    let is_own = memory.has_shown(here.as_ref());
+    let next =
+        match (is_wanted, &here) {
+            (true, Some(_)) if !is_own => return Err(PortError::Rejected(
+                "the field was not written by it. Remove \"monitor\" from docs/board.json to let \
+                 it write there"
+                    .into(),
+            )),
+            (true, _) => Some(StateFile::new(&files.state).to_json()?),
+            (false, _) if is_own => None,
+            (false, _) => return Ok(()),
+        };
     if here == next {
         return Ok(());
     }
