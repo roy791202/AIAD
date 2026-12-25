@@ -80,10 +80,6 @@ pub struct ObservedBoard<B> {
     pass: Rc<RefCell<Pass>>,
 }
 
-fn unavailable(what: &str) -> PortError {
-    PortError::Unavailable(format!("observed.json {what}"))
-}
-
 impl<B: BoardReadPort> ObservedBoard<B> {
     pub fn new(board: B, record: impl Into<PathBuf>, clock: Rc<dyn ClockPort>) -> Self {
         Self {
@@ -94,13 +90,18 @@ impl<B: BoardReadPort> ObservedBoard<B> {
         }
     }
 
+    fn unavailable(&self, what: &str) -> PortError {
+        let name = self.record.file_name().unwrap_or_default();
+        PortError::Unavailable(format!("{} {what}", name.to_string_lossy()))
+    }
+
     /// No file yet means nothing was seen; a damaged one is never started over,
     /// because the first-seen times in it cannot be recovered.
     fn load(&self) -> Result<Vec<Entry>, PortError> {
         let text = match fs::read_to_string(&self.record) {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(unavailable(&format!("cannot be read: {:?}", e.kind()))),
+            Err(e) => return Err(self.unavailable(&format!("cannot be read: {:?}", e.kind()))),
         };
         serde_json::from_str::<Value>(&text)
             .ok()
@@ -111,7 +112,7 @@ impl<B: BoardReadPort> ObservedBoard<B> {
                     .map(Entry::read)
                     .collect()
             })
-            .ok_or_else(|| unavailable("is damaged; it was left as it is"))
+            .ok_or_else(|| self.unavailable("is damaged; it was left as it is"))
     }
 
     /// Record the marks of this pass; returns the ones that could not be placed.
@@ -150,7 +151,7 @@ impl<B: BoardReadPort> ObservedBoard<B> {
             let cards: Vec<Value> = entries.iter().map(Entry::to_json).collect();
             let text = format!("{:#}\n", json!({ "cards": cards }));
             replace_file(&self.record, &text)
-                .map_err(|e| unavailable(&format!("cannot be written: {:?}", e.kind())))?;
+                .map_err(|e| self.unavailable(&format!("cannot be written: {:?}", e.kind())))?;
         }
         Ok(rejected)
     }
