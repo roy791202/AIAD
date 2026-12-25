@@ -116,7 +116,7 @@
 
 **現況**：S-DA-04-2 要求唯一的執行端是 `FakeMergeExecutor`，且 adapters 不可引用網路或程序。`tests/executor_structural.rs` 與 `tests/layering.rs` 都照此檢查。OQ-7 已決定用注入的 seam，但沒有一併處理這個情境。
 
-**T01 已建立的基礎**（分支 `feature/pd-p3-da-shell-01` 的 `4f3f2ef7`，尚待驗收與合併）：單一檔案 `adapters/seam.rs`，有 `CommandRunner`、`HttpClient`、`SecretSource` 三個介面，各有一個 fake；adapter 只能引用 `seam`，不可互相引用；net／process 禁令沒有放寬。以下與它一致。
+**T01 已建立的基礎**（#387 已合併，2026-12-25）：單一檔案 `adapters/seam.rs`，有 `CommandRunner`、`HttpClient`、`SecretSource` 三個介面，各有一個 fake；adapter 只能引用 `seam`，不可互相引用；net／process 禁令沒有放寬。以下與它一致。
 
 **選項**
 - **A 引擎內指名放行**：一個執行端，加上引擎內一個可以啟動程序的檔案。要在引擎的禁令開一個例外。

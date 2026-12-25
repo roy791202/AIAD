@@ -28,7 +28,7 @@ crates/authority/
     （publish/ ← 延後，P3-D 不在本輪）
 ```
 
-- **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**（共用的 `seam` 除外）、不得 import app。互相 import 的檢查由 T01 補上。
+- **分層依賴方向**（延續 P2，`layering.rs` 釘死）：`core` 不依賴任何外層；`ports` 不 import adapters/app/net/process/fs；`app` 不 import adapters（只經 ports）；`adapters` 可 import ports/core 型別，但**不得互相 import**（共用的 `seam` 除外）、不得 import app。互相 import 的檢查已由 T01 補上。
 - **分層規則的窄幅放寬（與 P2 的明確矛盾——P3-OQ-7，Owner 2026-12-24 已決＝選 b）**：P2 的 `layering.rs`（如 `s_da_layering_adapters_no_net_or_process`）**禁止任何 adapter 使用 net/process**（P2 adapter 全 fake）；P3 的真實 GitHub adapter 必須跑 `gh`／連網。
   - **決議（b）**：全 adapter 仍**禁直接 net/process**，一律經注入的 `CommandRunner`／`HttpClient` seam（實際 I/O 收斂在少數受審查的 seam 實作）；分層測試改為「只允許 seam 類型使用 process/net，其餘 adapter 與 core/ports/app 一律禁」。
   - **OQ-7 沒有處理的部分**：S-DA-04-2 與 `tests/executor_structural.rs` 也禁止第二個合併執行端。**Owner 已決（2026-12-25），D-P3-6＝D、D-P3-14＝A**：引擎保留全部 net／process 禁令，只放行指名的一個執行端；真正啟動 `gh` 的程式放在新的組裝 crate `crates/authority-runner/`，實作 `CommandRunner` 再注入（[09 §3](09-open-decisions.md)）。
@@ -144,7 +144,7 @@ crates/authority/
 
 ## 10. 空殼策略（本張工單即交付 GREEN，非留 RED）
 
-- 骨架工單（步驟 7 T01）**當輪即交付 GREEN**：建**可編譯空殼**（實作 port trait，內部回 `Unavailable`；`MergeExecutorPort` 例外，T05 才加實作，否則違反 S-DA-04-2），且 `cargo build`／`layering`／`structural` 當輪**綠**（結構/分層測試從一開始就綠）。不留「紅骨架」給下一張。
+- 骨架工單（步驟 7 T01）**當輪即交付 GREEN**：建**可編譯空殼**（實作 port trait，內部回 `Unavailable`；`MergeExecutorPort` 例外，T05 才加實作，否則違反 S-DA-04-2），且 `cargo build`／`layering`／`structural` 當輪**綠**（結構/分層測試從一開始就綠）。不留「紅骨架」給下一張。**實際交付（#387）**：只有 `adapters/seam.rs`、三個 fake 與檢查，沒有建 port 空殼；各真實 adapter 由自己的工單建立。
 - 真實整合測試 `#[ignore]`，只有明確啟用才對 test repo 跑（D-P3-13）。
 - 之後各工單把空殼換真實實作，其 U/I 測試各自 RED→GREEN（步驟 7 切片）。
 

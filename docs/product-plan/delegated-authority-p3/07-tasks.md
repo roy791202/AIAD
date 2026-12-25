@@ -4,7 +4,7 @@
 > **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > Task ID：`PD-P3-DA-*`；所屬 Epic `EPIC-P3-DELAUTH`。
 > **派工前置**：P2 的 13 張 PD-DA 工單與稽核補強三張（NOTSENT-AUDIT、RECORD-AUDITID、RECORD-TIME）都已實作並合併（2026-12-25）。
-> **待 Owner 決定**：部分工單在決定前不可開工，見 [09 §0](09-open-decisions.md)。**目前相依已滿足的有 T01（進行中）、T26、T27、T29**；T29 仍要先決定來源。
+> **待 Owner 決定**：部分工單在決定前不可開工，見 [09 §0](09-open-decisions.md)。**T01 已合併（#387）；目前相依已滿足的有 T02（進行中）、T19、T26、T27、T29**；T19、T29 仍要先等 Owner 決定。
 > **開旗標的必要條件**：撤銷證明（T21）與卡住操作的檢查、通知、人工結案（T22、T23）沒有完成，不可開啟真實合併。任何 repo 的 `mode` 離開 `off`（含觀察）之前，T28 必須完成。
 > **合併方式**：P3 的程式都在受保護路徑，每張 PR 由 Owner 手動合併。
 
@@ -37,7 +37,7 @@
 
 | # | ID | 標題 | Story | 層 | 涵蓋情境 | 相依 | h |
 |---|---|---|---|---|---|---|---|
-| T01 | **PD-P3-DA-SHELL-01** | P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（**本張交付即 GREEN**：可編譯空殼＋分層/結構測試綠） | S-P3-06 | adapters+tests | 06-2 | — | 3 |
+| T01 | **PD-P3-DA-SHELL-01** | P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（**本張交付即 GREEN**：seam 介面、三個 fake、分層/結構測試綠；各 adapter 的空殼由自己的工單建立） | S-P3-06 | adapters+tests | 06-2 | — | 3 |
 | T02 | **PD-P3-DA-SECRETS-01** | 憑證安全載入／缺→Unavailable | S-P3-02 | adapters | 02-1,02-2 | T01 | 3 |
 | T03 | **PD-P3-DA-STATUS-01** | 真實狀態映射（pass/保護拒絕/pending→證據） | S-P3-01 | adapters | 01-1,01-2,01-6 | T01,T02 | 5 |
 | T04 | **PD-P3-DA-STATUS-02** | 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料 | S-P3-01 | adapters | 01-3,01-4,01-5 | T03 | 3 |
