@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T23:15:55+08:00",
+  "updatedAt": "2026-12-25T23:23:29+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -41949,11 +41949,11 @@
       "id": "PD-P3-DA-STRUCTURAL-02",
       "level": "Task",
       "title": "T12b（已併入 T12，不派工）掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
-      "parentId": "S-P3-06",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -41977,6 +41977,11 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：併入 T12（PD-P3-DA-STRUCTURAL-01）。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-06，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [
@@ -42089,11 +42094,11 @@
       "id": "PD-P3-DA-INTEGRATION-03",
       "level": "Task",
       "title": "T13b（已併入 T13，不派工）test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
-      "parentId": "S-P3-07",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42117,6 +42122,11 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：併入 T13（PD-P3-DA-INTEGRATION-01），因為這是安全守門，不可排在第一次真實合併之後。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-07，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [
@@ -42267,11 +42277,11 @@
       "id": "PD-P3-DA-ALLOWLIST-01",
       "level": "Task",
       "title": "T15b（已併入 T15，不派工）標的 repo 白名單",
-      "parentId": "S-P3-08",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42300,6 +42310,11 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：併入 T15（PD-P3-DA-ENABLE-01）。本卡先前的相依與說明以 T15 為準。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-08，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [

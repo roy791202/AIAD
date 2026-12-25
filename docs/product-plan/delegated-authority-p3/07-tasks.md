@@ -186,4 +186,4 @@ T13 ── T14／T14b
 
 ## 下一步
 
-步驟 8（看板卡）→ 已落地：`EPIC-P3-DELAUTH`＋8 Story＋24 Task＋1 決策卡（#319、#322）。2026-12-25 由 PD-P3-SPEC-GAPS-01 追加 15 張 Backlog 卡（T17–T31）與新情境，並把 T12b、T13b、T15b 併入 T12、T13、T15（舊卡保留紀錄，不派工）。下一步：Owner 回覆 [09 §0](09-open-decisions.md)。
+步驟 8（看板卡）→ 已落地：`EPIC-P3-DELAUTH`＋8 Story＋24 Task＋1 決策卡（#319、#322）。2026-12-25 由 PD-P3-SPEC-GAPS-01 追加 15 張 Backlog 卡（T17–T31）與新情境，並把 T12b、T13b、T15b 併入 T12、T13、T15（舊卡保留紀錄，不派工；改掛 `EPIC-P3-DELAUTH`，以免擋住原 Story 的驗收）。下一步：Owner 回覆 [09 §0](09-open-decisions.md)。
