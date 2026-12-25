@@ -54,7 +54,11 @@ pub fn reconcile(
         Ok(
             outcome @ (ExecutorOutcome::CompleteAndTrigger
             | ExecutorOutcome::BlockDownstreamAndEscalate),
-        ) if ports.idempotency.complete(&key, version, outcome).is_err() => {
+        ) if ports
+            .idempotency
+            .complete(&key, version, outcome, "unlinked")
+            .is_err() =>
+        {
             Ok(ExecutorOutcome::Reconcile)
         }
         result => result,
@@ -71,7 +75,7 @@ fn sent_version(
             state: OperationState::InFlight,
         })) => Ok(grant_version),
         Ok(Some(OperationRecord {
-            state: OperationState::Completed(outcome),
+            state: OperationState::Completed { outcome, .. },
             ..
         })) => Err(Ok(replayed(outcome))),
         Ok(None) => Err(Err(not_on_record())),

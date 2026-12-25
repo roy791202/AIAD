@@ -101,14 +101,19 @@ pub trait AuditStorePort {
     fn append(&mut self, event: &AuditEvent) -> Result<(), PortError>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OperationState {
     InFlight,
-    Completed(ExecutorOutcome),
+    /// The result, and the audit event that it rests on: of several events only this one
+    /// counts.
+    Completed {
+        outcome: ExecutorOutcome,
+        decision_id: String,
+    },
 }
 
 /// The one record of an operation key. The grant version is content, not part of the key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperationRecord {
     pub grant_version: u64,
     pub state: OperationState,
@@ -124,12 +129,15 @@ pub trait IdempotencyStorePort {
         grant_version: u64,
     ) -> Result<Option<OperationRecord>, PortError>;
     /// Accepts only an in-flight record of the same version, and only `CompleteAndTrigger`
-    /// or `BlockDownstreamAndEscalate`; otherwise rejects and changes nothing.
+    /// or `BlockDownstreamAndEscalate`; otherwise, and for a blank decision ID, rejects and
+    /// changes nothing. The result and the ID are stored in one step, never one without the
+    /// other.
     fn complete(
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError>;
     /// Removes an in-flight record. Only for an executor's `Rejected`; rejects and changes
     /// nothing when there is no record, the version differs or it is completed.

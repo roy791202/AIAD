@@ -14,15 +14,36 @@ use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
 use std::cell::Cell;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex, MutexGuard, PoisonError};
 use support::{qualified_merge_snapshot, HEAD};
 
 /// Looks like a token; must never come out anywhere.
 const SECRET: &str = "ghp_FAKE0SECRET0FOR0TESTS";
 const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
-const COMPLETED: OperationState = OperationState::Completed(ExecutorOutcome::CompleteAndTrigger);
-const ESCALATED: OperationState =
-    OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate);
+
+/// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
+fn settled(outcome: ExecutorOutcome) -> OperationState {
+    settled_by(outcome, ID)
+}
+
+fn settled_by(outcome: ExecutorOutcome, decision_id: &str) -> OperationState {
+    OperationState::Completed {
+        outcome,
+        decision_id: decision_id.into(),
+    }
+}
+
+fn completed() -> OperationState {
+    settled(ExecutorOutcome::CompleteAndTrigger)
+}
+
+fn escalated() -> OperationState {
+    settled(ExecutorOutcome::BlockDownstreamAndEscalate)
+}
+
+/// An audit event of a call that settles something.
+const ID: &str = "decision-2";
 
 type Outcome = Result<ExecutorOutcome, Refusal>;
 
@@ -60,7 +81,7 @@ fn is_rejected<T>(result: Result<T, PortError>) -> bool {
 #[test]
 fn s_da_05_1_reserve_never_overwrites() {
     let key = key(HEAD);
-    for state in [OperationState::InFlight, COMPLETED, ESCALATED] {
+    for state in [OperationState::InFlight, completed(), escalated()] {
         let mut store = InMemoryIdempotencyStore::default();
         assert_eq!(store.state(&key), Ok(None));
         assert_eq!(store.reserve(&key, 2), Ok(None));
@@ -68,13 +89,16 @@ fn s_da_05_1_reserve_never_overwrites() {
             store.state(&key),
             Ok(Some(record(2, OperationState::InFlight)))
         );
-        if let OperationState::Completed(outcome) = state {
-            store.complete(&key, 2, outcome).unwrap();
+        if let OperationState::Completed { outcome, .. } = state {
+            store.complete(&key, 2, outcome, ID).unwrap();
         }
         // An older, the same and a newer grant all meet the record that is there.
         for version in [1, 2, 3] {
-            assert_eq!(store.reserve(&key, version), Ok(Some(record(2, state))));
-            assert_eq!(store.state(&key), Ok(Some(record(2, state))));
+            assert_eq!(
+                store.reserve(&key, version),
+                Ok(Some(record(2, state.clone())))
+            );
+            assert_eq!(store.state(&key), Ok(Some(record(2, state.clone()))));
         }
     }
 }
@@ -106,7 +130,7 @@ fn s_da_05_1_reserve_is_atomic() {
             .collect();
         assert_eq!(winners.len(), 1, "{answers:?}");
         let kept = Some(record(winners[0], OperationState::InFlight));
-        assert_eq!(store.state(&key), Ok(kept));
+        assert_eq!(store.state(&key), Ok(kept.clone()));
         let others = answers.iter().filter(|(version, _)| *version != winners[0]);
         assert!(others.clone().all(|(_, answer)| *answer == kept));
     }
@@ -122,7 +146,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     let mut store = InMemoryIdempotencyStore::default();
     // No record.
     for result in results {
-        assert!(is_rejected(store.complete(&key, 1, result)));
+        assert!(is_rejected(store.complete(&key, 1, result, ID)));
     }
     assert!(is_rejected(store.release(&key, 1)));
     assert_eq!(store.state(&key), Ok(None));
@@ -131,7 +155,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     store.reserve(&key, 2).unwrap();
     for version in [0, 1, 3] {
         for result in results {
-            assert!(is_rejected(store.complete(&key, version, result)));
+            assert!(is_rejected(store.complete(&key, version, result, ID)));
         }
         assert!(is_rejected(store.release(&key, version)));
     }
@@ -139,7 +163,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
         ExecutorOutcome::Reconcile,
         ExecutorOutcome::NoDuplicateEffect,
     ] {
-        assert!(is_rejected(store.complete(&key, 2, outcome)));
+        assert!(is_rejected(store.complete(&key, 2, outcome, ID)));
     }
     let in_flight = Some(record(2, OperationState::InFlight));
     assert_eq!(store.state(&key), Ok(in_flight));
@@ -148,12 +172,12 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     for result in results {
         let mut store = InMemoryIdempotencyStore::default();
         store.reserve(&key, 2).unwrap();
-        store.complete(&key, 2, result).unwrap();
+        store.complete(&key, 2, result, ID).unwrap();
         for again in results {
-            assert!(is_rejected(store.complete(&key, 2, again)));
+            assert!(is_rejected(store.complete(&key, 2, again, "decision-3")));
         }
         assert!(is_rejected(store.release(&key, 2)));
-        let kept = Some(record(2, OperationState::Completed(result)));
+        let kept = Some(record(2, settled(result)));
         assert_eq!(store.state(&key), Ok(kept));
     }
 
@@ -161,6 +185,76 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     store.release(&key, 2).unwrap();
     assert_eq!(store.state(&key), Ok(None));
     assert_eq!(store.reserve(&key, 3), Ok(None));
+}
+
+/// The result and the event that it rests on: both, or neither.
+#[test]
+fn s_da_05_3_result_and_its_audit_are_stored_together() {
+    let key = key(HEAD);
+    for result in [
+        ExecutorOutcome::CompleteAndTrigger,
+        ExecutorOutcome::BlockDownstreamAndEscalate,
+    ] {
+        let mut store = InMemoryIdempotencyStore::default();
+        store.reserve(&key, 2).unwrap();
+        let in_flight = Ok(Some(record(2, OperationState::InFlight)));
+        for blank in ["", " ", "\t\n", "\u{200b}"] {
+            assert!(is_rejected(store.complete(&key, 2, result, blank)));
+            assert_eq!(store.state(&key), in_flight, "{blank:?}");
+        }
+        // Refused for another reason, or not answered: nothing of it stays either.
+        assert!(is_rejected(store.complete(&key, 3, result, "decision-7")));
+        store.set_unavailable(true);
+        assert!(is_unavailable(store.complete(
+            &key,
+            2,
+            result,
+            "decision-7"
+        )));
+        store.set_unavailable(false);
+        assert_eq!(store.state(&key), in_flight);
+
+        store.complete(&key, 2, result, "decision-8").unwrap();
+        let settled = Ok(Some(record(2, settled_by(result, "decision-8"))));
+        assert_eq!(store.state(&key), settled);
+        // Not even the same result may name another event afterwards.
+        assert!(is_rejected(store.complete(&key, 2, result, "decision-9")));
+        assert_eq!(store.state(&key), settled);
+    }
+}
+
+/// Handles that settle at once, with different results, leave the pair of one of them.
+#[test]
+fn s_da_05_3_one_settles_with_its_own_audit() {
+    const HANDLES: usize = 8;
+    let store = InMemoryIdempotencyStore::default();
+    for round in 0..300 {
+        let key = key(&format!("{round:040x}"));
+        store.clone().reserve(&key, 1).unwrap();
+        let start = Barrier::new(HANDLES);
+        let settled: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..HANDLES)
+                .map(|i| {
+                    let (mut store, key, start) = (store.clone(), &key, &start);
+                    let result = match i % 2 {
+                        0 => ExecutorOutcome::CompleteAndTrigger,
+                        _ => ExecutorOutcome::BlockDownstreamAndEscalate,
+                    };
+                    let id = format!("decision-{i}");
+                    scope.spawn(move || {
+                        start.wait();
+                        let is_settled = store.complete(key, 1, result, &id).is_ok();
+                        is_settled.then(|| settled_by(result, &id))
+                    })
+                })
+                .collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        let winners: Vec<_> = settled.into_iter().flatten().collect();
+        assert_eq!(winners.len(), 1, "{winners:?}");
+        let kept = store.state(&key).unwrap().unwrap().state;
+        assert_eq!(kept, winners[0]);
+    }
 }
 
 #[test]
@@ -173,10 +267,10 @@ fn s_da_05_3_in_flight_lists_stuck_operations() {
     }
     let [_, completed, _, released, escalated, _] = &heads;
     let result = ExecutorOutcome::CompleteAndTrigger;
-    store.complete(&key(completed), 2, result).unwrap();
+    store.complete(&key(completed), 2, result, ID).unwrap();
     store.release(&key(released), 4).unwrap();
     let result = ExecutorOutcome::BlockDownstreamAndEscalate;
-    store.complete(&key(escalated), 5, result).unwrap();
+    store.complete(&key(escalated), 5, result, ID).unwrap();
     let stuck = [(0, 1), (2, 3), (5, 6)].map(|(i, version)| {
         let key = key(&heads[i]).as_str().to_owned();
         (key, record(version, OperationState::InFlight))
@@ -195,7 +289,7 @@ fn s_da_05_3_unavailable_is_never_no_record() {
         assert!(is_unavailable(store.state(key)));
         assert!(is_unavailable(store.reserve(key, 1)));
         let result = ExecutorOutcome::CompleteAndTrigger;
-        assert!(is_unavailable(store.complete(key, 1, result)));
+        assert!(is_unavailable(store.complete(key, 1, result, ID)));
         assert!(is_unavailable(store.release(key, 1)));
     }
     assert!(is_unavailable(store.in_flight()));
@@ -255,10 +349,11 @@ impl IdempotencyStorePort for Fused<'_, InMemoryIdempotencyStore> {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError> {
         let inner = &mut self.inner;
         self.fuse
-            .around(|| inner.complete(operation_key, grant_version, outcome))
+            .around(|| inner.complete(operation_key, grant_version, outcome, decision_id))
     }
     fn release(
         &mut self,
@@ -290,13 +385,15 @@ impl MergeExecutorPort for Fused<'_, Executor<'_>> {
     }
 }
 
-impl AuditStorePort for Fused<'_, &Mutex<Vec<AuditEvent>>> {
+impl AuditStorePort for Fused<'_, &World> {
     fn next_decision_id(&mut self) -> Result<String, PortError> {
-        Ok("decision".to_owned())
+        let before = self.inner.audit_ids.fetch_add(1, Ordering::Relaxed);
+        Ok(format!("decision-{}", before + 1))
     }
     fn append(&mut self, event: &AuditEvent) -> Result<(), PortError> {
         assert_eq!(event.validate(), Ok(()));
-        self.fuse.around(|| lock(self.inner).push(event.clone()));
+        self.fuse
+            .around(|| lock(&self.inner.audit).push(event.clone()));
         Ok(())
     }
 }
@@ -327,6 +424,7 @@ struct World {
     executor: Mutex<FakeMergeExecutor>,
     store: InMemoryIdempotencyStore,
     audit: Mutex<Vec<AuditEvent>>,
+    audit_ids: AtomicUsize,
     post_merge: GateState,
 }
 
@@ -358,6 +456,7 @@ impl World {
             executor: Mutex::new(FakeMergeExecutor::new(HEAD)),
             store: InMemoryIdempotencyStore::default(),
             audit: Mutex::default(),
+            audit_ids: AtomicUsize::new(0),
             post_merge: GateState::Passed,
         }
     }
@@ -408,10 +507,7 @@ impl World {
             },
             fuse,
         };
-        let mut audit = Fused {
-            inner: &self.audit,
-            fuse,
-        };
+        let mut audit = Fused { inner: self, fuse };
         let mut store = Fused {
             inner: self.store.clone(),
             fuse,
@@ -481,7 +577,7 @@ fn s_da_05_1_duplicate_event_no_duplicate_effect() {
         assert_eq!(world.run(HEAD), Ok(ExecutorOutcome::NoDuplicateEffect));
     }
     assert_eq!((world.calls(), world.audited()), (1, audited));
-    assert_eq!(world.state(HEAD), Some(COMPLETED));
+    assert_eq!(world.state(HEAD), Some(completed()));
 }
 
 /// Nothing was allowed in this call, so there is nothing to add to the audit.
@@ -502,7 +598,7 @@ fn s_da_05_1_known_replay_writes_no_audit() {
         let mut store = world.store.clone();
         assert_eq!(store.reserve(&key(HEAD), 1), Ok(None));
         if let Some(outcome) = settled {
-            store.complete(&key(HEAD), 1, outcome).unwrap();
+            store.complete(&key(HEAD), 1, outcome, ID).unwrap();
         }
         assert_eq!(world.run(HEAD), Ok(expected));
         assert_eq!((world.calls(), world.audited()), (0, 0), "{expected:?}");
@@ -513,14 +609,14 @@ fn s_da_05_1_known_replay_writes_no_audit() {
 fn s_da_05_1_replay_of_blocked_downstream_keeps_result() {
     let mut world = World::new();
     world.post_merge = GateState::Failed;
-    let escalated = Ok(ExecutorOutcome::BlockDownstreamAndEscalate);
-    assert_eq!(world.run(HEAD), escalated);
+    let blocked = Ok(ExecutorOutcome::BlockDownstreamAndEscalate);
+    assert_eq!(world.run(HEAD), blocked);
     let audited = world.audited();
     // Not even when the check passes by now.
     world.post_merge = GateState::Passed;
-    assert_eq!(world.run(HEAD), escalated);
+    assert_eq!(world.run(HEAD), blocked);
     assert_eq!((world.calls(), world.audited()), (1, audited));
-    assert_eq!(world.state(HEAD), Some(ESCALATED));
+    assert_eq!(world.state(HEAD), Some(escalated()));
 }
 
 #[test]
@@ -532,8 +628,9 @@ fn s_da_05_2_different_head_is_new_operation() {
     let outcome = world.run(OTHER_HEAD);
     assert_eq!(outcome, Ok(ExecutorOutcome::CompleteAndTrigger));
     assert_eq!(world.merged(), 2);
-    for head in [HEAD, OTHER_HEAD] {
-        assert_eq!(world.state(head), Some(COMPLETED));
+    for (head, id) in [(HEAD, "decision-2"), (OTHER_HEAD, "decision-4")] {
+        let state = settled_by(ExecutorOutcome::CompleteAndTrigger, id);
+        assert_eq!(world.state(head), Some(state));
         assert_eq!(world.run(head), Ok(ExecutorOutcome::NoDuplicateEffect));
     }
 }
@@ -700,7 +797,7 @@ fn s_da_05_3_stopped_anywhere_never_merges_twice() {
         // It did stop before, between and, if there is a result, after the records.
         assert!(seen.contains(&None) && seen.contains(&Some(OperationState::InFlight)));
         assert_eq!(
-            seen.contains(&Some(COMPLETED)),
+            seen.contains(&Some(completed())),
             answer == MergeAnswer::Merge
         );
         assert!(stops > 50, "{stops}");
@@ -714,13 +811,22 @@ fn s_da_05_4_idempotency_store_no_secret() {
     lock(&world.executor).set_head_sha(OTHER_HEAD);
     lock(&world.executor).set_answer(MergeAnswer::UnavailableMerged);
     assert_eq!(world.run(OTHER_HEAD), Ok(ExecutorOutcome::Reconcile));
-    // These are all the fields there are; none of them can hold a text.
+    // These are all the fields there are. The only text among them is the audit event that
+    // settled the operation, and that is just its ID.
     for head in [HEAD, OTHER_HEAD] {
         let OperationRecord {
             grant_version,
-            state: OperationState::InFlight | OperationState::Completed(_),
+            state,
         } = world.store.state(&key(head)).unwrap().unwrap();
         assert_eq!(grant_version, 1);
+        match state {
+            OperationState::InFlight => assert_eq!(head, OTHER_HEAD),
+            OperationState::Completed {
+                outcome: ExecutorOutcome::CompleteAndTrigger,
+                decision_id,
+            } => assert_eq!(decision_id, lock(&world.audit)[1].decision_id),
+            other => panic!("{other:?}"),
+        }
     }
     let held = format!("{:?}", world.store);
     assert!(held.contains(HEAD) && held.contains(OTHER_HEAD), "{held}");
