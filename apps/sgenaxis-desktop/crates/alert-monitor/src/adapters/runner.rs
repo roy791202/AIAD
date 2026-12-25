@@ -135,6 +135,24 @@ With alert_monitor.telegram_escalate.enabled in config.json, tick in write mode
 also sends one Telegram message for each card that has been red for an hour and
 needs a person. In observe mode it sends nothing about cards.
 
+With alert_monitor.show_on_board.enabled in config.json, tick in write mode also
+writes to the field \"monitor\" of docs/board.json when the last check succeeded
+and whether GitHub could not be read since then. It is off unless you turn it on.
+Decide on this before you do:
+  - Every check then changes docs/board.json, so git always shows it as changed,
+    and git pull refuses once main has a newer board, until board restore.
+  - A program that commits the board by itself makes a commit of every check.
+    From then on tick ends with exit code 5: main has a commit of its own.
+  - The EluSlot app does not show this field yet.
+A check that ends with exit code 2 leaves the field as it was. If the field holds
+anything else than what the monitor wrote last, for example after an edit, tick
+only warns and leaves it alone, and board restore refuses. To let the monitor
+write there again, remove the whole field \"monitor\" from docs/board.json; if it
+is on main, remove it there. The next completed check writes a new one.
+Turned off again, the next completed check in write mode takes the field off. In
+observe mode, or with the monitor off, board restore does. A field that somebody
+changed has to be removed by hand.
+
 Environment:
   ALERT_MONITOR_TELEGRAM_TOKEN, ALERT_MONITOR_TELEGRAM_CHAT_ID
                           The Telegram bot and who gets the messages. Needed only
@@ -884,6 +902,7 @@ fn check_board<O: Outside>(
     let mut state = HeldState::new(StateFile::new(&files.state));
     let began = parse_rfc3339(&outside.clock().now_rfc3339());
     let github = outside.github(config.repo(), token);
+    let checked_at = head.clone();
     let mut escalated = EscalationOutcome::default();
     let mut tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(read, write, &*outside.clock(), config, &github, &mut state)
@@ -957,7 +976,19 @@ fn check_board<O: Outside>(
         }
     };
     if outcome.failure.is_none() {
-        if let Err(e) = state.save() {
+        let saved = state.save();
+        // Not after exit code 2, also if only one card could not be written. Whatever is in
+        // the way of this, the check itself is done.
+        if config.mode() == Mode::Write && outcome.is_success() {
+            let shown = show_state(files, config.shows_on_board(), git, checked_at, outside);
+            if let Err(e) = shown {
+                outcome.warnings.push(format!(
+                    "the state of the monitor on the board was not updated: {}",
+                    message(&e)
+                ));
+            }
+        }
+        if let Err(e) = saved {
             outcome
                 .warnings
                 .push(format!("monitor state not saved: {e}"));
@@ -1017,6 +1048,44 @@ fn check_board<O: Outside>(
         delivery_seconds: escalated.seconds,
         branches: None,
     })
+}
+
+/// Copy what `state.json` says about the monitor to the board, or take the copy off if it
+/// is not wanted (any more). Noted first, so that `board restore` knows it as the
+/// monitor's; what is not known as that stays, as it does there.
+fn show_state<O: Outside>(
+    files: &Files,
+    is_wanted: bool,
+    git: &Git,
+    head: String,
+    outside: &O,
+) -> Result<(), PortError> {
+    let mut board = BoardJsonFile::new(&files.board, outside.clock());
+    board.cards()?;
+    let mut memory = Memory::load(&files.marks)?;
+    let here = board.monitor();
+    let is_own = memory.has_shown(here.as_ref());
+    let next =
+        match (is_wanted, &here) {
+            (true, Some(_)) if !is_own => return Err(PortError::Rejected(
+                "the field was not written by it. Remove \"monitor\" from docs/board.json to let \
+                 it write there"
+                    .into(),
+            )),
+            (true, _) => Some(StateFile::new(&files.state).to_json()?),
+            (false, _) if is_own => None,
+            (false, _) => return Ok(()),
+        };
+    if here == next {
+        return Ok(());
+    }
+    memory.note_shown(here.as_ref(), next.as_ref())?;
+    board.set_monitor(next);
+    let report = GuardedWrite::new(board, git, head).commit();
+    if report.conflict {
+        return Err(PortError::Unavailable("it was changed just now".into()));
+    }
+    report.failure.map_or(Ok(()), Err)
 }
 
 /// Keep the latest scheduled and the latest manual run, one of each.
