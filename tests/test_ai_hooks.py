@@ -6,8 +6,10 @@ the agent tool sends it. The hooks in use on this computer are never touched.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -152,7 +154,7 @@ def test_should_load_the_board_rules(shell: str) -> None:
 @pytest.mark.parametrize("shell", SHELLS)
 def test_should_let_ordinary_work_pass(repo: Path, shell: str) -> None:
     assert decision(repo, "git status", shell=shell) == "none"
-    assert decision(repo, 'git commit -m "git push 說明"', shell=shell) == "none"
+    assert decision(repo, "git commit -F 說明.txt", shell=shell) == "none"
     data = {"tool_name": "Edit", "tool_input": {"file_path": str(repo / "src/a.py")}}
     assert run_hook(repo, "PreToolUse", data, shell=shell) == (0, {})
     assert "例外" not in log(repo)
@@ -270,36 +272,21 @@ FORCED = [
     "git push origin +feature/a",
     "git push origin +HEAD:feature/a",
 ]
-NAMED = [
+ASKED = [
     "git push origin feature/a",
     "git push -u origin feature/a",
-    "git push origin HEAD:refs/heads/feature/a",
     "git push origin main:feature/a",
     "git push origin feature/main",
-    "git push origin main-2",
-    "cd /somewhere && git push -u origin feature/a 2>&1 | tail -3",
-    "git push origin feature/a > out.txt",
-    'echo "$(git push origin feature/a)"',
-]
-UNCLEAR = [
-    # Not read in full, so as before.
-    "if true; then { git push origin feature/a; }; fi",
+    "git -C /somewhere push origin feature/a",
     "git push origin $BRANCH",
     'git push origin "$(git branch --show-current)"',
-    "git push origin 'feature/*'",
     "git push origin feature/{a,b}",
     "cd /somewhere && git push",
     "cd /somewhere && git push origin HEAD",
     "git -c alias.p=push p origin main",
-    "git push --unknown origin feature/a",
-    "git -c push.default=upstream push origin feature/a",
     "echo feature/a | xargs git push origin",
-    "git push origin feature/a && git push origin $BRANCH",
-    # More than a push of a branch.
     "git push origin --delete feature/a",
-    "git push origin :feature/a",
     "git push --tags origin",
-    "git push origin refs/tags/v1",
 ]
 NO_PUSH = [
     "git stash push -m main",
@@ -319,21 +306,9 @@ def test_should_refuse_to_force_a_push(repo: Path) -> None:
     assert got == dict.fromkeys(FORCED, "deny")
 
 
-def test_should_let_a_named_branch_be_pushed(repo: Path) -> None:
-    got = decisions(repo, NAMED)
-    assert got == dict.fromkeys(NAMED, "none")
-
-
-def test_should_ask_when_the_target_is_not_clear(repo: Path) -> None:
-    got = decisions(repo, UNCLEAR)
-    assert got == dict.fromkeys(UNCLEAR, "ask")
-
-
-@pytest.mark.parametrize("key", ["push.default", "remote.origin.push", "remote.origin.mirror"])
-def test_should_ask_when_the_settings_change_the_target(repo: Path, key: str) -> None:
-    values = {"push.default": "upstream", "remote.origin.push": "refs/heads/*:refs/heads/main"}
-    git(repo, "config", key, values.get(key, "true"))
-    assert decision(repo, "git push origin feature/a") == "ask"
+def test_should_ask_before_any_other_push(repo: Path) -> None:
+    got = decisions(repo, ASKED)
+    assert got == dict.fromkeys(ASKED, "ask")
 
 
 def test_should_not_take_other_commands_for_a_push(repo: Path) -> None:
@@ -346,7 +321,7 @@ def test_should_look_at_the_branch_that_is_checked_out(repo: Path, tmp_path: Pat
     git(repo, "worktree", "add", "-q", "-b", "feature/a", str(other))
     there = f'git -C "{other}" push'
     assert decision(repo, there) == "ask"
-    assert decision(repo, f"{there} origin HEAD") == "none"
+    assert decision(repo, f"{there} origin HEAD") == "ask"
     git(repo, "switch", "-q", "--detach")
     git(other, "switch", "-q", "main")
     assert decision(repo, "git push") == "ask", "no branch at all"
@@ -493,25 +468,20 @@ def test_should_only_load_the_pytest_plugins_that_are_named(name: str, command: 
 
 # ---- 6: ordinary commands ----
 
+# One simple command at a time, a long text in a file.
 ORDINARY = [
-    "git push -u origin feature/a && rm -f out.txt",
-    "git push origin feature/a; test -f out.txt",
-    "git log -n 5 && git commit -m x",
-    "git push origin feature/a && git log -n 3",
-    "cat .githooks/check.ps1 2>/dev/null",
-    "grep -rn x .ai-hooks/ 2>&1 | head -5",
-    "ls .github/workflows > /dev/null 2>&1",
-    "git diff -- docs/bdd/a.feature 2>/dev/null",
-    "python tests/run.py docs/bdd/a.feature 2>&1",
-    "Get-Content .ai-hooks/config.json 2>$null",
-    'git commit -m "docs: say when git push origin main is refused"',
-    'git commit -m "fix: rm -rf / and --no-verify in .githooks/ > x"',
-    'gh pr create --title t --body "run git push --force; git reset --hard"',
-    "echo 'git push origin main'",
-    "grep -rn 'git push' docs",
-    "git commit -m \"$(cat <<'EOF'\nfix: a \"quoted\" text; git push\n\ngit push origin main\nEOF\n)\"",
-    "cat > notes.md <<'EOF'\ngit push origin main\nrm -rf / > .githooks/x\nEOF",
-    "git commit -m x # then git push",
+    "git status",
+    "git log -n 5 --oneline",
+    "git diff -- docs/bdd/a.feature",
+    "git show HEAD:.githooks/check.ps1",
+    "git commit -F .git/message.txt",
+    "gh pr view 1 --json body",
+    "gh pr create --title t --body-file body.md",
+    "cat .githooks/check.ps1",
+    "grep -rn x .ai-hooks/",
+    "python tests/run.py docs/bdd/a.feature",
+    "cd docs && git status",
+    "rm -f out.txt",
     "for f in a b; do echo $f; done",
 ]
 NOT_ORDINARY = {
@@ -565,19 +535,16 @@ def test_should_still_stop_the_others(repo: Path) -> None:
 
 def test_should_read_commands_of_the_other_shell(repo: Path) -> None:
     expected = {
-        "git commit -m 'a; git push origin main'": "none",
-        'git commit -m "use ``git push`` here"': "none",
-        # The last ` belongs to the quote, so the text has no end.
-        'git commit -m "use `git push`"': "ask",
-        "git commit -m @'\ngit push origin main\n'@": "none",
+        "git commit -F message.txt": "none",
+        "Get-Content .githooks/a": "none",
         "if ($x) { git push origin main }": "deny",
         'Write-Output "$(git push origin main)"': "deny",
         "$r = git push origin main": "deny",
-        "$x = 'git push origin main'": "none",
         "Get-ChildItem .githooks | Remove-Item": "deny",
         "Remove-Item -Recurse -Force src": "ask",
         r"Set-Content -Path .\.githooks\a -Value x": "deny",
-        r"Get-Content .\.githooks\a > $null": "none",
+        "cd docs/x; Copy-Item a ../../.ai-hooks/config.json -Force": "deny",
+        "Set-Content a,.ai-hooks/config.json x": "deny",
     }
     for command, wanted in expected.items():
         data = {"tool_name": "PowerShell", "tool_input": {"command": command}, "cwd": str(repo)}
@@ -586,49 +553,23 @@ def test_should_read_commands_of_the_other_shell(repo: Path) -> None:
         assert (code, got) == (0, wanted), command
 
 
-# ---- 7: what may be deleted without a question ----
+# ---- 7: deleting whole folders ----
 
 
-def test_should_let_folders_for_temporary_files_be_deleted(repo: Path, tmp_path: Path) -> None:
-    scratch = tmp_path / "scratch"
-    (scratch / "a b").mkdir(parents=True)
-    (scratch / "copy/.git").mkdir(parents=True)
-    here = scratch.as_posix()
-    expected = {
-        f'rm -rf "{here}/a b"': "none",
-        f"rm -rf {here}/not-there {here}/x/../y": "none",
-        f"rm -rf '{scratch}'": "none",
-        f'cd "{here}" && rm -rf "a b"': "none",
-        f'cd "{here}"; rm -rf ./x': "none",
-        # not certain, or not a folder for temporary files
-        f"rm -rf {here}/*": "ask",
-        f"rm -rf {here}/$X": "ask",
-        "rm -rf $TMP/x": "ask",
-        "rm -rf ~/x": "ask",
-        f"rm -rf {here}/../../../../../../../../../x": "ask",
-        f"rm -rf {here}/x src": "ask",
-        "rm -rf src": "ask",
-        "rm -rf .": "ask",
-        f"rm -rf {repo.as_posix()!r}": "ask",
-        f"rm -rf {tmp_path.as_posix()}": "ask",
-        f"rm -rf {here}/copy": "ask",
-        f"cd {here}/not-there; rm -rf src": "ask",
-        f"false && cd {here}; rm -rf src": "ask",
-        f"true || cd {here} && rm -rf src": "ask",
-        f"(cd {here}); rm -rf src": "ask",
-        f"cd {here} | cat; rm -rf src": "ask",
-        "find . -name x | xargs rm -rf": "ask",
-    }
-    assert decisions(repo, list(expected)) == expected
-
-
-def test_should_not_follow_a_link_out_of_the_temporary_folder(repo: Path, tmp_path: Path) -> None:
-    link = tmp_path / "link"
-    if os.name == "nt":
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(ROOT / "docs")], check=True)
-    else:
-        link.symlink_to(ROOT / "docs")
-    assert decision(repo, f'rm -rf "{link.as_posix()}/bdd"') == "ask"
+def test_should_ask_before_a_folder_is_deleted(repo: Path, tmp_path: Path) -> None:
+    commands = [
+        "rm -rf src",
+        f"rm -rf {tmp_path.as_posix()}/scratch",
+        "rm -rf /tmp/x",
+        "rm --recursive src",
+        '"rm" "-r" src',
+        "rd /s src",
+        "ri -r src",
+        "find . -name x | xargs rm -rf",
+    ]
+    assert decisions(repo, commands) == dict.fromkeys(commands, "ask")
+    for command in ("rm -f a.txt", "Remove-Item -Force a.txt"):
+        assert decision(repo, command) == "none"
 
 
 # ---- 8: other ways to write the same path ----
@@ -663,7 +604,7 @@ def test_should_know_a_protected_file_by_any_of_its_names(repo: Path, shell: str
         # Without short names on this drive this is the long name once more.
         names.append(done.stdout.decode("utf-8-sig").strip() + "\\config.json")
     assert {n: edit(repo, n, shell=shell) for n in names} == dict.fromkeys(names, "deny")
-    assert edit(repo, f"{base}/.githooks/../src/a.py", shell=shell) == "none"
+    assert edit(repo, f"{base}/src/a.py", shell=shell) == "none"
 
 
 def test_should_check_notebooks_as_well(repo: Path) -> None:
@@ -768,51 +709,52 @@ def test_should_check_a_board_of_real_size_in_time(repo: Path) -> None:
         assert what == "deny" and word in reason, (word, reason)
 
 
-# ---- 10: never looser than before, except where listed ----
+# ---- 10: never looser than before ----
 
-# The rules of `main` before PD-GUARD-AIHOOK-01, copied. They only looked at the text.
-OLD_SPECS = (
-    r"(\.feature\b|\.ai-hooks/|\.cursor/hooks\.json|\.claude/settings|\.github/workflows|\.githooks"
-    r"|core\.hooksPath)",
-    r"(>|\b(Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Copy-Item|rm|mv|cp|del|sed\s+-i|tee"
-    r"|truncate|git\s+config)\b)",
-)
-OLD_NO_VERIFY = (r"\bgit\b.*\s(--no-verify|-n)\b", r"\bgit\s+(commit|push)\b")
-OLD_DENY = [
-    r"\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(-[a-zA-Z]+\s+)*(/|~|\*|\$HOME|/\*)(\s|$)",
-    r"\bgit\s+push\b.*(\s--force(?!-with-lease)\b|\s-f\b)",
-    r"\bgit\s+reset\s+--hard\b",
-    r"\bformat(\.com)?\s+[a-zA-Z]:",
-    r"\b(del|erase)\s+.*\/[sS]\b",
-    r"\b(rd|rmdir)\s+.*\/[sS]\b.*\/[qQ]|\b(rd|rmdir)\s+.*\/[qQ]\b.*\/[sS]",
-    r"Remove-Item\b.*-Recurse\b.*\s([a-zA-Z]:\\?|\\|/|~|\$HOME|\$env:USERPROFILE)(\s|$|\")",
-    r"\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b"
-    r"|\b(iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|]*\|\s*(iex|Invoke-Expression)\b",
-    r"\b(cat|type|more|less|head|tail|Get-Content|gc|bat)\b[^|;&]*(\.env(?!\.(example|sample|template)\b)"
-    r"(\.\w+)?\b|\.pem\b|id_rsa|id_ed25519|secrets?\.(json|ya?ml|toml))",
-]
-OLD_ASK = [
-    r"\bgit\s+push\b",
-    r"\bgit\s+(clean\s+-[a-zA-Z]*f|checkout\s+--\s|restore\s+\.)",
-    r"\b(npm|pnpm|yarn)\s+publish\b|\bcargo\s+publish\b",
-    r"\brm\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*[rR]|Remove-Item\b.*-Recurse",
-    r"\b(DROP|TRUNCATE)\s+(TABLE|DATABASE)\b",
-    r"\bchmod\s+(-R\s+)?777\b",
-]
+# The rules of `main` before PD-GUARD-AIHOOK-01 looked at the text as a whole. The hook
+# keeps them word for word; this is the hash of what `git show 8fb2bca6:.ai-hooks/ai-hook.ps1`
+# has from `$Deny = @(` to `$Protected = `, and as `function Test-Shell`.
+OLD_RULES = "0272907fb2ff3f3df4e5cc58a709ea3eba02a68b9fce2135014cec188f49a143"
 RANK = {"none": 0, "ask": 1, "deny": 2}
 
 
+def old_rules() -> tuple[str, list[str], list[tuple[str, str]]]:
+    script = (ROOT / ".ai-hooks/ai-hook.ps1").read_text(encoding="utf-8-sig")
+    lists = script[script.index("$Deny = @(") : script.index("# ---- 看板 ----")]
+    start = script.index("function Test-Old(")
+    function = script[start : script.index("\n}\n", start) + 3]
+    text = lists + function.replace("Test-Old", "Test-Shell")
+    deny, ask = (re.findall(r"(?m)^  @\('(.*)', '", part) for part in lists.split("$Ask = @("))
+    rules = [(p, "deny") for p in deny] + [(p, "ask") for p in ask]
+    return text, re.findall(r"-match '([^']+)'", function), rules
+
+
 def old_decision(command: str) -> str:
+    _, first, rules = old_rules()
+    no_verify, commit, protected, write = first
+
     def has(pattern: str, text: str = command) -> bool:
         return re.search(pattern, text, re.IGNORECASE) is not None
 
-    if all(map(has, OLD_NO_VERIFY)):
+    if has(no_verify) and has(commit):
         return "deny"
-    if has(OLD_SPECS[0], command.replace("\\", "/")) and has(OLD_SPECS[1]):
+    if has(protected, command.replace("\\", "/")) and has(write):
         return "deny"
-    if any(map(has, OLD_DENY)):
-        return "deny"
-    return "ask" if any(map(has, OLD_ASK)) else "none"
+    return next((result for pattern, result in rules if has(pattern)), "none")
+
+
+def test_should_compare_with_the_rules_as_they_were() -> None:
+    text, first, rules = old_rules()
+    assert hashlib.sha256(text.encode()).hexdigest() == OLD_RULES
+    assert (len(first), len(rules)) == (4, 15)
+    expected = {
+        "git push origin a": "ask",
+        "git commit -n": "deny",
+        "rm .githooks/a": "deny",
+        "rm -rf /": "deny",
+        "git status": "none",
+    }
+    assert {c: old_decision(c) for c in expected} == expected
 
 
 def many(root: Path, commands: list[str], tool: str = "Bash", shell: str = SHELL) -> dict[str, str]:
@@ -956,75 +898,57 @@ AROUND_PS = [
     "echo --% x; @",
 ]
 
-# What is looser than before, and why. Nothing else may be.
-PUSH = "git push origin feature/a"
-RELAXED = {
-    "a push that names its branch, which is not main": [
-        PUSH,
-        f"git status && {PUSH}",
-        f"git status; {PUSH}",
-        f"git status\n{PUSH}",
-        f"git status # x\n{PUSH}",
-        f"({PUSH})",
-        f"{PUSH} > out.txt 2>&1",
-        f"{PUSH} | tail -3",
-        f"echo $({PUSH})",
-        f'echo "$({PUSH})"',
-    ],
-    "text in quotes, a heredoc or a comment, for a command that does not run it": [
-        a.replace("@", d)
-        for a in (
-            "git commit -m 'x @'",
-            "git commit -m \"$(cat <<'EOF'\nfix: x\n\n@\nEOF\n)\"",
-            "git status # @",
-            "echo 'say @'",
-            "grep -rn 'x @' docs",
-            "gh pr create --title t --body 'x @'",
-            "cat > notes.md <<'EOF'\n@\nEOF",
-        )
-        for d in DANGEROUS
-        if old_decision(a.replace("@", d)) != "none"
-    ],
-    "an option or a redirection that has nothing to do with it": [
-        "git push -u origin feature/a && rm -f out.txt",
-        "git push origin feature/a; test -f out.txt",
-        "git log -n 5 && git commit -m x",
-        "git push origin feature/a && git log -n 3",
-        "cat .githooks/check.ps1 2>/dev/null",
-        "grep -rn x .ai-hooks/ 2>&1 | head -5",
-        "ls .github/workflows > /dev/null 2>&1",
-        "git diff -- docs/bdd/a.feature 2>/dev/null",
-        "python tests/run.py docs/bdd/a.feature 2>&1",
-        "cat .githooks/check.ps1 > copy.txt",
-        "cp .githooks/check.ps1 copy.ps1",
-    ],
+WRITES = {
+    "Bash": ["cp a", "mv a", "tee", "rm", "sed -i s/a/b/", "install a", "ln a", "touch", "truncate -s 0"],
+    "PowerShell": ["Copy-Item a", "Move-Item a", "Set-Content -Value x", "Remove-Item", "Out-File"],
 }
-RELAXED_PS = {
-    "a push that names its branch, which is not main": [
-        PUSH,
-        f"git status; {PUSH}",
-        f"{PUSH} > out.txt",
-    ],
-    "text in quotes, for a command that does not run it": [
-        "$x = 'git push origin main'",
-        "git commit -m @'\ngit push origin main\n'@",
-        "git commit -m 'x git reset --hard'",
-    ],
-    "a redirection that writes no file": [r"Get-Content .\.githooks\a > $null"],
+OPTIONS = {"Bash": ["", "-f", "-v", "--"], "PowerShell": ["", "-Force", "-Verbose", "-Destination"]}
+LISTS = {
+    "Bash": ["{}", "b {}", "{} b", "'{}'", "{{b,{}}}"],
+    "PowerShell": ["{}", "b,{}", "{},b", "b, {}", "'{}'", "@('b','{}')"],
 }
+CHANGES = ["", "cd docs && ", "cd ..; ", "cd $X; ", "(cd docs); ", "cd /not/there; "]
+FILES = [".githooks/check.ps1", "../.ai-hooks/config.json", r".github\workflows\a.yml", "docs/a.feature"]
+
+
+def written(tool: str) -> list[str]:
+    """Writing commands x place of the option x change of folder x list of files."""
+    return [
+        f"{change}{line}"
+        for write in WRITES[tool]
+        for option in OPTIONS[tool]
+        for change in CHANGES
+        for files, file in zip(LISTS[tool] * 2, FILES * 3)
+        for line in (f"{write} {option} {files.format(file)}", f"{write} {files.format(file)} {option}")
+    ]
+
+
+def by_chance(tool: str, count: int) -> list[str]:
+    chance = random.Random(20261225)
+    around = AROUND if tool == "Bash" else AROUND_PS
+    parts = ["git status", "echo x", "cd docs", "cd $X", "'", '"', "# x", "\\", "`", "2>&1", "> x", "$("]
+    found = []
+    while len(found) < count:
+        some = chance.sample(DANGEROUS, 2) + chance.sample(written(tool)[:200], 1)
+        text = chance.choice(around).replace("@", chance.choice(some))
+        for _ in range(chance.randrange(4)):
+            joint = chance.choice([" && ", "; ", "\n", " | ", " ", " || "])
+            both = [text, chance.choice(parts + some)]
+            chance.shuffle(both)
+            text = joint.join(both)
+        found.append(text)
+    return found
 
 
 @pytest.mark.parametrize("tool", ["Bash", "PowerShell"])
-def test_should_be_looser_than_before_only_where_listed(repo: Path, tool: str) -> None:
-    around, relaxed = (AROUND, RELAXED) if tool == "Bash" else (AROUND_PS, RELAXED_PS)
-    listed = {c for group in relaxed.values() for c in group}
-    commands = [a.replace("@", d) for a in around for d in DANGEROUS] + sorted(listed)
+def test_should_never_be_looser_than_before(repo: Path, tool: str) -> None:
+    around = AROUND if tool == "Bash" else AROUND_PS
+    commands = [a.replace("@", d) for a in around for d in DANGEROUS]
+    commands += random.Random(1).sample(written(tool), 300) + by_chance(tool, 300)
     commands = list(dict.fromkeys(commands))
-    assert len(commands) > 300
+    assert len(commands) > 900
     got = many(repo, commands, tool)
-    looser = {c for c in commands if RANK[got[c]] < RANK[old_decision(c)]}
-    assert looser - listed == set(), "looser and not listed"
-    assert listed - looser == set(), "listed and not looser"
+    assert {c: got[c] for c in commands if RANK[got[c]] < RANK[old_decision(c)]} == {}
 
 
 def test_should_check_what_another_shell_is_given(repo: Path) -> None:
@@ -1042,58 +966,13 @@ def test_should_check_what_another_shell_is_given(repo: Path) -> None:
         'cat "my folder/.env"': "deny",
         "grep x < notes.md": "none",
         "cat < .env.example": "none",
+        "bash <<< 'git -C . push origin main'": "deny",
+        "cd .ai-hooks && cp a config.json -f": "deny",
+        "cd .ai-hooks; cd $X; touch config.json": "deny",
+        "touch b .ai-hooks/config.json": "deny",
+        "git reset -q --hard": "deny",
     }
     assert many(repo, list(expected)) == expected
-
-
-def test_should_ask_before_a_work_folder_in_the_temporary_folder_is_deleted(
-    repo: Path, tmp_path: Path
-) -> None:
-    scratch = tmp_path / "scratch"
-    (scratch / "copy/.git").mkdir(parents=True)
-    (scratch / "copy/src/deep").mkdir(parents=True)
-    (scratch / "group/free").mkdir(parents=True)
-    git(repo, "worktree", "add", "-q", "-b", "feature/a", str(scratch / "group/tree"))
-    here = scratch.as_posix()
-    expected = {
-        f"rm -rf {here}/group/free": "none",
-        f"rm -rf {here}/group/tree": "ask",
-        f"rm -rf {here}/group/tree/docs": "ask",
-        f"rm -rf {here}/group": "ask",
-        f"rm -rf {here}": "ask",
-        f"rm -rf {here}/copy/src/deep": "ask",
-        f"cd {here}/copy/src && rm -rf deep": "ask",
-    }
-    assert many(repo, list(expected)) == expected
-    # Registered, though its `.git` is gone.
-    (scratch / "group/tree/.git").unlink()
-    command = f"rm -rf {here}/group/tree/docs"
-    assert many(repo, [command]) == {command: "ask"}
-
-
-@pytest.mark.parametrize("trouble", ["fails", "too slow"])
-def test_should_ask_when_the_work_folders_are_not_known(
-    repo: Path, tmp_path: Path, trouble: str
-) -> None:
-    command = f"rm -rf {(tmp_path / 'free').as_posix()}"
-    assert decision(repo, command) == "none"
-    if trouble == "fails":
-        (repo / ".git").rename(repo / "git")
-    else:
-        script = repo / ".ai-hooks/ai-hook.ps1"
-        text = script.read_text(encoding="utf-8-sig")
-        changed = re.sub(r"(?m)^\$WorktreeMs = \d+", "$WorktreeMs = 0", text)
-        assert changed != text
-        script.write_text(changed, encoding="utf-8-sig")
-    assert decision(repo, command) == "ask"
-
-
-def test_should_take_tmp_for_the_temporary_folder_only_where_it_is(repo: Path) -> None:
-    commands = ["Remove-Item -Recurse /tmp/x", "cd /tmp; Remove-Item -Recurse x"]
-    # PowerShell on Windows reads it as a folder of the current drive.
-    expected = "ask" if os.name == "nt" else "none"
-    assert many(repo, commands, "PowerShell") == dict.fromkeys(commands, expected)
-    assert many(repo, ["rm -rf /tmp/x"]) == {"rm -rf /tmp/x": "none"}
 
 
 # ---- 11: cards that are gone, and merges ----
