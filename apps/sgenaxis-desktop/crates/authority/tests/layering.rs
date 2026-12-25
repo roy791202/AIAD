@@ -177,7 +177,12 @@ fn oversteps_as_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
 
 /// What is implemented in a file, as `trait for type` or `type`.
 fn implementations(tokens: &[Token]) -> Vec<String> {
-    let starts_item = |i: usize| i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t));
+    let starts_item = |i: usize| {
+        i == 0
+            || ["}", ";", "]", "{", "unsafe"]
+                .iter()
+                .any(|t| tokens[i - 1].is(t))
+    };
     let impls = (0..tokens.len()).filter(|i| tokens[*i].is("impl") && starts_item(*i));
     impls
         .map(|i| {
@@ -200,8 +205,10 @@ fn implementations(tokens: &[Token]) -> Vec<String> {
 }
 
 /// Names of all functions in a file, wherever they are declared.
-fn functions_of(_tokens: &[Token]) -> Vec<&str> {
-    Vec::new()
+fn functions_of(tokens: &[Token]) -> Vec<&str> {
+    let named = tokens.windows(2).filter(|pair| pair[0].is("fn"));
+    let named = named.filter(|pair| pair[1].kind == Kind::Ident);
+    named.map(|pair| pair[1].text.as_str()).collect()
 }
 
 /// Types that implement a seam, as `file: seam for type`, and seams or ports that get

@@ -115,6 +115,12 @@ fn with(at: usize, answer: Value) -> Vec<Value> {
     answers
 }
 
+/// The same without one of them, for when it is not asked for.
+fn without(at: usize, mut answers: Vec<Value>) -> Vec<Value> {
+    answers.remove(at);
+    answers
+}
+
 /// Both readings of the pull request changed in the same way.
 fn with_pull(change: impl Fn(&mut Value)) -> Vec<Value> {
     let mut answers = ready();
@@ -292,9 +298,11 @@ fn s_p3_01_2_no_rules_is_not_protection() {
         assert_eq!(status.protection, bound(GateState::Passed), "{kind}");
     }
     // The rules of the requested branch say nothing about another one.
-    let elsewhere = read(&with_pull(|p| p["base"]["ref"] = json!("main"))[..]);
+    let elsewhere = with_pull(|p| p["base"]["ref"] = json!("main"));
+    let elsewhere = read(&without(RULES, elsewhere));
     assert_eq!(elsewhere.target.as_deref(), Some("main"));
-    assert_ne!(elsewhere.protection.state, GateState::Passed);
+    assert_eq!(elsewhere.protection, unknown());
+    assert_eq!(elsewhere.no_conflicts, bound(GateState::Passed));
 }
 
 #[test]
@@ -368,7 +376,9 @@ fn s_p3_01_1_check_counts_only_from_its_source() {
     let from = |key: &str, value: &str| {
         let mut answers = ready();
         answers[RUNS]["workflow_runs"][0][key] = json!(value);
-        read(&answers).ci
+        let status = read(&without(JOBS, answers));
+        assert_eq!(status.protection, bound(GateState::Passed));
+        status.ci
     };
     assert_eq!(from("path", ".github/workflows/other.yml"), unknown());
     assert_eq!(from("path", ".github/workflows/ci.yml@x"), unknown());
@@ -390,7 +400,8 @@ fn s_p3_01_1_check_counts_only_from_its_source() {
     let twice = read(&with(JOBS, jobs(vec![passing_job(), second])));
     assert_eq!(twice.ci, unknown());
     // There is no run at all.
-    assert_eq!(read(&with(RUNS, runs(Vec::new()))).ci, unknown());
+    let none = without(JOBS, with(RUNS, runs(Vec::new())));
+    assert_eq!(read(&none).ci, unknown());
 }
 
 #[test]
@@ -408,8 +419,8 @@ fn s_p3_01_1_only_the_latest_run_counts() {
         answers[JOBS] = failing();
         assert_eq!(read(&answers).ci, bound(GateState::Failed));
     }
-    let same = read(&with(RUNS, runs(vec![run(11, CI, 5), run(12, CI, 5)])));
-    assert_eq!(same.ci, unknown());
+    let same = with(RUNS, runs(vec![run(11, CI, 5), run(12, CI, 5)]));
+    assert_eq!(read(&without(JOBS, same)).ci, unknown());
 }
 
 #[test]
@@ -468,15 +479,24 @@ fn s_p3_01_1_no_required_check_is_unknown() {
 /// Each field that is used, left out or of another type.
 #[test]
 fn s_p3_01_1_incomplete_answers_do_not_pass() {
-    let all_pass = |answers: &[Value]| {
+    let passes = |answers: &[Value]| {
         let status = ask(answers.iter().map(printed).collect());
-        status.is_ok_and(|s| {
-            let gates = [&s.ci, &s.protection, &s.no_conflicts];
-            gates.iter().all(|g| g.state == GateState::Passed)
-        })
+        let gates = status.map(|s| [s.ci, s.protection, s.no_conflicts]);
+        gates.map_or([false; 3], |g| g.map(|g| g.state == GateState::Passed))
     };
-    assert!(all_pass(&ready()));
-    let fields: [(usize, &str, &str); 27] = [
+    assert_eq!(passes(&ready()), [true; 3]);
+    // The gate that goes by the answer does not pass, and the others are not touched.
+    let check = |at: usize, answers: Vec<Value>, what: &str| {
+        let found = match at {
+            RUNS => passes(&without(JOBS, answers)),
+            _ => passes(&answers),
+        };
+        match at {
+            RUNS | JOBS => assert_eq!(found, [false, true, true], "{at}{what}"),
+            _ => assert_ne!(found, [true; 3], "{at}{what}"),
+        }
+    };
+    let fields: [(usize, &str, &str); 26] = [
         (0, "", "number"),
         (0, "/head", "sha"),
         (0, "/base", "ref"),
@@ -503,23 +523,23 @@ fn s_p3_01_1_incomplete_answers_do_not_pass() {
         (JOBS, "/jobs/0", "run_id"),
         (JOBS, "/jobs/0", "name"),
         (JOBS, "/jobs/0", "conclusion"),
-        (RULES, "/0", "type"),
     ];
     for (at, parent, key) in fields {
         let mut answers = ready();
         let object = answers[at].pointer_mut(parent).unwrap();
         object.as_object_mut().unwrap().remove(key).unwrap();
-        assert!(!all_pass(&answers), "{at}{parent}/{key} left out");
+        check(at, answers, &format!("{parent}/{key} left out"));
         for value in [json!({ "x": 1 }), json!("7"), json!(-1)] {
             let mut answers = ready();
             answers[at].pointer_mut(parent).unwrap()[key] = value.clone();
-            assert!(!all_pass(&answers), "{at}{parent}/{key} = {value}");
+            check(at, answers, &format!("{parent}/{key} = {value}"));
         }
     }
     // One that cannot be read spoils the list, even if another would do.
     let mut broken = run(12, CI, 6);
     broken["run_number"] = json!("6");
-    let mixed = read(&with(RUNS, runs(vec![run(11, CI, 5), broken])));
+    let mixed = with(RUNS, runs(vec![run(11, CI, 5), broken]));
+    let mixed = read(&without(JOBS, mixed));
     assert_eq!(mixed.ci, unknown());
     let mut broken = job(22, 11, "other", "completed", json!("success"));
     broken["name"] = json!(null);
@@ -612,6 +632,12 @@ fn s_p3_01_1_change_while_reading_does_not_pass() {
         for at in [0, LAST] {
             let mut answers = ready();
             *answers[at].pointer_mut(pointer).unwrap() = json!(value);
+            // Of another head there are no runs here, and another base has other rules.
+            let answers = match (at, pointer) {
+                (0, "/head/sha") => without(JOBS, answers),
+                (0, _) => without(RULES, answers),
+                _ => answers,
+            };
             let status = read(&answers);
             assert_eq!((status.head_sha, status.target), (None, None));
             for gate in [status.ci, status.protection, status.no_conflicts] {
