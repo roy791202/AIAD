@@ -42,6 +42,9 @@ pub struct Survey {
     pub now: i64,
     /// The Tasks to judge.
     pub active: Vec<TaskActivity>,
+    /// Those of them that wait for nothing but a merge: no open pull request is a draft,
+    /// and the checks passed for the latest commit there is.
+    pub ready: BTreeSet<String>,
     /// Not judged, for good reason.
     pub left_out: Vec<LeftOut>,
     /// Not judged because GitHub did not answer for them. The run is degraded.
@@ -165,6 +168,8 @@ pub struct Stalled<'a> {
     pub light: Light,
     /// Whole minutes since it became red; 0 as long as it is not.
     pub red_minutes: u64,
+    /// As in [`Survey::ready`].
+    pub is_ready: bool,
 }
 
 /// Without an open pull request a Task is judged as In Progress, with one as In Review.
@@ -193,6 +198,7 @@ pub fn stalled<'a>(found: &'a Survey, limits: &dyn ThresholdConfigPort) -> Vec<S
             idle_minutes,
             light,
             red_minutes: idle_minutes.saturating_sub(limits.severe_minutes),
+            is_ready: found.ready.contains(&work.task),
         })
     };
     found.active.iter().filter_map(judge).collect()
@@ -300,9 +306,6 @@ fn message(stall: &Stalled<'_>) -> String {
     } else {
         pulls.join("、")
     };
-    // With several of them, only if all are: which one is meant could not be told.
-    let is_ready = |p: &OpenPull| !p.draft && p.ci == CiState::Green;
-    let is_waiting = !work.open_pulls.is_empty() && work.open_pulls.iter().all(is_ready);
     // Each part is cut on its own, so that together they fit and the ending stays.
     format!(
         "【EluSlot 監控】工單的分支停住了\n\
@@ -315,7 +318,7 @@ fn message(stall: &Stalled<'_>) -> String {
         clipped(&branches.join("、"), 3000),
         clipped(&pulls, 400),
         stall.idle_minutes,
-        if is_waiting {
+        if stall.is_ready {
             "CI 綠，等你合併"
         } else {
             "沒有動靜"
@@ -574,6 +577,36 @@ impl<'a> Facts<'a> {
     }
 }
 
+/// Whether the checks of `pull` are those of the latest commit on its Task, whose
+/// `branches` are given. `false` also if that cannot be told: somebody would merge without
+/// the rest.
+fn is_latest(
+    asker: &Asker<'_>,
+    pull: &PullRequest,
+    branches: &[&Branch],
+    has_pull: impl Fn(&str) -> bool,
+) -> bool {
+    let git = asker.from.branches;
+    let Some(own) = branches.iter().find(|b| b.name == pull.branch) else {
+        return false;
+    };
+    let is_newer = |b: &&&Branch| b.at > own.at || b.at == own.at && b.tip != own.tip;
+    if branches.iter().filter(is_newer).any(|b| !has_pull(&b.name)) {
+        return false;
+    }
+    let is_time_left = || asker.limit().is_ok();
+    let has_all_of = |tip: &str| {
+        tip == pull.head_sha
+            || is_time_left() && matches!(git.contains(&pull.head_sha, tip), Ok(Some(true)))
+    };
+    // Of two that went apart the scan has only the newer one.
+    let has_local = || match git.local_tip(&pull.branch) {
+        Ok(tip) => tip.map_or(true, |tip| has_all_of(&tip)),
+        Err(_) => false,
+    };
+    has_all_of(&own.tip) && is_time_left() && has_local()
+}
+
 /// Adds `task` with its `branches` to the list of `found` where it belongs.
 fn judge_task(
     facts: &Facts<'_>,
@@ -693,6 +726,15 @@ fn judge_task(
             }
             Err(Unread::All(why)) => return Err(why.into()),
         }
+    }
+    // With several of them, only if all are: which one is meant could not be told.
+    let is_green = |p: &OpenPull| !p.draft && p.ci == CiState::Green;
+    let has_pull = |name: &str| open().any(|(p, _)| p.branch == name);
+    if !open_pulls.is_empty()
+        && open_pulls.iter().all(is_green)
+        && open().all(|(p, _)| is_latest(asker, p, branches, has_pull))
+    {
+        found.ready.insert(task.into());
     }
     let ci_running = open_pulls.iter().any(|p| p.ci == CiState::Running);
     found.active.push(TaskActivity {

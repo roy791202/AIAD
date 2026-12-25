@@ -520,7 +520,8 @@ fn should_only_call_the_latest_commit_green() {
         }),
         ("git cannot tell", QUIET, |p| {
             p.branch(ONE, -20);
-            "z".repeat(40)
+            // It is there, but no commit.
+            git(&p.at("work"), &["rev-parse", "HEAD^{tree}"])
         }),
         ("no such branch", QUIET, |p| {
             let id = p.branch(ONE, -20);
@@ -556,6 +557,21 @@ fn should_only_call_the_latest_commit_green() {
         assert!(text.contains("PR：7\n"), "{name}: {text}");
         assert_eq!(text.lines().last(), Some(ending), "{name}: {text}");
     }
+}
+
+/// A newer branch with a green pull request of its own is no reason against the other.
+#[test]
+fn should_call_two_pull_requests_green_when_both_are() {
+    let p = Project::new("observe");
+    let other = "feature/pd-demo-01-y";
+    let (old, new) = (p.branch(ONE, -20), p.branch(other, -10));
+    let pulls = [
+        pull(7, "open", ONE, &old, 0),
+        pull(8, "open", other, &new, 0),
+    ];
+    p.pulls.borrow_mut().extend(pulls);
+    assert_eq!(p.count(DUE_WITH_PR), (0, 1));
+    assert_eq!(p.sent.borrow()[0].lines().last(), Some(MERGE));
 }
 
 /// Git is only asked while there is time left, and the stall is reported without it.

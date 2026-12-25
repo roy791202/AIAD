@@ -140,6 +140,9 @@ also sends one Telegram message for each card that has been red for an hour and
 needs a person. In observe mode it sends nothing about cards. In both modes it
 sends one for each Task whose branches have stood still for so long that they
 have been red for an hour, also while the board is out of date.
+If many stand still at once, several messages come in a row, for up to a minute
+in each run. If the clock of this computer was ahead for a while, one message may
+be left out.
 
 With alert_monitor.show_on_board.enabled in config.json, tick in write mode also
 writes to the field \"monitor\" of docs/board.json when the last check succeeded
