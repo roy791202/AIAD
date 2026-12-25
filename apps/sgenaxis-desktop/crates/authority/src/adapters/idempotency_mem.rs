@@ -1,6 +1,5 @@
 //! In-memory records of what was sent. They end with the program, so they cannot protect
 //! a real merge: before P3 enables one, a store that survives a restart has to replace it.
-#![allow(unused)] // until it is implemented
 use crate::core::contracts::{ExecutorOutcome, OperationKey};
 use crate::ports::{IdempotencyStorePort, OperationRecord, OperationState, PortError};
 use std::collections::HashMap;
@@ -33,9 +32,27 @@ impl InMemoryIdempotencyStore {
     }
 }
 
+impl Shared {
+    /// The record, if it is in flight for this grant version.
+    fn in_flight(
+        &mut self,
+        operation_key: &OperationKey,
+        grant_version: u64,
+    ) -> Result<&mut OperationRecord, PortError> {
+        let expected = OperationRecord {
+            grant_version,
+            state: OperationState::InFlight,
+        };
+        let record = self.records.get_mut(operation_key);
+        record
+            .filter(|record| **record == expected)
+            .ok_or_else(|| rejected("the operation is not in flight for this grant version"))
+    }
+}
+
 impl IdempotencyStorePort for InMemoryIdempotencyStore {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
-        unimplemented!("PD-DA-IDEMPOTENCY-01")
+        Ok(self.open()?.records.get(operation_key).copied())
     }
 
     fn reserve(
@@ -43,7 +60,16 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         operation_key: &OperationKey,
         grant_version: u64,
     ) -> Result<Option<OperationRecord>, PortError> {
-        unimplemented!("PD-DA-IDEMPOTENCY-01")
+        let mut shared = self.open()?;
+        if let Some(record) = shared.records.get(operation_key) {
+            return Ok(Some(*record));
+        }
+        let record = OperationRecord {
+            grant_version,
+            state: OperationState::InFlight,
+        };
+        shared.records.insert(operation_key.clone(), record);
+        Ok(None)
     }
 
     fn complete(
@@ -52,7 +78,14 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         grant_version: u64,
         outcome: ExecutorOutcome,
     ) -> Result<(), PortError> {
-        unimplemented!("PD-DA-IDEMPOTENCY-01")
+        let mut shared = self.open()?;
+        match outcome {
+            ExecutorOutcome::CompleteAndTrigger | ExecutorOutcome::BlockDownstreamAndEscalate => {}
+            _ => return Err(rejected("this outcome does not end an operation")),
+        }
+        let record = shared.in_flight(operation_key, grant_version)?;
+        record.state = OperationState::Completed(outcome);
+        Ok(())
     }
 
     fn release(
@@ -60,12 +93,27 @@ impl IdempotencyStorePort for InMemoryIdempotencyStore {
         operation_key: &OperationKey,
         grant_version: u64,
     ) -> Result<(), PortError> {
-        unimplemented!("PD-DA-IDEMPOTENCY-01")
+        let mut shared = self.open()?;
+        shared.in_flight(operation_key, grant_version)?;
+        shared.records.remove(operation_key);
+        Ok(())
     }
 
+    /// Sorted by key.
     fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError> {
-        unimplemented!("PD-DA-IDEMPOTENCY-01")
+        let shared = self.open()?;
+        let stuck = shared.records.iter();
+        let stuck = stuck.filter(|(_, record)| record.state == OperationState::InFlight);
+        let mut stuck: Vec<_> = stuck
+            .map(|(key, record)| (key.as_str().to_owned(), *record))
+            .collect();
+        stuck.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(stuck)
     }
+}
+
+fn rejected(reason: &str) -> PortError {
+    PortError::Rejected(reason.to_owned())
 }
 
 #[cfg(test)]
