@@ -90,7 +90,16 @@ pub struct PublishReceipt {
 
 /// Fake-only in P2; errors mean the same as for [`MergeExecutorPort`].
 pub trait PublishExecutorPort {
-    /// A published version is immutable: must reject the same version with another digest.
+    /// Must reject, and publish nothing, when
+    /// - the content does not have the digest of the token. That is the digest of what is
+    ///   about to be published, taken now: an earlier check says nothing about it;
+    /// - the asset has this version with another digest already, in whichever channel. A
+    ///   published version is immutable.
+    ///
+    /// Nothing may come between these checks and the publish. Where that cannot be had, look
+    /// at what is published afterwards: if it is something else or cannot be looked at, the
+    /// answer is `Unavailable`, never `Rejected`, as whenever it is uncertain whether
+    /// anything was published. If it is right, the receipt is the answer as usual.
     fn publish_asset(&mut self, operation: AuthorizedPublish) -> Result<PublishReceipt, PortError>;
 }
 

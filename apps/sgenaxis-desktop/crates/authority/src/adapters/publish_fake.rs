@@ -22,6 +22,9 @@ pub enum PublishAnswer {
     UnavailableNotPublished,
     /// Published, but the caller cannot know.
     UnavailablePublished,
+    /// The content turns into the one with this digest between the check and the publish,
+    /// which only shows when the fake looks at what is published.
+    ChangedWhilePublishing(String),
     /// Publishes, and reports this instead of what it did.
     Report(PublishReceipt),
 }
@@ -105,6 +108,10 @@ impl PublishExecutorPort for FakePublishExecutor {
             PublishAnswer::UnavailableNotPublished => unknown(),
             PublishAnswer::UnavailablePublished => {
                 self.publish(&call);
+                unknown()
+            }
+            PublishAnswer::ChangedWhilePublishing(digest) => {
+                self.publish(&PublishCall { digest, ..call });
                 unknown()
             }
             PublishAnswer::Report(receipt) => {

@@ -349,7 +349,11 @@ pub struct PublishReceipt {
 }
 
 pub trait PublishExecutorPort {
-    /// 同上。已發布的版本不可變：同 version 不同 digest 必須回 Rejected。
+    /// 同上。以下情況必須回 Rejected，不發布（§3.5，PD-DA-PUBLISH-CONTRACT-01）：
+    /// - 送出當下用實際要發布的內容算出的 digest 與憑證不同；
+    /// - 同一素材同一 version 已有不同 digest 的內容，不論在哪個 channel。
+    /// 檢查與寫入之間不可留下空窗；做不到就在寫入後核對。核對不符、無法核對或不確定
+    /// 有沒有寫入 → Unavailable，不可回 Rejected；核對相符照常回 receipt。
     fn publish_asset(&mut self, operation: AuthorizedPublish) -> Result<PublishReceipt, PortError>;
 }
 
@@ -586,7 +590,7 @@ P2 的輸入入口就是 `app` 暴露的函式（`evaluate`、`execute`、`recon
 
 ### 3.5 稽核與冪等紀錄的分工（2026-12-25 補強）
 
-> **狀態**：「未送出」稽核（PD-DA-NOTSENT-AUDIT-01）、`complete` 保存 `decision_id`（PD-DA-RECORD-AUDITID-01）與 `reserved_at`（PD-DA-RECORD-TIME-01）**已實作**；發布執行端的說明文字**尚未實作**。差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
+> **狀態**：「未送出」稽核（PD-DA-NOTSENT-AUDIT-01）、`complete` 保存 `decision_id`（PD-DA-RECORD-AUDITID-01）、`reserved_at`（PD-DA-RECORD-TIME-01）與發布執行端的說明文字（PD-DA-PUBLISH-CONTRACT-01）**都已實作**。差距與後續工單見 [07 §4.1](07-tasks.md)。Owner 2026-12-25 已核准修訂 `ports/`，只限本節列出的契約；S-DA-05-4 也已改為可含 `reserved_at` 與 `decision_id`。`authority_audit.schema.json` 不必改。
 
 **稽核的 ALLOWED 代表什麼**
 
