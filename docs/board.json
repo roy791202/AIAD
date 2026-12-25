@@ -38076,6 +38076,9 @@
           "then": "records a fake external_operation_id; no token/credential",
           "tests": [
             "tests/execute_app.rs::s_da_04_6_execute_audit_no_secret",
+            "tests/execute_app.rs::s_da_04_6_reserve_failure_records_not_sent",
+            "tests/execute_app.rs::s_da_04_6_existing_record_records_not_sent",
+            "tests/execute_app.rs::s_da_04_6_not_sent_audit_failure_keeps_the_reply",
             "tests/execute_app.rs::s_da_04_6_audit_failure_before_dispatch_blocks",
             "tests/execute_app.rs::s_da_04_6_evidence_lost_after_dispatch_reconciles"
           ],
@@ -38126,6 +38129,7 @@
             "tests/idempotency.rs::s_da_05_1_reserve_never_overwrites",
             "tests/idempotency.rs::s_da_05_1_reserve_is_atomic",
             "tests/idempotency.rs::s_da_05_1_duplicate_event_no_duplicate_effect",
+            "tests/idempotency.rs::s_da_05_1_known_replay_writes_no_audit",
             "tests/idempotency.rs::s_da_05_1_replay_of_blocked_downstream_keeps_result"
           ],
           "status": "Green"
@@ -39055,6 +39059,50 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #364；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-NOTSENT-AUDIT-01",
+      "level": "Task",
+      "title": "允許後沒有送出時，補一筆「未送出」稽核",
+      "parentId": "S-DA-04",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T16:43:17+08:00",
+      "startedAt": "2026-12-25T16:33:00+08:00",
+      "updatedAt": "2026-12-25T16:43:17+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/377",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-DA-04-6",
+        "S-DA-05-1"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T16:43:17+08:00",
+          "by": "dev-agent",
+          "text": "規格：03 §3.5「未送出」稽核、06 §6.1、07 §4.1 差距 1。execute 寫了 ALLOWED 之後，reserve 失敗或已有紀錄而沒有交給 executor 時，補一筆 BLOCKED 稽核：reason 以 NOT_SENT 開頭，evidence_refs 是 dispatch:not_sent、原因、對應 ALLOWED 的 decision_id。這筆寫入失敗不改變回覆、不重試、不動冪等紀錄。append_audit 改為回傳 decision_id。不動 ports/、.feature、稽核 schema 與規格文件。"
+        },
+        {
+          "at": "2026-12-25T16:43:17+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（6 個測試因斷言失敗），再 GREEN。新增 4 個測試；s_da_05_1_known_replay_writes_no_audit 描述既有行為，一加上就通過。既有的 s_da_04_5_existing_record_decides、s_da_04_5_store_failure_blocks、s_da_07_6_failures_around_the_publish 依新規格多預期一筆稽核。故意改壞 24 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T16:43:17+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
