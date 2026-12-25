@@ -60,6 +60,7 @@ skill 要求定義各狀態（空、載入、錯誤、降級）。對 headless �
 Owner／驗證代理實際會「看」的，就是稽核事件 JSON（`authority_audit.schema.json`）。本步驟不改這個格式，只確認它在各狀態下被填成什麼：
 
 - 必填欄位齊全：`decision_id`、`subject`、`action`、`resource`、`target`、`reason`、`operation_key`、`time`（UTC）、`decision`、`grant_id`、`grant_version`、`evidence_refs`、`head_sha`、`policy_digest`、`loop_fingerprint`、`external_operation_id`。
+- **`decision=ALLOWED` 只代表權限通過，不代表已送出或已生效**。操作的結果以冪等紀錄為準，見 03 §3.5。
 - 可為 null 的欄位（`grant_id`、`grant_version`、`head_sha`、`external_operation_id`）在對應狀態（如 S0 無 grant、S4 尚未執行）據實填 null。
 - **不含 token**：schema 本身沒有 token 欄位；實作亦不得把祕密塞進 `reason`／`evidence_refs`／任何自由文字（INV-13）。
 

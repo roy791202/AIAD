@@ -36,5 +36,5 @@ Feature: Idempotency - duplicate events cause no duplicate effect (M-B)
   @S-DA-05-4
   Scenario: The idempotency store holds no secrets (security)
     Given idempotency records for several operations
-    Then each record holds an operation key and grant version only
+    Then each record holds at most an operation key, a grant version, a state, a reservation time and an audit decision id
     And no token or credential is stored
