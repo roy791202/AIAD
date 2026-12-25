@@ -38167,7 +38167,7 @@
           "title": "The idempotency store holds no secrets",
           "given": "idempotency records for several operations",
           "when": "inspected",
-          "then": "each holds only operation key and grant version; no token/credential",
+          "then": "each holds at most operation key, grant version, state, reservation time and audit decision id; no token/credential",
           "tests": [
             "tests/idempotency.rs::s_da_05_4_idempotency_store_no_secret"
           ],
@@ -39378,6 +39378,60 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-AUDIT-SPEC-01",
+      "level": "Task",
+      "title": "DOC：P2 稽核紀錄補強（ALLOWED 的意思、未送出稽核、結果與保留時間）",
+      "parentId": "S-DA-05",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，已完成並開 PR #374 送審；無自動化測試適用。",
+      "createdAt": "2026-12-25T15:13:01+08:00",
+      "startedAt": "2026-12-25T15:13:01+08:00",
+      "updatedAt": "2026-12-25T16:02:42+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/374",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-25T15:15:41+08:00",
+          "by": "dev-agent",
+          "text": "PR #374。只改 docs/product-plan/delegated-authority/ 的規格文字，程式、.feature、稽核 schema 都沒改；新內容是目標規格，現行程式尚未實作。差距與 5 張暫定後續工單列在 07 §4.1，未建卡、未派工。tdd=Green 只表示純文件、沒有失敗的測試，不代表已實作。待 Owner 決定：D-AUD-1（S-DA-05-4 的字面與新欄位）、D-AUD-2（修訂凍結的 ports/）。合併需 Owner 點名授權。"
+        },
+        {
+          "at": "2026-12-25T15:32:39+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定修訂 S-DA-05-4：每筆紀錄最多只有 operation key、grant version、狀態與稽核編號（decision id）；「不存 token 或憑證」不變。docs/bdd/S-DA-05.feature、06、07 與看板情境摘要已對齊，因此本 PR 需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。仍待 Owner 決定：D-AUD-1（保留時間不在修訂後的欄位內，要放哪裡）、D-AUD-2（修訂凍結的 ports/）。取代前一則 note 的「.feature 沒改」與 D-AUD-1 的說明。"
+        },
+        {
+          "at": "2026-12-25T16:02:42+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定：D-AUD-1 採 A，S-DA-05-4 再加一項保留時間（reservation time）；D-AUD-2 核准修訂凍結的 ports/，只限 03 §3.5 列出的契約。前面 note 的待決事項都已決定，本卡沒有待決事項。獨立審查後另補：complete 的結果與 decision_id 一次寫入；發布寫入後核對不符或無法核對回 Unavailable；差距 4 的現況改正；reserved_at 的時鐘前提；工時計入 OperationRecord 不再是 Copy；PD-DA-RECORD-SPEC-01 取消，其餘後續工單仍未建卡；P3 的 07 加上前置工單連結。仍只改文件，程式未改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T15:13:01+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-25 授權開 PR。"
+        },
+        {
+          "at": "2026-12-25T15:15:41+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #374，待獨立審查與 Owner 決定。"
         }
       ]
     },
