@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-24T23:50:44+08:00",
+  "updatedAt": "2026-12-25T11:21:33+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33292,6 +33292,96 @@
           "to": "Done",
           "by": "Owner（指示記錄；檔案由 Claude Opus 4.8 代改，非這張卡的開發者，Owner 於 2026-12-19 的 session 中明確指示「代我收尾」）",
           "note": "CI 全綠＋獨立驗收 TDD_PASS，PR #272 已合併（e9bbbf3f）。In Review → Done。"
+        }
+      ]
+    },
+    {
+      "id": "PD-GUARD-AIHOOK-01",
+      "level": "Task",
+      "title": "AI hook：在 Windows PowerShell 5.1 能載入，無法檢查時擋下，分辨推送目的地",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T01:52:24+08:00",
+      "startedAt": "2026-12-25T01:52:24+08:00",
+      "updatedAt": "2026-12-25T11:21:33+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/359",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-25T02:43:29+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。1) 含中文的 hook 腳本補 UTF-8 BOM（validate-board.ps1 三份、.githooks/check.ps1），Windows PowerShell 5.1 與 7 都能載入。2) PreToolUse 無法檢查時回 deny 並寫紀錄，其他事件不擋路。3) 推送到 main 與強制推送 deny；寫明其他分支的推送放行（原本一律詢問）；看不出目的地則 ask。4) stopTests 預設關閉，由 CI 負責；看板提醒保留，並修正第一次改檔沒有被記下。5) check.ps1 與三個 workflow 執行專案腳本時加 -I。6) commit 檢查讀取實際要提交的內容。測試：tests/test_ai_hooks.py，都在暫存副本執行，沒有碰使用中的 hook。role、guard.ps1、scripts/ 與 .feature 都沒有改。guard 紅燈只因缺 guard-change 標籤；標籤由 Owner 審查後加，開發者不加、不合併。需要獨立 TDD 驗證與獨立高階審查。無 BDD 情境（工具卡）。"
+        },
+        {
+          "at": "2026-12-25T06:37:13+08:00",
+          "by": "dev-agent",
+          "text": "依第 1 輪驗收意見修正，READY_FOR_TDD。1) 改看板前只檢查改到的卡，加上全檔可解析、ID 不重複、引用存在；PreToolUse 超過 10 秒回 deny。2) 指令先拆開再逐一判斷，引號、heredoc、註解裡的文字不算指令。3) 系統暫存區內的遞迴刪除放行，專案本身、含 .git 的資料夾、經過連結或不確定的路徑仍詢問。4) 受保護路徑先正規化，涵蓋 NotebookEdit；config.json 欄位型別不對時照預設值。5) enforcement.md 的時機說明同步更新。.claude/settings.json 不在版本控制內，建議內容交給 Owner。"
+        },
+        {
+          "at": "2026-12-25T08:28:43+08:00",
+          "by": "dev-agent",
+          "text": "依第 2 輪驗收意見修正，READY_FOR_TDD。1) 指令只有整段看懂且程式都認得時才可比原本的規則寬鬆，其他一律取新舊較嚴的結果；測試以 main 原本的規則逐條對照。2) 交給另一個 shell 的指令與輸入重導的檔案也檢查。3) 暫存區刪除：目標本身、上層或底下有 git 工作目錄，或查不到清單，都要確認。4) 不可刪除全部卡片，開發代理不可刪除 Done 卡；解合併衝突時兩邊都是比對基準。"
+        },
+        {
+          "at": "2026-12-25T10:07:17+08:00",
+          "by": "dev-agent",
+          "text": "依第 3 輪驗收意見縮小範圍，READY_FOR_TDD。1) main 原本的指令規則一字不改地保留，是所有結果的下限；讀懂指令只用來加嚴，沒有放寬的例外。2) 其他推送與遞迴刪除一律詢問。3) 看板檢查、逾時、BOM、設定檔損壞、NotebookEdit、解合併衝突的處理都保留。4) 減少日常誤擋另開後續工單。"
+        },
+        {
+          "at": "2026-12-25T11:21:33+08:00",
+          "by": "dev-agent",
+          "text": "依高階審查意見修正兩點，READY_FOR_TDD。1) commit 檢查需要的程式無法執行時拒絕提交。2) 讀指令發生例外時也經過同一個取較嚴結果的出口：Cursor 沿用原規則，原規則放行的改為詢問；Claude Code 擋下。已併入最新 main。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T01:52:24+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-25T02:43:29+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T06:37:13+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "第 1 輪驗收意見已修正，待複驗。"
+        },
+        {
+          "at": "2026-12-25T08:28:43+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "第 2 輪驗收意見已修正，待複驗。"
+        },
+        {
+          "at": "2026-12-25T10:07:17+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "第 3 輪驗收意見已修正，待複驗。"
+        },
+        {
+          "at": "2026-12-25T11:21:33+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "高階審查意見已修正，待複驗。"
         }
       ]
     },
