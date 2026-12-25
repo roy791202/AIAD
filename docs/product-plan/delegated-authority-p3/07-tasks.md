@@ -1,84 +1,189 @@
 # AIAD P3.0 Delegated Authority — 工單（預製期步驟 7）
 
 > **層級：[work 切分]**。把 Story 拆成一輪可做完、可獨立合併的 Task（估工時、列涵蓋情境、測試路徑、允許改檔、相依、DoD）。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > Task ID：`PD-P3-DA-*`；所屬 Epic `EPIC-P3-DELAUTH`。
-> **派工前置（重要）**：P3 工單可先建 Backlog，但**開工前置＝P2 的 13 張 PD-DA 工單實作完成並獨立驗證**（P3 的真實 adapter 要替換 P2 實作後的 fake；#315 合併只讓 P3 預製產物可落地）。
-> **派工前還要補的工單（2026-12-24，目前沒有卡）**：① **撤銷要有 Owner 證明並留稽核**（03 §12；若要改 port，須先由 Owner 核准修訂凍結）；② **卡住操作的定期檢查與通知**（查 `in_flight()`，P2 的 03 §3.4）。①② 都是開旗標的必要條件，沒有完成就不可開 `pr_merge_policy.enabled`。③ **P2 稽核補強的前置工單**（2026-12-25）：PD-DA-NOTSENT-AUDIT-01、PD-DA-RECORD-AUDITID-01、PD-DA-RECORD-TIME-01，內容與順序見 [P2 的 07 §4.1](../delegated-authority/07-tasks.md)。三張都要在接真實合併執行端之前完成，後兩張也要在 T07（PD-P3-DA-RECON-01）之前完成，因為會改冪等紀錄的欄位；② 要用其中的 `reserved_at`。
+> **派工前置**：P2 的 13 張 PD-DA 工單與稽核補強三張（NOTSENT-AUDIT、RECORD-AUDITID、RECORD-TIME）都已實作並合併（2026-12-25）。
+> **待 Owner 決定**：部分工單在決定前不可開工，見 [09 §0](09-open-decisions.md)。**T01 已合併（#387）；目前相依已滿足的有 T02（進行中）、T19、T26、T27、T29**；T19、T29 仍要先等 Owner 決定。
+> **開旗標的必要條件**：撤銷證明（T21）與卡住操作的檢查、通知、人工結案（T22、T23）沒有完成，不可開啟真實合併。任何 repo 的 `mode` 離開 `off`（含觀察）之前，T28 必須完成。
+> **合併方式**：P3 的程式都在受保護路徑，每張 PR 由 Owner 手動合併。
 
 ## 切片規則（本輪遵守）
 
 - 一張工單一個可觀察行為，TDD 一輪（一個代理）內轉 GREEN；盡量只動一層。
 - BDD 情境 1–3、改檔約 ≤5、至多跨 2 層；超過就再切（本版已把先前超限的 T12/T13 拆開）。
+- **超過 3 情境的例外**（2026-12-25 合併三組卡；測試與情境都不減少）：
+  - **T12（6，併入 T12b）**：全部是同一套源碼掃描與型別斷言，沒有產品程式，分開只會重複建立掃描工具。
+  - **T13（4，併入 T13b）**：07-5、07-6 是安全守門，必須在第一次真實合併之前通過，不可留到後面的卡。
+  - **T15（4，併入 T15b）**：旗標與白名單是政策檔同一筆 repo 設定，由同一個 `PolicyPort` 判定。
+  - T12c（指令白名單）與 T24（啟動程序）維持獨立：前者限制後者，要分開審查。
 - 可獨立合併，不留半成品；不開「第 1/N 部分」。**骨架工單（T01）當輪即交付 GREEN，不留 RED 骨架**。
 - **結構切片**：純源碼掃描/型別斷言集中在一個測試檔者仍以 ≤3 情境為度（本版 T12 系列各 ≤3）。
 
 ## 共用完成定義（DoD）＋ P3 治理硬約束（每張工單都適用）
 
 - RED→GREEN：對應情境測試先紅後綠；`cargo build`／`layering`／`structural`／clippy -D warnings／fmt 綠。
-- **不改 `ports`／`core` 介面**；`app` 對外契約不變（但可補 reconcile/post-merge/冪等內部邏輯並改注入真實 adapter）。
+- **不改 `ports`／`core` 介面**；`app` 對外契約不變（但可補 reconcile/post-merge/冪等內部邏輯並改注入真實 adapter）。T19、T22、T23 只新增入口，不改既有函式的簽名與結果。
 - **不新增任何繞過面**：force/bypass/self_grant/self_modify/auto-merge-guard-change、`gh --admin`、`gh api` 寫入一律不可表達（型別＋源碼掃描驗）。
 - **祕密不落地**：token/approval_ref 不進 repo、board、audit free-text、log、測試；U 測用**假來源**；token 最小權限、測試/正式分開。
 - **標的白名單**：真實合併標的受白名單限制，預設只含 test/staging repo。
-- **不碰強制機制**：不改 guard/validate-board/hooks/`.github/workflows`/ruleset；整合測試走 `#[ignore]`，**不改 CI workflow 檔**。若本輪確需改 CI 跑整合，該工單標為 **Owner guard-change**（獨立、需 guard-change 標籤＋Owner 審查；repo 現無 CODEOWNERS 檔）。
+- **不碰強制機制**：不改 guard/validate-board/hooks/`.github/workflows`/ruleset；整合測試走 `#[ignore]`，**不改 CI workflow 檔**；同一行要註明 `ci:allow-test-disable` 與理由（需要測試 repo 與 token），否則 guard 不通過。若本輪確需改 CI 跑整合，該工單標為 **Owner guard-change**（獨立、需 guard-change 標籤＋Owner 審查；repo 現無 CODEOWNERS 檔）。
 - **autonomous 維持 off**；`pr_merge_policy.enabled` 預設 off。
-- **防護先於真實合併**：在 **T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）** 合併前，**任何 Task 不得對真實 repo 發出寫入**；所有真實寫入集中在整合工單 T13/T13b/T14/T14b，特徵工單 U 測一律用假 CommandRunner／錄製回應。
-- **分層放寬**：adapter 的 net/process＝**OQ-7 已決＝b（只經注入 CommandRunner/HttpClient seam）**；分層測試只允許 seam 類型使用 process/net，保持可離線測與繞過面不可表達。
+- **防護先於真實合併**：在 **T12c（gh 指令白名單）、T15（旗標與標的白名單關卡）** 合併前，**任何 Task 不得對真實 repo 發出寫入**；所有真實寫入集中在整合工單 T13/T14/T14b，特徵工單 U 測一律用假 CommandRunner／錄製回應。
+- **分層放寬**：adapter 的 net/process＝**OQ-7 已決＝b（只經注入 CommandRunner/HttpClient seam）**；分層測試只允許 seam 類型使用 process/net，保持可離線測與繞過面不可表達。引擎內完全不放行，真的實作放組裝 crate（D-P3-6，Owner 已決（2026-12-25））。
 - 更新看板卡（status/light/tdd/ci/updatedAt/history），不自設 Done/藍燈（Owner/高階）。
 
-## 工單清單（24 張；估計 ~77h）
+## 工單清單（36 張；估計 132 h）
 
 | # | ID | 標題 | Story | 層 | 涵蓋情境 | 相依 | h |
 |---|---|---|---|---|---|---|---|
-| T01 | **PD-P3-DA-SHELL-01** | P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（**本張交付即 GREEN**：可編譯空殼＋分層/結構測試綠） | S-P3-06 | adapters+tests | 06-2 | — | 3 |
+| T01 | **PD-P3-DA-SHELL-01** | P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（**本張交付即 GREEN**：seam 介面、三個 fake、分層/結構測試綠；各 adapter 的空殼由自己的工單建立） | S-P3-06 | adapters+tests | 06-2 | — | 3 |
 | T02 | **PD-P3-DA-SECRETS-01** | 憑證安全載入／缺→Unavailable | S-P3-02 | adapters | 02-1,02-2 | T01 | 3 |
 | T03 | **PD-P3-DA-STATUS-01** | 真實狀態映射（pass/保護拒絕/pending→證據） | S-P3-01 | adapters | 01-1,01-2,01-6 | T01,T02 | 5 |
 | T04 | **PD-P3-DA-STATUS-02** | 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料 | S-P3-01 | adapters | 01-3,01-4,01-5 | T03 | 3 |
-| T04b | **PD-P3-DA-STATUS-03** | 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋**改名/搬移時回報新舊兩路徑給 diff_scope（含專屬測試，01-9）** | S-P3-01 | adapters(+app) | 01-7,01-8,01-9 | T03 | 3 |
-| T05 | **PD-P3-DA-MERGE-01** | 合併執行器＋expected head＋拒盲合（**U 測用假 CommandRunner，不含任何真實合併；真合併在 T13**） | S-P3-03 | adapters(+app接線) | 03-1,03-2,03-3 | T02,T03 | 5 |
-| T05b | **PD-P3-DA-MERGE-03** | merge 當下 head 已前進→match-head 失敗→BLOCKED、不合併 | S-P3-03 | adapters(+app) | 03-8 | T05 | 2 |
+| T04b | **PD-P3-DA-STATUS-03** | 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋**改名/搬移時回報新舊兩路徑給 diff_scope（含專屬測試，01-9）** | S-P3-01 | adapters(+app) | 01-7,01-8,01-9,01-10 | T03 | 4 |
+| T05 | **PD-P3-DA-MERGE-01** | 合併執行器＋expected head＋拒盲合（**U 測用假 CommandRunner，不含任何真實合併；真合併在 T13**） | S-P3-03 | adapters(+app接線) | 03-1,03-2,03-3,06-7 | T02,T03 | 6 |
+| T05b | **PD-P3-DA-MERGE-03** | 送出當下：head 已前進→match-head 失敗→BLOCKED、不合併；送出前重讀 base；確定沒生效才算拒絕 | S-P3-03 | adapters(+app) | 03-8,03-10,03-11 | T05 | 4 |
 | T06 | **PD-P3-DA-MERGE-02** | AT-G1 不呼叫＋真實平台拒絕→BLOCKED＋稽核無祕密 | S-P3-03 | adapters(+app) | 03-4,03-6,03-7 | T05 | 4 |
-| T06b | **PD-P3-DA-PROTECTED-PATHS-01** | 受保護路徑清單（外部傳入 diff_scope；不改 core 介面）＋測試：政策/登錄/引擎原始碼 repo 根路徑、改名搬移舊路徑、**清單檔與白名單設定本身列入受保護且一律從可信 base 讀（不用 PR 自帶版本）**、清單讀不到→DENIED | S-P3-03 | 設定/清單資料+tests | 03-9 | T04b,T06 | 2 |
-| T07 | **PD-P3-DA-RECON-01** | 冪等（同 key no-op）＋不同 head 新 operation＋**跨程序重啟 in-flight**（**OQ-8 已決：test 期檔案式、過 port**） | S-P3-04 | app | 04-1,04-2,04-8 | T05 | 3 |
+| T06b | **PD-P3-DA-PROTECTED-PATHS-01** | 受保護路徑清單（外部傳入 diff_scope；不改 core 介面）＋測試：政策/登錄/引擎原始碼 repo 根路徑、改名搬移舊路徑、**清單檔與白名單設定本身列入受保護且一律從可信 base 讀（不用 PR 自帶版本）**、清單讀不到→DENIED | S-P3-03 | 設定/清單資料+tests | 03-9 | T04b、T06、T17 | 2 |
+| T07 | **PD-P3-DA-RECON-01** | 冪等（同 key no-op）＋不同 head 新 operation＋**跨程序重啟 in-flight**（**OQ-8 已決：test 期檔案式、過 port**） | S-P3-04 | app | 04-1,04-2,04-8,04-9 | T05 | 4 |
 | T08 | **PD-P3-DA-RECON-02** | 送出後不明/撤銷→RECONCILE＋逾時降級（不重試） | S-P3-04 | app(+adapters) | 04-3,04-5,04-6 | T06,T07 | 4 |
 | T09 | **PD-P3-DA-RECON-03** | post-merge 失敗→BLOCK_DOWNSTREAM＋**合併寫入不重試**（回應遺失→RECONCILE） | S-P3-04 | app | 04-4,04-7 | T08 | 3 |
-| T10 | **PD-P3-DA-REGISTRY-01** | 真實 registry 登錄/撤銷/default-deny/拒未驗證登錄 | S-P3-05 | adapters | 05-4,05-5,05-6 | T01,T02 | 4 |
-| T11 | **PD-P3-DA-IDENTITY-01** | 真實 identity＋certification（驗證通過/偽造拒/憑證失敗；**OQ-5：簽發者＝Owner，test 期重用平台身分**） | S-P3-05 | adapters | 05-1,05-2,05-3 | T10 | 5 |
-| T12 | **PD-P3-DA-STRUCTURAL-01** | 結構治理：adapters 無繞過識別字/merge 埠窄型別/憑證不外漏 | S-P3-06 | tests(結構) | 06-1,06-3,06-4 | T05,T10,T11 | 3 |
-| T12b | **PD-P3-DA-STRUCTURAL-02** | 掃描：audit/log/error 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數 | S-P3-06 | tests(結構) | 02-3,02-4,03-5 | T02,T05 | 2 |
+| T10 | **PD-P3-DA-REGISTRY-01** | 真實 registry 登錄/撤銷/default-deny/拒未驗證登錄 | S-P3-05 | adapters | 05-4,05-5,05-6,05-10 | T01,T02 | 5 |
+| T11 | **PD-P3-DA-IDENTITY-01** | 真實 identity＋certification（驗證通過/偽造拒/憑證失敗；**OQ-5：簽發者＝Owner，test 期重用平台身分**） | S-P3-05 | adapters | 05-1,05-2,05-3,05-9 | T10 | 6 |
+| T12 | **PD-P3-DA-STRUCTURAL-01** | 結構治理與掃描：adapters 無繞過識別字、merge 埠窄型別且無 force/bypass 參數、憑證型別不外漏、audit/log/error 無祕密（**併入原 T12b**） | S-P3-06 | tests(結構) | 06-1,06-3,06-4,02-3,02-4,03-5 | T02,T05,T10,T11 | 4 |
 | T12c | **PD-P3-DA-GHGUARD-01** | gh 指令白名單（禁 `--admin`/`gh api` 寫入/force，源碼掃描）＋token 權限過大即拒/測試正式分開 | S-P3-06 | adapters+tests | 06-5,02-5 | T02,T05 | 3 |
-| T13 | **PD-P3-DA-INTEGRATION-01** | test repo 整合：真合併成功／拒絕無合併 | S-P3-07 | tests(整合) | 07-1,07-2 | T06,T06b,T09,T11,**T12c,T15,T15b** | 3 |
-| T13b | **PD-P3-DA-INTEGRATION-03** | test repo 整合：標的守門（非正式 repo）／預設 `#[ignore]` gating | S-P3-07 | tests(整合) | 07-5,07-6 | T13,T15b | 2 |
+| T13 | **PD-P3-DA-INTEGRATION-01** | test repo 整合：**先過標的守門與預設 `#[ignore]`**，再做真合併成功／拒絕無合併（**併入原 T13b**） | S-P3-07 | tests(整合) | 07-5,07-6,07-1,07-2 | T04、T05b、T06、T06b、T09、T11、T12、T12c、T15、T18、T20、T21、T22、T23、T24、T25、T26、T27、T28 | 4 |
 | T14 | **PD-P3-DA-INTEGRATION-02** | test repo 整合：強制不可用→非 ALLOWED／強制不明→RECONCILE | S-P3-07 | tests(整合) | 07-3,07-4 | T08,T13 | 3 |
 | T14b | **PD-P3-DA-INTEGRATION-04** | test repo 整合（**真實驗證**）：真實平台拒絕→BLOCKED／merge 當下 head 前進→match-head 失敗／**真合併後 post-merge 失敗→BLOCK_DOWNSTREAM** | S-P3-07 | tests(整合) | 07-7,07-8,07-9 | T05b,T06,T09,T13 | 3 |
-| T15 | **PD-P3-DA-ENABLE-01** | 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停 | S-P3-08 | 設定/app接線+doc | 08-1,08-2,08-3 | T06 | 3 |
-| T15b | **PD-P3-DA-ALLOWLIST-01** | 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）＋**白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）＝本張實作** | S-P3-08 | app/設定 | 08-6 | T05 | 3 |
+| T15 | **PD-P3-DA-ENABLE-01** | 旗標與標的白名單關卡：flag off 不執行、開啟需綠+Owner、關旗即停；標的不在清單即拒（由 `PolicyPort` 併入 `dispatch_enabled`），**白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）**（**併入原 T15b**） | S-P3-08 | 設定/app接線+doc | 08-1,08-2,08-3,08-6 | T05、T06、T17 | 5 |
 | T16 | **PD-P3-DA-RELEASE-01** | 發版治理：Prod 卡真實 approvedBy/rollbackPlan＋未授權副作用→回滾＋v0.2.0 升版/CHANGELOG（發版 PR 才建 Deployment 卡）。**OQ-6 已決：本輪不派**，發版留 P2 實作與 Prod 關卡後的獨立 PR | S-P3-08 | 發版/doc | 08-4,08-5 | T15、全部 | 3 |
+| T17 | **PD-P3-DA-POLICY-01** | 政策檔讀取與驗證（單一 JSON、每個 repo 各自的 mode、可信 commit、本機停止檔） | S-P3-08 | 組裝 crate | 08-9,08-10,08-12 | T01、T02 | 5 |
+| T18 | **PD-P3-DA-POLICY-02** | 執行中的數值與請求紀錄：判定 ALLOWED 後先存原請求，並由紀錄算當日預算；政策 digest、流程指紋、系統時鐘 | S-P3-08 | 組裝 crate | 08-11,06-9 | T17 | 5 |
+| T19 | **PD-P3-DA-OBSERVE-01** | 觀察入口：只判定與記錄，不保留、不送出 | S-P3-08 | app | 08-7,08-8 | T01 | 3 |
+| T20 | **PD-P3-DA-STATUS-04** | 證據來源核對：未指定來源為 Unknown；身分、workflow、事件與 head 都要相符 | S-P3-01 | adapters | 01-11,01-12 | T03 | 4 |
+| T21 | **PD-P3-DA-REVOKE-01** | 撤銷要有 Owner 證明並留稽核 | S-P3-05 | adapters | 05-7,05-8 | T10、T11 | 4 |
+| T22 | **PD-P3-DA-STUCK-01** | 卡住操作的定期檢查與通知（含平台一直不回報） | S-P3-04 | app＋組裝 crate | 04-10,04-11 | T08、T25 | 4 |
+| T23 | **PD-P3-DA-STUCK-02** | 人工結案另存紀錄，不改冪等紀錄 | S-P3-04 | app＋組裝 crate | 04-12 | T21、T22 | 3 |
+| T24 | **PD-P3-DA-RUNNER-01** | 真正啟動 `gh` 的 CommandRunner，放在組裝 crate 再注入引擎 | S-P3-06 | 組裝 crate | 06-6 | T02、T12c、T17 | 3 |
+| T25 | **PD-P3-DA-ASSEMBLY-01** | 正式組裝：禁用 fake 與記憶體版、同時只跑一個 | S-P3-06 | 組裝 crate | 06-8 | T05b、T06、T07、T11、T15、T18、T20、T24、T26 | 5 |
+| T26 | **PD-P3-DA-AUDIT-01** | 稽核檔：跨程序只有一個寫入者 | S-P3-04 | adapters | 04-13 | — | 3 |
+| T27 | **PD-P3-DA-AUDIT-02** | 稽核不記錄疑似憑證的請求文字 | S-P3-02 | app | 02-6 | — | 2 |
+| T28 | **PD-P3-DA-GUARDLIST-01** | Owner guard-change：`settings/` 與組裝 crate 納入 guard 的 `guard-change` 清單 | S-P3-06 | guard（Owner） | — | T17 | 1 |
+| T29 | **PD-P3-DA-CI-EVIDENCE-01** | Owner guard-change：正式 repo 的安全掃描檢查與合併後檢查 | S-P3-01 | workflow（Owner） | — | — | 3 |
+| T30 | **PD-P3-DA-OBSERVE-02** | 觀察的接線：沒有執行端的組裝與統計 | S-P3-08 | 組裝 crate | 08-13 | T19、T25 | 3 |
+| T31 | **PD-P3-DA-AUDIT-03** | 稽核檔：追加時不讀整檔 | S-P3-04 | adapters | 04-14 | T26 | 3 |
 
-> 另有一張**非程式的決策卡** `PD-P3-DA-OQ-DECIDE-01`（掛 Epic，role=high-tier）：**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補；不含情境、不估程式工時。
+> 另有一張**非程式的決策卡** `PD-P3-DA-OQ-DECIDE-01`（掛 Epic，role=high-tier）：**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，OQ-4 數值與新的待決事項另見 09；不含情境、不估程式工時。
+
+## 新增工單的允許改檔與完成定義（2026-12-25）
+
+除共用 DoD 外，每張另外要滿足下表。路徑以 `apps/sgenaxis-desktop/crates/authority/src/` 或同 crate 的 `tests/`、`settings/` 起算；`authority-runner/` 是新的組裝 crate（`apps/sgenaxis-desktop/crates/authority-runner/`；D-P3-14，Owner 已決（2026-12-25））。標「可延到 Prod」的是提議，待 Owner 同意。所有 PR 都碰到受保護路徑，由 Owner 手動合併。
+
+| # | 允許改檔 | 完成定義 | 開工前要決定 |
+|---|---|---|---|
+| T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | 已決（D-P3-7、14）；本機停止檔待 Owner 確認 |
+| T18 | `authority-runner/`（請求紀錄、政策、時鐘）與對應測試 | 四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的**其他**請求數，不含正在判定的這一筆（`execute` 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」 | D-P3-12 |
+| T19 | `app/observe.rs`、`app/mod.rs`、`tests/observe_app.rs`、`tests/surface.rs` | `evaluate`、`execute` 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責 | D-P3-1 |
+| T20 | `adapters/github/status.rs`（來源清單由建構時傳入）、錄製回應、對應測試 | 09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果 | D-P3-2、D-P3-3、D-P3-4、D-P3-5 |
+| T21 | `adapters/registry/`、對應測試；改 `ports/` 須另經 Owner 核准 | 沒有證明的撤銷不生效並留紀錄；直接呼叫 `revoke` 被拒；已送出的走 RECONCILE | D-P3-8 |
+| T22 | `app/in_flight.rs`、`app/mod.rs`、`tests/surface.rs`、`authority-runner/`、對應測試 | 合併執行端從未被呼叫；時間不可靠立刻通知；通知不含請求原文 | D-P3-10 |
+| T23 | `app/in_flight.rs`、`authority-runner/`、對應測試；若需新 port 須另經 Owner 核准 | 結案後不再通知、不重送、不釋放下游；沒有證明不接受 | D-P3-8、D-P3-10 |
+| T24 | `authority-runner/`（一個啟動程序的檔案）與結構測試；引擎的 `tests/layering.rs`、`tests/executor_structural.rs` 不放寬 | 只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo | 已決（D-P3-6、14） |
+| T25 | `authority-runner/` 與對應測試 | 逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo | 已決（D-P3-14） |
+| T26 | `adapters/audit_file.rs`、對應測試 | 損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變 | — |
+| T27 | `app/evaluate.rs`、對應測試；判定若需動 core 須另經 Owner 核准 | 判定 DENIED；所有欄位（含 operation key）都沒有原文；文件註明樣式比對有限制 | — |
+| T28 | `.github/ai-dev-guard/guard.ps1` 與其測試；需 `guard-change`，由 Owner 核准並合併 | 改這兩處的 PR 沒有 `guard-change` 標籤就不通過；**任何 repo 的 `mode` 離開 `off` 之前必須完成** | 已決（D-P3-7、14） |
+| T29 | `.github/workflows/`；需 `guard-change`，由 Owner 核准並合併 | 兩種檢查都能對應到指定的 workflow、事件與 commit。**可延到 Prod**：測試 repo 用自己的 workflow | D-P3-3、D-P3-4 |
+| T30 | `authority-runner/` 與對應測試 | 誤放與誤擋分開統計；執行前 T28 必須完成 | D-P3-1、D-P3-11（D-P3-14 已決） |
+| T31 | `adapters/audit_file.rs`、對應測試 | 讀取量不隨檔案成長；損壞或外部改動仍然拒絕。**可延到 Prod** | — |
+
+## 既有工單的調整（2026-12-25）
+
+| # | 調整 |
+|---|---|
+| T02 | 環境變數名稱建議：測試 `ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN`、正式 `ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN`。兩者不可互相替代，也不退回讀 `GH_TOKEN` 或 `gh` 既有的登入。 |
+| T03 | 沒有指定來源的證據一律回 `Unknown`；來源核對由 T20 做（09 §2）。 |
+| T04b | 加上引號與跳脫字元路徑的還原（09 §7）。4 個情境都在同一個讀取函式。 |
+| T05 | 加上指名的執行端與結構測試；**修訂 S-DA-04-2 的「唯一執行端」一句由本張做**（D-P3-6，Owner 已決（2026-12-25）；文字見 09 §3），同時改 `docs/bdd/S-DA-04.feature`、看板摘要與 `tests/executor_structural.rs`，需要 `spec-change`。沒有在文件 PR 先改，是因為現有測試要求執行端清單恰好只有 `FakeMergeExecutor`，先改會讓情境與測試不符。引擎的 net／process 禁令不放寬。沒有任何真實合併。 |
+| T05b | 送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 `Rejected`。 |
+| T06b | 清單由 T17 的政策檔提供，檔案讀取在組裝 crate。`docs/board.json` 是否列入待 Owner 決定（D-P3-9）。 |
+| T07 | 加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。 |
+| T09 | `post_merge` 的來源待 Owner 決定（D-P3-4）。 |
+| T10 | repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 `src/` 內仍不可呼叫 `register_verified`。撤銷的證明在 T21。 |
+| T11 | 核准必須綁定 grant 全部欄位（逐欄比對，不需要雜湊）。做法待 Owner 決定（D-P3-8），決定前不可開工。 |
+| T13 | 併入原 T13b：07-5、07-6 先通過，才可執行 07-1、07-2。補上 T04、T05b、T12 與新工單為前置。另需 Owner 備妥測試 repo、token、各個身分，並決定 D-P3-13。T19、T29、T30、T31 提議延到 Prod 前；若 Owner 不同意延後觀察（D-P3-1、D-P3-11），T19、T30 也是本張的前置。 |
+| T15 | 旗標即政策檔中該 repo 的 `mode`；白名單即政策檔列出的 repo，由 `PolicyPort` 併入 `dispatch_enabled`，一開始是空的，測試 repo 建好後由 Owner 填入。併入原 T15b。 |
+| T16 | S-P3-08-4 補上：引擎與 Prod 關卡不可只憑看板認定核准。仍是本輪不派。 |
 
 ## 相依順序（粗排）
 
 ```
-T01 ─┬─ T02 ─┬─ T03 ─┬─ T04
-     │       │       └─ T04b
-     │       ├─ T05 ─┬─ T05b
-     │       │       ├─ T06 ─┬─ T06b
-     │       │       │       ├─ T07 ─ T08 ─ T09
-     │       │       │       └─ T15 ─ T15b ─ T16
-     │       │       └─ T12b / T12c
-     │       └─ T10 ─ T11 ─ T12
-     └── 整合（真實寫入，須待 T06b/T12c/T15/T15b 先就緒）： T13 ─ T13b / T14 / T14b
-     T04b ─(舊路徑)→ T06b（受保護路徑清單，從可信 base 讀）
+T01 ── T02 ─┬─ T03 ─┬─ T04
+            │       ├─ T04b ── T06b（另需 T06、T17）
+            │       ├─ T05 ─┬─ T05b
+            │       │       ├─ T06 ── T08（另需 T07）── T09
+            │       │       ├─ T07
+            │       │       └─ T12c ── T24（另需 T17）
+            │       └─ T20
+            ├─ T10 ── T11 ─┬─ T12（另需 T05）
+            │              └─ T21
+            └─ T17 ─┬─ T18
+                    ├─ T15（另需 T05、T06）
+                    └─ T28（Owner guard-change）
+T26、T27（沒有前置）
+T25（組裝）← T05b、T06、T07、T11、T15、T18、T20、T24、T26
+T22 ← T08、T25；T23 ← T21、T22
+T13（第一次真實合併）← T04、T06b、T09、T12、T23、T27、T28 與以上全部
+T13 ── T14／T14b
+可延後：T01 ── T19 ── T30（另需 T25）；T26 ── T31；T29；T16 本輪不派
 ```
-> **真實寫入閘門**：T13/T13b/T14/T14b 是唯一對真實 repo 寫入之處，相依於 T06b（受保護路徑清單）、T12c（gh 白名單）、T15（旗標）、T15b（標的白名單）；排在所有真實合併之前。
+> 以工單表的「相依」欄為準，圖只是輔助。
+> **真實寫入閘門**：T13/T14/T14b 是唯一對真實 repo 寫入之處，排在所有防護、撤銷、卡住操作檢查與正式組裝之後。
+
+## 到第一次測試合併的最短路徑
+
+終點是 T13：在測試 repo 完成第一次真實合併。
+
+**必要（29 張，含 T13）**
+1. T01、T26、T27
+2. T02
+3. T03、T10、T17
+4. T04、T04b、T05、T11、T18、T20、T28
+5. T05b、T06、T07、T12、T12c、T21
+6. T06b、T08、T15、T24
+7. T09、T25
+8. T22
+9. T23
+10. T13
+
+共 29 張、111 h。
+
+同一批內可以平行，但改同一個檔案的不要同時做。每一批都要先通過獨立驗證並由 Owner 合併。
+
+**卡片以外的必要條件**
+- Owner 決定 [09 §0.2](09-open-decisions.md) 的事項（§0.1 已決），並確認本機停止檔。
+- 測試 repo 與它自己的 workflow、保護規則、只授權測試 repo 的 token 備妥。
+- 開發、驗證、Owner 三個身分分開，並由獨立驗證者確認開發代理讀不到另外兩個身分的憑證（[08 §8](08-release-plan.md)）。
+- T13 內先通過 07-5、07-6，Owner 才把測試 repo 的 `mode` 設為 `on`。
+
+**可延後（7 張）**
+
+| 卡 | 為什麼可以延後 | 最晚 | 要 Owner 同意延後嗎 |
+|---|---|---|---|
+| T14、T14b | 要先有第一次真實合併才能驗證各種失敗 | 正式 repo 之前 | 不用 |
+| T16 | 發版，本輪不派（OQ-6 已決） | 發版時 | 不用 |
+| T31 | 只影響速度，測試期稽核檔小 | 正式 repo 之前 | 不用 |
+| T19、T30 | 觀察要在正式 repo 才有代表性；延後要改 08 的關卡（D-P3-1、D-P3-11） | 正式 repo 之前 | **要** |
+| T29 | 測試 repo 用自己的 workflow；正式 repo 會因此暫時沒有這兩項證據 | 正式 repo 之前 | **要** |
 
 ## 待決／風險（給 Owner）
 
-- **整合測試的 CI 執行**：若要在 CI 對 test repo 跑 `#[ignore]` 整合測試，可能需動 `.github/workflows`（屬強制機制）→ 需 **Owner guard-change**（guard-change 標籤＋Owner 審查；repo 無 CODEOWNERS）。建議本輪整合測試先以本機/手動對 test repo 跑，CI 僅跑 U/S。
+- **整合測試的 CI 執行**：若要在 CI 對 test repo 跑 `#[ignore]` 整合測試，可能需動 `.github/workflows`（屬強制機制）→ 需 **Owner guard-change**（guard-change 標籤＋Owner 審查；repo 無 CODEOWNERS）。建議本輪整合測試先以本機/手動對 test repo 跑，CI 僅跑 U/S（待 Owner 決定，D-P3-13）。
+- **Owner 要準備的**：測試 repo、只授權測試 repo 的 token、開發／驗證／Owner 分開的身分（09 §2），以及測試 repo 的保護規則與檢查，都要在 T13 之前備妥；T14b 要能真的被平台拒絕。private repo 能否設定保護規則取決於帳號方案，請 Owner 確認。
 - **OQ 已決（Owner 2026-12-24）**：net/process＝**選 b（只經注入 seam）**（OQ-7）；grant 簽發者＝**Owner**、test 期重用平台身分（OQ-5）；冪等/登錄＝**test 期檔案式、過 port**（OQ-8）；憑證走環境變數、token 只授權 sandbox、無 admin、正式另開（OQ-2）。以上已定案，T01/T02/T07/T08/T10/T11/T12c 照此實作；**實際建立 test repo／token／改 ruleset／加 CODEOWNERS 不在本輪，執行前另請 Owner**。
-- **v0.2.0 發版（T16）＝OQ-6 已決：本輪不做**（止於「能力就緒、旗標 off」）；T16 本輪不派、發版留獨立 PR；本 PR **不建 Deployment 卡**（避免觸發 CHANGELOG 關卡，見 08 §7）。
+- **v0.2.0 發版（T16）＝OQ-6 已決：本輪不做**（止於「能力就緒、旗標 off」）；T16 本輪不派、發版留獨立 PR；**不建 Deployment 卡**（避免觸發 CHANGELOG 關卡，見 08 §7）。
 
 ## 下一步
 
-步驟 8（看板卡）→ 已於本 PR 落地：外科式純追加 `EPIC-P3-DELAUTH`＋8 Story＋**24 Task**＋1 決策卡到 `docs/board.json`（已驗證）。待 Owner 審查合併；**開工前置＝P2 實作完成**。
+步驟 8（看板卡）→ 已落地：`EPIC-P3-DELAUTH`＋8 Story＋24 Task＋1 決策卡（#319、#322）。2026-12-25 由 PD-P3-SPEC-GAPS-01 追加 15 張 Backlog 卡（T17–T31）與新情境，並把 T12b、T13b、T15b 併入 T12、T13、T15（舊卡保留紀錄，不派工；改掛 `EPIC-P3-DELAUTH`，以免擋住原 Story 的驗收）。下一步：Owner 回覆 [09 §0](09-open-decisions.md)。
