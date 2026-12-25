@@ -102,9 +102,16 @@ impl GitHubStatus<'_> {
             .required
             .iter()
             .map(|check| {
-                let run = Run::latest_of(&runs, &check.workflow, head);
-                run.and_then(|run| run.job_state(api, repository, &check.job))
-                    .unwrap_or(GateState::Unknown)
+                let runs = Run::from_source(&runs, &check.workflow, head);
+                let state = Run::latest(&runs)
+                    .and_then(|run| run.job_state(api, repository, &check.job))
+                    .unwrap_or(GateState::Unknown);
+                // An earlier one that still goes on can yet come to something else.
+                let is_settled = runs.iter().all(|run| run.is_completed);
+                match state {
+                    GateState::Passed if !is_settled => GateState::Pending,
+                    state => state,
+                }
             })
             .collect();
         // The worst one decides.
@@ -240,6 +247,10 @@ struct Run {
     head: String,
     /// Counts up for each workflow; running one again keeps it.
     number: u64,
+    /// Counts up each time it is run again.
+    attempt: u64,
+    /// When the last attempt started, as in `2026-12-15T00:00:00Z`: sorts by time.
+    started_at: String,
     is_completed: bool,
 }
 
@@ -255,6 +266,10 @@ impl Run {
                     event: run["event"].as_str()?.to_owned(),
                     head: run["head_sha"].as_str()?.to_owned(),
                     number: run["run_number"].as_u64()?,
+                    attempt: run["run_attempt"].as_u64()?,
+                    started_at: Some(run["run_started_at"].as_str()?)
+                        .filter(|time| is_utc_second(time))?
+                        .to_owned(),
                     is_completed: match run["status"].as_str()? {
                         "completed" => true,
                         status if is_still_going(status) => false,
@@ -265,14 +280,23 @@ impl Run {
             .collect()
     }
 
-    /// `None` if there is none, or if it is unclear which one is the latest.
-    fn latest_of<'r>(runs: &'r [Self], workflow: &str, head: &str) -> Option<&'r Self> {
+    fn from_source<'r>(runs: &'r [Self], workflow: &str, head: &str) -> Vec<&'r Self> {
         let is_from_source =
             |run: &&Self| run.workflow == workflow && run.event == EVENT && run.head == head;
-        let runs: Vec<&Self> = runs.iter().filter(is_from_source).collect();
-        let latest = runs.iter().map(|run| run.number).max()?;
-        let mut latest = runs.into_iter().filter(|run| run.number == latest);
-        latest.next().filter(|_| latest.next().is_none())
+        runs.iter().filter(is_from_source).collect()
+    }
+
+    /// The one that started last, which can be an old one that was run again. `None` if
+    /// there is none, or if the order is unclear.
+    fn latest<'r>(runs: &[&'r Self]) -> Option<&'r Self> {
+        let latest = *runs.iter().max_by_key(|run| &run.started_at)?;
+        let is_clear = runs.iter().all(|run| {
+            run.id == latest.id
+                || (run.started_at < latest.started_at
+                    // On its first attempt it was created last as well.
+                    && (latest.attempt > 1 || run.number < latest.number))
+        });
+        is_clear.then_some(latest)
     }
 
     /// `None` when that cannot be read or is not clear.
@@ -295,6 +319,17 @@ impl Run {
             _ => None,
         }
     }
+}
+
+/// `2026-12-15T00:00:00Z`, the one way in which GitHub writes a time. Only texts of one
+/// form can be compared.
+fn is_utc_second(text: &str) -> bool {
+    let form = b"0000-00-00T00:00:00Z";
+    text.len() == form.len()
+        && text.bytes().zip(form).all(|(byte, form)| match form {
+            b'0' => byte.is_ascii_digit(),
+            _ => byte == *form,
+        })
 }
 
 fn is_still_going(status: &str) -> bool {
@@ -326,6 +361,31 @@ const PAGE: usize = 100;
 /// GitHub lists no more than 1000 runs, so a longer list could not be complete.
 const MOST_PAGES: usize = 10;
 
+/// Keys of all objects, at every depth.
+fn count_keys(value: &Value) -> usize {
+    match value {
+        Value::Object(fields) => fields.values().map(|v| 1 + count_keys(v)).sum(),
+        Value::Array(items) => items.iter().map(count_keys).sum(),
+        _ => 0,
+    }
+}
+
+/// Colons outside of texts, for valid JSON: one for each key that was written. A repeated
+/// key is written twice and kept once, so then there are more of them than keys.
+fn count_colons(json: &str) -> usize {
+    let (mut colons, mut in_text, mut is_escaped) = (0, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if is_escaped => is_escaped = false,
+            b'\\' => is_escaped = true,
+            b'"' => in_text = !in_text,
+            b':' if !in_text => colons += 1,
+            _ => {}
+        }
+    }
+    colons
+}
+
 struct Api<'a> {
     runner: &'a dyn CommandRunner,
     secret: Secret,
@@ -349,10 +409,11 @@ impl Api<'_> {
             path,
         ];
         let output = self.runner.run("gh", &args, Some(&self.secret)).ok()?;
-        let has_answer = output.exit_code == Some(0);
-        serde_json::from_str(&output.stdout)
-            .ok()
-            .filter(|_| has_answer)
+        if output.exit_code != Some(0) {
+            return None;
+        }
+        let answer = serde_json::from_str(&output.stdout).ok()?;
+        (count_colons(&output.stdout) == count_keys(&answer)).then_some(answer)
     }
 
     /// Asks for every page of a list. `None` unless it is complete: as many as were
