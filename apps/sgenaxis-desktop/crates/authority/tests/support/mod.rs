@@ -85,3 +85,56 @@ pub fn qualified_merge_snapshot() -> RequestSnapshot {
         platform: Some(platform()),
     }
 }
+
+pub const ASSET_DIGEST: &str =
+    "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+
+/// An `asset.publish` for which every piece of evidence passes. What only a merge needs is
+/// missing, as the read adapter leaves it.
+pub fn qualified_publish_snapshot() -> RequestSnapshot {
+    let mut snapshot = qualified_merge_snapshot();
+    let nothing = || GateEvidence {
+        state: GateState::Unknown,
+        head_sha: None,
+    };
+    snapshot.request = AuthorityRequest {
+        subject: "agent-x".into(),
+        action: Action::AssetPublish,
+        resource: "registry/lamp".into(),
+        target: "preview".into(),
+        pr_number: None,
+        head_sha: None,
+        asset: Some(AssetVersion {
+            version: "1.2.0".into(),
+            digest: ASSET_DIGEST.into(),
+        }),
+    };
+    let grant = snapshot.grant.as_mut().unwrap();
+    grant.action = "asset.publish".into();
+    grant.resource = "registry/lamp".into();
+    grant.target = "preview".into();
+    snapshot.policy.as_mut().unwrap().protected_paths = Vec::new();
+    snapshot.platform = Some(PlatformStatus {
+        head_sha: None,
+        target: None,
+        ci: nothing(),
+        acceptance: nothing(),
+        review: nothing(),
+        security: nothing(),
+        protection: GateEvidence {
+            state: GateState::Passed,
+            head_sha: None,
+        },
+        no_conflicts: nothing(),
+        diff_paths: None,
+        post_merge: GateState::Unknown,
+        remote: RemoteState::NotApplied,
+        asset: Some(AssetEvidence {
+            version: "1.2.0".into(),
+            digest: ASSET_DIGEST.into(),
+            manifest: GateState::Passed,
+            required_gates: GateState::Passed,
+        }),
+    });
+    snapshot
+}
