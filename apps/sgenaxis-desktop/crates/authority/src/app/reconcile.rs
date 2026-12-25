@@ -18,8 +18,8 @@ pub struct ReconcilePorts<'a> {
 /// stays in flight; nothing is ever released here, because it may still arrive.
 ///
 /// The record is settled once, by whoever completes it. The audit is written before that,
-/// so an interrupted or simultaneous call may leave a second event, which counts only if
-/// it agrees with the record.
+/// so an interrupted or simultaneous call may leave a second event; the one that the record
+/// names counts.
 pub fn reconcile(
     ports: &mut ReconcilePorts<'_>,
     request: &AuthorityRequest,
@@ -47,14 +47,19 @@ pub fn reconcile(
     };
     let decision = recorded_decision(&result, &snapshot);
     let id = external_id(&snapshot);
-    if append_audit(&mut ports.evidence, &snapshot, &decision, id).is_err() {
+    let recorded = append_audit(&mut ports.evidence, &snapshot, &decision, id);
+    let Ok(decision_id) = recorded else {
         return Ok(ExecutorOutcome::Reconcile);
-    }
+    };
     match result {
         Ok(
             outcome @ (ExecutorOutcome::CompleteAndTrigger
             | ExecutorOutcome::BlockDownstreamAndEscalate),
-        ) if ports.idempotency.complete(&key, version, outcome).is_err() => {
+        ) if ports
+            .idempotency
+            .complete(&key, version, outcome, &decision_id)
+            .is_err() =>
+        {
             Ok(ExecutorOutcome::Reconcile)
         }
         result => result,
@@ -71,7 +76,7 @@ fn sent_version(
             state: OperationState::InFlight,
         })) => Ok(grant_version),
         Ok(Some(OperationRecord {
-            state: OperationState::Completed(outcome),
+            state: OperationState::Completed { outcome, .. },
             ..
         })) => Err(Ok(replayed(outcome))),
         Ok(None) => Err(Err(not_on_record())),
@@ -173,8 +178,8 @@ impl AuditStorePort for Trial {
     }
 }
 
-/// How the audit format says it. The reason names the outcome that is settled, so that an
-/// event can be compared with the record.
+/// How the audit format says it. The reason names the outcome that is settled, so that the
+/// event can be checked against the record that names it.
 fn recorded_decision(
     result: &Result<ExecutorOutcome, Refusal>,
     snapshot: &RequestSnapshot,

@@ -111,7 +111,7 @@ impl IdempotencyStorePort for SharedStore {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
         let store = lock(&self.0);
         store.step("state")?;
-        Ok(store.records.get(operation_key.as_str()).copied())
+        Ok(store.records.get(operation_key.as_str()).cloned())
     }
     fn reserve(
         &mut self,
@@ -121,7 +121,7 @@ impl IdempotencyStorePort for SharedStore {
         let mut store = lock(&self.0);
         store.step("reserve")?;
         if let Some(record) = store.records.get(operation_key.as_str()) {
-            return Ok(Some(*record));
+            return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
@@ -135,10 +135,12 @@ impl IdempotencyStorePort for SharedStore {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
         store.in_flight_as(operation_key, grant_version)?;
+        assert!(!decision_id.trim().is_empty());
         assert!(
             matches!(
                 outcome,
@@ -148,7 +150,7 @@ impl IdempotencyStorePort for SharedStore {
         );
         let record = OperationRecord {
             grant_version,
-            state: OperationState::Completed(outcome),
+            state: settled_by(outcome, decision_id),
         };
         store.records.insert(operation_key.as_str().into(), record);
         Ok(())
@@ -184,7 +186,13 @@ impl IdempotencyStorePort for Late {
     ) -> Result<Option<OperationRecord>, PortError> {
         self.0.reserve(operation_key, grant_version)
     }
-    fn complete(&mut self, _: &OperationKey, _: u64, _: ExecutorOutcome) -> Result<(), PortError> {
+    fn complete(
+        &mut self,
+        _: &OperationKey,
+        _: u64,
+        _: ExecutorOutcome,
+        _: &str,
+    ) -> Result<(), PortError> {
         unreachable!("nothing was sent")
     }
     fn release(&mut self, _: &OperationKey, _: u64) -> Result<(), PortError> {
@@ -413,7 +421,7 @@ impl World {
 
     fn record(&self) -> Option<OperationRecord> {
         let key = OperationKey::for_request(&self.request);
-        lock(&self.store.0).records.get(key.as_str()).copied()
+        lock(&self.store.0).records.get(key.as_str()).cloned()
     }
 
     fn set_record(&self, state: OperationState) {
@@ -480,9 +488,25 @@ fn refusal(outcome: &Outcome) -> &'static str {
     }
 }
 
-const COMPLETED: OperationState = OperationState::Completed(ExecutorOutcome::CompleteAndTrigger);
-const ESCALATED: OperationState =
-    OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate);
+/// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
+fn settled(outcome: ExecutorOutcome) -> OperationState {
+    settled_by(outcome, "decision-2")
+}
+
+fn settled_by(outcome: ExecutorOutcome, decision_id: &str) -> OperationState {
+    OperationState::Completed {
+        outcome,
+        decision_id: decision_id.into(),
+    }
+}
+
+fn completed() -> OperationState {
+    settled(ExecutorOutcome::CompleteAndTrigger)
+}
+
+fn escalated() -> OperationState {
+    settled(ExecutorOutcome::BlockDownstreamAndEscalate)
+}
 
 /// The log of a call that was allowed and then found that it must not, or cannot, send.
 const UNSENT: [&str; 4] = ["state", "audit ALLOWED", "reserve", "audit BLOCKED"];
@@ -538,7 +562,7 @@ fn s_da_04_1_allowed_merge_completes_via_fake() {
     assert_eq!(world.merged(), 1);
     let record = OperationRecord {
         grant_version: 1,
-        state: COMPLETED,
+        state: completed(),
     };
     assert_eq!(world.record(), Some(record));
     // Recorded before it is reserved, reserved before it is sent, and settled at the end.
@@ -553,6 +577,7 @@ fn s_da_04_1_allowed_merge_completes_via_fake() {
             "complete"
         ]
     );
+    assert_eq!(run.events[1].decision_id, "decision-2");
     let key = OperationKey::for_request(&world.request);
     assert!(run.events.iter().all(|e| e.operation_key == key));
 }
@@ -666,7 +691,8 @@ fn s_da_04_1_failed_post_merge_blocks_downstream() {
     ]);
     let run = world.run();
     assert_eq!(run.outcome, Ok(ExecutorOutcome::BlockDownstreamAndEscalate));
-    assert_eq!(world.record().unwrap().state, ESCALATED);
+    assert_eq!(world.record().unwrap().state, escalated());
+    assert_eq!(run.events[1].decision_id, "decision-2");
     assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"]);
     let id = run.events[1].external_operation_id.as_deref();
     assert_eq!(id, Some("fake-merge-1"));
@@ -992,20 +1018,20 @@ fn s_da_04_5_same_operation_key_serialised() {
 fn s_da_04_5_existing_record_decides() {
     for (state, expected) in [
         (OperationState::InFlight, ExecutorOutcome::Reconcile),
-        (COMPLETED, ExecutorOutcome::NoDuplicateEffect),
-        (ESCALATED, ExecutorOutcome::BlockDownstreamAndEscalate),
+        (completed(), ExecutorOutcome::NoDuplicateEffect),
+        (escalated(), ExecutorOutcome::BlockDownstreamAndEscalate),
         // No store may keep these; they do not say that anything was completed.
         (
-            OperationState::Completed(ExecutorOutcome::Reconcile),
+            settled(ExecutorOutcome::Reconcile),
             ExecutorOutcome::Reconcile,
         ),
         (
-            OperationState::Completed(ExecutorOutcome::NoDuplicateEffect),
+            settled(ExecutorOutcome::NoDuplicateEffect),
             ExecutorOutcome::Reconcile,
         ),
     ] {
         let world = World::new();
-        world.set_record(state);
+        world.set_record(state.clone());
         // A newer grant does not make it another operation.
         lock(&world.registry).register_verified(grant(2)).unwrap();
         let run = world.run();
@@ -1031,12 +1057,12 @@ fn s_da_04_5_mixed_request_never_gets_a_recorded_result() {
     };
     for state in [
         None,
-        Some(COMPLETED),
-        Some(ESCALATED),
+        Some(completed()),
+        Some(escalated()),
         Some(OperationState::InFlight),
     ] {
         let mut world = World::new();
-        if let Some(state) = state {
+        if let Some(state) = state.clone() {
             world.set_record(state);
         }
         let plain = OperationKey::for_request(&world.request);
@@ -1053,7 +1079,7 @@ fn s_da_04_5_mixed_request_never_gets_a_recorded_result() {
         world.request.asset = Some(asset.clone());
         world.request.pr_number = pr_number;
         world.request.head_sha = head;
-        world.set_record(COMPLETED);
+        world.set_record(completed());
         let run = world.run();
         // There is no grant for it either.
         assert_eq!(refusal(&run.outcome), "DENIED");
@@ -1218,18 +1244,18 @@ fn s_da_04_6_existing_record_records_not_sent() {
             "record:in_flight",
         ),
         (
-            COMPLETED,
+            completed(),
             ExecutorOutcome::NoDuplicateEffect,
             "record:completed",
         ),
         (
-            ESCALATED,
+            escalated(),
             ExecutorOutcome::BlockDownstreamAndEscalate,
             "record:completed",
         ),
     ] {
         let world = World::new();
-        world.set_record(state);
+        world.set_record(state.clone());
         let run = world.run_late();
         assert_eq!(run.outcome, Ok(expected), "{state:?}");
         assert_not_sent(&world, &run, cause);
@@ -1243,13 +1269,13 @@ fn s_da_04_6_not_sent_audit_failure_keeps_the_reply() {
     for state in [
         None,
         Some(OperationState::InFlight),
-        Some(COMPLETED),
-        Some(ESCALATED),
+        Some(completed()),
+        Some(escalated()),
     ] {
         let run = |audit_fails_from| {
             let mut world = World::new();
             world.audit_fails_from = audit_fails_from;
-            match state {
+            match state.clone() {
                 Some(state) => world.set_record(state),
                 None => lock(&world.store.0).fail = Some("reserve"),
             }

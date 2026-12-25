@@ -190,9 +190,9 @@
 
 > 05-3：InFlight 沒有最終結果，「已記錄結果」指回 `Ok(RECONCILE)`，不重新執行。
 
-## 6.1 稽核補強（2026-12-25，**待實作**；規格見 03 §3.5，工單見 07 §4.1）
+## 6.1 稽核補強（2026-12-25，**部分已實作**；規格見 03 §3.5，工單見 07 §4.1）
 
-測試名是預定名稱，現在都還不存在。
+`s_da_05_3_reserved_at_is_set_once` 與 `s_da_05_3_later_allowed_does_not_move_reserved_at` **待實作**（PD-DA-RECORD-TIME-01）；其餘已實作（PD-DA-NOTSENT-AUDIT-01、PD-DA-RECORD-AUDITID-01）。
 
 | 情境 | 測試 | 設定 | 斷言 |
 |---|---|---|---|
@@ -205,7 +205,7 @@
 | 05-3 | `s_da_05_3_reserved_at_is_set_once` | 保留後重放、重新核發 grant、`complete`；另一組 `release` 後重新保留 | 前者 `reserved_at` 不變；後者更新；佔位或無法解析的時間 → `Rejected` |
 | 05-3 | `s_da_05_3_later_allowed_does_not_move_reserved_at` | InFlight 之後再 `evaluate` 一次得到 ALLOWED | `in_flight` 回傳的時間不變 |
 
-> 既有的 `s_da_05_4_idempotency_store_no_secret` 斷言紀錄沒有任何文字欄位。Owner 2026-12-25 已把 05-4 改為可含 `reserved_at` 與 `decision_id`，實作這兩欄的工單要同步更新這條斷言：只允許這兩個文字欄位，仍不可有祕密。
+> 既有的 `s_da_05_4_idempotency_store_no_secret` 原本斷言紀錄沒有任何文字欄位，現在只放寬到 `decision_id`（PD-DA-RECORD-AUDITID-01）。Owner 2026-12-25 已把 05-4 改為可含 `reserved_at` 與 `decision_id`，`reserved_at` 由 PD-DA-RECORD-TIME-01 實作時再放寬；此外不允許其他文字欄位，仍不可有祕密。
 
 ## 7. S-DA-06（撤銷/對帳/平台/post-merge）
 

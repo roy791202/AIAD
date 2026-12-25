@@ -23,9 +23,26 @@ use support::{qualified_publish_snapshot, ASSET_DIGEST, HEAD};
 const SECRET: &str = "ghp_FAKE0SECRET0FOR0TESTS";
 const OTHER_DIGEST: &str =
     "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
-const COMPLETED: OperationState = OperationState::Completed(ExecutorOutcome::CompleteAndTrigger);
-const ESCALATED: OperationState =
-    OperationState::Completed(ExecutorOutcome::BlockDownstreamAndEscalate);
+
+/// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
+fn settled(outcome: ExecutorOutcome) -> OperationState {
+    settled_by(outcome, "decision-2")
+}
+
+fn settled_by(outcome: ExecutorOutcome, decision_id: &str) -> OperationState {
+    OperationState::Completed {
+        outcome,
+        decision_id: decision_id.into(),
+    }
+}
+
+fn completed() -> OperationState {
+    settled(ExecutorOutcome::CompleteAndTrigger)
+}
+
+fn escalated() -> OperationState {
+    settled(ExecutorOutcome::BlockDownstreamAndEscalate)
+}
 
 type Outcome = Result<ExecutorOutcome, Refusal>;
 
@@ -83,6 +100,8 @@ impl AuditStorePort for RecordingAudit {
 struct Store {
     records: HashMap<String, OperationRecord>,
     fail: Option<&'static str>,
+    /// Shows a record only when reserving, like one that another call just made.
+    is_late: bool,
     log: Log,
 }
 
@@ -112,7 +131,8 @@ impl IdempotencyStorePort for SharedStore {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
         let store = lock(&self.0);
         store.step("state")?;
-        Ok(store.records.get(operation_key.as_str()).copied())
+        let record = store.records.get(operation_key.as_str());
+        Ok(record.filter(|_| !store.is_late).cloned())
     }
     fn reserve(
         &mut self,
@@ -122,7 +142,7 @@ impl IdempotencyStorePort for SharedStore {
         let mut store = lock(&self.0);
         store.step("reserve")?;
         if let Some(record) = store.records.get(operation_key.as_str()) {
-            return Ok(Some(*record));
+            return Ok(Some(record.clone()));
         }
         let record = OperationRecord {
             grant_version,
@@ -136,13 +156,15 @@ impl IdempotencyStorePort for SharedStore {
         operation_key: &OperationKey,
         grant_version: u64,
         outcome: ExecutorOutcome,
+        decision_id: &str,
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
         store.ensure_in_flight(operation_key, grant_version)?;
+        assert!(!decision_id.trim().is_empty());
         let record = OperationRecord {
             grant_version,
-            state: OperationState::Completed(outcome),
+            state: settled_by(outcome, decision_id),
         };
         store.records.insert(operation_key.as_str().into(), record);
         Ok(())
@@ -372,7 +394,7 @@ impl World {
     fn state(&self) -> Option<OperationState> {
         let key = OperationKey::for_request(&self.request);
         let store = lock(&self.store.0);
-        store.records.get(key.as_str()).map(|r| r.state)
+        store.records.get(key.as_str()).map(|r| r.state.clone())
     }
 
     fn set_record(&self, state: OperationState) {
@@ -588,7 +610,7 @@ fn s_da_07_1_valid_asset_publish_completes() {
     assert_eq!(run.outcome, Ok(ExecutorOutcome::CompleteAndTrigger));
     assert_eq!(world.calls(), 1);
     assert_eq!(world.published(), [expected_call()]);
-    assert_eq!(world.state(), Some(COMPLETED));
+    assert_eq!(world.state(), Some(completed()));
     // Recorded before it is reserved, reserved before it is sent, and settled at the end.
     assert_eq!(
         world.take_log(),
@@ -731,16 +753,16 @@ fn s_da_07_1_failed_check_blocks_downstream() {
         Ok(published(|p| p.post_merge = GateState::Failed)),
     ]);
     let run = world.run();
-    let escalated = Ok(ExecutorOutcome::BlockDownstreamAndEscalate);
-    assert_eq!(run.outcome, escalated);
-    assert_eq!(world.state(), Some(ESCALATED));
+    let blocked = Ok(ExecutorOutcome::BlockDownstreamAndEscalate);
+    assert_eq!(run.outcome, blocked);
+    assert_eq!(world.state(), Some(escalated()));
     assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"]);
     let written = format!("{:?}", run.events[1].decision);
     assert!(
         written.contains("the check after the publish failed"),
         "{written}"
     );
-    assert_eq!(world.run().outcome, escalated);
+    assert_eq!(world.run().outcome, blocked);
     assert_eq!(world.calls(), 1);
 }
 
@@ -879,13 +901,57 @@ fn s_da_07_3_already_published_without_a_record_reconciles() {
     }
 }
 
+/// Another call made the record after this one had looked for it: nothing is published, and
+/// a second event says so, why, and which `ALLOWED` it means.
+#[test]
+fn s_da_07_3_existing_record_records_not_sent() {
+    for (state, expected, cause) in [
+        (
+            OperationState::InFlight,
+            ExecutorOutcome::Reconcile,
+            "record:in_flight",
+        ),
+        (
+            completed(),
+            ExecutorOutcome::NoDuplicateEffect,
+            "record:completed",
+        ),
+        (
+            escalated(),
+            ExecutorOutcome::BlockDownstreamAndEscalate,
+            "record:completed",
+        ),
+    ] {
+        let world = World::new();
+        world.set_record(state.clone());
+        lock(&world.store.0).is_late = true;
+        let run = world.run();
+        assert_eq!(run.outcome, Ok(expected), "{state:?}");
+        assert_eq!(kinds(&run.events), ["ALLOWED", "BLOCKED"], "{state:?}");
+        let Decision::Blocked(why) = &run.events[1].decision else {
+            unreachable!()
+        };
+        assert!(why.reason.starts_with("NOT_SENT"), "{}", why.reason);
+        let named = format!("decision:{}", run.events[0].decision_id);
+        assert_eq!(
+            why.evidence_refs,
+            ["dispatch:not_sent", cause, named.as_str()]
+        );
+        assert_eq!(run.events[1].external_operation_id, None);
+        assert_eq!((world.calls(), world.state()), (0, Some(state)));
+        assert_eq!(world.published(), []);
+        // From the evidence that was allowed; the platform is not asked again.
+        assert_eq!(world.platform.calls().len(), 1);
+    }
+}
+
 /// The key leaves out the fields of a pull request, so a record must not answer for it.
 #[test]
 fn s_da_07_3_mixed_request_never_gets_a_recorded_result() {
-    for state in [None, Some(COMPLETED), Some(OperationState::InFlight)] {
+    for state in [None, Some(completed()), Some(OperationState::InFlight)] {
         for (pr_number, head) in [(Some(7), None), (None, Some(HEAD)), (Some(7), Some(HEAD))] {
             let mut world = World::new();
-            if let Some(state) = state {
+            if let Some(state) = state.clone() {
                 world.set_record(state);
             }
             world.request.pr_number = pr_number;
@@ -893,7 +959,7 @@ fn s_da_07_3_mixed_request_never_gets_a_recorded_result() {
             let run = world.run();
             assert_eq!(refusal(&run.outcome), "BLOCKED", "{state:?}");
             assert_eq!(world.take_log(), ["audit BLOCKED"], "{state:?}");
-            assert_eq!((world.calls(), world.state()), (0, state));
+            assert_eq!((world.calls(), world.state()), (0, state.clone()));
         }
     }
 }

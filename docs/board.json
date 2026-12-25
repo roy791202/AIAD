@@ -38154,6 +38154,9 @@
           "then": "resolves to the recorded outcome; no fresh execution",
           "tests": [
             "tests/idempotency.rs::s_da_05_3_store_rejects_invalid_transitions",
+            "tests/idempotency.rs::s_da_05_3_result_and_its_audit_are_stored_together",
+            "tests/idempotency.rs::s_da_05_3_one_settles_with_its_own_audit",
+            "tests/reconcile.rs::s_da_05_3_completed_record_names_its_audit",
             "tests/idempotency.rs::s_da_05_3_in_flight_lists_stuck_operations",
             "tests/idempotency.rs::s_da_05_3_unavailable_is_never_no_record",
             "tests/idempotency.rs::s_da_05_3_replay_after_inflight_resolves_recorded",
@@ -38252,6 +38255,7 @@
             "tests/reconcile.rs::s_da_06_3_the_record_decides",
             "tests/reconcile.rs::s_da_06_3_mixed_request_is_not_the_recorded_operation",
             "tests/reconcile.rs::s_da_06_3_an_interrupted_reconcile_can_be_repeated",
+            "tests/reconcile.rs::s_da_06_3_only_the_named_audit_counts",
             "tests/reconcile.rs::s_da_06_3_settled_meanwhile_is_not_recorded_again",
             "tests/reconcile.rs::s_da_06_3_only_the_one_that_settles_reports_its_result",
             "tests/reconcile.rs::s_da_06_3_two_at_the_same_time_settle_once"
@@ -38378,6 +38382,7 @@
           "tests": [
             "tests/publish_app.rs::s_da_07_3_fake_never_overwrites_a_version",
             "tests/publish_app.rs::s_da_07_3_republish_same_version_digest_noop",
+            "tests/publish_app.rs::s_da_07_3_existing_record_records_not_sent",
             "tests/publish_app.rs::s_da_07_3_published_version_is_not_overwritten",
             "tests/publish_app.rs::s_da_07_3_already_published_without_a_record_reconciles",
             "tests/publish_app.rs::s_da_07_3_mixed_request_never_gets_a_recorded_result",
@@ -39315,6 +39320,52 @@
           "to": "Done",
           "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #368 已合併（ba6bb6a7）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-RECORD-AUDITID-01",
+      "level": "Task",
+      "title": "冪等紀錄保存結案稽核的 decision_id",
+      "parentId": "S-DA-05",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T18:41:10+08:00",
+      "startedAt": "2026-12-25T17:35:00+08:00",
+      "updatedAt": "2026-12-25T18:41:10+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/379",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-DA-05-3",
+        "S-DA-05-4",
+        "S-DA-06-3",
+        "S-DA-07-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T18:41:10+08:00",
+          "by": "dev-agent",
+          "text": "規格：03 §3.5「結果以冪等紀錄為準」、06 §6.1、07 §4.1 差距 2。complete 多收 decision_id，結果與 decision_id 一次寫入；空白或含看不見字元的 decision_id 回 Rejected，不改動。execute 與 reconcile 都傳入結案那筆稽核的 decision_id，同一個操作有多筆結果稽核時只有紀錄指到的那筆算數。ports/ 只改 OperationState、OperationRecord 的 derive 與 complete，屬 Owner 2026-12-25 核准的例外（D-AUD-2）；reserved_at 留給 PD-DA-RECORD-TIME-01。規格文字只更新實作狀態與 03 §3.1.1 的簽名，規則沒改；含規格文字，合併需 Owner 點名。"
+        },
+        {
+          "at": "2026-12-25T18:41:10+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（18 個測試因斷言失敗），再 GREEN。新增 5 個測試，其中 s_da_05_3_one_settles_with_its_own_audit 與 s_da_07_3_existing_record_records_not_sent 描述既有行為，一加上就通過；後者補 #377 驗證時指出的 publish 測試缺口。S-DA-05-4 的斷言只放寬到 decision_id 一個文字欄位。s_da_06_3_only_the_one_that_settles_reports_its_result 改為：沒結案的稽核即使結論相同也不算數。故意改壞 16 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T18:41:10+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
