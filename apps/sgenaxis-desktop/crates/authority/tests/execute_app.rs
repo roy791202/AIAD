@@ -20,6 +20,8 @@ use support::{qualified_merge_snapshot, HEAD};
 
 /// Looks like a token; must never come out anywhere.
 const SECRET: &str = "ghp_FAKE0SECRET0FOR0TESTS";
+/// When the sample snapshot was taken.
+const NOW: &str = "2026-12-15T00:00:00Z";
 const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
 /// What the fake executor reports for its first merge.
 const FIRST_MERGE: &str = "0000000000000000000000000000000000000001";
@@ -92,15 +94,15 @@ impl Store {
         }
         Ok(())
     }
-    fn in_flight_as(&self, key: &OperationKey, version: u64) -> Result<(), PortError> {
-        let expected = OperationRecord {
-            grant_version: version,
-            state: OperationState::InFlight,
-        };
-        if self.records.get(key.as_str()) == Some(&expected) {
-            return Ok(());
-        }
-        Err(PortError::Rejected("not in flight".into()))
+    fn in_flight_as(
+        &mut self,
+        key: &OperationKey,
+        version: u64,
+    ) -> Result<&mut OperationRecord, PortError> {
+        let record = self.records.get_mut(key.as_str());
+        record
+            .filter(|r| r.grant_version == version && r.state == OperationState::InFlight)
+            .ok_or_else(|| PortError::Rejected("not in flight".into()))
     }
 }
 
@@ -117,6 +119,7 @@ impl IdempotencyStorePort for SharedStore {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut store = lock(&self.0);
         store.step("reserve")?;
@@ -125,6 +128,7 @@ impl IdempotencyStorePort for SharedStore {
         }
         let record = OperationRecord {
             grant_version,
+            reserved_at: reserved_at.into(),
             state: OperationState::InFlight,
         };
         store.records.insert(operation_key.as_str().into(), record);
@@ -139,7 +143,7 @@ impl IdempotencyStorePort for SharedStore {
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
-        store.in_flight_as(operation_key, grant_version)?;
+        let record = store.in_flight_as(operation_key, grant_version)?;
         assert!(!decision_id.trim().is_empty());
         assert!(
             matches!(
@@ -148,11 +152,7 @@ impl IdempotencyStorePort for SharedStore {
             ),
             "{outcome:?} is not a result to keep"
         );
-        let record = OperationRecord {
-            grant_version,
-            state: settled_by(outcome, decision_id),
-        };
-        store.records.insert(operation_key.as_str().into(), record);
+        record.state = settled_by(outcome, decision_id);
         Ok(())
     }
     fn release(
@@ -183,8 +183,9 @@ impl IdempotencyStorePort for Late {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
-        self.0.reserve(operation_key, grant_version)
+        self.0.reserve(operation_key, grant_version, reserved_at)
     }
     fn complete(
         &mut self,
@@ -428,6 +429,7 @@ impl World {
         let key = OperationKey::for_request(&self.request);
         let record = OperationRecord {
             grant_version: 1,
+            reserved_at: NOW.into(),
             state,
         };
         let mut store = lock(&self.store.0);
@@ -562,6 +564,7 @@ fn s_da_04_1_allowed_merge_completes_via_fake() {
     assert_eq!(world.merged(), 1);
     let record = OperationRecord {
         grant_version: 1,
+        reserved_at: NOW.into(),
         state: completed(),
     };
     assert_eq!(world.record(), Some(record));

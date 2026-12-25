@@ -82,7 +82,7 @@ pub fn execute(
             (token.operation_key().clone(), token.grant_version())
         }
     };
-    match ports.idempotency.reserve(&key, version) {
+    match ports.idempotency.reserve(&key, version, "") {
         Ok(None) => {}
         Ok(Some(record)) => {
             let cause = match record.state {
