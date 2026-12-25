@@ -37667,7 +37667,7 @@
             "tests/evaluator.rs::s_da_02_1_allowed_lists_all_its_evidence",
             "src/core/evaluator.rs::s_da_02_1_empty_evidence_list_blocks"
           ],
-          "status": "Red"
+          "status": "Green"
         },
         {
           "id": "S-DA-02-2",
@@ -38171,7 +38171,7 @@
           "tests": [
             "tests/idempotency.rs::s_da_05_4_idempotency_store_no_secret"
           ],
-          "status": "Red"
+          "status": "Green"
         }
       ],
       "notes": [
@@ -39299,7 +39299,7 @@
       "light": "Green",
       "createdAt": "2026-12-25T15:40:01+08:00",
       "startedAt": "2026-12-25T15:40:01+08:00",
-      "updatedAt": "2026-12-25T15:40:01+08:00",
+      "updatedAt": "2026-12-25T16:31:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -39321,6 +39321,11 @@
           "at": "2026-12-25T15:40:01+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）2026-12-25 在 main 2f3827d660368de53f01cb9e37078efd374ec542 的 P2 Story 驗收結果，authority 285 過、0 失敗、0 略過（Windows 本機）。48 個情境中 45 個 PASS，本 PR 由 Red 改 Green；S-DA-07-5 先前已是 Green。保持 Red 的兩個：S-DA-02-1 等獨立驗證確認新斷言；S-DA-05-4 等 PR #374 修訂的情境文字合併。另依驗收結果把 07-2 漏列的 tests/asset_core.rs 測試補進清單。"
+        },
+        {
+          "at": "2026-12-25T16:31:25+08:00",
+          "by": "dev-agent",
+          "text": "S-DA-02-1、S-DA-05-4 轉 Green，依據是獨立驗證代理（非本卡開發者）2026-12-25 對 PR #375 c12a23a46970af5ff4a169e64363cddd6b15e58c 的驗證結果 PASS：02-1 的新斷言有效；05-4 依 #374 已合併的修訂後文字（main a0e5a6a0），現有測試已足夠。S-DA-01 到 S-DA-07 的 48 個情境現在都是 Green；Story 卡狀態不變。取代前一則 note 中「保持 Red 的兩個」的說明。"
         }
       ],
       "history": [
