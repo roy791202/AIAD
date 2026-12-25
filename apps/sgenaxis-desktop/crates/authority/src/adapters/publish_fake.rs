@@ -1,5 +1,4 @@
 //! Publish executor fake: remembers what would have been published, and reaches nothing.
-#![allow(unused)] // until it is implemented
 use crate::core::contracts::AuthorizedPublish;
 use crate::ports::{PortError, PublishExecutorPort, PublishReceipt};
 
@@ -62,10 +61,66 @@ impl FakePublishExecutor {
     pub fn published(&self) -> &[PublishCall] {
         &self.published
     }
+
+    /// The version is taken, in whichever channel, by other content.
+    fn is_version_taken(&self, call: &PublishCall) -> bool {
+        self.published.iter().any(|p| {
+            p.asset_id == call.asset_id && p.version == call.version && p.digest != call.digest
+        })
+    }
+
+    /// Publishes unless it is there already, and says which number it has.
+    fn publish(&mut self, call: &PublishCall) -> usize {
+        let position = self.published.iter().position(|p| p == call);
+        position.unwrap_or_else(|| {
+            self.published.push(call.clone());
+            self.published.len() - 1
+        }) + 1
+    }
 }
 
 impl PublishExecutorPort for FakePublishExecutor {
     fn publish_asset(&mut self, operation: AuthorizedPublish) -> Result<PublishReceipt, PortError> {
-        unimplemented!("PD-DA-PUBLISH-FAKE-01")
+        let call = PublishCall {
+            asset_id: operation.asset_id().to_owned(),
+            channel: operation.channel().to_owned(),
+            version: operation.version().to_owned(),
+            digest: operation.digest().to_owned(),
+        };
+        self.calls.push(call.clone());
+        let rejected = |reason: &str| Err(PortError::Rejected(reason.to_owned()));
+        if call.digest != self.digest {
+            return rejected("the content has changed");
+        }
+        if self.is_version_taken(&call) {
+            return rejected("the version is published with other content");
+        }
+        let unknown = || {
+            Err(PortError::Unavailable(
+                "no answer from the executor".to_owned(),
+            ))
+        };
+        match self.answer.clone() {
+            PublishAnswer::Reject => rejected("the publish was refused"),
+            PublishAnswer::UnavailableNotPublished => unknown(),
+            PublishAnswer::UnavailablePublished => {
+                self.publish(&call);
+                unknown()
+            }
+            PublishAnswer::Report(receipt) => {
+                self.publish(&call);
+                Ok(receipt)
+            }
+            PublishAnswer::Publish => {
+                let number = self.publish(&call);
+                Ok(PublishReceipt {
+                    asset_id: call.asset_id,
+                    channel: call.channel,
+                    version: call.version,
+                    digest: call.digest,
+                    external_operation_id: format!("fake-publish-{number}"),
+                })
+            }
+        }
     }
 }
