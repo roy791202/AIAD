@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T22:20:26+08:00",
+  "updatedAt": "2026-12-25T22:56:33+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -38264,13 +38264,13 @@
       "level": "Story",
       "title": "S-DA-05 冪等：重複事件無重複副作用（M-B）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-25T22:56:33+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -38347,6 +38347,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-05-1～S-DA-05-4 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 25 個測試都有執行且通過。05-3：進行中的重放得 RECONCILE、不重送，對帳結案後得已記錄的結果（06 的註解）。05-4 依修訂後的情境文字驗收。冪等紀錄目前只有記憶體版本，跨重啟保存未測。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
         }
       ],
       "history": [
@@ -38356,6 +38361,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -38519,13 +38531,13 @@
       "level": "Story",
       "title": "S-DA-07 asset.publish 第二 domain＋兩 domain 一 core＋v0.2.0 回歸（M-C）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "updatedAt": "2026-12-25T22:56:33+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 5
@@ -38635,6 +38647,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-07-1～S-DA-07-6 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 36 個 Rust 測試都有執行且通過。07-5 在本機重新執行 v0.2.0 基線套件：Python 3.12、3.14 各 36/36、無略過，validate_static.py 通過；zip 的 SHA-256 前後都是 3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d。07-5 只在本機驗，CI 不涵蓋。NOT RUN：本機未跑 Linux、macOS；真實發布端未驗；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
         }
       ],
       "history": [
@@ -38644,6 +38661,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
