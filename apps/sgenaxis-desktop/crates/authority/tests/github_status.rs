@@ -27,10 +27,18 @@ fn pull() -> Value {
     })
 }
 
+/// Seconds after a fixed moment, as GitHub writes a time.
+fn time(seconds: u64) -> String {
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    format!("2026-12-15T{hours:02}:{minutes:02}:{:02}Z", seconds % 60)
+}
+
+/// Started as many seconds after that moment as its number says.
 fn run(id: u64, path: &str, number: u64) -> Value {
     json!({
         "id": id, "path": path, "event": "pull_request", "head_sha": HEAD,
-        "run_number": number, "run_attempt": 1, "status": "completed",
+        "run_number": number, "run_attempt": 1, "run_started_at": time(number),
+        "status": "completed",
         "conclusion": "success", "display_title": HOSTILE, "name": "ci",
     })
 }
@@ -423,6 +431,69 @@ fn s_p3_01_1_only_the_latest_run_counts() {
     assert_eq!(read(&without(JOBS, same)).ci, unknown());
 }
 
+/// An older run that was started again is the latest one, with whatever it came to.
+#[test]
+fn s_p3_01_1_run_started_again_is_the_latest() {
+    use GateState::{Failed, Passed, Pending};
+    let again = |started: Value, status: &str| {
+        let mut older = run(12, CI, 4);
+        older["run_attempt"] = json!(2);
+        older["run_started_at"] = started;
+        older["status"] = json!(status);
+        older
+    };
+    let read_job = |list: Vec<Value>, of: u64, conclusion: Value| {
+        let status = if conclusion.is_null() {
+            "in_progress"
+        } else {
+            "completed"
+        };
+        let mut answers = with(RUNS, runs(list));
+        answers[JOBS] = jobs(vec![job(21, of, "tests", status, conclusion)]);
+        read(&answers).ci
+    };
+    let later = || json!(time(9));
+    for (status, conclusion, expected) in [
+        ("completed", json!("failure"), Failed),
+        ("completed", json!("success"), Passed),
+        ("in_progress", json!(null), Pending),
+    ] {
+        // The job is one of run 12, so nothing else could give this answer.
+        let list = [again(later(), status), run(11, CI, 5)];
+        let mut turned = list.clone();
+        turned.reverse();
+        for list in [list, turned] {
+            let found = read_job(list.to_vec(), 12, conclusion.clone());
+            assert_eq!(found, bound(expected), "{status}");
+        }
+    }
+    // Started earlier, but still going: it can yet come to something else.
+    let list = vec![again(json!(time(1)), "in_progress"), run(11, CI, 5)];
+    let passed = read_job(list.clone(), 11, json!("success"));
+    assert_eq!(passed, bound(Pending));
+    assert_eq!(read_job(list, 11, json!("failure")), bound(Failed));
+    // No order, or none that can be told.
+    for started in [
+        json!(time(5)),
+        json!(null),
+        json!(""),
+        json!("2026-12-15T00:00:09+08:00"),
+        json!("2026-12-15T00:00:09.5Z"),
+        json!("2026-12-15 00:00:09Z"),
+        json!("9999-99-99T99:99:9xZ"),
+        json!(9),
+    ] {
+        let list = vec![again(started.clone(), "completed"), run(11, CI, 5)];
+        let answers = without(JOBS, with(RUNS, runs(list)));
+        assert_eq!(read(&answers).ci, unknown(), "{started}");
+    }
+    // Never started again, and yet later than one that was created after it.
+    let mut first = run(12, CI, 4);
+    first["run_started_at"] = json!(time(9));
+    let answers = without(JOBS, with(RUNS, runs(vec![first, run(11, CI, 5)])));
+    assert_eq!(read(&answers).ci, unknown());
+}
+
 #[test]
 fn s_p3_01_1_every_required_check_has_to_pass() {
     use GateState::{Failed, Passed, Pending, Unknown};
@@ -496,7 +567,7 @@ fn s_p3_01_1_incomplete_answers_do_not_pass() {
             _ => assert_ne!(found, [true; 3], "{at}{what}"),
         }
     };
-    let fields: [(usize, &str, &str); 26] = [
+    let fields: [(usize, &str, &str); 28] = [
         (0, "", "number"),
         (0, "/head", "sha"),
         (0, "/base", "ref"),
@@ -517,6 +588,8 @@ fn s_p3_01_1_incomplete_answers_do_not_pass() {
         (RUNS, "/workflow_runs/0", "event"),
         (RUNS, "/workflow_runs/0", "head_sha"),
         (RUNS, "/workflow_runs/0", "run_number"),
+        (RUNS, "/workflow_runs/0", "run_attempt"),
+        (RUNS, "/workflow_runs/0", "run_started_at"),
         (RUNS, "/workflow_runs/0", "status"),
         (JOBS, "", "total_count"),
         (JOBS, "", "jobs"),
@@ -572,6 +645,61 @@ fn s_p3_01_1_answer_about_something_else_is_unavailable() {
         let unavailable = matches!(status, Err(PortError::Unavailable(_)));
         assert!(unavailable, "{pointer} = {value}: {status:?}");
     }
+}
+
+/// Parsers differ in which of them they take, so an answer with one is not used at all.
+#[test]
+fn s_p3_01_1_repeated_key_spoils_the_answer() {
+    let twice = |at: usize, text: &str, replacement: &str| {
+        let mut texts: Vec<String> = ready().iter().map(Value::to_string).collect();
+        assert!(texts[at].contains(text), "{}", texts[at]);
+        texts[at] = texts[at].replacen(text, replacement, 1);
+        if at == RUNS {
+            texts.remove(JOBS);
+        }
+        let printed = texts.into_iter().map(|stdout| {
+            Ok(CommandOutput {
+                exit_code: Some(0),
+                stdout,
+                stderr: String::new(),
+            })
+        });
+        ask(printed.collect())
+    };
+    let job = "\"conclusion\":\"success\"";
+    for replacement in [
+        r#""conclusion":"failure","conclusion":"success""#,
+        r#""conclusion":"success","conclusion":"success""#,
+        r#""conclu\u0073ion":"failure","conclusion":"success""#,
+        r#""conclusion" : "failure" , "conclusion" : "success""#,
+        // Deeper than anything that is read.
+        r#""x":[{"y":{"z":1,"z":2}}],"conclusion":"success""#,
+    ] {
+        let status = twice(JOBS, job, replacement).unwrap();
+        assert_eq!(status.ci, unknown(), "{replacement}");
+        assert_eq!(status.protection, bound(GateState::Passed));
+    }
+    let status = twice(
+        RUNS,
+        "\"total_count\":1",
+        "\"total_count\":2,\"total_count\":1",
+    );
+    assert_eq!(status.unwrap().ci, unknown());
+    let kind = "\"type\":\"pull_request\"";
+    let status = twice(RULES, kind, &format!("\"type\":\"x\",{kind}"));
+    assert_eq!(status.unwrap().protection, unknown());
+    for at in [0, LAST] {
+        let clean = "\"mergeable_state\":\"clean\"";
+        let blocked = format!("\"mergeable_state\":\"blocked\",{clean}");
+        let status = twice(at, clean, &blocked);
+        let unavailable = matches!(status, Err(PortError::Unavailable(_)));
+        assert!(unavailable, "{at}: {status:?}");
+    }
+    // The same key in different objects is none, nor is text that looks like one.
+    let harmless =
+        r#""x":{"x":1,"y":[{"x":1},{"x":1}]},"t":"\\\":\"a\":1,\"a\":2:","conclusion":"success""#;
+    let status = twice(JOBS, job, harmless).unwrap();
+    assert_eq!(status.ci, bound(GateState::Passed));
 }
 
 /// `count` older runs that do not matter, with their own ids.
