@@ -96,7 +96,7 @@
 | 06-6 | `s_p3_06_6_engine_has_no_process` | S | 引擎維持全部禁令；組裝 crate 只有一個檔案可啟動程序 |
 | 06-7 | `s_p3_06_7_designated_executors` | S | 完整清單比對，多一個或少一個都失敗 |
 | 06-8 | `s_p3_06_8_no_fakes_with_real_executor` | U＋S | 逐一換成 fake 或缺少 → 不啟動 |
-| 06-9 | `s_p3_06_9_request_stored_first` | U | 寫不進去 → 不送出；重啟後可對帳 |
+| 06-9 | `s_p3_06_9_request_stored_first` | U | 判定不是 ALLOWED → 不保存；寫不進去 → 不送出；重啟後可對帳 |
 
 **S-P3-07 整合驗證（全 I：test repo、CI gated、`#[ignore]`）**
 | 07-1 | `s_p3_07_1_merge_audit_ok_it` | I | 真合併＋稽核完整、無祕密 |
@@ -115,12 +115,12 @@
 | 08-3 | `s_p3_08_3_flag_off_stops_now` | U | 關 flag 即停、免改碼 |
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
-| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15b 實作）**；預設只 test repo |
+| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15 實作）**；預設只 test repo |
 | 08-7 | `s_p3_08_7_observe_records_would_be` | U | 一筆 DENIED＋`would_be:*` 與原本的理由；`off` 時不觀察 |
 | 08-8 | `s_p3_08_8_observe_has_no_effect_ports` | S | 型別檢查 |
 | 08-9 | `s_p3_08_9_bad_policy_file_denies` | U | 表格逐一涵蓋 → DENIED |
 | 08-10 | `s_p3_08_10_trusted_commit_and_local_stop` | U | 其他版本不採用；停止檔只能關閉 |
-| 08-11 | `s_p3_08_11_running_values` | U | 逐一缺少／用盡 → DENIED；grant 不符 → BLOCKED |
+| 08-11 | `s_p3_08_11_running_values` | U | 逐一缺少／用盡 → DENIED；grant 不符 → BLOCKED。邊界：上限 1 時當天第一筆可過、第二筆不可過；`execute` 重新判定同一筆不把自己算進去；上限 0 一律不可過 |
 | 08-12 | `s_p3_08_12_mode_per_repository` | U | 逐 repo 判定；未列出等於 off |
 | 08-13 | `s_p3_08_13_observe_assembly` | U＋S | 沒有建立執行端；其他 mode 不觀察 |
 
@@ -135,7 +135,7 @@
   - **T07 新增 04-8（跨程序重啟）**：程序重啟後同 operation key 仍不得重發合併——此為**有效 RED**（空殼無跨重啟紀錄）；持久化後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟成立），測試以注入的紀錄儲存 port 表達期望。
   - **T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試 04-4/04-7）**：P2 的 app 已有這兩段邏輯；RED 來自真實狀態 adapter 還不會讀 post-merge 結果。app 本身的部分屬回歸，不勉強製造 RED。
   - 以上 app 內部補邏輯皆**不改 app 對外契約**，與「app 介面不變」不矛盾。
-- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T13b/T14/T14b**，它們相依於 T06b（受保護路徑清單）、T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
+- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T14/T14b**，它們相依於 T06b（受保護路徑清單）、T12c（gh 指令白名單）、T15（旗標與標的白名單關卡）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
 
 ## 5. 降級／平台／依賴失效覆蓋
 
@@ -154,13 +154,13 @@
 | Story | 情境→測試 | Task（步驟 7） |
 |---|---|---|
 | S-P3-01 | 01-1..12 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20 |
-| S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12b、T12c、T27 |
-| S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12b |
+| S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12、T12c、T27 |
+| S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12 |
 | S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
 | S-P3-05 | 05-1..10 → `s_p3_05_*` | T10、T11、T21 |
 | S-P3-06 | 06-1..9 → `s_p3_06_*`（S） | T01、T05、T12、T12c、T18、T24、T25 |
-| S-P3-07 | 07-1..9 → `s_p3_07_*`（I/U） | T13、T13b、T14、T14b |
-| S-P3-08 | 08-1..13 → `s_p3_08_*` | T15、T15b、T16、T17、T18、T19、T30 |
+| S-P3-07 | 07-1..9 → `s_p3_07_*`（I/U） | T13、T14、T14b |
+| S-P3-08 | 08-1..13 → `s_p3_08_*` | T15、T16、T17、T18、T19、T30 |
 
 ## 8. 下一步
 

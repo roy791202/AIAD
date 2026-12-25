@@ -47,7 +47,7 @@ crates/authority/
 | `AuditStorePort` | File JSONL | 沿用 P2 檔案實作；跨程序寫入由 T26 補強，疑似憑證的請求文字由 T27 處理；整檔讀取由 T31 處理 | — |
 | `IdempotencyStorePort` | InMemory（只有記憶體版） | **檔案式、過 port**（OQ-8 已決；跨重啟成立，DB 後換）；只以 operation key 去重，須支援 `in_flight`，並保存 `reserved_at` 與 `decision_id`（P2 的 03 §3.5）；同時只能有一個程序保留成功 | P3-B（T07） |
 | `ClockPort` | Fixed（只有固定時鐘） | SystemClock | P3-E（T18） |
-| `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-E（讀檔 T17、數值 T18，都在組裝 crate、清單 T06b、旗標 T15、白名單 T15b） |
+| `PolicyPort` | FakePolicy（預設全關） | **真實政策讀取**（只讀）：`dispatch_enabled`＝能力旗標（預設 off）**且**標的在白名單內；預算；執行中的 policy digest／loop fingerprint；受保護路徑清單。旗標與清單一律從可信 base 讀，不用 PR 自帶版本 | P3-E（讀檔 T17、數值 T18，都在組裝 crate、清單 T06b、旗標與白名單 T15） |
 | `PublishExecutorPort` | FakePublish | **延後（P3-D，不在本輪）** | — |
 
 > 關鍵：所有對應都是「**換實作、不換契約**」。Port 介面一個字不改（INV-P3-6）。

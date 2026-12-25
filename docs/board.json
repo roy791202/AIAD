@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T23:06:18+08:00",
+  "updatedAt": "2026-12-25T23:15:55+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -41897,23 +41897,26 @@
     {
       "id": "PD-P3-DA-STRUCTURAL-01",
       "level": "Task",
-      "title": "T12 結構治理：adapters 無繞過識別字/merge 埠窄型別/憑證不外漏",
+      "title": "T12 結構治理與掃描：無繞過識別字、merge 埠窄型別且無 force/bypass 參數、憑證型別不外漏、audit/log/error 無祕密",
       "parentId": "S-P3-06",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-06-1",
         "S-P3-06-3",
-        "S-P3-06-4"
+        "S-P3-06-4",
+        "S-P3-02-3",
+        "S-P3-02-4",
+        "S-P3-03-5"
       ],
       "notes": [
         {
@@ -41925,6 +41928,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T12b。6 個情境是例外：都是同一套源碼掃描與型別斷言，沒有產品程式。相依：T02、T05、T10、T11。規格見 07。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41940,24 +41948,20 @@
     {
       "id": "PD-P3-DA-STRUCTURAL-02",
       "level": "Task",
-      "title": "T12b 掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
+      "title": "T12b（已併入 T12，不派工）掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
       "parentId": "S-P3-06",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 0
       },
-      "scenarioIds": [
-        "S-P3-02-3",
-        "S-P3-02-4",
-        "S-P3-03-5"
-      ],
+      "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
@@ -41968,6 +41972,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T12（PD-P3-DA-STRUCTURAL-01）。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
         }
       ],
       "history": [
@@ -42025,20 +42034,22 @@
     {
       "id": "PD-P3-DA-INTEGRATION-01",
       "level": "Task",
-      "title": "T13 test repo 整合：真合併成功／拒絕無合併",
+      "title": "T13 test repo 整合：先過標的守門與預設 #[ignore]，再做真合併成功／拒絕無合併",
       "parentId": "S-P3-07",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
+        "S-P3-07-5",
+        "S-P3-07-6",
         "S-P3-07-1",
         "S-P3-07-2"
       ],
@@ -42056,7 +42067,12 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-SPEC-GAPS-01：補上 T04、T05b、T12、T12b 與新工單。另需 Owner 備妥測試 repo、token、各個身分，並決定 D-P3-13。T19、T29、T30、T31 提議延到 Prod 前；若 Owner 不同意延後觀察（D-P3-1、D-P3-11），T19、T30 也是本張的前置。相依：T04、T05b、T06、T06b、T09、T11、T12、T12b、T12c、T15、T15b、T18、T20、T21、T22、T23、T24、T25、T26、T27、T28。規格見 07 與 09。仍是 Backlog、未派工。"
+          "text": "PD-P3-SPEC-GAPS-01：補上 T04、T05b、T12 與新工單為前置。另需 Owner 備妥測試 repo、token、各個身分，並決定 D-P3-13。T19、T29、T30、T31 提議延到 Prod 前；若 Owner 不同意延後觀察（D-P3-1、D-P3-11），T19、T30 也是本張的前置。相依：T04、T05b、T06、T06b、T09、T11、T12、T12c、T15、T18、T20、T21、T22、T23、T24、T25、T26、T27、T28。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T13b。4 個情境是例外：07-5、07-6 是安全守門，必須先通過，才可執行 07-1、07-2。"
         }
       ],
       "history": [
@@ -42072,23 +42088,20 @@
     {
       "id": "PD-P3-DA-INTEGRATION-03",
       "level": "Task",
-      "title": "T13b test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
+      "title": "T13b（已併入 T13，不派工）test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
       "parentId": "S-P3-07",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 0
       },
-      "scenarioIds": [
-        "S-P3-07-5",
-        "S-P3-07-6"
-      ],
+      "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
@@ -42099,6 +42112,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T13（PD-P3-DA-INTEGRATION-01），因為這是安全守門，不可排在第一次真實合併之後。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
         }
       ],
       "history": [
@@ -42194,68 +42212,23 @@
     {
       "id": "PD-P3-DA-ENABLE-01",
       "level": "Task",
-      "title": "T15 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停",
+      "title": "T15 旗標與標的白名單關卡：flag off 不執行、開啟需綠+Owner、關旗即停；標的不在清單即拒，白名單從可信 base 讀取",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 5
       },
       "scenarioIds": [
         "S-P3-08-1",
         "S-P3-08-2",
-        "S-P3-08-3"
-      ],
-      "notes": [
-        {
-          "at": "2026-12-24T10:00:00+08:00",
-          "by": "high-tier",
-          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
-        },
-        {
-          "at": "2026-12-24T12:00:00+08:00",
-          "by": "high-tier",
-          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
-        },
-        {
-          "at": "2026-12-25T23:06:18+08:00",
-          "by": "dev-agent",
-          "text": "PD-P3-SPEC-GAPS-01：旗標即政策檔中該 repo 的 mode。相依：T06、T17。規格見 07 與 09。仍是 Backlog、未派工。"
-        }
-      ],
-      "history": [
-        {
-          "at": "2026-12-24T10:00:00+08:00",
-          "from": "(new)",
-          "to": "Backlog",
-          "by": "high-tier",
-          "note": "預製期建立；灰燈待派，不自動開工。"
-        }
-      ]
-    },
-    {
-      "id": "PD-P3-DA-ALLOWLIST-01",
-      "level": "Task",
-      "title": "T15b 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）＋白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）＝本張實作",
-      "parentId": "S-P3-08",
-      "status": "Backlog",
-      "light": "Gray",
-      "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
-      "owner": "AIAD",
-      "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
-      "estimate": {
-        "hours": 3
-      },
-      "scenarioIds": [
+        "S-P3-08-3",
         "S-P3-08-6"
       ],
       "notes": [
@@ -42272,7 +42245,61 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：旗標即政策檔中該 repo 的 mode。相依：T05、T06、T17。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T15b。4 個情境是例外：旗標與白名單是政策檔同一筆 repo 設定，由同一個 PolicyPort 判定。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "high-tier",
+          "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-ALLOWLIST-01",
+      "level": "Task",
+      "title": "T15b（已併入 T15，不派工）標的 repo 白名單",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-24T10:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 0
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-24T10:00:00+08:00",
+          "by": "high-tier",
+          "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority-p3/（01–08）與 docs/bdd/S-P3-0*.feature。新卡灰燈、未派工、未完成。P3＝只換 fake→real adapter、不改 ports/core、不新增繞過；真實能力受關卡逐步開，預製期不開任何真實能力。"
+        },
+        {
+          "at": "2026-12-24T12:00:00+08:00",
+          "by": "high-tier",
+          "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：白名單即政策檔列出的 repo，由 PolicyPort 併入 dispatch_enabled；一開始是空的，測試 repo 建好後由 Owner 填入。相依：T05、T17。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T15（PD-P3-DA-ENABLE-01）。本卡先前的相依與說明以 T15 為準。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
         }
       ],
       "history": [
@@ -42422,12 +42449,12 @@
     {
       "id": "PD-P3-DA-POLICY-02",
       "level": "Task",
-      "title": "T18 執行中的數值與請求紀錄：先存原請求，再由它算當日預算；政策 digest、流程指紋、系統時鐘",
+      "title": "T18 執行中的數值與請求紀錄：判定 ALLOWED 後先存原請求，並由紀錄算當日預算；政策 digest、流程指紋、系統時鐘",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42443,7 +42470,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T17。允許改檔：authority-runner/（請求紀錄、政策、時鐘）與對應測試。完成定義：四項數值各有「缺少」與「正常」測試；當日數量＝當日已保存的請求數，含最後沒送出的，只會多算；數不出來等於沒有預算；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-12。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T17。允許改檔：authority-runner/（請求紀錄、政策、時鐘）與對應測試。完成定義：四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的其他請求數，不含正在判定的這一筆（execute 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-12。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42684,7 +42711,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42699,7 +42726,7 @@
         {
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
-          "text": "相依：T05b、T06、T07、T11、T15、T15b、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+          "text": "相依：T05b、T06、T07、T11、T15、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-14。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
         }
       ],
       "history": [
@@ -42934,7 +42961,7 @@
       "lightReason": "純文件交付，PR #385 送審；無自動化測試適用。",
       "createdAt": "2026-12-25T22:44:56+08:00",
       "startedAt": "2026-12-25T22:44:56+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -42954,6 +42981,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "依第一輪獨立審查的 11 項意見修改（只改文件），並併入 main。待決事項改為三組：現在要定、第一次真實合併前、可延到 Prod；都仍是建議，未定案。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "依第二輪獨立審查修改（只改文件）：T18 計數規則一致並加邊界測試；D-P3-7、14 移到「現在要定」；T12b、T13b、T15b 併入 T12、T13、T15；每日上限建議、憑證隔離前置、最短路徑。"
         }
       ],
       "history": [
