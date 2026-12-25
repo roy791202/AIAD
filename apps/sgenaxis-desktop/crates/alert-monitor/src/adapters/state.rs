@@ -5,7 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
-/// Monitor liveness kept in its own file, never on a card.
+/// Monitor liveness kept in its own file, never on a card. The board shows a copy.
 #[derive(Debug, Clone)]
 pub struct StateFile {
     path: PathBuf,
@@ -19,6 +19,28 @@ impl StateFile {
 
 fn io_err(what: &str, e: std::io::Error) -> PortError {
     PortError::Unavailable(format!("{what}: {:?}", e.kind()))
+}
+
+/// What the board shows about the monitor (PD-ALERT-LIVENESS-01).
+impl StateFile {
+    /// What is saved, as the board shows it.
+    pub fn for_board(&self) -> Result<Value, PortError> {
+        Ok(self.load()?.to_json())
+    }
+
+    /// Note that `next` is about to replace `here` on the board. Until the next one, both
+    /// are the monitor's: whether the board was written is not known for sure.
+    pub fn note_shown(&self, here: Option<&Value>, next: &Value) -> Result<(), PortError> {
+        self.update(|s| {
+            s.shown.retain(|v| Some(v) == here && v != next);
+            s.shown.push(next.clone());
+        })
+    }
+
+    /// Whether the monitor put this on the board, or was about to.
+    pub fn has_shown(&self, on_board: &Value) -> bool {
+        self.load().is_ok_and(|s| s.shown.contains(on_board))
+    }
 }
 
 impl StateFile {
@@ -37,6 +59,7 @@ impl StateFile {
             degraded: v
                 .get("degraded")
                 .and_then(|d| Some((text_of(d, "at")?, text_of(d, "reason")?))),
+            shown: v["shown"].as_array().cloned().unwrap_or_default(),
         })
     }
 
@@ -44,10 +67,8 @@ impl StateFile {
     fn update(&self, change: impl FnOnce(&mut MemoryState)) -> Result<(), PortError> {
         let mut state = self.load().unwrap_or_default();
         change(&mut state);
-        let degraded = state
-            .degraded
-            .map(|(at, reason)| json!({ "at": at, "reason": reason }));
-        let text = json!({ "lastSuccessTick": state.last_success, "degraded": degraded });
+        let mut text = state.to_json();
+        text["shown"] = json!(state.shown);
         let mut name = self.path.file_name().unwrap_or_default().to_os_string();
         name.push(format!(".{}.tmp", std::process::id()));
         let tmp = self.path.with_file_name(name);
@@ -83,6 +104,18 @@ impl MonitorStatePort for StateFile {
 pub struct MemoryState {
     last_success: Option<String>,
     degraded: Option<(String, String)>,
+    /// What may be on the board, by [`StateFile::note_shown`].
+    shown: Vec<Value>,
+}
+
+impl MemoryState {
+    fn to_json(&self) -> Value {
+        let degraded = self.degraded.as_ref();
+        json!({
+            "lastSuccessTick": self.last_success,
+            "degraded": degraded.map(|(at, reason)| json!({ "at": at, "reason": reason })),
+        })
+    }
 }
 
 impl MonitorStatePort for MemoryState {

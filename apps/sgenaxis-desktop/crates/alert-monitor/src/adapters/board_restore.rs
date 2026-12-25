@@ -8,7 +8,7 @@
 //!
 //! It can be ended at any step and started again: `marks.json` is finished before the
 //! board changes, and the board changes in one step.
-use crate::adapters::boardjson::BoardJsonFile;
+use crate::adapters::boardjson::{BoardJsonFile, MONITOR};
 use crate::adapters::config::replace_file;
 use crate::adapters::git_guard::{Git, BOARD};
 use crate::adapters::instance_lock::LockError;
@@ -16,6 +16,7 @@ use crate::adapters::marks::{Mark, Memory};
 use crate::adapters::runner::{
     exit_code, message, project_folder, Files, Outside, BUSY, DONE, FAILED, UNFIT, UNUSABLE,
 };
+use crate::adapters::state::StateFile;
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{BoardReadPort, ClockPort, PortError};
 use serde_json::{json, Value};
@@ -158,7 +159,15 @@ fn restore<O: Outside>(
     // As in a tick, an interrupted write is finished first; saved only once it is clear
     // that the board will be put back.
     let settled = memory.recovered(&files.board)?;
-    let found = compare(&committed, &board, settled.written());
+    let mut found = compare(&committed, &board, settled.written());
+    if let Some(shown) = board.get(MONITOR) {
+        let is_other = |field: &String| field == MONITOR;
+        if found.others.iter().any(is_other) && StateFile::new(&files.state).has_shown(shown) {
+            found.others.retain(|field| !is_other(field));
+            let what = "the state of the monitor: its last checks";
+            found.marks.push(what.into());
+        }
+    }
     let would = if dry_run { "would be" } else { "are to be" };
     if !found.marks.is_empty() {
         say(&format!("Marks of the monitor that {would} removed:"));

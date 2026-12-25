@@ -26,6 +26,8 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+/// The field next to the cards that tells whether the monitor is alive.
+pub const MONITOR: &str = "monitor";
 const ACTOR: &str = "monitor";
 const MAX_NOTES: usize = 100;
 const MAX_HISTORY: usize = 200;
@@ -50,6 +52,8 @@ struct State {
     /// File content as last read or written: what staged changes are based on.
     baseline: Option<String>,
     staged: Vec<Staged>,
+    /// The new content of [`MONITOR`].
+    monitor: Option<Value>,
     warnings: Vec<String>,
 }
 
@@ -310,6 +314,15 @@ fn insert_member(text: &mut String, open: usize, key: &str, value: &str, nl: &st
     text.insert_str(at, &sep);
 }
 
+/// `value` in the style of the file: indented like the first member of the object at
+/// `open`, or in one line.
+fn styled(value: &Value, text: &str, open: usize, nl: &str) -> String {
+    match indent_at(text, skip_ws(text.as_bytes(), open + 1)) {
+        Some(indent) => format!("{value:#}").replace('\n', &format!("{nl}{indent}")),
+        None => value.to_string(),
+    }
+}
+
 fn set_string(text: &mut String, open: usize, key: &str, value: &str, nl: &str) {
     match member(text, open, key) {
         Some(span) => text.replace_range(span, &quote(value)),
@@ -449,11 +462,28 @@ impl BoardJsonFile {
         }
     }
 
+    /// What [`MONITOR`] says on the board as last read.
+    pub fn monitor(&self) -> Option<Value> {
+        let state = self.state.borrow();
+        let board = parse_board(state.baseline.as_deref()?).ok()?;
+        board.get(MONITOR).cloned()
+    }
+
+    /// Stage new content of [`MONITOR`]; `commit` writes it.
+    pub fn set_monitor(&mut self, content: Value) {
+        self.state.borrow_mut().monitor = Some(content);
+    }
+
     fn read_text(&self) -> Result<String, PortError> {
         fs::read_to_string(&self.path).map_err(|e| io_err("read board", e))
     }
 
-    fn write_staged(&self, staged: &[Staged], report: &mut CommitReport) -> Result<(), PortError> {
+    fn write_staged(
+        &self,
+        staged: &[Staged],
+        monitor: Option<&Value>,
+        report: &mut CommitReport,
+    ) -> Result<(), PortError> {
         let original = self
             .state
             .borrow()
@@ -487,7 +517,7 @@ impl BoardJsonFile {
                     .push((change.card_id.clone(), e.to_string())),
             }
         }
-        if edits.is_empty() {
+        if edits.is_empty() && monitor.is_none() {
             return Ok(());
         }
         // Back to front, so earlier spans stay valid.
@@ -495,6 +525,15 @@ impl BoardJsonFile {
         let mut text = original.clone();
         for (span, new) in edits {
             text.replace_range(span, &new);
+        }
+        if let Some(content) = monitor {
+            let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
+            let root = skip_ws(text.as_bytes(), bom);
+            let content = styled(content, &text, root, nl);
+            match member(&text, root, MONITOR) {
+                Some(span) => text.replace_range(span, &content),
+                None => insert_member(&mut text, root, MONITOR, &content, nl),
+            }
         }
         parse_board(&text).map_err(|_| rejected("edit would corrupt the board"))?;
         if replace_atomically(&self.path, &text, &original)? {
@@ -532,6 +571,7 @@ impl BoardReadPort for BoardJsonFile {
         let mut state = self.state.borrow_mut();
         state.baseline = Some(text);
         state.staged.clear();
+        state.monitor = None;
         state.warnings = warnings;
         Ok(cards)
     }
@@ -574,10 +614,11 @@ impl BoardWritePort for BoardJsonFile {
     }
 
     fn commit(&mut self) -> CommitReport {
-        let (staged, warnings) = {
+        let (staged, monitor, warnings) = {
             let mut state = self.state.borrow_mut();
             (
                 std::mem::take(&mut state.staged),
+                state.monitor.take(),
                 std::mem::take(&mut state.warnings),
             )
         };
@@ -585,8 +626,8 @@ impl BoardWritePort for BoardJsonFile {
             warnings,
             ..CommitReport::default()
         };
-        if !staged.is_empty() {
-            if let Err(e) = self.write_staged(&staged, &mut report) {
+        if !staged.is_empty() || monitor.is_some() {
+            if let Err(e) = self.write_staged(&staged, monitor.as_ref(), &mut report) {
                 report.failure = Some(e);
             }
         }

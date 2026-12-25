@@ -96,7 +96,8 @@ Mode, the setting alert_monitor.mode in config.json:
   \"observe\"  The default. The board is not changed; the cards that would be
              marked are listed in observed.json.
   \"write\"    tick WRITES yellow and red lights, notes and history to
-             docs/board.json.
+             docs/board.json, and in its field \"monitor\" when the last check
+             succeeded and whether GitHub could not be read since then.
 
 Before each check, tick runs git fetch for main and reads the state of the
 project folder. It judges nothing unless main is checked out there without
@@ -120,7 +121,8 @@ Files, below the project folder:
                                                    tick wrote; made by enable; keep it
   tools/board/runtime/alert-monitor/backups/       boards kept by board restore; yours
                                                    to delete
-  tools/board/runtime/alert-monitor/state.json     last successful check
+  tools/board/runtime/alert-monitor/state.json     last successful check, and what the
+                                                   board shows about it
   tools/board/runtime/alert-monitor/last-run.json  how the last runs went
   tools/board/runtime/alert-monitor/monitor.lock   held while tick works; may stay
   tools/board/runtime/alert-monitor/observed.json  cards that would be marked
@@ -884,6 +886,7 @@ fn check_board<O: Outside>(
     let mut state = HeldState::new(StateFile::new(&files.state));
     let began = parse_rfc3339(&outside.clock().now_rfc3339());
     let github = outside.github(config.repo(), token);
+    let checked_at = head.clone();
     let mut escalated = EscalationOutcome::default();
     let mut tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(read, write, &*outside.clock(), config, &github, &mut state)
@@ -957,10 +960,20 @@ fn check_board<O: Outside>(
         }
     };
     if outcome.failure.is_none() {
-        if let Err(e) = state.save() {
-            outcome
+        match state.save() {
+            Err(e) => outcome
                 .warnings
-                .push(format!("monitor state not saved: {e}"));
+                .push(format!("monitor state not saved: {e}")),
+            // Whatever is in the way of this, the check itself is done.
+            Ok(()) if config.mode() == Mode::Write => {
+                if let Err(e) = show_state(files, git, checked_at, outside.clock()) {
+                    outcome.warnings.push(format!(
+                        "the board does not show how this check went: {}",
+                        message(&e)
+                    ));
+                }
+            }
+            Ok(()) => {}
         }
     }
     // Card ids come from the board: no control characters may reach a terminal.
@@ -1017,6 +1030,30 @@ fn check_board<O: Outside>(
         delivery_seconds: escalated.seconds,
         branches: None,
     })
+}
+
+/// Copy what `state.json` says about the monitor to the board. Noted there first, so that
+/// `board restore` knows it as the monitor's.
+fn show_state(
+    files: &Files,
+    git: &Git,
+    head: String,
+    clock: Rc<dyn ClockPort>,
+) -> Result<(), PortError> {
+    let state = StateFile::new(&files.state);
+    let mut board = BoardJsonFile::new(&files.board, clock);
+    board.cards()?;
+    let (here, next) = (board.monitor(), state.for_board()?);
+    if here.as_ref() == Some(&next) {
+        return Ok(());
+    }
+    state.note_shown(here.as_ref(), &next)?;
+    board.set_monitor(next);
+    let report = GuardedWrite::new(board, git, head).commit();
+    if report.conflict {
+        return Err(PortError::Unavailable("it was changed just now".into()));
+    }
+    report.failure.map_or(Ok(()), Err)
 }
 
 /// Keep the latest scheduled and the latest manual run, one of each.

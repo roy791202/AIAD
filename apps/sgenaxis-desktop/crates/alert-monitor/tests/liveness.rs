@@ -258,10 +258,19 @@ fn s_alert_05_1_successful_tick_records_last_tick() {
 fn should_change_nothing_else_in_the_file() {
     let value = board_value(vec![fresh()]);
     let field = |at: &str| {
-        format!(",\n  \"monitor\": {{\n    \"lastSuccessTick\": \"{at}\",\n    \"degraded\": null\n  }}\n}}\n")
+        let lines = [
+            ",",
+            "  \"monitor\": {",
+            "    \"degraded\": null,",
+            &format!("    \"lastSuccessTick\": \"{at}\""),
+            "  }",
+            "}",
+            "",
+        ];
+        lines.join("\n")
     };
     let compact =
-        |at: &str| format!(",\"monitor\":{{\"lastSuccessTick\":\"{at}\",\"degraded\":null}}}}");
+        |at: &str| format!(",\"monitor\":{{\"degraded\":null,\"lastSuccessTick\":\"{at}\"}}}}");
     let crlf = |text: String| text.replace('\n', "\r\n");
     let lines = pretty(&value);
     let start = lines.strip_suffix("\n}\n").unwrap().to_string();
