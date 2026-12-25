@@ -474,10 +474,16 @@ function Test-Old([string]$cmd) {
 }
 # 原本的規則是下限：讀懂指令之後只能更嚴，不能更寬
 function Test-Shell([string]$cmd, [string]$dir, [bool]$ps) {
-  $was = Test-Old $cmd; if ($was[0] -eq 'deny') { return $was }
-  $d = Test-Commands $cmd $(if ($dir) { $dir } else { $Root }) $ps 0
-  # 關掉 blockDangerousShell 也不放行略過 git hooks 與改寫受保護檔
-  if ($d -and ($d[0] -eq 'deny' -or $was[0] -eq 'allow') -and ($Cfg.blockDangerousShell -or $d[1] -in $NoVerify[1], $NotYours[1])) { return $d }
+  $was = Test-Old $cmd
+  try {
+    $d = Test-Commands $cmd $(if ($dir) { $dir } else { $Root }) $ps 0
+    # 關掉 blockDangerousShell 也不放行略過 git hooks 與改寫受保護檔
+    if ($d -and -not $Cfg.blockDangerousShell -and $d[1] -notin $NoVerify[1], $NotYours[1]) { $d = $null }
+  } catch {   # 沒有讀完也經過下面同一個出口
+    Write-Log "hook 例外：$($_.Exception.Message)"
+    $d = @($(if ($Tool -eq 'claude') { 'deny' } else { 'ask' }), '檢查沒有做完')
+  }
+  if ($d -and $was[0] -ne 'deny' -and ($d[0] -eq 'deny' -or $was[0] -eq 'allow')) { return $d }   # 取較嚴的
   return $was
 }
 function Test-SecretPath([string]$p) { return ($Cfg.protectSecrets -and $p -and @(@(Get-Names $p) -match $SecretPath).Count) }

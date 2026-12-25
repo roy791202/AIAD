@@ -8,8 +8,9 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 . (Join-Path $PSScriptRoot 'validate-board.ps1') -Library
 $errs = [Collections.Generic.List[string]]::new(); $warns = [Collections.Generic.List[string]]::new()
-# git 在 stderr 的提示不是錯誤：Windows PowerShell 5.1 搭配 Stop 會把它當成例外，所以呼叫外部程式時用 Continue
-function G([string[]]$a) { $ErrorActionPreference = 'Continue'; $o = & git @a 2>$null; if ($LASTEXITCODE -ne 0) { return $null }; return ($o -join "`n") }
+# git 在 stderr 的提示不是錯誤：Windows PowerShell 5.1 搭配 Stop 會把它當成例外，所以呼叫外部程式時用 Continue。
+# 程式無法啟動時 $LASTEXITCODE 不會更新，所以呼叫前先設成失敗，不可沿用上一個程式的 0
+function G([string[]]$a) { $ErrorActionPreference = 'Continue'; $global:LASTEXITCODE = -1; $o = & git @a 2>$null; if ($LASTEXITCODE -eq -1) { throw '無法執行 git，拒絕提交' }; if ($LASTEXITCODE -ne 0) { return $null }; return ($o -join "`n") }
 
 if ($Mode -eq 'commit-msg') {
   $msg = (Get-Content -LiteralPath $MsgFile -Encoding UTF8 | Where-Object { $_ -notmatch '^#' } | Select-Object -First 1)
@@ -41,8 +42,9 @@ if ($Mode -eq 'commit-msg') {
   $python = Get-Command python -ErrorAction SilentlyContinue
   if (-not $python) { $errs.Add('找不到 Python，無法檢查測試停用，拒絕提交') }
   else {
-    $ErrorActionPreference = 'Continue'
-    $disableOutput = & $python.Source -I (Join-Path (G @('rev-parse', '--show-toplevel')) 'scripts/check_added_test_disables.py') 2>&1
+    $script = Join-Path (G @('rev-parse', '--show-toplevel')) 'scripts/check_added_test_disables.py'
+    $ErrorActionPreference = 'Continue'; $global:LASTEXITCODE = -1; $disableOutput = '無法執行 Python'
+    $disableOutput = & $python.Source -I $script 2>&1
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { $errs.Add("測試停用檢查失敗：$($disableOutput -join ' ') ") }
   }
