@@ -2,6 +2,7 @@
 pub mod audit_file;
 pub mod certification_fake;
 pub mod clock_fixed;
+pub mod idempotency_mem;
 pub mod identity_mock;
 pub mod merge_fake;
 pub mod platform_fake;
