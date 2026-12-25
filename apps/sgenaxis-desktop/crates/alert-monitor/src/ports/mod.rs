@@ -161,6 +161,11 @@ pub trait BranchPort {
     /// Whether `commit` is `tip` or one of its ancestors; `None` if this computer
     /// does not have both.
     fn contains(&self, tip: &str, commit: &str) -> Result<Option<bool>, PortError>;
+    /// The last commit of the branch on this computer, which may not be the one that
+    /// [`Self::scan`] gives. `None` if it is not here or has no commits of its own.
+    fn local_tip(&self, _branch: &str) -> Result<Option<String>, PortError> {
+        Err(PortError::Unavailable("not known".into()))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -129,6 +129,12 @@ impl BranchPort for Git {
         }
         is_ancestor(self, commit, tip).map(Some).ok_or_else(failed)
     }
+
+    fn local_tip(&self, branch: &str) -> Result<Option<String>, PortError> {
+        let own = refs(self, NOT_IN_MAIN, LOCAL_BRANCHES)
+            .map_err(|e| PortError::Unavailable(e.to_string()))?;
+        Ok(own.into_iter().find(|r| r.name == branch).map(|r| r.tip))
+    }
 }
 
 fn code(git: &Git, args: &[&str]) -> Option<i32> {
