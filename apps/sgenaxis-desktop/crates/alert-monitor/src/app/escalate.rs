@@ -318,8 +318,16 @@ fn is_hidden(c: char) -> bool {
             | '\u{e0000}'..='\u{e007f}')
 }
 
-/// Board text as one line in which Telegram finds no address, mention or command: the
-/// character that makes it one is put in brackets, as in `example[.]com`.
+/// A dot, and what browsers or the eye take for one.
+fn is_dot(c: char) -> bool {
+    matches!(c, '.' | '。' | '．' | '｡' | '․' | '﹒')
+}
+
+/// Board text as one line in which Telegram finds no address, mention, tag, phone number
+/// with `+` or command: the sign that makes it one is put in brackets, as in
+/// `example[.]com`. What Telegram takes for an address is not known exactly, so any
+/// character but a space after the sign counts. Digits are left alone: with brackets
+/// among them, a chat id would not be recognized as a secret.
 fn plain(text: &str) -> String {
     let spaced: String = text
         .chars()
@@ -341,15 +349,14 @@ fn plain(text: &str) -> String {
     for (i, &c) in line.iter().enumerate() {
         let before = i.checked_sub(1).map(|b| line[b]);
         let after = line.get(i + 1).copied();
-        let is_word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        let makes_link = match c {
-            '.' => is_word(before) && after.is_some_and(char::is_alphabetic),
-            ':' => line[i + 1..].starts_with(&['/', '/']),
-            '@' => is_word(after),
-            '/' => is_word(after) && !is_word(before) && before != Some('/'),
-            _ => false,
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let is_sign = match c {
+            ':' | '@' | '#' | '$' | '+' => true,
+            // Not within `and/or` or `//`.
+            '/' => after != Some('/') && !before.is_some_and(|b| is_word(b) || b == '/'),
+            c => is_dot(c),
         };
-        if makes_link {
+        if is_sign && after.is_some_and(|a| a != ' ') {
             out.extend(['[', c, ']']);
         } else {
             out.push(c);
@@ -359,7 +366,7 @@ fn plain(text: &str) -> String {
 }
 
 /// At most `max` UTF-16 units. A word is left out as a whole: half of a secret would not
-/// be recognized as one.
+/// be recognized as one. Nor is a dot left before the `…`, which is no space.
 fn clipped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.into();
@@ -379,7 +386,8 @@ fn clipped(text: &str, max: usize) -> String {
     } else {
         kept
     };
-    format!("{}…", kept.trim_end())
+    let kept = kept.trim_end_matches(|c: char| c.is_whitespace() || is_dot(c));
+    format!("{kept}…")
 }
 
 #[cfg(test)]
@@ -423,7 +431,7 @@ mod tests {
             ("8.8.8.8:8080/a", "8[.]8[.]8[.]8[:]8080/a"),
             ("www.🤙.tk", "www[.]🤙[.]tk"),
             ("i❤.ws", "i❤[.]ws"),
-            ("http://[2001:db8::1]/a", "http[:]//[2001[:]db8[:][:]1]/a"),
+            ("http://[2001:db8::1]/a", "http[:]//[2001[:]db8[:][:]1][/]a"),
             // What browsers take for a dot, and what looks like one.
             ("evil。com evil．com", "evil[。]com evil[．]com"),
             (
