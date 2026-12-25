@@ -360,8 +360,8 @@ fn s_da_structural_port_signatures_are_pinned() {
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<()> =
         |p, k, v| p.release(k, v);
     let _: fn(&dyn IdempotencyStorePort) -> PortResult<InFlight> = |p| p.in_flight();
-    let _: fn(&dyn CommandRunner, &str, &[&str], Option<&Secret>) -> PortResult<CommandOutput> =
-        |r, program, args, secret| r.run(program, args, secret);
+    type Run = fn(&dyn CommandRunner, &str, &[&str], Option<&Secret>) -> PortResult<CommandOutput>;
+    let _: Run = |r, program, args, secret| r.run(program, args, secret);
     let _: fn(&dyn HttpClient, &str, Option<&Secret>) -> PortResult<HttpResponse> =
         |c, url, secret| c.get(url, secret);
     let _: fn(&dyn SecretSource) -> PortResult<Secret> = |s| s.secret();

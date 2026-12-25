@@ -38,7 +38,14 @@ impl FakeCommandRunner {
 }
 
 impl CommandRunner for FakeCommandRunner {
-    fn run(&self, _: &str, _: &[&str], _: Option<&Secret>) -> CommandAnswer {
-        Err(PortError::Unavailable("command".to_owned()))
+    fn run(&self, program: &str, args: &[&str], credential: Option<&Secret>) -> CommandAnswer {
+        let mut calls = self.recorded();
+        let answer = self.answers.get(calls.len()).cloned();
+        calls.push(RecordedCommand {
+            program: program.to_owned(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            has_credential: credential.is_some(),
+        });
+        answer.unwrap_or_else(|| Err(PortError::Unavailable("command".to_owned())))
     }
 }

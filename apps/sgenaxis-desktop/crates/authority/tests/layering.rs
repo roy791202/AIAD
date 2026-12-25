@@ -127,8 +127,40 @@ fn depth_in_adapter(file: &str) -> usize {
 
 /// Adapters may use the seams and nothing else of one another. A path out of an adapter has
 /// to be written as `crate::adapters::seam`; every other way there is refused.
-fn uses_another_adapter(_file: &str, _tokens: &[Token]) -> Vec<String> {
-    Vec::new()
+fn uses_another_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
+    if layer(file) != "adapters" {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    // For every open brace, whether it opens an inline module, and an import group.
+    let mut braces: Vec<(bool, bool)> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        if token.is("{") {
+            let opens = |before: usize, text| i >= before && tokens[i - before].is(text);
+            braces.push((opens(2, "mod"), opens(1, ":")));
+        } else if token.is("}") {
+            braces.pop();
+        }
+        let leaves = if token.is("adapters") {
+            let path = ["crate", ":", ":", "adapters", ":", ":", "seam"];
+            !(i >= 3 && starts_with(&tokens[i - 3..], &path))
+        } else if token.is("super") {
+            let mut supers = 1;
+            while i >= 3 * supers && starts_with(&tokens[i - 3 * supers..], &["super", ":", ":"]) {
+                supers += 1;
+            }
+            let modules = braces.iter().filter(|(is_module, _)| *is_module).count();
+            // In a group the path began earlier, so this one is not counted in full.
+            let in_group = braces.iter().any(|(_, is_group)| *is_group);
+            in_group || supers > depth_in_adapter(file) + modules
+        } else {
+            false
+        };
+        if leaves {
+            hits.push(format!("{file}:{}: {}", token.line, token.text));
+        }
+    }
+    hits
 }
 
 /// Types that implement a seam, as `file: seam for type`.

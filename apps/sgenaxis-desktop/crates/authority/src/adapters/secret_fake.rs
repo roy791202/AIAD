@@ -18,6 +18,8 @@ impl FakeSecretSource {
 
 impl SecretSource for FakeSecretSource {
     fn secret(&self) -> Result<Secret, PortError> {
-        Ok(Secret::new(self.text.clone().unwrap_or_default()))
+        let text = self.text.clone();
+        text.map(Secret::new)
+            .ok_or_else(|| PortError::Unavailable("no credential".to_owned()))
     }
 }

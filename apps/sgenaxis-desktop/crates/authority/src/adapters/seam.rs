@@ -7,7 +7,6 @@ use crate::ports::PortError;
 use std::fmt;
 
 /// A credential. It cannot be copied or printed; only [`Secret::reveal`] gives it out.
-#[derive(Debug)]
 pub struct Secret(String);
 
 impl Secret {
@@ -19,6 +18,12 @@ impl Secret {
     /// a log or an audit event.
     pub fn reveal(&self) -> &str {
         &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(..)")
     }
 }
 

@@ -37,7 +37,13 @@ impl FakeHttpClient {
 }
 
 impl HttpClient for FakeHttpClient {
-    fn get(&self, _: &str, _: Option<&Secret>) -> HttpAnswer {
-        Err(PortError::Unavailable("web".to_owned()))
+    fn get(&self, url: &str, credential: Option<&Secret>) -> HttpAnswer {
+        let mut calls = self.recorded();
+        let answer = self.answers.get(calls.len()).cloned();
+        calls.push(RecordedGet {
+            url: url.to_owned(),
+            has_credential: credential.is_some(),
+        });
+        answer.unwrap_or_else(|| Err(PortError::Unavailable("web".to_owned())))
     }
 }
