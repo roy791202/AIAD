@@ -587,6 +587,26 @@ fn should_send_nothing_when_the_folder_may_not_be_judged() {
     assert_eq!(fake.tried.get(), 0);
 }
 
+/// The local board is older than the one of main: cards are only listed then.
+#[test]
+fn should_send_nothing_while_the_board_is_out_of_date() {
+    let p = Project::red_at_3(vec![red("T-1")]);
+    common::git(&p.0, &["add", "docs/board.json"]);
+    common::git(&p.0, &["commit", "-q", "-m", "newer"]);
+    common::git(&p.0, &["push", "-q", "origin", "main"]);
+    common::git(&p.0, &["reset", "-q", "HEAD~1"]);
+    let fake = Fake::at(AT_4);
+    let (code, text) = p.tick(&fake);
+    assert_eq!((code, fake.tried.get()), (6, 0), "{text}");
+    assert!(text.contains("Judged the board of main"), "{text}");
+    assert_eq!(p.last_run()["notDeliveredMessages"], 0);
+    // It was only that.
+    common::git(&p.0, &["reset", "-q", "origin/main"]);
+    let fake = Fake::at(AT_4);
+    p.tick_ok(&fake);
+    assert_eq!(fake.told(), ["T-1"]);
+}
+
 /// The board cannot be written: T-1 is due, but the check comes first.
 #[test]
 fn should_send_nothing_when_the_check_failed() {

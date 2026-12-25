@@ -756,6 +756,9 @@ fn check_main<O: Outside>(
         degraded: outcome.degraded.is_some(),
         skipped: outcome.skipped.len(),
         not_written: outcome.errors.len(),
+        // Nobody is told about cards of a board that is out of date.
+        not_delivered: 0,
+        delivery_seconds: 0,
         branches: None,
     }
 }
