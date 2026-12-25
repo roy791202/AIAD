@@ -82,7 +82,9 @@ pub fn execute(
             (token.operation_key().clone(), token.grant_version())
         }
     };
-    match ports.idempotency.reserve(&key, version) {
+    // From before it is sent. Without a time the store refuses, and nothing is sent.
+    let reserved_at = before.now.as_deref().unwrap_or_default();
+    match ports.idempotency.reserve(&key, version, reserved_at) {
         Ok(None) => {}
         Ok(Some(record)) => {
             let cause = match record.state {

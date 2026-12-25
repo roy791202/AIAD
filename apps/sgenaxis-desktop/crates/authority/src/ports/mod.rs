@@ -116,17 +116,22 @@ pub enum OperationState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperationRecord {
     pub grant_version: u64,
+    /// Set when the operation is reserved, never changed afterwards. It is from before the
+    /// operation was sent, so it shows how long one has been in flight.
+    pub reserved_at: String,
     pub state: OperationState,
 }
 
 pub trait IdempotencyStorePort {
     fn state(&self, operation_key: &OperationKey) -> Result<Option<OperationRecord>, PortError>;
     /// Records the operation as in flight and returns `None`; if the key already has a
-    /// record, for any grant version, changes nothing and returns it.
+    /// record, for any grant version, changes nothing and returns it. Rejects and changes
+    /// nothing when `reserved_at` is not a real UTC time (the audit placeholder is not one).
     fn reserve(
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError>;
     /// Accepts only an in-flight record of the same version, and only `CompleteAndTrigger`
     /// or `BlockDownstreamAndEscalate`; otherwise, and for a blank decision ID, rejects and

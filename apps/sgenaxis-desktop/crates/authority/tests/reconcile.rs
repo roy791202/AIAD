@@ -26,6 +26,9 @@ const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
 const MERGE_SHA: &str = "3333333333333333333333333333333333333333";
 const DIGEST: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
 
+/// When the sample snapshot was taken.
+const NOW: &str = "2026-12-15T00:00:00Z";
+
 /// Settled by the first event after those of `World::sent`.
 fn settled(outcome: ExecutorOutcome) -> OperationState {
     settled_by(outcome, "decision-3")
@@ -104,17 +107,22 @@ impl Store {
         }
         Ok(())
     }
-    fn check_in_flight(&self, key: &OperationKey, version: u64) -> Result<(), PortError> {
-        if self.records.get(key.as_str()) == Some(&record(version, OperationState::InFlight)) {
-            return Ok(());
-        }
-        Err(PortError::Rejected("not in flight".into()))
+    fn in_flight_as(
+        &mut self,
+        key: &OperationKey,
+        version: u64,
+    ) -> Result<&mut OperationRecord, PortError> {
+        let record = self.records.get_mut(key.as_str());
+        record
+            .filter(|r| r.grant_version == version && r.state == OperationState::InFlight)
+            .ok_or_else(|| PortError::Rejected("not in flight".into()))
     }
 }
 
 fn record(grant_version: u64, state: OperationState) -> OperationRecord {
     OperationRecord {
         grant_version,
+        reserved_at: NOW.into(),
         state,
     }
 }
@@ -132,13 +140,15 @@ impl IdempotencyStorePort for SharedStore {
         &mut self,
         key: &OperationKey,
         version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let mut store = lock(&self.0);
         store.step("reserve")?;
         if let Some(record) = store.records.get(key.as_str()) {
             return Ok(Some(record.clone()));
         }
-        let reserved = record(version, OperationState::InFlight);
+        let mut reserved = record(version, OperationState::InFlight);
+        reserved.reserved_at = reserved_at.into();
         store.records.insert(key.as_str().into(), reserved);
         Ok(None)
     }
@@ -151,22 +161,20 @@ impl IdempotencyStorePort for SharedStore {
     ) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("complete")?;
-        store.check_in_flight(key, version)?;
-        let state = settled_by(outcome, decision_id);
+        let record = store.in_flight_as(key, version)?;
         assert!(!decision_id.trim().is_empty());
         let is_result = matches!(
             outcome,
             ExecutorOutcome::CompleteAndTrigger | ExecutorOutcome::BlockDownstreamAndEscalate
         );
         assert!(is_result, "{outcome:?}");
-        let settled = record(version, state);
-        store.records.insert(key.as_str().into(), settled);
+        record.state = settled_by(outcome, decision_id);
         Ok(())
     }
     fn release(&mut self, key: &OperationKey, version: u64) -> Result<(), PortError> {
         let mut store = lock(&self.0);
         store.step("release")?;
-        store.check_in_flight(key, version)?;
+        store.in_flight_as(key, version)?;
         store.records.remove(key.as_str());
         Ok(())
     }
@@ -185,7 +193,12 @@ impl IdempotencyStorePort for Meeting<'_> {
     fn state(&self, key: &OperationKey) -> Result<Option<OperationRecord>, PortError> {
         self.inner.state(key)
     }
-    fn reserve(&mut self, _: &OperationKey, _: u64) -> Result<Option<OperationRecord>, PortError> {
+    fn reserve(
+        &mut self,
+        _: &OperationKey,
+        _: u64,
+        _: &str,
+    ) -> Result<Option<OperationRecord>, PortError> {
         unreachable!("reconciling sends nothing")
     }
     fn complete(

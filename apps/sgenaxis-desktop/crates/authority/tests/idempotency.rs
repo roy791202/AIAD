@@ -2,25 +2,27 @@
 mod support;
 
 use eluslot_authority::adapters::certification_fake::FakeCertification;
-use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::idempotency_mem::InMemoryIdempotencyStore;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::merge_fake::{FakeMergeExecutor, MergeAnswer};
 use eluslot_authority::adapters::policy_fake::FakePolicy;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
-use eluslot_authority::app::evaluate::EvaluatePorts;
+use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
 use eluslot_authority::app::execute::{execute, ExecutePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
 use std::cell::Cell;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier, Mutex, MutexGuard, PoisonError};
 use support::{qualified_merge_snapshot, HEAD};
 
 /// Looks like a token; must never come out anywhere.
 const SECRET: &str = "ghp_FAKE0SECRET0FOR0TESTS";
 const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
+
+/// When the sample snapshot was taken.
+const NOW: &str = "2026-12-15T00:00:00Z";
 
 /// Settled by the second event of a run; the first is the `ALLOWED` before it is sent.
 fn settled(outcome: ExecutorOutcome) -> OperationState {
@@ -61,11 +63,18 @@ fn key(head: &str) -> OperationKey {
     OperationKey::for_request(&request(head))
 }
 
+/// Reserved at `NOW`.
 fn record(grant_version: u64, state: OperationState) -> OperationRecord {
     OperationRecord {
         grant_version,
+        reserved_at: NOW.into(),
         state,
     }
+}
+
+/// `NOW` and some seconds.
+fn after(seconds: u64) -> String {
+    format!("2026-12-15T00:{:02}:{:02}Z", seconds / 60, seconds % 60)
 }
 
 fn is_unavailable<T>(result: Result<T, PortError>) -> bool {
@@ -84,7 +93,7 @@ fn s_da_05_1_reserve_never_overwrites() {
     for state in [OperationState::InFlight, completed(), escalated()] {
         let mut store = InMemoryIdempotencyStore::default();
         assert_eq!(store.state(&key), Ok(None));
-        assert_eq!(store.reserve(&key, 2), Ok(None));
+        assert_eq!(store.reserve(&key, 2, NOW), Ok(None));
         assert_eq!(
             store.state(&key),
             Ok(Some(record(2, OperationState::InFlight)))
@@ -95,7 +104,7 @@ fn s_da_05_1_reserve_never_overwrites() {
         // An older, the same and a newer grant all meet the record that is there.
         for version in [1, 2, 3] {
             assert_eq!(
-                store.reserve(&key, version),
+                store.reserve(&key, version, &after(version)),
                 Ok(Some(record(2, state.clone())))
             );
             assert_eq!(store.state(&key), Ok(Some(record(2, state.clone()))));
@@ -117,7 +126,8 @@ fn s_da_05_1_reserve_is_atomic() {
                     let (mut store, key, start) = (store.clone(), &key, &start);
                     scope.spawn(move || {
                         start.wait();
-                        (version, store.reserve(key, version).unwrap())
+                        let reserved = store.reserve(key, version, &after(version));
+                        (version, reserved.unwrap())
                     })
                 })
                 .collect();
@@ -129,7 +139,11 @@ fn s_da_05_1_reserve_is_atomic() {
             .map(|(version, _)| *version)
             .collect();
         assert_eq!(winners.len(), 1, "{answers:?}");
-        let kept = Some(record(winners[0], OperationState::InFlight));
+        // Its version and its time, not those of two of them.
+        let kept = Some(OperationRecord {
+            reserved_at: after(winners[0]),
+            ..record(winners[0], OperationState::InFlight)
+        });
         assert_eq!(store.state(&key), Ok(kept.clone()));
         let others = answers.iter().filter(|(version, _)| *version != winners[0]);
         assert!(others.clone().all(|(_, answer)| *answer == kept));
@@ -152,7 +166,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     assert_eq!(store.state(&key), Ok(None));
 
     // In flight for version 2: neither another version nor an outcome that settles nothing.
-    store.reserve(&key, 2).unwrap();
+    store.reserve(&key, 2, NOW).unwrap();
     for version in [0, 1, 3] {
         for result in results {
             assert!(is_rejected(store.complete(&key, version, result, ID)));
@@ -171,7 +185,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     // Completed: final, whatever comes.
     for result in results {
         let mut store = InMemoryIdempotencyStore::default();
-        store.reserve(&key, 2).unwrap();
+        store.reserve(&key, 2, NOW).unwrap();
         store.complete(&key, 2, result, ID).unwrap();
         for again in results {
             assert!(is_rejected(store.complete(&key, 2, again, "decision-3")));
@@ -184,7 +198,7 @@ fn s_da_05_3_store_rejects_invalid_transitions() {
     // Released: as if it had never been there.
     store.release(&key, 2).unwrap();
     assert_eq!(store.state(&key), Ok(None));
-    assert_eq!(store.reserve(&key, 3), Ok(None));
+    assert_eq!(store.reserve(&key, 3, NOW), Ok(None));
 }
 
 /// The result and the event that it rests on: both, or neither.
@@ -196,7 +210,7 @@ fn s_da_05_3_result_and_its_audit_are_stored_together() {
         ExecutorOutcome::BlockDownstreamAndEscalate,
     ] {
         let mut store = InMemoryIdempotencyStore::default();
-        store.reserve(&key, 2).unwrap();
+        store.reserve(&key, 2, NOW).unwrap();
         let in_flight = Ok(Some(record(2, OperationState::InFlight)));
         for blank in ["", " ", "\t\n", "\u{200b}"] {
             assert!(is_rejected(store.complete(&key, 2, result, blank)));
@@ -230,7 +244,7 @@ fn s_da_05_3_one_settles_with_its_own_audit() {
     let store = InMemoryIdempotencyStore::default();
     for round in 0..300 {
         let key = key(&format!("{round:040x}"));
-        store.clone().reserve(&key, 1).unwrap();
+        store.clone().reserve(&key, 1, NOW).unwrap();
         let start = Barrier::new(HANDLES);
         let settled: Vec<_> = std::thread::scope(|scope| {
             let threads: Vec<_> = (0..HANDLES)
@@ -263,7 +277,8 @@ fn s_da_05_3_in_flight_lists_stuck_operations() {
     assert_eq!(store.in_flight(), Ok(Vec::new()));
     let heads = ["a", "b", "c", "d", "e", "f"].map(|c| c.repeat(40));
     for (head, version) in heads.iter().zip(1..) {
-        store.reserve(&key(head), version).unwrap();
+        let at = after(version);
+        store.reserve(&key(head), version, &at).unwrap();
     }
     let [_, completed, _, released, escalated, _] = &heads;
     let result = ExecutorOutcome::CompleteAndTrigger;
@@ -273,7 +288,11 @@ fn s_da_05_3_in_flight_lists_stuck_operations() {
     store.complete(&key(escalated), 5, result, ID).unwrap();
     let stuck = [(0, 1), (2, 3), (5, 6)].map(|(i, version)| {
         let key = key(&heads[i]).as_str().to_owned();
-        (key, record(version, OperationState::InFlight))
+        let record = OperationRecord {
+            reserved_at: after(version),
+            ..record(version, OperationState::InFlight)
+        };
+        (key, record)
     });
     assert_eq!(store.in_flight(), Ok(stuck.to_vec()));
 }
@@ -283,11 +302,11 @@ fn s_da_05_3_in_flight_lists_stuck_operations() {
 fn s_da_05_3_unavailable_is_never_no_record() {
     let (kept, new) = (key(HEAD), key(OTHER_HEAD));
     let mut store = InMemoryIdempotencyStore::default();
-    store.reserve(&kept, 1).unwrap();
+    store.reserve(&kept, 1, NOW).unwrap();
     store.set_unavailable(true);
     for key in [&kept, &new] {
         assert!(is_unavailable(store.state(key)));
-        assert!(is_unavailable(store.reserve(key, 1)));
+        assert!(is_unavailable(store.reserve(key, 1, NOW)));
         let result = ExecutorOutcome::CompleteAndTrigger;
         assert!(is_unavailable(store.complete(key, 1, result, ID)));
         assert!(is_unavailable(store.release(key, 1)));
@@ -297,6 +316,64 @@ fn s_da_05_3_unavailable_is_never_no_record() {
     let in_flight = record(1, OperationState::InFlight);
     assert_eq!(store.state(&kept), Ok(Some(in_flight)));
     assert_eq!(store.state(&new), Ok(None));
+}
+
+/// Only a release, which removes the record, makes room for another time.
+#[test]
+fn s_da_05_3_reserved_at_is_set_once() {
+    let key = key(HEAD);
+    let mut store = InMemoryIdempotencyStore::default();
+    let reserved_at =
+        |store: &InMemoryIdempotencyStore| store.state(&key).unwrap().unwrap().reserved_at;
+    assert_eq!(store.reserve(&key, 1, &after(10)), Ok(None));
+    assert_eq!(reserved_at(&store), after(10));
+    // Later, earlier, and for another grant version.
+    for (version, seconds) in [(1, 20), (1, 5), (2, 30)] {
+        let kept = store.reserve(&key, version, &after(seconds)).unwrap();
+        assert_eq!(kept.unwrap().reserved_at, after(10));
+        assert_eq!(store.in_flight().unwrap()[0].1.reserved_at, after(10));
+    }
+
+    store.release(&key, 1).unwrap();
+    assert_eq!(store.reserve(&key, 2, &after(40)), Ok(None));
+    assert_eq!(store.in_flight().unwrap()[0].1.reserved_at, after(40));
+
+    let result = ExecutorOutcome::CompleteAndTrigger;
+    store.complete(&key, 2, result, ID).unwrap();
+    assert_eq!(reserved_at(&store), after(40));
+    let kept = store.reserve(&key, 3, &after(50)).unwrap().unwrap();
+    assert_eq!(kept.reserved_at, after(40));
+    assert_eq!(reserved_at(&store), after(40));
+}
+
+#[test]
+fn s_da_05_3_reserving_needs_a_real_time() {
+    let (kept, new) = (key(HEAD), key(OTHER_HEAD));
+    let mut store = InMemoryIdempotencyStore::default();
+    store.reserve(&kept, 1, NOW).unwrap();
+    for no_time in [
+        "",
+        " ",
+        "now",
+        AUDIT_TIME_PLACEHOLDER,
+        "1970-01-01T00:00:00.5Z",
+        "2026-12-15",
+        "2026-12-15T00:00:00",
+        "2026-12-15T00:00:00+08:00",
+        "2026-12-15T24:00:00Z",
+        "2026-02-30T00:00:00Z",
+        " 2026-12-15T00:00:00Z",
+        "2026-12-15T00:00:00Z ghp_FAKE0SECRET0FOR0TESTS",
+    ] {
+        assert!(is_rejected(store.reserve(&new, 1, no_time)), "{no_time:?}");
+        assert_eq!(store.state(&new), Ok(None), "{no_time:?}");
+        // Nor does it reach a record that is there.
+        let _ = store.reserve(&kept, 1, no_time);
+        let in_flight = Ok(Some(record(1, OperationState::InFlight)));
+        assert_eq!(store.state(&kept), in_flight, "{no_time:?}");
+    }
+    // The refused calls left nothing in the way.
+    assert_eq!(store.reserve(&new, 1, "2026-12-15T00:00:00.5Z"), Ok(None));
 }
 
 // --- Behind `execute` ----------------------------------------------------------------
@@ -339,10 +416,11 @@ impl IdempotencyStorePort for Fused<'_, InMemoryIdempotencyStore> {
         &mut self,
         operation_key: &OperationKey,
         grant_version: u64,
+        reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
         let inner = &mut self.inner;
         self.fuse
-            .around(|| inner.reserve(operation_key, grant_version))
+            .around(|| inner.reserve(operation_key, grant_version, reserved_at))
     }
     fn complete(
         &mut self,
@@ -415,11 +493,20 @@ impl PlatformStatusPort for Fused<'_, Platform<'_>> {
     }
 }
 
+/// Every reading is a second after the last; the first is `after(0)`.
+struct TickingClock(AtomicU64);
+
+impl ClockPort for TickingClock {
+    fn now_utc(&self) -> Result<String, PortError> {
+        Ok(after(self.0.fetch_add(1, Ordering::Relaxed)))
+    }
+}
+
 struct World {
     registry: InMemoryRegistry,
     identity: MockIdentity,
     certification: FakeCertification,
-    clock: FixedClock,
+    clock: TickingClock,
     policy: FakePolicy,
     executor: Mutex<FakeMergeExecutor>,
     store: InMemoryIdempotencyStore,
@@ -451,7 +538,7 @@ impl World {
             registry,
             identity: identity(),
             certification: FakeCertification::new(sample.certification.unwrap()),
-            clock: FixedClock::new(sample.now.unwrap()),
+            clock: TickingClock(AtomicU64::new(0)),
             policy,
             executor: Mutex::new(FakeMergeExecutor::new(HEAD)),
             store: InMemoryIdempotencyStore::default(),
@@ -551,6 +638,42 @@ impl World {
         }
     }
 
+    /// Only asks, as anyone may at any time.
+    fn decide(&self, head: &str) -> Decision {
+        let platform = Platform {
+            world: self,
+            preflight: Cell::new(None),
+        };
+        let fuse = Fuse::never();
+        let inner = platform;
+        let mut ports = EvaluatePorts {
+            registry: &self.registry,
+            identity: &self.identity,
+            certification: &self.certification,
+            clock: &self.clock,
+            policy: &self.policy,
+            platform: &Fused { inner, fuse: &fuse },
+            audit: &mut Fused {
+                inner: self,
+                fuse: &fuse,
+            },
+        };
+        evaluate(&mut ports, &request(head))
+    }
+
+    fn reserved_at(&self, head: &str) -> String {
+        let record = self.store.state(&key(head)).unwrap();
+        record.expect("no record").reserved_at
+    }
+
+    /// When the last `ALLOWED` was decided.
+    fn allowed_at(&self) -> String {
+        let audit = lock(&self.audit);
+        let mut latest = audit.iter().rev();
+        let allowed = latest.find(|e| matches!(e.decision, Decision::Allowed(_)));
+        allowed.expect("nothing was allowed").time.clone()
+    }
+
     fn state(&self, head: &str) -> Option<OperationState> {
         self.store.state(&key(head)).unwrap().map(|r| r.state)
     }
@@ -596,7 +719,7 @@ fn s_da_05_1_known_replay_writes_no_audit() {
     ] {
         let world = World::new();
         let mut store = world.store.clone();
-        assert_eq!(store.reserve(&key(HEAD), 1), Ok(None));
+        assert_eq!(store.reserve(&key(HEAD), 1, NOW), Ok(None));
         if let Some(outcome) = settled {
             store.complete(&key(HEAD), 1, outcome, ID).unwrap();
         }
@@ -678,6 +801,42 @@ fn s_da_05_3_reissued_grant_cannot_redispatch() {
         let kept = world.store.state(&key(HEAD)).unwrap().unwrap();
         assert_eq!(kept.grant_version, 1);
     }
+}
+
+/// The time of the decision that it was sent for, not of a later look at the clock.
+#[test]
+fn s_da_05_3_reserved_at_is_when_it_was_allowed() {
+    let mut world = World::new();
+    lock(&world.executor).set_answer(MergeAnswer::Reject);
+    assert!(world.run(HEAD).is_err());
+    let refused_at = world.allowed_at();
+
+    lock(&world.executor).set_answer(MergeAnswer::UnavailableNotMerged);
+    assert_eq!(world.run(HEAD), Ok(ExecutorOutcome::Reconcile));
+    let sent_at = world.allowed_at();
+    assert!(refused_at < sent_at, "{refused_at} {sent_at}");
+    assert_eq!(world.reserved_at(HEAD), sent_at);
+
+    world.registry.revoke("grant-1").unwrap();
+    world.registry.register_verified(grant(2)).unwrap();
+    assert_eq!(world.run(HEAD), Ok(ExecutorOutcome::Reconcile));
+    assert_eq!(world.reserved_at(HEAD), sent_at);
+}
+
+/// The audit may allow it again; how long it has been in flight does not change.
+#[test]
+fn s_da_05_3_later_allowed_does_not_move_reserved_at() {
+    let world = World::new();
+    lock(&world.executor).set_answer(MergeAnswer::UnavailableNotMerged);
+    assert_eq!(world.run(HEAD), Ok(ExecutorOutcome::Reconcile));
+    let sent_at = world.allowed_at();
+    let in_flight = world.store.in_flight().unwrap();
+    assert_eq!(in_flight.len(), 1);
+    assert_eq!(in_flight[0].1.reserved_at, sent_at);
+
+    assert!(matches!(world.decide(HEAD), Decision::Allowed(_)));
+    assert!(sent_at < world.allowed_at(), "{sent_at}");
+    assert_eq!(world.store.in_flight(), Ok(in_flight));
 }
 
 /// Refused for certain, so the operation may be tried again.
@@ -811,20 +970,24 @@ fn s_da_05_4_idempotency_store_no_secret() {
     lock(&world.executor).set_head_sha(OTHER_HEAD);
     lock(&world.executor).set_answer(MergeAnswer::UnavailableMerged);
     assert_eq!(world.run(OTHER_HEAD), Ok(ExecutorOutcome::Reconcile));
-    // These are all the fields there are. The only text among them is the audit event that
-    // settled the operation, and that is just its ID.
+    // These are all the fields there are. The only text among them is a time, and the audit
+    // event that settled the operation, which is just its ID.
     for head in [HEAD, OTHER_HEAD] {
         let OperationRecord {
             grant_version,
+            reserved_at,
             state,
         } = world.store.state(&key(head)).unwrap().unwrap();
         assert_eq!(grant_version, 1);
+        let audit = lock(&world.audit);
+        let of_head = |e: &&AuditEvent| e.head_sha.as_deref() == Some(head);
+        assert_eq!(reserved_at, audit.iter().find(of_head).unwrap().time);
         match state {
             OperationState::InFlight => assert_eq!(head, OTHER_HEAD),
             OperationState::Completed {
                 outcome: ExecutorOutcome::CompleteAndTrigger,
                 decision_id,
-            } => assert_eq!(decision_id, lock(&world.audit)[1].decision_id),
+            } => assert_eq!(decision_id, audit[1].decision_id),
             other => panic!("{other:?}"),
         }
     }
