@@ -38457,6 +38457,8 @@
           "then": "outcome RECONCILE via a registry query; no token/credential in the audit event",
           "tests": [
             "tests/publish_app.rs::s_da_07_6_fake_can_refuse_or_leave_the_result_unknown",
+            "tests/publish_app.rs::s_da_07_6_fake_does_not_refuse_what_changed_while_publishing",
+            "tests/publish_app.rs::s_da_07_6_content_changed_while_publishing_reconciles",
             "tests/publish_app.rs::s_da_07_6_ambiguous_publish_reconciles_no_secret",
             "tests/publish_app.rs::s_da_07_6_refused_publish_is_released",
             "tests/publish_app.rs::s_da_07_6_failures_around_the_publish",
@@ -39606,6 +39608,50 @@
           "to": "Done",
           "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #370 已合併（d179ff76）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-DA-PUBLISH-CONTRACT-01",
+      "level": "Task",
+      "title": "發布執行端的契約寫明三項要求",
+      "parentId": "S-DA-07",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T21:18:16+08:00",
+      "startedAt": "2026-12-25T21:18:16+08:00",
+      "updatedAt": "2026-12-25T21:18:16+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-DA-07-2",
+        "S-DA-07-3",
+        "S-DA-07-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T21:18:16+08:00",
+          "by": "dev-agent",
+          "text": "規格：03 §3.5「發布執行端的要求」、07 §4.1 差距 4。PublishExecutorPort 的說明補上：送出當下的內容 digest 與憑證不同就拒絕；同一 version 已有不同 digest 時，不論哪個 channel 都拒絕；檢查與寫入之間有空窗時要在寫入後核對，不符或不確定回 Unavailable，不可回 Rejected。ports/ 只改說明文字，簽名沒動，屬 Owner 2026-12-25 核准的例外（D-AUD-2）。規格文字只更新實作狀態與 03 §3.1.1 的說明，規則沒改；含規格文字，合併需 Owner 點名。"
+        },
+        {
+          "at": "2026-12-25T21:18:16+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。前兩項要求原本就有測試。第三項缺「寫入後核對不符」，所以 fake 多一種回答 ChangedWhilePublishing，並補 2 個測試；先 RED（2 個測試因斷言失敗），再 GREEN。故意改壞 11 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T21:18:16+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
