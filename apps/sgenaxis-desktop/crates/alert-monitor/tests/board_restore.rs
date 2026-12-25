@@ -256,6 +256,8 @@ enum Step {
     BeforeBackup,
     /// It looks at the folder again; backup and new board are ready.
     BeforeSwap,
+    /// It has looked at everything; what follows is a last quick look.
+    BeforeLastLook,
     /// It says something for the first time after the board has changed.
     AfterSwap,
 }
@@ -329,8 +331,10 @@ impl Outside for Fake {
     }
     fn git(&self, root: &Path) -> Git {
         self.looks.set(self.looks.get() + 1);
-        if self.looks.get() == 2 {
-            (self.event)(Step::BeforeSwap);
+        match self.looks.get() {
+            2 => (self.event)(Step::BeforeSwap),
+            3 => (self.event)(Step::BeforeLastLook),
+            _ => {}
         }
         Git::new(root)
     }
@@ -632,6 +636,43 @@ fn should_keep_the_line_ends_if_git_noted_no_size() {
     assert_eq!(r.git(&["status", "--porcelain"]), "");
 }
 
+/// Then the board that is there tells the line ends. Whether git agrees would only be shown
+/// by a command the monitor may not use.
+#[test]
+fn should_not_promise_that_git_is_content_if_it_noted_no_size() {
+    let lf = board_text(items());
+    let crlf = lf.replace('\n', "\r\n");
+    // Setting, line ends of the marked board, whether git calls it changed afterwards.
+    let rows = [
+        ("true", &crlf, false),
+        ("false", &lf, false),
+        ("true", &lf, true),
+        ("false", &crlf, true),
+    ];
+    for (autocrlf, expected, is_changed) in rows {
+        let is_crlf = *expected == crlf;
+        let name = format!("autocrlf={autocrlf}, CRLF: {is_crlf}");
+        let r = Repo::with(autocrlf, &lf);
+        r.git(&["update-index", "--split-index"]);
+        r.tick_at(AT_3);
+        let marked = String::from_utf8(r.board()).unwrap().replace('\r', "");
+        let ends = if is_crlf { "\r\n" } else { "\n" };
+        fs::write(r.files().board, marked.replace('\n', ends)).unwrap();
+        let text = r.restored();
+        assert_eq!(r.board(), expected.as_bytes(), "{name}");
+        let status = r.git(&["status", "--porcelain"]);
+        assert_eq!(!status.is_empty(), is_changed, "{name}: {status}");
+        assert!(
+            text.contains("git restore docs/board.json"),
+            "{name}: {text}"
+        );
+        assert!(!text.contains("is the one of the last commit"), "{text}");
+        // What it says helps.
+        r.git(&["restore", "docs/board.json"]);
+        assert_eq!(r.git(&["status", "--porcelain"]), "", "{name}");
+    }
+}
+
 /// The board server commits by itself (03 §3.4). What is committed stays.
 #[test]
 fn should_leave_marks_that_are_committed() {
@@ -907,6 +948,49 @@ fn s_alert_07_8_change_during_restore_stops() {
         if name != "the board is gone" {
             r.assert_no_leftovers();
         }
+    }
+}
+
+/// The long look takes several calls of git; this happens after the last of them.
+#[test]
+fn s_alert_07_8_change_after_the_long_look_stops() {
+    type Change = fn(&Path);
+    let rows: [(&str, Change); 5] = [
+        ("add", |root| {
+            git(root, &["add", "docs/board.json"]);
+        }),
+        ("add and commit", |root| {
+            git(root, &["add", "docs/board.json"]);
+            git(root, &["commit", "-q", "-m", "board"]);
+        }),
+        ("empty commit", |root| {
+            git(root, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        }),
+        ("git is still at work", |root| {
+            fs::write(root.join(".git/index.lock"), "").unwrap();
+        }),
+        ("edit", |root| {
+            let mut file = File::options()
+                .append(true)
+                .open(root.join("docs/board.json"))
+                .unwrap();
+            file.write_all(b" ").unwrap();
+        }),
+    ];
+    for (name, change) in rows {
+        let r = Repo::marked();
+        let root = r.work();
+        let after: Rc<Cell<Option<Vec<u8>>>> = Rc::default();
+        let seen = after.clone();
+        let fake = Fake::at(AT_5).on(Step::BeforeLastLook, move || {
+            change(&root);
+            seen.set(fs::read(root.join("docs/board.json")).ok());
+        });
+        let code = r.with_fake(&["board", "restore"], &fake, &mut Vec::new());
+        assert_eq!(code, 2, "{name}");
+        assert_eq!(Some(r.board()), after.take(), "{name}");
+        assert_eq!(r.backups().len(), 1, "{name}: the backup stays");
+        r.assert_no_leftovers();
     }
 }
 
