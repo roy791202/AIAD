@@ -38104,7 +38104,10 @@
           "given": "an allowed decision whose grant is revoked before dispatch commit",
           "when": "the engine preflights and attempts to proceed",
           "then": "decision DENIED; executor not called; no remote side effect",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_1_revoke_before_commit_denies"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-2",
@@ -38112,7 +38115,15 @@
           "given": "an operation already dispatched to the fake remote, then revoked",
           "when": "the engine handles the revocation",
           "then": "outcome RECONCILE; queries authoritative PR state; no undo promise; no blind retry",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_2_revoke_after_dispatch_reconciles",
+            "tests/reconcile.rs::s_da_06_2_reconcile_settles_known_results",
+            "tests/reconcile.rs::s_da_06_2_new_grant_id_does_not_settle",
+            "tests/reconcile.rs::s_da_06_2_reissued_grant_does_not_settle",
+            "tests/reconcile.rs::s_da_06_2_unreadable_or_other_grant_does_not_settle",
+            "tests/reconcile.rs::s_da_06_2_published_digest_must_be_the_requested_one"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-3",
@@ -38120,7 +38131,18 @@
           "given": "the fake remote returns an ambiguous/unknown result",
           "when": "the engine handles the response",
           "then": "outcome RECONCILE via authoritative PR state; no blind retry",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_3_ambiguous_remote_reconciles",
+            "tests/reconcile.rs::s_da_06_3_not_applied_stays_in_flight",
+            "tests/reconcile.rs::s_da_06_3_reconcile_refuses_unknown_operation",
+            "tests/reconcile.rs::s_da_06_3_the_record_decides",
+            "tests/reconcile.rs::s_da_06_3_mixed_request_is_not_the_recorded_operation",
+            "tests/reconcile.rs::s_da_06_3_an_interrupted_reconcile_can_be_repeated",
+            "tests/reconcile.rs::s_da_06_3_settled_meanwhile_is_not_recorded_again",
+            "tests/reconcile.rs::s_da_06_3_only_the_one_that_settles_reports_its_result",
+            "tests/reconcile.rs::s_da_06_3_two_at_the_same_time_settle_once"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-4",
@@ -38128,7 +38150,10 @@
           "given": "branch protection or CODEOWNERS rejects the merge",
           "when": "the engine handles the rejection",
           "then": "outcome BLOCKED; platform authoritative; no bypass, no force-push",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_4_platform_reject_blocks_never_bypass"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-5",
@@ -38136,7 +38161,10 @@
           "given": "a merge applied but post-merge validation fails",
           "when": "the engine handles the failure",
           "then": "outcome BLOCK_DOWNSTREAM_AND_ESCALATE; downstream not released; separate recovery required; no force-push",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_5_post_merge_failure_blocks_downstream"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-6",
@@ -38144,7 +38172,11 @@
           "given": "any DENIED/BLOCKED/RECONCILE path",
           "when": "observed",
           "then": "no unauthorized remote side effect; no port method to force-push or bypass",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_6_no_unauthorized_remote_side_effect",
+            "tests/reconcile.rs::s_da_06_6_only_a_refusal_by_the_executor_releases"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-DA-06-7",
@@ -38152,7 +38184,12 @@
           "given": "reconcile and post-merge-failure outcomes",
           "when": "their audit events are appended",
           "then": "no token/credential in any field",
-          "status": "None"
+          "tests": [
+            "tests/reconcile.rs::s_da_06_7_reconcile_failure_audit_no_secret",
+            "tests/reconcile.rs::s_da_06_7_placeholder_evidence_never_completes",
+            "tests/reconcile.rs::s_da_06_7_nothing_is_settled_without_its_record"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -38969,14 +39006,16 @@
       "level": "Task",
       "title": "T10 app/reconcile 撤銷/對帳/平台拒絕/post-merge 失敗",
       "parentId": "S-DA-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "startedAt": "2026-12-25T10:21:32+08:00",
+      "updatedAt": "2026-12-25T10:42:32+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/369",
       "estimate": {
         "hours": 4
       },
@@ -38999,6 +39038,11 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "提交前撤銷→DENIED；送出後撤銷/不明→RECONCILE（查權威、不盲目重試、不承諾撤回）；平台拒絕→BLOCKED never bypass；post-merge 失敗→BLOCK_DOWNSTREAM_AND_ESCALATE；絕不 force-push；拒絕路徑無未授權遠端副作用。"
+        },
+        {
+          "at": "2026-12-25T10:42:32+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #369。reconcile 只讀平台、不重送、不 release；結果確定才結案，其餘維持 RECONCILE。RED：23 條全失敗；GREEN：23 條全過。31 種變異全被抓到。workspace 1863 項通過，pytest 失敗名單與基準相同。只用 fake，未啟用任何真實能力。已知限制：稽核可能重複但不會遺漏（中止重跑、兩個對帳同時跑），結論也可能不同；紀錄只結案一次，以 complete 成功者為準，拿紀錄的結果比對稽核 reason 開頭的結果全名可看出哪種結論有效；稽核與紀錄沒有共同編號，分不出相同結論中是哪一筆，只看稽核也判斷不出來。規格沒寫的作法列在 PR，待審查確認。"
         }
       ],
       "history": [
@@ -39008,6 +39052,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T10:42:32+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #369；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
