@@ -464,6 +464,11 @@ pub(in crate::app) fn append_audit(
 - **去重只看 operation key**：同一個 key 不論 grant 版本都只有一筆紀錄，版本只是紀錄內容。否則逾時後重新核發 grant 就能再送一次。`.feature` 的「keyed by operation key and grant version」指紀錄同時含這兩項；同 key、同版本的情境結果不變。
 - **grant 版本不可撞號**：版本必須大於同一 `grant_id`，以及同一 action＋resource＋target（不論 subject、`grant_id`）已登記過的最大版本（含已撤銷），否則拒絕登記。operation key 不含 subject 與 `grant_id`，所以版本必須在同一目標內唯一；否則撤銷 G1 v1 後改發 G2 v1，`reconcile` 會把它當成派發時的 grant 而誤判完成。
 - **受保護清單的寫法**：完整檔案路徑；以 `/` 結尾代表整個目錄；`*.副檔名` 代表該類檔案。比對一律先正規化。無法正規化的 diff 路徑（絕對路徑、UNC、`..` 超出 repo 根）視為命中。實際比對清單＝內建預設清單**加上** `protected_paths`，設定只能增加、不能縮減。
+- **產品資料夾（Owner 2026-12-25 決定）**：自動授權只能用於改動全部落在 `apps/`、`docs/` 的 PR，其餘一律由 Owner 手動合併。
+  - 這是逐項清單之外的**獨立判定**：`diff_paths` 每個路徑的第一段都必須正好是 `apps` 或 `docs`，否則 `pr.merge` → DENIED，理由為「diff leaves the product folders; the Owner merges it」。改名的新舊路徑都要符合。大小寫不同、含 `\`、`.`、`..`、空的一段、絕對路徑、空路徑，以及資料夾本身，都不算符合。
+  - 資料夾寫死在 core，`protected_paths` 與任何設定都不能放寬。只看 `pr.merge`，`asset.publish` 不受影響。
+  - 已知限制：`apps/` 內的 `Cargo.toml`、`build.rs` 與測試檔本身就是檢查的內容，本判定不攔，只能靠獨立驗收把關。
+  - 與逐項清單的關係：兩者都要通過。先查清單，命中就用原來的理由；沒有命中才看資料夾。S-DA-03-4 表中的「不命中」只指逐項清單，不代表可以自動合併，例如 `tools-extra/validate-board.ps1` 不命中清單，但在產品資料夾外，仍是 DENIED。
 - **`trusted_evidence` 沒有 Port**：由 evaluator 推導，等於「必要證據都取自 Port、都齊全、都綁定同一個 head」。不接受任何人自報的旗標。`platform_permission` 對應 `protection`。
 - **asset 的「綁定 digest」**：grant schema 沒有 digest 欄位，所以 S-DA-07-2 的「grant 綁定的 digest」指 `AuthorityRequest.asset.digest`，「現行 digest」指 `PlatformStatus.asset.digest`；version 也要相同。不同 → BLOCKED。
 
@@ -482,6 +487,7 @@ pub(in crate::app) fn append_audit(
 | 受保護清單為空（設定沒有提供） | pr.merge → DENIED |
 | Platform 失敗 | BLOCKED |
 | Platform 有回應但 `diff_paths` 為 `None` | pr.merge → DENIED |
+| `diff_paths` 有任何路徑在 `apps/`、`docs/` 以外（§3.1.1） | pr.merge → DENIED |
 | `PlatformStatus.target`（PR 實際的目標分支）為 `None` | pr.merge → BLOCKED |
 | `PlatformStatus.target` 與 `request.target` 不同 | pr.merge → DENIED |
 | 判定通過，但組憑證的必要欄位缺值或為空 | BLOCKED |
