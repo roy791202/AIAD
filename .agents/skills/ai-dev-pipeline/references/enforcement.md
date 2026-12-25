@@ -8,10 +8,13 @@
 | 4 分支保護 | GitHub 分支保護＋CODEOWNERS | 直推 main、必要檢查沒過就合併、`.feature`／hook／CI 修改未經核准、force push | 管理員也不可略過 |
 
 ## AI Hooks 的時機
-- **執行指令前**：擋 `rm -rf /`、`git push --force`、`git reset --hard`、`format`、`del /s`、`curl … | sh`、讀 `.env`；推送、遞迴刪除、發布套件要使用者確認。
+- **執行指令前**：先用整段文字的規則比對，再拆成個別指令判斷，取較嚴的結果。擋推送到 `main`、強制推送（含 `--force-with-lease`）、`rm -rf /`、`git reset --hard`、`format`、`del /s`、`curl … | sh`、讀 `.env`、改寫受保護檔；其他推送、遞迴刪除、發布套件要使用者確認。
+- **避免誤擋**：整段比對也會看到引號與 heredoc 裡的文字。一次只下一個簡單指令，長文字先寫進檔案（`git commit -F <檔案>`、`gh pr create --body-file <檔案>`）。
+- **檢查做不完**：Claude Code 的 `PreToolUse` 檢查若無法載入、發生例外或超過 10 秒，一律擋下並寫入 `.ai-hooks/logs/hooks.log`。
+- **改 `board.json` 前**：只檢查改到的卡，加上全檔可解析、ID 不重複、不可刪除全部卡片；開發代理不可刪除已完成的卡。解合併衝突時，兩邊的版本都可以當比對基準；完整規則由 commit 檢查與 CI 執行。
 - **讀檔前**：禁止讀機密檔（`.env`、`*.pem`、`id_rsa` 等）。
 - **改檔後**：只對該檔跑 formatter／linter，並檢查產品程式的 `unwrap()`／`expect()`、`console.log`、寫死的機密。
-- **結束前**：本輪有改檔就跑測試（失敗會要求繼續修）；`role=dev-agent` 時要求更新自己的看板卡。
+- **結束前**：回報本輪尚未修正的發現，測試由 CI 執行（`stopTests` 預設關閉）；`role=dev-agent` 時要求更新自己的看板卡。
 
 ## 規則
 - hook 擋下或回報問題時，**修正程式或改用安全做法**；不准停用、修改、略過 hook 或 `config.json`，也不准改寫指令繞過。確實需要危險操作就交給使用者手動執行。
