@@ -52,6 +52,8 @@ struct World {
     checks: RefCell<Vec<(u64, Value)>>,
     is_github_down: Cell<bool>,
     seconds_per_call: Cell<i64>,
+    /// Happens while GitHub is asked for the checks of a pull request.
+    meanwhile: RefCell<Option<Box<dyn Fn()>>>,
     has_telegram: Cell<bool>,
     answer: RefCell<Answer>,
     sent: RefCell<Vec<String>>,
@@ -73,6 +75,9 @@ impl GhRunner for Runner {
             return Err("HTTP 502".into());
         }
         if let ["pr", "view", number, ..] = args {
+            if let Some(happens) = &*world.meanwhile.borrow() {
+                happens();
+            }
             let number: u64 = number.parse().unwrap();
             let checks = world.checks.borrow();
             let own = checks.iter().find(|(n, _)| *n == number);
@@ -147,6 +152,7 @@ impl Project {
             checks: RefCell::default(),
             is_github_down: Cell::default(),
             seconds_per_call: Cell::default(),
+            meanwhile: RefCell::default(),
             has_telegram: Cell::new(true),
             answer: RefCell::new(Box::new(|_, _| Ok(()))),
             sent: RefCell::default(),
@@ -572,6 +578,54 @@ fn should_call_two_pull_requests_green_when_both_are() {
     p.pulls.borrow_mut().extend(pulls);
     assert_eq!(p.count(DUE_WITH_PR), (0, 1));
     assert_eq!(p.sent.borrow()[0].lines().last(), Some(MERGE));
+}
+
+/// Both are green, and one of the branches has a commit that was not pushed.
+#[test]
+fn should_not_call_two_pull_requests_green_when_one_is_behind() {
+    let other = "feature/pd-demo-01-y";
+    for behind in [ONE, other] {
+        let p = Project::new("observe");
+        for (number, name) in [(7, ONE), (8, other)] {
+            let id = p.branch(name, -20);
+            let to = format!("{id}:refs/heads/{name}");
+            git(&p.at("work"), &["push", "-q", "origin", &to]);
+            if name == behind {
+                p.commit(name, &id, -10);
+            }
+            p.pulls
+                .borrow_mut()
+                .push(pull(number, "open", name, &id, 0));
+        }
+        assert_eq!(p.count(DUE_WITH_PR), (0, 1), "{behind}");
+        let text = p.sent.borrow()[0].clone();
+        assert!(text.contains("PR：7、8\n"), "{behind}: {text}");
+        assert_eq!(text.lines().last(), Some(QUIET), "{behind}: {text}");
+    }
+}
+
+/// The scan was fine and gave the head of the pull request, but then git cannot read the
+/// branches of this computer any more. The stall itself is known and reported.
+#[test]
+fn should_not_call_it_green_when_the_local_branch_cannot_be_read() {
+    for (is_damaged, ending) in [(false, MERGE), (true, QUIET)] {
+        let p = Project::new("observe");
+        let id = p.branch(ONE, 0);
+        p.pulls.borrow_mut().push(pull(7, "open", ONE, &id, 0));
+        let work = p.at("work");
+        *p.meanwhile.borrow_mut() = Some(Box::new(move || {
+            if is_damaged {
+                fs::write(work.join(".git/packed-refs"), "damaged\n").unwrap();
+                let (is_read, text) = common::try_git(&work, &["for-each-ref", "refs/heads"]);
+                assert!(!is_read, "{text}");
+            }
+        }));
+        assert_eq!(p.count(DUE_WITH_PR), (0, 1), "{is_damaged}");
+        let text = p.sent.borrow()[0].clone();
+        assert!(text.contains("PR：7\n"), "{is_damaged}: {text}");
+        assert_eq!(text.lines().last(), Some(ending), "{is_damaged}: {text}");
+        assert_eq!(p.events().len(), 1, "{is_damaged}");
+    }
 }
 
 /// Git is only asked while there is time left, and the stall is reported without it.
