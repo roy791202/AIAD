@@ -35035,7 +35035,7 @@
       "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
       "startedAt": "2026-12-25T11:10:13+08:00",
-      "updatedAt": "2026-12-25T16:23:52+08:00",
+      "updatedAt": "2026-12-25T19:17:30+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -35065,6 +35065,11 @@
           "at": "2026-12-25T16:23:52+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD（獨立驗證退回後修正）。看板文字中「.」及等同句點的字元、:、@、#、$、+、指令的 /，後面不是空白或結尾就一律加括號；切斷處不留句點。沒有 + 的電話號碼不加括號，否則 chat id 的機密檢查會失效。Owner 2026-12-25 決定：(a) 退回只算 In Review／In QA 退到 In Progress、Todo、Backlog；(b) RESLICE_REQUIRED 取自 lightReason，或最後一次狀態變更後、開頭就寫明的備註或歷程；(c) 關閉但沒合併的 PR 暫不報停滯，為已知限制，由後續工單補；(d) 讀不到 GitHub 但已退回兩次或標 RESLICE_REQUIRED 時照樣通知。見 PR #373。"
+        },
+        {
+          "at": "2026-12-25T19:17:30+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD（第二次獨立驗證退回後修正）。指令的 / 只在前一字是 ASCII 英數、_ 或 /，或後一字是 / 時不加括號，不再比對 Unicode 字元類別；測試把每個 Unicode 字元放在每個符號前後逐一檢查。「not sent <id>」會遮蔽卡片 id 內的機密。已知限制：marks.json 以 id 當鍵，id 內的機密照原樣留著；看板原文已把機密拆開時認不出來。見 PR #373。"
         }
       ],
       "history": [
