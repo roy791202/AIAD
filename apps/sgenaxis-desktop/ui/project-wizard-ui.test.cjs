@@ -57,7 +57,7 @@ async function openWizard(t, view = () => VIEW) {
     },
   };
   t.after(() => { delete global.document; delete global.__TAURI__; });
-  const done = wizard.run({ parent: "C:/tmp", name: "Demo" });
+  const done = wizard.run({ selection: "place-1", name: "Demo" });
   await new Promise(setImmediate);
   return { calls, done, part: (name) => dialog.parts[name], dialog };
 }

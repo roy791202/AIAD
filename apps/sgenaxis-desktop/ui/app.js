@@ -1299,7 +1299,7 @@
       }
       setStatus("新增專案：請依精靈填寫六個步驟…");
       const created = await window.ProjectWizardUI.run({
-        parent: String(parentPick.path).trim(),
+        selection: parentPick.selection,
         name: name,
       });
       if (!created) {

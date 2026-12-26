@@ -22,6 +22,8 @@
 //! sentinel exactly at the commit boundary.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -114,6 +116,42 @@ struct InFlight {
     prepared: PreparedPreferencePlan,
     draft: ProjectDefinition,
     binding: Option<DefinitionBinding>,
+    /// When a command last came in for it, by the clock of the store.
+    last_used: Duration,
+}
+
+/// A folder that the user picked, until a wizard takes it.
+#[derive(Debug, Clone)]
+struct Place {
+    path: String,
+    owner_window: String,
+    offered: Duration,
+}
+
+/// Wizards open at the same time.
+pub const MAX_SESSIONS: usize = 8;
+/// Picked folders that no wizard has taken yet.
+pub const MAX_PLACES: usize = 16;
+/// A wizard that nobody has touched for this long is over.
+pub const SESSION_IDLE: Duration = Duration::from_secs(2 * 60 * 60);
+/// A picked folder has to be used within this time.
+pub const PLACE_VALID: Duration = Duration::from_secs(10 * 60);
+
+/// The time since some fixed moment.
+#[derive(Clone)]
+struct Clock(Arc<dyn Fn() -> Duration + Send + Sync>);
+
+impl Default for Clock {
+    fn default() -> Self {
+        let start = Instant::now();
+        Clock(Arc::new(move || start.elapsed()))
+    }
+}
+
+impl std::fmt::Debug for Clock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Clock")
+    }
 }
 
 /// Opaque-token-keyed holder for in-flight wizard sessions. Owned by the command
@@ -122,6 +160,8 @@ struct InFlight {
 pub struct WizardSessionStore {
     next: u64,
     sessions: BTreeMap<String, InFlight>,
+    places: BTreeMap<String, Place>,
+    clock: Clock,
 }
 
 impl WizardSessionStore {
@@ -138,9 +178,93 @@ impl WizardSessionStore {
         self.sessions.is_empty()
     }
 
-    fn issue(&mut self) -> WizardToken {
+    pub fn with_clock(now: impl Fn() -> Duration + Send + Sync + 'static) -> Self {
+        WizardSessionStore {
+            clock: Clock(Arc::new(now)),
+            ..Self::default()
+        }
+    }
+
+    /// Notes a folder that the native dialog returned; the UI gets only the code.
+    pub fn offer_place(
+        &mut self,
+        random: &dyn RandomPort,
+        owner_window: &str,
+        path: &str,
+    ) -> Result<String, WizardBridgeError> {
+        self.reclaim();
+        let code = self.issue(random, "place")?;
+        while self.places.len() >= MAX_PLACES {
+            let oldest = self.places.iter().min_by_key(|(_, place)| place.offered);
+            let Some(oldest) = oldest.map(|(code, _)| code.clone()) else {
+                break;
+            };
+            self.places.remove(&oldest);
+        }
+        let place = Place {
+            path: path.to_owned(),
+            owner_window: owner_window.to_owned(),
+            offered: (self.clock.0)(),
+        };
+        self.places.insert(code.clone(), place);
+        Ok(code)
+    }
+
+    /// The folder behind a code, once.
+    pub fn take_place(
+        &mut self,
+        code: &str,
+        owner_window: &str,
+    ) -> Result<String, WizardBridgeError> {
+        self.reclaim();
+        match self.places.get(code) {
+            Some(place) if place.owner_window == owner_window => {}
+            _ => return Err(WizardBridgeError::PlaceUnavailable),
+        }
+        let place = self.places.remove(code);
+        place
+            .map(|place| place.path)
+            .ok_or(WizardBridgeError::PlaceUnavailable)
+    }
+
+    /// Before every command for a session: is it there for this window?
+    pub fn admit(
+        &mut self,
+        token: &WizardToken,
+        owner_window: &str,
+    ) -> Result<(), WizardBridgeError> {
+        self.reclaim();
+        let now = (self.clock.0)();
+        let state = self.get_mut(token)?;
+        if state.authority.owner_window != owner_window {
+            return Err(WizardBridgeError::UnknownToken);
+        }
+        state.last_used = now;
+        Ok(())
+    }
+
+    /// Ends everything that this window has open.
+    pub fn release_window(&mut self, owner_window: &str) {
+        self.sessions
+            .retain(|_, state| state.authority.owner_window != owner_window);
+        self.places
+            .retain(|_, place| place.owner_window != owner_window);
+    }
+
+    /// Ends what has not been used for too long. Only called with a command, and a commit
+    /// has the store to itself from beginning to end.
+    fn reclaim(&mut self) {
+        let now = (self.clock.0)();
+        self.sessions
+            .retain(|_, state| now.saturating_sub(state.last_used) < SESSION_IDLE);
+        self.places
+            .retain(|_, place| now.saturating_sub(place.offered) < PLACE_VALID);
+    }
+
+    fn issue(&mut self, random: &dyn RandomPort, kind: &str) -> Result<String, WizardBridgeError> {
+        let bytes = random_bytes(random)?;
         self.next = self.next.wrapping_add(1);
-        WizardToken(format!("wiz-{:016x}", self.next))
+        Ok(format!("{kind}-{}-{:x}", hex(&bytes), self.next))
     }
 
     fn insert(&mut self, token: &WizardToken, state: InFlight) {
@@ -321,6 +445,10 @@ pub enum WizardBridgeError {
     Unauthorized,
     /// Token does not match a live in-flight session.
     UnknownToken,
+    /// No picked folder belongs to this code (any more).
+    PlaceUnavailable,
+    /// [`MAX_SESSIONS`] wizards are open.
+    TooManySessions,
     /// A draft input failed the pure WORK validator.
     InvalidInput { field: String },
     /// The domain bind/save boundary rejected the commit (digest / revision /
@@ -346,6 +474,8 @@ impl std::fmt::Display for WizardBridgeError {
         match self {
             WizardBridgeError::Unauthorized => write!(f, "UNAUTHORIZED"),
             WizardBridgeError::UnknownToken => write!(f, "UNKNOWN_TOKEN"),
+            WizardBridgeError::PlaceUnavailable => write!(f, "PLACE_UNAVAILABLE"),
+            WizardBridgeError::TooManySessions => write!(f, "TOO_MANY_SESSIONS"),
             WizardBridgeError::InvalidInput { field } => write!(f, "INVALID_INPUT: {field}"),
             WizardBridgeError::Commit { message } => write!(f, "COMMIT_REJECTED: {message}"),
             WizardBridgeError::IdentityUnavailable { message } => {
@@ -473,19 +603,26 @@ fn plan_kind(plan: &PreparedPreferencePlan) -> PreferencePlanKind {
     }
 }
 
+fn random_bytes(random: &dyn RandomPort) -> Result<[u8; 16], WizardBridgeError> {
+    let bytes = random.random_bytes();
+    bytes.map_err(|e| WizardBridgeError::IdentityUnavailable {
+        message: e.to_string(),
+    })
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Mint a fresh persistent project identity: a random (version 4) UUID.
 ///
 /// Minting is a HOST responsibility, never derived from a UI root. Without random
 /// numbers there is no identity: nothing else is unique across starts and processes.
 fn mint_identity(random: &dyn RandomPort) -> Result<PersistentProjectId, WizardBridgeError> {
-    let mut bytes = random
-        .random_bytes()
-        .map_err(|e| WizardBridgeError::IdentityUnavailable {
-            message: e.to_string(),
-        })?;
+    let mut bytes = random_bytes(random)?;
     bytes[6] = bytes[6] & 0x0f | 0x40; // version 4
     bytes[8] = bytes[8] & 0x3f | 0x80; // RFC 4122 variant
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = hex(&bytes);
     Ok(PersistentProjectId::candidate(format!(
         "{}-{}-{}-{}-{}",
         &hex[..8],
@@ -518,6 +655,10 @@ pub fn wizard_begin(
     {
         return Err(WizardBridgeError::Unauthorized);
     }
+    store.reclaim();
+    if store.len() >= MAX_SESSIONS {
+        return Err(WizardBridgeError::TooManySessions);
+    }
     let draft = ProjectDefinition {
         project_uuid: mint_identity(random)?,
         definition_revision: DefinitionRevision(0),
@@ -526,7 +667,7 @@ pub fn wizard_begin(
         approval_refs: Vec::new(),
         legacy_root_keys: Vec::new(),
     };
-    let token = store.issue();
+    let token = WizardToken(store.issue(random, "wiz")?);
     let view = draft_view(&draft, &location);
     store.insert(
         &token,
@@ -537,6 +678,7 @@ pub fn wizard_begin(
             prepared: PreparedPreferencePlan::Skip,
             draft,
             binding: None,
+            last_used: (store.clock.0)(),
         },
     );
     Ok(WizardBeginView {

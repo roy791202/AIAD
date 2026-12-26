@@ -57,7 +57,7 @@ async function openWizard(t, reply = {}) {
   } } };
   t.after(() => { delete global.document; delete global.__TAURI__; });
   const outcome = { state: "pending" };
-  wizard.run({ parent: "C:/tmp", name: "Demo" }).then(
+  wizard.run({ selection: "place-1", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
     (error) => Object.assign(outcome, { state: "rejected", error })
   );

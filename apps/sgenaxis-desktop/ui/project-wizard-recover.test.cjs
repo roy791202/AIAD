@@ -47,19 +47,19 @@ async function open(t, reply = {}) {
     }
     if (name === "wizard_begin") {
       const token = `t${Object.keys(parents).length + 1}`;
-      parents[token] = args.parent;
+      parents[token] = { first: "C:\\first", second: "D:\\other" }[args.selection];
       return { token };
     }
     if (name === "wizard_apply_step") {
       return { validation: { ok: true }, view: { name: "Demo", locationPreview: `${parents[args.token]}\\Demo` } };
     }
     if (name === "wizard_commit") return { projectRoot: `${parents[args.token]}\\Demo` };
-    if (name === "host_pick_project_directory") return { status: "ok", path: "D:\\other" };
+    if (name === "host_pick_project_directory") return { status: "ok", path: "D:\\other", selection: "second" };
     return {};
   } } };
   t.after(() => { delete global.document; delete global.__TAURI__; delete global.alert; });
   const outcome = { state: "pending" };
-  wizard.run({ parent: "C:\\first", name: "Demo" }).then(
+  wizard.run({ selection: "first", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
     (error) => Object.assign(outcome, { state: "rejected", error })
   );
@@ -184,7 +184,7 @@ test("recover: another place can be chosen on the last step, everything filled i
   const step = (key, patch) => ["wizard_apply_step", { token: "t2", step: key, patch }];
   assert.deepEqual(calls, [
     ["host_pick_project_directory", undefined],
-    ["wizard_begin", { locationKind: "new", parent: "D:\\other", name: "Demo", purpose: "" }],
+    ["wizard_begin", { locationKind: "new", selection: "second", name: "Demo", purpose: "" }],
     step("basics", { name: "Demo" }),
     step("delivery", { deliveryForm: "desktop" }),
     step("topology", { topology: "single-crate" }),
@@ -234,4 +234,68 @@ test("recover: a second click while the project is being created does nothing", 
   finish({ projectRoot: "C:\\first\\Demo" });
   await settle();
   assert.equal(w.outcome.value.path, "C:\\first\\Demo");
+});
+
+test("session: the hint about a possible project stays until the host clearly says something else", async (t) => {
+  const ended = failure("session-ended", "這次的精靈已經結束。");
+  for (const later of [ended, () => Promise.reject(new Error("ipc")), failure("failed", "磁碟空間不足。")]) {
+    let sent = 0;
+    const w = await open(t, {
+      wizard_commit: () => { sent += 1; return Promise.reject(new Error("ipc closed")); },
+      wizard_apply_step: () => (sent ? later() : undefined),
+    });
+    await w.toLast();
+    await w.click("next");
+    const hint = w.status();
+    assert.match(hint, /^專案可能已經建立在「C:\\first\\Demo」/);
+    await w.click("next");
+    if (later === ended || !/磁碟/.test(w.status())) assert.equal(w.status(), hint);
+    else assert.equal(w.status(), "磁碟空間不足。");
+    // Also with another name in the first step: the place is the one that was asked for.
+    for (let i = 0; i < 5; i += 1) await w.click("back");
+    w.field("name").value = "Second";
+    await w.click("next");
+    assert.equal(/C:\\first\\Demo/.test(w.status()), !/磁碟/.test(w.status()));
+    assert.equal(sent, 1);
+    await w.click("cancel");
+    assert.equal(String(w.outcome.error), hint);
+  }
+});
+
+test("session: a hint also survives a place that could not be changed", async (t) => {
+  const w = await open(t, {
+    wizard_commit: () => Promise.reject(new Error("ipc closed")),
+    host_pick_project_directory: () => Promise.reject(new Error("ipc closed")),
+  });
+  await w.toLast();
+  await w.click("next");
+  const hint = w.status();
+  await w.click("relocate");
+  assert.equal(w.status(), "位置沒有改變。" + hint);
+});
+
+test("session: a creation that answers late keeps the first hint", async (t) => {
+  let sent = 0;
+  const w = await open(t, {
+    wizard_commit: () => { sent += 1; return sent === 1 ? Promise.reject(new Error("ipc closed")) : failure("session-ended", "這次的精靈已經結束。")(); },
+  });
+  await w.toLast();
+  await w.click("next");
+  const hint = w.status();
+  for (let i = 0; i < 5; i += 1) await w.click("back");
+  w.field("name").value = "Second";
+  for (let i = 0; i < 6; i += 1) await w.click("next");
+  assert.equal(sent, 2);
+  assert.equal(w.status(), hint);
+});
+
+test("session: without a selection there is no wizard", async (t) => {
+  const w = await open(t, { host_pick_project_directory: () => ({ status: "ok", path: "D:\\other", message: "已選取目錄", selection: null }) });
+  await w.toLast();
+  await w.click("relocate");
+  assert.equal(w.status(), "這個位置不能用。請再選一次。");
+  assert.equal(w.count("wizard_begin"), 1);
+  assert.equal(await wizard.run({ parent: "C:\\first", name: "Demo" }), null);
+  assert.equal(w.count("wizard_begin"), 1);
+  assert.match(w.calls.at(-1).args, /選擇資料夾/);
 });

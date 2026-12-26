@@ -303,7 +303,8 @@
           return { status: "ok", path: receipt.projectRoot };
         } catch (err) {
           if (hostMessage(err) && err.code !== "session-ended") throw err;
-          lost = lostAnswer(err, lastView && lastView.locationPreview);
+          // An ended wizard says nothing new: the first hint names the right place.
+          if (!lost || !hostMessage(err)) lost = lostAnswer(err, lastView && lastView.locationPreview);
           throw lost;
         }
       }
@@ -317,12 +318,12 @@
         let fresh = null;
         try {
           const pick = await invoke("host_pick_project_directory");
-          const parent = trimmed(pick && pick.path);
-          if (!pick || pick.status !== "ok" || !parent) {
-            setStatus(pick && pick.status !== "cancelled" ? pick.message || "這個位置不能用。" : "");
+          const selection = trimmed(pick && pick.selection);
+          if (!pick || pick.status !== "ok" || !selection) {
+            setStatus(!pick || pick.status === "cancelled" ? "" : (pick.status === "error" && pick.message) || "這個位置不能用。請再選一次。");
             return;
           }
-          const args = { locationKind: "new", parent, name: trimmed(collected.name), purpose: "" };
+          const args = { locationKind: "new", selection, name: trimmed(collected.name), purpose: "" };
           fresh = (await invoke("wizard_begin", { args })).token;
           let view = null;
           for (const step of STEPS.slice(0, -1)) {
@@ -335,7 +336,7 @@
           lastView = view;
           render();
         } catch (err) {
-          setStatus("位置沒有改變。" + beforeCreation(err));
+          setStatus("位置沒有改變。" + (lost && !hostMessage(err) ? lost.message : beforeCreation(err)));
         } finally {
           // Whichever of the two is not in use any more.
           if (fresh) await invoke("wizard_cancel", { args: { token: fresh } }).catch(() => {});
@@ -375,7 +376,9 @@
             render();
           }
         } catch (err) {
-          failure = err === lost ? err : Object.assign(new Error(beforeCreation(err)), { name: "" });
+          // Once the project may exist, only a clear answer of the host says anything else.
+          const answered = hostMessage(err) && err.code !== "session-ended";
+          failure = lost && !answered ? lost : Object.assign(new Error(beforeCreation(err)), { name: "" });
           setStatus(failure.message);
         } finally {
           if (closed && !settled) {
@@ -431,26 +434,26 @@
   }
 
   /**
-   * Launch the six-step wizard for a new project under `parent` with the given
-   * `name`. Returns {status:"ok", path} after a successful commit, or null if
-   * the user cancels. The caller (app.js) binds the returned path like any
+   * Launch the six-step wizard for a new project with the given `name` in the folder
+   * that `selection` of host_pick_project_directory stands for. Returns
+   * {status:"ok", path} after a successful commit, or null if the user cancels. The caller (app.js) binds the returned path like any
    * open/new project pick.
    */
   async function run(opts) {
-    const parent = trimmed(opts && opts.parent);
+    const selection = trimmed(opts && opts.selection);
     const name = trimmed(opts && opts.name);
     if (!hasInvoke()) {
       global.alert("新專案精靈需要正式 Tauri IPC（瀏覽器模式無法建立本機專案）。");
       return null;
     }
-    if (!parent || !name) {
-      global.alert("新增專案需要父資料夾與專案名稱。");
+    if (!selection || !name) {
+      global.alert("新增專案需要先選擇資料夾並輸入名稱。請再試一次。");
       return null;
     }
     let begin;
     try {
       begin = await invoke("wizard_begin", {
-        args: { locationKind: "new", parent, name, purpose: "" },
+        args: { locationKind: "new", selection, name, purpose: "" },
       });
     } catch (err) {
       global.alert("無法開始新專案精靈：" + beforeCreation(err));

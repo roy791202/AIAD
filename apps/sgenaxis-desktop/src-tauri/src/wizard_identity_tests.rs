@@ -1,14 +1,11 @@
 //! PD-P1-M01-WIZARD-UUID-01: projects made by the assembled product, in this process and
 //! in others, on the real file system.
 
-use crate::commands::{begin_new_definition, wizard_build_location, WizardBeginArgs};
+use crate::commands::{AppState, HostState};
 use crate::os_random::OsRandom;
-use eluslot_adapters::{StdFileCommit, StdFileSystem};
-use eluslot_host::project_definition::DefinitionAuthorityContext;
-use eluslot_host::project_wizard::{
-    wizard_apply_step, wizard_commit, WizardDraftPatch, WizardSessionStore, WizardStepDto,
-    WizardToken,
-};
+use crate::wizard_calls::{self, Caller, WizardApplyStepArgs, WizardBeginArgs, WizardTokenArgs};
+use eluslot_host::project_wizard::{WizardCommitReceipt, WizardDraftPatch, WizardStepDto};
+use eluslot_host::project_wizard_recovery::WizardFailure;
 use eluslot_ports::RandomPort;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -42,26 +39,53 @@ fn canonical(path: &Path) -> String {
     path.trim_start_matches(r"\\?\").to_owned()
 }
 
+/// The product and its main window.
+struct Product {
+    app: AppState,
+    state: HostState,
+    window: Caller,
+}
+
+impl Product {
+    fn new() -> Self {
+        Product {
+            app: AppState::new(),
+            state: HostState::boot().unwrap(),
+            window: Caller {
+                label: "main".into(),
+                scheme: "http".into(),
+                host: "tauri.localhost".into(),
+                port: None,
+            },
+        }
+    }
+    /// The token of a wizard for `name` in the folder that the user picks.
+    fn begin(&self, parent: &str, name: &str) -> String {
+        let selection = wizard_calls::offer_place(&self.window, &self.state, parent).unwrap();
+        let args = WizardBeginArgs {
+            location_kind: "new".into(),
+            selection,
+            name: name.into(),
+            purpose: None,
+        };
+        let begin = wizard_calls::begin(&self.window, &self.app, &self.state, &args);
+        begin.unwrap().token
+    }
+    fn commit(&self, token: &str) -> Result<WizardCommitReceipt, WizardFailure> {
+        let args = WizardTokenArgs {
+            token: token.into(),
+        };
+        wizard_calls::commit(&self.window, &self.state, &args)
+    }
+}
+
 /// Makes projects in `parent` the way a freshly started app does.
 fn create_projects(parent: &Path) {
     let parent = canonical(parent);
-    let mut store = WizardSessionStore::new();
+    let product = Product::new();
     for n in 0..EACH {
-        let args = WizardBeginArgs {
-            location_kind: "new".into(),
-            parent: parent.clone(),
-            name: format!("Project-{n}"),
-            purpose: None,
-        };
-        let authority = DefinitionAuthorityContext {
-            selection_id: "selection".into(),
-            session_id: "session".into(),
-            owner_window: "main".into(),
-        };
-        let location = wizard_build_location(&args).unwrap();
-        let begin = begin_new_definition(&mut store, authority, location, &args).unwrap();
-        let token = WizardToken::from_raw(begin.token);
-        wizard_commit(&StdFileSystem, &StdFileCommit::new(), &mut store, &token).unwrap();
+        let token = product.begin(&parent, &format!("Project-{n}"));
+        product.commit(&token).unwrap();
     }
 }
 
@@ -133,28 +157,19 @@ fn renamed_project_is_made_under_its_last_name() {
     std::fs::create_dir(&taken).unwrap();
     std::fs::write(taken.join("notes.txt"), "mine").unwrap();
     let parent = canonical(&folder.0);
-    let args = WizardBeginArgs {
-        location_kind: "new".into(),
-        parent: parent.clone(),
-        name: "First".into(),
-        purpose: None,
-    };
-    let authority = DefinitionAuthorityContext {
-        selection_id: "selection".into(),
-        session_id: "session".into(),
-        owner_window: "main".into(),
-    };
-    let mut store = WizardSessionStore::new();
-    let location = wizard_build_location(&args).unwrap();
-    let begin = begin_new_definition(&mut store, authority, location, &args).unwrap();
-    let token = WizardToken::from_raw(begin.token);
-    let mut rename_and_commit = |name: &str| {
-        let patch = WizardDraftPatch {
-            name: Some(name.into()),
-            ..Default::default()
+    let product = Product::new();
+    let token = product.begin(&parent, "First");
+    let rename_and_commit = |name: &str| {
+        let args = WizardApplyStepArgs {
+            token: token.clone(),
+            step: WizardStepDto::Basics,
+            patch: WizardDraftPatch {
+                name: Some(name.into()),
+                ..Default::default()
+            },
         };
-        wizard_apply_step(&mut store, &token, WizardStepDto::Basics, patch).unwrap();
-        wizard_commit(&StdFileSystem, &StdFileCommit::new(), &mut store, &token)
+        wizard_calls::apply_step(&product.window, &product.state, args).unwrap();
+        product.commit(&token)
     };
     // Windows does not tell upper and lower case apart.
     for name in ["Taken", "TAKEN", "a/b", ""] {

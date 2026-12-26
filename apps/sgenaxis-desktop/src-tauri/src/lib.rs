@@ -35,6 +35,9 @@ mod os_random;
 mod pd_report_call;
 mod project_file_open;
 mod project_output;
+mod wizard_calls;
+#[cfg(all(test, windows))]
+mod wizard_calls_tests;
 #[cfg(all(test, windows))]
 mod wizard_identity_tests;
 
@@ -65,6 +68,7 @@ pub use eluslot_host as host;
 pub use commands::{AppState, HostState};
 pub use dispatch::DispatchHost;
 pub use dto::*;
+use tauri::{webview::PageLoadEvent, Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -73,6 +77,16 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
         .manage(host_state)
+        .on_page_load(|webview, load| {
+            if load.event() == PageLoadEvent::Started {
+                wizard_calls::release_window(&webview.state::<HostState>(), webview.label());
+            }
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                wizard_calls::release_window(&window.state::<HostState>(), window.label());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_commands,
             commands::get_board,

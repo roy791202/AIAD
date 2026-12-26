@@ -82,7 +82,7 @@ function markup(t) {
   };
   global.__TAURI__ = { core: { invoke: async () => ({ token: "t" }) } };
   t.after(() => { delete global.document; delete global.__TAURI__; });
-  wizard.run({ parent: "C:/tmp", name: "Demo" });
+  wizard.run({ selection: "place-1", name: "Demo" });
   return new Promise(setImmediate).then(() => {
     const classes = (list) => list.split(/\s+/).filter(Boolean).map((c) => "." + c);
     const part = (name) => {

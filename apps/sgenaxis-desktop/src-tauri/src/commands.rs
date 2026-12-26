@@ -363,7 +363,12 @@ fn guard_owner_public_error(error: &crate::dispatch::GuardCandidateError) -> Str
     }
 }
 
-fn guard_owner_caller_allowed(label: &str, scheme: &str, host: &str, port: Option<u16>) -> bool {
+pub(crate) fn guard_owner_caller_allowed(
+    label: &str,
+    scheme: &str,
+    host: &str,
+    port: Option<u16>,
+) -> bool {
     label == "main"
         && port.is_none()
         && matches!(
@@ -1328,10 +1333,15 @@ pub struct PickProjectDirectoryResult {
     pub status: String,
     pub path: String,
     pub message: Option<String>,
+    /// For `wizard_begin`: stands for `path`, once.
+    pub selection: Option<String>,
 }
 
 #[tauri::command]
-pub fn host_pick_project_directory() -> Result<PickProjectDirectoryResult, String> {
+pub fn host_pick_project_directory(
+    window: WebviewWindow,
+    state: State<'_, HostState>,
+) -> Result<PickProjectDirectoryResult, String> {
     authorize("host_pick_project_directory").map_err(|e| e.to_string())?;
     let picked = rfd::FileDialog::new().set_title("開啟專案").pick_folder();
     let Some(path) = picked else {
@@ -1339,6 +1349,7 @@ pub fn host_pick_project_directory() -> Result<PickProjectDirectoryResult, Strin
             status: "cancelled".into(),
             path: String::new(),
             message: Some("已取消開啟專案".into()),
+            selection: None,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1347,6 +1358,7 @@ pub fn host_pick_project_directory() -> Result<PickProjectDirectoryResult, Strin
             status: "error".into(),
             path: String::new(),
             message: Some("不可綁定 /demo/root — 請選擇真實本機專案目錄".into()),
+            selection: None,
         });
     }
     if !path.is_dir() {
@@ -1354,12 +1366,17 @@ pub fn host_pick_project_directory() -> Result<PickProjectDirectoryResult, Strin
             status: "error".into(),
             path: path_str,
             message: Some("選取路徑不是有效目錄".into()),
+            selection: None,
         });
     }
+    let selection = Caller::of(&window)
+        .ok()
+        .and_then(|caller| wizard_calls::offer_place(&caller, &state, &path_str));
     Ok(PickProjectDirectoryResult {
         status: "ok".into(),
         path: path_str,
         message: Some("已選取目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
+        selection,
     })
 }
 
@@ -1379,6 +1396,7 @@ pub fn host_new_project_directory(
             status: "cancelled".into(),
             path: String::new(),
             message: Some("已取消新增專案".into()),
+            selection: None,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1388,11 +1406,13 @@ pub fn host_new_project_directory(
             status: "ok".into(),
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
+            selection: None,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
+            selection: None,
         }),
     }
 }
@@ -1418,11 +1438,13 @@ pub fn host_create_project_directory(
             status: "ok".into(),
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
+            selection: None,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
+            selection: None,
         }),
     }
 }
@@ -1503,46 +1525,15 @@ pub fn host_create_project_with_preferences(
 
 // ── M01-S3 six-step project wizard command bridge ───────────────────────────
 //
-// Mirrors the S2 domain open/prepare/bind/save lifecycle. Owner authority is
-// snapshotted from the live DispatchHost owner (never from UI-supplied roots).
-// In-flight state lives server-side in `HostState.wizard`, keyed by an opaque
-// token. Orchestration bodies are SKELETON (RED): `wizard_commit` returns the
-// NOT_IMPLEMENTED sentinel until GREEN wires bind_definition + save_definition.
-use eluslot_host::project_definition::{DefinitionAuthorityContext, DefinitionLocation};
-use eluslot_host::project_preferences::PreferenceChoice;
-use eluslot_host::project_wizard::{
-    wizard_apply_step as host_wizard_apply_step, wizard_begin as host_wizard_begin,
-    wizard_cancel as host_wizard_cancel,
-    wizard_prepare_preferences as host_wizard_prepare_preferences, WizardBeginView,
-    WizardCommitReceipt, WizardDraftPatch, WizardPreferencePlanView, WizardStepDto, WizardStepView,
-    WizardSessionStore, WizardToken,
+// Sessions live in `HostState.wizard`; see `wizard_calls` for what the commands do.
+use crate::wizard_calls::{
+    self, Caller, WizardApplyStepArgs, WizardBeginArgs, WizardPreparePreferencesArgs,
+    WizardTokenArgs,
 };
-use eluslot_host::project_wizard_recovery::{explain, WizardFailure};
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WizardBeginArgs {
-    /// "new" → NewProject(parent,name); "existing" → ExistingProject(parent as root).
-    pub location_kind: String,
-    pub parent: String,
-    pub name: String,
-    pub purpose: Option<String>,
-}
-
-pub(crate) fn wizard_build_location(
-    args: &WizardBeginArgs,
-) -> Result<DefinitionLocation, WizardFailure> {
-    match args.location_kind.as_str() {
-        "new" => Ok(DefinitionLocation::NewProject {
-            canonical_parent: args.parent.clone(),
-            single_name: args.name.clone(),
-        }),
-        "existing" => Ok(DefinitionLocation::ExistingProject {
-            canonical_root: args.parent.clone(),
-        }),
-        _ => Err(WizardFailure::refused()),
-    }
-}
+use eluslot_host::project_wizard::{
+    WizardBeginView, WizardCommitReceipt, WizardPreferencePlanView, WizardStepView,
+};
+use eluslot_host::project_wizard_recovery::WizardFailure;
 
 #[tauri::command]
 pub fn wizard_begin(
@@ -1551,148 +1542,43 @@ pub fn wizard_begin(
     state: State<'_, HostState>,
     args: WizardBeginArgs,
 ) -> Result<WizardBeginView, WizardFailure> {
-    authorize("wizard_begin").map_err(|_| WizardFailure::refused())?;
-    let url = window.url().map_err(|_| WizardFailure::refused())?;
-    if !guard_owner_caller_allowed(
-        window.label(),
-        url.scheme(),
-        url.host_str().unwrap_or_default(),
-        url.port(),
-    ) {
-        return Err(WizardFailure::refused());
-    }
-    let location = wizard_build_location(&args)?;
-    let authority = {
-        let dispatch = app.host.lock().map_err(|_| WizardFailure::refused())?;
-        dispatch
-            .definition_authority(window.label())
-            .map_err(|_| WizardFailure::refused())?
-    };
-    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
-    begin_new_definition(&mut store, authority, location, &args)
-}
-
-/// What `wizard_begin` does once the caller is known; the identity comes from the
-/// operating system's random numbers.
-pub(crate) fn begin_new_definition(
-    store: &mut WizardSessionStore,
-    authority: DefinitionAuthorityContext,
-    location: DefinitionLocation,
-    args: &WizardBeginArgs,
-) -> Result<WizardBeginView, WizardFailure> {
-    host_wizard_begin(
-        &crate::os_random::OsRandom,
-        store,
-        authority,
-        location,
-        &args.name,
-        args.purpose.as_deref().unwrap_or_default(),
-    )
-    .map_err(|e| explain(&e))
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WizardApplyStepArgs {
-    pub token: String,
-    pub step: WizardStepDto,
-    #[serde(default)]
-    pub patch: WizardDraftPatch,
+    wizard_calls::begin(&Caller::of(&window)?, &app, &state, &args)
 }
 
 #[tauri::command]
 pub fn wizard_apply_step(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: WizardApplyStepArgs,
 ) -> Result<WizardStepView, WizardFailure> {
-    authorize("wizard_apply_step").map_err(|_| WizardFailure::refused())?;
-    let token = WizardToken::from_raw(&args.token);
-    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
-    host_wizard_apply_step(&mut store, &token, args.step, args.patch).map_err(|e| explain(&e))
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WizardPreparePreferencesArgs {
-    pub token: String,
-    /// "skip" | "preset" | "import".
-    pub choice: String,
-    pub preset_id: Option<String>,
-    pub imported_json: Option<String>,
+    wizard_calls::apply_step(&Caller::of(&window)?, &state, args)
 }
 
 #[tauri::command]
 pub fn wizard_prepare_preferences(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: WizardPreparePreferencesArgs,
 ) -> Result<WizardPreferencePlanView, WizardFailure> {
-    authorize("wizard_prepare_preferences").map_err(|_| WizardFailure::refused())?;
-    let token = WizardToken::from_raw(&args.token);
-    let choice = match args.choice.as_str() {
-        "skip" => PreferenceChoice::Skip,
-        "preset" => PreferenceChoice::Preset(
-            args.preset_id
-                .as_deref()
-                .ok_or_else(WizardFailure::refused)?,
-        ),
-        "import" => PreferenceChoice::Imported(
-            args.imported_json
-                .as_deref()
-                .ok_or_else(WizardFailure::refused)?
-                .as_bytes(),
-        ),
-        _ => return Err(WizardFailure::refused()),
-    };
-    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
-    host_wizard_prepare_preferences(&mut store, &token, choice).map_err(|e| explain(&e))
+    wizard_calls::prepare_preferences(&Caller::of(&window)?, &state, &args)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct WizardTokenArgs {
-    pub token: String,
-}
-
-#[cfg(windows)]
-use eluslot_host::project_wizard_recovery::commit_or_clean_up;
-
-#[cfg(windows)]
 #[tauri::command]
 pub fn wizard_commit(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: WizardTokenArgs,
 ) -> Result<WizardCommitReceipt, WizardFailure> {
-    authorize("wizard_commit").map_err(|_| WizardFailure::refused())?;
-    let token = WizardToken::from_raw(&args.token);
-    let root = state.inner.lock().map_err(|_| WizardFailure::refused())?;
-    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
-    let commit = eluslot_adapters::StdFileCommit::new();
-    let cleanup = eluslot_adapters::StdCreationCleanup;
-    commit_or_clean_up(root.fs(), &commit, &cleanup, &mut store, &token)
-}
-
-// StdFileCommit is the Windows-only file-commit adapter (std::os::windows::fs),
-// exported only under cfg(all(windows, feature = "std-adapters")). Off Windows the
-// command stays registered (handler/ACL/tests unchanged) but refuses at runtime.
-#[cfg(not(windows))]
-#[tauri::command]
-pub fn wizard_commit(
-    _state: State<'_, HostState>,
-    _args: WizardTokenArgs,
-) -> Result<WizardCommitReceipt, WizardFailure> {
-    authorize("wizard_commit").map_err(|_| WizardFailure::refused())?;
-    Err(WizardFailure::unsupported_system())
+    wizard_calls::commit(&Caller::of(&window)?, &state, &args)
 }
 
 #[tauri::command]
 pub fn wizard_cancel(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: WizardTokenArgs,
 ) -> Result<(), WizardFailure> {
-    authorize("wizard_cancel").map_err(|_| WizardFailure::refused())?;
-    let token = WizardToken::from_raw(&args.token);
-    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
-    host_wizard_cancel(&mut store, &token).map_err(|e| explain(&e))
+    wizard_calls::cancel(&Caller::of(&window)?, &state, &args)
 }
 
 /// PD-SET-01／PD-SET-UI-01: persist CLI／MCP via host settings.
