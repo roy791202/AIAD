@@ -492,6 +492,10 @@ test("the editor window does not touch what the main window keeps", () => {
   const old = { "sgenaxis.arch.draft.v1": "<old" };
   page(old, true).saved();
   assert.equal(page(old).isDirty(), true);
+  const json = JSON.stringify({ nodes: ["n1"], edges: [] });
+  const older = { "sgenaxis.arch.draft.v1": json };
+  page(older, true);
+  assert.deepEqual(older, { "sgenaxis.arch.draft.v1": json });
 });
 
 function quitPage({ answer, wizard, fail }) {
