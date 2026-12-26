@@ -105,6 +105,9 @@ pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// The only argv `gc` may run: no prune/aggressive/force/quiet flags.
+pub const GC_ARGV: [&str; 1] = ["gc"];
+
 /// Names / URLs that would become flags or widen remote mutations.
 pub(crate) fn remote_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -796,6 +799,10 @@ impl GitWritePort for GatedGitWrite {
         _remote: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn gc(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 

@@ -571,12 +571,7 @@ impl StdGitWrite {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
-            .args([
-                "-c",
-                "core.editor=true",
-                "-c",
-                "sequence.editor=true",
-            ])
+            .args(["-c", "core.editor=true", "-c", "sequence.editor=true"])
             .args(args)
             .env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
@@ -1492,6 +1487,12 @@ impl GitWritePort for StdGitWrite {
         args.extend(TRACKING_ONLY_FLAGS);
         args.extend(["--", name]);
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn gc(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        self.run(repo, &crate::git_write::GC_ARGV)?;
         Ok(())
     }
 

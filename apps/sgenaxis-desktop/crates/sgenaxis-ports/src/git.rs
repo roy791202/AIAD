@@ -677,6 +677,14 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Repository housekeeping. Requires approval.
+    /// Runs plain `git gc` with no extra argv. Never `--prune=now` /
+    /// `--prune=all` / `--aggressive` / `--force` / `-f` / `-q` / `--quiet`.
+    /// Never `reset --hard` / push / filter-branch. HEAD, branch names, the
+    /// worktree and reachable objects stay unchanged. Distinct from
+    /// `fetch_prune` and worktree cleaning.
+    fn gc(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
     /// Fast-forward pull only. Requires approval.
     /// `git pull --ff-only -- <remote> [<branch>]`. Never `--rebase` / `--no-ff`
     /// / `--force` / `+refspec` / `--update-head-ok`. Never merge commits.

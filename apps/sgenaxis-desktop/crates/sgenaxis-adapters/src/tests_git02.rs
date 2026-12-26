@@ -1867,6 +1867,56 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(root);
     }
 
+    #[test]
+    fn pd_git_gc_01_std_gc_denied_then_approved_keeps_history_and_unreachable_objects() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let unreachable = Command::new("git")
+            .args(["-C", repo, "hash-object", "-w", "--stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut c| {
+                use std::io::Write;
+                c.stdin.take().unwrap().write_all(b"orphan-blob\n")?;
+                c.wait_with_output()
+            })
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap();
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let branches_before = local_branch_list(repo);
+
+        let w = StdGitWrite::new();
+        w.gc(repo, GitWriteApproval::denied())
+            .expect_err("denied gc must not run");
+        assert!(!work.join(".git/gc.log").exists());
+
+        w.gc(repo, GitWriteApproval::granted())
+            .expect("approved gc");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(local_branch_list(repo), branches_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before
+        );
+        let fsck = Command::new("git")
+            .args(["-C", repo, "fsck", "--connectivity-only"])
+            .status()
+            .unwrap();
+        assert!(fsck.success(), "reachable objects must stay connected");
+        let kept = Command::new("git")
+            .args(["-C", repo, "cat-file", "-e", &unreachable])
+            .status()
+            .unwrap();
+        assert!(
+            kept.success(),
+            "gc must not prune recent unreachable objects"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn make_merge_conflict() -> PathBuf {
         let root = unique_temp("merge-conflict");
         fs::create_dir_all(&root).unwrap();
