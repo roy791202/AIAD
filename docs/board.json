@@ -43453,7 +43453,12 @@
           "given": "pr_merge_policy.enabled is off",
           "when": "an ALLOWED decision would execute",
           "then": "no real merge is performed",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/enable.rs::s_p3_08_1_flag_off_no_merge",
+            "authority-runner/tests/enable.rs::s_p3_08_1_off_as_delivered",
+            "authority-runner/tests/enable.rs::s_p3_08_1_unclear_is_off"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-2",
@@ -43461,7 +43466,11 @@
           "given": "the enablement procedure",
           "when": "the flag is turned on",
           "then": "it requires green health metrics and an Owner approval",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/enable.rs::s_p3_08_2_turning_on_takes_a_person",
+            "authority-runner/tests/enable.rs::s_p3_08_2_turning_on_takes_a_new_grant"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-3",
@@ -43469,7 +43478,12 @@
           "given": "real execution is enabled",
           "when": "the flag is turned off",
           "then": "real execution stops immediately, without a code change",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/enable.rs::s_p3_08_3_flag_off_stops_now",
+            "authority-runner/tests/enable.rs::s_p3_08_3_off_before_it_is_sent",
+            "authority-runner/tests/enable.rs::s_p3_08_3_what_was_sent_is_settled"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-4",
@@ -43493,7 +43507,11 @@
           "given": "a merge whose target repo is not in the configured allowlist, where the allowlist is read from a trusted base (never the PR's own version)",
           "when": "the engine would execute",
           "then": "it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/enable.rs::s_p3_08_6_nonallowlisted_target_refused",
+            "authority-runner/tests/enable.rs::s_p3_08_6_only_the_trusted_list_counts"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-7",
@@ -45218,14 +45236,16 @@
       "level": "Task",
       "title": "T15 旗標與標的白名單關卡：flag off 不執行、開啟需綠+Owner、關旗即停；標的不在清單即拒，白名單從可信 base 讀取",
       "parentId": "S-P3-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "startedAt": "2026-12-27T03:29:08+08:00",
+      "updatedAt": "2026-12-27T03:29:15+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/436",
       "estimate": {
         "hours": 5
       },
@@ -45255,6 +45275,26 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：併入 T15b。4 個情境是例外：旗標與白名單是政策檔同一筆 repo 設定，由同一個 PolicyPort 判定。"
+        },
+        {
+          "at": "2026-12-27T03:29:15+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-08-1、-2、-3、-6。只新增 authority-runner/tests/enable.rs；沒有改產品程式、ports/、政策檔、.feature。沒有開 mode、沒有填 repo。"
+        },
+        {
+          "at": "2026-12-27T03:29:15+08:00",
+          "by": "dev-agent",
+          "text": "開關與白名單的行為由 T17、T18 已經完成，本張補上從政策檔到執行端的整條路徑測試：off、observe、未列出、讀不到或不完整都是 DENIED 且不送出；判定通過後、送出前關掉也不送出；已送出的照常對帳且不重送；只讀可信 commit 的清單。"
+        },
+        {
+          "at": "2026-12-27T03:29:15+08:00",
+          "by": "dev-agent",
+          "text": "S-P3-08-2：已測開啟的改動一定要由人合併，而且開啟後要有新的 grant。健康指標的來源與門檻待 Owner 決定，所以這個情境尚未完成。"
+        },
+        {
+          "at": "2026-12-27T03:29:15+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。新測試一加入就通過，沒有先失敗的階段；改以故意改壞 14 種行為確認測試有效，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
         }
       ],
       "history": [
@@ -45264,6 +45304,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T03:29:15+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
