@@ -524,3 +524,149 @@ fn existing_project_keeps_its_identity() {
         assert_eq!(rig.tree(), before);
     }
 }
+
+// ── PD-P1-M01-WIZARD-RENAME-01: the folder of a new project has its name ─────
+
+fn begin_at(store: &mut WizardSessionStore, location: DefinitionLocation) -> WizardToken {
+    let begin = wizard_begin(&Fixed([7; 16]), store, authority(), location, NAME, "p");
+    WizardToken::from_raw(begin.expect("begin").token)
+}
+
+/// Goes through the six steps with `name` in the first one and returns the last answer.
+fn walk(store: &mut WizardSessionStore, token: &WizardToken, name: &str) -> WizardStepView {
+    let mut last = None;
+    for step in STEPS {
+        let patch = WizardDraftPatch {
+            name: (step == WizardStepDto::Basics).then(|| name.to_owned()),
+            ..Default::default()
+        };
+        last = Some(wizard_apply_step(store, token, step, patch).expect("apply"));
+    }
+    last.unwrap()
+}
+
+/// Where the confirm page says that the project will be, as the UI receives it.
+fn location_preview(view: &WizardDraftView) -> String {
+    let view = serde_json::to_value(view).expect("json");
+    view["locationPreview"].as_str().unwrap_or("").to_owned()
+}
+
+fn saved_name(rig: &Rig, root: &str) -> String {
+    let file = format!("{root}/.sgenaxis/project-definition.json");
+    let bytes = rig.read(&file).expect("definition");
+    let definition: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+    definition["name"].as_str().expect("name").to_owned()
+}
+
+fn folders(rig: &Rig) -> Vec<String> {
+    let tree = rig.tree().into_iter();
+    tree.filter(|(path, node)| *node == Node::Dir && !path.ends_with("/.sgenaxis"))
+        .map(|(path, _)| path)
+        .collect()
+}
+
+#[test]
+fn renamed_project_gets_a_folder_of_the_last_name() {
+    let longest = "長".repeat(120);
+    let same = [NAME];
+    let once = [NAME, "Project-B"];
+    let many = [NAME, "Project-B", "專案 C.v2", NAME, "Project-D"];
+    let there_and_back = [NAME, "Project-B", NAME];
+    let spaces = ["  Project-B  "];
+    let long = [longest.as_str()];
+    let cases: [&[&str]; 6] = [&same, &once, &many, &there_and_back, &spaces, &long];
+    for names in cases {
+        let rig = Rig::default();
+        let mut store = WizardSessionStore::new();
+        let token = begin_at(&mut store, new_location());
+        let mut root = String::new();
+        for name in names {
+            let answer = walk(&mut store, &token, name);
+            assert!(answer.validation.ok, "{answer:?}");
+            root = format!("{PARENT}/{}", name.trim());
+            assert_eq!(answer.view.name, name.trim());
+            assert_eq!(location_preview(&answer.view), root);
+        }
+        let receipt = wizard_commit(&rig, &rig, &mut store, &token).expect("commit");
+        assert_eq!(receipt.project_root, root);
+        assert_eq!(folders(&rig), [root.as_str()], "no other folder was made");
+        assert_eq!(saved_name(&rig, &root), names.last().unwrap().trim());
+    }
+}
+
+#[test]
+fn begin_already_shows_where_the_project_will_be() {
+    let mut store = WizardSessionStore::new();
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    );
+    assert_eq!(location_preview(&begin.expect("begin").view), ROOT);
+}
+
+#[test]
+fn unusable_name_creates_nothing_and_can_be_corrected() {
+    let too_long = "x".repeat(121);
+    for bad in [
+        "", "   ", ".", "..", "a/b", r"a\b", "../x", "C:x", "a*b", "a?", "a\"b", "<a>", "a|b",
+        "a\tb", "end.", "NUL", "com1.txt", &too_long,
+    ] {
+        let rig = Rig::default();
+        let mut store = WizardSessionStore::new();
+        let token = begin_at(&mut store, new_location());
+        walk(&mut store, &token, "Project-B");
+        let answer = walk(&mut store, &token, bad);
+        assert!(!answer.validation.ok, "{bad:?}");
+        assert_eq!(answer.validation.invalid_field.as_deref(), Some("name"));
+        wizard_commit(&rig, &rig, &mut store, &token).expect_err(bad);
+        assert!(rig.tree().is_empty(), "{bad:?}: {:?}", rig.tree());
+
+        walk(&mut store, &token, "Project-C");
+        let receipt = wizard_commit(&rig, &rig, &mut store, &token).expect("commit");
+        assert_eq!(receipt.project_root, format!("{PARENT}/Project-C"));
+        assert_eq!(saved_name(&rig, &receipt.project_root), "Project-C");
+    }
+}
+
+/// REQ-08: a folder that is there is never written to; changing the name is a way out.
+#[test]
+fn taken_folder_is_left_alone_and_a_new_name_helps() {
+    let rig = Rig::default();
+    let taken = format!("{PARENT}/Project-B");
+    let mut there = rig.0.lock().unwrap();
+    there.insert(taken.clone(), Node::Dir);
+    there.insert(format!("{taken}/notes.txt"), Node::File(b"mine".to_vec()));
+    drop(there);
+    let before = rig.tree();
+
+    let mut store = WizardSessionStore::new();
+    let token = begin_at(&mut store, new_location());
+    walk(&mut store, &token, "Project-B");
+    let error = wizard_commit(&rig, &rig, &mut store, &token).expect_err("taken");
+    assert!(error.to_string().contains("ExistingTarget"), "{error}");
+    assert_eq!(rig.tree(), before);
+
+    walk(&mut store, &token, "Project-C");
+    let receipt = wizard_commit(&rig, &rig, &mut store, &token).expect("commit");
+    assert_eq!(receipt.project_root, format!("{PARENT}/Project-C"));
+    assert_eq!(folders(&rig), [taken.clone(), receipt.project_root]);
+    for (path, node) in before {
+        assert_eq!(rig.tree().get(&path), Some(&node), "{path}");
+    }
+}
+
+#[test]
+fn a_new_name_never_moves_an_existing_project() {
+    let mut store = WizardSessionStore::new();
+    let existing = DefinitionLocation::ExistingProject {
+        canonical_root: ROOT.into(),
+    };
+    let token = begin_at(&mut store, existing);
+    let answer = walk(&mut store, &token, "Project-B");
+    assert_eq!(answer.view.name, "Project-B");
+    assert_eq!(location_preview(&answer.view), ROOT);
+}
