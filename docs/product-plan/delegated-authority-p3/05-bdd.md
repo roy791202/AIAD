@@ -77,6 +77,48 @@ Feature: Real GitHub platform state is authoritative (read-only)
     Given a result that carries the expected name but comes from another identity or workflow, or belongs to another head
     When the engine reads platform state
     Then the result does not count as passed
+
+  # Decided by the Owner 2026-12-26: symbolic links, submodules and changed execute permissions are never merged automatically
+  Scenario: S-P3-01-13 A symbolic link or submodule that a PR adds or changes is left to the Owner (security)
+    Given a real PR that adds a symbolic link or a submodule, or changes what an existing one points to
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-14 Removing an existing symbolic link or submodule is left to the Owner
+    Given a real PR that removes or renames a symbolic link or a submodule that exists at the merge base
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-15 A path that turns into or out of a symbolic link or submodule is left to the Owner
+    Given a real PR in which the same path is a file or directory on one side and a symbolic link or submodule on the other, or a link on one side and a submodule on the other
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-16 A changed execute permission is left to the Owner
+    Given a real PR in which an existing file gains or loses its execute permission, with or without a change of content or name
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  # Pending Owner decision: D-P3-16 (09-open-decisions.md)
+  Scenario: S-P3-01-17 A new file that is executable from the start is left to the Owner
+    Given a real PR that adds a file with execute permission
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-18 A tree that is cut short, unreadable or unclear never passes (security)
+    Given a tree of the merge base or of the head that is marked as truncated, cannot be read, belongs to another commit, or holds an entry with a missing, unknown, contradictory or repeated value
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-19 The changed paths of the two trees and the changed-file list have to agree (security)
+    Given a changed path that only the trees or only the changed-file list shows, as when the target branch moved away and back while it was read
+    When the read adapter compares them
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  Scenario: S-P3-01-20 An ordinary PR is not held back by links, submodules or executables it does not touch
+    Given a real PR that only changes ordinary files, or only the content of an executable file, in a repository that also holds symbolic links, submodules and executable files
+    When the read adapter compares the merge base with the head
+    Then the changed files are reported in full, and this rule does not stop the merge
 ```
 
 ## S-P3-02 憑證安全載入、永不落地
@@ -528,6 +570,8 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 真實整合：平台拒絕／match-head 失敗／post-merge 失敗 | S-P3-07-7/-8/-9 |
 | 冪等紀錄跨程序重啟（OQ-8 已決＝檔案式過 port）、同時執行 | S-P3-04-8/-9 |
 | 證據來源可信、沒有來源不放行 | S-P3-01-11/-12 |
+| 連結、子模組、執行權限的改動交 Owner（Owner 2026-12-26 決定） | S-P3-01-13/-14/-15/-16/-17 |
+| 兩棵樹讀完整，並與變更檔案清單一致；一般 PR 不受影響 | S-P3-01-18/-19/-20 |
 | 送出前重讀 base、不確定就不算拒絕 | S-P3-03-10/-11 |
 | 卡住的操作看得見、人工結案 | S-P3-04-10/-11/-12 |
 | 撤銷與核准有證明並綁定內容 | S-P3-05-7/-8/-9 |

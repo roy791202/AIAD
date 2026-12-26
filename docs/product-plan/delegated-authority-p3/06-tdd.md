@@ -36,7 +36,17 @@
 | 01-10 | `s_p3_01_10_paths_are_restored` | U | 錄製含引號／跳脫字元的清單 → 還原後比對；還原不了 → 清單不完整 |
 | 01-11 | `s_p3_01_11_no_source_is_unknown` | U | 沒有設定來源 → `Unknown` |
 | 01-12 | `s_p3_01_12_source_identity_checked` | U | 名稱相同但來源或 head 不符 → 不算通過 |
+| 01-13 | `s_p3_01_13_link_or_submodule_added_or_changed` | U | 連結、子模組各有新增與只改指向；與一般檔案混在同一個 PR 也一樣 |
+| 01-14 | `s_p3_01_14_link_or_submodule_removed` | U | 連結、子模組各有刪除與改名 |
+| 01-15 | `s_p3_01_15_kind_of_path_swapped` | U | 檔案、目錄、連結、子模組互換，凡有一邊是連結或子模組的組合，兩個方向都測 |
+| 01-16 | `s_p3_01_16_execute_permission_changed` | U | 加上、拿掉；內容不變、內容也變、同時改名 |
+| 01-17 | `s_p3_01_17_new_executable_file` | U | 新增可執行檔 → 不放行 |
+| 01-18 | `s_p3_01_18_incomplete_tree_failsafe` | U | `truncated` 為 true、缺少或不是布林；讀取失敗；`sha` 不符；`mode` 不認得或與 `type` 不符；路徑重複；兩棵樹各測；merge base 讀不到 |
+| 01-19 | `s_p3_01_19_trees_and_list_agree` | U | 只在樹、只在清單、名稱有兩種可能的讀法；改名與複製的正常情形要相符 |
+| 01-20 | `s_p3_01_20_untouched_links_do_not_matter` | U | 沒碰到的連結、子模組、可執行檔不影響；只改可執行檔的內容、權限不變的改名仍可通過 |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
+
+> 01-13～01-20（T32）全部用錄製形式的樹回應，不連網。01-13～01-19 先各寫一個會被現行程式放過的樣本，看到 RED 再實作；01-20 是回歸，防止規則擋得太寬。測試要確認最後的判定是 DENIED，也要確認送出的只有唯讀的 GET，而且兩個 SHA 都是固定值。
 
 **S-P3-02 祕密載入**
 | 02-1 | `s_p3_02_1_loads_from_source` | U | 假來源有 token → adapter 可用 |
@@ -153,7 +163,7 @@
 
 | Story | 情境→測試 | Task（步驟 7） |
 |---|---|---|
-| S-P3-01 | 01-1..12 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20 |
+| S-P3-01 | 01-1..20 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20、T32 |
 | S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12、T12c、T27 |
 | S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12 |
 | S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
