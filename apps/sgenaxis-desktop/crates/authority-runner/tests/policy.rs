@@ -697,8 +697,11 @@ fn s_p3_08_10_unclear_answer_denies() {
         // The form of an answer with more than one of them.
         ended(Some(0), json!([head_of_main()])),
     ]);
+    // Of a length that has to be filled up.
     let text = good().to_string();
+    let text = format!("{text}{}", " ".repeat((4 - text.len() % 3) % 3));
     let bytes = text.as_bytes();
+    assert!(base64(bytes).ends_with("==\n") && is_allowed(&decided_by(&Site::holding(bytes))));
     for answer in mains {
         let site = Site::with(answer.clone(), ended(Some(0), contents(bytes)));
         let decision = decided_by(&site);
