@@ -385,6 +385,52 @@ fn s_p3_01_2_closed_or_merged_is_not_ready() {
     }
 }
 
+/// What was merged is told only for the head and the target that were asked about.
+#[test]
+fn s_p3_03_11_reads_what_was_merged() {
+    let answers = |change: &dyn Fn(&mut Value)| {
+        with_pull(|p| {
+            p["state"] = json!("closed");
+            p["merged"] = json!(true);
+            p["mergeable"] = json!(null);
+            p["mergeable_state"] = json!("unknown");
+            p["merge_commit_sha"] = json!(OTHER);
+            change(p);
+        })
+    };
+    let merged = |change: &dyn Fn(&mut Value)| read(&answers(change));
+    // For another head no job is asked for, and for another target no rules.
+    let less = |at, change: &dyn Fn(&mut Value)| read(&without(at, answers(change)));
+    let status = merged(&|_| ());
+    let applied = RemoteState::Applied {
+        external_operation_id: format!("github-merge-{OTHER}"),
+        result_ref: OTHER.into(),
+        target: "develop".into(),
+    };
+    assert_eq!(status.remote, applied);
+    assert_eq!(status.head_sha.as_deref(), Some(HEAD));
+    // Whether the checks after it passed has no source yet.
+    assert_eq!(status.post_merge, GateState::Unknown);
+
+    let commit = |value: Value| merged(&move |p| p["merge_commit_sha"] = value.clone());
+    for unclear in [
+        commit(json!(null)),
+        commit(json!("")),
+        commit(json!(&OTHER[..39])),
+        commit(json!(HOSTILE)),
+        commit(json!(7)),
+        merged(&|p| p["state"] = json!("open")),
+        less(JOBS, &|p| p["head"]["sha"] = json!(OTHER)),
+        less(RULES, &|p| p["base"]["ref"] = json!("main")),
+        less(RULES, &|p| p["base"]["ref"] = json!(HOSTILE)),
+    ] {
+        assert_eq!(unclear.remote, RemoteState::Unknown);
+    }
+    // GitHub shows a commit here before the merge as well; it is only a trial.
+    let open = read(&with_pull(|p| p["merge_commit_sha"] = json!(OTHER)));
+    assert_eq!(open.remote, RemoteState::NotApplied);
+}
+
 // --- Checks ----------------------------------------------------------------------------
 
 #[test]

@@ -2,9 +2,12 @@
 //! fake (D-P3-6). It starts nothing itself; whoever runs the program is handed in.
 //!
 //! One narrow command, sent at most once and always with the expected head. The command has
-//! no place for the target branch, so the target can only be compared afterwards; reading it
-//! again right before is up to PD-P3-DA-MERGE-03, as is telling which failures certainly had
-//! no effect. Until then every end but a zero is uncertain once the program was started.
+//! no place for the target branch, so the pull request is read again right before; what
+//! changes after that can only be noticed afterwards.
+//!
+//! A refusal is told apart from an unknown end only if the program says so in words that are
+//! known here, and the pull request, read once more, agrees. New words are an unknown end.
+use super::pull::{merge_id, path_of, Pull};
 use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandOutput, CommandRunner, Secret, SecretSource};
 use crate::core::contracts::AuthorizedMerge;
@@ -24,15 +27,9 @@ impl<'a> GitHubMergeExecutor<'a> {
         self.runner.run("gh", args, Some(secret))
     }
 
-    /// What was merged, as the platform shows it. The command itself does not tell, and also
-    /// ends well when the merge is only queued. `None` unless it is clearly this merge.
-    fn receipt(
-        &self,
-        (repository, number): (&str, u64),
-        (head, target): (&str, &str),
-        secret: &Secret,
-    ) -> Option<MergeReceipt> {
-        let path = format!("repos/{repository}/pulls/{number}");
+    /// The pull request as it is now. `None` whatever went wrong.
+    fn pull(&self, (repository, number): (&str, u64), secret: &Secret) -> Option<Pull> {
+        let path = path_of(repository, number);
         let args = [
             "api",
             "--method",
@@ -49,20 +46,53 @@ impl<'a> GitHubMergeExecutor<'a> {
         if output.exit_code != Some(0) {
             return None;
         }
-        let pull = parsed(&output.stdout)?;
-        let is_ours = pull["number"].as_u64()? == number
-            && pull["base"]["repo"]["full_name"].as_str()? == repository
-            && pull["head"]["sha"].as_str()? == head
-            && pull["base"]["ref"].as_str()? == target
-            && pull["merged"].as_bool()?;
-        let commit = pull["merge_commit_sha"].as_str()?;
-        (is_ours && is_commit(commit)).then(|| MergeReceipt {
-            merge_sha: commit.to_owned(),
-            target: target.to_owned(),
-            external_operation_id: format!("github-merge-{commit}"),
-        })
+        Pull::from(&parsed(&output.stdout)?, repository, number)
     }
 }
+
+/// Whether it is still as it has to be for the merge to be allowed.
+fn is_ready(pull: &Pull, head: &str, target: &str) -> bool {
+    pull.head == head
+        && pull.base.as_deref() == Some(target)
+        && pull.is_open
+        && !pull.is_merged
+        && !pull.is_draft
+        && pull.can_merge == Some(true)
+        && pull.merge_state == "clean"
+}
+
+/// A refusal that certainly had no effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RefusedFor {
+    /// The platform did not find the expected head.
+    Head,
+    /// `gh` did not send it, as the platform shows that it cannot be merged.
+    State,
+}
+
+/// `None` for every end that is not known to be a refusal. Only the first line counts, and
+/// only as a whole: the texts of `gh` 2 for this very pull request.
+fn refusal(output: &CommandOutput, (repository, number): (&str, u64)) -> Option<RefusedFor> {
+    if output.exit_code != Some(1) {
+        return None;
+    }
+    let said = output.stderr.lines().next()?;
+    if said == HEAD_CHANGED {
+        return Some(RefusedFor::Head);
+    }
+    let start = format!("X Pull request {repository}#{number} is not mergeable: ");
+    let why = said.strip_prefix(&start)?.strip_suffix('.')?;
+    NOT_MERGEABLE.contains(&why).then_some(RefusedFor::State)
+}
+
+const NOT_KNOWN: &str = "it is not known whether the merge was done";
+const HEAD_CHANGED: &str =
+    "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)";
+const NOT_MERGEABLE: [&str; 3] = [
+    "the base branch policy prohibits the merge",
+    "the head branch is not up to date with the base branch",
+    "the merge commit cannot be cleanly created",
+];
 
 impl MergeExecutorPort for GitHubMergeExecutor<'_> {
     fn apply_merge(&mut self, operation: AuthorizedMerge) -> Result<MergeReceipt, PortError> {
@@ -76,6 +106,10 @@ impl MergeExecutorPort for GitHubMergeExecutor<'_> {
         }
         let secret = self.secrets.secret();
         let secret = secret.map_err(|_| not_sent("no credential for the merge"))?;
+        let now = self.pull(pull, &secret);
+        if !now.is_some_and(|now| is_ready(&now, head, target)) {
+            return Err(not_sent("the pull request is not as it was allowed"));
+        }
         let number = pull.1.to_string();
         let repository = format!("github.com/{}", pull.0);
         let args = [
@@ -88,12 +122,32 @@ impl MergeExecutorPort for GitHubMergeExecutor<'_> {
             "--match-head-commit",
             head,
         ];
-        match self.send(&args, &secret) {
-            Ok(output) if output.exit_code == Some(0) => {}
+        let output = match self.send(&args, &secret) {
+            Ok(output) => output,
             Err(PortError::Rejected(_)) => return Err(not_sent("the merge was not started")),
-            _ => return Err(unknown("it is not known whether the merge was done")),
+            Err(PortError::Unavailable(_)) => return Err(unknown(NOT_KNOWN)),
+        };
+        if output.exit_code != Some(0) {
+            let refused = refusal(&output, pull).ok_or_else(|| unknown(NOT_KNOWN))?;
+            // Still open, and the head is as the refusal says.
+            let is_certain = self.pull(pull, &secret).is_some_and(|now| {
+                let is_moved = now.head != head;
+                now.is_open && !now.is_merged && is_moved == (refused == RefusedFor::Head)
+            });
+            return Err(if is_certain {
+                not_sent("the platform refused the merge")
+            } else {
+                unknown(NOT_KNOWN)
+            });
         }
-        self.receipt(pull, (head, target), &secret)
-            .ok_or_else(|| unknown("the merge could not be confirmed"))
+        // The command does not tell what it did, and also ends well when it only queued it.
+        let now = self.pull(pull, &secret);
+        let commit = now.as_ref().and_then(|now| now.merged(head, target));
+        let commit = commit.ok_or_else(|| unknown("the merge could not be confirmed"))?;
+        Ok(MergeReceipt {
+            merge_sha: commit.to_owned(),
+            target: target.to_owned(),
+            external_operation_id: merge_id(commit),
+        })
     }
 }
