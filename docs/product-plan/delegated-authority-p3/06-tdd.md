@@ -44,9 +44,19 @@
 | 01-18 | `s_p3_01_18_incomplete_tree_failsafe` | U | `truncated` 為 true、缺少或不是布林；讀取失敗；`sha` 不符；`mode` 不認得或與 `type` 不符；路徑重複；兩棵樹各測；merge base 讀不到 |
 | 01-19 | `s_p3_01_19_trees_and_list_agree` | U | 只在樹、只在清單、名稱有兩種可能的讀法；改名與複製的正常情形要相符 |
 | 01-20 | `s_p3_01_20_untouched_links_do_not_matter` | U | 沒碰到的連結、子模組、可執行檔不影響；只改可執行檔的內容、權限不變的改名仍可通過 |
+| 01-21 | `s_p3_01_21_confirmed_checks_pass` | U | 兩道關卡各自通過；一個關卡有多個 workflow 時，每一次執行都要在確認裡 |
+| 01-22 | `s_p3_01_22_unconfirmed_is_not_passed` | U | 沒有確認 → `Unknown`；App 寫 `pending` → `Pending`；沒有設定確認來源、清單讀不完整 → `Unknown` |
+| 01-23 | `s_p3_01_23_confirmation_source_checked` | U | 編號、類型、PR 作者、請求者、commit 逐項不符；查不到建立者 → `Unknown`；其他帳號寫同名的，不影響指定來源的那一筆 |
+| 01-24 | `s_p3_01_24_confirmation_matches_what_is_read` | U | PR 編號、目標分支、執行編號、第幾次逐項不符；少列一次、多列一次 → `Unknown` |
+| 01-25 | `s_p3_01_25_confirmation_ends_with_a_new_run` | U | 重跑中 → `Pending`；重跑變紅 → 失敗；重跑又通過但沒有新確認 → `Unknown`；新確認之後 → 通過；改目標分支、推新 commit → 不通過 |
+| 01-26 | `s_p3_01_26_confirmation_never_improves` | U | 失敗、執行中、不明三種各配成功的確認 → 維持原結果；通過配 `failure`、`error` → 失敗 |
+| 01-27 | `s_p3_01_27_gates_confirmed_separately` | U | 只有 `ci` 的、只有 `security` 的各測一次 |
+| 01-28 | `s_p3_01_28_confirmation_form_is_exact` | U | 版本、順序、空白、大小寫、前導零、重複、截短、空白或缺少的 description → `Unknown`；錯誤與稽核都沒有原文 |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
 
 > 01-13～01-20（T32）全部用錄製形式的樹回應，不連網。01-13～01-19 先各寫一個會被現行程式放過的樣本，看到 RED 再實作；01-20 是回歸，防止規則擋得太寬。測試要確認最後的判定是 DENIED，也要確認送出的只有唯讀的 GET，而且兩個 SHA 都是固定值。
+
+> 01-21～01-28（T33）用錄製形式的回應，不連網。01-22～01-28 先寫出現行程式會得到不同結果的樣本，看到 RED 再實作。既有 `ci`、`security` 通過的樣本要補上確認記錄，**情境文字與斷言不變**。另外固定三件事：只送唯讀的 GET；AIAD 目前三個 workflow 的確認文字在長度上限內；確認文字的寫法有固定樣本，供驗證者的工具共用。
 
 **S-P3-02 祕密載入**
 | 02-1 | `s_p3_02_1_loads_from_source` | U | 假來源有 token → adapter 可用 |
@@ -163,7 +173,7 @@
 
 | Story | 情境→測試 | Task（步驟 7） |
 |---|---|---|
-| S-P3-01 | 01-1..20 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20、T32 |
+| S-P3-01 | 01-1..28 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20、T32、T33 |
 | S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12、T12c、T27 |
 | S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12 |
 | S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
