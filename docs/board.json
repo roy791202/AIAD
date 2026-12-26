@@ -42597,7 +42597,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T17:58:38+08:00",
+      "updatedAt": "2026-12-27T01:33:17+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42655,7 +42655,7 @@
           "given": "a token whose scope exceeds least privilege (for example admin)",
           "when": "an adapter checks the token at startup",
           "then": "it is refused, and the test and production tokens come from distinct configured sources",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-02-6",
@@ -42686,6 +42686,11 @@
           "at": "2026-12-26T17:58:38+08:00",
           "by": "dev-agent",
           "text": "情境 S-P3-02-6 標 Red：PD-P3-DA-AUDIT-02 的測試已存在（s_p3_02_6_*），尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-27T01:33:17+08:00",
+          "by": "dev-agent",
+          "text": "T12c（PD-P3-DA-GHGUARD-01）送審，S-P3-02-5 → Red；見 PR #432。"
         }
       ],
       "history": [
@@ -43189,7 +43194,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-27T01:33:17+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43246,7 +43251,7 @@
           "given": "the GitHub adapter's command construction",
           "when": "inspected at type level and by source scan",
           "then": "it can run only allowlisted merge/read commands, with no \"--admin\", no \"gh api\" write verb (POST/PUT/PATCH/DELETE) and no force",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-06-6",
@@ -43306,6 +43311,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 06-6～06-9（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-27T01:33:17+08:00",
+          "by": "dev-agent",
+          "text": "T12c（PD-P3-DA-GHGUARD-01）送審，S-P3-06-5 → Red；見 PR #432。"
         }
       ],
       "history": [
@@ -44983,14 +44993,16 @@
       "level": "Task",
       "title": "T12c gh 指令白名單（禁 --admin/gh api 寫入/force 掃描）＋token 權限過大即拒/測試正式分開",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "startedAt": "2026-12-27T01:08:47+08:00",
+      "updatedAt": "2026-12-27T03:22:53+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/432",
       "estimate": {
         "hours": 3
       },
@@ -45013,6 +45025,16 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "PD-P3-FILEMODE-SPEC-01：白名單要列入 T32 用的唯讀 GET（git/trees，固定 SHA）。"
+        },
+        {
+          "at": "2026-12-27T01:33:17+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。gh 只能跑清單內的一個合併與固定形狀的唯讀讀取；repo 上的權限大於寫入的 token 會被拒。其他權限平台沒有辦法查，見 PR #432 的限制。"
+        },
+        {
+          "at": "2026-12-27T03:22:53+08:00",
+          "by": "dev-agent",
+          "text": "啟動時的憑證檢查（check_credential）已有實作與測試，但尚未接上，由 T25（PD-P3-DA-ASSEMBLY-01）接；S-P3-02-5 維持 Red。"
         }
       ],
       "history": [
@@ -45022,6 +45044,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T01:33:17+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #432；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

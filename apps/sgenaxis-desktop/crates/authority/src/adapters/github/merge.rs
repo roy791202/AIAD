@@ -7,6 +7,7 @@
 //!
 //! A refusal is told apart from an unknown end only if the program says so in words that are
 //! known here, and the pull request, read once more, agrees. New words are an unknown end.
+use super::cmd::is_allowed;
 use super::pull::{merge_id, path_of, Pull};
 use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandOutput, CommandRunner, Secret, SecretSource};
@@ -24,7 +25,11 @@ impl<'a> GitHubMergeExecutor<'a> {
     }
 
     fn send(&self, args: &[&str], secret: &Secret) -> Result<CommandOutput, PortError> {
-        self.runner.run("gh", args, Some(secret))
+        let program = "gh";
+        if !is_allowed(program, args) {
+            return Err(PortError::Rejected("not a command on the list".to_owned()));
+        }
+        self.runner.run(program, args, Some(secret))
     }
 
     /// The pull request as it is now. `None` whatever went wrong.

@@ -240,3 +240,67 @@ fn is_forbidden(name: &str) -> bool {
 pub fn forbidden_names(tokens: &[Token]) -> Vec<&Token> {
     tokens.iter().filter(|t| is_forbidden(&t.text)).collect()
 }
+
+/// How often something named `run` is called, and how many of these calls come right after a
+/// check that turns back whatever is not on the list of commands. Only this one form counts:
+///
+/// ```text
+/// if !is_allowed(program, args) { return <None or Err(..)>; }
+/// [let output =] [self.]runner.run(program, args, ..)
+/// ```
+///
+/// So the answer cannot be ignored, and nothing can be exchanged between the two.
+pub fn checked_runs(tokens: &[Token]) -> (usize, usize) {
+    let is_call = |i: &usize| {
+        let is_name = tokens[*i].is("run") && *i > 0 && !tokens[*i - 1].is("fn");
+        is_name && tokens.get(*i + 1).is_some_and(|t| t.is("("))
+    };
+    let runs: Vec<usize> = (0..tokens.len()).filter(is_call).collect();
+    // Something else of the same name would answer instead of the list.
+    let is_redefined = tokens.windows(2).any(|w| {
+        w[1].is("is_allowed") && ["fn", "as", "let", "mut", "mod"].iter().any(|t| w[0].is(t))
+    });
+    if is_redefined {
+        return (runs.len(), 0);
+    }
+    let checked = runs.iter().filter(|run| is_checked(tokens, **run)).count();
+    (runs.len(), checked)
+}
+
+fn is_checked(tokens: &[Token], run: usize) -> bool {
+    const LEAD: [&str; 6] = ["let", "output", "=", "self", ".", "runner"];
+    // What is run is what was checked.
+    let given: Vec<&Token> = tokens[run + 1..].iter().filter(|t| !t.is("&")).collect();
+    let is_the_same = ["(", "program", ",", "args", ","];
+    if given.len() < 5 || !(0..5).all(|i| given[i].is(is_the_same[i])) {
+        return false;
+    }
+    // Back over the start of the statement to the end of the block before it.
+    let lead = tokens[..run].iter().rev();
+    let lead = lead.take_while(|t| LEAD.iter().any(|word| t.is(word)));
+    let Some(end) = run.checked_sub(lead.count() + 1) else {
+        return false;
+    };
+    let Some(start) = tokens[..end].iter().rposition(|t| t.is("{") || t.is("}")) else {
+        return false;
+    };
+    let block = &tokens[start..=end];
+    let is_turned_back = block[0].is("{")
+        && block[block.len() - 1].is("}")
+        && block.len() > 4
+        && block[1].is("return")
+        && (block[2].is("None") || block[2].is("Err"))
+        && block.iter().filter(|t| t.is(";")).count() == 1;
+    let check: Vec<&Token> = tokens[..start]
+        .iter()
+        .rev()
+        .filter(|t| !t.is("&"))
+        .take(9)
+        .collect();
+    let expected = [")", "args", ",", "program", "(", "is_allowed", "!", "if"];
+    // Nor may it be one of two ways: an `else if` is asked only sometimes.
+    is_turned_back
+        && check.len() == 9
+        && (0..8).all(|i| check[i].is(expected[i]))
+        && !check[8].is("else")
+}

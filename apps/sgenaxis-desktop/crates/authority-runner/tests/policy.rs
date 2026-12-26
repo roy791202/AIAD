@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use support::source::{source_files, starts_with, tokenize, Kind};
+use support::source::{checked_runs, source_files, starts_with, tokenize, Kind};
 use support::{qualified_merge_snapshot, qualified_publish_snapshot, HEAD};
 
 const COMMIT: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -958,6 +958,17 @@ fn s_p3_08_10_stop_during_the_reading() {
     let policy = RunningPolicy::new(file, LocalStop::new(path), &running);
     let found = policy.policy(&request("example/repo")).unwrap();
     assert!(!found.dispatch_enabled);
+}
+
+/// The one place that asks for a command has it checked against the list of the engine.
+#[test]
+fn s_p3_06_5_policy_command_is_checked() {
+    let files = source_files();
+    let runs = files
+        .iter()
+        .map(|(file, t)| (file.as_str(), checked_runs(t)));
+    let runs: Vec<_> = runs.filter(|(_, (runs, _))| *runs > 0).collect();
+    assert_eq!(runs, [("trusted_file.rs", (1, 1))]);
 }
 
 /// Only the stop and the stored requests are files of this machine, and nothing here starts or

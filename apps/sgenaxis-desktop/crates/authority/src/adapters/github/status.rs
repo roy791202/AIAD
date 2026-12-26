@@ -17,6 +17,7 @@
 //! a submodule, or can be executed when it could not be before, or the other way round: the
 //! platform's list does not show that, so the trees of both commits are compared, and all of
 //! the pull request is left to the Owner.
+use super::cmd::is_allowed;
 use super::pull::{merge_id, path_of, Pull};
 use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
@@ -981,7 +982,11 @@ impl Api<'_> {
             "X-GitHub-Api-Version: 2022-11-28",
             path,
         ];
-        let output = self.runner.run("gh", &args, Some(&self.secret)).ok()?;
+        let program = "gh";
+        if !is_allowed(program, &args) {
+            return None;
+        }
+        let output = self.runner.run(program, &args, Some(&self.secret)).ok()?;
         if output.exit_code != Some(0) {
             return None;
         }

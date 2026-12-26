@@ -2,6 +2,7 @@
 //! the engine itself comes from. No other place can be named, so neither the repository to
 //! merge into, nor a pull request, nor the files on this machine have a say.
 use crate::policy_file::{parsed, MAX_BYTES};
+use eluslot_authority::adapters::github::cmd::is_allowed;
 use eluslot_authority::adapters::seam::{CommandRunner, Secret, SecretSource};
 use eluslot_authority::ports::PortError;
 use serde_json::Value;
@@ -69,7 +70,11 @@ impl<'a> TrustedFile<'a> {
             "X-GitHub-Api-Version: 2022-11-28",
             path,
         ];
-        let output = self.runner.run("gh", &args, Some(secret)).ok()?;
+        let program = "gh";
+        if !is_allowed(program, &args) {
+            return None;
+        }
+        let output = self.runner.run(program, &args, Some(secret)).ok()?;
         (output.exit_code == Some(0))
             .then(|| parsed(&output.stdout))
             .flatten()
