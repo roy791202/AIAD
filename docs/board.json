@@ -2817,18 +2817,25 @@
       "parentId": null,
       "status": "In Review",
       "light": "Green",
-      "lightReason": "歷史綠燈；原結案證據保留，未經新制完成門檻，不升藍。",
+      "lightReason": "補實作完成、測試通過，等獨立驗證；舊的歷史綠燈不當作本次證據。",
       "createdAt": "2026-11-03T01:55:00.726671+08:00",
-      "updatedAt": "2026-11-14T09:23:55.607488+08:00",
+      "startedAt": "2026-12-26T19:51:33+08:00",
+      "updatedAt": "2026-12-26T20:10:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/414",
       "notes": [
         {
           "at": "2026-11-03T01:55:00.726671+08:00",
           "by": "Codex migration",
           "text": "遷移保留原卡完整資料於legacyTask；新制TDD/CI未重驗，不宣稱Green或Done。原報告："
+        },
+        {
+          "at": "2026-12-26T20:10:55+08:00",
+          "by": "dev-agent",
+          "text": "現況：本卡由舊看板遷移，原驗收只看後端與隱藏按鈕；Owner 2026-12-26 發現畫面上的 Push 沒有接上，決定補實作。範圍：只改 ui，把畫面上的 Push 接到現有核准框；不改後端核准規則、.feature、guard、CI；commit 沿用提交已暫存的 Index（A1），不恢復 git add -A。驗收條件：(1) 按 Push 開核准框並顯示儲存庫、分支、remote、refspec，核准前不執行；(2) 核准只推送一次；(3) 拒絕不變動；(4) force 被擋；(5) 沒有儲存庫、沒有遠端、推送失敗時訊息清楚且保留本機狀態。READY_FOR_TDD。未測：真實遠端、需登入的遠端、macOS、Linux。舊的隱藏 commit 入口列在 PR，沒有刪除。"
         }
       ],
       "history": [
@@ -2845,6 +2852,13 @@
           "to": "In Review",
           "by": "owner-authorized (Claude Opus 4.8)",
           "note": "User-authorized per §7.1: tdd None->Green, status In Progress->In Review. Evidence: legacy TDD_PASS reports/dispatch-pd/PD-GIT-WRITE-UI-01-TDD-REVIEW.md + in-session CDP re-verification of switch/commit/push."
+        },
+        {
+          "at": "2026-12-26T20:10:55+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 決定補實作；READY_FOR_TDD，待獨立驗證。"
         }
       ],
       "legacyTask": {
@@ -42461,7 +42475,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-26T19:49:58+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42476,7 +42490,7 @@
           "given": "a real merge already completed under operation key K",
           "when": "the same event for K arrives again",
           "then": "the outcome is NO_DUPLICATE_EFFECT and the real executor is not called again",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-2",
@@ -42484,7 +42498,7 @@
           "given": "a completed operation at head aaa",
           "when": "an event for the same PR at head bbb arrives",
           "then": "the operation key differs and it is not treated as a duplicate",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-3",
@@ -42532,7 +42546,7 @@
           "given": "an operation was dispatched and the process restarted before the response was recorded",
           "when": "the engine starts again and sees the same operation key",
           "then": "it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-9",
@@ -42540,7 +42554,7 @@
           "given": "two processes that execute the same operation key at the same time",
           "when": "both try to reserve it",
           "then": "one reserves and sends, the other finds the record and sends nothing",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-10",
@@ -42598,6 +42612,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 04-9～04-14（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-1、04-2、04-8、04-9 標 Red：PD-P3-DA-RECON-01 的測試已存在（tests/idempotency_file.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -43989,14 +44008,16 @@
       "level": "Task",
       "title": "T07 冪等（同 key no-op）＋不同 head 新 operation＋跨程序重啟 in-flight（OQ-8 已決：test 期檔案式、過 port）",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T19:49:58+08:00",
+      "updatedAt": "2026-12-26T19:49:58+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/413",
       "estimate": {
         "hours": 4
       },
@@ -44021,6 +44042,26 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "新增檔案式冪等紀錄（adapters/idempotency_file.rs，03 §7 指名）。每次變更只在檔尾加一行，寫完再讀回，以行的先後決定誰成立，所以不用鎖，程序中途結束也不會留下鎖。app、ports、core 都沒有改；重啟後由現有的 execute 與 reconcile 處理。app/in_flight.rs 用不到，留給 T22。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "檔案不存在、空白、截斷、被改過或有重複的行，一律回報讀不到，不會當成沒有紀錄，也不改動檔案。open 不會自動建檔，第一次啟用要明確呼叫 create（組裝時由 T25 決定何時呼叫）。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "已知限制：檔尾整行被移除時，只有曾讀過較長內容的程序看得出來，重啟後看不出來；檔案要放在本機磁碟；每次呼叫讀整個檔案。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（12 條全部失敗）再 GREEN。04-1、04-2 是回歸，改用檔案式紀錄與真實合併 adapter 測，程式回應是假的，沒有真實合併。這份紀錄還沒有接到任何正式組裝。"
         }
       ],
       "history": [
@@ -44030,6 +44071,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -45856,6 +45904,108 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #407 已合併（7f13e1fc）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ELU-SET-NATIVE-SCRIPT-01",
+      "level": "Task",
+      "title": "原生偏好驗證腳本：SET11～14 改走現行建案精靈指令",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：scripts/native_cdp_prefs_verify.cjs 的 SET11～14 能在現行產品上得到有意義的結果。範圍：只改這支腳本；SET11、12、13、14 改用現行精靈指令 wizard_begin、wizard_apply_step、wizard_prepare_preferences、wizard_commit、wizard_cancel，可參考 apps/sgenaxis-desktop/scripts/native_cdp_wizard_verify.cjs。不改產品程式，不恢復 host_create_project_with_preferences；SET08～10 的檢查不變。完成條件：(1) 在 Windows 對最新 main 建出的程式執行，SET08～14 全過，附指令、commit 與結果檔。(2) SET13 要確認被拒絕的原因是匯入內容格式錯誤，不能只因指令停用而通過。(3) SET12 確認來源檔沒有改變。(4) 原生選檔視窗仍標示未驗證。(5) 由獨立驗證者重跑。scripts/ 是保護路徑，PR 需要 guard-change 標籤，由 Owner 授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-CI-PREFS-COMMANDS-01",
+      "level": "Task",
+      "title": "CI：納入 project_preferences_commands 整合測試",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：每張 PR 與 main 都執行 apps/sgenaxis-desktop/src-tauri/tests/project_preferences_commands.rs。現況：rust-gate 的 Tauri 步驟是 cargo test --lib，不含這個整合測試檔（目前 7 個測試）。範圍：.github/workflows/rust-gate.yml 增加這個測試目標；不改測試的斷言，不略過任何測試。若測試在 CI 失敗，先查明原因並回報，不在本卡改產品行為。完成條件：(1) CI 紀錄看得到這個測試檔的全部測試都有執行並通過。(2) 既有步驟仍在、結果不變。(3) 在測試分支上確認該測試失敗時，rust-windows 也會失敗，該改動不合併。(4) 記錄增加的執行時間。修改 CI 需要 guard-change 標籤，合併由 Owner 授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P1-M01-S3-SUPERSEDE-01",
+      "level": "Task",
+      "title": "M01-S3：修正工單完成後，將原設計標為已由現行精靈取代",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：現行建案精靈補齊後，把 M01-S3 原設計標為已取代。查證結果（2026-12-26，獨立代理）：原設計現在還不能標為已取代。前置（Owner 已同意，4 張修正工單，各由自己的 PR 新增卡片）：(1) PD-P1-M01-WIZARD-UUID-01：專案 UUID 改用亂數。(2) 改名同步資料夾。(3) 中途失敗的說明與重試。(4) 精靈工作階段與位置選擇的加強。Owner 決定（2026-12-26）：開啟或採用既有專案、續編草稿另開 Story，現在不做；不做「重送回放結果」，只補「專案其實已建立」的提示。範圍：只新增一份取代說明，對照 docs/requirements-confirmation/phase1-spec/tasks/M01/planning/ 的 s3-exact-design、s3-reconcile-20261115 與 PR #106 的獨立審查；原設計與審查文件保持原樣，不改產品程式。完成條件：(1) 4 張前置工單都已合併並經獨立驗證。(2) 取代說明逐項列出原設計要求、現行程式位置與測試；沒有測試的標「未驗證」，Owner 決定不做的項目照實寫明。(3) 還有差距就不標為已取代，另開修正卡。(4) 由非作者的獨立驗證者確認。獨立審查的結論（PASS_BOUNDED 8、FAIL 5、OPEN 4）不改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
     }
