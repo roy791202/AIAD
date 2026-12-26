@@ -622,6 +622,8 @@ fn unusable_name_creates_nothing_and_can_be_corrected() {
         let answer = walk(&mut store, &token, bad);
         assert!(!answer.validation.ok, "{bad:?}");
         assert_eq!(answer.validation.invalid_field.as_deref(), Some("name"));
+        let shown = location_preview(&answer.view);
+        assert!(!shown.contains("Project-B"), "{bad:?}: {shown}");
         wizard_commit(&rig, &rig, &mut store, &token).expect_err(bad);
         assert!(rig.tree().is_empty(), "{bad:?}: {:?}", rig.tree());
 
