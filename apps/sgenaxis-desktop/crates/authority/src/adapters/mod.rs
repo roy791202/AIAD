@@ -13,6 +13,7 @@ pub mod merge_fake;
 pub mod platform_fake;
 pub mod policy_fake;
 pub mod publish_fake;
+pub mod registry;
 pub mod registry_mem;
 pub mod seam;
 pub mod secret_fake;
