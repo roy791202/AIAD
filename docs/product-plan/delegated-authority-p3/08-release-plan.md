@@ -52,7 +52,7 @@
 
 ## 6. 回滾方式（含「真實合併不可回溯」的現實）
 
-1. **先關旗標**（反序）：把標的白名單收回只剩 test repo、`enabled`→off（之後一律 DENIED）。改設定要經過 PR；**要立刻停止就用本機停止檔**（只能關閉、免改碼；規格見 [09 §4](09-open-decisions.md)，尚待 Owner 確認）。
+1. **先關旗標**（反序）：把標的白名單收回只剩 test repo、`enabled`→off（之後一律 DENIED）。改設定要經過 PR；**要立刻停止就用本機停止檔**（只能關閉、免改碼；規格見 [09 §4](09-open-decisions.md)）。
 2. 需要時 `git revert` adapter 變更（**不 force push、不改 main 歷史**）。
 3. **真實合併不可回溯**：已合併的 PR 是真的，回滾**不能** un-merge；只能**停止未來執行**＋對已發生的 post-merge 失敗走 **BLOCK_DOWNSTREAM_AND_ESCALATE**＋人工處置（例如開 revert PR 另案）。**永不 force-push**。
 4. Deployment 卡填 `rollbackPlan`（＋ `rollbackRef`）。

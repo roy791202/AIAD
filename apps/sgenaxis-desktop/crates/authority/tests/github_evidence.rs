@@ -881,7 +881,12 @@ fn s_p3_01_22_unconfirmed_is_not_passed() {
     without.security_confirmation = None;
     let status = Site::ready().read(without);
     assert_eq!((status.ci.state, status.security.state), (Passed, Unknown));
-    // The confirmations are read even if nothing else is a commit status.
+    // The acceptance is read even if nothing is to be confirmed, and the other way round.
+    let mut without = sources();
+    (without.ci_confirmation, without.security_confirmation) = (None, None);
+    let status = Site::ready().read(without);
+    let found = (status.ci.state, status.acceptance.state);
+    assert_eq!(found, (Unknown, Passed));
     let mut without = sources();
     without.acceptance.clear();
     let status = Site::ready().read(without);
@@ -988,6 +993,12 @@ fn s_p3_01_24_confirmation_matches_what_is_read() {
     };
     assert_eq!(ci_with(&[this(20), other(30)]), Unknown);
     assert_eq!(ci_with(&[other(20), this(30)]), Passed);
+    // Nor does it help to name the branch that was asked for, or nothing.
+    for text in [json!(OF_CI), json!(null)] {
+        let confirmed = changed(ci_confirmed(""), "description", text.clone());
+        let site = confirmed_by(&[confirmed]).change(PULL, |p| p["base"]["ref"] = json!("main"));
+        assert_eq!(site.read(sources()).ci.state, Unknown, "{text}");
+    }
     // It has to be what was asked for as well, and not only what the platform shows.
     let site = confirmed_by(&[ci_confirmed("v1 pr=7 base=main runs=11.1")])
         .change(PULL, |p| p["base"]["ref"] = json!("main"));
@@ -1073,6 +1084,19 @@ fn s_p3_01_25_confirmation_ends_with_a_new_run() {
         while_reading(&|r| add(r, run(14, CI, "pull_request", HEAD))),
         Unknown
     );
+    // One of several runs of the gate is enough for that.
+    for at in 0..2 {
+        let mut both = sources();
+        both.ci.extend(check(SCAN, "scan"));
+        let of_both = "v1 pr=7 base=develop runs=11.1,12.1";
+        let mut site = confirmed_by(&[ci_confirmed(of_both)]);
+        assert_eq!(site.read(both.clone()).ci.state, Passed);
+        site.asked.lock().unwrap().clear();
+        let mut later = site.answers[RUNS].clone();
+        later["workflow_runs"][at]["run_attempt"] = json!(2);
+        site.later.insert(RUNS.to_owned(), later);
+        assert_eq!(site.read(both).ci.state, Unknown, "{at}");
+    }
     // Without a clear answer it is so for both gates.
     let mut site = Site::ready();
     site.later.insert(RUNS.to_owned(), json!(null));
