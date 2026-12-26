@@ -1167,11 +1167,10 @@ const CARRIERS: [&str; 7] = [
 
 /// A thousand of each, none of which may get through. The seed is fixed, so that a failure
 /// can be repeated.
-#[test]
-fn s_p3_02_6_no_generated_credential_gets_through() {
+fn assert_none_gets_through(formats: &[&str]) {
     let mut made = Made(0x5eed_2026_1226);
     let mut misses = Vec::new();
-    for format in FORMATS.into_iter().chain(CARRIERS) {
+    for format in formats {
         let (mut missed, mut last) = (0, String::new());
         for _ in 0..334 {
             let mut request = qualified_merge_snapshot().request;
@@ -1193,6 +1192,26 @@ fn s_p3_02_6_no_generated_credential_gets_through() {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[test]
+fn s_p3_02_6_no_generated_token_gets_through() {
+    assert_none_gets_through(&FORMATS[..18]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_key_gets_through() {
+    assert_none_gets_through(&FORMATS[18..36]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_key_of_another_kind_gets_through() {
+    assert_none_gets_through(&FORMATS[36..]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_login_or_setting_gets_through() {
+    assert_none_gets_through(&CARRIERS);
 }
 
 /// The login is what is made up here, and the header is made from it.

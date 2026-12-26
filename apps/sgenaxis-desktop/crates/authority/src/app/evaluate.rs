@@ -231,11 +231,14 @@ fn is_real(event: &AuditEvent, time: &str, policy_digest: &str, loop_fingerprint
 // cannot find
 // - a password that stands alone, or a kind of token that looks like a plain name;
 // - every AWS secret key that stands alone: it has no prefix, so it is found only by how
-//   often its letters change, and a few do not change often enough;
+//   often its letters change, and a few do not change often enough. The same goes for any
+//   other random text without a prefix;
 // - a key of only hex digits in `head_sha`, the version or the digest: a hash belongs there
 //   and looks the same;
-// - a token like `sk-` and only letters behind it that is cut into two fields: `sk-app` and
-//   `develop` look the same;
+// - a token that needs some length, such as `sk-` or `hf_`, with only letters behind it that
+//   is cut into two fields: `sk-app` and `develop` look the same;
+// - some values with a plain blank within them, behind `Bearer`, as the login in an address
+//   or as an AWS key ID: a blank ends a word, or whole sentences would look like one token;
 // - text that was encrypted or taken apart in an unusual way.
 //
 // So it is no promise that the audit holds no secret: whoever makes a request still must not
@@ -285,14 +288,14 @@ fn credential_like_fields(request: &AuthorityRequest) -> Vec<&'static str> {
             .filter_map(|(n, text, h)| Some((*n, (*text)?, *h)))
     };
     let looks_like_one = |text: &str, holds_hash, is_row| {
-        let readings = readings(text);
-        let mut readings = readings.iter();
-        readings.any(|r| {
+        let looks = |r: &Reading| {
             let mended = Mended::new(&r.text);
             has_known_shape(&mended, r.is_run_together, is_row)
                 || has_random_run(&r.text, holds_hash)
                 || (!mended.breaks.is_empty() && has_random_run(&mended.text, holds_hash))
-        })
+        };
+        // Most of them show at once, without any other way to read the text.
+        looks(&Reading::of(text)) || readings(text).iter().skip(1).any(looks)
     };
     let mut found: Vec<_> = filled()
         .filter(|(_, text, holds_hash)| {
@@ -331,13 +334,19 @@ struct Reading {
     is_run_together: bool,
 }
 
+impl Reading {
+    fn of(text: &str) -> Reading {
+        Reading {
+            text: text.to_owned(),
+            is_run_together: false,
+        }
+    }
+}
+
 /// The text, and what it says once blanks, escapes and encodings are taken away, up to
 /// three of them on top of each other.
 fn readings(text: &str) -> Vec<Reading> {
-    let mut found = vec![Reading {
-        text: text.to_owned(),
-        is_run_together: false,
-    }];
+    let mut found = vec![Reading::of(text)];
     let mut start = 0;
     for _ in 0..3 {
         let end = found.len();
@@ -521,46 +530,62 @@ fn decoded(text: &str, skip: usize, bits: u32, value: impl Fn(u8) -> Option<u8>)
     String::from_utf8_lossy(&read).into_owned()
 }
 
-/// Prefixes of tokens in lower case, and how many letters and digits have to follow. The
-/// ones with 1 are distinct enough to be found even when the rest was cut off. The last
-/// value says whether a long one counts within a word too; it does not where words end like
-/// that, as in `task-`, `laughs_` or `kotlin_api_`.
-const PREFIXES: [(&str, usize, bool); 35] = [
-    ("github_pat_", 1, true),
-    ("ghp_", 1, true),
-    ("gho_", 1, true),
-    ("ghu_", 1, true),
-    ("ghs_", 1, false),
-    ("ghr_", 1, true),
-    ("glpat-", 1, true),
-    ("glptt-", 1, true),
-    ("gldt-", 1, true),
-    ("xoxa-", 1, true),
-    ("xoxb-", 1, true),
-    ("xoxe-", 1, true),
-    ("xoxp-", 1, true),
-    ("xoxr-", 1, true),
-    ("xoxs-", 1, true),
-    ("xapp-", 16, false),
-    ("sk-ant-", 1, false),
-    ("sk-proj-", 1, false),
-    ("sk_live_", 1, false),
-    ("sk_test_", 8, false),
-    ("rk_live_", 1, false),
-    ("rk_test_", 8, false),
-    ("whsec_", 1, true),
-    ("dckr_pat_", 1, true),
-    ("dop_v1_", 1, false),
-    ("shpat_", 1, true),
-    ("lin_api_", 16, false),
-    ("sk-", 16, false),
-    ("npm_", 16, false),
-    ("hf_", 16, false),
-    ("pypi-", 16, false),
-    ("aiza", 16, false),
-    ("ya29.", 10, false),
-    ("eyj", 10, false),
-    ("xapp-1-", 1, false),
+/// Prefixes of tokens, each with the letters that may follow besides `A-Z a-z 0-9`, and how
+/// many have to follow. This is as the issuers write them, not one rule for all: a rule that
+/// stops at `-` misses some, and one that goes on at `-` takes `sk-learn-for-beginners` for
+/// a token. The ones with 1 are distinct enough to be found when the rest was cut off.
+///
+/// The last value says whether a long one counts within a word too; it does not where words
+/// end like that, as in `task-`, `laughs_` or `kotlin_api_`. A prefix with capitals has to
+/// be written like that; the others are found in capitals as well.
+const PREFIXES: [(&str, &str, usize, bool); 47] = [
+    ("github_pat_", "-_", 1, true),
+    ("ghp_", "", 1, true),
+    ("gho_", "", 1, true),
+    ("ghu_", "", 1, true),
+    ("ghs_", "", 1, false),
+    ("ghr_", "", 1, true),
+    ("glpat-", "-_", 1, true),
+    ("glptt-", "", 1, true),
+    ("gldt-", "-_", 1, true),
+    ("xoxa-", "", 1, true),
+    ("xoxb-", "", 1, true),
+    ("xoxc-", "", 1, true),
+    ("xoxd-", "-_%+/", 1, true),
+    ("xoxe-", "", 1, true),
+    ("xoxp-", "", 1, true),
+    ("xoxr-", "", 1, true),
+    ("xoxs-", "", 1, true),
+    ("xapp-1-", "", 1, false),
+    ("xapp-", "", 16, false),
+    ("sk-ant-", "-_", 1, false),
+    ("sk-proj-", "-_", 1, false),
+    ("sk-svcacct-", "-_", 1, false),
+    ("sk-admin-", "-_", 40, false),
+    ("sk-or-v1-", "", 1, false),
+    ("sk-", "", 16, false),
+    ("sk_live_", "", 1, false),
+    ("rk_live_", "", 1, false),
+    ("sk_test_", "", 8, false),
+    ("rk_test_", "", 8, false),
+    ("whsec_", "+/", 1, true),
+    ("dckr_pat_", "-_", 1, true),
+    ("dop_v1_", "", 1, false),
+    ("doo_v1_", "", 1, false),
+    ("dor_v1_", "", 1, false),
+    ("shpat_", "", 1, true),
+    ("shpss_", "", 1, true),
+    ("shpca_", "", 1, true),
+    ("shppa_", "", 1, true),
+    ("lin_api_", "", 16, false),
+    ("npm_", "", 16, false),
+    ("hf_", "", 16, false),
+    ("pypi-ageichlwas5vcmc", "-_", 1, false),
+    ("pypi-agendgvzdc5wexbplm9yz", "-_", 1, false),
+    ("pypi-", "", 16, false),
+    ("AIza", "-_", 16, false),
+    ("ya29.", "-_", 10, false),
+    ("eyJ", "-_", 10, false),
 ];
 
 /// What a setting with a secret is called. The end of its name is enough.
@@ -591,6 +616,7 @@ const SETTINGS: [&str; 20] = [
 /// in other ways there, because a name goes on in the next field.
 fn has_known_shape(mended: &Mended, together: bool, is_row: bool) -> bool {
     mended.lower.contains("-----begin")
+        || around(&mended.lower, "hooks.slack.com/services/").any(|(_, path)| !path.is_empty())
         || has_prefixed_token(mended, together, is_row)
         || SETTINGS.iter().any(|name| is_set(&mended.lower, name))
         || has_bot_token(&mended.text)
@@ -611,10 +637,17 @@ fn count_leading(text: &str, holds: impl Fn(u8) -> bool) -> usize {
 }
 
 fn has_prefixed_token(mended: &Mended, together: bool, is_row: bool) -> bool {
-    PREFIXES.iter().any(|(prefix, least, within_word)| {
-        around(&mended.lower, prefix).any(|(before, after)| {
+    PREFIXES.iter().any(|(prefix, others, least, within_word)| {
+        let is_exact = prefix.contains(|c: char| c.is_ascii_uppercase());
+        let text = if is_exact {
+            &mended.text
+        } else {
+            &mended.lower
+        };
+        around(text, prefix).any(|(before, after)| {
             let (start, end) = (before.len(), before.len() + prefix.len());
-            let body = &after[..count_leading(after, |b| b.is_ascii_alphanumeric())];
+            let is_letter = |b: u8| b.is_ascii_alphanumeric() || others.as_bytes().contains(&b);
+            let body = &after[..count_leading(after, is_letter)];
             let could_be_words = !body.contains(|c: char| c.is_ascii_digit())
                 && !mended.has_break_within(start, end);
             if *least > 1 && (together || (is_row && could_be_words)) {
@@ -673,9 +706,12 @@ fn has_login_header(mended: &Mended, is_row: bool) -> bool {
         })
     };
     let is_token = |value: &str| {
+        let is_other_case = |w: &[u8]| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase();
+        let changes = value.as_bytes().windows(2).filter(|w| is_other_case(w));
         let mut parts = value.split(|c: char| !c.is_ascii_alphanumeric());
         (value.len() >= 8 && value.contains(|c: char| c.is_ascii_digit()))
             || parts.any(|part| part.len() > 16)
+            || (value.len() >= 20 && changes.count() >= 4)
     };
     let is_login = |value: &str| {
         let login = from_base64(value, 0);
