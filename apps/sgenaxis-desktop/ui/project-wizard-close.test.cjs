@@ -315,6 +315,37 @@ test("close: the question is on top although the browser closed the wizard after
   assert.equal(w.count("wizard_cancel"), 1);
 });
 
+test("close: the Esc key itself is handled, so the browser cannot close both dialogs with it", async (t) => {
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  const press = async (dialog, extra) => {
+    const event = { key: "Escape", target: {}, prevented: false, preventDefault() { this.prevented = true; }, ...extra };
+    dialog.emit("keydown", event);
+    await settle();
+    return event.prevented;
+  };
+  for (let i = 1; i <= 3; i += 1) {
+    assert.equal(await press(w.dialog), true);
+    assert.equal(w.asks().length, 1);
+    assert.equal(w.asked(), i);
+    const ask = w.asks()[0];
+    // Held down, it does not answer the question it has just asked.
+    assert.equal(await press(ask, { repeat: true }), true);
+    assert.equal(w.asks().length, 1);
+    assert.equal(await press(ask, { key: "Enter" }), false);
+    assert.equal(await press(ask), true);
+    assert.equal(w.asks().length, 0);
+    assert.equal(await press(w.dialog, { repeat: true }), true);
+    assert.equal(w.asks().length, 0);
+  }
+  // Esc of an input method belongs to it.
+  assert.equal(await press(w.dialog, { isComposing: true }), false);
+  assert.equal(w.asked(), 3);
+  w.field("purpose").value = "";
+  await press(w.dialog);
+  assert.equal(w.outcome.state, "resolved");
+});
+
 test("close: two ways at once share one question, and the window closes once", async (t) => {
   const w = await open(t);
   w.field("purpose").value = "why";
