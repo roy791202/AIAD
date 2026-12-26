@@ -653,6 +653,57 @@ fn s_p3_03_10_base_reread_before_send() {
     }
 }
 
+/// How the platform itself words that its protection does not let the merge through. The rules
+/// that were violated follow on lines of their own.
+const REFUSED: [&str; 4] = [
+    "GraphQL: At least 1 approving review is required by reviewers with write access. (mergePullRequest)",
+    "GraphQL: Repository rule violations found\n\nRequired status check \"ci\" is queued.\n (mergePullRequest)\n",
+    "GraphQL: Repository rule violations found\r\nChanges must be made otherwise.\r\n(mergePullRequest)\r\n",
+    "GraphQL: Repository rule violations found\n\nWaiting on review from github_pat_FAKE_TEST. (mergePullRequest)",
+];
+
+#[test]
+fn s_p3_03_6_platform_reject_blocks() {
+    let expected = [
+        merge_command("example/repo", "7", HEAD),
+        read_command("repos/example/repo/pulls/7"),
+    ];
+    let policy = not_mergeable(REASONS[0]);
+    for said in REFUSED.into_iter().chain([policy.as_str()]) {
+        let answers = || vec![failed(1, said, ""), shown(|_| ())];
+        let (result, calls) = apply(token(), answers());
+        assert!(is_rejected(&result), "{said}: {result:?}");
+        assert_eq!(calls, expected, "{said}");
+
+        // Blocked, and it is over: no other try, and no other way.
+        let mut engine = Engine::new();
+        let (outcome, calls) = engine.run(seen(), answers());
+        assert!(is_blocked(&outcome), "{said}: {outcome:?}");
+        assert_eq!(calls, expected, "{said}");
+        assert!(!engine.is_in_flight(), "{said}");
+        let last = engine.audit.0.last().unwrap();
+        assert!(matches!(last.decision, Decision::Blocked(_)), "{said}");
+        assert_eq!(last.external_operation_id, None, "{said}");
+        // Once the platform lets it through, it can be asked for again.
+        let (outcome, _) = engine.run(seen(), merged());
+        assert_eq!(outcome, Ok(ExecutorOutcome::CompleteAndTrigger), "{said}");
+
+        // It says so, but it is not shown as still open and unchanged.
+        for look in [
+            ended(Some(0), pull()),
+            shown(|p| p["state"] = json!("closed")),
+            shown(|p| p["head"]["sha"] = json!(OTHER)),
+            Err(PortError::Unavailable(HOSTILE.into())),
+        ] {
+            let mut engine = Engine::new();
+            let (outcome, calls) = engine.run(seen(), vec![failed(1, said, ""), look.clone()]);
+            assert_eq!(outcome, Ok(ExecutorOutcome::Reconcile), "{said} {look:?}");
+            assert_eq!(calls, expected, "{said} {look:?}");
+            assert!(engine.is_in_flight(), "{said} {look:?}");
+        }
+    }
+}
+
 #[test]
 fn s_p3_03_11_uncertain_is_unavailable() {
     // The certain ones: it says so, and it is still open with the same head.
@@ -690,6 +741,38 @@ fn s_p3_03_11_uncertain_is_unavailable() {
         failed(1, &format!("{HOSTILE} {policy}"), ""),
         failed(2, &policy, ""),
         failed(4, HEAD_CHANGED, ""),
+        // The words are compared as they are, spaces included.
+        failed(1, &format!(" {HEAD_CHANGED}"), ""),
+        failed(1, &format!("{HEAD_CHANGED} "), ""),
+        failed(1, &format!("\t{HEAD_CHANGED}\n"), ""),
+        failed(1, &format!("\n{HEAD_CHANGED}"), ""),
+        failed(1, &format!(" {policy}"), ""),
+        failed(1, &format!("{policy} "), ""),
+        failed(1, &format!("\n{policy}"), ""),
+        failed(1, &format!(" {}", REFUSED[0]), ""),
+        failed(1, &format!("{} ", REFUSED[0]), ""),
+        failed(1, &format!(" {}", REFUSED[1]), ""),
+        failed(1, &REFUSED[1].replacen('\n', " \n", 1), ""),
+        // The rules, but of something else than the merge, or cut off.
+        failed(1, &REFUSED[1].replace("mergeP", "enqueueP"), ""),
+        failed(1, "GraphQL: Repository rule violations found", ""),
+        failed(1, &format!("{} And more.", REFUSED[1]), ""),
+        failed(1, &REFUSED[1].replacen('\n', ". ", 2), ""),
+        failed(1, &format!("sent\n{}", REFUSED[1]), ""),
+        failed(1, "", REFUSED[1]),
+        failed(2, REFUSED[1], ""),
+        failed(1, &REFUSED[0].replace("At least 1", "At least 2"), ""),
+        // Refused, but it can also mean that another merge is under way.
+        failed(
+            1,
+            "GraphQL: Merge already in progress (mergePullRequest)",
+            "",
+        ),
+        failed(
+            1,
+            "GraphQL: Pull Request is not mergeable (mergePullRequest)",
+            "",
+        ),
         Ok(CommandOutput {
             exit_code: None,
             stdout: String::new(),
