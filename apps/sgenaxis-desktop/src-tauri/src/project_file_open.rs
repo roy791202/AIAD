@@ -42,11 +42,8 @@ pub(crate) fn open_design_file(
     path: &Path,
     kind: DesignFile,
 ) -> Result<(), String> {
-    let current_root = current_root.ok_or("無法開啟檔案：尚未開啟專案。")?;
-    let root = project_folder(current_root)?;
-    if project_folder(requested_root)? != root {
-        return Err("無法開啟檔案：指定的資料夾不是目前開啟的專案。".into());
-    }
+    let root = current_project(current_root, requested_root)
+        .map_err(|reason| format!("無法開啟檔案：{reason}"))?;
     let file = path.canonicalize().map_err(|e| match e.kind() {
         ErrorKind::NotFound => "無法開啟檔案：找不到檔案。".to_string(),
         _ => format!("無法開啟檔案：{e}"),
@@ -69,13 +66,28 @@ pub(crate) fn open_design_file(
         .map_err(|e| format!("無法開啟檔案：{e}"))
 }
 
+/// The resolved folder of the current project, when it is the one of the call.
+///
+/// The error is only the reason; the caller says what could not be done.
+pub(crate) fn current_project(
+    current_root: Option<&str>,
+    requested_root: &str,
+) -> Result<PathBuf, String> {
+    let current_root = current_root.ok_or("尚未開啟專案。")?;
+    let root = project_folder(current_root)?;
+    if project_folder(requested_root)? != root {
+        return Err("指定的資料夾不是目前開啟的專案。".into());
+    }
+    Ok(root)
+}
+
 fn project_folder(root: &str) -> Result<PathBuf, String> {
     let root = Path::new(root.trim());
     if !root.is_absolute() {
-        return Err("無法開啟檔案：專案資料夾需要完整路徑。".into());
+        return Err("專案資料夾需要完整路徑。".into());
     }
     root.canonicalize()
-        .map_err(|e| format!("無法開啟檔案：無法讀取專案資料夾（{e}）。"))
+        .map_err(|e| format!("無法讀取專案資料夾（{e}）。"))
 }
 
 /// What the user reads after a preview was built: whether it opened, and the message.

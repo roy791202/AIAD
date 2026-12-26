@@ -27774,6 +27774,42 @@
       ]
     },
     {
+      "id": "PD-PREVIEW-OUTPUT-01",
+      "level": "Task",
+      "title": "UI 設計工具：預覽輸出位置先確認再寫入",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-26T23:56:26+08:00",
+      "startedAt": "2026-12-26T23:56:26+08:00",
+      "updatedAt": "2026-12-27T00:12:49+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/428",
+      "estimate": {
+        "hours": 2
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T00:12:49+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。預覽輸出位置先確認再寫入；設計檔與場景檔的存檔使用同一個確認。無法寫入時畫面顯示原因。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟上的專案。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T00:12:49+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-OPEN-PATH-01",
       "level": "Task",
       "title": "UI 設計工具：改用系統開檔 API，支援特殊字元路徑",
