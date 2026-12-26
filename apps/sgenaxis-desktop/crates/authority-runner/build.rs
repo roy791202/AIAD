@@ -13,8 +13,8 @@
 //! **What it does not cover**: the compiler, its settings, and which optional parts of a
 //! dependency are switched on.
 //!
-//! **How**: the files in the order of their paths, then the packages in that of their lines in
-//! the list. Each part is hashed after its length as eight bytes, the highest first. For a
+//! **How**: the files in the order of their paths, then the packages in that of their names,
+//! versions and sources, all by their bytes. Each part is hashed after its length as eight bytes, the highest first. For a
 //! file the parts are `file`, its path from `crates/` with `/`, and its content with every
 //! line ending in LF alone, because Git may check it out either way. For a package they are
 //! `package`, name, version, source and checksum.

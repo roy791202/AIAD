@@ -920,6 +920,52 @@ fn s_p3_08_11_fingerprint_of_what_was_built() {
     }
 }
 
+/// By the description in `build.rs`, worked out with another program.
+#[test]
+fn s_p3_08_11_fingerprint_as_described() {
+    let copy = copied("described");
+    fs::remove_dir_all(copy.join("crates")).unwrap();
+    for (file, content) in [
+        ("authority/Cargo.toml", "a = 1\r\nb = 2\n"),
+        ("authority/src/x/y.rs", ""),
+        ("authority/tests/x.rs", "left out"),
+        ("authority-runner/settings/x.json", "left out"),
+        ("authority-runner/src/main.rs", "fn main() {}\n"),
+    ] {
+        let file = copy.join("crates").join(file);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+    let ours = |name: &str, needs: &str| {
+        format!(
+            "[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\ndependencies = [\n{needs}]\n\n"
+        )
+    };
+    let other = |name: &str, version: &str, checksum: &str| {
+        format!(
+            "[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n\
+             source = \"registry+x\"\nchecksum = \"{checksum}\"\n"
+        )
+    };
+    let lock = [
+        "version = 3\n\n".to_owned(),
+        ours(
+            "eluslot-authority-runner",
+            " \"eluslot-authority\",\n \"two 2.0.0\",\n",
+        ),
+        ours("eluslot-authority", " \"one\",\n"),
+        other("two", "1.0.0", "c0") + "\n",
+        other("two", "2.0.0", "c2") + "dependencies = [\n \"one 1.0.0 (registry+x)\",\n]\n\n",
+        other("one", "1.0.0", "c1"),
+        "\n[[patch.unused]]\nname = \"x\"\nversion = \"1\"\nchecksum = \"y\"\n".to_owned(),
+    ];
+    fs::write(copy.join("Cargo.lock"), lock.concat()).unwrap();
+    assert_eq!(
+        of(&copy).as_deref(),
+        Ok("41db06ece4f34cedd8caac2ba7a6aeecf7912ab9bb689f67730ce03378548451")
+    );
+}
+
 #[test]
 fn s_p3_08_11_fingerprint_changes_with_the_program() {
     let ours = fingerprint::of_this_build().unwrap();
