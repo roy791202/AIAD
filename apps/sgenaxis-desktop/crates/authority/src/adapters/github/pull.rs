@@ -63,9 +63,10 @@ impl Pull {
 
     /// The commit that the merge made, if it is this head that went into this branch.
     pub(super) fn merged(&self, head: &str, target: &str) -> Option<&str> {
-        let is_done = self.is_merged && !self.is_open;
         let is_ours = self.head == head && self.base.as_deref() == Some(target);
-        self.merge_commit.as_deref().filter(|_| is_done && is_ours)
+        self.merge_commit
+            .as_deref()
+            .filter(|_| is_ours && !self.is_open)
     }
 
     pub(super) fn no_conflicts(&self) -> GateState {
