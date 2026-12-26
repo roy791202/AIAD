@@ -22,8 +22,7 @@ pub struct EvaluatePorts<'a> {
 
 /// Decides once and records it once. Never allows what could not be recorded.
 pub fn evaluate(ports: &mut EvaluatePorts<'_>, request: &AuthorityRequest) -> Decision {
-    let snapshot = collect_snapshot(ports, request);
-    let suspicious = credential_like_fields(request);
+    let (snapshot, suspicious) = collect(ports, request);
     if !suspicious.is_empty() {
         return deny_withheld(ports, &snapshot, &suspicious);
     }
@@ -73,9 +72,18 @@ pub(in crate::app) fn collect_snapshot(
     ports: &EvaluatePorts<'_>,
     request: &AuthorityRequest,
 ) -> RequestSnapshot {
-    if !credential_like_fields(request).is_empty() {
+    collect(ports, request).0
+}
+
+/// The snapshot, and the fields that look like a credential.
+fn collect(
+    ports: &EvaluatePorts<'_>,
+    request: &AuthorityRequest,
+) -> (RequestSnapshot, Vec<&'static str>) {
+    let suspicious = credential_like_fields(request);
+    if !suspicious.is_empty() {
         let request = without_text(request);
-        return RequestSnapshot {
+        let snapshot = RequestSnapshot {
             now: ports.clock.now_utc().ok(),
             policy: ports.policy.policy(&request).ok(),
             request,
@@ -84,13 +92,14 @@ pub(in crate::app) fn collect_snapshot(
             certification: None,
             platform: None,
         };
+        return (snapshot, suspicious);
     }
     let policy = ports.policy.policy(request).ok();
     let platform = ports.platform.status(request).ok();
     let grant = ports.registry.grant(request).ok().flatten();
     let identity = grant.as_ref().map(|g| ports.identity.verify(g));
     let certification = grant.as_ref().map(|g| ports.certification.certification(g));
-    RequestSnapshot {
+    let snapshot = RequestSnapshot {
         request: request.clone(),
         // Last, so that a grant that expires while the rest is read has expired.
         now: ports.clock.now_utc().ok(),
@@ -99,7 +108,8 @@ pub(in crate::app) fn collect_snapshot(
         certification: certification.and_then(Result::ok),
         policy,
         platform,
-    }
+    };
+    (snapshot, suspicious)
 }
 
 /// Records the decision made from the snapshot. The only place that fills in placeholders:
@@ -218,11 +228,19 @@ fn is_real(event: &AuditEvent, time: &str, policy_digest: &str, loop_fingerprint
 //
 // This compares with known shapes, and that has limits. It finds usual tokens, keys, logins
 // and settings, long random text, and the same broken up or written in a common encoding. It
-// cannot find a password that stands alone, a kind of token that looks like a plain name, or
-// text that was encrypted or taken apart in an unusual way. So it is no promise that the
-// audit holds no secret: whoever makes a request still must not put one into it.
+// cannot find
+// - a password that stands alone, or a kind of token that looks like a plain name;
+// - every AWS secret key that stands alone: it has no prefix, so it is found only by how
+//   often its letters change, and a few do not change often enough;
+// - a key of only hex digits in `head_sha`, the version or the digest: a hash belongs there
+//   and looks the same;
+// - a token like `sk-` and only letters behind it that is cut into two fields: `sk-app` and
+//   `develop` look the same;
+// - text that was encrypted or taken apart in an unusual way.
 //
-// When in doubt it says yes. That costs a merge by hand, the other mistake a leak.
+// So it is no promise that the audit holds no secret: whoever makes a request still must not
+// put one into it. When in doubt it says yes: that costs a merge by hand, the other mistake
+// a leak.
 
 /// What stands in the audit for every text of such a request.
 const WITHHELD: &str = "(withheld: looks like a credential)";
@@ -266,42 +284,74 @@ fn credential_like_fields(request: &AuthorityRequest) -> Vec<&'static str> {
             .iter()
             .filter_map(|(n, text, h)| Some((*n, (*text)?, *h)))
     };
+    let looks_like_one = |text: &str, holds_hash, is_row| {
+        let readings = readings(text);
+        let mut readings = readings.iter();
+        readings.any(|r| {
+            let mended = Mended::new(&r.text);
+            has_known_shape(&mended, r.is_run_together, is_row)
+                || has_random_run(&r.text, holds_hash)
+                || (!mended.breaks.is_empty() && has_random_run(&mended.text, holds_hash))
+        })
+    };
     let mut found: Vec<_> = filled()
         .filter(|(_, text, holds_hash)| {
-            text.len() > LONGEST_TEXT
-                || readings(text)
-                    .iter()
-                    .any(|t| has_known_shape(t) || has_random_run(t, *holds_hash))
+            text.len() > LONGEST_TEXT || looks_like_one(text, *holds_hash, false)
         })
         .map(|(name, ..)| name)
         .collect();
     if found.is_empty() {
-        let row: String = filled().map(|(_, text, _)| text.as_str()).collect();
-        if readings(&row).iter().any(|text| has_known_shape(text)) {
+        // Each on a line of its own, which reads like one text that is broken there. A hash
+        // is left out: it would make a long token out of any short name before it.
+        let row: String = filled()
+            .map(
+                |(_, text, holds_hash)| match holds_hash && is_hex_only(text) {
+                    true => "|".to_owned(),
+                    false => format!("{text}\n"),
+                },
+            )
+            .collect();
+        if looks_like_one(&row, asset.is_some(), true) {
             found.push("combined");
         }
     }
     found
 }
 
+fn is_hex_only(text: &str) -> bool {
+    let digits = text.strip_prefix("sha256:").unwrap_or(text);
+    digits.len() >= 7 && digits.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// One way to read a text.
+#[derive(PartialEq)]
+struct Reading {
+    text: String,
+    /// Blanks were taken out, so nothing tells any more where a word starts or ends.
+    is_run_together: bool,
+}
+
 /// The text, and what it says once blanks, escapes and encodings are taken away, up to
 /// three of them on top of each other.
-fn readings(text: &str) -> Vec<String> {
-    let mut found = vec![text.to_owned()];
+fn readings(text: &str) -> Vec<Reading> {
+    let mut found = vec![Reading {
+        text: text.to_owned(),
+        is_run_together: false,
+    }];
     let mut start = 0;
     for _ in 0..3 {
         let end = found.len();
         for i in start..end {
-            let text = found[i].clone();
-            let encoded = (0..4).map(|skip| from_base64(&text, skip));
-            let hex = (0..2).map(|skip| from_hex(&text, skip));
-            for reading in [without_gaps(&text), unescaped(&text)]
-                .into_iter()
-                .chain(encoded)
-                .chain(hex)
-            {
-                if !reading.is_empty() && !found.contains(&reading) {
-                    found.push(reading);
+            let (text, together) = (found[i].text.clone(), found[i].is_run_together);
+            let encoded = (0..4).map(|skip| (legible(&from_base64(&text, skip)), false));
+            let hex = (0..2).map(|skip| (legible(&from_hex(&text, skip)), false));
+            let plain = [(without_gaps(&text), true), (unescaped(&text), together)];
+            for (text, is_run_together) in plain.into_iter().chain(encoded).chain(hex) {
+                if !text.is_empty() && !found.iter().any(|r| r.text == text) {
+                    found.push(Reading {
+                        text,
+                        is_run_together,
+                    });
                 }
             }
         }
@@ -310,56 +360,118 @@ fn readings(text: &str) -> Vec<String> {
     found
 }
 
-/// Without blanks, line breaks, quotes and what cannot be seen.
+/// The parts of a decoded text that can be read. Of a plain name hardly any are left, which
+/// saves looking through the rest.
+fn legible(decoded: &str) -> String {
+    let parts = decoded.split(char::REPLACEMENT_CHARACTER);
+    let parts: Vec<_> = parts.filter(|part| part.trim().len() >= 4).collect();
+    parts.join(" ")
+}
+
+/// Quotes, line ends, unusual blanks and what cannot be seen: all that can stand within a
+/// word without ending it. A normal blank does end it.
+fn is_break(c: char) -> bool {
+    matches!(c, '\'' | '"' | '`')
+        || !(c == ' ' || c.is_ascii_graphic() || is_clear_text(&c.to_string()))
+}
+
+/// Without blanks either.
 fn without_gaps(text: &str) -> String {
-    let is_gap = |c: char| {
-        matches!(c, '\'' | '"' | '`') || !(c.is_ascii_graphic() || is_clear_text(&c.to_string()))
-    };
-    text.chars().filter(|c| !is_gap(*c)).collect()
+    text.chars()
+        .filter(|c| *c != ' ' && !is_break(*c))
+        .collect()
+}
+
+/// A text without its breaks, but with where they were.
+struct Mended {
+    text: String,
+    lower: String,
+    breaks: Vec<usize>,
+}
+
+impl Mended {
+    fn new(broken: &str) -> Mended {
+        let (mut text, mut breaks) = (String::new(), Vec::new());
+        let mut rest = broken;
+        while let Some(c) = rest.chars().next() {
+            let word = rest.find(|c| c == ' ' || is_break(c)).unwrap_or(rest.len());
+            if word > 0 {
+                text.push_str(&rest[..word]);
+                rest = &rest[word..];
+                continue;
+            }
+            let end = rest.find(|c| c != ' ' && !is_break(c));
+            let (gap, after) = rest.split_at(end.unwrap_or(rest.len()));
+            // Blanks beside a line end are how the next line is set in.
+            let ends_line = gap.contains(|c: char| c != ' ' && c.is_whitespace());
+            if gap.contains(' ') && !ends_line {
+                text.push(' ');
+            }
+            breaks.extend((gap != " " || is_break(c)).then_some(text.len()));
+            rest = after;
+        }
+        Mended {
+            lower: text.to_ascii_lowercase(),
+            text,
+            breaks,
+        }
+    }
+
+    fn has_break_within(&self, from: usize, to: usize) -> bool {
+        self.breaks.iter().any(|at| from < *at && *at < to)
+    }
+
+    fn starts_word(&self, at: usize) -> bool {
+        !self.text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) || self.breaks.contains(&at)
+    }
 }
 
 /// `%5F`, `\x5f`, `\u005f`, `&#95;` and `&#x5f;` as the letter they stand for, wide letters
 /// as normal ones, and no other backslash.
 fn unescaped(text: &str) -> String {
-    let mut read = String::new();
+    let mut read = Vec::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
         let after = &rest[c.len_utf8()..];
-        let escape = match c {
+        // These two stand for a byte, and a character may take several of them.
+        let byte = match c {
             '%' => number(after, 2, 16),
             '\\' if after.starts_with('x') => number(&after[1..], 2, 16),
+            _ => None,
+        };
+        let letter = match c {
             '\\' if after.starts_with('u') => number(&after[1..], 4, 16),
             '&' if after.starts_with("#x") || after.starts_with("#X") => entity(&after[2..], 16),
             '&' if after.starts_with('#') => entity(&after[1..], 10),
-            _ => None,
+            '\\' => Some((None, after)),
+            '\u{ff01}'..='\u{ff5e}' => Some((char::from_u32(u32::from(c) - 0xfee0), after)),
+            _ => Some((Some(c), after)),
         };
-        if let Some((letter, after)) = escape {
-            read.push(letter);
+        if let Some((byte, after)) = byte {
+            read.extend(byte.and_then(|b| u8::try_from(u32::from(b)).ok()));
             rest = after;
             continue;
         }
-        match c {
-            '\\' => {}
-            '\u{ff01}'..='\u{ff5e}' => read.extend(char::from_u32(u32::from(c) - 0xfee0)),
-            _ => read.push(c),
-        }
+        // An escape that is none is left as it is.
+        let (letter, after) = letter.unwrap_or(((c != '\\').then_some(c), after));
+        read.extend(letter.map(String::from).unwrap_or_default().into_bytes());
         rest = after;
     }
-    read
+    String::from_utf8_lossy(&read).into_owned()
 }
 
 /// The character with the number in the first `digits` letters, and the text behind them.
-fn number(text: &str, digits: usize, radix: u32) -> Option<(char, &str)> {
+fn number(text: &str, digits: usize, radix: u32) -> Option<(Option<char>, &str)> {
     let digits = text.get(..digits)?;
     let is_number = digits.chars().all(|c| c.is_digit(radix));
     let code = u32::from_str_radix(digits, radix)
         .ok()
         .filter(|_| is_number)?;
-    Some((char::from_u32(code)?, &text[digits.len()..]))
+    Some((Some(char::from_u32(code)?), &text[digits.len()..]))
 }
 
 /// As [`number`], up to the `;` that ends it.
-fn entity(text: &str, radix: u32) -> Option<(char, &str)> {
+fn entity(text: &str, radix: u32) -> Option<(Option<char>, &str)> {
     let (letter, after) = number(text, text.find(';')?, radix)?;
     Some((letter, &after[1..]))
 }
@@ -387,10 +499,10 @@ fn from_hex(text: &str, skip: usize) -> String {
     decoded(text, skip, 4, value)
 }
 
-/// Runs of at least eight letters that each stand for `bits` bits, as text. A byte that is
-/// no ASCII becomes a character that matches nothing.
+/// Runs of at least eight letters that each stand for `bits` bits, as text. What is no
+/// text becomes a character that matches nothing.
 fn decoded(text: &str, skip: usize, bits: u32, value: impl Fn(u8) -> Option<u8>) -> String {
-    let mut read = String::new();
+    let mut read = Vec::new();
     for run in text.as_bytes().split(|b| value(*b).is_none()) {
         if run.len() < skip + 8 {
             continue;
@@ -401,52 +513,54 @@ fn decoded(text: &str, skip: usize, bits: u32, value: impl Fn(u8) -> Option<u8>)
             count += bits;
             if count >= 8 {
                 count -= 8;
-                let byte = char::from((held >> count & 0xff) as u8);
-                read.push(if byte.is_ascii() { byte } else { '\u{fffd}' });
+                read.push((held >> count & 0xff) as u8);
             }
         }
-        read.push(' ');
+        read.push(b' ');
     }
-    read
+    String::from_utf8_lossy(&read).into_owned()
 }
 
 /// Prefixes of tokens in lower case, and how many letters and digits have to follow. The
-/// ones with 1 are distinct enough to be found even when the rest was cut off.
-const PREFIXES: [(&str, usize); 34] = [
-    ("github_pat_", 1),
-    ("ghp_", 1),
-    ("gho_", 1),
-    ("ghu_", 1),
-    ("ghs_", 1),
-    ("ghr_", 1),
-    ("glpat-", 1),
-    ("glptt-", 1),
-    ("gldt-", 1),
-    ("xoxa-", 1),
-    ("xoxb-", 1),
-    ("xoxe-", 1),
-    ("xoxp-", 1),
-    ("xoxr-", 1),
-    ("xoxs-", 1),
-    ("xapp-", 1),
-    ("sk-ant-", 1),
-    ("sk-proj-", 1),
-    ("sk_live_", 1),
-    ("sk_test_", 1),
-    ("rk_live_", 1),
-    ("rk_test_", 1),
-    ("whsec_", 1),
-    ("dckr_pat_", 1),
-    ("dop_v1_", 1),
-    ("shpat_", 1),
-    ("lin_api_", 1),
-    ("sk-", 16),
-    ("npm_", 16),
-    ("hf_", 16),
-    ("pypi-", 16),
-    ("aiza", 16),
-    ("ya29.", 10),
-    ("eyj", 10),
+/// ones with 1 are distinct enough to be found even when the rest was cut off. The last
+/// value says whether a long one counts within a word too; it does not where words end like
+/// that, as in `task-`, `laughs_` or `kotlin_api_`.
+const PREFIXES: [(&str, usize, bool); 35] = [
+    ("github_pat_", 1, true),
+    ("ghp_", 1, true),
+    ("gho_", 1, true),
+    ("ghu_", 1, true),
+    ("ghs_", 1, false),
+    ("ghr_", 1, true),
+    ("glpat-", 1, true),
+    ("glptt-", 1, true),
+    ("gldt-", 1, true),
+    ("xoxa-", 1, true),
+    ("xoxb-", 1, true),
+    ("xoxe-", 1, true),
+    ("xoxp-", 1, true),
+    ("xoxr-", 1, true),
+    ("xoxs-", 1, true),
+    ("xapp-", 16, false),
+    ("sk-ant-", 1, false),
+    ("sk-proj-", 1, false),
+    ("sk_live_", 1, false),
+    ("sk_test_", 8, false),
+    ("rk_live_", 1, false),
+    ("rk_test_", 8, false),
+    ("whsec_", 1, true),
+    ("dckr_pat_", 1, true),
+    ("dop_v1_", 1, false),
+    ("shpat_", 1, true),
+    ("lin_api_", 16, false),
+    ("sk-", 16, false),
+    ("npm_", 16, false),
+    ("hf_", 16, false),
+    ("pypi-", 16, false),
+    ("aiza", 16, false),
+    ("ya29.", 10, false),
+    ("eyj", 10, false),
+    ("xapp-1-", 1, false),
 ];
 
 /// What a setting with a secret is called. The end of its name is enough.
@@ -473,17 +587,17 @@ const SETTINGS: [&str; 20] = [
     "authorization",
 ];
 
-fn has_known_shape(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.contains("-----begin")
-        || PREFIXES
-            .iter()
-            .any(|(prefix, least)| has_prefixed_token(&lower, prefix, *least))
-        || has_key_id(text)
-        || has_login_in_address(text)
-        || SETTINGS.iter().any(|name| is_set(&lower, name))
-        || has_login_header(text, &lower)
-        || has_bot_token(text)
+/// A row is all the fields together. What only its length speaks for has to look like a token
+/// in other ways there, because a name goes on in the next field.
+fn has_known_shape(mended: &Mended, together: bool, is_row: bool) -> bool {
+    mended.lower.contains("-----begin")
+        || has_prefixed_token(mended, together, is_row)
+        || SETTINGS.iter().any(|name| is_set(&mended.lower, name))
+        || has_bot_token(&mended.text)
+        || (!together
+            && (has_key_id(mended)
+                || has_login_in_address(&mended.text)
+                || has_login_header(mended, is_row)))
 }
 
 /// Where the text goes on behind each `part`, and what is in front of it.
@@ -496,24 +610,28 @@ fn count_leading(text: &str, holds: impl Fn(u8) -> bool) -> usize {
     text.bytes().take_while(|b| holds(*b)).count()
 }
 
-fn ends_a_word(text: &str) -> bool {
-    !text.ends_with(|c: char| c.is_ascii_alphanumeric())
-}
-
-/// Within a word, as in `highs_and_lows`, only a long one counts.
-fn has_prefixed_token(lower: &str, prefix: &str, least: usize) -> bool {
-    around(lower, prefix).any(|(before, after)| {
-        let length = count_leading(after, |b| b.is_ascii_alphanumeric());
-        length >= if ends_a_word(before) { least } else { 16 }
+fn has_prefixed_token(mended: &Mended, together: bool, is_row: bool) -> bool {
+    PREFIXES.iter().any(|(prefix, least, within_word)| {
+        around(&mended.lower, prefix).any(|(before, after)| {
+            let (start, end) = (before.len(), before.len() + prefix.len());
+            let body = &after[..count_leading(after, |b| b.is_ascii_alphanumeric())];
+            let could_be_words = !body.contains(|c: char| c.is_ascii_digit())
+                && !mended.has_break_within(start, end);
+            if *least > 1 && (together || (is_row && could_be_words)) {
+                return false;
+            }
+            (mended.starts_word(start) && body.len() >= *least)
+                || (*within_word && body.len() >= 16)
+        })
     })
 }
 
 /// `AKIA` and the like with 16 capitals and digits.
-fn has_key_id(text: &str) -> bool {
+fn has_key_id(mended: &Mended) -> bool {
     ["AKIA", "ASIA", "ABIA", "ACCA"].iter().any(|prefix| {
-        around(text, prefix).any(|(before, after)| {
+        around(&mended.text, prefix).any(|(before, after)| {
             let is_letter = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit();
-            ends_a_word(before) && count_leading(after, is_letter) >= 16
+            mended.starts_word(before.len()) && count_leading(after, is_letter) >= 16
         })
     })
 }
@@ -521,31 +639,50 @@ fn has_key_id(text: &str) -> bool {
 /// `https://name:password@host`
 fn has_login_in_address(text: &str) -> bool {
     around(text, "://").any(|(_, after)| {
-        let host = after.split(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#'));
+        let host = after.split([' ', '/', '?', '#']);
         host.take(1).any(|host| host.contains('@'))
     })
 }
 
 /// `password=x`, `"token": "x"`
 fn is_set(lower: &str, name: &str) -> bool {
-    let is_quote = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\\' | '`');
     around(lower, name).any(|(_, after)| {
-        let value = after.trim_start_matches(is_quote).strip_prefix(['=', ':']);
+        let value = after
+            .trim_start_matches([' ', '\\'])
+            .strip_prefix(['=', ':']);
         value.is_some_and(|v| v.contains(|c: char| c.is_alphanumeric()))
     })
 }
 
-/// `Bearer x`, and `Basic x` when it holds a login.
-fn has_login_header(text: &str, lower: &str) -> bool {
-    let header = |scheme: &'static str| {
-        around(lower, scheme).filter_map(move |(before, after)| {
-            let value = after.trim_start();
-            (ends_a_word(before) && value.len() < after.len()).then_some(value.len())
+/// `Bearer x` when `x` does not look like a word, and `Basic x` when it holds a login.
+fn has_login_header(mended: &Mended, is_row: bool) -> bool {
+    let values = |scheme: &'static str| {
+        around(&mended.lower, scheme).filter_map(move |(before, _)| {
+            let end = before.len() + scheme.len();
+            let after = &mended.text[end..];
+            // In a row, `agent-bearer` is a name that the next field follows.
+            let start = before.len();
+            let is_scheme = mended.starts_word(start)
+                && (!is_row
+                    || mended.breaks.contains(&start)
+                    || mended.has_break_within(start, end)
+                    || before.is_empty()
+                    || before.ends_with([' ', ':']));
+            let is_apart = after.starts_with(' ') || mended.breaks.contains(&end);
+            let value = after.trim_start().split(' ').next()?;
+            (is_scheme && is_apart).then_some(value)
         })
     };
-    let is_token = |b: u8| b.is_ascii_graphic();
-    header("bearer").any(|left| count_leading(&text[text.len() - left..], is_token) >= 8)
-        || header("basic").any(|left| from_base64(&text[text.len() - left..], 0).contains(':'))
+    let is_token = |value: &str| {
+        let mut parts = value.split(|c: char| !c.is_ascii_alphanumeric());
+        (value.len() >= 8 && value.contains(|c: char| c.is_ascii_digit()))
+            || parts.any(|part| part.len() > 16)
+    };
+    let is_login = |value: &str| {
+        let login = from_base64(value, 0);
+        login.contains(':') && login.bytes().all(|b| b == b' ' || b.is_ascii_graphic())
+    };
+    values("bearer").any(is_token) || values("basic").any(is_login)
 }
 
 /// `123456789:` with 35 letters
@@ -576,9 +713,9 @@ fn has_random_run(text: &str, holds_hash: bool) -> bool {
             .count();
         run.len() >= 24 && (0..3).all(|k| kinds.contains(&k)) && changes * 5 >= run.len() * 2
     };
-    let is_hex = |run: &str| run.len() >= 32 && run.bytes().all(|b| b.is_ascii_hexdigit());
+    let is_hex = |run: &str| run.len() >= 32;
     text.split(|c: char| !is_part(c)).any(is_mixed)
-        || (!holds_hash && text.split(|c: char| !c.is_ascii_alphanumeric()).any(is_hex))
+        || (!holds_hash && text.split(|c: char| !c.is_ascii_hexdigit()).any(is_hex))
 }
 
 #[cfg(test)]
