@@ -566,6 +566,9 @@ fn s_p3_01_1_time_has_to_exist() {
         "2026-12-15T00:60:00Z",
         "2026-12-15T00:00:60Z",
         "9999-99-99T99:99:99Z",
+        // Not digits, though some of it can be read as a number.
+        "x026-12-15T00:00:00Z",
+        "2026-+9-15T00:00:00Z",
     ] {
         let status = read(&without(JOBS, started(text)));
         assert_eq!(status.ci, unknown(), "{text}");
@@ -1583,6 +1586,10 @@ fn s_p3_01_10_paths_are_restored() {
         r#""docs/\30""#,
         r#""docs/\309""#,
         r#""docs/\400""#,
+        // These would make a proper character if they were read loosely.
+        r#""docs/\10""#,
+        r#""docs/\109""#,
+        r#""docs/\501""#,
         r#""docs/\777""#,
         r#""docs/\303""#,
         r#""docs/\303x""#,
