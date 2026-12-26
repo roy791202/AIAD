@@ -25493,6 +25493,48 @@
       "prUrl": "https://github.com/roy791202/AIAD/pull/109"
     },
     {
+      "id": "PD-P1-M01-WIZARD-RECOVER-01",
+      "level": "Task",
+      "title": "精靈建立失敗時說清楚、清得乾淨、可以重試",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-26T23:37:37+08:00",
+      "startedAt": "2026-12-26T23:37:37+08:00",
+      "updatedAt": "2026-12-27T00:31:26+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/429",
+      "estimate": {
+        "hours": 5
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T00:31:26+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #429。失敗原因與下一步改用中文說明；只清除這次精靈建立、而且之後沒有變動的項目，其他一律保留並列出；寫入結果無法確認時全部保留。回應遺失或 60 秒沒有回應時，提示專案可能已經建立和位置，不自動重送。最後一步可以另選位置，填過的內容都保留。60 秒是自訂的數字，規格沒有寫。未測：實際 App 視窗操作、真正的磁碟空間不足、Windows 以外的平台。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T23:37:37+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-27T00:31:26+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #429；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M01-WIZARD-RENAME-01",
       "level": "Task",
       "title": "精靈改專案名稱時，資料夾名稱同步",
