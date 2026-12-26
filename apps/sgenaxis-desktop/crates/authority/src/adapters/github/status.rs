@@ -292,7 +292,13 @@ fn checks(
             } else if let Some(runs) = &mut read_from {
                 runs.insert(run.id, run.attempt);
             }
-            Some(state)
+            // That an old attempt passed says nothing about the one that counts. A job that
+            // does not say of which one it is can only be of the first.
+            let is_old = attempt.unwrap_or(1) != run.attempt;
+            Some(match state {
+                GateState::Passed if is_old => GateState::Unknown,
+                state => state,
+            })
         });
         let state = job.unwrap_or(GateState::Unknown);
         // An earlier one that still goes on can yet come to something else.

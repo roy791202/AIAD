@@ -39,6 +39,7 @@ use crate::project_definition::{
     DefinitionStoreError, PreferenceCommitStatus, PreparedPreferencePlan,
 };
 use crate::project_preferences::PreferenceChoice;
+use crate::project_wizard_recovery::name_problem;
 
 // ───────────────────────── Owner-snapshot authority ─────────────────────────
 
@@ -269,6 +270,8 @@ pub struct WizardDraftView {
 pub struct WizardValidationDto {
     pub ok: bool,
     pub invalid_field: Option<String>,
+    /// What is wrong with it and what to do, for the user.
+    pub message: Option<String>,
 }
 
 /// `wizard_begin` result.
@@ -370,7 +373,7 @@ impl From<DefinitionError> for WizardBridgeError {
 
 // ───────────────────────────── Draft helpers ────────────────────────────────
 
-fn empty_draft(name: &str, purpose: &str) -> DefinitionDraft {
+pub(crate) fn empty_draft(name: &str, purpose: &str) -> DefinitionDraft {
     DefinitionDraft {
         name: name.to_owned(),
         purpose: purpose.to_owned(),
@@ -622,19 +625,16 @@ pub fn wizard_apply_step(
         WizardStepDto::Preview => {}
     }
     draft.last_saved_step = step.into();
-    let validation = match validate_definition(&state.draft.draft) {
-        Ok(()) => WizardValidationDto {
-            ok: true,
-            invalid_field: None,
-        },
-        Err(DefinitionError::InvalidInput { field }) => WizardValidationDto {
-            ok: false,
-            invalid_field: Some(field),
-        },
-        Err(other) => WizardValidationDto {
-            ok: false,
-            invalid_field: Some(format!("{other:?}")),
-        },
+    let name_problem = name_problem(&state.draft.draft.name);
+    let invalid_field = match validate_definition(&state.draft.draft) {
+        Ok(()) => name_problem.as_ref().map(|_| "name".to_owned()),
+        Err(DefinitionError::InvalidInput { field }) => Some(field),
+        Err(other) => Some(format!("{other:?}")),
+    };
+    let validation = WizardValidationDto {
+        ok: invalid_field.is_none(),
+        message: name_problem.filter(|_| invalid_field.as_deref() == Some("name")),
+        invalid_field,
     };
     Ok(WizardStepView {
         step,
@@ -682,6 +682,44 @@ pub fn wizard_commit(
     store: &mut WizardSessionStore,
     token: &WizardToken,
 ) -> Result<WizardCommitReceipt, WizardBridgeError> {
+    commit_session(fs, commit, store, token).map_err(|failure| match failure {
+        CommitFailure::Bridge(error) => error,
+        CommitFailure::Store(error) => (*error).into(),
+    })
+}
+
+/// The project as it would be created now, for the messages about it.
+pub(crate) fn pending(
+    store: &WizardSessionStore,
+    token: &WizardToken,
+) -> Result<WizardDraftView, WizardBridgeError> {
+    let state = store.get(token)?;
+    Ok(draft_view(&state.draft, &state.location))
+}
+
+pub(crate) enum CommitFailure {
+    Bridge(WizardBridgeError),
+    Store(Box<DefinitionStoreError>),
+}
+
+impl From<WizardBridgeError> for CommitFailure {
+    fn from(error: WizardBridgeError) -> Self {
+        CommitFailure::Bridge(error)
+    }
+}
+
+impl From<DefinitionStoreError> for CommitFailure {
+    fn from(error: DefinitionStoreError) -> Self {
+        CommitFailure::Store(Box::new(error))
+    }
+}
+
+pub(crate) fn commit_session(
+    fs: &dyn FileSystemPort,
+    commit: &dyn FileCommitPort,
+    store: &mut WizardSessionStore,
+    token: &WizardToken,
+) -> Result<WizardCommitReceipt, CommitFailure> {
     let state = store.get(token)?.clone();
 
     // bind_definition re-validates the owner authority context and the
