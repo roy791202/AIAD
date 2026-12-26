@@ -2416,6 +2416,24 @@ fn s_p3_01_17_new_executable_file() {
     assert_never_reported(&files, &[program("docs/w", 'a')], &after, "again");
 }
 
+/// Modes that git does not have, or that do not belong to the type.
+const UNCLEAR: [(&str, &str); 14] = [
+    ("100664", "blob"),
+    ("0100644", "blob"),
+    ("100644 ", "blob"),
+    ("40000", "tree"),
+    ("100644", "commit"),
+    ("100644", "tree"),
+    ("100755", "commit"),
+    ("120000", "commit"),
+    ("120000", "tree"),
+    ("160000", "blob"),
+    ("160000", "tree"),
+    ("040000", "blob"),
+    ("040000", "commit"),
+    ("100644", "Blob"),
+];
+
 #[test]
 fn s_p3_01_18_incomplete_tree_failsafe() {
     let files = [file("modified", "docs/x")];
@@ -2482,25 +2500,10 @@ fn s_p3_01_18_incomplete_tree_failsafe() {
         }
         // Of an entry that did not change, too.
         let each = [last, last - 1];
-        for (at, (mode, kind)) in each.into_iter().flat_map(|at| {
-            [
-                ("100664", "blob"),
-                ("0100644", "blob"),
-                ("100644 ", "blob"),
-                ("40000", "tree"),
-                ("100644", "commit"),
-                ("100644", "tree"),
-                ("100755", "commit"),
-                ("120000", "commit"),
-                ("120000", "tree"),
-                ("160000", "blob"),
-                ("160000", "tree"),
-                ("040000", "blob"),
-                ("040000", "commit"),
-                ("100644", "Blob"),
-            ]
-            .map(|pair| (at, pair))
-        }) {
+        for (at, (mode, kind)) in each
+            .into_iter()
+            .flat_map(|at| UNCLEAR.map(|pair| (at, pair)))
+        {
             cases.push(changed(&|t| {
                 t["tree"][at]["mode"] = json!(mode);
                 t["tree"][at]["type"] = json!(kind);
@@ -2538,6 +2541,42 @@ fn s_p3_01_18_incomplete_tree_failsafe() {
             assert!(matches!(decision, Decision::Denied(_)));
             assert!(!format!("{event:?}").contains("ignore"));
         }
+    }
+    // In both trees alike, so that it is no change: still not clear.
+    let alike = |change: &dyn Fn(&mut Value)| {
+        let mut platform = good();
+        platform.trees = [&before, &after].map(|entries| {
+            let mut answer = tree(ASKED, entries);
+            change(&mut answer["tree"][entries.len() - 2]);
+            printed(&answer)
+        });
+        platform
+    };
+    assert_reported(&alike(&|_| ()), &["docs/x"], "alike");
+    for (mode, kind) in UNCLEAR {
+        let platform = alike(&|entry| {
+            entry["mode"] = json!(mode);
+            entry["type"] = json!(kind);
+        });
+        assert_left_to_the_owner(&platform, &format!("{mode} {kind}"));
+    }
+    for path in ["", "/docs/same.md", "docs//same.md", "docs/../same.md"] {
+        let platform = alike(&|entry| entry["path"] = json!(path));
+        assert_left_to_the_owner(&platform, path);
+    }
+    // Everything there is was added, but that nothing was there before is not said.
+    let added = [file("added", "docs/x")];
+    let first = |answer: Value| {
+        let mut platform = compared(&added, &Entries::new(), &plain("docs/x", 'a'));
+        platform.trees[0] = printed(&answer);
+        platform
+    };
+    let nothing = tree(ASKED, &Entries::new());
+    assert_reported(&first(nothing.clone()), &["docs/x"], "first");
+    for unclear in [json!({}), json!(null), json!("")] {
+        let mut answer = nothing.clone();
+        answer["tree"] = unclear;
+        assert_left_to_the_owner(&first(answer), "first");
     }
     // Where the branch left the base is not clear.
     for bad in [
@@ -2578,6 +2617,12 @@ fn s_p3_01_19_trees_and_list_agree() {
             vec![modified()],
             vec![plain(x, a), plain(".github/y", b)],
             vec![plain(x, b)],
+        ),
+        (
+            "one more that can be executed now",
+            vec![modified()],
+            vec![plain(x, a), plain(y, a)],
+            vec![plain(x, b), blob(y, "100755", a)],
         ),
         (
             "one more in the list",
@@ -2662,6 +2707,13 @@ fn s_p3_01_19_trees_and_list_agree() {
     assert_eq!(paths(&new, &[], &[plain(restored, a)]), two());
     let after = [plain(quoted, a), plain(restored, a)];
     assert_eq!(paths(&new, &[], &after), None);
+    // The other one is there as well, but did not change.
+    let other = [plain(restored, b)];
+    let after = [plain(restored, b), plain(quoted, a)];
+    assert_eq!(paths(&new, &other, &after), two());
+    let from = [moved_file("renamed", quoted, x)];
+    let gone = [plain(restored, b), plain(x, a)];
+    assert!(paths(&from, &after, &gone).is_some());
     assert_eq!(paths(&new, &[], &[]), None);
     for status in ["renamed", "copied"] {
         let from = [moved_file(status, quoted, x)];

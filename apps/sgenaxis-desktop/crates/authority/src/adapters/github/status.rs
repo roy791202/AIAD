@@ -358,8 +358,8 @@ fn may_be_merged(changes: &[Change], before: &Tree, after: &Tree) -> Option<()> 
         let mut expected = [old, moved, is_new.then_some(Mode::File)]
             .into_iter()
             .flatten();
-        ![old, new].contains(&Some(Mode::Special))
-            && (new.is_none() || expected.all(|mode| new == Some(mode)))
+        // A new link or submodule is none of these, unless it was one before.
+        old != Some(Mode::Special) && (new.is_none() || expected.all(|mode| new == Some(mode)))
     };
     (changed == listed && changed.iter().all(is_kept)).then_some(())
 }
