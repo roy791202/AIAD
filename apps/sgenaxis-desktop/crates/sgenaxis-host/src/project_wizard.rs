@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use eluslot_ports::{FileCommitPort, FileSystemPort};
+use eluslot_ports::{FileCommitPort, FileSystemPort, RandomPort};
 use eluslot_work::project_definition::{
     missing_generation_requirements, validate_definition, DefinitionDraft, DefinitionError,
     DefinitionMode, DefinitionRequirement, DefinitionRevision, DeliveryTarget, ExtensionValue,
@@ -334,6 +334,9 @@ pub enum WizardBridgeError {
     /// The domain bind/save boundary rejected the commit (digest / revision /
     /// existing-target / storage fault). Carries the domain error's debug form.
     Commit { message: String },
+    /// The operating system gave no random numbers, so there is no safe identity
+    /// for a new project. Nothing was created.
+    IdentityUnavailable { message: String },
     /// SKELETON sentinel: orchestration body not yet implemented (RED).
     NotImplemented { detail: String },
 }
@@ -353,6 +356,9 @@ impl std::fmt::Display for WizardBridgeError {
             WizardBridgeError::UnknownToken => write!(f, "UNKNOWN_TOKEN"),
             WizardBridgeError::InvalidInput { field } => write!(f, "INVALID_INPUT: {field}"),
             WizardBridgeError::Commit { message } => write!(f, "COMMIT_REJECTED: {message}"),
+            WizardBridgeError::IdentityUnavailable { message } => {
+                write!(f, "IDENTITY_UNAVAILABLE: no project was created: {message}")
+            }
             WizardBridgeError::NotImplemented { detail } => {
                 write!(f, "NOT_IMPLEMENTED: {detail}")
             }
@@ -482,6 +488,7 @@ fn plan_kind(plan: &PreparedPreferencePlan) -> PreferencePlanKind {
 /// The initial draft carries a placeholder identity; real identity minting and
 /// `open_definition` adoption for Existing/Legacy locations are GREEN work.
 pub fn wizard_begin(
+    _random: &dyn RandomPort,
     store: &mut WizardSessionStore,
     authority: DefinitionAuthorityContext,
     location: DefinitionLocation,

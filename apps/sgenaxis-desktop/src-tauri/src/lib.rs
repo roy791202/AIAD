@@ -31,7 +31,10 @@ mod dto;
 mod git_index_commit;
 #[cfg(test)]
 mod mcp_stdio;
+mod os_random;
 mod pd_report_call;
+#[cfg(all(test, windows))]
+mod wizard_identity_tests;
 
 /// Pure Property + Dirty + Evaluation core (no OS).
 pub use eluslot_core as core;
