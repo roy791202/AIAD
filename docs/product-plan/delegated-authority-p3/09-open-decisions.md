@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 開工前的規格缺口與待決事項
 
 > **層級：[L1 架構／L2 介面]**。只補規格，不含程式。
-> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工，且決定 **D-P3-6＝D、D-P3-7＝A、D-P3-14＝A**。Owner 2026-12-26 決定 **D-P3-2＝A（以 GitHub App 的身分寫 commit status）、D-P3-3＝A、D-P3-4＝A、D-P3-5＝B，以及 D-P3-18（`ci`、`security` 另需驗證 App 的確認記錄，T33）、D-P3-19＝A（兩者各寫一筆）**，見 §2。**其餘各題都還沒有決定**。Owner 2026-12-26 也決定連結、子模組與執行權限的規則（§7，T32）。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工；例外是 T32：D-P3-16、D-P3-17 未決前先照 §7 較嚴的預設實作，決定後再調整。
+> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工，且決定 **D-P3-6＝D、D-P3-7＝A、D-P3-14＝A**。Owner 2026-12-26 決定 **D-P3-2＝A（以 GitHub App 的身分寫 commit status）、D-P3-3＝A、D-P3-4＝A、D-P3-5＝B，以及 D-P3-18（`ci`、`security` 另需驗證 App 的確認記錄，T33）、D-P3-19＝A（兩者各寫一筆）**，見 §2；同日也決定 **D-P3-9＝A**（§6）、**本機停止檔要做**，以及 D-P3-12（每日上限與流程指紋，§4）。**其餘各題都還沒有決定**。Owner 2026-12-26 也決定連結、子模組與執行權限的規則（§7，T32）。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工；例外是 T32：D-P3-16、D-P3-17 未決前先照 §7 較嚴的預設實作，決定後再調整。
 > 相關新情境在 `docs/bdd/S-P3-0*.feature` 以 `Pending Owner decision` 註明，已決的改註 `Decided by the Owner`，工單見 [07](07-tasks.md)。
 
 ## 0. 請 Owner 決定
@@ -17,7 +17,7 @@
 | D-P3-14 | 組裝程式放哪裡？（§7） | A 新的 crate／B 在 `eluslot-authority` 裡加執行檔 | **A**，Owner 已決（2026-12-25） | T17、T18、T24、T25、T28、T30 |
 | D-P3-15 | P3 是否開工？ | — | **Owner 已於 2026-12-25 核准 P3 開工**，不必再問。決策卡 `PD-P3-DA-OQ-DECIDE-01` 的結案另走 closeout | — |
 
-這三題的決定範圍就是上表的文字。§4 的 `observe` 值仍隨 D-P3-1；**本機停止檔**不在上表的決定文字內，仍是建議，請 Owner 在 T17 開工前確認。
+這三題的決定範圍就是上表的文字。§4 的 `observe` 值仍隨 D-P3-1。**本機停止檔**另由 Owner 決定要做（2026-12-26），規格見 §4。
 
 ### 0.2 第一次真實合併（T13）之前要定
 
@@ -28,9 +28,9 @@
 | D-P3-4 | `post_merge` 證據從哪裡來？（§2） | A 合併後在目標分支上跑的檢查／B 只核對合併結果 | **A**，Owner 已決（2026-12-26）；測試 repo 用自己的 workflow | T09、T20、T29 |
 | D-P3-5 | `review` 證據由誰提供？（§2） | A 另設獨立的審查帳號／B Owner 每張親自審。**兩者都要先把 PR 作者的帳號與審查者分開** | **B**，Owner 已決（2026-12-26）：開發改用機器帳號開 PR，Owner 用自己的帳號審查 | T20 |
 | D-P3-8 | 簽發、核准、撤銷怎麼證明是 Owner 做的？（§5） | 甲 離線簽章／乙 GitHub 帳號動作／丙 受保護分支上的紀錄 | 測試期乙，與 D-P3-5 用同一組帳號；進正式 repo 前重新評估，取捨見 §5 | T11、T21、T23 |
-| D-P3-9 | `docs/board.json` 是否列為受保護路徑？（§6） | A 不列／B 列入 | A | T06b |
+| D-P3-9 | `docs/board.json` 是否列為受保護路徑？（§6） | A 不列／B 列入 | **A**，Owner 已決（2026-12-26） | T06b |
 | D-P3-10 | 卡住的操作多久要通知 Owner、用什麼管道？（§7） | 期限由 Owner 填；管道 A 沿用 ALERT／B 寫檔，並以非 0 結束碼結束 | 測試期 B；期限要長於合併後檢查的最長時間 | T22、T23 |
-| D-P3-12 | 預算與 `loop_fingerprint` 的定義？（§4） | 每日上限由 Owner 填；指紋 A 原始碼的雜湊／B 人工填的版本字串 | 每日上限**測試 repo 約 10、正式 repo 從 1 開始**（逐 repo 設定）；指紋 A | T18 |
+| D-P3-12 | 預算與 `loop_fingerprint` 的定義？（§4） | 每日上限由 Owner 填；指紋 A 原始碼的雜湊／B 人工填的版本字串 | 每日上限**測試 repo 10、正式 repo 1**（逐 repo 設定）；指紋 **A**：引擎與相依的原始碼雜湊。都是 Owner 已決（2026-12-26） | T18 |
 | D-P3-13 | 整合測試在哪裡跑？（§7） | A 先由獨立驗證者在本機手動跑／B 先改 CI | A | T13 |
 | D-P3-16 | 新增的檔案一開始就可執行，算不算「改變執行權限」？（§7） | A 算，由 Owner 處理／B 不算，照一般新增檔案 | A；決定前 T32 先照較嚴的 A 做，改成 B 只要拿掉一條規則 | —（不卡 T32，T13 之前確認） |
 | D-P3-17 | 因連結、子模組、執行權限被擋時，稽核要不要寫出原因？（§7） | A 不寫，沿用「變更檔案清單不可用」／B 擴充凍結的 `PlatformStatus` 與理由碼 | A；測試期常分不清原因時再改 B | —（不卡 T32，T13 之前確認） |
@@ -220,7 +220,7 @@ v1 pr=<PR 編號> base=<目標分支> runs=<執行編號>.<第幾次>,<執行編
 - B repo 根目錄新資料夾：在產品資料夾之外，同樣不能自動合併，但要另外列入保護清單。
 - C 沿用 YAML 多檔：要新增相依，且多檔可能不一致。
 
-**格式**（A 的範例；欄位內的數值與來源不是定案）
+**格式**（A 的範例；repo、編號與名稱都是假的）
 
 ```json
 {
@@ -231,9 +231,13 @@ v1 pr=<PR 編號> base=<目標分支> runs=<執行編號>.<第幾次>,<執行編
       "mode": "off",
       "max_merges_per_day": 10,
       "evidence_sources": {
-        "ci": [], "ci_confirmation": [],
-        "security": [], "security_confirmation": [],
-        "acceptance": [], "review": [], "post_merge": []
+        "ci": [{ "check": "tests", "workflow": ".github/workflows/ci.yml", "event": "pull_request" }],
+        "ci_confirmation": [{ "context": "confirmed/ci", "bot_account_id": 200 }],
+        "security": [{ "check": "scan", "workflow": ".github/workflows/scan.yml", "event": "pull_request" }],
+        "security_confirmation": [{ "context": "confirmed/security", "bot_account_id": 200 }],
+        "post_merge": [{ "check": "smoke", "workflow": ".github/workflows/after.yml", "event": "push" }],
+        "acceptance": [{ "context": "acceptance", "bot_account_id": 200 }],
+        "review": [{ "reviewer_account_id": 300 }]
       }
     }
   ],
@@ -245,7 +249,12 @@ v1 pr=<PR 編號> base=<目標分支> runs=<執行編號>.<第幾次>,<執行編
 - `mode`：**每個 repo 各自**是 `off`、`observe` 或 `on`，沒有全域的 `mode`。所以把測試 repo 設成 `on`，不會讓只供觀察的 repo 一起開放。沒有列出的 repo 等於 `off`。本案其他文件的「`pr_merge_policy.enabled` 開啟」等於**該 repo** 的 `mode` 是 `on`。
 - 不改 port：`PolicyPort::policy` 本來就收到整個請求，所以依**請求的 repo** 回答，只有該 repo 的 `mode` 是 `on` 時 `dispatch_enabled` 才是 true。
 - `evidence_sources`：workflow 類的每一項寫檢查名稱、workflow 檔路徑與事件；commit status 類（`acceptance` 與兩個 `*_confirmation`）寫名稱（context）與機器人帳號編號，三者的名稱不可相同，`*_confirmation` 各最多一項；審查類寫帳號編號。空的代表沒有來源，得到 `Unknown`。
-- `protected_paths`：只能在內建清單之外**增加**，不可為空。
+  - `check` 是 job 的名稱。`event` 固定跟著閘門：`ci`、`security` 是 `pull_request`，`post_merge` 是 `push`；寫別的就無效。
+  - **`bot_account_id` 填 GitHub App 的機器人帳號編號，不是 App 編號（App ID）**。查法：`gh api "users/<App 名稱>[bot]" --jq .id`。兩種都是數字，程式分不出來；填錯的結果是該項（`acceptance`，或有確認記錄的 `ci`、`security`）一直是 `Unknown`，不會放行。
+  - `reviewer_account_id` 填審查者帳號的編號，查法：`gh api users/<帳號> --jq .id`。
+- `max_merges_per_day`：0 以上的整數，0 代表不可合併。
+- `protected_paths`：只能在內建清單之外**增加**，不可為空。寫從 repo 根目錄起算的路徑，用 `/` 分隔，不收萬用字元、`.`、`..`。
+- 同一個清單裡不可有兩筆相同的內容；repo 名稱只差大小寫也算重複。大小上限 64 KiB。
 - 每個欄位都必填。**以下任一種情況，整份檔案無效，一律 DENIED**：檔案不存在、讀不到、超過大小上限、不是 UTF-8、不是合法 JSON、缺欄位、多欄位、同一欄位出現兩次、型別或值不對、`version` 不認得。不使用預設值，也不沿用上次的內容。
 
 **前置：任何 repo 的 `mode` 離開 `off`（含 `observe`）之前**，Owner 要先把 `settings/` 與組裝 crate 加進 guard 的 `guard-change` 清單（T28），並完成連結、子模組與執行權限的判斷（T32，§7），以及 `ci`、`security` 的確認記錄（T33，§2；三者與 [07](07-tasks.md) 開頭的規定相同）。引擎內建的清單只擋「自動合併」；這兩處目前不在 guard 的清單，人工合併時不會特別要求標籤。
@@ -256,13 +265,16 @@ v1 pr=<PR 編號> base=<目標分支> runs=<執行編號>.<第幾次>,<執行編
 - 只讀 **AIAD 自己 repo 的 `main`**，先取得 commit SHA，再讀那個 commit 的檔案。不讀工作目錄，也不讀標的 repo 或 PR 的版本。測試 repo 的內容因此不能改變自己的權限。
 - 每次判定重新讀取。讀不到就 DENIED。
 
-**立刻停止**（建議，尚待 Owner 確認）：改檔案要經過 PR，不夠快。另設**本機停止檔**：存在或無法確認時，所有 repo 的 `mode` 都視為 `off`。它只能關閉，不能開啟，也不能改其他設定。
+**立刻停止**（Owner 已決（2026-12-26），要做）：改檔案要經過 PR，不夠快。另設**本機停止檔**：存在或無法確認時，所有 repo 的 `mode` 都視為 `off`。它只能關閉，不能開啟，也不能改其他設定。
+- 不讀內容，只看有沒有。是資料夾或連結也算有；檔名只要以它開頭就算（不分大小寫），例如編輯器自動補成 `STOP.txt`。
+- 它的路徑由組裝程式以絕對路徑傳入（T25 決定位置），所在資料夾要先存在。資料夾不存在、讀不到，或路徑不是絕對路徑，都當作停止。
+- 每次判定都在讀完政策檔之後才看，所以判定途中放上去也有效。已經送出的合併不受影響，照常對帳。
 
 **執行中的數值（D-P3-12）**
 - `policy_digest`：上述檔案原始內容的 SHA-256。檔案任何改動（包括改另一個 repo）都會讓所有舊 grant 失效，要重新簽發。這樣較麻煩，但不會漏。
-- `loop_fingerprint`：文件**查不到**定義。A（建議）＝組裝 crate 建置時記下引擎與組裝 crate 兩個 `src/` 內容的 SHA-256，改版後舊 grant 自動失效；B＝人工填版本字串，容易忘記更新。
+- `loop_fingerprint`（Owner 已決（2026-12-26）：A）：**引擎與相依的原始碼雜湊**（SHA-256），由組裝 crate 在建置時記下，改版後舊 grant 自動失效；組裝 crate 自己的 `src/` 照原建議一併計入。涵蓋的檔案清單與算法由 T18 寫明。不採 B（人工填版本字串，容易忘記更新）。
 - 預算：凍結的 `IdempotencyStorePort` 只能列出未結案的操作，**數不出當日合併數**。改用 T18 的**請求紀錄**：組裝程式先判定，得到 ALLOWED 才保存原請求，保存成功才送出（§7）。當日數量＝同一個 repo 當天（UTC）保存的其他請求數，不含正在判定的這一筆。最後沒送出的也算，所以只會多算，不會少算。讀不到、有損壞就當作沒有預算。
-- 每日上限由 Owner 填，建議測試 repo 約 10、正式 repo 從 1 開始；0 代表不可合併。**中途調高（或改政策檔任何一處）會改變 `policy_digest`，所有 repo 的舊 grant 都失效，要重新簽發**，所以測試 repo 一開始就給夠用的數字。
+- 每日上限：測試 repo 10、正式 repo 1（Owner 已決（2026-12-26））；0 代表不可合併。檔案格式不分測試與正式，由 Owner 在加入 repo 時填對。**中途調高（或改政策檔任何一處）會改變 `policy_digest`，所有 repo 的舊 grant 都失效，要重新簽發**，所以測試 repo 一開始就給夠用的數字。
 - 邊界：上限 1 時，當天第一筆可過、第二筆不可過；`execute` 重新判定同一筆時不把自己算進去。
 - 時鐘：`SystemClock` 回系統 UTC 時間；讀不到就回錯誤，由 P2 規則得到 DENIED。
 
@@ -299,14 +311,14 @@ v1 pr=<PR 編號> base=<目標分支> runs=<執行編號>.<第幾次>,<執行編
 
 **影響**：T11、新工單 T21；選乙或丙還會影響 T20。
 
-## 6. `docs/board.json` 是否受保護（待 Owner 決定）
+## 6. `docs/board.json` 是否受保護（Owner 已決（2026-12-26）：A 不列）
 
 **矛盾**：01 的 CS-P3-2 把它列為受保護；程式的內建清單沒有它，測試也把它當一般檔案。
 
-- **A 不列（建議）**：guard 規定每張工單的 PR 都要更新自己的看板卡，列入後**沒有任何正常 PR 能自動合併**。看板內容也不是證據（§2），改看板不會讓合併通過。代價：自動合併的 PR 可能順帶改到其他卡片，要靠獨立驗收把關。
+- **A 不列（Owner 已決）**：guard 規定每張工單的 PR 都要更新自己的看板卡，列入後**沒有任何正常 PR 能自動合併**。看板內容也不是證據（§2），改看板不會讓合併通過。代價：自動合併的 PR 可能順帶改到其他卡片，要靠獨立驗收把關。
 - **B 列入**：看板的每次改動都由 Owner 合併；代價是自動合併基本上用不到。
 
-選 A 時由 T06b 一併修正 01 的文字；選 B 時由政策檔的 `protected_paths` 加入，不改 core。
+01 的文字已一併修正。
 
 ## 7. 其他補充規格
 
@@ -368,7 +380,7 @@ Owner 2026-12-26 決定：PR 含符號連結、子模組，或改變執行權限
 |---|---|---|
 | 1 | 旗標關閉「照常判定」與程式不符 | §1；08 改為每個 repo 各自的 `mode`（三態），標待決 |
 | 2 | S-DA-04-2 禁止第二個執行端 | §3；已決，由 T05 改 `.feature` |
-| 3 | `docs/board.json` 是否受保護 | §6，待決；01 已加註 |
+| 3 | `docs/board.json` 是否受保護 | §6，已決（不列）；01 已修正 |
 | 4 | YAML 設定檔不存在，且不能讀 YAML | §4；02 已加註 |
 | 5 | 結構測試禁止 `src/` 呼叫 `register_verified` | 07 的 T10 寫明：登記入口由組裝程式呼叫，引擎內仍不可呼叫 |
 | 6 | 白名單由誰把關寫了兩種 | 統一：`PolicyPort` 把白名單併入 `dispatch_enabled`，03、07 已改 |
