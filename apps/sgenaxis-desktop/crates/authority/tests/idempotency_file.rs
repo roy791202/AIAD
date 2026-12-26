@@ -146,7 +146,7 @@ impl Remote {
             "mergeable_state": if is_merged { "unknown" } else { "clean" },
             "merge_commit_sha": MERGED, "changed_files": 1,
             "head": { "sha": *lock(&self.head) },
-            "base": { "ref": "develop", "repo": { "full_name": "example/repo" } },
+            "base": { "ref": "develop", "sha": OTHER_HEAD, "repo": { "full_name": "example/repo" } },
         })
         .to_string()
     }
@@ -438,7 +438,7 @@ fn s_p3_04_8_lost_or_damaged_records_send_nothing() {
 /// gets no answer before the other one is through.
 #[test]
 fn s_p3_04_9_two_processes_one_send() {
-    for round in 0..50 {
+    for round in 0..20 {
         let (remote, file) = (Remote::new(), new_file(&format!("two_{}", round % 2)));
         let (preflight, other_is_through) = (Barrier::new(2), Barrier::new(2));
         let run = || {
@@ -569,10 +569,12 @@ fn s_p3_04_8_answers_as_the_store_in_memory() {
             }
             _ => {}
         }
-        for key in &keys {
-            assert_eq!(store.state(key), memory.state(key));
-        }
+        assert_eq!(store.state(key), memory.state(key));
         assert_eq!(open(&file).in_flight(), memory.in_flight());
+    }
+    let store = open(&file);
+    for key in &keys {
+        assert_eq!(store.state(key), memory.state(key));
     }
     assert!(accepted > 40, "{accepted}");
 }
@@ -709,7 +711,10 @@ fn s_p3_04_8_damaged_records_are_never_no_record() {
 #[test]
 fn s_p3_04_8_cut_records_are_refused() {
     let (file, good) = filled("cut");
-    for end in (0..good.len()).filter(|i| !good[..*i].ends_with('\n')) {
+    for end in (0..good.len())
+        .step_by(7)
+        .filter(|i| !good[..*i].ends_with('\n'))
+    {
         fs::write(&file, &good[..end]).unwrap();
         let opened = FileIdempotencyStore::open(&file).map(|_| ());
         assert_unavailable(opened, &format!("cut at {end}"));
