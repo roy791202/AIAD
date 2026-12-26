@@ -42,3 +42,9 @@ Feature: Credentials load from a secure source and never leak (cross-cutting)
     Given a token whose scope exceeds least privilege (for example admin)
     When an adapter checks the token at startup
     Then it is refused, and the test and production tokens come from distinct configured sources
+
+  @S-P3-02-6
+  Scenario: Request text that looks like a credential is not recorded (security)
+    Given a request whose subject, resource or target contains text shaped like a credential
+    When the request is evaluated
+    Then the decision is DENIED and no field of the audit event, the operation key included, contains that text

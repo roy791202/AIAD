@@ -1,14 +1,14 @@
 # AIAD P3.0 Delegated Authority — TDD（預製期步驟 6）
 
 > **層級：[L2 介面→L3 測試]**。每情境列測試（名稱帶情境 ID、層級）、fixtures/seams、valid-RED、追溯。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）**，唯 OQ-4 誤報率數值 Prod 前待補。
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 
 ## 1. 測試策略（P3 和 P2 不同）
 
 - **不重測純判定邏輯**：default-deny/exact/no_implicit_grant/AT-G1/forbidden 的核心判定已由 **P2 單元測試**覆蓋。P3 測三類：
   - **U 單元（離線、可決定性）**：真實 adapter 的**請求建構**與**回應映射**，透過注入的「命令/HTTP 執行器 seam」餵**錄製回應**，不連網；app 用假 Port 測（延續 P2）。
   - **S 結構（型別＋源碼掃描，非執行期斷言）**：治理不變量（無繞過面、分層、窄埠、祕密不外漏）。
-  - **I 整合（對 test/staging repo、CI gated、`#[ignore]`）**：真實端到端 evaluate→merge→audit 與真實失敗/降級。
+  - **I 整合（對 test/staging repo、`#[ignore]`，執行地點待決 D-P3-13）**：真實端到端 evaluate→merge→audit 與真實失敗/降級。
 - **降級與平台情境**：U 以 seam 模擬 `Unavailable`/逾時/不明；I 以 test repo 真實驗證。
 
 ## 2. Fixtures / Seams（讓真實 adapter 可離線單元測試）
@@ -33,6 +33,9 @@
 | 01-7 | `s_p3_01_7_evidence_bound_to_head` | U | 證據 head≠判定 head → 不算滿足 |
 | 01-8 | `s_p3_01_8_incomplete_filelist_failsafe` | U | 檔案清單讀不完整 → 非 ALLOWED |
 | 01-9 | `s_p3_01_9_reports_renamed_old_path` | U | 改名/搬移時讀取 adapter 回報新舊兩路徑（餵 diff_scope；T04b 實作） |
+| 01-10 | `s_p3_01_10_paths_are_restored` | U | 錄製含引號／跳脫字元的清單 → 還原後比對；還原不了 → 清單不完整 |
+| 01-11 | `s_p3_01_11_no_source_is_unknown` | U | 沒有設定來源 → `Unknown` |
+| 01-12 | `s_p3_01_12_source_identity_checked` | U | 名稱相同但來源或 head 不符 → 不算通過 |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
 
 **S-P3-02 祕密載入**
@@ -41,6 +44,7 @@
 | 02-3 | `s_p3_02_3_no_secret_in_audit_log` | S | 掃描：audit/log/error 無 token/approval_ref |
 | 02-4 | `s_p3_02_4_cred_type_not_in_inner` | S | 掃描：core/ports/app 無憑證型別 |
 | 02-5 | `s_p3_02_5_overprivileged_token_refused` | U | admin/過大 token → 拒；測試/正式 token 分開 |
+| 02-6 | `s_p3_02_6_credential_like_text_withheld` | U | 稽核所有欄位改寫固定字句、判定 DENIED |
 
 **S-P3-03 真實合併執行器**
 | 03-1 | `s_p3_03_1_allowed_merges_once` | U | 假 CommandRunner：請求含 expected head、只呼叫一次（**不含真實合併**；真合併 I 測試在 T13＝07-1/07-2） |
@@ -52,6 +56,8 @@
 | 03-7 | `s_p3_03_7_no_secret_in_audit` | U＋S | 稽核記 op id、無 token |
 | 03-8 | `s_p3_03_8_head_advanced_match_head_blocks` | U（真實 I 見 07-8） | 錄製 head 前進 → match-head 失敗、不合併（真實在 T14b/07-8） |
 | 03-9 | `s_p3_03_9_protected_path_denied_unreadable_list_denied` | U | 受保護路徑（政策/登錄/引擎原始碼）即使有 grant→DENIED、executor 未呼叫；**改名/搬移舊路徑亦命中（舊路徑由讀取 adapter T04b 提供）**；**清單檔與白名單設定本身受保護、一律從可信 base 讀（不用 PR 自帶版本）**；清單缺漏/讀不到→DENIED |
+| 03-10 | `s_p3_03_10_base_reread_before_send` | U | 送出前 base 或 head 不符 → `Rejected`、沒有送出指令 |
+| 03-11 | `s_p3_03_11_uncertain_is_unavailable` | U | 逐一餵錄製失敗；不認得的一律 `Unavailable` |
 
 **S-P3-04 post-merge/RECONCILE/冪等**
 | 04-1 | `s_p3_04_1_duplicate_noop` | U | 同 key 重複 → NO_DUPLICATE_EFFECT、不再呼叫 |
@@ -62,6 +68,12 @@
 | 04-6 | `s_p3_04_6_timeout_reconcile_not_retry` | U | 逾時 → 非 ALLOWED；恢復走 RECONCILE、不重發合併 |
 | 04-7 | `s_p3_04_7_lost_response_never_retried` | U | 回應遺失 → 不重發合併、改 RECONCILE |
 | 04-8 | `s_p3_04_8_inflight_survives_restart` | U | 程序重啟後同 key → 不重發、對帳 in-flight（**OQ-8 已決：test 期檔案式、過 port**） |
+| 04-9 | `s_p3_04_9_two_processes_one_send` | U | 兩個 store 開同一檔案 → 只有一個保留成功 |
+| 04-10 | `s_p3_04_10_stuck_is_reported` | U | 先 `reconcile`；超過期限 → 一筆通知；executor 未呼叫 |
+| 04-11 | `s_p3_04_11_no_reliable_time_reported` | U | 時間不可靠 → 立刻通知 |
+| 04-12 | `s_p3_04_12_manual_settlement` | U | 結案另存一筆；沒有證明 → 不接受 |
+| 04-13 | `s_p3_04_13_audit_single_writer` | U | 鎖被占用 → 錯誤；檔案每行完整 |
+| 04-14 | `s_p3_04_14_audit_incremental` | U | 追加讀取量不隨檔案成長；外部改動 → 完整檢查 |
 
 **S-P3-05 真實授權來源**
 | 05-1 | `s_p3_05_1_verified_grant_allows` | U＋I | 真驗證通過 grant → ALLOWED（端到端） |
@@ -70,6 +82,10 @@
 | 05-4 | `s_p3_05_4_revoked_denied` | U | 撤銷 → DENIED |
 | 05-5 | `s_p3_05_5_empty_default_deny` | U | 無匹配 → DENIED |
 | 05-6 | `s_p3_05_6_rejects_unverified_registration` | U | 未驗證來源登錄被拒 |
+| 05-7 | `s_p3_05_7_unproven_revocation_refused` | U | 無證明／內容不符 → 拒絕並留紀錄 |
+| 05-8 | `s_p3_05_8_proven_revocation` | U | 撤銷後 DENIED；已送出 → RECONCILE |
+| 05-9 | `s_p3_05_9_approval_bound_to_content` | U | 逐一改動每個欄位 → 未驗證 |
+| 05-10 | `s_p3_05_10_canonical_repo_name` | U | 非正式寫法 → 登記拒絕；請求不匹配 |
 
 **S-P3-06 結構治理（全 S：型別＋源碼掃描，非執行期斷言）**
 | 06-1 | `s_p3_06_1_no_forbidden_identifiers` | S | adapters 無 force_push/bypass/self_grant/self_modify |
@@ -77,6 +93,10 @@
 | 06-3 | `s_p3_06_3_merge_port_narrow` | S | 型別：merge 無 force/target-override 等繞過參數 |
 | 06-4 | `s_p3_06_4_no_cred_type_leak` | S | core/ports/app 無憑證型別 |
 | 06-5 | `s_p3_06_5_gh_command_allowlist` | S | 掃描：github adapter 僅白名單指令，無 --admin/gh api 寫入/force |
+| 06-6 | `s_p3_06_6_engine_has_no_process` | S | 引擎維持全部禁令；組裝 crate 只有一個檔案可啟動程序 |
+| 06-7 | `s_p3_06_7_designated_executors` | S | 完整清單比對，多一個或少一個都失敗 |
+| 06-8 | `s_p3_06_8_no_fakes_with_real_executor` | U＋S | 逐一換成 fake 或缺少 → 不啟動 |
+| 06-9 | `s_p3_06_9_request_stored_first` | U | 判定不是 ALLOWED → 不保存；寫不進去 → 不送出；重啟後可對帳 |
 
 **S-P3-07 整合驗證（全 I：test repo、CI gated、`#[ignore]`）**
 | 07-1 | `s_p3_07_1_merge_audit_ok_it` | I | 真合併＋稽核完整、無祕密 |
@@ -95,7 +115,14 @@
 | 08-3 | `s_p3_08_3_flag_off_stops_now` | U | 關 flag 即停、免改碼 |
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
-| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15b 實作）**；預設只 test repo |
+| 08-6 | `s_p3_08_6_nonallowlisted_target_refused` | U | 標的不在白名單 → 拒；**白名單從可信 base 讀（非 PR 自帶、PR 改不可放寬，T15 實作）**；預設只 test repo |
+| 08-7 | `s_p3_08_7_observe_records_would_be` | U | 一筆 DENIED＋`would_be:*` 與原本的理由；`off` 時不觀察 |
+| 08-8 | `s_p3_08_8_observe_has_no_effect_ports` | S | 型別檢查 |
+| 08-9 | `s_p3_08_9_bad_policy_file_denies` | U | 表格逐一涵蓋 → DENIED |
+| 08-10 | `s_p3_08_10_trusted_commit_and_local_stop` | U | 其他版本不採用；停止檔只能關閉 |
+| 08-11 | `s_p3_08_11_running_values` | U | 逐一缺少／用盡 → DENIED；grant 不符 → BLOCKED。邊界：上限 1 時當天第一筆可過、第二筆不可過；`execute` 重新判定同一筆不把自己算進去；上限 0 一律不可過 |
+| 08-12 | `s_p3_08_12_mode_per_repository` | U | 逐 repo 判定；未列出等於 off |
+| 08-13 | `s_p3_08_13_observe_assembly` | U＋S | 沒有建立執行端；其他 mode 不觀察 |
 
 ## 4. valid-RED 策略（greenfield）
 
@@ -104,11 +131,11 @@
 - **I 整合**：空殼不真合併 → 期望 test repo 真合併的整合測試**失敗＝RED**（CI gated）；實作後對 test repo GREEN。
 - 皆為 greenfield，先看到有效失敗再寫實作。
 - **T07/T09 的 valid-RED 確認**：
-  - **T07（冪等 04-1/04-2）**：若 P2 實作後 app 已具同 key no-op 冪等，則 04-1/04-2 在 P3 **屬回歸測試（維持 GREEN）**，驗證接上真實 adapter 後仍成立；不勉強製造 RED。若 P2 尚無此邏輯，則對空殼期望 `NO_DUPLICATE_EFFECT` 失敗＝RED、補邏輯後 GREEN。冪等後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟保證見 04-8）。
+  - **T07（冪等 04-1/04-2）**：P2 的 app 已具同 key no-op 冪等，所以 04-1/04-2 在 P3 **屬回歸測試（維持 GREEN）**，驗證接上真實 adapter 後仍成立；不勉強製造 RED。冪等後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟保證見 04-8）。
   - **T07 新增 04-8（跨程序重啟）**：程序重啟後同 operation key 仍不得重發合併——此為**有效 RED**（空殼無跨重啟紀錄）；持久化後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟成立），測試以注入的紀錄儲存 port 表達期望。
-  - **T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試 04-4/04-7）**：空殼尚無 post-merge 驗證與不重試邏輯，期望 `BLOCK_DOWNSTREAM_AND_ESCALATE` 且無重發＝**RED**；補 app 邏輯後 GREEN。
+  - **T09（post-merge 失敗→BLOCK_DOWNSTREAM＋不重試 04-4/04-7）**：P2 的 app 已有這兩段邏輯；RED 來自真實狀態 adapter 還不會讀 post-merge 結果。app 本身的部分屬回歸，不勉強製造 RED。
   - 以上 app 內部補邏輯皆**不改 app 對外契約**，與「app 介面不變」不矛盾。
-- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T13b/T14/T14b**，它們相依於 T06b（受保護路徑清單）、T12c（gh 指令白名單）、T15（旗標關卡）、T15b（標的白名單）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
+- **防護先於真實合併（排程不變量）**：所有對**真實 repo 的寫入（I 測試）集中在整合工單 T13/T14/T14b**，它們相依於 T06b（受保護路徑清單）、T12c（gh 指令白名單）、T15（旗標與標的白名單關卡）；特徵工單（T05/T06/T06b/T08/T11）的 U 測一律用**假 CommandRunner／錄製回應**，不對真實 repo 發出寫入。
 
 ## 5. 降級／平台／依賴失效覆蓋
 
@@ -122,19 +149,19 @@
 - `tests/structural.rs` 擴充：真實 adapter 源碼不得出現 force/bypass/self_grant/self_modify 識別字；憑證型別不外漏；merge 埠型別窄。
 - 這些是**結構保證**（S 類），不是執行期 assert。
 
-## 7. 追溯表（Story↔情境↔測試↔Task，Task 於步驟 7 補）
+## 7. 追溯表（Story↔情境↔測試↔Task）
 
 | Story | 情境→測試 | Task（步驟 7） |
 |---|---|---|
-| S-P3-01 | 01-1..6 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T-P3-… |
-| S-P3-02 | 02-1..4 → `s_p3_02_*` | … |
-| S-P3-03 | 03-1..7 → `s_p3_03_*` | … |
-| S-P3-04 | 04-1..6 → `s_p3_04_*` | … |
-| S-P3-05 | 05-1..6 → `s_p3_05_*` | … |
-| S-P3-06 | 06-1..4 → `s_p3_06_*`（S） | … |
-| S-P3-07 | 07-1..6 → `s_p3_07_*`（I/U） | … |
-| S-P3-08 | 08-1..5 → `s_p3_08_*` | … |
+| S-P3-01 | 01-1..12 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20 |
+| S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12、T12c、T27 |
+| S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12 |
+| S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
+| S-P3-05 | 05-1..10 → `s_p3_05_*` | T10、T11、T21 |
+| S-P3-06 | 06-1..9 → `s_p3_06_*`（S） | T01、T05、T12、T12c、T18、T24、T25 |
+| S-P3-07 | 07-1..9 → `s_p3_07_*`（I/U） | T13、T14、T14b |
+| S-P3-08 | 08-1..13 → `s_p3_08_*` | T15、T16、T17、T18、T19、T30 |
 
 ## 8. 下一步
 
-核准後進**步驟 7（工單）**：把 8 Story 拆成一輪可做完、可獨立合併的 Task（估工時），對應模組/層與本步測試路徑；每張工單列涵蓋情境 ID。
+工單見 [07](07-tasks.md)。S-DA-04-2 的現有結構測試與 T05 衝突，處理方式見 [09 §3](09-open-decisions.md)。

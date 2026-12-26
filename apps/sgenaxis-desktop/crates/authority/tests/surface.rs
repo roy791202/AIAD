@@ -2,6 +2,7 @@
 //! cannot see macro output, built-up strings or a harmless name for a harmful thing.
 mod support;
 
+use eluslot_authority::adapters::seam::*;
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
 use serde_json::{json, Value};
@@ -303,6 +304,10 @@ fn unpinned_methods(_file: &str, tokens: &[Token]) -> Vec<String> {
             "IdempotencyStorePort",
             &["state", "reserve", "complete", "release", "in_flight"],
         ),
+        // PD-P3-DA-SHELL-01: not ports, but just as narrow.
+        ("CommandRunner", &["run"]),
+        ("HttpClient", &["get"]),
+        ("SecretSource", &["secret"]),
     ]);
     trait_methods(tokens)
         .into_iter()
@@ -322,7 +327,7 @@ fn s_da_structural_port_signatures_are_pinned() {
     let hits = in_sources(unpinned_methods);
     assert!(hits.is_empty(), "{hits:#?}");
     let declared = in_sources(|_, tokens| trait_methods(tokens).into_keys().collect());
-    assert_eq!(declared.len(), 10);
+    assert_eq!(declared.len(), 13);
 
     type Key = OperationKey;
     type Req = AuthorityRequest;
@@ -355,6 +360,11 @@ fn s_da_structural_port_signatures_are_pinned() {
     let _: fn(&mut dyn IdempotencyStorePort, &Key, u64) -> PortResult<()> =
         |p, k, v| p.release(k, v);
     let _: fn(&dyn IdempotencyStorePort) -> PortResult<InFlight> = |p| p.in_flight();
+    type Run = fn(&dyn CommandRunner, &str, &[&str], Option<&Secret>) -> PortResult<CommandOutput>;
+    let _: Run = |r, program, args, secret| r.run(program, args, secret);
+    let _: fn(&dyn HttpClient, &str, Option<&Secret>) -> PortResult<HttpResponse> =
+        |c, url, secret| c.get(url, secret);
+    let _: fn(&dyn SecretSource) -> PortResult<Secret> = |s| s.secret();
 
     assert_caught(
         unpinned_methods,
@@ -366,6 +376,10 @@ fn s_da_structural_port_signatures_are_pinned() {
                 "trait ClockPort { fn now_utc(&self); fn set(&mut self) {} }",
             ),
             ("ports/mod.rs", "trait IdentityPort { }"),
+            (
+                "adapters/seam.rs",
+                "trait HttpClient { fn get(&self); fn post(&self); }",
+            ),
         ],
     );
     assert_quiet(

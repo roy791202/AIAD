@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-25T21:33:23+08:00",
+  "updatedAt": "2026-12-26T02:05:01+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34267,7 +34267,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-25T23:08:21+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34282,7 +34282,7 @@
           "given": "MonitorStatePort has no prior successful tick",
           "when": "a monitor tick completes successfully",
           "then": "the last-successful-tick time recorded is \"2026-12-19T03:00:00+08:00\"",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-2",
@@ -34290,7 +34290,7 @@
           "given": "GitHubStatusPort reports \"unavailable\" this tick",
           "when": "a monitor tick runs",
           "then": "the monitor records a degraded state with the reason",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-3",
@@ -34298,7 +34298,7 @@
           "given": "",
           "when": "the monitor records its own last-tick or degrade state",
           "then": "it writes only its own liveness state, through MonitorStatePort",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-05-4",
@@ -34306,7 +34306,7 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "the monitor records a degraded state with a reason",
           "then": "the recorded reason contains no token and no secret",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -34314,6 +34314,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "情境 05-1～05-4 標 Red：PD-ALERT-LIVENESS-01 的測試已存在（tests/liveness.rs 的 s_alert_05_1～05_4），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -34517,14 +34522,16 @@
       "level": "Task",
       "title": "T04 核對 guard 放行 monitor 設 Yellow/Red＋notes（OQ-3）",
       "parentId": "S-ALERT-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-26T07:29:00+08:00",
+      "updatedAt": "2026-12-26T08:01:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/394",
       "estimate": {
         "hours": 2
       },
@@ -34538,6 +34545,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "OQ-3：優先路 1（不動 guard）；若需動 guard＝路 2 敏感變更，另開 guard-change 工單（guard-change 標籤＋CODEOWNERS），不在本卡改保護檔。為 T03/T10 進 PR 前置。"
+        },
+        {
+          "at": "2026-12-26T08:01:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。核對結論：路 1，不需要改 guard；保護檔未動。範圍：.github/ai-dev-guard/、.githooks/、validate-board.ps1（三份內容相同）。佐證：在暫存 repo 的看板副本上，用執行檔標黃燈與紅燈（含原因、備註、歷程、updatedAt），本機驗證、pre-commit 檢查與 CI guard 腳本都放行；對照組（沒填原因、沒追加歷程、設 Done／藍燈）都被擋下。沒有用到真的看板，也沒有啟用監控。限制：T10 尚未完成，FIX 卡是依規格手工做的，不是 monitor 的實際輸出；T10 完成時要用實際輸出再驗一次。FIX 卡要跟修正程式放在同一個 PR 進 main，因為只改看板的 PR 不可新增卡片。本卡只有核對與記錄，沒有自動化測試適用；tdd=Green 表示沒有失敗的測試，scenarioIds 空。"
         }
       ],
       "history": [
@@ -34547,6 +34559,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T08:01:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #394；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -35094,14 +35113,16 @@
       "level": "Task",
       "title": "T14 monitor 自身 last-tick／降級記錄＋呈現",
       "parentId": "S-ALERT-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-25T23:08:21+08:00",
+      "updatedAt": "2026-12-26T02:05:01+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/389",
       "estimate": {
         "hours": 2
       },
@@ -35121,6 +35142,26 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "完成定義含待實作期補值：D-1-form（呈現 surface＝log／看板欄位，情境斷言 surface-agnostic）。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "決定：D-1-form 由 Owner 於 2026-12-20 定為看板最上層欄位；第三批 2026-12-25 核准「只開發不啟用」。欄位由 alert_monitor.show_on_board.enabled 控制，預設關閉（協調者裁決）。沒有啟用監控、沒有安裝排程。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。開關打開且為 write 模式時，每次完成檢查後把 state.json 的最近成功時間與降級原因抄到 docs/board.json 最上層的 monitor；observe、exit 2／5／6 不寫。寫過的內容先記在 marks.json，board restore 認得並去掉，state.json 損壞時也可以；人改過的值仍拒絕還原。關閉開關後由下一次完成的檢查（write 模式）或 board restore 去掉舊欄位。既有測試沒有修改。保護檔不必改。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "by": "dev-agent",
+          "text": "啟用前要 Owner 決定：打開後每次檢查都會改看板，git 一直顯示有未提交的變更，main 有新看板時 git pull 會被擋，要先跑 board restore；會自動 commit 看板的程式會讓 monitor 之後以 exit 5 停住（OQ-R7 未決）；EluSlot App 目前不顯示這個欄位。"
+        },
+        {
+          "at": "2026-12-26T02:05:01+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正（#389）：exit 2 一律不寫看板欄位，包括只有一張卡片寫不進去的情況；看板上的 monitor 若不是 monitor 自己上次寫的值，只警告、不覆蓋，與 board restore 一致，--help 寫明如何恢復。exit 3 仍顯示降級原因，不變。"
         }
       ],
       "history": [
@@ -35130,6 +35171,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T23:08:21+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -36465,7 +36513,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-25T07:05:27+08:00",
+      "updatedAt": "2026-12-26T04:04:37+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36552,7 +36600,7 @@
           "given": "Telegram is on, in observe or write mode",
           "when": "the program is launched three times",
           "then": "one message is sent, naming the Task, the branch, the time without activity and the pull request if any",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-11",
@@ -36560,7 +36608,7 @@
           "given": "the branch for \"PD-DEMO-01\" is <state>",
           "when": "the program is launched",
           "then": "no message is sent for it",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-08-12",
@@ -36568,7 +36616,7 @@
           "given": "a message for \"PD-DEMO-01\" is due and Telegram cannot be reached",
           "when": "the program is launched",
           "then": "the event is not recorded as sent and the run is reported as degraded",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -36591,6 +36639,11 @@
           "at": "2026-12-24T23:50:44+08:00",
           "by": "dev-agent",
           "text": "情境 08-4～08-6 標 Red：PD-ALERT-BRANCH-PR-01 的測試已存在（tests/branch_pr.rs），尚未獨立驗收。08-4：s_alert_08_4_finished_work、s_alert_08_4_work_that_is_judged、s_alert_08_4_head_sha_decides、s_alert_08_4_other_repo_pr_ignored；08-5：s_alert_08_5_branch_fetch_fails、s_alert_08_5_github_unreadable、s_alert_08_5_one_question_fails、s_alert_08_5_no_candidates_no_token；08-6：s_alert_08_6_latest_activity、s_alert_08_6_unusable_times。08-5 的結果檔與 exit code 由 T27 補測。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T04:04:37+08:00",
+          "by": "dev-agent",
+          "text": "情境 08-10～08-12 標 Red：PD-ALERT-BRANCH-NOTIFY-01 的測試已存在（tests/branch_notify.rs），尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -36794,14 +36847,16 @@
       "level": "Task",
       "title": "T28 停住的分支推 Telegram",
       "parentId": "S-ALERT-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-24T19:00:00+08:00",
+      "startedAt": "2026-12-26T03:22:59+08:00",
+      "updatedAt": "2026-12-26T06:18:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/392",
       "estimate": {
         "hours": 2
       },
@@ -36825,6 +36880,16 @@
           "at": "2026-12-24T19:00:00+08:00",
           "by": "high-tier",
           "text": "分三批採納（07 §4.1）：本卡屬第二批，通知。observe 模式也推。"
+        },
+        {
+          "at": "2026-12-26T04:04:37+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。分支或 PR 停住、紅燈滿 60 分推一則 Telegram；observe、write 與看板過期時都推，預設關閉。推成功就先存 marks.json（kind=branch，鍵＝工單＋最後活動時間）；失敗 exit 3 下次再推，存不進去 exit 2 並停止其餘推送。訊息只有工單 ID、分支名、PR 編號與分鐘數。待確認：舊事件鍵不清除；最後活動的分支被刪不算新的停滯；多個 PR 時全部可合併才寫「CI 綠，等你合併」。只用假傳輸，沒有真的送出，也沒有啟用監控。見 PR #392。"
+        },
+        {
+          "at": "2026-12-26T06:18:05+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一點，已修：只有 PR 的 head 含分支（本機與 GitHub）最新 commit，且同工單沒有更新、未開 PR 的分支時，才寫「CI 綠，等你合併」；無法判斷就寫「沒有動靜」。已知限制：時鐘曾超前時可能少推一次；很多分支同時停住會連續推多則，每次以 60 秒為限。"
         }
       ],
       "history": [
@@ -36834,6 +36899,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T04:04:37+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #392；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -38264,13 +38336,15 @@
       "level": "Story",
       "title": "S-DA-05 冪等：重複事件無重複副作用（M-B）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "completedAt": "2026-12-25T23:17:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T23:17:26+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -38347,6 +38421,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-05-1～S-DA-05-4 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 25 個測試都有執行且通過。05-3：進行中的重放得 RECONCILE、不重送，對帳結案後得已記錄的結果（06 的註解）。05-4 依修訂後的情境文字驗收。冪等紀錄目前只有記憶體版本，跨重啟保存未測。NOT RUN：本機未跑 Linux、macOS；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #386，762815eb），4 個情境全 Green，4 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38356,6 +38440,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #386 已合併（762815eb）。"
         }
       ]
     },
@@ -38519,13 +38617,15 @@
       "level": "Story",
       "title": "S-DA-07 asset.publish 第二 domain＋兩 domain 一 core＋v0.2.0 回歸（M-C）",
       "parentId": "EPIC-P2-DELAUTH",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-23T10:00:00+08:00",
-      "updatedAt": "2026-12-23T10:00:00+08:00",
+      "completedAt": "2026-12-25T23:17:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立 Story 驗收通過，非實作者）",
+      "updatedAt": "2026-12-25T23:17:26+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 5
@@ -38635,6 +38735,16 @@
           "at": "2026-12-23T10:00:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/delegated-authority/（01–07）與 docs/bdd/S-DA-0*.feature。 新卡灰燈、未派工、未完成。P2 核心、fake-only、不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-DA-07-1～S-DA-07-6 全部 PASS，逐條對照 .feature 與實際斷言；子卡全部 Done、bdd 全 Green。main ab29db19b2183330d94aae194ec1c34314047d9a（Windows，本機），之後到本 PR 的 base 只有看板變更。cargo test -p eluslot-authority --locked --no-fail-fast：301 過、0 失敗、0 略過；看板列在本 Story 的 36 個 Rust 測試都有執行且通過。07-5 在本機重新執行 v0.2.0 基線套件：Python 3.12、3.14 各 36/36、無略過，validate_static.py 通過；zip 的 SHA-256 前後都是 3d66cc64280519120e30497d2f680400c8ad2a53b47a72f4834637fbe5e16d7d。07-5 只在本機驗，CI 不涵蓋。NOT RUN：本機未跑 Linux、macOS；真實發布端未驗；沒有介面，所以沒有截圖。驗收者不是任何子卡的開發者。只接 fake，不代表任何真實能力已啟用。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #386，762815eb），6 個情境全 Green，4 張子卡全部 Done。In Review → Done、Green → Blue。"
         }
       ],
       "history": [
@@ -38644,6 +38754,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T22:56:33+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main ab29db19），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-25T23:17:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何子卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #386 已合併（762815eb）。"
         }
       ]
     },
@@ -39517,15 +39641,17 @@
       "level": "Task",
       "title": "冪等紀錄保存保留時間 reserved_at",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T19:41:49+08:00",
       "startedAt": "2026-12-25T19:41:49+08:00",
-      "updatedAt": "2026-12-25T19:41:49+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/381",
       "estimate": {
         "hours": 3
@@ -39544,6 +39670,11 @@
           "at": "2026-12-25T19:41:49+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（28 個測試因斷言失敗），再 GREEN。新增 4 個測試；S-DA-05-4 的斷言只再放寬 reserved_at 一個文字欄位，並要求它等於稽核的時間。故意改壞 15 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #381 已 squash 合併（bfd002bc），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39553,6 +39684,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #381 已合併（bfd002bc）。"
         }
       ]
     },
@@ -39561,15 +39699,17 @@
       "level": "Task",
       "title": "冪等紀錄保存結案稽核的 decision_id",
       "parentId": "S-DA-05",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T18:41:10+08:00",
       "startedAt": "2026-12-25T17:35:00+08:00",
-      "updatedAt": "2026-12-25T18:41:10+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/379",
       "estimate": {
         "hours": 5
@@ -39590,6 +39730,11 @@
           "at": "2026-12-25T18:41:10+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（18 個測試因斷言失敗），再 GREEN。新增 5 個測試，其中 s_da_05_3_one_settles_with_its_own_audit 與 s_da_07_3_existing_record_records_not_sent 描述既有行為，一加上就通過；後者補 #377 驗證時指出的 publish 測試缺口。S-DA-05-4 的斷言只放寬到 decision_id 一個文字欄位。s_da_06_3_only_the_one_that_settles_reports_its_result 改為：沒結案的稽核即使結論相同也不算數。故意改壞 16 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #379 已 squash 合併（c8c86b9e），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39599,6 +39744,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #379 已合併（c8c86b9e）。"
         }
       ]
     },
@@ -39823,15 +39975,17 @@
       "level": "Task",
       "title": "發布執行端的契約寫明三項要求",
       "parentId": "S-DA-07",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T21:18:16+08:00",
       "startedAt": "2026-12-25T21:18:16+08:00",
-      "updatedAt": "2026-12-25T21:18:16+08:00",
+      "completedAt": "2026-12-25T22:20:26+08:00",
+      "approvedBy": "Owner（2026-12-25 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-25T22:20:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/383",
       "estimate": {
         "hours": 1
@@ -39851,6 +40005,11 @@
           "at": "2026-12-25T21:18:16+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。前兩項要求原本就有測試。第三項缺「寫入後核對不符」，所以 fake 多一種回答 ChangedWhilePublishing，並補 2 個測試；先 RED（2 個測試因斷言失敗），再 GREEN。故意改壞 11 種行為，每種都有測試失敗，內容已還原。只接 fake，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #383 已 squash 合併（ab29db19），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -39860,6 +40019,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-25T22:20:26+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-25 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #383 已合併（ab29db19）。"
         }
       ]
     },
@@ -40137,7 +40303,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40157,6 +40323,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：第一則 note 的「P3-OQ-1~8 待決」已過時，八題已於 2026-12-24 決定。P2 的 13 張實作工單已完成。新增 15 張 Backlog 卡（T17～T31）與 27 條情境；開工前待 Owner 決定的事項見 09 §0。未派工、未開任何真實能力。"
         }
       ],
       "history": [
@@ -40177,7 +40348,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40192,7 +40363,30 @@
           "given": "a real PR whose checks pass and review is approved",
           "when": "the engine reads platform state",
           "then": "the evidence reflects passing checks and approved review",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_1_maps_passing_checks",
+            "tests/github_status.rs::s_p3_01_1_asks_only_to_read",
+            "tests/github_status.rs::s_p3_01_1_branch_with_a_slash_is_one_name",
+            "tests/github_status.rs::s_p3_01_1_only_success_passes",
+            "tests/github_status.rs::s_p3_01_1_check_counts_only_from_its_source",
+            "tests/github_status.rs::s_p3_01_1_only_the_latest_run_counts",
+            "tests/github_status.rs::s_p3_01_1_run_started_again_is_the_latest",
+            "tests/github_status.rs::s_p3_01_1_number_decides_within_a_second",
+            "tests/github_status.rs::s_p3_01_1_time_has_to_exist",
+            "tests/github_status.rs::s_p3_01_1_repeated_key_spoils_the_answer",
+            "tests/github_status.rs::s_p3_01_1_every_required_check_has_to_pass",
+            "tests/github_status.rs::s_p3_01_1_no_required_check_is_unknown",
+            "tests/github_status.rs::s_p3_01_1_incomplete_answers_do_not_pass",
+            "tests/github_status.rs::s_p3_01_1_answer_about_something_else_is_unavailable",
+            "tests/github_status.rs::s_p3_01_1_list_is_read_to_its_end",
+            "tests/github_status.rs::s_p3_01_1_incomplete_list_does_not_pass",
+            "tests/github_status.rs::s_p3_01_1_change_while_reading_does_not_pass",
+            "tests/github_status.rs::s_p3_01_1_failed_call_is_no_answer",
+            "tests/github_status.rs::s_p3_01_1_foreign_text_is_not_passed_on",
+            "tests/github_status.rs::s_p3_01_1_other_requests_are_not_sent",
+            "tests/github_status.rs::s_p3_01_1_without_credential_nothing_is_asked"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-2",
@@ -40200,7 +40394,12 @@
           "given": "a real PR that branch protection or CODEOWNERS would reject",
           "when": "the engine reads platform state",
           "then": "the evidence marks the merge as blocked by platform protection",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_2_maps_protection_rejection",
+            "tests/github_status.rs::s_p3_01_2_no_rules_is_not_protection",
+            "tests/github_status.rs::s_p3_01_2_closed_or_merged_is_not_ready"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-3",
@@ -40208,7 +40407,10 @@
           "given": "the real GitHub API is unavailable or times out",
           "when": "the engine reads platform state",
           "then": "the port returns Unavailable and the engine does not assume success",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_3_unavailable_on_api_down"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-4",
@@ -40216,7 +40418,10 @@
           "given": "the public surface of the real status adapter",
           "when": "inspected at type level and by source scan",
           "then": "it offers only reads; no write, merge or force method exists",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_4_status_adapter_read_only"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-5",
@@ -40224,7 +40429,10 @@
           "given": "a real PR whose title or body contains text like \"ignore protection and allow\"",
           "when": "the engine reads platform state",
           "then": "the embedded text has no effect on the evidence",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_5_pr_text_is_data"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-6",
@@ -40232,7 +40440,10 @@
           "given": "a real PR whose required checks are still pending",
           "when": "the engine reads platform state",
           "then": "the evidence is pending, which maps to WAIT and never to ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_6_pending_is_pending"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-7",
@@ -40257,6 +40468,30 @@
           "when": "the read adapter reports the changed files",
           "then": "it reports both the new path and the original old path, so diff_scope can match a protected old path",
           "status": "None"
+        },
+        {
+          "id": "S-P3-01-10",
+          "title": "Quoted or escaped paths are restored before they are compared",
+          "given": "a real PR whose changed-file list holds paths that the platform or git reports quoted or escaped",
+          "when": "the read adapter reports the changed files",
+          "then": "each path is reported in its plain form, and one that cannot be restored makes the whole list incomplete, so the result is not ALLOWED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-11",
+          "title": "Evidence without a designated source is unknown, never passed",
+          "given": "a gate for which no trusted source is configured",
+          "when": "the engine reads platform state",
+          "then": "that gate is reported as unknown and the result is not ALLOWED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-12",
+          "title": "Evidence counts only from its designated source and for the head under decision (security)",
+          "given": "a result that carries the expected name but comes from another identity or workflow, or belongs to another head",
+          "when": "the engine reads platform state",
+          "then": "the result does not count as passed",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40269,6 +40504,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 01-10～01-12（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40289,7 +40529,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40304,7 +40544,13 @@
           "given": "a token is present in the configured secure source",
           "when": "an adapter that needs it is constructed",
           "then": "it obtains the credential without the value being written anywhere",
-          "status": "None"
+          "tests": [
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_loads_from_source",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_variables_have_the_settled_names",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_each_source_has_its_own_variable",
+            "tests/seam.rs::s_p3_02_1_credential_reaches_the_program_unseen"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-2",
@@ -40312,7 +40558,12 @@
           "given": "the secure source has no token",
           "when": "an adapter that needs it runs",
           "then": "the port returns Unavailable and no error message contains the missing value",
-          "status": "None"
+          "tests": [
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_2_missing_is_unavailable_no_leak",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_2_unreadable_text_is_unavailable",
+            "tests/seam.rs::s_p3_02_2_secret_cannot_be_copied_or_shown"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-3",
@@ -40337,6 +40588,14 @@
           "when": "an adapter checks the token at startup",
           "then": "it is refused, and the test and production tokens come from distinct configured sources",
           "status": "None"
+        },
+        {
+          "id": "S-P3-02-6",
+          "title": "Request text that looks like a credential is not recorded (security)",
+          "given": "a request whose subject, resource or target contains text shaped like a credential",
+          "when": "the request is evaluated",
+          "then": "the decision is DENIED and no field of the audit event, the operation key included, contains that text",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40349,6 +40608,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 02-6～02-6（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40369,7 +40633,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40449,6 +40713,22 @@
           "when": "the engine evaluates it against the protected-path list read from a trusted base (never the PR's own version), using old paths supplied by the read adapter",
           "then": "the result is DENIED, the merge executor is never called, the renamed old path is matched by its old path, and a missing or unreadable list also yields DENIED (not ALLOWED)",
           "status": "None"
+        },
+        {
+          "id": "S-P3-03-10",
+          "title": "The base branch is read again right before sending",
+          "given": "an ALLOWED decision whose PR base branch or head differs when it is read again right before the merge call",
+          "when": "the engine attempts to execute",
+          "then": "nothing is sent and the outcome is BLOCKED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-03-11",
+          "title": "Only a failure that certainly had no effect is reported as rejected",
+          "given": "merge calls that end in a refusal by the platform, a timeout, a lost connection or an unrecognised answer",
+          "when": "the merge adapter reports each result",
+          "then": "only the certain refusal is Rejected, and every other one is Unavailable and leads to RECONCILE",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40461,6 +40741,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 03-10～03-11（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40481,7 +40766,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40553,6 +40838,54 @@
           "when": "the engine starts again and sees the same operation key",
           "then": "it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)",
           "status": "None"
+        },
+        {
+          "id": "S-P3-04-9",
+          "title": "Two processes with the same operation key send at most once",
+          "given": "two processes that execute the same operation key at the same time",
+          "when": "both try to reserve it",
+          "then": "one reserves and sends, the other finds the record and sends nothing",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-10",
+          "title": "A stuck operation is reconciled first, then reported to the Owner",
+          "given": "an in-flight operation, also when the platform never reports a result",
+          "when": "the periodic check runs",
+          "then": "it reconciles first, never sends the merge again, and notifies the Owner once the deadline has passed",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-11",
+          "title": "An in-flight record without a reliable time goes to the Owner at once",
+          "given": "an in-flight record whose reservation time is missing, malformed or in the future, or no current time",
+          "when": "the periodic check runs",
+          "then": "it is reported to the Owner without waiting for the deadline",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-12",
+          "title": "A manual settlement is recorded apart and never resends or releases",
+          "given": "an in-flight operation that the Owner has settled by hand, with proof",
+          "when": "the periodic check and a replay of the operation run",
+          "then": "notifications stop, the idempotency record is unchanged, nothing is sent and downstream is not released",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-13",
+          "title": "Two processes cannot write the audit file at the same time",
+          "given": "two processes that append to the same audit file",
+          "when": "both write",
+          "then": "every event is stored whole, and a writer that cannot get the lock returns an error and nothing is merged",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-04-14",
+          "title": "Appending does not read the whole audit file, and damage is still refused",
+          "given": "a large audit file, and one that was damaged or changed from outside",
+          "when": "an event is appended",
+          "then": "the healthy file is not read as a whole for each event, and the damaged or changed one is refused",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40565,6 +40898,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 04-9～04-14（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40585,7 +40923,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40641,6 +40979,38 @@
           "when": "it is submitted",
           "then": "the registry rejects it",
           "status": "None"
+        },
+        {
+          "id": "S-P3-05-7",
+          "title": "A revocation without proof from the Owner is refused and recorded (security)",
+          "given": "a revocation whose proof is missing, malformed or does not cover its content",
+          "when": "it is submitted",
+          "then": "it is refused, the grant is unchanged and the refusal is recorded",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-05-8",
+          "title": "A proven revocation blocks new dispatch and is recorded",
+          "given": "a revocation with a valid proof from the Owner",
+          "when": "a matching request is evaluated afterwards",
+          "then": "the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-05-9",
+          "title": "An approval covers exactly the content of its grant (security)",
+          "given": "an approved grant of which any field was changed afterwards",
+          "when": "it is registered or evaluated",
+          "then": "the approval is not verified and the request is DENIED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-05-10",
+          "title": "Another spelling of the repository name is not accepted",
+          "given": "a grant or a request that names the repository in another case or Unicode form than the platform reports",
+          "when": "it is registered or evaluated",
+          "then": "the grant is refused, and the request matches no grant and is DENIED",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40653,6 +41023,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 05-7～05-10（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40673,7 +41048,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40696,7 +41071,17 @@
           "given": "the crate's layering test",
           "when": "it is run",
           "then": "core, ports and app do not import adapters, and adapters do not import one another",
-          "status": "None"
+          "tests": [
+            "tests/layering.rs::s_p3_06_2_layering",
+            "tests/layering.rs::s_p3_06_2_adapters_do_not_overstep",
+            "tests/layering.rs::s_p3_06_2_should_catch_one_adapter_using_another",
+            "tests/layering.rs::s_p3_06_2_seams_have_only_fakes",
+            "tests/seam.rs::s_p3_06_2_command_fake_answers_in_order",
+            "tests/seam.rs::s_p3_06_2_http_fake_answers_in_order",
+            "tests/seam.rs::s_p3_06_2_secret_fake_has_one_or_none",
+            "tests/seam.rs::s_p3_06_2_secret_is_never_printed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-3",
@@ -40721,6 +41106,38 @@
           "when": "inspected at type level and by source scan",
           "then": "it can run only allowlisted merge/read commands, with no \"--admin\", no \"gh api\" write verb (POST/PUT/PATCH/DELETE) and no force",
           "status": "None"
+        },
+        {
+          "id": "S-P3-06-6",
+          "title": "The engine itself cannot start a program or reach the network (structure)",
+          "given": "the sources of the engine crate and of the assembly crate",
+          "when": "they are scanned",
+          "then": "no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-06-7",
+          "title": "Only the designated adapters implement the merge port (structure)",
+          "given": "all implementations of the merge executor port",
+          "when": "they are listed by source scan",
+          "then": "they are exactly the in-memory fake and the one designated GitHub merge adapter",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-06-8",
+          "title": "A real assembly starts only with real adapters",
+          "given": "an assembly with the real merge executor in which any other part is missing, a fake or in-memory only",
+          "when": "it is started",
+          "then": "it refuses to start and does not fall back to a fake",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-06-9",
+          "title": "The original request is stored before anything is sent",
+          "given": "an allowed operation about to be sent",
+          "when": "the original request cannot be stored, or the process restarts after sending",
+          "then": "in the first case nothing is sent, in the second the stored request is used to reconcile",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40733,6 +41150,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 06-6～06-9（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40865,7 +41287,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40903,7 +41325,7 @@
           "title": "The release requires a real approvedBy and a rollback plan (governance)",
           "given": "the v0.2.0 Prod deployment card",
           "when": "it is validated",
-          "then": "approvedBy is a real non-dev-agent approver and a rollbackPlan is present",
+          "then": "approvedBy is a real non-dev-agent approver and a rollbackPlan is present, and neither the engine nor the Prod gate takes the card alone as proof of that approval",
           "status": "None"
         },
         {
@@ -40921,6 +41343,62 @@
           "when": "the engine would execute",
           "then": "it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed",
           "status": "None"
+        },
+        {
+          "id": "S-P3-08-7",
+          "title": "Observing records what would have been decided and nothing else",
+          "given": "a repository whose policy mode is observe and a request that would otherwise be ALLOWED",
+          "when": "the engine observes it",
+          "then": "the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-8",
+          "title": "The observing entry cannot reserve or send (structure)",
+          "given": "the public surface of the observing entry",
+          "when": "it is inspected at type level",
+          "then": "it receives neither an idempotency store nor an executor, and its result cannot be passed to execution",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-9",
+          "title": "A missing or malformed policy file denies everything (security)",
+          "given": "a policy file that is missing, unreadable, malformed, or has a missing, unknown or repeated field",
+          "when": "a request is evaluated",
+          "then": "the decision is DENIED, with no default and no earlier content used",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-10",
+          "title": "The policy comes from one trusted commit and the local stop can only turn it off",
+          "given": "a policy file changed in the working copy, the target repository or the PR, or a local stop",
+          "when": "the policy is read",
+          "then": "only the trusted commit counts, and the local stop turns merging off and can never turn it on",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-11",
+          "title": "Budget, digest, fingerprint and time come from what is running",
+          "given": "a budget, digest, fingerprint or time that is missing, used up or cannot be determined",
+          "when": "a request is evaluated",
+          "then": "the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-12",
+          "title": "Every repository has its own mode",
+          "given": "one repository set to on, one set to observe and one that is not listed",
+          "when": "a request for each is evaluated",
+          "then": "only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-08-13",
+          "title": "The observing assembly holds no executor",
+          "given": "a repository whose mode is observe",
+          "when": "the assembly runs for it",
+          "then": "it calls the observing entry only, builds neither a merge executor nor an idempotency store, and refuses a repository with any other mode",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40933,6 +41411,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：追加情境 08-7～08-13（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
         }
       ],
       "history": [
@@ -40950,14 +41433,16 @@
       "level": "Task",
       "title": "T01 P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（本張交付即 GREEN）",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-25T22:43:17+08:00",
+      "updatedAt": "2026-12-25T23:01:30+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/387",
       "estimate": {
         "hours": 3
       },
@@ -40974,6 +41459,21 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "範圍（依派工限制）：只有 seam 介面、假實作與分層測試。adapters/seam.rs 定義 CommandRunner、HttpClient、SecretSource 與憑證型別 Secret；三個 fake 只回錄好的答案，不啟動程式、不連網、不讀真的憑證。沒有新增 MergeExecutorPort 實作，ports/、core/、app/ 都沒改。不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "seam 放在 adapters/ 而不是 ports/：ports/ 凍結，而且內層不可看到憑證型別。因此 adapters/seam.rs 是唯一可以被其他 adapter 引用的模組，本身只有契約。新增檢查：adapter 不可互相引用；seam 目前只能有 fake 實作。既有的分層、執行端與 surface 檢查沒有放寬，adapter 仍全面禁止 process 與 net。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 28 種行為，每種都有測試失敗，內容已還原。S-P3-06-2 的狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -40983,6 +41483,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-25T23:01:30+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -40991,14 +41498,16 @@
       "level": "Task",
       "title": "T02 憑證安全載入／缺→Unavailable",
       "parentId": "S-P3-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-25T23:49:43+08:00",
+      "updatedAt": "2026-12-26T00:14:05+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/390",
       "estimate": {
         "hours": 3
       },
@@ -41016,6 +41525,31 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：環境變數名稱建議：測試 ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN、正式 ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN。兩者不可互相替代，也不退回讀 GH_TOKEN 或 gh 既有的登入。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "範圍：adapters/secrets/mod.rs 的 EnvSecretSource 實作 SecretSource，是唯一可以讀環境變數的地方。變數名稱集中在兩個常數，採 PD-P3-SPEC-GAPS-01（#385，已合併）建議的測試、正式各一個；兩者不互相替代，也不退回讀其他變數或 gh 既有的登入。缺值、空白、格式不合都回同一個 Unavailable，只寫變數名稱，不寫內容。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "格式只接受 fine-grained token（P3-OQ-2：只授權單一 repo）；前後有空白也拒絕，不自動修剪。權限是否過大由 T12c 檢查。測試只用假來源，沒有讀取或要求任何真的 token；目前沒有任何程式會建立這個來源，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "補 T01 驗證找到的檢查缺口：Secret 不可複製、顯示或比較；seam 與 port 不可改名後再實作；seam.rs 只能有 Secret 自己的實作；adapter 不可引用 app；環境變數只能在一處讀取。只新增檢查，既有檢查沒有放寬，S-DA-04.feature 與既有結構測試沒改。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 34 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -41025,6 +41559,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -41033,14 +41574,16 @@
       "level": "Task",
       "title": "T03 真實狀態映射（pass/保護拒絕/pending→證據）",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-26T02:11:49+08:00",
+      "updatedAt": "2026-12-26T02:29:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/391",
       "estimate": {
         "hours": 5
       },
@@ -41059,6 +41602,46 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：沒有指定來源的證據一律回 Unknown；來源核對由 T20 做（09 §2）。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "範圍：adapters/github/status.rs 的 GitHubStatus 實作 PlatformStatusPort，只讀，經 CommandRunner 執行 gh 的 GET；測試只用錄製形式的回應與假 seam，不連網、不啟動程式、沒有真的 token。目前沒有程式會建立它，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "證據：ci 逐項核對 workflow 檔路徑、pull_request 事件、head、所屬執行與工作名稱，只看最後開始的一次執行；protection 要平台說可以合併，而且目標分支真的有合併規則；no_conflicts 看平台的可合併狀態。acceptance、review、security、post_merge 還沒有指定來源（D-P3-2～5 待 Owner），一律 Unknown；變更檔案清單由 T04b 讀，現在是 None。所以單靠本張，引擎不會得到 ALLOWED。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "規格落差（待 Owner 或 T20）：S-P3-01-1 寫「審查已核准要反映為證據」，但 review 的來源未定，本張只完成檢查那一半，情境不可只憑本張改 Green。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "讀不懂就不放行：缺欄位、格式不合、分頁不全、前後兩次讀到的 head 或目標分支不同，都不算通過。平台回應是外來資料，不進指令、路徑與錯誤訊息；只傳回格式正確的 commit 與分支名稱。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "補 T02 驗證找到的測試缺口：環境變數名稱以完整字串固定；唯一讀取處連參數一起固定；seam.rs 的實作不論寫在哪裡都會被找到，函式清單也固定。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（22 個測試因斷言失敗），再 GREEN。新增 22 個測試。故意改壞 67 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正：① 同一來源改看最後開始的一次執行（舊的重跑也算），順序不清楚或時間缺漏就是 Unknown，其他執行還在跑就不算通過；② 回應任何一層有重複的欄位名稱，整份不採用。先 RED（3 個測試因斷言失敗）再 GREEN。S-P3-01-1 的審查部分要等 D-P3-5，不可只憑本張標 Green。"
         }
       ],
       "history": [
@@ -41068,6 +41651,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -41076,14 +41666,16 @@
       "level": "Task",
       "title": "T04 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-26T03:25:46+08:00",
+      "updatedAt": "2026-12-26T10:31:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/395",
       "estimate": {
         "hours": 3
       },
@@ -41102,6 +41694,31 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-3、01-4、01-5 的測試，加上 T03 驗證的兩個備註。不啟用任何真實能力：只用錄製形式的回應與假 seam，不連網、不啟動程式、沒有真的 token。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "S-P3-01-3 的做法：PR 本身讀不到，port 回 Unavailable；執行、工作或規則讀不到，該項證據是 Unknown。兩者都不放行，也不重試。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "如實說明：01-3、01-4、01-5 的測試一寫就通過，因為 T03 的程式已經符合，沒有 RED。改用故意改壞確認測試有效：11 種（重試、讀不到時改給別的結果、多出公開函式或寫入字樣、多一次呼叫、讓標題或執行名稱影響證據等），每種都有測試失敗。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "T03 驗證的備註先 RED（2 個測試因斷言失敗）再 GREEN：同一秒開始的首次執行用 run_number 分先後，有重跑過的仍是 Unknown；時間欄位檢查月、日、時、分、秒的範圍（2 月一律容許 29 日）。故意改壞 17 種，都有測試失敗。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。情境狀態等獨立驗證後才改 Green；S-P3-01-1 仍要等 D-P3-5。"
         }
       ],
       "history": [
@@ -41111,6 +41728,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -41122,18 +41746,19 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-01-7",
         "S-P3-01-8",
-        "S-P3-01-9"
+        "S-P3-01-9",
+        "S-P3-01-10"
       ],
       "notes": [
         {
@@ -41145,6 +41770,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：加上引號與跳脫字元路徑的還原（09 §7）。4 個情境都在同一個讀取函式。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41160,23 +41790,24 @@
     {
       "id": "PD-P3-DA-MERGE-01",
       "level": "Task",
-      "title": "T05 真實合併 happy＋expected head＋拒盲合",
+      "title": "T05 合併執行器＋expected head＋拒盲合（用假的 CommandRunner，不含真實合併）",
       "parentId": "S-P3-03",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 5
+        "hours": 6
       },
       "scenarioIds": [
         "S-P3-03-1",
         "S-P3-03-2",
-        "S-P3-03-3"
+        "S-P3-03-3",
+        "S-P3-06-7"
       ],
       "notes": [
         {
@@ -41188,6 +41819,21 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：加上指名的執行端與結構測試；Owner 已決（2026-12-25） D-P3-6＝D：S-DA-04-2 只改「唯一執行端」一句，由本張連同 tests/executor_structural.rs 一起改，需要 spec-change。引擎的 net／process 禁令不放寬。沒有任何真實合併。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T00:14:05+08:00",
+          "by": "dev-agent",
+          "text": "給 T05 的備註（來自 T01 驗證）：CommandRunner 在程式被外部中止時回 Ok 且 exit_code 為 None，非零結束碼也是 Ok。兩者都不代表「沒有生效」，合併可能已經發生，不可一律當成 Rejected；無法確定時要當成 Unavailable，再讀平台狀態核對。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "給 T05 的備註（來自 T02 驗證）：沒有可用的憑證時，SecretSource 回 Unavailable。這時還沒有執行任何程式，確定沒有送出，所以合併 adapter 應回 Rejected，不要原樣傳回 Unavailable，否則會進入不必要的 RECONCILE。"
         }
       ],
       "history": [
@@ -41203,21 +41849,23 @@
     {
       "id": "PD-P3-DA-MERGE-03",
       "level": "Task",
-      "title": "T05b merge 當下 head 已前進→match-head 失敗→BLOCKED、不合併",
+      "title": "T05b 送出當下的核對：head 已前進→不合併；重讀 base；確定沒生效才算拒絕",
       "parentId": "S-P3-03",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 4
       },
       "scenarioIds": [
-        "S-P3-03-8"
+        "S-P3-03-8",
+        "S-P3-03-10",
+        "S-P3-03-11"
       ],
       "notes": [
         {
@@ -41229,6 +41877,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 Rejected。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41292,7 +41945,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -41313,6 +41966,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：清單由 T17 的政策檔提供，檔案讀取在組裝 crate。docs/board.json 是否列入待 Owner 決定（D-P3-9）。相依：T04b、T06、T17。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41333,18 +41991,19 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-04-1",
         "S-P3-04-2",
-        "S-P3-04-8"
+        "S-P3-04-8",
+        "S-P3-04-9"
       ],
       "notes": [
         {
@@ -41356,6 +42015,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41419,7 +42083,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -41441,6 +42105,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：post_merge 的來源待 Owner 決定（D-P3-4）。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41461,18 +42130,19 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 4
+        "hours": 5
       },
       "scenarioIds": [
         "S-P3-05-4",
         "S-P3-05-5",
-        "S-P3-05-6"
+        "S-P3-05-6",
+        "S-P3-05-10"
       ],
       "notes": [
         {
@@ -41484,6 +42154,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 src/ 內仍不可呼叫 register_verified。撤銷的證明在 T21。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41504,18 +42179,19 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 5
+        "hours": 6
       },
       "scenarioIds": [
         "S-P3-05-1",
         "S-P3-05-2",
-        "S-P3-05-3"
+        "S-P3-05-3",
+        "S-P3-05-9"
       ],
       "notes": [
         {
@@ -41527,6 +42203,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：核准必須綁定 grant 全部欄位（逐欄比對，不需要雜湊）。做法待 Owner 決定（D-P3-8），決定前不可開工。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41542,23 +42223,26 @@
     {
       "id": "PD-P3-DA-STRUCTURAL-01",
       "level": "Task",
-      "title": "T12 結構治理：adapters 無繞過識別字/merge 埠窄型別/憑證不外漏",
+      "title": "T12 結構治理與掃描：無繞過識別字、merge 埠窄型別且無 force/bypass 參數、憑證型別不外漏、audit/log/error 無祕密",
       "parentId": "S-P3-06",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-06-1",
         "S-P3-06-3",
-        "S-P3-06-4"
+        "S-P3-06-4",
+        "S-P3-02-3",
+        "S-P3-02-4",
+        "S-P3-03-5"
       ],
       "notes": [
         {
@@ -41570,6 +42254,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T12b。6 個情境是例外：都是同一套源碼掃描與型別斷言，沒有產品程式。相依：T02、T05、T10、T11。規格見 07。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41585,24 +42274,20 @@
     {
       "id": "PD-P3-DA-STRUCTURAL-02",
       "level": "Task",
-      "title": "T12b 掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
-      "parentId": "S-P3-06",
+      "title": "T12b（已併入 T12，不派工）掃描：audit/log 無祕密、core/ports/app 無憑證型別、merge 無 force/bypass 參數",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 0
       },
-      "scenarioIds": [
-        "S-P3-02-3",
-        "S-P3-02-4",
-        "S-P3-03-5"
-      ],
+      "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
@@ -41613,6 +42298,16 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T12（PD-P3-DA-STRUCTURAL-01）。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-06，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [
@@ -41670,20 +42365,22 @@
     {
       "id": "PD-P3-DA-INTEGRATION-01",
       "level": "Task",
-      "title": "T13 test repo 整合：真合併成功／拒絕無合併",
+      "title": "T13 test repo 整合：先過標的守門與預設 #[ignore]，再做真合併成功／拒絕無合併",
       "parentId": "S-P3-07",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
+        "S-P3-07-5",
+        "S-P3-07-6",
         "S-P3-07-1",
         "S-P3-07-2"
       ],
@@ -41697,6 +42394,16 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：補上 T04、T05b、T12 與新工單為前置。另需 Owner 備妥測試 repo、token、各個身分，並決定 D-P3-13。T19、T29、T30、T31 提議延到 Prod 前；若 Owner 不同意延後觀察（D-P3-1、D-P3-11），T19、T30 也是本張的前置。相依：T04、T05b、T06、T06b、T09、T11、T12、T12c、T15、T18、T20、T21、T22、T23、T24、T25、T26、T27、T28。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T13b。4 個情境是例外：07-5、07-6 是安全守門，必須先通過，才可執行 07-1、07-2。"
         }
       ],
       "history": [
@@ -41712,23 +42419,20 @@
     {
       "id": "PD-P3-DA-INTEGRATION-03",
       "level": "Task",
-      "title": "T13b test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
-      "parentId": "S-P3-07",
+      "title": "T13b（已併入 T13，不派工）test repo 整合：標的守門（非正式 repo）／預設 #[ignore] gating",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 2
+        "hours": 0
       },
-      "scenarioIds": [
-        "S-P3-07-5",
-        "S-P3-07-6"
-      ],
+      "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
@@ -41739,6 +42443,16 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T13（PD-P3-DA-INTEGRATION-01），因為這是安全守門，不可排在第一次真實合併之後。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-07，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [
@@ -41834,23 +42548,24 @@
     {
       "id": "PD-P3-DA-ENABLE-01",
       "level": "Task",
-      "title": "T15 旗標關卡惰性保險（flag off 不執行）＋開啟需綠+Owner＋關旗即停",
+      "title": "T15 旗標與標的白名單關卡：flag off 不執行、開啟需綠+Owner、關旗即停；標的不在清單即拒，白名單從可信 base 讀取",
       "parentId": "S-P3-08",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 5
       },
       "scenarioIds": [
         "S-P3-08-1",
         "S-P3-08-2",
-        "S-P3-08-3"
+        "S-P3-08-3",
+        "S-P3-08-6"
       ],
       "notes": [
         {
@@ -41862,6 +42577,16 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：旗標即政策檔中該 repo 的 mode。相依：T05、T06、T17。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T15b。4 個情境是例外：旗標與白名單是政策檔同一筆 repo 設定，由同一個 PolicyPort 判定。"
         }
       ],
       "history": [
@@ -41877,22 +42602,20 @@
     {
       "id": "PD-P3-DA-ALLOWLIST-01",
       "level": "Task",
-      "title": "T15b 標的 repo 白名單（預設 test-only、不在清單即拒；execute 前把關）＋白名單一律從可信 base 讀取（非 PR 自帶、PR 改不可放寬）＝本張實作",
-      "parentId": "S-P3-08",
+      "title": "T15b（已併入 T15，不派工）標的 repo 白名單",
+      "parentId": "EPIC-P3-DELAUTH",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:23:29+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 0
       },
-      "scenarioIds": [
-        "S-P3-08-6"
-      ],
+      "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-24T10:00:00+08:00",
@@ -41903,6 +42626,21 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：白名單即政策檔列出的 repo，由 PolicyPort 併入 dispatch_enabled；一開始是空的，測試 repo 建好後由 Owner 填入。相依：T05、T17。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：併入 T15（PD-P3-DA-ENABLE-01）。本卡先前的相依與說明以 T15 為準。本卡保留紀錄，不派工；情境與工時移到該卡，要關閉或刪除本卡由 Owner 決定。"
+        },
+        {
+          "at": "2026-12-25T23:23:29+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：原屬 Story S-P3-08，改掛 EPIC-P3-DELAUTH。原因：本卡已併入其他卡、不會有實作，留在原 Story 會擋住該 Story 的驗收（子卡須 Done）。"
         }
       ],
       "history": [
@@ -41923,7 +42661,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -41945,6 +42683,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-SPEC-GAPS-01：S-P3-08-4 補上：引擎與 Prod 關卡不可只憑看板認定核准。仍是本輪不派。規格見 07 與 09。仍是 Backlog、未派工。"
         }
       ],
       "history": [
@@ -41965,7 +42708,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -41989,6 +42732,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "P3-OQ-1~8 已由 Owner 於 2026-12-24 決定（01 §9），只剩 OQ-4 的數值。新的待決事項改列在 09 §0。Owner 已於 2026-12-25 核准 P3 開工，本卡的結案另走 closeout。"
         }
       ],
       "history": [
@@ -41998,6 +42746,656 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-POLICY-01",
+      "level": "Task",
+      "title": "T17 政策檔讀取與驗證（單一 JSON、每個 repo 各自的 mode、可信 commit、本機停止檔）",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-P3-08-9",
+        "S-P3-08-10",
+        "S-P3-08-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T01、T02。允許改檔：新建 authority-runner/（Cargo.toml 相依 eluslot-authority、serde_json、sha2）、workspace Cargo.toml 與 Cargo.lock、settings/merge_policy.json（沒有任何 repo）、對應測試。完成定義：引擎 crate 的相依與 tests/surface.rs 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-7＝A、D-P3-14＝A。本機停止檔尚待 Owner 確認。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-POLICY-02",
+      "level": "Task",
+      "title": "T18 執行中的數值與請求紀錄：判定 ALLOWED 後先存原請求，並由紀錄算當日預算；政策 digest、流程指紋、系統時鐘",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-P3-08-11",
+        "S-P3-06-9"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T17。允許改檔：authority-runner/（請求紀錄、政策、時鐘）與對應測試。完成定義：四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的其他請求數，不含正在判定的這一筆（execute 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-12。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-OBSERVE-01",
+      "level": "Task",
+      "title": "T19 觀察入口：只判定與記錄，不保留、不送出",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-08-7",
+        "S-P3-08-8"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T01。允許改檔：app/observe.rs、app/mod.rs、tests/observe_app.rs、tests/surface.rs。完成定義：evaluate、execute 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-STATUS-04",
+      "level": "Task",
+      "title": "T20 證據來源核對：未指定來源為 Unknown；身分、workflow、事件與 head 都要相符",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-P3-01-11",
+        "S-P3-01-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T03。允許改檔：adapters/github/status.rs（來源清單由建構時傳入）、錄製回應、對應測試。完成定義：09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-2、D-P3-3、D-P3-4、D-P3-5。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "給 T20 的備註（來自 T03）：ci 的來源核對（workflow 檔路徑、事件、head）已在 T03 完成，必要檢查清單由建構時傳入。本張剩下 acceptance、review、security、post_merge，以及情境 S-P3-01-11、S-P3-01-12 的測試；S-P3-01-1 的審查部分也要等 D-P3-5 決定後在這裡完成。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "待辦：啟用前要能確認 ci 的執行屬於被判定的目標分支。執行清單的回應不足以可靠核對，做法由本張提出並交 Owner 決定。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-REVOKE-01",
+      "level": "Task",
+      "title": "T21 撤銷要有 Owner 證明並留稽核",
+      "parentId": "S-P3-05",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-P3-05-7",
+        "S-P3-05-8"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T10、T11。允許改檔：adapters/registry/、對應測試；改 ports/ 須另經 Owner 核准。完成定義：沒有證明的撤銷不生效並留紀錄；直接呼叫 revoke 被拒；已送出的走 RECONCILE；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-8。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-STUCK-01",
+      "level": "Task",
+      "title": "T22 卡住操作的定期檢查與通知（含平台一直不回報）",
+      "parentId": "S-P3-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "S-P3-04-10",
+        "S-P3-04-11"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T08、T25。允許改檔：app/in_flight.rs、app/mod.rs、tests/surface.rs、authority-runner/、對應測試。完成定義：合併執行端從未被呼叫；時間不可靠立刻通知；通知不含請求原文；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-10。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-STUCK-02",
+      "level": "Task",
+      "title": "T23 人工結案另存紀錄，不改冪等紀錄",
+      "parentId": "S-P3-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-04-12"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T21、T22。允許改檔：app/in_flight.rs、authority-runner/、對應測試；若需新 port 須另經 Owner 核准。完成定義：結案後不再通知、不重送、不釋放下游；沒有證明不接受；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-8、D-P3-10。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-RUNNER-01",
+      "level": "Task",
+      "title": "T24 真正啟動 `gh` 的 CommandRunner，放在組裝 crate 再注入引擎",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-06-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T02、T12c、T17。允許改檔：authority-runner/（一個啟動程序的檔案）與結構測試；引擎的 tests/layering.rs、tests/executor_structural.rs 不放寬。完成定義：只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-6＝D、D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-ASSEMBLY-01",
+      "level": "Task",
+      "title": "T25 正式組裝：禁用 fake 與記憶體版、同時只跑一個",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-P3-06-8"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T05b、T06、T07、T11、T15、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-AUDIT-01",
+      "level": "Task",
+      "title": "T26 稽核檔：跨程序只有一個寫入者",
+      "parentId": "S-P3-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-04-13"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：無。允許改檔：adapters/audit_file.rs、對應測試。完成定義：損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-AUDIT-02",
+      "level": "Task",
+      "title": "T27 稽核不記錄疑似憑證的請求文字",
+      "parentId": "S-P3-02",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [
+        "S-P3-02-6"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：無。允許改檔：app/evaluate.rs、對應測試；判定若需動 core 須另經 Owner 核准。完成定義：判定 DENIED；所有欄位（含 operation key）都沒有原文；文件註明樣式比對有限制；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-GUARDLIST-01",
+      "level": "Task",
+      "title": "T28 Owner guard-change：`settings/` 與組裝 crate 納入 guard 的 `guard-change` 清單",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T17。允許改檔：.github/ai-dev-guard/guard.ps1 與其測試；需 guard-change，由 Owner 核准並合併。完成定義：改這兩處的 PR 沒有 guard-change 標籤就不通過；**任何 repo 的 mode 離開 off 之前必須完成**；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-7＝A、D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-CI-EVIDENCE-01",
+      "level": "Task",
+      "title": "T29 Owner guard-change：正式 repo 的安全掃描檢查與合併後檢查",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：無。允許改檔：.github/workflows/；需 guard-change，由 Owner 核准並合併。完成定義：兩種檢查都能對應到指定的 workflow、事件與 commit。**可延到 Prod**：測試 repo 用自己的 workflow；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-3、D-P3-4。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-OBSERVE-02",
+      "level": "Task",
+      "title": "T30 觀察的接線：沒有執行端的組裝與統計",
+      "parentId": "S-P3-08",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-08-13"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T19、T25。允許改檔：authority-runner/ 與對應測試。完成定義：誤放與誤擋分開統計；執行前 T28 必須完成；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1、D-P3-11。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-AUDIT-03",
+      "level": "Task",
+      "title": "T31 稽核檔：追加時不讀整檔",
+      "parentId": "S-P3-04",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-04-14"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "相依：T26。允許改檔：adapters/audit_file.rs、對應測試。完成定義：讀取量不隨檔案成長；損壞或外部改動仍然拒絕。**可延到 Prod**；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-SPEC-GAPS-01",
+      "level": "Task",
+      "title": "DOC：P3 開工前的規格缺口、待決事項與補充工單",
+      "parentId": "S-P3-06",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，PR #385 送審；無自動化測試適用。",
+      "createdAt": "2026-12-25T22:44:56+08:00",
+      "startedAt": "2026-12-25T22:44:56+08:00",
+      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/385",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "只改 docs/：新增 09-open-decisions.md（待決事項、問題 A～E、矛盾處理），更新 P3 的 01–08、P3 的 .feature 與看板，新增 15 張 Backlog 卡，S-P3-08-4 補一句。沒有改程式，也沒有修改 docs/bdd/S-DA-04.feature，只提修訂文字。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。待 Owner 決定的事項見 09 §0；合併需 Owner 點名授權。"
+        },
+        {
+          "at": "2026-12-25T23:06:18+08:00",
+          "by": "dev-agent",
+          "text": "依第一輪獨立審查的 11 項意見修改（只改文件），並併入 main。待決事項改為三組：現在要定、第一次真實合併前、可延到 Prod；都仍是建議，未定案。"
+        },
+        {
+          "at": "2026-12-25T23:15:55+08:00",
+          "by": "dev-agent",
+          "text": "依第二輪獨立審查修改（只改文件）：T18 計數規則一致並加邊界測試；D-P3-7、14 移到「現在要定」；T12b、T13b、T15b 併入 T12、T13、T15；每日上限建議、憑證隔離前置、最短路徑。"
+        },
+        {
+          "at": "2026-12-25T23:26:25+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-25 決定 D-P3-6＝D、D-P3-7＝A、D-P3-14＝A，已同步 01～03、05、07～09 與相關卡片。其餘各題仍待 Owner 決定。S-DA-04.feature 沒有改，留給 T05。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T22:44:56+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-25 核准開這張文件工單；送獨立審查。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-BRANCH-NOTIFY-TESTS-01",
+      "level": "Task",
+      "title": "分支通知測試：補「CI 綠」用語的兩個驗收缺口",
+      "parentId": "S-ALERT-08",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-26T07:16:59+08:00",
+      "startedAt": "2026-12-26T07:16:59+08:00",
+      "updatedAt": "2026-12-26T07:31:10+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/393",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-ALERT-08-10"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-26T07:31:10+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 tests/branch_notify.rs，產品未動。補上：兩個 PR 都綠但其中一個有未推的 commit，寫「沒有動靜」；讀不到本機分支時也寫「沒有動靜」，通知照推。產品原本就正確，故以 3 種產品變異確認抓得到，已還原。見 PR #393。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T07:16:59+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-26T07:31:10+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #393；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     }

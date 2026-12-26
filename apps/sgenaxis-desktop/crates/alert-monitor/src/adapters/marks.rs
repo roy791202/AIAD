@@ -11,6 +11,7 @@
 use crate::adapters::baseline::Baseline;
 use crate::adapters::config::replace_file;
 use crate::adapters::process_tree::is_running;
+use crate::app::branch_watch::StallMemory;
 use crate::app::run_tick::{parse_rfc3339, TickOutcome};
 use crate::core::verdict::{EscalationKey, Light, Verdict};
 use crate::ports::{
@@ -26,8 +27,10 @@ use std::rc::Rc;
 
 const VERSION: u64 = 1;
 const RED: &str = "Red";
-/// `kind` of the events about cards of the board. Other kinds are carried along.
+/// `kind` of the events about cards of the board, and of those about branches. Other kinds
+/// are carried along.
 const CARD_EVENT: &str = "card";
+const BRANCH_EVENT: &str = "branch";
 const RESLICE: &str = "RESLICE_REQUIRED";
 
 /// What the monitor writes to one card in one go.
@@ -73,10 +76,14 @@ struct Marks {
     /// On the board, or was until somebody put the board back.
     written: Vec<Mark>,
     red_starts: Vec<RedStart>,
-    /// Reported events: those of cards by [`EscalationPort`], others by T28.
+    /// Reported events: those of cards by [`EscalationPort`], those of branches by
+    /// [`StallMemory`].
     events: Vec<Value>,
     /// Created FIX cards, filled by T10.
     fix_cards: Vec<Value>,
+    /// What the board may show about the monitor itself, by [`Memory::note_shown`]; null
+    /// is no such field. In the file only if there is any: older files do not have it.
+    shown: Vec<Value>,
 }
 
 /// The values of an object with exactly these keys.
@@ -100,13 +107,28 @@ fn list<T>(v: &Value, read: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
     v.as_array()?.iter().map(read).collect()
 }
 
-/// An event about a card has to be complete: overlooked, it would be reported again.
+/// An event of a known kind has to be complete: overlooked, it would be reported again.
 fn event(v: &Value) -> Option<Value> {
-    if v.as_object()?.get("kind").and_then(Value::as_str) == Some(CARD_EVENT) {
+    let kind = v.as_object()?.get("kind").and_then(Value::as_str);
+    if kind == Some(CARD_EVENT) || kind == Some(BRANCH_EVENT) {
         let [_, key, at] = values(v, ["kind", "key", "at"])?;
-        text(key).and(time(at))?;
+        time(at)?;
+        let key = key.as_str()?;
+        if kind == Some(BRANCH_EVENT) {
+            stall_of(key)?;
+        }
     }
     Some(v.clone())
+}
+
+/// The key of a [`BRANCH_EVENT`]: the Task and its last activity in epoch seconds.
+fn stall_key(task: &str, last_activity: i64) -> String {
+    format!("{task}@{last_activity}")
+}
+
+fn stall_of(key: &str) -> Option<(&str, i64)> {
+    let (task, last_activity) = key.rsplit_once('@')?;
+    Some((task, last_activity.parse().ok()?))
 }
 
 impl Mark {
@@ -189,8 +211,10 @@ impl Mark {
 impl Marks {
     /// `None` if anything is missing, unknown, impossible or given twice.
     fn read(v: &Value) -> Option<Self> {
+        let mut known = v.clone();
+        let shown = known.as_object_mut()?.remove("shown");
         let [_, pending, written, red_starts, events, fix_cards] = values(
-            v,
+            &known,
             [
                 "version",
                 "pending",
@@ -224,6 +248,10 @@ impl Marks {
             red_starts,
             events: list(events, event)?,
             fix_cards: fix_cards.as_array()?.clone(),
+            shown: match shown {
+                Some(shown) => shown.as_array()?.clone(),
+                None => Vec::new(),
+            },
         })
     }
 
@@ -241,7 +269,7 @@ impl Marks {
                 })
             })
             .collect();
-        let all = json!({
+        let mut all = json!({
             "version": VERSION,
             "pending": marks(&self.pending),
             "written": marks(&self.written),
@@ -249,6 +277,9 @@ impl Marks {
             "events": self.events,
             "fixCards": self.fix_cards,
         });
+        if !self.shown.is_empty() {
+            all["shown"] = json!(self.shown);
+        }
         format!("{all:#}\n")
     }
 
@@ -438,9 +469,62 @@ impl Memory {
             .map(|r| r.since.as_str())
     }
 
+    /// Note that `next` is about to replace `here` as what the board shows about the
+    /// monitor; `None` is no such field. Until the next time both count as the monitor's:
+    /// whether the board was written is not known for sure.
+    pub fn note_shown(
+        &mut self,
+        here: Option<&Value>,
+        next: Option<&Value>,
+    ) -> Result<(), PortError> {
+        let entry = |v: Option<&Value>| v.cloned().unwrap_or(Value::Null);
+        let next = entry(next);
+        let mut marks = self.marks.clone();
+        marks.shown.retain(|v| *v == entry(here) && *v != next);
+        marks.shown.push(next);
+        self.save(marks)
+    }
+
+    /// Whether the monitor made the board show this about itself, or was about to.
+    pub fn has_shown(&self, here: Option<&Value>) -> bool {
+        match here {
+            // The monitor writes no null: that is a person's.
+            Some(Value::Null) => false,
+            here => self.marks.shown.contains(here.unwrap_or(&Value::Null)),
+        }
+    }
+
     /// Everything the monitor wrote, oldest first.
     pub fn written(&self) -> &[Mark] {
         &self.marks.written
+    }
+}
+
+impl StallMemory for Memory {
+    fn is_reported(&self, task: &str, last_activity: i64, now: i64) -> bool {
+        self.marks.events.iter().any(|e| {
+            let key = e["key"].as_str().and_then(stall_of);
+            e["kind"].as_str() == Some(BRANCH_EVENT)
+                && key.is_some_and(|(of, at)| of == task && (last_activity..=now).contains(&at))
+        })
+    }
+
+    fn check_recording(&mut self) -> Result<(), PortError> {
+        self.save(self.marks.clone())
+    }
+
+    fn record_reported(
+        &mut self,
+        task: &str,
+        last_activity: i64,
+        at: &str,
+    ) -> Result<(), PortError> {
+        let mut marks = self.marks.clone();
+        let key = stall_key(task, last_activity);
+        marks
+            .events
+            .push(json!({ "kind": BRANCH_EVENT, "key": key, "at": at }));
+        self.save(marks)
     }
 }
 

@@ -19,7 +19,7 @@ use crate::ports::{
 use std::collections::HashMap;
 
 /// No delivery is started later than this after the first one.
-const DELIVERY_SECONDS: i64 = 60;
+pub(super) const DELIVERY_SECONDS: i64 = 60;
 /// Of Telegram. It counts characters; this counts UTF-16 units, which are never fewer.
 pub const MAX_MESSAGE: usize = 4096;
 
@@ -58,7 +58,7 @@ pub struct EscalationOutcome {
     pub seconds: i64,
 }
 
-fn issue(card_id: &str, message: impl Into<String>) -> CardIssue {
+pub(super) fn issue(card_id: &str, message: impl Into<String>) -> CardIssue {
     CardIssue {
         card_id: card_id.into(),
         message: message.into(),
@@ -328,7 +328,7 @@ fn is_dot(c: char) -> bool {
 /// `example[.]com`. What Telegram takes for an address is not known exactly, so any
 /// character but a space after the sign counts. Digits are left alone: with brackets
 /// among them, a chat id would not be recognized as a secret.
-fn plain(text: &str) -> String {
+pub(super) fn plain(text: &str) -> String {
     let spaced: String = text
         .chars()
         .map(|c| match c {
@@ -370,7 +370,7 @@ fn plain(text: &str) -> String {
 
 /// At most `max` UTF-16 units. A word is left out as a whole: half of a secret would not
 /// be recognized as one. Nor is a dot left before the `…`, which is no space.
-fn clipped(text: &str, max: usize) -> String {
+pub(super) fn clipped(text: &str, max: usize) -> String {
     if text.encode_utf16().count() <= max {
         return text.into();
     }

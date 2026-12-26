@@ -66,3 +66,22 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given a real PR whose diff renames or moves a file from an old path to a new path
     When the read adapter reports the changed files
     Then it reports both the new path and the original old path, so diff_scope can match a protected old path
+
+  @S-P3-01-10
+  Scenario: Quoted or escaped paths are restored before they are compared
+    Given a real PR whose changed-file list holds paths that the platform or git reports quoted or escaped
+    When the read adapter reports the changed files
+    Then each path is reported in its plain form, and one that cannot be restored makes the whole list incomplete, so the result is not ALLOWED
+
+  @S-P3-01-11
+  Scenario: Evidence without a designated source is unknown, never passed
+    Given a gate for which no trusted source is configured
+    When the engine reads platform state
+    Then that gate is reported as unknown and the result is not ALLOWED
+
+  # Pending Owner decision: D-P3-2/3/4/5 (09-open-decisions.md)
+  @S-P3-01-12
+  Scenario: Evidence counts only from its designated source and for the head under decision (security)
+    Given a result that carries the expected name but comes from another identity or workflow, or belongs to another head
+    When the engine reads platform state
+    Then the result does not count as passed

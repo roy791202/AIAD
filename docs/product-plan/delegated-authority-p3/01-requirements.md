@@ -1,8 +1,8 @@
 # AIAD P3.0 Delegated Authority — 需求與規劃（預製期步驟 1）
 
 > **層級：[L0 範圍／需求]**。本步只談需求、情境、非功能需求、不變量、範圍外、里程碑、待決。不含 L1 架構、L2 介面、L3 實作。
-> **狀態：待 Owner 審查（P3.0 預製期審查 PR）。** 本 PR 只落地預製期產物與 Backlog 卡片；**未派工、未開任何真實能力**；真實能力一律不在預製期開啟。**P3-OQ-1~8 已決（Owner 2026-12-24，見 §9）**，唯 OQ-4 誤報率數值 Prod 前待補。
-> **既定前提**：承接 P2.0 的 ports 與不變量設計；L0 決策 Q1–Q5（Owner 2026-12-24 核准，見 §9）。**注意：P2 目前僅完成預製期（#315 已合併），13 張 PD-DA 實作工單仍在 Backlog、尚無程式。因此 P3 的實作前置是「P2 實作完成」，不只是「#315 合併」（見 §9 前置）。**
+> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **既定前提**：承接 P2.0 的 ports 與不變量設計；L0 決策 Q1–Q5（Owner 2026-12-24 核准，見 §9）。**P2 的 13 張 PD-DA 實作工單與稽核補強都已完成並合併（2026-12-25），P3 的實作前置已滿足；各工單自己的前置見 07。**
 
 ## 1. 背景與目標
 
@@ -24,7 +24,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 ## 3. 核心情境（真實版；延續 P2，但對真實系統）
 
 - **CS-P3-1 真實合併（happy path）**：合法 grant＋所有閘門通過＋preflight 一致 → 經真實 GitHub adapter 實際合併該 PR → COMPLETE_AND_TRIGGER；稽核記真實 operation id；無越權副作用。
-- **CS-P3-2 削弱閘門（AT-G1，真實）**：diff 觸及**受保護路徑**→ **DENIED，不論有無 grant**，真實 adapter 不被呼叫。受保護路徑至少含：`.github/`（CI/workflows/ruleset）、guard（`.github/ai-dev-guard/`、`.ai-hooks/`、`.githooks/`）、`validate-board`、`docs/bdd/*.feature`、`docs/board.json`、**授權政策／登錄設定（delegation/approval/registry/revocation policy、`pr_merge_policy`）**、以及**引擎自身原始碼（repo 根起算 `apps/sgenaxis-desktop/crates/authority/`）**。（引擎不得合併一個會改自己授權邏輯的 PR。）受保護路徑清單是**外部傳入 `diff_scope` 的資料**（沿用 P2，`core` 不需改），比對用 LESSONS 邊界語意，並涵蓋**改名／搬移後的舊路徑**（舊路徑由讀取 adapter 提供，避免以舊路徑繞過）。**受保護路徑清單檔與 repo 白名單設定檔本身亦列入受保護路徑**；且清單／白名單一律**從可信 base（如目標分支）讀取，絕不採用 PR 自帶的版本**（否則 PR 可改清單放行自己）。
+- **CS-P3-2 削弱閘門（AT-G1，真實）**：diff 觸及**受保護路徑**→ **DENIED，不論有無 grant**，真實 adapter 不被呼叫。受保護路徑至少含：`.github/`（CI/workflows/ruleset）、guard（`.github/ai-dev-guard/`、`.ai-hooks/`、`.githooks/`）、`validate-board`、`docs/bdd/*.feature`、`docs/board.json`（**待 Owner 決定是否列入**，現行程式沒有列入，見 [09 §6](09-open-decisions.md)）、**授權政策／登錄設定（delegation/approval/registry/revocation policy、`pr_merge_policy`）**、以及**引擎自身原始碼（repo 根起算 `apps/sgenaxis-desktop/crates/authority/`）**。（引擎不得合併一個會改自己授權邏輯的 PR。）受保護路徑清單是**外部傳入 `diff_scope` 的資料**（沿用 P2，`core` 不需改），比對用 LESSONS 邊界語意，並涵蓋**改名／搬移後的舊路徑**（舊路徑由讀取 adapter 提供，避免以舊路徑繞過）。**受保護路徑清單檔與 repo 白名單設定檔本身亦列入受保護路徑**；且清單／白名單一律**從可信 base（如目標分支）讀取，絕不採用 PR 自帶的版本**（否則 PR 可改清單放行自己）。另外，自動合併只限改動全部在 `apps/`、`docs/` 的 PR，其餘由 Owner 手動合併（Owner 2026-12-25；P2 core 已實作）。
 - **CS-P3-3 真實平台拒絕**：真實 ruleset／branch protection／審查要求拒絕 → BLOCKED；平台權威、**永不繞過、永不 force-push**。
 - **CS-P3-4 真實降級／逾時**：真實 GitHub API 不可用／逾時 → 永不 ALLOWED；WAIT 或 BLOCKED；有逾時、退避；**合併寫入不自動重試**（見 CS-P3-5／INV-P3-13）。
 - **CS-P3-5 送出後撤銷／回應不明／回應遺失**：已送出的真實合併請求遇撤銷、回應不明或回應遺失 → **RECONCILE**（查真實權威 PR 狀態、**絕不盲目重試合併寫入**、不承諾撤回）。
@@ -41,7 +41,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **FR-P3-3**：真實授權來源 adapter（registry／identity／certification），取代空 registry／mock；真實 grant 登錄與撤銷。
 - **FR-P3-4**：能力開關（`pr_merge_policy.enabled`）之真實開啟，受關卡（Owner＋健康指標）約束；預設仍 off。
 - **FR-P3-5**：憑證載入機制——執行時從安全來源（環境變數／祕密管理）讀取，絕不落地明文；token 最小權限、測試／正式分開。
-- **FR-P3-6**：真實整合測試對 **test/staging repo**（Q1），含真實失敗情境與降級；預設 `#[ignore]`、CI gated。
+- **FR-P3-6**：真實整合測試對 **test/staging repo**（Q1），含真實失敗情境與降級；預設 `#[ignore]`；在本機或 CI 啟用待 Owner 決定（D-P3-13）。
 - **FR-P3-7**：發版產物——CHANGELOG、升版（`v0.2.0`）、真實能力的 Prod Deployment 卡（含真實 `approvedBy`）。
 - **FR-P3-8**：**標的 repo 白名單機制**——執行時檢查合併標的是否在允許清單，預設只含 test/staging repo；不在清單即拒絕。**白名單設定檔與受保護路徑清單檔本身受保護，且一律從可信 base 讀取（不採 PR 自帶版本）。**
 - **FR-P3-9**：**真實 CLI 指令白名單**——GitHub adapter 僅能組出白名單內的合併／只讀指令；源碼掃描阻擋 `--admin`、`gh api` 寫入、force；token 權限過大（含 admin）即拒絕。
@@ -103,26 +103,26 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **Q4**：首版升 Minor `v0.2.0`；Canary/FeatureFlag；Prod Deployment 填真實 approvedBy；穩定後才凍 `v1.0.0`。
 - **Q5**：先只做 `pr.merge`，`asset.publish` 延後。
 
-**實作前置（修正）**：P3 的 Backlog 卡可先建，但**派工實作 P3 的前置是「P2 的 13 張 PD-DA 工單實作完成並獨立驗證」**（P2 ports/core/fake adapter 需先成為真實程式，P3 才有可替換的 adapter）。#315 合併只讓「P3 預製產物可落地」，不等於「P3 可開工」。
+**實作前置**：P2 的 13 張 PD-DA 工單實作完成並獨立驗證 → **已滿足（2026-12-25）**。P3 各工單另有自己的前置與待決事項，見 07 與 [09](09-open-decisions.md)。
 
 **P3-OQ-1~8 決議（Owner 2026-12-24 經協調 session 全數採納建議）**：
 - **OQ-1**：test repo＝**專用拋棄式 private repo**，白名單預設只含它。
 - **OQ-2**：**環境變數注入**；fine-grained token 只授權 sandbox、**無 admin**；正式 token 另開、另命名。
 - **OQ-3**：**Prod 關卡前**收緊 main ruleset 並加 CODEOWNERS，權威核准者＝**Owner**。
-- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值＝Prod 前待補（本輪不自填）**。
-- **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。
+- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，提議進入正式 repo 前，並同步改 08 的關卡）。
+- **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。如何證明尚待 Owner 決定（D-P3-8，[09 §5](09-open-decisions.md)）。
 - **OQ-6**：本輪止於「能力就緒、旗標 off」，**不發 v0.2.0**；發版留獨立 PR（T16）。
-- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。
+- **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時 `HttpClient` 只有介面與 fake，不做真的；真正啟動 `gh` 的程式放在組裝 crate 再注入（D-P3-6，Owner 已決（2026-12-25））。
 - **OQ-8**：test 期冪等/登錄＝**檔案式持久化、過 port**（跨重啟成立）；DB 後換。
 - **不在本授權內（只寫文件，執行前另請 Owner；token 由 Owner 自建）**：實際建立 test repo、建立/處理任何 token、改 main ruleset、加 CODEOWNERS 檔。
 
 ## 10. 待決問題（給 Owner，步驟 1 階段）
 
-> **全數已決（Owner 2026-12-24，見 §9 決議）**；以下保留題目脈絡。**唯一仍待補＝OQ-4 的具體誤報率數值（Prod 前補，本輪不自填）**。
+> **全數已決（Owner 2026-12-24，見 §9 決議）**；以下保留題目脈絡。OQ-4 的具體誤報率數值仍待補；後續新發現的待決事項在 [09 §0](09-open-decisions.md)。
 
 - **P3-OQ-1**：test/staging repo 的具體位置／名稱？（決定 FR-P3-6 的驗證標的與 FR-P3-8 白名單預設值）
 - **P3-OQ-2**：真實憑證的具體保管方式（哪個祕密管理服務／環境變數命名）與 token 權限範圍（最小權限）、測試／正式 token 如何分開？
-- **P3-OQ-3**：正式 repo 的保護現況與權威核准者？**（現況查核：main 目前有 ruleset `main-stage1-basic-protection`，必要檢查＝`tests`／`lint + test subset`／`rust-windows`、required approving reviews＝0、不要求 code-owner；repo 無 CODEOWNERS 檔。guard 非必要檢查。P3 正式開真實合併前，Owner 須決定是否收緊 ruleset／加 CODEOWNERS，以及誰是權威核准者。）**
+- **P3-OQ-3**：正式 repo 的保護現況與權威核准者？**（現況查核：main 目前有 ruleset `main-stage1-basic-protection`，必要檢查＝`tests`／`lint + test subset`／`rust-windows`／`guard`（2026-12-25 查核）、required approving reviews＝0、不要求 code-owner；repo 無 CODEOWNERS 檔。P3 正式開真實合併前，Owner 須決定是否收緊 ruleset／加 CODEOWNERS，以及誰是權威核准者。）**
 - **P3-OQ-4**：真實能力開啟的健康指標**閾值**（誤報率、降級率、0 未授權副作用的判準、放量 % 階梯）？
 - **P3-OQ-5**：「真實 grant」在正式環境的**簽發者／核准來源**是什麼（誰、用什麼憑證簽發、如何驗證）？
 - **P3-OQ-6**：本輪是否要連 `v0.2.0` 的實際發版一起做，還是只到「能力就緒、旗標仍 off」為止？

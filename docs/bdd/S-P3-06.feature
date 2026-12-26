@@ -38,3 +38,31 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
     Given the GitHub adapter's command construction
     When inspected at type level and by source scan
     Then it can run only allowlisted merge/read commands, with no "--admin", no "gh api" write verb (POST/PUT/PATCH/DELETE) and no force
+
+  # Decided by the Owner 2026-12-25: D-P3-6 = D (09-open-decisions.md)
+  @S-P3-06-6
+  Scenario: The engine itself cannot start a program or reach the network (structure)
+    Given the sources of the engine crate and of the assembly crate
+    When they are scanned
+    Then no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program
+
+  # Decided by the Owner 2026-12-25: D-P3-6 = D (09-open-decisions.md)
+  @S-P3-06-7
+  Scenario: Only the designated adapters implement the merge port (structure)
+    Given all implementations of the merge executor port
+    When they are listed by source scan
+    Then they are exactly the in-memory fake and the one designated GitHub merge adapter
+
+  # Decided by the Owner 2026-12-25: D-P3-14 = A (09-open-decisions.md)
+  @S-P3-06-8
+  Scenario: A real assembly starts only with real adapters
+    Given an assembly with the real merge executor in which any other part is missing, a fake or in-memory only
+    When it is started
+    Then it refuses to start and does not fall back to a fake
+
+  # Decided by the Owner 2026-12-25: D-P3-14 = A (09-open-decisions.md)
+  @S-P3-06-9
+  Scenario: The original request is stored before anything is sent
+    Given an allowed operation about to be sent
+    When the original request cannot be stored, or the process restarts after sending
+    Then in the first case nothing is sent, in the second the stored request is used to reconcile
