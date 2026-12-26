@@ -33,6 +33,7 @@ mod git_index_commit;
 mod mcp_stdio;
 mod os_random;
 mod pd_report_call;
+mod project_file_open;
 #[cfg(all(test, windows))]
 mod wizard_identity_tests;
 
