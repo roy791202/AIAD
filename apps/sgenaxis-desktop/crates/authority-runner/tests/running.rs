@@ -152,11 +152,45 @@ impl AuditStorePort for Audit<'_> {
     }
 }
 
+type State = Result<Option<OperationRecord>, PortError>;
+
+/// The records of what was sent, but the first question about one may get another answer.
+struct Operations {
+    store: FileIdempotencyStore,
+    first: Mutex<Option<State>>,
+}
+
+impl IdempotencyStorePort for Operations {
+    fn state(&self, key: &OperationKey) -> State {
+        let first = self.first.lock().unwrap().take();
+        first.unwrap_or_else(|| self.store.state(key))
+    }
+    fn reserve(&mut self, key: &OperationKey, version: u64, at: &str) -> State {
+        self.store.reserve(key, version, at)
+    }
+    fn complete(
+        &mut self,
+        key: &OperationKey,
+        version: u64,
+        outcome: ExecutorOutcome,
+        decision_id: &str,
+    ) -> Result<(), PortError> {
+        self.store.complete(key, version, outcome, decision_id)
+    }
+    fn release(&mut self, key: &OperationKey, version: u64) -> Result<(), PortError> {
+        self.store.release(key, version)
+    }
+    fn in_flight(&self) -> Result<Vec<(String, OperationRecord)>, PortError> {
+        self.store.in_flight()
+    }
+}
+
 /// The records of one program, in a folder of its own.
 struct Machine {
     folder: PathBuf,
     limit: u64,
     answer: MergeAnswer,
+    first_state: Option<State>,
 }
 
 /// What came of one request.
@@ -222,6 +256,7 @@ impl Machine {
             folder,
             limit,
             answer: MergeAnswer::Merge,
+            first_state: None,
         }
     }
 
@@ -270,7 +305,8 @@ impl Machine {
         change: &dyn Fn(&mut Grant),
         after_first: Option<Box<dyn FnOnce() + '_>>,
     ) -> Sent {
-        let sample = qualified_merge_snapshot();
+        let mut sample = qualified_merge_snapshot();
+        sample.platform.as_mut().unwrap().target = Some(request.target.clone());
         let (site, secrets) = (
             Site::with_limit(self.limit),
             FakeSecretSource::with_secret("github_pat_FAKE_TEST"),
@@ -312,7 +348,10 @@ impl Machine {
                 platform: &FakePlatformStatus::new(sample.platform.unwrap()),
                 audit: &mut audit,
             },
-            idempotency: &mut self.operations(),
+            idempotency: &mut Operations {
+                store: self.operations(),
+                first: Mutex::new(self.first_state.clone()),
+            },
             merge: &mut merge,
             publish: Some(&mut FakePublishExecutor::new(ASSET_DIGEST)),
         };
@@ -409,6 +448,13 @@ fn s_p3_08_11_same_request_is_counted_once() {
         ..pull(7)
     };
     assert_eq!(log.others_today(&of_another), Ok(0));
+    // And it is what the one who asked last wanted that may be in flight.
+    machine.answer = MergeAnswer::UnavailableMerged;
+    let as_subject = |grant: &mut Grant| grant.subject = "agent-y".into();
+    let sent = machine.send_with(&clock, &of_another, &as_subject, None);
+    assert!(sent.is_sent());
+    let key = OperationKey::for_request(&pull(7));
+    assert_eq!(log.request(key.as_str()), Ok(Some(of_another)));
 }
 
 #[test]
@@ -448,6 +494,23 @@ fn s_p3_08_11_new_day_in_utc() {
             machine.send(now, &pull(number as u64 + 1)).is_sent(),
             "{now}"
         );
+    }
+}
+
+/// The same day of another month or year is another day.
+#[test]
+fn s_p3_08_11_day_with_month_and_year() {
+    let machine = Machine::new("month", 9);
+    assert!(machine.send(NOON, &pull(1)).is_sent());
+    for (now, others) in [
+        (NOON, 1),
+        ("2027-01-15T12:00:00Z", 0),
+        ("2027-12-15T12:00:00Z", 0),
+        ("2026-12-16T12:00:00Z", 0),
+    ] {
+        let clock = FixedClock::new(now);
+        let log = RequestLog::open(machine.log(), &clock).unwrap();
+        assert_eq!(log.others_today(&pull(2)), Ok(others), "{now}");
     }
 }
 
@@ -528,6 +591,12 @@ fn s_p3_08_11_unclear_log_is_no_budget() {
         format!("{good}{{}}\n").into(),
         format!("{good}{}", good.lines().last().unwrap()).into(),
         good.replace('\n', "\r\n").into(),
+        [
+            &good.as_bytes()[..good.find("agent-x").unwrap()],
+            b"\xff",
+            lines[3].as_bytes(),
+        ]
+        .concat(),
         good.replacen("12:00:00Z", "12:00:00", 1).into(),
         good.replacen("2026-12-15", "2026-13-15", 1).into(),
         good.replacen("\"pr_number\":1", "\"pr_number\":-1", 1)
@@ -751,6 +820,23 @@ fn s_p3_06_9_request_stored_first() {
     assert!(machine.send(NOON, &pull(2)).is_sent());
 }
 
+/// Every field of the request, whatever is in it.
+#[test]
+fn s_p3_06_9_stored_as_it_was_asked() {
+    let machine = Machine::new("fields", 9);
+    let request = AuthorityRequest {
+        subject: "agent \"y\" \\ \u{e9}".into(),
+        target: "release/1".into(),
+        ..pull(12)
+    };
+    let as_asked = |grant: &mut Grant| {
+        grant.subject = request.subject.clone();
+        grant.target = request.target.clone();
+    };
+    let sent = machine.send_with(&Times::new(&[NOON]), &request, &as_asked, None);
+    assert!(sent.is_sent());
+}
+
 /// It may be in flight, so it is neither stored nor sent once more.
 #[test]
 fn s_p3_06_9_what_is_on_record_is_not_stored_again() {
@@ -772,6 +858,20 @@ fn s_p3_06_9_what_is_on_record_is_not_stored_again() {
         assert_eq!(again.calls, 0);
         assert_eq!(machine.stored(), stored);
     }
+    // Nor if that changes, or can be told, a moment later: it was not stored for that.
+    machine.answer = MergeAnswer::Merge;
+    let in_flight = OperationRecord {
+        grant_version: 1,
+        reserved_at: NOON.into(),
+        state: OperationState::InFlight,
+    };
+    for first in [Ok(Some(in_flight)), Err(PortError::Unavailable("x".into()))] {
+        machine.first_state = Some(first);
+        let sent = machine.send(NOON, &pull(3));
+        assert_eq!(sent.calls, 0, "{:?}", sent.result);
+        assert_eq!(machine.stored(), stored);
+    }
+    machine.first_state = None;
     // Nor if nobody knows whether it is.
     let operations = machine.folder.join("operations.jsonl");
     let spoil = || fs::write(&operations, "").unwrap();
@@ -957,7 +1057,7 @@ fn s_p3_08_11_fingerprint_as_described() {
         other("two", "1.0.0", "c0") + "\n",
         other("two", "2.0.0", "c2") + "dependencies = [\n \"one 1.0.0 (registry+x)\",\n]\n\n",
         other("one", "1.0.0", "c1"),
-        "\n[[patch.unused]]\nname = \"x\"\nversion = \"1\"\nchecksum = \"y\"\n".to_owned(),
+        "\n[[patch.unused]]\nname = \"one\"\nversion = \"1\"\nchecksum = \"y\"\n".to_owned(),
     ];
     fs::write(copy.join("Cargo.lock"), lock.concat()).unwrap();
     assert_eq!(
@@ -1017,6 +1117,40 @@ fn s_p3_08_11_fingerprint_changes_with_the_program() {
             is_new(&copy, name);
         }
     }
+}
+
+/// Taken from elsewhere, the engine is not the one whose files are covered.
+#[test]
+fn s_p3_08_11_fingerprint_of_another_engine() {
+    let copy = copied("engine");
+    let ours = of(&copy).unwrap();
+    let ends = "name = \"eluslot-authority\"\nversion = \"0.1.0\"\n";
+    let lock = copy.join("Cargo.lock");
+    let text = fs::read_to_string(&lock).unwrap().replace("\r\n", "\n");
+    assert!(text.contains(ends));
+    let with = |more: &str| text.replace(ends, &format!("{ends}{more}"));
+    fs::write(&lock, with("source = \"x\"\nchecksum = \"y\"\n")).unwrap();
+    assert_ne!(of(&copy).unwrap(), ours);
+    fs::write(&lock, with("source = \"x\"\n")).unwrap();
+    assert!(of(&copy).is_err());
+}
+
+/// What a link leads to is not covered.
+#[test]
+fn s_p3_08_11_fingerprint_with_a_link() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
+    let copy = copied("link");
+    let source = copy.join("crates/authority/src");
+    let link = symlink(source.join("lib.rs"), source.join("other.rs"));
+    // Windows lets only some accounts make links.
+    if cfg!(windows) && link.as_ref().is_err_and(|e| e.raw_os_error() == Some(1314)) {
+        return eprintln!("not checked: this account may not make links");
+    }
+    link.unwrap();
+    assert!(of(&copy).is_err());
 }
 
 /// What only other programs of this workspace use makes no difference.
