@@ -165,20 +165,16 @@ for (const [way, act] of Object.entries(WAYS)) {
 }
 
 test("close: Esc in the question goes on with the wizard", async (t) => {
-  for (const event of ["cancel", "close"]) {
-    const w = await open(t);
-    w.field("purpose").value = "why";
-    await w.esc();
-    const ask = w.asks()[0];
-    if (event === "cancel") ask.emit("cancel", { preventDefault() {} });
-    else ask.close();
-    await settle();
-    assert.equal(w.asks().length, 0);
-    assert.equal(w.outcome.state, "pending");
-    await w.esc();
-    await w.answer("discard");
-    assert.equal(w.outcome.state, "resolved");
-  }
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  await w.esc();
+  w.asks()[0].close(); // what the browser does by itself
+  await settle();
+  assert.equal(w.asks().length, 0);
+  assert.equal(w.outcome.state, "pending");
+  await w.esc();
+  await w.answer("discard");
+  assert.equal(w.outcome.state, "resolved");
 });
 
 test("close: every field counts, on every step; the given name and cleared fields do not", async (t) => {
@@ -237,12 +233,19 @@ test("close: a creation is neither closed nor sent twice", async (t) => {
       } else {
         gate.reject({ code: "failed", message: "滿了" });
         await settle();
+        if (!filled) {
+          // Forced to close with nothing to lose: it ends now, and the caller says why.
+          assert.equal(String(w.outcome.error), "滿了");
+          assert.equal(w.count("wizard_cancel"), 1);
+          assert.equal(w.page.closeListeners.length, 0);
+          continue;
+        }
         assert.equal(w.outcome.state, "pending");
         assert.equal(w.part("status").textContent, "滿了");
         assert.equal(w.part("notice").textContent, "");
         await w.esc();
-        assert.equal(w.asked(), filled ? 1 : 0);
-        if (filled) await w.answer("discard");
+        assert.equal(w.asked(), 1);
+        await w.answer("discard");
         assert.equal(w.outcome.state, "resolved");
       }
       assert.equal(w.page.closeListeners.length, 0);
@@ -292,6 +295,21 @@ test("close: the window goes although a step is being checked, and nothing is cr
   assert.equal(w.count("wizard_commit"), 0);
   assert.equal(w.count("wizard_cancel"), 1);
   assert.equal(w.outcome.state, "resolved");
+});
+
+test("close: the question does not say there is no project when nobody knows", async (t) => {
+  const w = await open(t, { wizard_commit: () => Promise.reject(new Error("ipc closed")) });
+  w.field("purpose").value = "why";
+  await w.esc();
+  assert.match(w.asks()[0].html, /專案還沒有建立/);
+  await w.answer("keep");
+  await w.toLast();
+  await w.click("next");
+  await w.esc();
+  assert.doesNotMatch(w.asks()[0].html, /還沒有建立/);
+  assert.match(w.asks()[0].html, /專案可能已經建立/);
+  await w.answer("discard");
+  assert.match(String(w.outcome.error), /專案可能已經建立/);
 });
 
 test("one wizard: a second run comes back to the first", async (t) => {

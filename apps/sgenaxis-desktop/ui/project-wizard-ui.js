@@ -91,6 +91,11 @@
     return Promise.race([answer, late]).finally(() => clearTimeout(timer));
   }
 
+  const CREATING = "正在建立專案，完成前不能關閉精靈。";
+
+  // The one wizard there is, from asking the host for it until it has ended.
+  let active = null;
+
   const trimmed = (value) => (value === undefined || value === null ? "" : String(value).trim());
 
   // Build the per-step WizardDraftPatch (camelCase; host maps by step). Every
@@ -124,6 +129,37 @@
     return lines.join("\n");
   }
 
+  // Ask on top of the wizard whether what was filled in may go. `answer` is true for yes;
+  // Esc, or `dismiss` when the question has become pointless, means no.
+  function askDiscard(mayExist) {
+    const dialog = document.createElement("dialog");
+    dialog.id = "project-wizard-ask";
+    dialog.setAttribute("aria-label", "放棄已填寫的內容");
+    dialog.className = "arch-import-preview-dialog";
+    dialog.innerHTML =
+      "<h2>要放棄已填寫的內容嗎？</h2>" +
+      "<p>" + (mayExist ? "專案可能已經建立，請先到選取的位置查看。" : "專案還沒有建立。") + "放棄後要重新填寫。</p>" +
+      '<menu class="project-wizard-actions">' +
+      '<button type="button" class="tool-btn" data-wiz="discard">放棄內容</button>' +
+      '<button type="button" class="tool-btn primary" data-wiz="keep" autofocus>繼續填寫</button>' +
+      "</menu>";
+    document.body.appendChild(dialog);
+    const q = (name) => dialog.querySelector('[data-wiz="' + name + '"]');
+    let done;
+    const answer = new Promise((resolve) => {
+      done = (discard) => {
+        dialog.close();
+        dialog.remove();
+        resolve(discard);
+      };
+    });
+    q("discard").onclick = () => done(true);
+    q("keep").onclick = () => done(false);
+    dialog.addEventListener("close", () => done(false));
+    dialog.showModal();
+    return { answer, dismiss: () => done(false), focus: () => q("keep").focus() };
+  }
+
   // Present the modal and drive the lifecycle. Resolves to {status:"ok",path}
   // on commit, or null if the user aborts (host in-flight state is released).
   function presentWizard(firstToken, initialName) {
@@ -131,7 +167,10 @@
     const collected = { name: initialName || "" };
     let index = 0;
     let busy = false;
+    let creating = false; // the host has been told to create the project
+    let question = null;
     let lastView = null;
+    let lost = null; // the project may exist although we never heard so
 
     const dialog = document.createElement("dialog");
     dialog.id = "project-wizard-dialog";
@@ -144,6 +183,7 @@
       '<div data-wiz="fields"></div>' +
       '<pre data-wiz="preview" class="project-wizard-preview" tabindex="-1" style="display:none"></pre>' +
       '<p role="status" aria-live="polite" data-wiz="status" class="project-wizard-status"></p>' +
+      '<p role="status" aria-live="polite" data-wiz="notice" class="project-wizard-notice"></p>' +
       '<menu class="project-wizard-actions">' +
       '<button type="button" class="tool-btn" data-wiz="cancel">取消建立</button>' +
       '<button type="button" class="tool-btn" data-wiz="back">上一步</button>' +
@@ -157,6 +197,11 @@
     const setStatus = (msg) => {
       q("status").textContent = msg || "";
     };
+    // About something tried beside the wizard; the status line keeps its own message.
+    const setNotice = (msg) => {
+      q("notice").textContent = msg || "";
+    };
+    const focusStep = () => (q("fields").querySelector("input, textarea") || q("preview")).focus();
 
     function readFields() {
       for (const f of STEPS[index].fields) {
@@ -164,6 +209,26 @@
         if (!el) continue;
         collected[f.name] = f.type === "checkbox" ? el.checked : el.value;
       }
+    }
+
+    // Anything the user would have to fill in again. Only looks: what is on screen belongs to
+    // the answers once the step is sent.
+    function hasContent() {
+      return STEPS.some((step) => step.fields.some((f) => {
+        const el = field(f.name);
+        if (f.type === "checkbox") return el ? el.checked : !!collected[f.name];
+        const value = trimmed(el ? el.value : collected[f.name]);
+        return value !== "" && !(f.name === "name" && value === trimmed(initialName));
+      }));
+    }
+
+    // Whether the content may go. One question, however many ways ask for it at once.
+    async function mayDiscard() {
+      if (!question) question = askDiscard(!!lost);
+      const discard = await question.answer;
+      question = null;
+      if (discard && creating) setNotice(CREATING);
+      return discard && !creating;
     }
 
     function controls() {
@@ -211,6 +276,7 @@
         preview.style.display = "none";
       }
       setStatus("");
+      setNotice("");
       controls();
     }
 
@@ -218,10 +284,11 @@
       let settled = false;
       let closed = false; // the dialog went away before the wizard was settled
       let released = false;
-      let lost = null; // the project may exist although we never heard so
       const finish = (value) => {
         if (settled) return;
         settled = true;
+        if (question) question.dismiss();
+        stopListening();
         dialog.close();
         dialog.remove();
         resolve(value);
@@ -244,6 +311,47 @@
         await release();
         if (reason) setStatus(reason);
         finish(lost ? Promise.reject(lost) : null);
+      }
+
+      // The user wants out: false if the wizard stays. While a step is being checked only
+      // `now` gets through; onNext / relocate then finish once the host has answered.
+      async function leave(now) {
+        if (creating) {
+          setNotice(CREATING);
+          return false;
+        }
+        if (busy && !now) return false;
+        if (hasContent() && !(await mayDiscard())) return false;
+        if (busy) {
+          closed = true;
+          dialog.close();
+        } else {
+          await abort("已取消新增專案。");
+        }
+        return true;
+      }
+
+      // The window is kept while there is a wizard, and closed again from here: that needs no
+      // more than the permission to close it.
+      const appWindow = global.__TAURI__?.window?.getCurrentWindow?.();
+      let leaving = false;
+      async function onWindowClose(event) {
+        event.preventDefault();
+        if (leaving) return;
+        leaving = true;
+        try {
+          if (!(await leave(true))) return;
+          await stopListening();
+          await appWindow.close();
+        } finally {
+          leaving = false;
+        }
+      }
+      const listening = appWindow ? appWindow.onCloseRequested(onWindowClose).catch(() => null) : Promise.resolve(null);
+      let stopped = null;
+      function stopListening() {
+        if (!stopped) stopped = listening.then((stop) => stop && stop()).catch(() => {});
+        return stopped;
       }
 
       async function applyCurrentStep() {
@@ -282,6 +390,7 @@
         }
         await invoke("wizard_prepare_preferences", { args: prepareArgs });
         if (closed) return null;
+        creating = true;
         try {
           const receipt = await inTime(invoke("wizard_commit", { args: { token } }));
           return { status: "ok", path: receipt.projectRoot };
@@ -290,6 +399,8 @@
           // An ended wizard says nothing new: the first hint names the right place.
           if (!lost || !hostMessage(err)) lost = lostAnswer(err, lastView && lastView.locationPreview);
           throw lost;
+        } finally {
+          creating = false;
         }
       }
 
@@ -333,6 +444,7 @@
       async function onNext() {
         if (busy) return;
         busy = true;
+        setNotice("");
         controls();
         let failure = null;
         try {
@@ -371,6 +483,7 @@
             finish(failure ? Promise.reject(failure) : null);
           } else if (!settled) {
             busy = false;
+            setNotice("");
             controls();
           }
         }
@@ -386,7 +499,7 @@
         const from = index;
         await onNext();
         // The field that had focus is gone; keep the keyboard inside the new step.
-        if (!settled && index !== from) (q("fields").querySelector("input, textarea") || q("preview")).focus();
+        if (!settled && index !== from) focusStep();
       }
 
       q("next").onclick = onNext;
@@ -397,19 +510,44 @@
         index -= 1;
         render();
       };
-      q("cancel").onclick = () => abort("已取消新增專案。");
+      q("cancel").onclick = () => leave(false);
       dialog.addEventListener("cancel", (e) => {
-        // Esc / native dismiss → treat as abort (release host state).
+        // Esc / native dismiss
         e.preventDefault();
-        abort("已取消新增專案。");
+        leave(false);
       });
       dialog.addEventListener("keydown", onEnter);
       dialog.addEventListener("close", () => {
         // Closed by anything else (the browser forces it on repeated Esc). If a request is
         // running, onNext / abort finish the wizard once the host has answered.
-        if (settled) return;
+        if (settled || (closed && !creating)) return;
+        const content = hasContent();
+        if (creating || content) {
+          dialog.showModal();
+          // With nothing to lose, a creation that fails still ends the wizard.
+          if (!content) closed = true;
+          leave(true);
+          return;
+        }
         closed = true;
         abort();
+      });
+
+      Object.assign(active, {
+        focus() {
+          if (question) question.focus();
+          else if (!dialog.contains(document.activeElement)) focusStep();
+        },
+        notice: setNotice,
+        // For ending the app: "nothing" to ask about, "discard" or "stay".
+        async confirmQuit() {
+          if (creating) {
+            setNotice(CREATING);
+            return "stay";
+          }
+          if (!hasContent()) return "nothing";
+          return (await mayDiscard()) ? "discard" : "stay";
+        },
       });
 
       render();
@@ -420,8 +558,9 @@
   /**
    * Launch the six-step wizard for a new project with the given `name` in the folder
    * that `selection` of host_pick_project_directory stands for. Returns
-   * {status:"ok", path} after a successful commit, or null if the user cancels. The caller (app.js) binds the returned path like any
-   * open/new project pick.
+   * {status:"ok", path} after a successful commit, or null if the user cancels. The caller
+   * (app.js) binds the returned path like any open/new project pick. There is one wizard at
+   * a time: while it is open, this only comes back to it and returns null.
    */
   async function run(opts) {
     const selection = trimmed(opts && opts.selection);
@@ -434,19 +573,33 @@
       global.alert("新增專案需要先選擇資料夾並輸入名稱。請再試一次。");
       return null;
     }
-    let begin;
-    try {
-      begin = await invoke("wizard_begin", {
-        args: { locationKind: "new", selection, name, purpose: "" },
-      });
-    } catch (err) {
-      global.alert("無法開始新專案精靈：" + beforeCreation(err));
+    if (active) {
+      active.focus();
       return null;
     }
-    return presentWizard(begin.token, name);
+    active = { focus() {}, notice() {}, confirmQuit: async () => "nothing" };
+    try {
+      let begin;
+      try {
+        begin = await invoke("wizard_begin", {
+          args: { locationKind: "new", selection, name, purpose: "" },
+        });
+      } catch (err) {
+        global.alert("無法開始新專案精靈：" + beforeCreation(err));
+        return null;
+      }
+      return await presentWizard(begin.token, name);
+    } finally {
+      active = null;
+    }
   }
 
-  const api = { run, buildPatch, previewText, STEPS };
+  const isOpen = () => !!active;
+  const focus = () => active && active.focus();
+  const notice = (msg) => active && active.notice(msg);
+  const confirmQuit = async () => (active ? active.confirmQuit() : "nothing");
+
+  const api = { run, isOpen, focus, notice, confirmQuit, buildPatch, previewText, STEPS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.ProjectWizardUI = api;
 })(typeof window !== "undefined" ? window : globalThis);

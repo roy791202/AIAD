@@ -2,7 +2,11 @@
 // wizard ends run() and releases the host session exactly once however it is closed.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const wizard = require("./project-wizard-ui.js");
+// A page loads the wizard once and has one at a time; every test is a new page.
+function newPage() {
+  delete require.cache[require.resolve("./project-wizard-ui.js")];
+  return require("./project-wizard-ui.js");
+}
 
 const tick = () => new Promise(setImmediate);
 const FIRST_FIELD = ["name", "deliveryForm", "topology", "requirementIntent", "deliveryHost"];
@@ -57,7 +61,7 @@ async function openWizard(t, reply = {}) {
   } } };
   t.after(() => { delete global.document; delete global.__TAURI__; });
   const outcome = { state: "pending" };
-  wizard.run({ selection: "place-1", name: "Demo" }).then(
+  newPage().run({ selection: "place-1", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
     (error) => Object.assign(outcome, { state: "rejected", error })
   );

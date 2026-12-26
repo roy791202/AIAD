@@ -5,7 +5,11 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const wizard = require("./project-wizard-ui.js");
+// A page loads the wizard once and has one at a time; every test is a new page.
+function newPage() {
+  delete require.cache[require.resolve("./project-wizard-ui.js")];
+  return require("./project-wizard-ui.js");
+}
 
 const JS = fs.readFileSync(path.join(__dirname, "project-wizard-ui.js"), "utf8");
 const CSS = fs.readFileSync(path.join(__dirname, "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -82,7 +86,7 @@ function markup(t) {
   };
   global.__TAURI__ = { core: { invoke: async () => ({ token: "t" }) } };
   t.after(() => { delete global.document; delete global.__TAURI__; });
-  wizard.run({ selection: "place-1", name: "Demo" });
+  newPage().run({ selection: "place-1", name: "Demo" });
   return new Promise(setImmediate).then(() => {
     const classes = (list) => list.split(/\s+/).filter(Boolean).map((c) => "." + c);
     const part = (name) => {
