@@ -37583,6 +37583,47 @@
       ]
     },
     {
+      "id": "PD-CI-MAIN-PUSH-01",
+      "level": "Task",
+      "title": "CI：合併到 main 後也跑 PR gate 與 Rust gate",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-25T22:34:36+08:00",
+      "startedAt": "2026-12-25T22:34:36+08:00",
+      "updatedAt": "2026-12-26T13:40:05+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 2
+      },
+      "notes": [
+        {
+          "at": "2026-12-26T13:40:05+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。pr-gate.yml、rust-gate.yml 加上 push 到 main 的觸發；PR 的觸發、必要檢查名稱與權限不變。workflow 由 Owner 提交（d3df38b6），dev-agent 只寫測試與看板。tests/test_ci_main_push.py：RED 9 條中 2 條失敗，GREEN 全過，並加入 rust-gate 的 pytest 清單。guard 紅燈只因缺 guard-change 標籤，屬預期。限制：main 上不跑 guard 與 npm tests；一次推送多個 commit 時只有最後一個有結果；docs/CI-PR-GATE.md 的觸發說明會過時，列為後續。實際 push 觸發要合併後才能驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-25T22:34:36+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-26T13:40:05+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "EPIC-P2-DELAUTH",
       "level": "Epic",
       "title": "P2.0 Delegated Authority：委派授權核心引擎（P2，fake-only，不啟用真實合併）",
