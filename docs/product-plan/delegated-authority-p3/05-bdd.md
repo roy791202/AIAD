@@ -151,7 +151,7 @@ Feature: Real GitHub platform state is authoritative (read-only)
     When the engine reads platform state
     Then the gate keeps the result of the check, and a confirmation that the App has marked as failed makes a passed check count as failed
 
-  # Pending Owner decision: D-P3-19 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-19, one confirmation for each of the two gates
   Scenario: S-P3-01-27 The two gates are confirmed separately
     Given a confirmation of the designated App for only one of ci and security, while the checks of both have passed
     When the engine reads platform state

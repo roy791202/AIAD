@@ -41667,7 +41667,7 @@
         {
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-CONFIRM-SPEC-01：追加情境 01-21～01-28（只有規格，尚無測試；T33）。Owner 2026-12-26 決定：ci 與 security 另需驗證專用 GitHub App 在該 head 上的確認記錄。01-27 待 D-P3-19。"
+          "text": "PD-P3-CONFIRM-SPEC-01：追加情境 01-21～01-28（只有規格，尚無測試；T33）。Owner 2026-12-26 決定：ci 與 security 另需驗證專用 GitHub App 在該 head 上的確認記錄。D-P3-19 已決（Owner 2026-12-26）：兩者各寫一筆。"
         }
       ],
       "history": [
@@ -45044,7 +45044,7 @@
         {
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
-          "text": "Owner 2026-12-26 決定：ci 與 security 除了既有的來源核對，還要有驗證專用 GitHub App 在該 head 上寫的確認記錄，才算通過。相依：T20（已合併）。允許改檔：adapters/github/ 的證據讀取（目前是 status.rs）、對應測試（github_evidence.rs、github_status.rs 與共用樣本）；不改 ports/、core/。完成定義：09 §2 結果表每一列都有測試；PR、目標分支、執行編號、第幾次逐項不符都得到 Unknown；重跑與新的執行會讓舊確認失效；確認不能改善檢查結果；post_merge 的結果不變；既有情境的斷言不變；只送唯讀 GET；外部文字不進錯誤與稽核；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一段核對的輸入表。開工前要 Owner 決定：D-P3-19。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §2 與 07-tasks.md。"
+          "text": "Owner 2026-12-26 決定：ci 與 security 除了既有的來源核對，還要有驗證專用 GitHub App 在該 head 上寫的確認記錄，才算通過。相依：T20（已合併）。允許改檔：adapters/github/ 的證據讀取（目前是 status.rs）、對應測試（github_evidence.rs、github_status.rs 與共用樣本）；不改 ports/、core/。完成定義：09 §2 結果表每一列都有測試；PR、目標分支、執行編號、第幾次逐項不符都得到 Unknown；重跑與新的執行會讓舊確認失效；確認不能改善檢查結果；post_merge 的結果不變；既有情境的斷言不變；只送唯讀 GET；外部文字不進錯誤與稽核；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一段核對的輸入表。D-P3-19 已決（Owner 2026-12-26）：ci 與 security 各寫一筆，寫法與 Pending、Unknown 的分法照 09 §2。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §2 與 07-tasks.md。"
         }
       ],
       "history": [
@@ -45081,7 +45081,7 @@
         {
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
-          "text": "只改 docs/：P3 的 01、03、05～09、S-P3-01.feature 與看板；新增 T33 與情境 01-21～01-28，既有情境文字沒有改。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。待 Owner 決定：D-P3-19。"
+          "text": "只改 docs/：P3 的 01、03、05～09、S-P3-01.feature 與看板；新增 T33 與情境 01-21～01-28，既有情境文字沒有改。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。D-P3-19 已由 Owner 決定（2026-12-26）：各寫一筆。"
         }
       ],
       "history": [
