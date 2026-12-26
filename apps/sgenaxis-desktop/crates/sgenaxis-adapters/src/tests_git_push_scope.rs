@@ -32,7 +32,8 @@ const REFUSED: &[&str] = &[
     "--delete",
     "-d",
     "--prune",
-    "--receive-pack=x",
+    "--option=value",
+    " --option=value",
     "-u",
     "--",
     "-",
@@ -110,7 +111,7 @@ const REMOTES_REFUSED: &[&str] = &[
     "Origin",
     "origin second",
     "--mirror",
-    "--repo=second",
+    "--option=value",
     "-f",
     ".",
     "../second.git",
@@ -354,20 +355,16 @@ fn test_should_push_the_branch_when_a_tag_has_the_same_name() {
     );
 }
 
+/// Git must never be left to choose what to push.
 #[test]
-fn test_should_push_only_the_current_branch_when_refspec_is_omitted() {
+fn test_should_refuse_when_the_refspec_is_omitted() {
     for mode in ["nothing", "current", "upstream", "simple", "matching"] {
+        let r = Repo::new();
+        r.config("push.default", mode);
+        r.config("remote.origin.push", "refs/heads/main");
+        let before = r.all();
         for spec in [None, Some(""), Some("  ")] {
-            let r = Repo::new();
-            r.config("push.default", mode);
-            git(&r.work, &["branch", "only-remote"]);
-            let before = refs(&r.bare);
-            r.push("origin", spec).expect(mode);
-            assert_eq!(
-                r.changed(&before),
-                [format!("refs/heads/main {}", r.head())],
-                "{mode}"
-            );
+            r.assert_refused(mode, r.push("origin", spec), &before);
         }
     }
 }
@@ -377,8 +374,8 @@ fn test_should_refuse_when_no_branch_is_checked_out() {
     let r = Repo::new();
     git(&r.work, &["checkout", "--detach"]);
     let before = r.all();
-    for spec in [None, Some("HEAD"), Some("HEAD:main")] {
-        r.assert_refused("detached", r.push("origin", spec), &before);
+    for spec in ["HEAD", "HEAD:main"] {
+        r.assert_refused("detached", r.push("origin", Some(spec)), &before);
     }
     r.push("origin", Some("main"))
         .expect("a named branch still works");
@@ -498,6 +495,23 @@ fn test_should_refuse_when_the_push_would_move_a_local_branch() {
         .expect("an unrelated symbolic ref does not matter");
 }
 
+/// The mapping of a bare-style clone is harmless when both names are the same.
+#[test]
+fn test_should_push_when_the_mapping_points_back_at_the_source() {
+    let r = Repo::new();
+    git(
+        &r.work,
+        &[
+            "config",
+            "remote.origin.fetch",
+            "+refs/heads/*:refs/heads/*",
+        ],
+    );
+    let local = refs(&r.work);
+    r.push("origin", Some("main")).unwrap();
+    assert_eq!(refs(&r.work), local);
+}
+
 #[test]
 fn test_should_update_the_ordinary_tracking_ref() {
     let r = Repo::new();
@@ -561,4 +575,37 @@ fn test_should_keep_both_sides_when_the_push_is_not_a_fast_forward() {
         .expect_err("not fast-forward");
     assert!(err.to_string().contains("rejected"), "{err}");
     assert_eq!(r.all(), before);
+}
+
+/// Pushing one tag follows the same rule: that tag, that remote, nothing else.
+#[test]
+fn test_should_push_exactly_one_tag_whatever_the_config_says() {
+    let tag =
+        |r: &Repo| StdGitWrite::new().push_tag(r.work.to_str().unwrap(), "origin", "v1", granted());
+    for (key, value) in [
+        ("push.followTags", "true"),
+        ("remote.origin.push", "+refs/heads/*:refs/heads/*"),
+        ("remote.origin.fetch", "+refs/tags/*:refs/tags/*"),
+    ] {
+        let r = Repo::new();
+        git(&r.work, &["tag", "-a", "-m", "v0", "v0"]);
+        r.config(key, value);
+        let before = refs(&r.bare);
+        tag(&r).unwrap_or_else(|e| panic!("{key}: {e}"));
+        let oid = git(&r.work, &["rev-parse", "refs/tags/v1"]);
+        assert_eq!(
+            r.changed(&before),
+            [format!("refs/tags/v1 {oid}")],
+            "{key}={value}"
+        );
+    }
+    for (key, value) in [
+        ("remote.origin.mirror", "true"),
+        ("remotes.origin", "origin second"),
+    ] {
+        let r = Repo::new();
+        r.config(key, value);
+        let before = r.all();
+        r.assert_refused(key, tag(&r), &before);
+    }
 }
