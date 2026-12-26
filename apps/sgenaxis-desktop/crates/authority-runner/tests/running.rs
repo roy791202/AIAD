@@ -1106,9 +1106,17 @@ fn s_p3_08_11_fingerprint_changes_with_the_program() {
     let lock = fs::read_to_string(copy.join("Cargo.lock"))
         .unwrap()
         .replace("\r\n", "\n");
-    for name in ["sha2", "serde_json", "generic-array"] {
-        for field in ["version", "checksum"] {
-            let start = lock.find(&format!("name = \"{name}\"")).unwrap();
+    let both = ["version", "checksum"].as_slice();
+    for (name, fields) in [
+        ("sha2\"", both),
+        ("serde_json\"", both),
+        ("generic-array\"", both),
+        // There is another version, which this program does not use.
+        ("windows-sys\"\nversion = \"0.61.2\"", &["checksum"]),
+        ("windows-link\"", both),
+    ] {
+        for field in fields {
+            let start = lock.find(&format!("name = \"{name}")).unwrap();
             let start = start + lock[start..].find(&format!("{field} = \"")).unwrap();
             let end = start + lock[start..].find("\"\n").unwrap();
             let changed = format!("{}0{}", &lock[..end], &lock[end..]);

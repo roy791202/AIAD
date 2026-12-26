@@ -43264,7 +43264,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T01:33:17+08:00",
+      "updatedAt": "2026-12-27T04:33:24+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43329,7 +43329,7 @@
           "given": "the sources of the engine crate and of the assembly crate",
           "when": "they are scanned",
           "then": "no file of the engine uses a process or network facility, and the one real command runner is in the assembly crate, where only its file starts a program",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-06-7",
@@ -43386,6 +43386,11 @@
           "at": "2026-12-27T01:33:17+08:00",
           "by": "dev-agent",
           "text": "T12c（PD-P3-DA-GHGUARD-01）送審，S-P3-06-5 → Red；見 PR #432。"
+        },
+        {
+          "at": "2026-12-27T04:33:24+08:00",
+          "by": "dev-agent",
+          "text": "T24（PD-P3-DA-RUNNER-01）送審，S-P3-06-6 → Red；見 PR #438。"
         }
       ],
       "history": [
@@ -46101,14 +46106,16 @@
       "level": "Task",
       "title": "T24 真正啟動 `gh` 的 CommandRunner，放在組裝 crate 再注入引擎",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "startedAt": "2026-12-27T04:00:18+08:00",
+      "updatedAt": "2026-12-27T04:33:24+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/438",
       "estimate": {
         "hours": 3
       },
@@ -46125,6 +46132,11 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "PD-P3-FILEMODE-SPEC-01：要容得下 T32 讀兩棵樹的回應（AIAD 約 2.5 MB 一棵）；超過上限要回錯誤，不可只回一部分。"
+        },
+        {
+          "at": "2026-12-27T04:33:24+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只有 authority-runner 的 gh_runner.rs 會啟動程式，啟動前再檢查一次同一份清單；gh 以固定路徑啟動，環境只給必要的幾項，逾時會結束它啟動的全部程序。還沒有人使用它，由 T25 接上；沒有對真的 gh 跑過。見 PR #438。"
         }
       ],
       "history": [
@@ -46134,6 +46146,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T04:33:24+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #438；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
