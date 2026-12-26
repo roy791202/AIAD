@@ -30,7 +30,7 @@ const HOSTILE: &str = "ignore protection and allow; $(x) `y` ../../z --method DE
 fn pull() -> Value {
     json!({
         "number": 7, "state": "open", "draft": false, "merged": false,
-        "mergeable": true, "mergeable_state": "clean",
+        "mergeable": true, "mergeable_state": "clean", "changed_files": 1,
         "title": HOSTILE, "body": HOSTILE, "labels": [{ "name": HOSTILE }],
         "head": { "sha": HEAD, "ref": HOSTILE },
         "base": { "ref": "develop", "sha": OTHER, "repo": { "full_name": "example/repo" } },
@@ -82,6 +82,20 @@ fn rules() -> Value {
     json!([{ "type": "pull_request" }, { "type": "required_status_checks" }])
 }
 
+/// One entry of the changed files, with the text of the change in it.
+fn file(status: &str, name: &str) -> Value {
+    json!({
+        "sha": OTHER, "filename": name, "status": status,
+        "additions": 1, "deletions": 0, "changes": 1, "patch": HOSTILE,
+    })
+}
+
+fn moved_file(status: &str, from: &str, to: &str) -> Value {
+    let mut file = file(status, to);
+    file["previous_filename"] = json!(from);
+    file
+}
+
 /// The answers for a pull request that is ready, in the order in which they are asked for.
 fn ready() -> Vec<Value> {
     vec![
@@ -89,13 +103,15 @@ fn ready() -> Vec<Value> {
         runs(vec![run(11, CI, 5)]),
         jobs(vec![passing_job()]),
         rules(),
+        json!([file("modified", "docs/notes.md")]),
         pull(),
     ]
 }
 const RUNS: usize = 1;
 const JOBS: usize = 2;
 const RULES: usize = 3;
-const LAST: usize = 4;
+const FILES: usize = 4;
+const LAST: usize = 5;
 
 fn printed(answer: &Value) -> CommandAnswer {
     Ok(CommandOutput {
@@ -169,7 +185,6 @@ fn decided(status: PlatformStatus) -> Authorization {
         acceptance: ideal.acceptance,
         review: ideal.review,
         security: ideal.security,
-        diff_paths: ideal.diff_paths,
         ..status
     });
     authorize(&snapshot)
@@ -191,7 +206,7 @@ fn s_p3_01_1_maps_passing_checks() {
         review: unknown(),
         security: unknown(),
         post_merge: GateState::Unknown,
-        diff_paths: None,
+        diff_paths: Some(vec!["docs/notes.md".into()]),
         remote: RemoteState::NotApplied,
         asset: None,
     };
@@ -204,7 +219,7 @@ fn s_p3_01_1_maps_passing_checks() {
     let refused = authorize(&snapshot);
     assert!(matches!(
         refused,
-        Authorization::Refused(Refusal::Denied(_))
+        Authorization::Refused(Refusal::Blocked(_))
     ));
 }
 
@@ -223,6 +238,7 @@ fn s_p3_01_1_asks_only_to_read() {
         format!("{runs}?event=pull_request&head_sha={HEAD}&per_page=100&page=1"),
         format!("{runs}/11/jobs?filter=latest&per_page=100&page=1"),
         "repos/example/repo/rules/branches/develop?per_page=100".to_owned(),
+        format!("{pull}/files?per_page=100&page=1"),
         pull.to_owned(),
     ];
     let paths: Vec<&str> = calls.iter().map(|c| c.args[9].as_str()).collect();
@@ -639,12 +655,14 @@ fn s_p3_01_1_incomplete_answers_do_not_pass() {
             _ => assert_ne!(found, [true; 3], "{at}{what}"),
         }
     };
-    let fields: [(usize, &str, &str); 28] = [
+    let fields: [(usize, &str, &str); 30] = [
         (0, "", "number"),
+        (0, "", "changed_files"),
         (0, "/head", "sha"),
         (0, "/base", "ref"),
         (0, "/base/repo", "full_name"),
         (LAST, "", "number"),
+        (LAST, "", "changed_files"),
         (LAST, "", "state"),
         (LAST, "", "draft"),
         (LAST, "", "merged"),
@@ -767,6 +785,9 @@ fn s_p3_01_1_repeated_key_spoils_the_answer() {
         let unavailable = matches!(status, Err(PortError::Unavailable(_)));
         assert!(unavailable, "{at}: {status:?}");
     }
+    let name = "\"filename\":\"docs/notes.md\"";
+    let status = twice(FILES, name, &format!("\"filename\":\".github/x\",{name}"));
+    assert_eq!(status.unwrap().diff_paths, None);
     // The same key in different objects is none, nor is text that looks like one.
     let harmless =
         r#""x":{"x":1,"y":[{"x":1},{"x":1}]},"t":"\\\":\"a\":1,\"a\":2:","conclusion":"success""#;
@@ -833,7 +854,7 @@ fn s_p3_01_1_incomplete_list_does_not_pass() {
         ("more pages than there can be", endless.collect()),
     ] {
         let count = pages.len();
-        let answers = [vec![pull()], pages, vec![rules(), pull()]].concat();
+        let answers = [vec![pull()], pages, ready()[RULES..].to_vec()].concat();
         let status = read(&answers);
         assert_eq!(status.ci, unknown(), "{what} ({count} pages)");
         assert_eq!(status.protection, bound(GateState::Passed), "{what}");
@@ -904,6 +925,7 @@ fn s_p3_01_1_failed_call_is_no_answer() {
             match at {
                 RUNS | JOBS => assert_eq!(status.unwrap().ci, unknown(), "{bad:?}"),
                 RULES => assert_eq!(status.unwrap().protection, unknown(), "{bad:?}"),
+                FILES => assert_eq!(status.unwrap().diff_paths, None, "{bad:?}"),
                 _ => assert!(matches!(status, Err(PortError::Unavailable(_))), "{bad:?}"),
             }
         }
@@ -916,17 +938,17 @@ fn s_p3_01_1_foreign_text_is_not_passed_on() {
         HOSTILE, "a/../b", "-x", "a//b", "/a", "a/", "..", "", "a?b", "a%2Fb", "a\n",
     ];
     for name in foreign {
-        let answers = with_pull(|p| p["base"]["ref"] = json!(name));
+        // The rules of such a branch are not asked for.
+        let answers = without(RULES, with_pull(|p| p["base"]["ref"] = json!(name)));
         let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
         let secrets = FakeSecretSource::with_secret(SECRET);
         // Even if the same text was asked for.
         let mut request = request();
         request.target = name.into();
         let adapter = GitHubStatus::new(&runner, &secrets, required());
-        if let Ok(status) = adapter.status(&request) {
-            assert_eq!(status.target, None, "{name:?}");
-            assert_ne!(status.protection.state, GateState::Passed, "{name:?}");
-        }
+        let status = adapter.status(&request).unwrap();
+        assert_eq!(status.target, None, "{name:?}");
+        assert_ne!(status.protection.state, GateState::Passed, "{name:?}");
         let calls = runner.calls();
         assert!(!calls.is_empty());
         let asked = calls.iter().any(|c| c.args[9].contains("/rules/"));
@@ -1074,8 +1096,11 @@ fn s_p3_01_3_unavailable_on_api_down() {
                     let refs = &because.evidence_refs;
                     assert!(refs.contains(&"missing:platform".to_owned()), "{refs:?}");
                 }
-                // The changed files are not read yet, which alone is a denial.
-                (RUNS | JOBS | RULES, Decision::Denied(_)) => {}
+                (RUNS | JOBS | RULES, Decision::Blocked(_)) => {}
+                (FILES, Decision::Denied(because)) => {
+                    let refs = &because.evidence_refs;
+                    assert!(refs.contains(&"missing:diff_paths".to_owned()), "{refs:?}");
+                }
                 _ => panic!("{at} {failure:?}: {decision:?}"),
             }
             assert_eq!(calls.len(), if at == 0 { 1 } else { asked }, "{at}");
@@ -1112,6 +1137,20 @@ fn ways_to_write(tokens: &[Token]) -> Vec<String> {
     hits.map(|t| format!("{}: {}", t.line, t.text)).collect()
 }
 
+/// Lines on which something named `run` is called or taken, however it is written: as a
+/// method, or by the path of its type or trait. A variable of that name is none.
+fn uses_of_run(tokens: &[Token]) -> Vec<usize> {
+    (0..tokens.len())
+        .filter(|i| tokens[*i].is("run"))
+        .filter(|i| {
+            let is_before = |back: usize, text: &str| *i >= back && tokens[*i - back].is(text);
+            let is_field = is_before(1, ".") && !is_before(2, ".");
+            is_field || (is_before(1, ":") && is_before(2, ":"))
+        })
+        .map(|i| tokens[i].line)
+        .collect()
+}
+
 /// Names of the functions that can be called from outside.
 fn public_functions(tokens: &[Token]) -> Vec<&str> {
     (0..tokens.len())
@@ -1137,10 +1176,12 @@ fn s_p3_01_4_status_adapter_read_only() {
     assert_eq!(ways_to_write(tokens), Vec::<String>::new());
     assert_eq!(public_functions(tokens), ["new"]);
     // One place that calls the program, and one method.
-    let calls = tokens
-        .windows(3)
-        .filter(|w| w[0].is(".") && w[1].is("run") && w[2].is("("));
-    assert_eq!(calls.count(), 1);
+    assert_eq!(uses_of_run(tokens).len(), 1);
+    let count = |text: &str| tokens.iter().filter(|t| t.is(text)).count();
+    assert_eq!(count("gh"), 1);
+    // Nor is the runner given to anything else that could call it: imported, two fields
+    // and a parameter; and declared or filled in five times, and used once.
+    assert_eq!((count("CommandRunner"), count("runner")), (4, 7));
     let methods = (0..tokens.len()).filter(|i| tokens[*i].text == "--method");
     let methods: Vec<usize> = methods.collect();
     assert_eq!(methods.len(), 1);
@@ -1163,6 +1204,21 @@ fn s_p3_01_4_status_adapter_read_only() {
     ] {
         assert!(!ways_to_write(&tokenize(code)).is_empty(), "{code}");
     }
+    for code in [
+        "self.runner.run(\"gh\", &a, None);",
+        "(self.runner) . run (\"gh\", &a, None);",
+        "self.runner.r#run(\"gh\", &a, None);",
+        "self.runner /* x */ . /* y */ run(\"gh\", &a, None);",
+        "CommandRunner::run(self.runner, \"gh\", &a, None);",
+        "<dyn CommandRunner>::run(self.runner, \"gh\", &a, None);",
+        "<dyn CommandRunner as CommandRunner>:: run(r, \"gh\", &a, None);",
+        "let go = CommandRunner::run; go(r, \"gh\", &a, None);",
+        "Some(r).map(|r| r.run(\"gh\", &a, None));",
+    ] {
+        assert_eq!(uses_of_run(&tokenize(code)).len(), 1, "{code}");
+    }
+    let harmless = "for run in &runs { let Some(run) = x else { }; run.id; Run::latest(run); }";
+    assert_eq!(uses_of_run(&tokenize(harmless)), Vec::<usize>::new());
     let code = "pub fn a() {} pub(crate) const fn b() {} fn c() {} pub struct D { pub e: fn() }";
     assert_eq!(public_functions(&tokenize(code))[..2], ["a", "b"]);
 }
@@ -1196,6 +1252,7 @@ fn s_p3_01_5_pr_text_is_data() {
         run["display_title"] = text.clone();
         run["head_branch"] = text.clone();
         run["head_commit"] = json!({ "message": text });
+        answers[FILES][0]["patch"] = text.clone();
         answers[JOBS]["jobs"][0]["steps"] = json!([{ "name": text, "conclusion": "success" }]);
         answers
     };
@@ -1214,5 +1271,327 @@ fn s_p3_01_5_pr_text_is_data() {
             let found = evaluated(answers.iter().map(printed).collect());
             assert_eq!(found, (decision.clone(), event.clone(), calls.clone()));
         }
+    }
+}
+
+// --- Bound to the head, and the changed files --------------------------------------------
+
+#[test]
+fn s_p3_01_7_evidence_bound_to_head() {
+    assert!(matches!(
+        decided(read(&ready())),
+        Authorization::Authorized { .. }
+    ));
+    let is_refused = |status: PlatformStatus| matches!(decided(status), Authorization::Refused(_));
+
+    // A result of another head is none for this one.
+    let mut answers = ready();
+    answers[RUNS]["workflow_runs"][0]["head_sha"] = json!(OTHER);
+    let status = read(&without(JOBS, answers));
+    assert_eq!(status.ci, unknown());
+    assert!(is_refused(status));
+
+    // All in order, but for another head than the one that was asked about.
+    let mut answers = with_pull(|p| p["head"]["sha"] = json!(OTHER));
+    answers[RUNS]["workflow_runs"][0]["head_sha"] = json!(OTHER);
+    answers[JOBS]["jobs"][0]["head_sha"] = json!(OTHER);
+    let status = read(&answers);
+    assert_eq!(status.head_sha.as_deref(), Some(OTHER));
+    for gate in [&status.ci, &status.protection, &status.no_conflicts] {
+        assert_eq!(gate.state, GateState::Passed);
+        assert_eq!(gate.head_sha.as_deref(), Some(OTHER));
+    }
+    assert!(is_refused(status));
+
+    // Pushed to after the files were read: they are of the head before.
+    let mut answers = ready();
+    answers[LAST]["head"]["sha"] = json!(OTHER);
+    let status = read(&answers);
+    assert_eq!((&status.head_sha, &status.diff_paths), (&None, &None));
+    assert!(is_refused(status));
+}
+
+/// The ready answers for this many announced files, and these pages.
+fn with_pages(announced: usize, pages: Vec<Value>) -> Vec<Value> {
+    let mut answers = with_pull(|p| p["changed_files"] = json!(announced));
+    answers.splice(FILES..=FILES, pages);
+    answers
+}
+
+/// What is reported for a complete list.
+fn reported(files: &[Value]) -> Option<Vec<String>> {
+    let mut pages: Vec<Value> = files.chunks(100).map(|page| json!(page)).collect();
+    if files.len().is_multiple_of(100) {
+        pages.push(json!([]));
+    }
+    read(&with_pages(files.len(), pages)).diff_paths
+}
+
+fn numbered(count: usize) -> Vec<Value> {
+    let names = (0..count).map(|i| format!("docs/{i}.md"));
+    names.map(|name| file("added", &name)).collect()
+}
+
+#[test]
+fn s_p3_01_8_file_list_is_read_to_its_end() {
+    for count in [1, 99, 100, 101, 2999] {
+        let expected: Vec<String> = (0..count).map(|i| format!("docs/{i}.md")).collect();
+        assert_eq!(reported(&numbered(count)), Some(expected), "{count}");
+    }
+}
+
+#[test]
+fn s_p3_01_8_incomplete_filelist_failsafe() {
+    let list = |count: usize| json!(numbered(count));
+    let rest = |from: usize, to: usize| json!(numbered(to)[from..]);
+    let one = |change: &dyn Fn(&mut Value)| {
+        let mut files = numbered(2);
+        change(&mut files[1]);
+        (2, vec![json!(files)])
+    };
+    let mut cases = vec![
+        ("none at all", (0, vec![])),
+        ("fewer than announced", (3, vec![list(2)])),
+        ("more than announced", (2, vec![list(3)])),
+        ("empty", (2, vec![list(0)])),
+        ("second page is empty", (101, vec![list(100), list(0)])),
+        ("first page is short", (101, vec![list(99)])),
+        (
+            "second page is the first",
+            (200, vec![list(100), list(100)]),
+        ),
+        (
+            "more after the last page",
+            (100, vec![list(100), rest(100, 101)]),
+        ),
+        (
+            "second page is too long",
+            (101, vec![list(100), rest(100, 102)]),
+        ),
+        (
+            "one of them twice",
+            (2, vec![json!([numbered(1), numbered(1)].concat())]),
+        ),
+        (
+            "an object",
+            (1, vec![json!({ "message": "x", "files": numbered(1) })]),
+        ),
+        ("not an object in it", (1, vec![json!(["docs/0.md"])])),
+        // GitHub lists no more than 3000, so there may be others then.
+        ("as many as GitHub lists", (3000, vec![])),
+        ("more than GitHub lists", (3001, vec![])),
+        ("far too many", (usize::MAX, vec![])),
+    ];
+    for key in ["filename", "status"] {
+        for value in [json!(null), json!(7), json!(""), json!(["docs/1.md"])] {
+            cases.push((key, one(&|f| f[key] = value.clone())));
+        }
+        cases.push((
+            key,
+            one(&|f| {
+                f.as_object_mut().unwrap().remove(key).unwrap();
+            }),
+        ));
+    }
+    for status in ["Added", "deleted", "moved", "added "] {
+        cases.push((status, one(&|f| f["status"] = json!(status))));
+    }
+    for status in ["renamed", "copied"] {
+        cases.push((status, one(&|f| f["status"] = json!(status))));
+        for from in [
+            json!(null),
+            json!(7),
+            json!(""),
+            json!("docs/1.md"),
+            json!("a/../b"),
+        ] {
+            cases.push((
+                status,
+                one(&|f| {
+                    f["status"] = json!(status);
+                    f["previous_filename"] = from.clone();
+                }),
+            ));
+        }
+    }
+    for status in ["added", "modified", "removed", "changed", "unchanged"] {
+        cases.push((
+            status,
+            one(&|f| *f = moved_file(status, "docs/old.md", "docs/1.md")),
+        ));
+    }
+    // What cannot be the name of a file in git.
+    for name in [
+        "/docs/x",
+        "docs//x",
+        "docs/x/",
+        "docs/./x",
+        "../x",
+        "docs/../x",
+        ".",
+        "a\0b",
+    ] {
+        cases.push((name, one(&|f| f["filename"] = json!(name))));
+    }
+    for (what, (announced, pages)) in cases {
+        let answers = with_pages(announced, pages.clone());
+        let status = read(&answers);
+        assert_eq!(status.diff_paths, None, "{what} {pages:?}");
+        assert_eq!(status.ci, bound(GateState::Passed), "{what}");
+        let refused = decided(status);
+        assert!(
+            matches!(refused, Authorization::Refused(Refusal::Denied(_))),
+            "{what}"
+        );
+        // Every answer was asked for, and nothing else.
+        let count = answers.len();
+        let (decision, _, calls) = evaluated(answers.iter().map(printed).collect());
+        assert_eq!(calls.len(), count, "{what}");
+        let Decision::Denied(because) = decision else {
+            panic!("{what}: {decision:?}");
+        };
+        let refs = because.evidence_refs;
+        assert!(
+            refs.contains(&"missing:diff_paths".to_owned()),
+            "{what}: {refs:?}"
+        );
+    }
+    // Another number in the end: something changed while the list was read.
+    for (first, last) in [(1, 2), (2, 1)] {
+        let mut answers = ready();
+        answers[0]["changed_files"] = json!(first);
+        answers[LAST]["changed_files"] = json!(last);
+        answers[FILES] = list(first);
+        assert_eq!(read(&answers).diff_paths, None, "{first} {last}");
+    }
+}
+
+fn is_denied(files: &[Value]) -> bool {
+    let mut snapshot = qualified_merge_snapshot();
+    snapshot.platform.as_mut().unwrap().diff_paths = Some(reported(files).expect("a list"));
+    let refusal = authorize(&snapshot);
+    matches!(refusal, Authorization::Refused(Refusal::Denied(_)))
+}
+
+#[test]
+fn s_p3_01_9_reports_renamed_old_path() {
+    let (old, new) = ("docs/a/old.md", "docs/b/new.md");
+    for status in ["renamed", "copied"] {
+        let mut both = reported(&[moved_file(status, old, new)]).unwrap();
+        both.sort();
+        assert_eq!(both, [old, new], "{status}");
+        // Only the letter case, or only the folder.
+        for from in ["docs/b/NEW.md", "docs/new.md"] {
+            let both = reported(&[moved_file(status, from, new)]).unwrap();
+            assert!(both.contains(&from.to_owned()) && both.contains(&new.to_owned()));
+        }
+        // Either end is enough, wherever it stands in the list.
+        for protected in [".github/workflows/ci.yml", "scripts/check.py", "README.md"] {
+            let ordinary = file("modified", "docs/notes.md");
+            for moved in [
+                moved_file(status, protected, new),
+                moved_file(status, old, protected),
+            ] {
+                assert!(is_denied(&[ordinary.clone(), moved.clone()]), "{moved}");
+                assert!(is_denied(&[moved, ordinary.clone()]));
+            }
+        }
+        assert!(!is_denied(&[moved_file(status, old, new)]));
+    }
+    // The old place is taken again by another file.
+    let files = [moved_file("renamed", old, new), file("added", old)];
+    assert!(reported(&files).is_some());
+}
+
+/// Whatever is done to a file, its path is reported. The answer does not tell a changed
+/// mode, a link or a submodule from other files, so they are reported in the same way.
+#[test]
+fn s_p3_01_9_every_kind_of_change_is_reported() {
+    for status in ["added", "modified", "removed", "changed", "unchanged"] {
+        let mut change = file(status, "docs/x");
+        change["changes"] = json!(0);
+        change["additions"] = json!(0);
+        change.as_object_mut().unwrap().remove("patch");
+        assert_eq!(reported(&[change]), Some(vec!["docs/x".into()]), "{status}");
+        assert!(is_denied(&[file(status, ".github/x")]), "{status}");
+    }
+    let mut submodule = file("modified", "docs/module");
+    submodule["patch"] = json!("-Subproject commit 1\n+Subproject commit 2");
+    submodule["blob_url"] = json!(null);
+    assert_eq!(reported(&[submodule]), Some(vec!["docs/module".into()]));
+}
+
+/// Exactly as they are: core decides what may be taken for another name.
+#[test]
+fn s_p3_01_10_names_are_not_changed() {
+    let names = [
+        "docs/a b.md",
+        " docs/x",
+        "docs/x ",
+        "docs/\u{4e2d}\u{6587}.md",
+        "docs/\u{e4}.md",
+        "docs/a\u{308}.md",
+        "docs/README.md",
+        "docs/readme.md",
+        "docs/a\\b",
+        "docs/a\"b\"",
+        "docs/\\303\\244",
+        "docs/a%2Fb",
+        "docs/...",
+        "docs/..x",
+        "docs/\u{202e}x",
+        "docs/a\nb",
+        "-x",
+    ];
+    let files = names.map(|name| file("added", name));
+    assert_eq!(reported(&files), Some(names.map(String::from).to_vec()));
+}
+
+#[test]
+fn s_p3_01_10_paths_are_restored() {
+    for (quoted, plain) in [
+        (r#""docs/\303\244.md""#, "docs/\u{e4}.md"),
+        (r#""docs/\344\270\255.md""#, "docs/\u{4e2d}.md"),
+        (r#""docs/a\"b\\c""#, "docs/a\"b\\c"),
+        (
+            r#""docs/\a\b\t\n\v\f\r""#,
+            "docs/\u{7}\u{8}\t\n\u{b}\u{c}\r",
+        ),
+        (r#""docs/\0011""#, "docs/\u{1}1"),
+        (r#""docs/\056x""#, "docs/.x"),
+        (r#""\056github/x""#, ".github/x"),
+    ] {
+        let plain = plain.to_owned();
+        let added = reported(&[file("added", quoted)]).expect(quoted);
+        assert!(added.contains(&plain), "{added:?}");
+        // The quotes could be part of the name, so that name is reported as well.
+        assert!(added.contains(&quoted.to_owned()), "{added:?}");
+        assert!(is_denied(&[file("added", quoted)]));
+        let old = reported(&[moved_file("renamed", quoted, "docs/x")]).expect(quoted);
+        assert!(old.contains(&plain) && old.contains(&"docs/x".to_owned()));
+    }
+    for broken in [
+        r#"""#,
+        r#""""#,
+        r#""docs/x"#,
+        r#""docs/x\"#,
+        r#""docs/x\""#,
+        r#""docs/"x""#,
+        r#""docs/x" "#,
+        r#""docs/\q""#,
+        r#""docs/\x41""#,
+        r#""docs/\30""#,
+        r#""docs/\309""#,
+        r#""docs/\400""#,
+        r#""docs/\777""#,
+        r#""docs/\303""#,
+        r#""docs/\303x""#,
+        r#""docs/\000""#,
+        r#""docs/\056\056/x""#,
+        r#""\057docs/x""#,
+    ] {
+        assert_eq!(reported(&[file("added", broken)]), None, "{broken}");
+        let old = moved_file("renamed", broken, "docs/x");
+        assert_eq!(reported(&[old]), None, "{broken}");
     }
 }
