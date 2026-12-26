@@ -190,13 +190,14 @@ fn has_merge_rules(api: &Api<'_>, repository: &str, branch: &str) -> bool {
 
 /// Every path that the pull request touches: the old and the new one of a rename or a copy.
 /// `None` unless the list holds as many files as were announced, each one once and of the
-/// commits that were read, and all of them can be read.
+/// commits that belong to the pull request, and all of them can be read.
 fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> Option<Vec<String>> {
     let announced = usize::try_from(pull.changed_files).ok()?;
     if !(1..MOST_FILES).contains(&announced) {
         return None;
     }
     let (mut names, mut paths) = (BTreeSet::new(), Vec::new());
+    let mut removed_at = BTreeSet::new();
     // The last page is never full, which shows that nothing comes after it.
     for page in 1..=announced / PAGE + 1 {
         let path = format!("repos/{repository}/pulls/{number}/files?per_page={PAGE}&page={page}");
@@ -213,12 +214,10 @@ fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> O
             paths.extend(plain_paths(name)?);
             let previous = &file["previous_filename"];
             let status = file["status"].as_str()?;
-            // The base still has what is removed, and the head has all the others.
-            let commit = match status {
-                "removed" => &pull.base_head,
-                _ => &pull.head,
-            };
-            if commit_of(file["contents_url"].as_str()?)? != commit {
+            let commit = commit_of(file["contents_url"].as_str()?, repository, name)?;
+            if status == "removed" {
+                removed_at.insert(commit.to_owned());
+            } else if commit != pull.head {
                 return None;
             }
             match status {
@@ -232,30 +231,62 @@ fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> O
             }
         }
     }
+    if !removed_at.is_empty() && removed_at != BTreeSet::from([merge_base(api, repository, pull)?])
+    {
+        return None;
+    }
     Some(paths)
 }
 
-/// All that the address of the contents of a file has as its commit, for the caller to
-/// compare as a whole. `None` unless the address has just the form that GitHub gives it.
-fn commit_of(address: &str) -> Option<&str> {
-    let (path, query) = address.split_once('?')?;
-    let parts: Vec<&str> = path.split('/').collect();
-    let is_contents = matches!(
-        parts[..],
-        [
-            "https:",
-            "",
-            "api.github.com",
-            "repos",
-            _,
-            _,
-            "contents",
-            _,
-            ..
-        ]
-    );
+/// The commit where the branch left the base: files that were removed are shown as they were
+/// there. `None` unless the answer is clear and about just these two commits.
+fn merge_base(api: &Api<'_>, repository: &str, pull: &Pull) -> Option<String> {
+    let range = format!("{}...{}", pull.base_head, pull.head);
+    // Only the first page holds the files, with all their text, and they are not needed.
+    let answer = api.get(&format!(
+        "repos/{repository}/compare/{range}?per_page=1&page=2"
+    ))?;
+    let is_asked_for = answer["base_commit"]["sha"].as_str()? == pull.base_head
+        && address_part(answer["url"].as_str()?, repository, "compare")? == range;
+    let commit = answer["merge_base_commit"]["sha"].as_str()?;
+    (is_asked_for && is_commit(commit)).then(|| commit.to_owned())
+}
+
+/// All that the address of the contents of this file has as its commit, for the caller to
+/// compare as a whole. `None` if it is the address of anything else.
+fn commit_of<'a>(address: &'a str, repository: &str, name: &str) -> Option<&'a str> {
+    let (path, query) = address_part(address, repository, "contents")?.split_once('?')?;
     let commit = query.strip_prefix("ref=")?;
-    (is_contents && !path.contains('#')).then_some(commit)
+    (decoded(path)? == name).then_some(commit)
+}
+
+/// What comes after the kind, in an address of that kind in the repository.
+fn address_part<'a>(address: &'a str, repository: &str, kind: &str) -> Option<&'a str> {
+    let (owner, name) = repository.split_once('/')?;
+    let parts: Vec<&str> = address.splitn(8, '/').collect();
+    let (rest, start) = parts.split_last()?;
+    let expected = ["https:", "", "api.github.com", "repos", owner, name, kind];
+    (start == expected).then_some(rest)
+}
+
+/// Undoes `%20` and the like. `None` for what does not belong in the path of an address.
+fn decoded(path: &str) -> Option<String> {
+    let (mut plain, mut rest) = (Vec::new(), path.bytes());
+    while let Some(byte) = rest.next() {
+        plain.push(match byte {
+            b'%' => {
+                let mut value = 0;
+                for _ in 0..2 {
+                    value = value * 16 + char::from(rest.next()?).to_digit(16)?;
+                }
+                u8::try_from(value).ok()?
+            }
+            b'#' => return None,
+            _ if byte.is_ascii_graphic() => byte,
+            _ => return None,
+        });
+    }
+    String::from_utf8(plain).ok()
 }
 
 /// The path as it is, and what it stands for if it is written in quotes, as git does with
@@ -310,7 +341,7 @@ struct Pull {
     head: String,
     /// `None` when the name is one that this adapter does not pass on.
     base: Option<String>,
-    /// The commit of the base that the pull request is compared with.
+    /// The commit of the base, which can have gone on since the branch left it.
     base_head: String,
     is_open: bool,
     is_draft: bool,
