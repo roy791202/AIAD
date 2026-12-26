@@ -12,6 +12,7 @@ mod deploy;
 mod error;
 mod fs;
 pub mod file_commit;
+mod file_open;
 mod git;
 mod git_index_commit;
 mod interactive;
@@ -27,6 +28,7 @@ pub use deploy::{
 pub use error::PortError;
 pub use fs::FileSystemPort;
 pub use file_commit::{CommitError, CommitReceipt, CommitStage, FileCommitPort, FileWriteLease};
+pub use file_open::FileOpenPort;
 pub use git::{
     GitBranch, GitCommit, GitConflictFile, GitConflictState, GitPort, GitRemote, GitSettings,
     GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag, GitUpstream, GitWriteApproval,
