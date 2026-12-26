@@ -1086,13 +1086,16 @@ impl GitWritePort for FakeGitWrite {
         &self,
         repo: &str,
         _remote: &str,
-        _refspec: Option<&str>,
+        refspec: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         if !approval.is_granted() {
             return Err(PortError::PermissionDenied(
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
+        }
+        if let Some(s) = refspec.map(str::trim).filter(|s| !s.is_empty()) {
+            crate::git_write::parse_push_refspec(s).map_err(|e| PortError::Other(e.into()))?;
         }
         let mut st = self
             .inner

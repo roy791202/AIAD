@@ -42,3 +42,17 @@ WizardRequired short-circuits before JSON validation (not a real validation pass
 - Native rfd file-picker dialog for `pick_import` (not automatable via CDP; import path
   exercised through IPC `importedJson` only).
 - Independent review of this evidence. Board colour changes remain the owner's decision.
+
+## Correction (2026-12-26)
+
+Added later; the text above is unchanged. An independent verifier ran the check again on main `97f1e88d`:
+
+- SET08, SET09 and SET10 are valid.
+- SET11, SET12 and SET14 fail in `scripts/native_cdp_prefs_verify.cjs`, because it still calls the retired
+  command `host_create_project_with_preferences`. SET13 does not count as verified there: it is refused before
+  the imported text is looked at.
+- With the current wizard commands, SET11 to SET14 all pass, and `native_cdp_wizard_verify.cjs` passes 9 of 9.
+- The native file picker is still not verified.
+
+The figure "16 PASS" above therefore does not mean that SET08 to SET14 all passed. The script is updated under
+`PD-ELU-SET-NATIVE-SCRIPT-01`.

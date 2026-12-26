@@ -2439,6 +2439,8 @@
   let selectedGitPath = null;
   let gitWritesEnabled = false;
   let pendingGitWrite = null; // { op: "commit"|"push" }
+  let lastGitSummary = null; // last loaded projection; null = NOT RUN
+  let lastGitNotRunReason = "";
 
   function gitRepoArg() {
     const el = document.getElementById("git-repo");
@@ -2453,6 +2455,48 @@
     if (!el) return;
     el.textContent = msg || "";
     el.classList.toggle("error", !!isError);
+    // The line stays an internal anchor for the other operations, as before.
+    el.hidden = true;
+  }
+
+  /** Push result or refusal: same line, but visible in the Git panel. */
+  function showGitPushStatus(msg, isError) {
+    setGitStatusLine(msg, isError);
+    const el = document.getElementById("git-status-line");
+    if (el) el.hidden = !msg;
+  }
+
+  /** PD-GIT-WRITE-UI-01: visible Push → the existing approval box. Runs no Git here. */
+  function requestGitPush(remote) {
+    const dto = lastGitSummary;
+    let reason = "";
+    if (!dto) {
+      reason =
+        "目前沒有可用的 Git 儲存庫" +
+        (lastGitNotRunReason ? "（" + lastGitNotRunReason + "）" : "") +
+        "。請先開啟專案";
+    } else if (!gitWritesEnabled) {
+      reason = "寫入閘門關閉";
+    } else if (!(dto.remotes || []).length) {
+      reason = "此儲存庫尚未設定遠端。請先到「遠端與驗證」新增遠端";
+    } else if (!dto.branch || dto.branch === "HEAD") {
+      reason = "目前不在任何分支（Detached HEAD）。請先建立或切換分支";
+    }
+    if (reason) {
+      hideGitApprove();
+      showGitPushStatus("無法 Push：" + reason + "；本機未變動。", true);
+      toast("無法 Push");
+      return;
+    }
+    showGitPushStatus("", false);
+    showGitApprove("push", {
+      repo: dto.repo,
+      remote: remote || dto.remotes[0].name,
+      branch: dto.branch,
+      refspec: dto.branch,
+      upstream: dto.upstream,
+      ahead: dto.ahead || 0,
+    });
   }
 
   function applyWriteGate(writesEnabled) {
@@ -2487,6 +2531,7 @@
     const payload = extra && typeof extra === "object" ? extra : { branch: extra };
     pendingGitWrite = {
       op: op,
+      repo: payload.repo,
       branch: payload.branch,
       stash: payload.stash,
       message: payload.message,
@@ -2583,7 +2628,17 @@
     if (lede) {
       lede.textContent =
         op === "push"
-          ? "核准後經 git_write_push → GitWritePort；拒絕則無突變。不做 force push。"
+          ? (payload.repo
+              ? "儲存庫：" +
+                payload.repo +
+                "；目前分支：" +
+                payload.branch +
+                "；" +
+                (payload.upstream
+                  ? "領先上游 " + payload.upstream + " " + payload.ahead + " 個提交。"
+                  : "尚未設定上游。")
+              : "") +
+            "核准後經 git_write_push → GitWritePort；拒絕則無突變。不做 force push。"
           : op === "switch"
           ? "核准後經 git_switch_branch → GitWritePort；切換到 " +
             (payload.branch || "") +
@@ -2795,7 +2850,9 @@
         urlEl.value = payload.url != null ? String(payload.url) : "";
         if (op === "remote-set-url") urlEl.focus();
       }
-    } else if (
+    }
+    // Separate from the branch fields above: Set Upstream uses both.
+    if (
       op === "push" ||
       op === "fetch" ||
       op === "fetch-prune" ||
@@ -2813,12 +2870,27 @@
         remote.focus();
       }
       const refEl = document.getElementById("git-approve-refspec");
-      if (refEl && (op === "fetch" || op === "pull-ff-only" || op === "set-upstream")) {
+      if (
+        refEl &&
+        (op === "push" || op === "fetch" || op === "pull-ff-only" || op === "set-upstream")
+      ) {
         const refSpan = refWrap ? refWrap.querySelector("span") : null;
         if (refSpan) {
           refSpan.textContent =
-            op === "set-upstream" ? "遠端分支" : "Refspec（選填；禁止 +force）";
+            op === "set-upstream"
+              ? "遠端分支"
+              : op === "push"
+              ? "Refspec（必填；分支或 分支:分支）"
+              : "Refspec（選填；禁止 +force）";
         }
+        refEl.setAttribute(
+          "aria-label",
+          op === "set-upstream"
+            ? "Remote branch"
+            : op === "push"
+            ? "Push refspec"
+            : "Fetch refspec"
+        );
         refEl.value =
           op === "set-upstream"
             ? payload.name != null
@@ -2826,7 +2898,7 @@
               : "main"
             : payload.refspec != null
             ? String(payload.refspec)
-            : payload.branch != null
+            : op !== "push" && payload.branch != null
             ? String(payload.branch)
             : "";
       }
@@ -2883,32 +2955,42 @@
         const refspec =
           refEl && refEl.value && refEl.value.trim() ? refEl.value.trim() : null;
         if (!remote) {
-          setGitStatusLine("Remote 不可空白", true);
+          showGitPushStatus("Remote 不可空白", true);
           toast("請填寫 remote");
           return;
         }
-        if (refspec && refspec.charAt(0) === "+") {
-          setGitStatusLine("force push 不在範圍內", true);
+        if (!refspec) {
+          showGitPushStatus("Refspec 不可空白：請填要推送的分支", true);
+          toast("請填寫 refspec");
+          return;
+        }
+        // Only a branch to branch push is offered here.
+        if (/^[+-]/.test(remote) || (refspec && /^[+:-]/.test(refspec))) {
+          showGitPushStatus("force push／刪除遠端分支／Git 選項不在範圍內；未推送", true);
           toast("禁止 force push");
           return;
         }
+        // Pin what was shown; close first so one approval pushes once and a late
+        // "reject" cannot report "nothing happened" for a push already running.
+        const pushRepo = pendingGitWrite.repo || repo;
+        hideGitApprove();
+        showGitPushStatus("push 進行中…", false);
         const dto = await invoke("git_write_push", {
           args: {
-            repo: repo,
+            repo: pushRepo,
             remote: remote,
             refspec: refspec,
             approved: true,
           },
         });
-        hideGitApprove();
         if (dto && dto.ok) {
-          setGitStatusLine("push 成功（經 GitWritePort）", false);
           toast("Push 完成");
           await cmdGitRefresh();
+          showGitPushStatus("push 成功（經 GitWritePort）", false);
         } else {
           const preserved =
             !dto || dto.local_preserved !== false ? "；本機保留" : "";
-          setGitStatusLine(
+          showGitPushStatus(
             "push 失敗：" + ((dto && dto.message) || "unknown") + preserved,
             true
           );
@@ -3777,7 +3859,8 @@
       }
     } catch (err) {
       hideGitApprove();
-      setGitStatusLine("寫入失敗：" + String(err), true);
+      if (op === "push") showGitPushStatus("push 失敗：" + String(err) + "；本機保留", true);
+      else setGitStatusLine("寫入失敗：" + String(err), true);
       toast("Git 寫入失敗（本機保留）");
     }
   }
@@ -3786,7 +3869,8 @@
     // Explicit reject: do not invoke write commands → no mutation.
     const op = pendingGitWrite && pendingGitWrite.op;
     hideGitApprove();
-    setGitStatusLine(
+    const report = op === "push" ? showGitPushStatus : setGitStatusLine;
+    report(
       (op || "write") + " 已拒絕 — 無突變（未呼叫 GitWritePort）",
       false
     );
@@ -3877,6 +3961,8 @@
         syncEl.title = "未追蹤上游分支";
       }
     }
+    lastGitSummary = dto;
+    lastGitNotRunReason = "";
     applyWriteGate(!!dto.writes_enabled);
     const n = String(dto.entry_count || 0);
     if (countEl) countEl.textContent = n;
@@ -3989,6 +4075,8 @@
     if (diffTitle) diffTitle.textContent = "Diff（NOT RUN）";
     if (diffBody) diffBody.textContent = "（NOT RUN）";
     renderGitHistory([]);
+    lastGitSummary = null;
+    lastGitNotRunReason = message || "";
     applyWriteGate(false);
     setGitStatusLine(message || "git_workbench_summary → NOT RUN", false);
     if (
@@ -4403,6 +4491,7 @@
               "",
           });
         },
+        remotePush: function (remote) { requestGitPush(remote); },
         conflictSave: function (path, contents) {
           showGitApprove("conflict-save", {
             path: path || "",
