@@ -43059,7 +43059,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-27T01:36:14+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43098,7 +43098,7 @@
           "given": "a grant revoked in the real registry",
           "when": "a matching request is evaluated",
           "then": "the decision is DENIED",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-5",
@@ -43106,7 +43106,7 @@
           "given": "the real registry has no matching grant",
           "when": "a request is evaluated",
           "then": "the decision is DENIED",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-6",
@@ -43114,7 +43114,7 @@
           "given": "a registration attempt not backed by a verified issuer",
           "when": "it is submitted",
           "then": "the registry rejects it",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-7",
@@ -43146,7 +43146,7 @@
           "given": "a grant or a request that names the repository in another case or Unicode form than the platform reports",
           "when": "it is registered or evaluated",
           "then": "the grant is refused, and the request matches no grant and is DENIED",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -43164,6 +43164,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 05-7～05-10（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "情境 05-4、05-5、05-6、05-10 標 Red：PD-P3-DA-REGISTRY-01 的測試已存在（tests/registry_file.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -43276,7 +43281,14 @@
           "given": "an allowed operation about to be sent",
           "when": "the original request cannot be stored, or the process restarts after sending",
           "then": "in the first case nothing is sent, in the second the stored request is used to reconcile",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/running.rs::s_p3_06_9_only_what_is_allowed_is_stored",
+            "authority-runner/tests/running.rs::s_p3_06_9_request_stored_first",
+            "authority-runner/tests/running.rs::s_p3_06_9_stored_as_it_was_asked",
+            "authority-runner/tests/running.rs::s_p3_06_9_what_is_on_record_is_not_stored_again",
+            "authority-runner/tests/running.rs::s_p3_06_9_settled_after_a_restart"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -43541,7 +43553,34 @@
           "given": "a budget, digest, fingerprint or time that is missing, used up or cannot be determined",
           "when": "a request is evaluated",
           "then": "the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint",
-          "status": "None"
+          "tests": [
+            "authority-runner/src/clock.rs::s_p3_08_11_time_of_this_machine",
+            "authority-runner/src/clock.rs::s_p3_08_11_every_month",
+            "authority-runner/src/clock.rs::s_p3_08_11_time_that_cannot_be_told",
+            "authority-runner/src/clock.rs::s_p3_08_11_only_a_plain_time_has_a_day",
+            "authority-runner/src/fingerprint.rs::s_p3_08_11_fingerprint_that_is_missing",
+            "authority-runner/tests/running.rs::s_p3_08_11_running_values",
+            "authority-runner/tests/running.rs::s_p3_08_11_only_so_many_a_day",
+            "authority-runner/tests/running.rs::s_p3_08_11_same_request_is_counted_once",
+            "authority-runner/tests/running.rs::s_p3_08_11_each_repository_by_itself",
+            "authority-runner/tests/running.rs::s_p3_08_11_new_day_in_utc",
+            "authority-runner/tests/running.rs::s_p3_08_11_day_with_month_and_year",
+            "authority-runner/tests/running.rs::s_p3_08_11_clock_that_was_put_back",
+            "authority-runner/tests/running.rs::s_p3_08_11_day_ends_before_it_is_sent",
+            "authority-runner/tests/running.rs::s_p3_08_11_unclear_log_is_no_budget",
+            "authority-runner/tests/running.rs::s_p3_08_11_log_that_is_lost_while_running",
+            "authority-runner/tests/running.rs::s_p3_08_11_log_is_made_once",
+            "authority-runner/tests/running.rs::s_p3_08_11_judged_again_once_it_is_stored",
+            "authority-runner/tests/running.rs::s_p3_08_11_together_never_more_than_the_limit",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_of_what_was_built",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_as_described",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_changes_with_the_program",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_of_another_engine",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_with_a_link",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_leaves_out_other_programs",
+            "authority-runner/tests/running.rs::s_p3_08_11_fingerprint_that_cannot_be_worked_out"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-12",
@@ -44717,14 +44756,16 @@
       "level": "Task",
       "title": "T10 真實 registry 登錄/撤銷/default-deny/拒未驗證登錄",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-27T01:36:14+08:00",
+      "updatedAt": "2026-12-27T01:36:14+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/433",
       "estimate": {
         "hours": 5
       },
@@ -44749,6 +44790,21 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 src/ 內仍不可呼叫 register_verified。撤銷的證明在 T21。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "真實 registry（adapters/registry/）：檔案式、只追加，重啟後仍在、多個程序共用；規則與 P2 相同。每次判定都重讀檔案，所以登記已撤銷的新版本後，下一次判定就是 DENIED。查無、過期、草稿、檔案不見、損壞或讀不到，都等於沒有授權。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "repo 名稱只收政策所列的正式寫法，逐字相符才登記、才匹配。登記須由 IdentityPort 確認簽發者與核准；引擎 src/ 內沒有任何地方登記。只收 pr.merge（asset.publish 不在本輪）。沒有改 ports、core、app。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；逐一拿掉規則都被測試抓到。直接呼叫 revoke 一律拒絕，憑證明撤銷屬於 T21。組裝與檔案位置屬於 PD-P3-DA-ASSEMBLY-01。"
         }
       ],
       "history": [
@@ -44758,6 +44814,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -45465,14 +45528,16 @@
       "level": "Task",
       "title": "T18 執行中的數值與請求紀錄：判定 ALLOWED 後先存原請求，並由紀錄算當日預算；政策 digest、流程指紋、系統時鐘",
       "parentId": "S-P3-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "startedAt": "2026-12-26T23:54:25+08:00",
+      "updatedAt": "2026-12-27T00:25:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/431",
       "estimate": {
         "hours": 5
       },
@@ -45485,6 +45550,36 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T17。允許改檔：authority-runner/（請求紀錄、政策、時鐘）與對應測試。完成定義：四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的其他請求數，不含正在判定的這一筆（execute 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-12。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-08-11、S-P3-06-9。只改 authority-runner/ 與對應測試（另補一條 T33 的測試在 authority/tests/github_evidence.rs，引擎程式沒改）。ports/、政策檔、.feature 都沒改。不啟用任何真實能力：沒有開 mode、沒有填 repo，測試只用假的執行端與錄製回應。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "請求紀錄（src/request_log.rs）：唯一的送出入口依序是判定、保存、再交給 execute；沒有 ALLOWED 不保存，保存失敗不送出。每筆一行，只往後加；缺少、損壞、變短或讀不到都等於沒有預算，內容原樣留給人看。已在途的同一筆不重存也不重送。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "當日數量：同一 repo、同一 UTC 日保存的其他請求，同一筆只算一次，沒送出的也算。紀錄中有比現在晚的日期（時鐘被調回）就沒有預算；保存後跨日才重新判定的那筆不送出，之後可再提出。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "兩個程序同時判定：execute 重新判定時這一筆已保存，後保存的一定看得到先保存的，所以不會一起超過上限；最壞是都被拒絕。同時只跑一個仍由 T25 負責，本張不另做鎖。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "流程指紋（build.rs，建置時算）：涵蓋 authority 與 authority-runner 的所有檔案（tests/、settings/ 除外），以及 Cargo.lock 中直接與間接相依的名稱、版本、來源與 checksum；清單與算法寫在 build.rs 開頭。換行統一成 LF，所以不同作業系統的 checkout 相同。算不出來時照樣可建置，但一律 DENIED。不含編譯器版本與相依的選用功能。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 93 種行為，第一輪有 8 種沒抓到，補測試後抓到；剩 3 種這台機器測不出來（寫入後讀回的雙重確認、與前一步重複的保護、連結需要這個帳號沒有的權限），內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -45494,6 +45589,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T00:25:25+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
