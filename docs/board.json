@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T18:46:43+08:00",
+  "updatedAt": "2026-12-26T19:49:58+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -42006,7 +42006,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-26T19:49:58+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42021,7 +42021,7 @@
           "given": "a real merge already completed under operation key K",
           "when": "the same event for K arrives again",
           "then": "the outcome is NO_DUPLICATE_EFFECT and the real executor is not called again",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-2",
@@ -42029,7 +42029,7 @@
           "given": "a completed operation at head aaa",
           "when": "an event for the same PR at head bbb arrives",
           "then": "the operation key differs and it is not treated as a duplicate",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-3",
@@ -42077,7 +42077,7 @@
           "given": "an operation was dispatched and the process restarted before the response was recorded",
           "when": "the engine starts again and sees the same operation key",
           "then": "it does not issue a duplicate merge and reconciles the in-flight record against authoritative state (persistence is a test-phase file-based store behind a port, per P3-OQ-8)",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-9",
@@ -42085,7 +42085,7 @@
           "given": "two processes that execute the same operation key at the same time",
           "when": "both try to reserve it",
           "then": "one reserves and sends, the other finds the record and sends nothing",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-10",
@@ -42143,6 +42143,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 04-9～04-14（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-1、04-2、04-8、04-9 標 Red：PD-P3-DA-RECON-01 的測試已存在（tests/idempotency_file.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -43495,14 +43500,16 @@
       "level": "Task",
       "title": "T07 冪等（同 key no-op）＋不同 head 新 operation＋跨程序重啟 in-flight（OQ-8 已決：test 期檔案式、過 port）",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T19:49:58+08:00",
+      "updatedAt": "2026-12-26T19:49:58+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/413",
       "estimate": {
         "hours": 4
       },
@@ -43527,6 +43534,26 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "新增檔案式冪等紀錄（adapters/idempotency_file.rs，03 §7 指名）。每次變更只在檔尾加一行，寫完再讀回，以行的先後決定誰成立，所以不用鎖，程序中途結束也不會留下鎖。app、ports、core 都沒有改；重啟後由現有的 execute 與 reconcile 處理。app/in_flight.rs 用不到，留給 T22。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "檔案不存在、空白、截斷、被改過或有重複的行，一律回報讀不到，不會當成沒有紀錄，也不改動檔案。open 不會自動建檔，第一次啟用要明確呼叫 create（組裝時由 T25 決定何時呼叫）。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "已知限制：檔尾整行被移除時，只有曾讀過較長內容的程序看得出來，重啟後看不出來；檔案要放在本機磁碟；每次呼叫讀整個檔案。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（12 條全部失敗）再 GREEN。04-1、04-2 是回歸，改用檔案式紀錄與真實合併 adapter 測，程式回應是假的，沒有真實合併。這份紀錄還沒有接到任何正式組裝。"
         }
       ],
       "history": [
@@ -43536,6 +43563,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T19:49:58+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
