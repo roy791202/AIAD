@@ -649,6 +649,16 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → relative mailbox path → commit subject for approved apply-mailbox.
+    mailboxes: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved apply-mailbox relative path.
+    last_apply_mailbox: HashMap<String, String>,
+    /// repo → mailbox paths that must fail as dirty-overwrite (preflight).
+    am_dirty_mailboxes: HashMap<String, Vec<String>>,
+    /// repo → next apply-mailbox error (raw; redacted on return).
+    am_fail: HashMap<String, String>,
+    /// repo → simulated in-progress `git am` (tests only).
+    am_in_progress: HashMap<String, bool>,
     next_hash: u64,
 }
 
@@ -1006,6 +1016,44 @@ impl FakeGitWrite {
     }
 
     /// Seed an in-progress conflict so Fake save/continue/abort can succeed.
+    /// Register a mailbox path that apply-mailbox may succeed with (commit subject).
+    pub fn seed_mailbox(&self, repo: &str, mbox: &str, subject: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.mailboxes
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(mbox.to_string(), subject.to_string());
+    }
+
+    pub fn last_apply_mailbox(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_apply_mailbox.get(&Self::key(repo)).cloned()
+    }
+
+    pub fn am_in_progress(&self, repo: &str) -> bool {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.am_in_progress.get(&Self::key(repo)).copied().unwrap_or(false)
+    }
+
+    pub fn mark_mailbox_dirty_overwrite(&self, repo: &str, mbox: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.am_dirty_mailboxes
+            .entry(Self::key(repo))
+            .or_default()
+            .push(mbox.to_string());
+    }
+
+    pub fn set_am_in_progress(&self, repo: &str, in_progress: bool) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.am_in_progress.insert(Self::key(repo), in_progress);
+    }
+
+    pub fn fail_next_apply_mailbox(&self, repo: &str, message: &str) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.am_fail
+            .insert(Self::key(repo), message.to_string());
+    }
+
     pub fn set_conflict_in_progress(&self, repo: &str, kind: &str, files: &[&str]) {
         let mut st = self.inner.lock().expect("fake git write lock");
         let key = Self::key(repo);
@@ -2475,6 +2523,74 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn apply_mailbox(
+        &self,
+        repo: &str,
+        mbox: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = mbox.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty mailbox path".into()));
+        }
+        if crate::git_write::mailbox_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "3way/skip/abort/flag mailbox paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.am_in_progress.get(&key).copied().unwrap_or(false) {
+            return Err(PortError::Other(
+                "OPERATION_IN_PROGRESS: finish or abort the current am before apply-mailbox"
+                    .into(),
+            ));
+        }
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Other(
+                "OPERATION_IN_PROGRESS: resolve or abort before apply-mailbox".into(),
+            ));
+        }
+        if st
+            .am_dirty_mailboxes
+            .get(&key)
+            .is_some_and(|list| list.iter().any(|m| m == rel))
+        {
+            return Err(PortError::Git(
+                "local changes would be overwritten by mailbox patch".into(),
+            ));
+        }
+        let subject = {
+            let by_repo = st.mailboxes.get(&key);
+            by_repo.and_then(|m| m.get(rel).cloned())
+        };
+        let Some(subject) = subject else {
+            return Err(PortError::Git(format!("mailbox not found: {rel}")));
+        };
+        if subject.is_empty() {
+            return Err(PortError::Git("empty mailbox".into()));
+        }
+        if let Some(raw) = st.am_fail.remove(&key) {
+            return Err(git_error_redacted("git am failed", &raw));
+        }
+        st.next_hash = st.next_hash.saturating_add(1);
+        let hash = format!("{:012x}", st.next_hash);
+        st.commits
+            .entry(key.clone())
+            .or_default()
+            .push((subject, hash));
+        st.last_apply_mailbox.insert(key, rel.to_string());
         Ok(())
     }
 }

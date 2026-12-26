@@ -98,6 +98,11 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Apply-mailbox: `git am -- <mbox>` (one relative path). Never `--3way` /
+//!   `--skip` / `--abort` / `--keep-cr` / `--committer-date-is-author-date` /
+//!   `-i` / `-3` / rebase / push / `reset --hard`. Preflight refuses missing,
+//!   empty, option-like, and dirty-overwrite mailboxes without leaving
+//!   `.git/rebase-apply`.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1525,6 +1530,107 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn apply_mailbox(
+        &self,
+        repo: &str,
+        mbox: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = mbox.trim();
+        Self::require_mailbox_path(repo, rel)?;
+        if self.git_dir_has(repo, "rebase-apply") || self.git_dir_has(repo, "rebase-merge") {
+            return Err(PortError::Other(
+                "OPERATION_IN_PROGRESS: finish or abort the current am/rebase before apply-mailbox"
+                    .into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Other(
+                "OPERATION_IN_PROGRESS: resolve or abort before apply-mailbox".into(),
+            ));
+        }
+        let full = Path::new(repo).join(rel);
+        if !full.is_file() {
+            return Err(PortError::Git(format!("mailbox not found: {rel}")));
+        }
+        let meta = fs::metadata(&full).map_err(|e| PortError::Io(e.to_string()))?;
+        if meta.len() == 0 {
+            return Err(PortError::Git("empty mailbox".into()));
+        }
+        let body = fs::read_to_string(&full).map_err(|e| PortError::Io(e.to_string()))?;
+        for path in mbox_patched_paths(&body) {
+            if self.worktree_dirty_for_path(repo, &path) {
+                return Err(PortError::Git(format!(
+                    "local changes would be overwritten by mailbox patch: {path}"
+                )));
+            }
+        }
+        let args = ["am", "--", rel];
+        match self.run(repo, &args) {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                self.rollback_failed_am(repo);
+                Err(e)
+            }
+        }
+    }
+}
+
+fn mbox_patched_paths(mbox: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    for line in mbox.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            let parts: Vec<&str> = rest.split_whitespace().collect();
+            if parts.len() >= 2 {
+                let b = parts[1].trim_start_matches("b/");
+                if !b.is_empty() && b != "/dev/null" {
+                    paths.push(b.to_string());
+                }
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+impl StdGitWrite {
+    fn require_mailbox_path(repo: &str, rel: &str) -> Result<(), PortError> {
+        if repo.trim().is_empty() {
+            return Err(PortError::InvalidPath("empty git repo path".into()));
+        }
+        if rel.is_empty() {
+            return Err(PortError::Other("empty mailbox path".into()));
+        }
+        if rel.contains('\0') || rel.contains('\n') {
+            return Err(PortError::Other("mailbox path must be a single line".into()));
+        }
+        if crate::git_write::mailbox_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "3way/skip/abort/flag mailbox paths are out of scope".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn worktree_dirty_for_path(&self, repo: &str, rel: &str) -> bool {
+        Command::new(&self.program)
+            .arg("-C")
+            .arg(repo)
+            .args(["diff", "--quiet", "--", rel])
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(false)
+    }
+
+    /// After a failed `git am`, clear leftover state without exposing --abort on the port.
+    fn rollback_failed_am(&self, repo: &str) {
+        if self.git_dir_has(repo, "rebase-apply") {
+            let _ = self.run(repo, &["am", "--abort"]);
+        }
     }
 }
 
