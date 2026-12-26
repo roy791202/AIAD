@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T17:24:25+08:00",
+  "updatedAt": "2026-12-26T17:30:18+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -37396,22 +37396,36 @@
       "level": "Task",
       "title": "DOC：現況 vs Baseline v1.0 落差分析與演進 roadmap",
       "parentId": null,
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "純文件交付，已完成並開 PR #313 送審；無自動化測試適用。",
       "createdAt": "2026-12-21T16:30:00+08:00",
-      "updatedAt": "2026-12-21T16:30:00+08:00",
+      "updatedAt": "2026-12-26T17:30:18+08:00",
+      "completedAt": "2026-12-26T17:30:18+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；純文件，以 Owner 審查為準，非實作者）",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "scenarioIds": [],
       "prUrl": "https://github.com/roy791202/AIAD/pull/313",
       "notes": [
-        { "at": "2026-12-21T16:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/BASELINE_GAP_ANALYSIS.md（現況 vs AIAD Software Factory Baseline v1.0 落差分析＋演進 roadmap）。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #313 為準。scenarioIds 空。Owner 裁決已記於文件 §4/§5/§6。" }
+        { "at": "2026-12-21T16:30:00+08:00", "by": "dev-agent", "text": "純文件交付 docs/BASELINE_GAP_ANALYSIS.md（現況 vs AIAD Software Factory Baseline v1.0 落差分析＋演進 roadmap）。無程式行為、無自動化測試適用；tdd=Green 表示無失敗測試，驗收以 Owner 審查 PR #313 為準。scenarioIds 空。Owner 裁決已記於文件 §4/§5/§6。" },
+        {
+          "at": "2026-12-26T17:30:18+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #313 已 squash 合併（3df1a472），合併時 CI 四項通過，純文件卡，沒有獨立測試驗收，以 Owner 審查為準。In Review → Done、Green → Blue、ci Pending → Green。"
+        }
       ],
       "history": [
-        { "at": "2026-12-21T16:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #313，讓 guard 能映射" }
+        { "at": "2026-12-21T16:30:00+08:00", "from": "", "to": "In Review", "by": "dev-agent", "note": "建立 docs Task 卡，對應 PR #313，讓 guard 能映射" },
+        {
+          "at": "2026-12-26T17:30:18+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #313 已合併（3df1a472）。"
+        }
       ]
     },
     {
@@ -38069,15 +38083,17 @@
       "level": "Task",
       "title": "CI：合併到 main 後也跑 PR gate 與 Rust gate",
       "parentId": "PRODUCT-HARDEN-20261024",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T22:34:36+08:00",
       "startedAt": "2026-12-25T22:34:36+08:00",
-      "updatedAt": "2026-12-26T13:40:05+08:00",
+      "completedAt": "2026-12-26T17:30:18+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:30:18+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "estimate": {
         "hours": 2
       },
@@ -38086,6 +38102,11 @@
           "at": "2026-12-26T13:40:05+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。pr-gate.yml、rust-gate.yml 加上 push 到 main 的觸發；PR 的觸發、必要檢查名稱與權限不變。workflow 由 Owner 提交（d3df38b6），dev-agent 只寫測試與看板。tests/test_ci_main_push.py：RED 9 條中 2 條失敗，GREEN 全過，並加入 rust-gate 的 pytest 清單。guard 紅燈只因缺 guard-change 標籤，屬預期。限制：main 上不跑 guard 與 npm tests；一次推送多個 commit 時只有最後一個有結果；docs/CI-PR-GATE.md 的觸發說明會過時，列為後續。實際 push 觸發要合併後才能驗證。"
+        },
+        {
+          "at": "2026-12-26T17:30:18+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #397 已 squash 合併（30cfe612），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。"
         }
       ],
       "history": [
@@ -38102,6 +38123,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:30:18+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #397 已合併（30cfe612）。"
         }
       ]
     },
