@@ -261,3 +261,42 @@ test("fields that do not belong to Push are really hidden in the approval box", 
   // .git-approve-field sets display:flex, which beats the browser default for [hidden].
   assert.match(read("styles.css"), /\.git-approve-field\[hidden\]\s*\{\s*display:\s*none/);
 });
+
+// PD-GIT-PUSH-GUARD-01
+test("Push needs a branch: an emptied field is explained and nothing is pushed", async () => {
+  const h = await harness();
+  h.clickOp("REMOTE-PUSH");
+  assert.match(h.get("#git-approve-refspec-wrap").querySelector("span").textContent, /必填/);
+  h.get("#git-approve-refspec").value = "  ";
+  await h.api.confirmGitApprove();
+  assert.deepEqual(h.writes(), []);
+  assert.equal(h.box.hidden, false, "the user can still fill it in");
+  assert.equal(h.line.hidden, false);
+  assert.match(h.line.textContent, /Refspec 不可空白/);
+});
+
+test("Push opened without a branch does not reuse an earlier value", async () => {
+  const h = await harness();
+  h.clickOp("REMOTE-PUSH");
+  h.api.cancelGitApprove();
+  h.api.showGitApprove("push");
+  assert.equal(h.get("#git-approve-refspec").value, "");
+});
+
+test("Set Upstream labels its fields itself and does not show the last Push", async () => {
+  const h = await harness();
+  h.clickOp("REMOTE-PUSH");
+  h.get("#git-approve-remote").value = "typed-before";
+  h.api.cancelGitApprove();
+  h.api.showGitApprove("set-upstream", { branch: "topic", remote: "fork", name: "release" });
+  const field = h.get("#git-approve-refspec");
+  assert.equal(h.get("#git-approve-branch").value, "topic");
+  assert.equal(h.get("#git-approve-remote").value, "fork");
+  assert.equal(h.get("#git-approve-refspec-wrap").querySelector("span").textContent, "遠端分支");
+  assert.equal(field.value, "release");
+  assert.equal(field.getAttribute("aria-label"), "Remote branch");
+  h.api.cancelGitApprove();
+  h.clickOp("REMOTE-PUSH");
+  assert.equal(field.value, "feature/demo");
+  assert.equal(field.getAttribute("aria-label"), "Push refspec");
+});
