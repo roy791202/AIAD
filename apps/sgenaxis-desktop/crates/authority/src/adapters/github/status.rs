@@ -9,6 +9,10 @@
 //! names prove nothing: a workflow counts by its file and event, an account by its number and
 //! kind.
 //!
+//! `ci` and `security` need a confirmation as well: a commit status of the verification App
+//! that names the pull request, the target branch and every run that the gate goes by. It can
+//! hold a gate back that passed, and never improves one.
+//!
 //! The changed files are told completely or not at all, and not if one of them is a link or
 //! a submodule, or can be executed when it could not be before, or the other way round: the
 //! platform's list does not show that, so the trees of both commits are compared, and all of
@@ -40,6 +44,13 @@ pub struct EvidenceSources {
     /// Numbers of the accounts whose approval counts. One is enough, unless another one of
     /// them asks for changes.
     pub reviewers: Vec<u64>,
+}
+
+impl EvidenceSources {
+    fn has_status(&self) -> bool {
+        let is_confirmed = self.ci_confirmation.is_some() || self.security_confirmation.is_some();
+        is_confirmed || !self.acceptance.is_empty()
+    }
 }
 
 /// A commit status that has to be a success. Anyone who may write to the repository can
@@ -108,8 +119,28 @@ impl PlatformStatusPort for GitHubStatus<'_> {
         let runs = runs.flatten();
         let check = |required| checks(&api, repository, required, runs.as_deref(), &origin);
         let (ci, security) = (check(&sources.ci), check(&sources.security));
-        let acceptance = acceptance(&api, repository, &sources.acceptance, &before, request);
-        let acceptance = acceptance.unwrap_or(GateState::Unknown);
+        // After the runs, so that what is confirmed is compared with what was read.
+        let answer = sources.has_status().then(|| {
+            // The combined status does not tell who wrote them.
+            let path = format!("repos/{repository}/commits/{}/statuses", before.head);
+            api.get_list(&path)
+        });
+        let answer = answer.flatten().unwrap_or_default();
+        let statuses = answer
+            .iter()
+            .map(|status| Status::from(status, repository, &before.head));
+        // One that is not clear could be any of them.
+        let statuses: Vec<Status<'_>> = statuses.collect::<Option<_>>().unwrap_or_default();
+        let latest = |source: &RequiredStatus| Status::latest(&statuses, source, &before, request);
+        let confirmed = |checks: Checks, source: &Option<RequiredStatus>| {
+            checks.confirmed(source.as_ref().and_then(latest), &before, request)
+        };
+        let ci = confirmed(ci, &sources.ci_confirmation);
+        let security = confirmed(security, &sources.security_confirmation);
+        let acceptance = worst(sources.acceptance.iter().map(|source| {
+            let latest = latest(source);
+            latest.map_or(GateState::Unknown, |status| status.state)
+        }));
         let review = review(&api, repository, &sources.reviewers, &before, request);
         // The path is made of what was requested, and only if that is the real base.
         let is_ruled = before.base.as_ref() == Some(&request.target)
@@ -163,7 +194,7 @@ impl GitHubStatus<'_> {
             branch: Some(&request.target),
         };
         let runs = Run::read_all(api, repository, &origin);
-        checks(api, repository, required, runs.as_deref(), &origin)
+        checks(api, repository, required, runs.as_deref(), &origin).state
     }
 }
 
@@ -176,6 +207,49 @@ struct Origin<'a> {
     branch: Option<&'a str>,
 }
 
+/// What the checks of a gate came to.
+struct Checks {
+    state: GateState,
+    /// The runs that they were read from, by number, and the attempt of each. `None` if a
+    /// check is of another attempt than its run: it was run again in between.
+    runs: Option<BTreeMap<u64, u64>>,
+}
+
+impl Checks {
+    /// What it comes to with the latest status of the App. That counts only if it names just
+    /// what was read, and only for checks that passed.
+    fn confirmed(
+        &self,
+        latest: Option<&Status<'_>>,
+        pull: &Pull,
+        request: &AuthorityRequest,
+    ) -> GateState {
+        if self.state != GateState::Passed {
+            return self.state;
+        }
+        let expected = self.confirmation(pull, request);
+        let is_meant =
+            |status: &&Status<'_>| expected.is_some() && status.text == expected.as_deref();
+        let latest = latest.filter(is_meant);
+        latest.map_or(GateState::Unknown, |status| status.state)
+    }
+
+    /// The one way to write that these runs are confirmed. It is compared as a whole, which
+    /// leaves no room for another form.
+    fn confirmation(&self, pull: &Pull, request: &AuthorityRequest) -> Option<String> {
+        let base = pull.base.as_ref().filter(|base| **base == request.target)?;
+        let runs = self.runs.as_ref()?.iter();
+        let runs: Vec<String> = runs
+            .map(|(id, attempt)| format!("{id}.{attempt}"))
+            .collect();
+        let number = request.pr_number?;
+        Some(format!(
+            "v1 pr={number} base={base} runs={}",
+            runs.join(",")
+        ))
+    }
+}
+
 /// What these checks came to, of which every one has to pass.
 fn checks(
     api: &Api<'_>,
@@ -183,22 +257,37 @@ fn checks(
     required: &[RequiredCheck],
     runs: Option<&[Run]>,
     origin: &Origin<'_>,
-) -> GateState {
+) -> Checks {
     let Some(runs) = runs else {
-        return GateState::Unknown;
+        return Checks {
+            state: GateState::Unknown,
+            runs: None,
+        };
     };
-    worst(required.iter().map(|check| {
+    let mut read_from = Some(BTreeMap::new());
+    let state = worst(required.iter().map(|check| {
         let runs = Run::from_source(runs, &check.workflow, origin);
-        let state = Run::latest(&runs)
-            .and_then(|run| run.job_state(api, repository, &check.job))
-            .unwrap_or(GateState::Unknown);
+        let job = Run::latest(&runs).and_then(|run| {
+            let (state, attempt) = run.job_state(api, repository, &check.job)?;
+            if attempt != Some(run.attempt) {
+                read_from = None;
+            } else if let Some(runs) = &mut read_from {
+                runs.insert(run.id, run.attempt);
+            }
+            Some(state)
+        });
+        let state = job.unwrap_or(GateState::Unknown);
         // An earlier one that still goes on can yet come to something else.
         let is_settled = runs.iter().all(|run| run.is_completed);
         match state {
             GateState::Passed if !is_settled => GateState::Pending,
             state => state,
         }
-    }))
+    }));
+    Checks {
+        state,
+        runs: read_from,
+    }
 }
 
 /// The worst one decides, and without any there is no evidence.
@@ -239,51 +328,57 @@ impl<'a> Account<'a> {
     }
 }
 
-/// What the latest status of each source says about the head. `None` when the answer is not
-/// clear.
-fn acceptance(
-    api: &Api<'_>,
-    repository: &str,
-    required: &[RequiredStatus],
-    pull: &Pull,
-    request: &AuthorityRequest,
-) -> Option<GateState> {
-    if required.is_empty() {
-        return None;
-    }
-    // The combined status does not tell who wrote them.
-    let path = format!("repos/{repository}/commits/{}/statuses", pull.head);
-    let answer = api.get_list(&path)?;
-    let mut statuses = Vec::new();
-    for status in &answer {
-        if address_part(status["url"].as_str()?, repository, "statuses")? != pull.head {
+/// One commit status.
+struct Status<'a> {
+    context: &'a str,
+    /// The time, and the number, which goes up as well.
+    written: (&'a str, u64),
+    state: GateState,
+    /// Foreign text, only to be compared.
+    text: Option<&'a str>,
+    creator: Option<Account<'a>>,
+}
+
+impl<'a> Status<'a> {
+    /// `None` unless it is clear and of the head.
+    fn from(status: &'a Value, repository: &str, head: &str) -> Option<Self> {
+        if address_part(status["url"].as_str()?, repository, "statuses")? != head {
             return None;
         }
-        let state = match status["state"].as_str()? {
-            "success" => GateState::Passed,
-            "failure" | "error" => GateState::Failed,
-            "pending" => GateState::Pending,
-            _ => GateState::Unknown,
-        };
-        let written = (time_of(&status["created_at"])?, status["id"].as_u64()?);
-        statuses.push((status["context"].as_str()?, written, state, status));
+        Some(Self {
+            context: status["context"].as_str()?,
+            written: (time_of(&status["created_at"])?, status["id"].as_u64()?),
+            state: match status["state"].as_str()? {
+                "success" => GateState::Passed,
+                "failure" | "error" => GateState::Failed,
+                "pending" => GateState::Pending,
+                _ => GateState::Unknown,
+            },
+            text: status["description"].as_str(),
+            creator: Account::from(&status["creator"]),
+        })
     }
-    let latest = |source: &RequiredStatus| {
+
+    /// The one that the source wrote last. `None` if there is none, or if that is not clear.
+    fn latest<'s>(
+        statuses: &'s [Self],
+        source: &RequiredStatus,
+        pull: &Pull,
+        request: &AuthorityRequest,
+    ) -> Option<&'s Self> {
         let mut of_source = Vec::new();
-        for (_, written, state, status) in statuses.iter().filter(|s| s.0 == source.context) {
+        for status in statuses.iter().filter(|s| s.context == source.context) {
             // One whose writer is not known could be of the source.
-            let account = Account::from(&status["creator"])?;
+            let account = status.creator.as_ref()?;
             if account.is_source(source.bot, "Bot", pull, request) {
-                of_source.push((*written, *state));
+                of_source.push(status);
             }
         }
-        let (written, state) = *of_source.iter().max_by_key(|(written, _)| written)?;
+        let latest = *of_source.iter().max_by_key(|status| status.written)?;
         // The numbers go up, so both have to tell the same order.
-        let is_clear = of_source.iter().all(|((_, id), _)| *id <= written.1);
-        is_clear.then_some(state)
-    };
-    let states = required.iter().map(latest);
-    Some(worst(states.map(|s| s.unwrap_or(GateState::Unknown))))
+        let is_clear = of_source.iter().all(|s| s.written.1 <= latest.written.1);
+        is_clear.then_some(latest)
+    }
 }
 
 /// What the reviewers said last. `None` when the answer is not clear.
@@ -758,8 +853,14 @@ impl Run {
         is_clear.then_some(latest)
     }
 
-    /// `None` when that cannot be read or is not clear.
-    fn job_state(&self, api: &Api<'_>, repository: &str, name: &str) -> Option<GateState> {
+    /// And the attempt that the job is of, if it says so. `None` when the state cannot be
+    /// read or is not clear.
+    fn job_state(
+        &self,
+        api: &Api<'_>,
+        repository: &str,
+        name: &str,
+    ) -> Option<(GateState, Option<u64>)> {
         let id = self.id;
         let path = format!("repos/{repository}/actions/runs/{id}/jobs?filter=latest");
         let jobs = api.get_all(&path, "jobs")?;
@@ -768,13 +869,14 @@ impl Run {
             let belongs = job["run_id"].as_u64()? == id && job["head_sha"].as_str()? == self.head;
             let state = state_of(job["status"].as_str()?, job.get("conclusion")?)?;
             if job["name"].as_str()? == name {
-                states.push(if belongs { state } else { GateState::Unknown });
+                let state = if belongs { state } else { GateState::Unknown };
+                states.push((state, job["run_attempt"].as_u64()));
             }
         }
         match states[..] {
             [state] => Some(state),
             // It may still be waiting for other jobs.
-            [] if !self.is_completed => Some(GateState::Pending),
+            [] if !self.is_completed => Some((GateState::Pending, None)),
             _ => None,
         }
     }

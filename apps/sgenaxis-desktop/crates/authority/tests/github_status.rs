@@ -277,7 +277,7 @@ impl Platform {
     }
 
     /// The statuses, with everything that was read confirmed.
-    fn confirmation(&self) -> Value {
+    fn confirmation(&self, commit: &str) -> Value {
         let calls = self.calls();
         let pulls = calls.iter().find(|c| c.args[9].ends_with("/pulls/7"));
         assert!(pulls.is_some());
@@ -294,7 +294,7 @@ impl Platform {
         let runs = runs.collect::<Vec<String>>().join(",");
         json!([{
             "id": 1, "context": CONFIRMED, "state": "success", "created_at": time(1),
-            "url": format!("https://api.github.com/repos/example/repo/statuses/{HEAD}"),
+            "url": format!("https://api.github.com/repos/example/repo/statuses/{commit}"),
             "creator": { "id": APP, "login": "verifier[bot]", "type": "Bot" },
             "description": format!("v1 pr=7 base=develop runs={runs}"),
         }])
@@ -328,8 +328,9 @@ impl CommandRunner for Platform {
             }
             return answer;
         }
-        if name.ends_with("/statuses") {
-            return printed(&self.confirmation());
+        if let Some(commit) = name.strip_suffix("/statuses") {
+            let (_, commit) = commit.rsplit_once('/').unwrap();
+            return printed(&self.confirmation(commit));
         }
         self.in_order.run(program, args, credential)
     }
@@ -771,7 +772,9 @@ fn s_p3_01_1_run_started_again_is_the_latest() {
             "completed"
         };
         let mut answers = with(RUNS, runs(list));
-        answers[JOBS] = jobs(vec![job(21, of, "tests", status, conclusion)]);
+        let mut job = job(21, of, "tests", status, conclusion);
+        job["run_attempt"] = json!(if of == 12 { 2 } else { 1 });
+        answers[JOBS] = jobs(vec![job]);
         read(&answers).ci
     };
     let later = || json!(time(9));
@@ -1391,7 +1394,7 @@ fn s_p3_01_3_unavailable_on_api_down() {
                 let _ = answers.remove(JOBS);
             }
             // Without the list there is nothing to compare it with.
-            let asked = answers.len() + if at == FILES { 0 } else { COMPARING };
+            let asked = answers.len() + STATUSES + if at == FILES { 0 } else { COMPARING };
             if matches!(at, 0 | LAST) {
                 let status = ask(answers.clone());
                 let unavailable = matches!(status, Err(PortError::Unavailable(_)));
@@ -1761,7 +1764,7 @@ fn s_p3_01_8_incomplete_filelist_failsafe() {
         // Every answer was asked for, and nothing else.
         let count = answers.len();
         let (decision, _, calls) = evaluated(answers.iter().map(printed).collect());
-        assert_eq!(calls.len(), count, "{what}");
+        assert_eq!(calls.len(), count + STATUSES, "{what}");
         let Decision::Denied(because) = decision else {
             panic!("{what}: {decision:?}");
         };
@@ -1955,7 +1958,7 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
         let (status, asked) = paths_asked(with_removed(bad.clone()));
         assert_eq!(status.diff_paths, None, "{bad:?}");
         assert_eq!(status.ci, bound(GateState::Passed));
-        assert_eq!(asked.len(), LAST + 2);
+        assert_eq!(asked.len(), LAST + 2 + STATUSES);
         let (decision, event, _) = evaluated_on(&with_removed(bad.clone()));
         assert!(matches!(decision, Decision::Denied(_)), "{bad:?}");
         assert!(!format!("{event:?}").contains("ignore"));
