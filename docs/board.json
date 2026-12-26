@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T17:30:18+08:00",
+  "updatedAt": "2026-12-26T18:05:56+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33857,7 +33857,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33872,7 +33872,12 @@
           "given": "card \"T-1\" is In Progress and was last updated longer ago than the warn threshold but within the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Yellow\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_1_tick_sets_yellow_and_appends_note",
+            "tests/runtick_m1.rs::s_alert_01_1_file_board_records_monitor_authorship",
+            "src/core/rules/stall.rs::s_alert_01_1_in_progress_past_warn_yields_yellow"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-2",
@@ -33880,7 +33885,10 @@
           "given": "card \"T-1\" is In Progress and was last updated longer ago than the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Red\"",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_01_2_past_severe_yields_red"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-3",
@@ -33888,7 +33896,10 @@
           "given": "card \"T-1\" is In Progress and was updated more recently than the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is unchanged",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_01_3_fresh_card_is_quiet"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-4",
@@ -33896,7 +33907,11 @@
           "given": "card \"T-1\" has status <status> and was last updated long ago",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light change is <changed>",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_4_tick_marks_only_watched_statuses",
+            "src/core/rules/stall.rs::s_alert_01_4_only_in_progress_and_in_review_watched"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-5",
@@ -33904,7 +33919,10 @@
           "given": "any card that the stall rule would flag",
           "when": "a monitor tick runs",
           "then": "no card is set to light \"Blue\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_5_tick_never_sets_blue_done_status_approvedby"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-6",
@@ -33912,7 +33930,11 @@
           "given": "card \"T-1\" is In Progress with an age of <age> relative to the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is <result>",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_01_6_threshold_boundary",
+            "src/core/rules/stall.rs::s_alert_01_6_in_review_threshold_boundary"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-7",
@@ -33920,7 +33942,10 @@
           "given": "card \"T-1\" already has 2 notes authored by other agents",
           "when": "a monitor tick runs and flags \"T-1\"",
           "then": "those 2 notes are unchanged",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_7_existing_notes_preserved_append_only"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-8",
@@ -33928,7 +33953,10 @@
           "given": "the board has no In Progress or In Review cards",
           "when": "a monitor tick runs",
           "then": "no light is changed",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_8_no_watched_cards_stays_quiet"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-01-9",
@@ -33936,7 +33964,10 @@
           "given": "card \"T-1\" has a title and notes containing markup and quotes",
           "when": "a monitor tick runs and appends its own note",
           "then": "the monitor's reason and note contain only monitor-generated text",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m1.rs::s_alert_01_9_card_text_is_data_not_instruction"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -33944,6 +33975,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "預製期（步驟 8）建立的 Backlog 卡；規格見 docs/product-plan/alert-monitor/（01–07）。新卡灰燈、未派工、未完成。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 9 個情境中 9 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -33964,7 +34000,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T13:47:22+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -33979,7 +34015,10 @@
           "given": "card \"T-1\" is In Progress, last updated past the severe threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is set to \"Red\"",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_02_1_stale_no_progress_is_red"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-2",
@@ -33987,7 +34026,10 @@
           "given": "card \"T-1\" is In Progress, last updated past the warn threshold",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" is treated as progressing, not as stuck",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_02_2_stale_but_ci_running_is_slow_not_red"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-3",
@@ -33995,7 +34037,10 @@
           "given": "card \"T-1\" In Progress with updatedAt age <age> and PR/CI <prci>",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" verdict is <verdict>",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_02_3_two_signals_combine"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-4",
@@ -34003,7 +34048,10 @@
           "given": "ThresholdConfigPort reports warn <warn> and severe <severe>",
           "when": "a monitor tick runs",
           "then": "card \"T-1\" light is <result>",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/stall.rs::s_alert_02_4_thresholds_configurable"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-5",
@@ -34011,7 +34059,10 @@
           "given": "card \"T-1\" is In Progress and stale",
           "when": "a monitor tick runs",
           "then": "no card light that depends on the GitHub signal is changed",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m2.rs::s_alert_02_5_github_unavailable_degrades"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-6",
@@ -34019,7 +34070,11 @@
           "given": "card \"T-1\" was already set to \"Red\" by the monitor on a previous tick for the same stall",
           "when": "a monitor tick runs again with the same signals",
           "then": "card \"T-1\" light stays \"Red\" and is not rewritten",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_converge.rs::s_alert_02_6_persisting_stall_noted_once",
+            "src/core/rules/converge.rs::s_alert_02_6_converge_persisting_stall_is_unchanged"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-7",
@@ -34027,7 +34082,11 @@
           "given": "card \"T-1\" was \"Yellow\" by the monitor on the previous tick",
           "when": "its signals cross the severe threshold on this tick",
           "then": "card \"T-1\" light moves to \"Red\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_converge.rs::s_alert_02_7_cross_level_single_new_note",
+            "src/core/rules/converge.rs::s_alert_02_7_converge_level_change_writes"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-8",
@@ -34035,7 +34094,10 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "a monitor tick runs and writes notes",
           "then": "no note, lightReason or history text contains the token or any secret",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m2.rs::s_alert_02_8_no_secret_in_board"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-02-9",
@@ -34043,7 +34105,10 @@
           "given": "the only signals the use case reads are card updatedAt (via BoardRead) and PR/CI (via GitHubStatus)",
           "when": "a monitor tick runs",
           "then": "the use case requires no dev-agent heartbeat and no change to the implementation skill",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_m2.rs::s_alert_02_9_no_session_source_consulted"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -34066,6 +34131,11 @@
           "at": "2026-12-24T13:47:22+08:00",
           "by": "dev-agent",
           "text": "情境 02-6、02-7 標 Red：PD-ALERT-CONVERGE-01 的整合測試 s_alert_02_6_persisting_stall_noted_once、s_alert_02_7_cross_level_single_new_note（tests/runtick_converge.rs）已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 9 個情境中 9 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -34086,7 +34156,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T15:14:38+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34101,7 +34171,11 @@
           "given": "a PR that passed GATE and was merged to main",
           "when": "a monitor tick runs",
           "then": "a new FIX card is created with level \"Task\" and light \"Red\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_gatered.rs::s_alert_03_1_red_main_after_merge_opens_fix_card",
+            "src/core/rules/gatered.rs::s_alert_03_1_merged_main_red_opens_fix_card"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-03-2",
@@ -34109,7 +34183,10 @@
           "given": "a FIX card already exists for this gate-red leakage",
           "when": "a monitor tick runs again with the same red main CI",
           "then": "no second FIX card is created",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_gatered.rs::s_alert_03_2_same_gate_red_no_duplicate_card"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-03-3",
@@ -34117,7 +34194,11 @@
           "given": "a PR that is still open and in the normal dev loop",
           "when": "a monitor tick runs",
           "then": "no FIX card is created for it",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_gatered.rs::s_alert_03_3_open_pr_failing_opens_nothing",
+            "src/core/rules/gatered.rs::s_alert_03_3_open_pr_failing_is_not_gate_red"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-03-4",
@@ -34125,7 +34206,10 @@
           "given": "a FIX card the monitor opened for a gate-red",
           "when": "a monitor tick runs",
           "then": "the monitor does not set the FIX card to Blue or Done",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_gatered.rs::s_alert_03_4_ci_recovered_monitor_does_not_resolve"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-03-5",
@@ -34133,7 +34217,10 @@
           "given": "a branch whose path differs only by trailing separator, case, UNC form, or a \"..\" segment",
           "when": "the monitor infers the owner",
           "then": "it uses the LESSONS path-matching boundary rules, not a bare string prefix",
-          "status": "Red"
+          "tests": [
+            "src/core/rules/owner_match.rs::s_alert_03_5_owner_inference_boundary_safe"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-03-6",
@@ -34141,7 +34228,10 @@
           "given": "",
           "when": "the monitor creates a FIX card",
           "then": "its light is \"Red\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_gatered.rs::s_alert_03_6_fix_card_red_never_blue"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -34159,6 +34249,11 @@
           "at": "2026-12-26T15:14:38+08:00",
           "by": "dev-agent",
           "text": "情境 03-2、03-4、03-6 標 Red：PD-ALERT-FIXCARD-01 的測試已存在（tests/runtick_gatered.rs），尚未獨立驗收。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 6 個情境中 6 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -34179,7 +34274,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-25T14:45:09+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34194,7 +34289,11 @@
           "given": "card \"T-1\" is \"Red\" and classified as a no-retry position",
           "when": "a monitor tick runs",
           "then": "exactly one Telegram message is pushed for \"T-1\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_1_no_retry_red_pushes_once",
+            "tests/runtick_escalate.rs::s_alert_04_1_counts_from_the_monitors_own_red"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-04-2",
@@ -34202,7 +34301,10 @@
           "given": "card \"T-1\" is still \"Red\" and was already escalated on a previous tick",
           "when": "a monitor tick runs",
           "then": "no Telegram is pushed for \"T-1\"",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_2_already_escalated_not_pushed_again"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-04-3",
@@ -34210,7 +34312,13 @@
           "given": "card \"T-1\" is \"Red\" because <condition>",
           "when": "a monitor tick runs",
           "then": "Telegram is <pushed>",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_3_only_what_needs_a_person",
+            "tests/runtick_escalate.rs::s_alert_04_3_unknown_pull_request_is_not_pushed",
+            "src/core/rules/escalate.rs::s_alert_04_3_retryable_vs_no_retry",
+            "src/core/rules/escalate.rs::s_alert_04_3_every_combination_follows_the_priority_order"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-04-4",
@@ -34218,7 +34326,15 @@
           "given": "card \"T-1\" is escalated",
           "when": "the Telegram message is built",
           "then": "it contains the card id, title, current Red lightReason, the no-retry reason, the owner, and a timestamp",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_4_message_has_context_no_secret",
+            "tests/runtick_escalate.rs::s_alert_04_4_board_text_cannot_mislead",
+            "tests/runtick_escalate.rs::s_alert_04_4_only_the_monitors_own_link_is_left",
+            "tests/runtick_escalate.rs::s_alert_04_4_long_board_text_is_cut",
+            "tests/runtick_escalate.rs::s_alert_04_4_no_secret_leaves",
+            "tests/runtick_escalate.rs::s_alert_04_4_no_secret_in_the_name_of_a_card"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-04-5",
@@ -34226,7 +34342,13 @@
           "given": "card \"T-1\" is classified no-retry position",
           "when": "a monitor tick runs",
           "then": "the tick still completes and records the delivery failure",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_5_notifier_failure_degrades",
+            "tests/runtick_escalate.rs::s_alert_04_5_one_refused_message_does_not_stop_the_others",
+            "tests/runtick_escalate.rs::s_alert_04_5_time_for_messages_is_limited",
+            "tests/runtick_escalate.rs::s_alert_04_5_no_telegram_settings"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-04-6",
@@ -34234,7 +34356,11 @@
           "given": "card \"T-1\" was escalated, then recovered out of Red, then re-entered a no-retry Red state",
           "when": "a monitor tick runs",
           "then": "it may escalate again as a distinct event",
-          "status": "Red"
+          "tests": [
+            "tests/runtick_escalate.rs::s_alert_04_6_cleared_then_reentered_may_reescalate",
+            "src/core/rules/escalate.rs::s_alert_04_6_cleared_then_reentered_may_reescalate"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -34252,6 +34378,11 @@
           "at": "2026-12-25T14:45:09+08:00",
           "by": "dev-agent",
           "text": "情境 04-1/04-2/04-4/04-5 標 Red：PD-ALERT-ESCALATE-RUNTICK-01 測試已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 6 個情境中 6 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -34272,7 +34403,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-25T23:08:21+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34287,7 +34418,10 @@
           "given": "MonitorStatePort has no prior successful tick",
           "when": "a monitor tick completes successfully",
           "then": "the last-successful-tick time recorded is \"2026-12-19T03:00:00+08:00\"",
-          "status": "Red"
+          "tests": [
+            "tests/liveness.rs::s_alert_05_1_successful_tick_records_last_tick"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-05-2",
@@ -34295,7 +34429,10 @@
           "given": "GitHubStatusPort reports \"unavailable\" this tick",
           "when": "a monitor tick runs",
           "then": "the monitor records a degraded state with the reason",
-          "status": "Red"
+          "tests": [
+            "tests/liveness.rs::s_alert_05_2_degraded_tick_not_counted_success"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-05-3",
@@ -34303,7 +34440,10 @@
           "given": "",
           "when": "the monitor records its own last-tick or degrade state",
           "then": "it writes only its own liveness state, through MonitorStatePort",
-          "status": "Red"
+          "tests": [
+            "tests/liveness.rs::s_alert_05_3_liveness_never_blue_no_false_alert"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-05-4",
@@ -34311,7 +34451,10 @@
           "given": "GitHubStatusPort is backed by a token from the environment",
           "when": "the monitor records a degraded state with a reason",
           "then": "the recorded reason contains no token and no secret",
-          "status": "Red"
+          "tests": [
+            "tests/liveness.rs::s_alert_05_4_liveness_text_no_secret"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -34324,6 +34467,11 @@
           "at": "2026-12-25T23:08:21+08:00",
           "by": "dev-agent",
           "text": "情境 05-1～05-4 標 Red：PD-ALERT-LIVENESS-01 的測試已存在（tests/liveness.rs 的 s_alert_05_1～05_4），尚未獨立驗收。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 4 個情境中 4 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -35419,7 +35567,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T13:30:00+08:00",
-      "updatedAt": "2026-12-24T18:51:27+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -35434,7 +35582,13 @@
           "given": "the monitor is off and has no baseline",
           "when": "the Owner turns the monitor on at \"2027-01-05T09:00:00Z\"",
           "then": "the monitor is on and its baseline is \"2027-01-05T09:00:00Z\"",
-          "status": "Red"
+          "tests": [
+            "tests/baseline.rs::s_alert_06_1_enable_records_baseline_once",
+            "tests/baseline.rs::s_alert_06_1_enable_interrupted_stays_off",
+            "tests/baseline.rs::s_alert_06_1_enable_refuses_unusable_config",
+            "tests/baseline.rs::s_alert_06_1_reenable_takes_new_baseline_and_says_so"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-2",
@@ -35442,7 +35596,12 @@
           "given": "the baseline is \"2027-01-05T09:00:00Z\"",
           "when": "a monitor tick runs",
           "then": "the card is <result>",
-          "status": "Red"
+          "tests": [
+            "tests/baseline.rs::s_alert_06_2_only_cards_since_baseline",
+            "tests/baseline.rs::s_alert_06_2_monitor_own_write_is_not_an_update",
+            "tests/baseline.rs::s_alert_06_2_unreadable_updated_at_is_skipped"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-3",
@@ -35450,7 +35609,10 @@
           "given": "the monitor is on and its baseline is <problem>",
           "when": "a monitor tick is attempted",
           "then": "it stops and reports that the baseline is <problem>",
-          "status": "Red"
+          "tests": [
+            "tests/baseline.rs::s_alert_06_3_unusable_baseline_stops"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-4",
@@ -35458,7 +35620,12 @@
           "given": "the monitor is on with a usable baseline",
           "when": "the program is launched once",
           "then": "exactly one tick is attempted and the program ends by itself",
-          "status": "Red"
+          "tests": [
+            "tests/runner.rs::s_alert_06_4_one_tick_then_exit_code",
+            "tests/runner.rs::s_alert_06_4_failure_wins_over_degraded",
+            "tests/runner.rs::s_alert_06_4_last_run_is_overwritten"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-5",
@@ -35466,7 +35633,11 @@
           "given": "the switch \"alert_monitor.enabled\" is <switch>",
           "when": "the program is launched",
           "then": "the board is neither read nor written",
-          "status": "Red"
+          "tests": [
+            "tests/runner.rs::s_alert_06_5_off_touches_nothing",
+            "tests/runner.rs::s_alert_06_5_off_ignores_other_settings"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-6",
@@ -35474,7 +35645,12 @@
           "given": "<problem>",
           "when": "the program is launched",
           "then": "the program names the setting that is wrong and exits with code 1",
-          "status": "Red"
+          "tests": [
+            "tests/runner.rs::s_alert_06_6_unusable_settings_exit_1",
+            "tests/runner.rs::s_alert_06_6_unusable_arguments_exit_1",
+            "tests/runner.rs::s_alert_06_6_working_directory_is_not_used"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-7",
@@ -35482,7 +35658,13 @@
           "given": "one run of the monitor is still working on this project folder",
           "when": "the program is launched again for the same folder",
           "then": "the second run exits with code 4 without waiting",
-          "status": "Red"
+          "tests": [
+            "tests/unattended.rs::s_alert_06_7_second_run_exits_4",
+            "tests/unattended.rs::s_alert_06_7_first_run_finishes_normally",
+            "tests/unattended.rs::s_alert_06_7_other_root_is_independent",
+            "tests/unattended.rs::s_alert_06_7_bad_settings_keep_running_record"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-8",
@@ -35490,7 +35672,11 @@
           "given": "a run of the monitor was ended by force while it was working",
           "when": "the program is launched again",
           "then": "it runs a tick normally without any manual clean-up",
-          "status": "Red"
+          "tests": [
+            "tests/unattended.rs::s_alert_06_8_killed_run_does_not_block",
+            "tests/unattended.rs::s_alert_06_8_killed_program_does_not_block"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-9",
@@ -35498,7 +35684,11 @@
           "given": "the GitHub token is set only in the environment of the account that runs the monitor",
           "when": "the program runs, whether GitHub answers, refuses the token or is unreachable",
           "then": "the token appears in no output, last-run record, monitor file or board text",
-          "status": "Red"
+          "tests": [
+            "tests/unattended.rs::s_alert_06_9_token_never_leaves_environment",
+            "tests/unattended.rs::s_alert_06_9_missing_token_matters_only_when_needed"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-10",
@@ -35506,7 +35696,33 @@
           "given": "the configuration is usable and no schedule is installed",
           "when": "the Owner installs the schedule with an interval",
           "then": "one Windows task runs the program for this project folder at that interval",
-          "status": "Red"
+          "tests": [
+            "tests/schedule.rs::s_alert_06_10_install_registers_one_task",
+            "tests/schedule.rs::s_alert_06_10_definition_escapes_and_has_no_token",
+            "tests/schedule.rs::s_alert_06_10_scheduled_run_checks_the_folder_first",
+            "tests/schedule.rs::s_alert_06_10_other_root_or_bad_interval_refused",
+            "tests/schedule.rs::s_alert_06_10_unreadable_task_is_not_overwritten",
+            "tests/schedule.rs::s_alert_06_10_interval_bounds",
+            "tests/schedule.rs::s_alert_06_10_install_needs_settings_and_program",
+            "tests/schedule.rs::s_alert_06_10_unusable_arguments_exit_1",
+            "tests/schedule.rs::s_alert_06_10_paths_with_variables_are_refused",
+            "tests/schedule.rs::s_alert_06_10_too_long_program_path_is_refused",
+            "tests/schedule.rs::s_alert_06_10_program_path_length_counts_utf16",
+            "tests/schedule.rs::s_alert_06_10_definition_follows_the_schema_order",
+            "tests/schedule.rs::s_alert_06_10_disabled_is_not_just_installed",
+            "tests/schedule.rs::s_alert_06_10_result_codes_are_explained",
+            "tests/schedule.rs::s_alert_06_10_status_uses_scheduled_run",
+            "tests/schedule.rs::s_alert_06_10_status_shows_everything_and_writes_nothing",
+            "tests/schedule.rs::s_alert_06_10_status_asks_to_reinstall",
+            "tests/schedule.rs::s_alert_06_10_task_program_has_no_console_window",
+            "src/adapters/schedule.rs::s_alert_06_10_values_reach_the_scheduler_unchanged",
+            "src/adapters/schedule.rs::s_alert_06_10_failed_install_leaves_nothing_behind",
+            "src/adapters/schedule.rs::s_alert_06_10_powershell_is_started_with_fixed_text_only",
+            "src/adapters/schedule.rs::s_alert_06_10_answer_without_enabled_is_unreadable",
+            "src/adapters/schedule.rs::s_alert_06_10_hanging_powershell_is_ended_with_its_children",
+            "src/adapters/schedule.rs::s_alert_06_10_children_open_no_window"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-11",
@@ -35514,7 +35730,10 @@
           "given": "the schedule is <before>",
           "when": "the Owner runs <action> as a dry run",
           "then": "what would be done is shown, without any token",
-          "status": "Red"
+          "tests": [
+            "tests/schedule.rs::s_alert_06_11_dry_run_changes_nothing"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-12",
@@ -35522,7 +35741,13 @@
           "given": "the monitor schedule and another Windows task are installed",
           "when": "the Owner removes the monitor schedule",
           "then": "the status says the schedule is not installed",
-          "status": "Red"
+          "tests": [
+            "tests/schedule.rs::s_alert_06_12_remove_only_own_task",
+            "tests/schedule.rs::s_alert_06_12_absent_is_not_denied",
+            "src/adapters/schedule.rs::s_alert_06_12_error_codes_not_texts_decide",
+            "src/adapters/schedule.rs::s_alert_06_12_unusable_answers_are_reported"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-13",
@@ -35530,7 +35755,10 @@
           "given": "the monitor is on in observe mode",
           "when": "the program is launched",
           "then": "the observation record lists the card, the light it would get and the reason",
-          "status": "Red"
+          "tests": [
+            "tests/observe.rs::s_alert_06_13_observe_writes_nothing"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-14",
@@ -35538,7 +35766,11 @@
           "given": "observe mode, and a card already listed as Yellow for the same stall",
           "when": "the program runs again with the same signals",
           "then": "the card is still listed once, with a later last-seen time",
-          "status": "Red"
+          "tests": [
+            "tests/observe.rs::s_alert_06_14_one_entry_per_stall",
+            "tests/observe.rs::s_alert_06_14_damaged_record_is_reported"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-15",
@@ -35546,7 +35778,10 @@
           "given": "the monitor is on and the mode is <mode>",
           "when": "the program is launched",
           "then": "the result is <result>",
-          "status": "Red"
+          "tests": [
+            "tests/observe.rs::s_alert_06_15_write_is_explicit"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-16",
@@ -35554,6 +35789,10 @@
           "given": "the bot token and the chat are set in the environment",
           "when": "one message with markup characters and non-ASCII text is sent",
           "then": "the Telegram service receives exactly one request for that chat",
+          "tests": [
+            "tests/telegram_send.rs::s_alert_06_16_plain_text_once",
+            "tests/telegram_send.rs::s_alert_06_16_message_cannot_add_curl_settings"
+          ],
           "status": "Red"
         },
         {
@@ -35562,7 +35801,13 @@
           "given": "the Telegram service <behaviour>",
           "when": "a message is sent",
           "then": "the failure is reported within the time limit and the program does not crash",
-          "status": "Red"
+          "tests": [
+            "tests/telegram_send.rs::s_alert_06_17_failures_are_reported",
+            "tests/telegram_send.rs::s_alert_06_17_unreachable_service_is_reported",
+            "tests/telegram_send.rs::s_alert_06_17_oversized_answer_is_a_failure",
+            "tests/telegram_send.rs::s_alert_06_17_redirects_are_not_followed"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-06-18",
@@ -35570,7 +35815,18 @@
           "given": "the bot token and the chat are set only in the environment",
           "when": "sending succeeds, fails or times out",
           "then": "neither appears in output, monitor files, board text or any started program's command line",
-          "status": "Red"
+          "tests": [
+            "tests/telegram_send.rs::s_alert_06_18_malformed_token_or_chat_is_refused",
+            "tests/telegram_send.rs::s_alert_06_18_secrets_stay_in_environment",
+            "tests/telegram_send.rs::s_alert_06_18_missing_variable_is_named",
+            "tests/telegram_send.rs::s_alert_06_18_surroundings_do_not_change_curl",
+            "tests/telegram_send.rs::s_alert_06_18_another_curl_is_not_used",
+            "tests/telegram_send.rs::s_alert_06_18_incomplete_windows_folder_is_refused",
+            "tests/telegram_send.rs::s_alert_06_18_curl_gets_no_secret_in_its_environment",
+            "tests/telegram_send.rs::s_alert_06_18_command_line_has_no_secret",
+            "src/adapters/telegram_send.rs::s_alert_06_18_real_service_is_fixed_and_encrypted"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -35628,6 +35884,16 @@
           "at": "2026-12-24T18:51:27+08:00",
           "by": "dev-agent",
           "text": "情境 06-10～06-12 標 Red：PD-ALERT-SCHEDULE-01 的測試已存在（tests/schedule.rs 與 src/adapters/schedule.rs），尚未獨立驗收。06-10：s_alert_06_10_install_registers_one_task、s_alert_06_10_definition_escapes_and_has_no_token、s_alert_06_10_other_root_or_bad_interval_refused、s_alert_06_10_unreadable_task_is_not_overwritten、s_alert_06_10_interval_bounds、s_alert_06_10_install_needs_settings_and_program、s_alert_06_10_unusable_arguments_exit_1、s_alert_06_10_status_uses_scheduled_run、s_alert_06_10_status_shows_everything_and_writes_nothing、s_alert_06_10_status_asks_to_reinstall、s_alert_06_10_task_program_has_no_console_window、s_alert_06_10_values_reach_the_scheduler_unchanged、s_alert_06_10_failed_install_leaves_nothing_behind、s_alert_06_10_powershell_is_started_with_fixed_text_only、s_alert_06_10_hanging_powershell_is_ended_with_its_children、s_alert_06_10_children_open_no_window；06-11：s_alert_06_11_dry_run_changes_nothing；06-12：s_alert_06_12_remove_only_own_task、s_alert_06_12_absent_is_not_denied、s_alert_06_12_error_codes_not_texts_decide、s_alert_06_12_unusable_answers_are_reported。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 a24b855e）。本 Story 18 個情境中 17 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。06-10、06-12 含真機測試。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "06-16 維持 Red：尚未測試真的 Telegram。本 Story 要等真的收到 Telegram 訊息後才送審。另外，電池觸發只看過工作定義，未實測。"
         }
       ],
       "history": [
@@ -36388,7 +36654,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-25T16:14:35+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36403,7 +36669,13 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run <result>",
-          "status": "Red"
+          "tests": [
+            "tests/board_guard.rs::s_alert_07_1_only_current_board_is_judged",
+            "tests/board_guard.rs::s_alert_07_1_fetch_failure_is_not_current",
+            "tests/board_guard.rs::s_alert_07_1_fetch_that_takes_too_long_is_ended",
+            "tests/board_guard.rs::s_alert_07_1_observe_checks_too"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-2",
@@ -36411,7 +36683,11 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the run exits with code 5 and names the reason",
-          "status": "Red"
+          "tests": [
+            "tests/board_guard.rs::s_alert_07_2_not_a_plain_main",
+            "tests/board_guard.rs::s_alert_07_2_no_repository_at_all"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-3",
@@ -36419,7 +36695,14 @@
           "given": "files with uncommitted changes, staged changes and other branches",
           "when": "the program is launched and marks a card",
           "then": "branch, commits, staged changes and every file other than the board and the monitor's own files are unchanged",
-          "status": "Red"
+          "tests": [
+            "tests/board_guard.rs::s_alert_07_3_git_state_unchanged",
+            "tests/board_guard.rs::s_alert_07_3_fetch_settings_move_no_other_ref",
+            "tests/board_guard.rs::s_alert_07_3_git_allow_list",
+            "tests/board_guard.rs::s_alert_07_3_branch_change_stops_writes",
+            "tests/board_guard.rs::s_alert_07_3_git_gets_no_token"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-4",
@@ -36427,7 +36710,20 @@
           "given": "the monitor set card \"T-1\" to Red at 03:00 and remembers it",
           "when": "the program is launched at 03:30",
           "then": "the light of \"T-1\" is <light>",
-          "status": "Red"
+          "tests": [
+            "tests/marks.rs::s_alert_07_4_red_start_survives",
+            "tests/marks.rs::s_alert_07_4_red_on_main_first_seen",
+            "tests/marks.rs::s_alert_07_4_yellow_is_not_a_red_start",
+            "tests/marks.rs::s_alert_07_4_one_time_for_board_and_memory",
+            "tests/marks.rs::s_alert_07_4_killed_at_each_step",
+            "tests/marks.rs::s_alert_07_4_killed_and_board_out_of_date",
+            "tests/marks.rs::s_alert_07_4_recovery_does_not_get_around_the_folder_check",
+            "tests/marks.rs::s_alert_07_4_only_what_is_on_the_board_is_kept",
+            "tests/marks.rs::s_alert_07_4_unreadable_board_keeps_the_interrupted_write",
+            "tests/marks.rs::s_alert_07_4_a_conflict_leaves_no_trace",
+            "tests/marks.rs::s_alert_07_4_a_refused_card_is_not_remembered"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-5",
@@ -36435,7 +36731,13 @@
           "given": "a remembered Red start of 03:00 for \"T-1\"",
           "when": "the monitor sets \"T-1\" to Red at 09:00",
           "then": "the remembered Red start is 09:00",
-          "status": "Red"
+          "tests": [
+            "tests/marks.rs::s_alert_07_5_new_stall_new_start",
+            "tests/marks.rs::s_alert_07_5_leaving_red_ends_the_stall",
+            "tests/marks.rs::s_alert_07_5_yellow_ends_the_red_start_at_once",
+            "tests/marks.rs::s_alert_07_5_only_a_judgement_ends_the_red_start"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-6",
@@ -36443,7 +36745,18 @@
           "given": "the monitor's memory file is <problem>",
           "when": "the program is launched",
           "then": "the run exits with code 1 and names the file",
-          "status": "Red"
+          "tests": [
+            "tests/marks.rs::s_alert_07_6_unusable_memory_stops",
+            "tests/marks.rs::s_alert_07_6_missing_memory_tells_what_to_do",
+            "tests/marks.rs::s_alert_07_6_enable_creates_once",
+            "tests/marks.rs::s_alert_07_6_off_and_on_keeps_the_memory",
+            "tests/marks.rs::s_alert_07_6_no_intent_no_write",
+            "tests/marks.rs::s_alert_07_6_unsaved_red_start_is_no_success",
+            "tests/marks.rs::s_alert_07_6_unsaved_red_start_keeps_what_was_written",
+            "tests/marks.rs::s_alert_07_6_repeated_red_start_is_unusable",
+            "tests/marks.rs::s_alert_07_6_observe_does_not_change_the_memory"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-7",
@@ -36451,7 +36764,14 @@
           "given": "the only uncommitted changes in the board were made by the monitor",
           "when": "the Owner runs the restore command",
           "then": "a backup of the board is kept",
-          "status": "Red"
+          "tests": [
+            "tests/board_restore.rs::s_alert_07_7_restore_marks_only",
+            "tests/board_restore.rs::s_alert_07_7_then_update_and_judge",
+            "tests/board_restore.rs::s_alert_07_7_edge_states",
+            "tests/board_restore.rs::s_alert_07_7_after_interrupted_write",
+            "tests/board_restore.rs::s_alert_07_7_killed_at_each_step"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-8",
@@ -36459,7 +36779,13 @@
           "given": "the board has marks of the monitor and <change>",
           "when": "the Owner runs the restore command",
           "then": "it stops with a failure and names the cards or fields",
-          "status": "Red"
+          "tests": [
+            "tests/board_restore.rs::s_alert_07_8_person_changes_stop",
+            "tests/board_restore.rs::s_alert_07_8_person_changes_below_a_mark_stop",
+            "tests/board_restore.rs::s_alert_07_8_change_during_restore_stops",
+            "tests/board_restore.rs::s_alert_07_8_change_after_the_long_look_stops"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-9",
@@ -36467,7 +36793,10 @@
           "given": "the board has marks of the monitor",
           "when": "the Owner runs the restore command as a dry run",
           "then": "every mark that would be removed is listed, and every change by a person if there is one",
-          "status": "Red"
+          "tests": [
+            "tests/board_restore.rs::s_alert_07_9_dry_run"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-10",
@@ -36475,7 +36804,12 @@
           "given": "main on GitHub has a different board than the last commit",
           "when": "the program is launched",
           "then": "the card is judged from the board on main and recorded with the light and the reason",
-          "status": "Red"
+          "tests": [
+            "tests/stale_read.rs::s_alert_07_10_judges_main_read_only",
+            "tests/stale_read.rs::s_alert_07_10_takes_the_board_of_the_commit",
+            "tests/stale_read.rs::s_alert_07_10_records_once"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-11",
@@ -36483,7 +36817,10 @@
           "given": "<state>",
           "when": "the program is launched",
           "then": "the exit code is <code> and the last-run record says <judged>",
-          "status": "Red"
+          "tests": [
+            "tests/stale_read.rs::s_alert_07_11_result_names_what_was_judged"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-07-12",
@@ -36491,7 +36828,12 @@
           "given": "write mode, and a read-only run at 03:00 that judged card \"T-1\" on main as Red",
           "when": "the program is launched at 08:15",
           "then": "\"T-1\" is set to Red on the local board",
-          "status": "Red"
+          "tests": [
+            "tests/stale_read.rs::s_alert_07_12_red_start_carries_over",
+            "tests/stale_read.rs::s_alert_07_12_a_new_stall_has_a_new_start",
+            "tests/stale_read.rs::s_alert_07_12_leaving_red_ends_it_and_no_answer_does_not"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -36534,6 +36876,11 @@
           "at": "2026-12-25T16:14:35+08:00",
           "by": "dev-agent",
           "text": "情境 07-10～07-12 標 Red：PD-ALERT-STALE-READ-01 的測試已存在（tests/stale_read.rs），尚未獨立驗收。07-10：s_alert_07_10_judges_main_read_only、s_alert_07_10_takes_the_board_of_the_commit、s_alert_07_10_records_once；07-11：s_alert_07_11_result_names_what_was_judged；07-12：s_alert_07_12_red_start_carries_over、s_alert_07_12_a_new_stall_has_a_new_start、s_alert_07_12_leaving_red_ends_it_and_no_answer_does_not。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 a24b855e）。本 Story 12 個情境中 12 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -36939,7 +37286,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-26T04:04:37+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -36954,7 +37301,11 @@
           "given": "the last commit for \"PD-DEMO-01\" is <where>",
           "when": "the branches are read",
           "then": "the branch is listed for \"PD-DEMO-01\" with the time of that commit",
-          "status": "Red"
+          "tests": [
+            "tests/branch_scan.rs::s_alert_08_1_seen_wherever_committed",
+            "tests/branch_scan.rs::s_alert_08_1_branch_without_commits"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-2",
@@ -36962,7 +37313,11 @@
           "given": "a branch named <branch> and <pr>",
           "when": "the branches are read",
           "then": "it belongs to <task>",
-          "status": "Red"
+          "tests": [
+            "tests/branch_scan.rs::s_alert_08_2_task_of_branch",
+            "tests/branch_scan.rs::s_alert_08_2_real_branch_names"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-3",
@@ -36970,7 +37325,11 @@
           "given": "several worktrees with uncommitted changes and staged changes",
           "when": "the branches are read",
           "then": "every branch, commit, staged change and file is unchanged",
-          "status": "Red"
+          "tests": [
+            "tests/branch_scan.rs::s_alert_08_3_nothing_changes",
+            "tests/branch_scan.rs::s_alert_08_3_allow_list_additions"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-4",
@@ -36978,7 +37337,13 @@
           "given": "a branch for \"PD-DEMO-01\" whose last activity is far past every threshold",
           "when": "the program is launched",
           "then": "nothing is reported for \"PD-DEMO-01\"",
-          "status": "Red"
+          "tests": [
+            "tests/branch_pr.rs::s_alert_08_4_finished_work",
+            "tests/branch_pr.rs::s_alert_08_4_work_that_is_judged",
+            "tests/branch_pr.rs::s_alert_08_4_head_sha_decides",
+            "tests/branch_pr.rs::s_alert_08_4_other_repo_pr_ignored"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-5",
@@ -36986,7 +37351,18 @@
           "given": "a branch for \"PD-DEMO-01\" that has an open pull request",
           "when": "the program is launched",
           "then": "no branch is reported as stalled or as having no pull request",
-          "status": "Red"
+          "tests": [
+            "tests/branch_pr.rs::s_alert_08_5_branch_fetch_fails",
+            "tests/branch_pr.rs::s_alert_08_5_github_unreadable",
+            "tests/branch_pr.rs::s_alert_08_5_one_question_fails",
+            "tests/branch_pr.rs::s_alert_08_5_no_candidates_no_token",
+            "tests/branch_stall.rs::s_alert_08_5_earlier_result_is_kept",
+            "tests/branch_stall.rs::s_alert_08_5_unknown_is_not_zero",
+            "tests/branch_stall.rs::s_alert_08_5_no_candidates_no_token",
+            "tests/branch_stall.rs::s_alert_08_5_one_question_fails",
+            "tests/branch_stall.rs::s_alert_08_5_branch_fetch_that_takes_too_long"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-6",
@@ -36994,7 +37370,12 @@
           "given": "a branch for \"PD-DEMO-01\" with an open pull request",
           "when": "the program is launched",
           "then": "the time without activity is <idle>",
-          "status": "Red"
+          "tests": [
+            "tests/branch_pr.rs::s_alert_08_6_latest_activity",
+            "tests/branch_pr.rs::s_alert_08_6_unusable_times",
+            "tests/branch_stall.rs::s_alert_08_6_ci_that_ended_was_activity"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-7",
@@ -37002,7 +37383,10 @@
           "given": "a branch for \"PD-DEMO-01\" with <pr> and no activity for <minutes> minutes",
           "when": "the program is launched",
           "then": "the result for \"PD-DEMO-01\" is <result>",
-          "status": "Red"
+          "tests": [
+            "tests/branch_stall.rs::s_alert_08_7_thresholds"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-8",
@@ -37010,7 +37394,12 @@
           "given": "a stalled branch for \"PD-DEMO-01\"",
           "when": "the program is launched",
           "then": "the result file lists the Task, the branch, the pull request if any, the time without activity and the light",
-          "status": "Red"
+          "tests": [
+            "tests/branch_stall.rs::s_alert_08_8_result_not_on_board",
+            "tests/branch_stall.rs::s_alert_08_8_result_is_bounded",
+            "tests/branch_stall.rs::s_alert_08_8_observing_lists_branches_and_marks_nothing"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-9",
@@ -37018,7 +37407,13 @@
           "given": "the local board is behind main",
           "when": "the program is launched",
           "then": "the branch is still judged against the board on main",
-          "status": "Red"
+          "tests": [
+            "tests/branch_stall.rs::s_alert_08_9_out_of_date_board",
+            "tests/branch_stall.rs::s_alert_08_9_not_in_an_unfit_folder",
+            "tests/branch_stall.rs::s_alert_08_9_not_after_the_folder_became_unfit",
+            "tests/branch_stall.rs::s_alert_08_9_out_of_date_board_matters_more_than_an_unsaved_result"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-10",
@@ -37026,7 +37421,13 @@
           "given": "Telegram is on, in observe or write mode",
           "when": "the program is launched three times",
           "then": "one message is sent, naming the Task, the branch, the time without activity and the pull request if any",
-          "status": "Red"
+          "tests": [
+            "tests/branch_notify.rs::s_alert_08_10_one_message_per_stall",
+            "tests/branch_notify.rs::s_alert_08_10_sent_while_board_out_of_date",
+            "tests/branch_notify.rs::s_alert_08_10_reason_wording",
+            "tests/branch_notify.rs::s_alert_08_10_pr_opened_later"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-11",
@@ -37034,7 +37435,10 @@
           "given": "the branch for \"PD-DEMO-01\" is <state>",
           "when": "the program is launched",
           "then": "no message is sent for it",
-          "status": "Red"
+          "tests": [
+            "tests/branch_notify.rs::s_alert_08_11_not_due"
+          ],
+          "status": "Green"
         },
         {
           "id": "S-ALERT-08-12",
@@ -37042,7 +37446,10 @@
           "given": "a message for \"PD-DEMO-01\" is due and Telegram cannot be reached",
           "when": "the program is launched",
           "then": "the event is not recorded as sent and the run is reported as degraded",
-          "status": "Red"
+          "tests": [
+            "tests/branch_notify.rs::s_alert_08_12_failure_is_retried"
+          ],
+          "status": "Green"
         }
       ],
       "notes": [
@@ -37070,6 +37477,11 @@
           "at": "2026-12-26T04:04:37+08:00",
           "by": "dev-agent",
           "text": "情境 08-10～08-12 標 Red：PD-ALERT-BRANCH-NOTIFY-01 的測試已存在（tests/branch_notify.rs），尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 a24b855e）。本 Story 12 個情境中 12 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
         }
       ],
       "history": [
@@ -44617,6 +45029,49 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #393 已合併（5bb8367e）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ALERT-WATCH-SCOPE-TESTS-01",
+      "level": "Task",
+      "title": "監看範圍測試：補 01-4 的 run_tick 整合測試，已驗收情境轉 Green",
+      "parentId": "S-ALERT-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-26T18:05:56+08:00",
+      "startedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/407",
+      "estimate": {
+        "hours": 1
+      },
+      "scenarioIds": [
+        "S-ALERT-01-4"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只加測試，產品碼不變。tests/runtick_m1.rs 新增 s_alert_01_4_tick_marks_only_watched_statuses：逾時的 Todo、Backlog、Done 卡經 run_tick 不亮燈、不加備註，看板檔案不變；In Progress、In Review、In QA 會。現有行為符合規格，所以一加上就通過；另故意弄壞監看範圍 5 種，每種都會讓這個測試失敗，其中「也監看 Todo」在這個測試檔裡只有它抓得到。"
+        },
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "by": "dev-agent",
+          "text": "同步情境：S-ALERT-01～08 共 76 個情境，75 個由 Red 改 Green 並補 tests 欄，依據是獨立驗收結果，寫在各 Story 的備註。06-16 維持 Red，等真的收到 Telegram。Story 狀態不變，沒有改任何 Done 的卡。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T18:05:56+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     }
