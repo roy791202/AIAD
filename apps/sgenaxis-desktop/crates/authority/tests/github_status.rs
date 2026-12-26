@@ -388,16 +388,19 @@ fn s_p3_01_2_closed_or_merged_is_not_ready() {
 /// What was merged is told only for the head and the target that were asked about.
 #[test]
 fn s_p3_03_11_reads_what_was_merged() {
-    let merged = |change: &dyn Fn(&mut Value)| {
-        read(&with_pull(|p| {
+    let answers = |change: &dyn Fn(&mut Value)| {
+        with_pull(|p| {
             p["state"] = json!("closed");
             p["merged"] = json!(true);
             p["mergeable"] = json!(null);
             p["mergeable_state"] = json!("unknown");
             p["merge_commit_sha"] = json!(OTHER);
             change(p);
-        }))
+        })
     };
+    let merged = |change: &dyn Fn(&mut Value)| read(&answers(change));
+    // For another head no job is asked for, and for another target no rules.
+    let less = |at, change: &dyn Fn(&mut Value)| read(&without(at, answers(change)));
     let status = merged(&|_| ());
     let applied = RemoteState::Applied {
         external_operation_id: format!("github-merge-{OTHER}"),
@@ -417,9 +420,9 @@ fn s_p3_03_11_reads_what_was_merged() {
         commit(json!(HOSTILE)),
         commit(json!(7)),
         merged(&|p| p["state"] = json!("open")),
-        merged(&|p| p["head"]["sha"] = json!(OTHER)),
-        merged(&|p| p["base"]["ref"] = json!("main")),
-        merged(&|p| p["base"]["ref"] = json!(HOSTILE)),
+        less(JOBS, &|p| p["head"]["sha"] = json!(OTHER)),
+        less(RULES, &|p| p["base"]["ref"] = json!("main")),
+        less(RULES, &|p| p["base"]["ref"] = json!(HOSTILE)),
     ] {
         assert_eq!(unclear.remote, RemoteState::Unknown);
     }

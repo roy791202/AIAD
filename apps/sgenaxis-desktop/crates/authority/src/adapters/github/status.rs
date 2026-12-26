@@ -7,7 +7,8 @@
 //! A gate passes only on a clear answer from its designated source, for the head that was
 //! read. `acceptance`, `review`, `security` and `post_merge` have no source yet (D-P3-2 to
 //! D-P3-5), so they are unknown. The changed files are told completely or not at all.
-use super::text::{is_commit, is_plain_path, is_repository, parsed};
+use super::pull::{merge_id, path_of, Pull};
+use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
 use crate::core::contracts::{
     Action, AuthorityRequest, GateEvidence, GateState, PlatformStatus, RemoteState,
@@ -58,7 +59,9 @@ impl PlatformStatusPort for GitHubStatus<'_> {
             secret: secret.map_err(|_| unavailable("no credential for the platform"))?,
         };
         let read = || {
-            Pull::read(&api, repository, number)
+            let answer = api.get(&path_of(repository, number));
+            answer
+                .and_then(|answer| Pull::from(&answer, repository, number))
                 .ok_or_else(|| unavailable("the pull request cannot be read"))
         };
         let before = read()?;
@@ -80,12 +83,7 @@ impl PlatformStatusPort for GitHubStatus<'_> {
             ci: bound(ci),
             protection: bound(pull.protection(ci, is_ruled)),
             no_conflicts: bound(pull.no_conflicts()),
-            // What was merged, and by which operation, is not read here yet.
-            remote: if pull.is_merged {
-                RemoteState::Unknown
-            } else {
-                RemoteState::NotApplied
-            },
+            remote: remote_of(&pull, request),
             head_sha: Some(pull.head.clone()),
             target: pull.base.clone(),
             diff_paths: files.filter(|_| {
@@ -124,6 +122,23 @@ impl GitHubStatus<'_> {
         let order = [GateState::Failed, GateState::Unknown, GateState::Pending];
         let worst = order.into_iter().find(|state| states.contains(state));
         worst.unwrap_or(GateState::Passed)
+    }
+}
+
+/// Whether it was merged, and as what. Another head or target than the one that was asked
+/// about is unclear, and so is a merge that does not say which commit it made.
+fn remote_of(pull: &Pull, request: &AuthorityRequest) -> RemoteState {
+    if !pull.is_merged {
+        return RemoteState::NotApplied;
+    }
+    let head = request.head_sha.as_deref();
+    match head.and_then(|head| pull.merged(head, &request.target)) {
+        Some(commit) => RemoteState::Applied {
+            external_operation_id: merge_id(commit),
+            result_ref: commit.to_owned(),
+            target: request.target.clone(),
+        },
+        None => RemoteState::Unknown,
     }
 }
 
@@ -318,68 +333,6 @@ fn without_quotes(text: &str) -> Option<String> {
         });
     }
     String::from_utf8(plain).ok()
-}
-
-struct Pull {
-    head: String,
-    /// `None` when the name is one that this adapter does not pass on.
-    base: Option<String>,
-    /// The commit of the base, which can have gone on since the branch left it.
-    base_head: String,
-    is_open: bool,
-    is_draft: bool,
-    is_merged: bool,
-    /// `None` while the platform is still working it out.
-    can_merge: Option<bool>,
-    merge_state: String,
-    changed_files: u64,
-}
-
-impl Pull {
-    fn read(api: &Api<'_>, repository: &str, number: u64) -> Option<Self> {
-        let pull = api.get(&format!("repos/{repository}/pulls/{number}"))?;
-        let is_asked_for = pull["number"].as_u64()? == number
-            && pull["base"]["repo"]["full_name"].as_str()? == repository;
-        let head = pull["head"]["sha"].as_str()?;
-        let base = pull["base"]["ref"].as_str()?;
-        let base_head = pull["base"]["sha"].as_str().filter(|sha| is_commit(sha))?;
-        let can_merge = pull.get("mergeable")?;
-        if !is_asked_for || !is_commit(head) || !(can_merge.is_null() || can_merge.is_boolean()) {
-            return None;
-        }
-        Some(Self {
-            head: head.to_owned(),
-            base: is_plain_path(base).then(|| base.to_owned()),
-            base_head: base_head.to_owned(),
-            is_open: pull["state"].as_str()? == "open",
-            is_draft: pull["draft"].as_bool()?,
-            is_merged: pull["merged"].as_bool()?,
-            can_merge: can_merge.as_bool(),
-            merge_state: pull["mergeable_state"].as_str()?.to_owned(),
-            changed_files: pull["changed_files"].as_u64()?,
-        })
-    }
-
-    fn no_conflicts(&self) -> GateState {
-        match (self.can_merge, self.merge_state.as_str()) {
-            _ if !self.is_open => GateState::Unknown,
-            (Some(false), _) => GateState::Failed,
-            (Some(true), state) if !matches!(state, "dirty" | "unknown") => GateState::Passed,
-            _ => GateState::Unknown,
-        }
-    }
-
-    fn protection(&self, ci: GateState, is_ruled: bool) -> GateState {
-        match self.merge_state.as_str() {
-            _ if !self.is_open => GateState::Unknown,
-            _ if self.is_draft => GateState::Failed,
-            // A check that still runs holds the merge back as well, so this is no refusal.
-            "blocked" | "unstable" if ci == GateState::Pending => GateState::Pending,
-            "blocked" | "behind" => GateState::Failed,
-            "clean" if is_ruled && self.can_merge == Some(true) => GateState::Passed,
-            _ => GateState::Unknown,
-        }
-    }
 }
 
 /// One run of a workflow.
