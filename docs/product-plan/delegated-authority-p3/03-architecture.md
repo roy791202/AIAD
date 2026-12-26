@@ -62,7 +62,8 @@ crates/authority/
 - **變更檔案清單**：分頁讀取前後都要核對 head，不同 → 回報清單不完整。引號與跳脫字元要先還原，還原不了 → 清單不完整。
 - **連結、子模組、執行權限（Owner 2026-12-26 決定；T32）**：PR 只要新增、修改或刪除符號連結或子模組，或改變檔案的執行權限，**整個 PR 都不自動合併，由 Owner 處理**。檔案清單沒有模式欄位，所以狀態讀取 adapter 另外比對 merge base 與 head 兩棵樹（規格見 [09 §7](09-open-decisions.md)）。樹讀不完整、或算出的路徑與檔案清單不一致，也不放行。結果是 `diff_paths` 為 `None`，由現有 core 判定 DENIED，**不改 `ports`、`core`**。
 - **repo 名稱**：設定的名稱必須等於 GitHub 回傳的 `full_name`；大小寫不同或已改名都會被擋。
-- **證據來源**：`ci`、`acceptance`、`review`、`security`、`post_merge` 都要有指定來源並核對身分，沒有來源 → `Unknown`（[09 §2](09-open-decisions.md)；`acceptance`、`review`、`security`、`post_merge` 的來源待 Owner 決定）。
+- **證據來源**：`ci`、`acceptance`、`review`、`security`、`post_merge` 都要有指定來源並核對身分，沒有來源 → `Unknown`（[09 §2](09-open-decisions.md)；來源已由 Owner 2026-12-26 決定）。
+- **`ci`、`security` 的確認（D-P3-18，Owner 已決（2026-12-26）；T33）**：檢查通過之外，還要有驗證專用 GitHub App 在該 head 上寫的確認記錄，指明 PR、目標分支與哪幾次執行，引擎逐項核對相符才算 `Passed`。確認只能維持或降低檢查的結果，不能提高。只改 `adapters/github/`，**不改 `ports`、`core`**（規格見 [09 §2](09-open-decisions.md)）。
 - **只限產品資料夾**：改動不是全部在 `apps/`、`docs/` 的 PR，core 一律 DENIED（P2 的 03 §3.1.1）。
 
 ## 4. 真實世界關注點 → 只落在 adapter/app，不滲入 core
