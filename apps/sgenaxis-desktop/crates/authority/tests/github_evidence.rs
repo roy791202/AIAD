@@ -520,6 +520,11 @@ fn s_p3_01_12_latest_of_the_source_counts() {
         acceptance(&[status_of(1, bot(), "success"), nobody.clone()]),
         Unknown
     );
+    // One of another commit in the list of this one: then it is not that list.
+    let address = format!("https://api.github.com/repos/example/repo/statuses/{OTHER}");
+    let foreign = changed(status_of(0, bot(), "success"), "url", json!(address));
+    let list = [status_of(1, bot(), "success"), foreign];
+    assert_eq!(acceptance(&list), Unknown);
     let elsewhere = changed(nobody, "context", json!("other"));
     assert_eq!(
         acceptance(&[status_of(1, bot(), "success"), elsewhere]),
@@ -558,12 +563,17 @@ fn s_p3_01_12_review_can_be_withdrawn() {
             list.pop();
         }
     }
+    // Whoever cannot be told may be the one who counts.
+    for state in ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"] {
+        let nobody = review_of(9, json!(null), state);
+        assert_eq!(review(&[of(1, "APPROVED"), nobody]), Unknown, "{state}");
+    }
     // One that is not sent yet has no time.
     let draft = changed(of(9, "PENDING"), "submitted_at", json!(null));
     assert_eq!(review(&[of(1, "APPROVED"), draft]), Passed);
     // Pushed to since: the approval is of another commit, or was given anew.
     let old = changed(of(1, "APPROVED"), "commit_id", json!(OTHER));
-    assert_eq!(review(&[old.clone()]), Unknown);
+    assert_eq!(review(std::slice::from_ref(&old)), Unknown);
     assert_eq!(review(&[old, of(2, "APPROVED")]), Passed);
     let old = changed(of(2, "APPROVED"), "commit_id", json!(OTHER));
     assert_eq!(review(&[of(1, "APPROVED"), old]), Unknown);
@@ -619,7 +629,7 @@ fn s_p3_01_12_more_than_one_source() {
     };
     let one = review_of(1, owner(), "APPROVED");
     let other = |state| review_of(2, stranger(), state);
-    assert_eq!(read(&[one.clone()]), Passed);
+    assert_eq!(read(std::slice::from_ref(&one)), Passed);
     assert_eq!(read(&[other("APPROVED")]), Passed);
     assert_eq!(read(&[one.clone(), other("DISMISSED")]), Passed);
     assert_eq!(read(&[one, other("CHANGES_REQUESTED")]), Failed);
@@ -749,7 +759,11 @@ fn s_p3_01_12_list_is_read_to_its_end() {
         assert_eq!(site(json!([entry(5)])).gate(gate), Unknown);
         // More than a page can hold, and more pages than are read.
         let long = [full(1), vec![earlier()]].concat();
-        assert_eq!(Site::ready().with(path, json!(long)).gate(gate), Unknown);
+        let too_long = Site::ready().with(path, json!(long));
+        assert_eq!(too_long.with(&page(2), json!([])).gate(gate), Unknown);
+        for no_page in [json!({}), json!(null), json!({ "message": "x" })] {
+            assert_eq!(site(no_page).gate(gate), Unknown, "{path}");
+        }
         let mut endless = Site::ready().with(path, first(earlier()));
         for n in 2..=20 {
             endless = endless.with(&page(n), json!(full(n * 100)));
@@ -869,7 +883,7 @@ fn reconciled(sites: &[Site]) -> Vec<ExecutorOutcome> {
             evidence: EvaluatePorts {
                 registry: &registry,
                 identity: &identity(),
-                certification: &FakeCertification::new(sample.certification.clone().unwrap()),
+                certification: &FakeCertification::new(sample.certification.unwrap()),
                 clock: &FixedClock::new(now.clone()),
                 policy: &policy,
                 platform: &GitHubStatus::new(site, &secrets, sources()),

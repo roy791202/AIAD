@@ -7,9 +7,12 @@
 //! A gate passes only on a clear answer from its designated source, for the head that was
 //! read; `post_merge` for the commit that the merge made. Who that is comes from outside, and
 //! names prove nothing: a workflow counts by its file and event, an account by its number and
-//! kind. The changed files are told completely or not at all, and not if one of them is a link or a submodule, or can be executed when it could not be
-//! before, or the other way round: the platform's list does not show that, so the trees of
-//! both commits are compared, and all of the pull request is left to the Owner.
+//! kind.
+//!
+//! The changed files are told completely or not at all, and not if one of them is a link or
+//! a submodule, or can be executed when it could not be before, or the other way round: the
+//! platform's list does not show that, so the trees of both commits are compared, and all of
+//! the pull request is left to the Owner.
 use super::pull::{merge_id, path_of, Pull};
 use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
