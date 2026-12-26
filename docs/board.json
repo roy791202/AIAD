@@ -25493,6 +25493,42 @@
       "prUrl": "https://github.com/roy791202/AIAD/pull/109"
     },
     {
+      "id": "PD-SETTINGS-SAVE-01",
+      "level": "Task",
+      "title": "設定頁：儲存真的生效，且不改專案綁定",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-27T00:33:31+08:00",
+      "startedAt": "2026-12-27T00:33:31+08:00",
+      "updatedAt": "2026-12-27T00:52:29+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/430",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T00:52:29+08:00",
+          "by": "dev-agent",
+          "text": "設定頁與選單「儲存設定」不再改變專案根目錄與看板路徑；主題與語言存進主程式設定；主程式還不使用的設定標示「尚未生效」；專案位置是範例值時提示重新綁定。預設工具與四個執行檔路徑在這張標「尚未生效」，另行決定。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T00:52:29+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M01-WIZARD-RENAME-01",
       "level": "Task",
       "title": "精靈改專案名稱時，資料夾名稱同步",
