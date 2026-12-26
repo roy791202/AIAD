@@ -42254,7 +42254,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-26T21:06:47+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42362,7 +42362,7 @@
           "given": "a diff that, even with a valid grant, either touches an authorization-policy / registry-config / engine-source protected path, or renames/moves a file away from a protected old path, or edits the protected-path list file or the repo-allowlist config itself",
           "when": "the engine evaluates it against the protected-path list read from a trusted base (never the PR's own version), using old paths supplied by the read adapter",
           "then": "the result is DENIED, the merge executor is never called, the renamed old path is matched by its old path, and a missing or unreadable list also yields DENIED (not ALLOWED)",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-03-10",
@@ -42405,6 +42405,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 03-10～03-11（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-26T21:06:47+08:00",
+          "by": "dev-agent",
+          "text": "情境 03-9 標 Red：PD-P3-DA-PROTECTED-PATHS-01 的測試已存在（authority-runner/tests/protected_paths.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -43912,14 +43917,16 @@
       "level": "Task",
       "title": "T06b 受保護路徑清單（外部傳入 diff_scope；不改 core 介面）＋測試：repo 根路徑/改名搬移舊路徑/清單讀不到→DENIED",
       "parentId": "S-P3-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T21:06:47+08:00",
+      "updatedAt": "2026-12-26T21:06:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/419",
       "estimate": {
         "hours": 2
       },
@@ -43941,6 +43948,21 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：清單由 T17 的政策檔提供，檔案讀取在組裝 crate。docs/board.json 是否列入待 Owner 決定（D-P3-9）。相依：T04b、T06、T17。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T21:06:47+08:00",
+          "by": "dev-agent",
+          "text": "政策檔提供的清單（T17 已接好）從 main 的指定 commit 讀取，交給既有的 diff_scope。本卡補上從政策檔、讀取 adapter、判定到合併指令的完整測試（authority-runner/tests/protected_paths.rs）；程式、政策檔與內建清單都沒有改。"
+        },
+        {
+          "at": "2026-12-26T21:06:47+08:00",
+          "by": "dev-agent",
+          "text": "涵蓋：政策、登錄、引擎與組裝 crate、guard／CI／hooks、AI 規則檔逐檔擋下；改名、搬移、複製時新舊路徑都擋；不同寫法不能繞過；PR 自帶的清單不會被讀取；清單讀不到、空的或格式錯一律 DENIED。每種被擋的情形都確認合併指令送出 0 次。docs/board.json 不列入（D-P3-9），有測試固定。"
+        },
+        {
+          "at": "2026-12-26T21:06:47+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。行為原本就有，所以新測試一開始就通過；改以逐一拿掉規則確認測試會失敗：31 處中 30 處被抓到，剩 1 處拿掉後仍然被擋（結果相同）。沒有用真的平台驗證。"
         }
       ],
       "history": [
@@ -43950,6 +43972,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T21:06:47+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
