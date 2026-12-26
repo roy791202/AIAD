@@ -40454,7 +40454,10 @@
           "tests": [
             "tests/github_status.rs::s_p3_01_7_evidence_bound_to_head",
             "tests/github_status.rs::s_p3_01_7_file_list_bound_to_head",
-            "tests/github_status.rs::s_p3_01_7_commit_of_a_file_has_to_be_clear"
+            "tests/github_status.rs::s_p3_01_7_commit_of_a_file_has_to_be_clear",
+            "tests/github_status.rs::s_p3_01_7_removed_file_is_of_the_merge_base",
+            "tests/github_status.rs::s_p3_01_7_removed_files_agree_with_the_merge_base",
+            "tests/github_status.rs::s_p3_01_7_address_is_of_the_file"
           ],
           "status": "Red"
         },
@@ -41829,6 +41832,11 @@
           "at": "2026-12-26T12:09:46+08:00",
           "by": "dev-agent",
           "text": "獨立驗證退回後修正：檔案清單逐筆核對所屬的 commit，刪除的要是目標分支的 commit，其他都要是這次核對的 head；對不上、缺少或格式不合，整份不採用；目標分支的 commit 前後兩次也要相同。先 RED（3 個測試因斷言失敗）再 GREEN，故意改壞 80 種（新增 32 種）都有測試失敗，內容已還原。"
+        },
+        {
+          "at": "2026-12-26T13:01:52+08:00",
+          "by": "dev-agent",
+          "text": "第二次驗證後修正，並更正上一則：刪除的檔案對應的是 merge base，不是目標分支現在的 commit。有刪除的檔案時，多讀一次兩個 commit 的比較（只讀、不含檔案內容）取得 merge base，讀不到或對不上就整份不採用；沒有刪除就不讀。另外核對每一筆的 repo 與路徑，解碼後要與檔名相同。先 RED（4 個測試失敗）再 GREEN；故意改壞 104 種，第一輪有 4 種沒被抓到，補樣本後全部抓到，內容已還原。"
         }
       ],
       "history": [
