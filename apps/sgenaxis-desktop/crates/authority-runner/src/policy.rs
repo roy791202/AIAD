@@ -1,6 +1,8 @@
 //! What the engine is told for one request, from the policy file and from what is running.
+use crate::fingerprint;
 use crate::local_stop::LocalStop;
 use crate::policy_file::{MergePolicy, Mode};
+use crate::request_log::RequestLog;
 use crate::trusted_file::TrustedFile;
 use eluslot_authority::core::contracts::{Action, AuthorityRequest, PolicyStatus};
 use eluslot_authority::ports::{PolicyPort, PortError};
@@ -13,6 +15,19 @@ pub trait RunningValues {
 
     /// How many other requests were let through today for the repository of this one.
     fn others_today(&self, request: &AuthorityRequest) -> Result<u64, PortError>;
+}
+
+/// The program as it was built, and the requests that it stored.
+pub struct RunningProgram<'a>(pub &'a RequestLog<'a>);
+
+impl RunningValues for RunningProgram<'_> {
+    fn loop_fingerprint(&self) -> Result<String, PortError> {
+        fingerprint::of_this_build()
+    }
+
+    fn others_today(&self, request: &AuthorityRequest) -> Result<u64, PortError> {
+        self.0.others_today(request)
+    }
 }
 
 pub struct RunningPolicy<'a> {
