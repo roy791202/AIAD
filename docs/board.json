@@ -43028,7 +43028,17 @@
           "given": "a policy file that is missing, unreadable, malformed, or has a missing, unknown or repeated field",
           "when": "a request is evaluated",
           "then": "the decision is DENIED, with no default and no earlier content used",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/policy.rs::s_p3_08_9_bad_policy_file_denies",
+            "authority-runner/tests/policy.rs::s_p3_08_9_every_field_is_there_once",
+            "authority-runner/tests/policy.rs::s_p3_08_9_only_known_values",
+            "authority-runner/tests/policy.rs::s_p3_08_9_nothing_is_listed_twice",
+            "authority-runner/tests/policy.rs::s_p3_08_9_mistake_is_named",
+            "authority-runner/tests/policy.rs::s_p3_08_9_what_the_file_says",
+            "authority-runner/tests/policy.rs::s_p3_08_9_confirmations_are_told_apart",
+            "authority-runner/tests/policy.rs::s_p3_08_9_delivered_file_lists_no_repository"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-10",
@@ -43036,7 +43046,17 @@
           "given": "a policy file changed in the working copy, the target repository or the PR, or a local stop",
           "when": "the policy is read",
           "then": "only the trusted commit counts, and the local stop turns merging off and can never turn it on",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/policy.rs::s_p3_08_10_trusted_commit_and_local_stop",
+            "authority-runner/tests/policy.rs::s_p3_08_10_read_each_time",
+            "authority-runner/tests/policy.rs::s_p3_08_10_unclear_answer_denies",
+            "authority-runner/tests/policy.rs::s_p3_08_10_file_is_read_as_it_is_stored",
+            "authority-runner/tests/policy.rs::s_p3_08_10_local_stop_only_stops",
+            "authority-runner/tests/policy.rs::s_p3_08_10_link_is_a_stop",
+            "authority-runner/tests/policy.rs::s_p3_08_10_stop_during_the_reading",
+            "authority-runner/tests/policy.rs::s_p3_08_10_reads_no_other_file"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-11",
@@ -43052,7 +43072,12 @@
           "given": "one repository set to on, one set to observe and one that is not listed",
           "when": "a request for each is evaluated",
           "then": "only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/policy.rs::s_p3_08_12_mode_per_repository",
+            "authority-runner/tests/policy.rs::s_p3_08_12_only_for_merging",
+            "authority-runner/tests/policy.rs::s_p3_08_12_values_of_the_running_program"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-08-13",
@@ -44709,14 +44734,16 @@
       "level": "Task",
       "title": "T17 政策檔讀取與驗證（單一 JSON、每個 repo 各自的 mode、可信 commit、本機停止檔）",
       "parentId": "S-P3-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-26T18:57:25+08:00",
+      "startedAt": "2026-12-26T18:55:42+08:00",
+      "updatedAt": "2026-12-26T19:53:46+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/412",
       "estimate": {
         "hours": 5
       },
@@ -44735,6 +44762,46 @@
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
           "text": "PD-P3-CONFIRM-SPEC-01：政策檔的 evidence_sources 加上 ci_confirmation、security_confirmation（09 §4）。"
+          },
+          {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-08-9、08-10、08-12。新 crate authority-runner：讀取並驗證政策檔，經既有的 PolicyPort 交給引擎。引擎 crate 的程式、相依與 tests/surface.rs 都沒改。不啟用任何真實能力：交付的政策檔沒有任何 repo，測試只用假的 CommandRunner，不連網、不啟動程式。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "依 Owner 2026-12-26 的決定：本機停止檔要做、docs/board.json 不列為受保護（D-P3-9）、每日上限測試 repo 10、正式 repo 1（D-P3-12），已記在 09。D-P3-12 的流程指紋也已決定：採引擎與相依的原始碼雜湊，由 T18 實作。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "政策檔：任何格式錯誤、缺少、多出、重複的欄位、不認得的值、萬用字元、重複的 repo → 整份無效 → DENIED；不用預設值，也不沿用上次的內容。錯誤訊息只寫位置，不寫內容。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "來源：repo、分支與檔案路徑寫死在程式裡，先取 main 的 commit 再讀那個 commit 的檔案，每次判定重讀。回應不是所要的檔案、commit，或不完整，都是 DENIED。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "停止檔：只看有沒有，不讀內容；資料夾、連結、只差大小寫或多了副檔名都算有；無法確認就當作停止；讀完政策檔之後才看。路徑由 T25 決定。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "請驗證者留意的判斷：bot_account_id 是機器人帳號編號，填成 App 編號程式分不出來，結果是一直不放行（09 有查法）。每日上限的格式不分測試與正式，沒有設最大值。政策只對 pr.merge 有效。當日數量與流程指紋由 T18 提供，讀不到就沒有預算或 DENIED；政策檔的 SHA-256 已在這裡算好，T18 不必重做。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 97 種，第一輪有 5 種沒抓到，補測試後都抓到，內容已還原。回應欄位的形式用公開的唯讀 GET 核對過；停止檔是連結的測試在本機因帳號權限略過，CI 上是否實際執行未確認。.feature 只改一行註解，情境文字沒有改，PR 需要 spec-change。情境狀態等獨立驗證後才改 Green。"
+          },
+          {
+            "at": "2026-12-26T19:53:46+08:00",
+            "by": "dev-agent",
+            "text": "依 #410 補上 ci_confirmation、security_confirmation：必填，各最多一項，空的有效（啟動時的檢查屬 T25）；名稱彼此不同，也不同於 acceptance，只差大小寫也算相同；其他寫法整份無效。只解析，尚未接到證據讀取（T33）。"
         }
       ],
       "history": [
@@ -44744,6 +44811,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T19:08:58+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
