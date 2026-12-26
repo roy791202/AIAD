@@ -255,3 +255,8 @@ test("browser mode without IPC keeps its simulated dialog", async () => {
   assert.equal(h.dialog.open, true);
   assert.equal(h.box.hidden, true);
 });
+
+test("fields that do not belong to Push are really hidden in the approval box", () => {
+  // .git-approve-field sets display:flex, which beats the browser default for [hidden].
+  assert.match(read("styles.css"), /\.git-approve-field\[hidden\]\s*\{\s*display:\s*none/);
+});
