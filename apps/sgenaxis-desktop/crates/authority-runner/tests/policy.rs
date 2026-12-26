@@ -860,12 +860,20 @@ fn s_p3_08_10_local_stop_only_stops() {
     }
 }
 
-/// A link of that name counts, wherever it leads.
-#[cfg(unix)]
+/// A link of that name counts, also if it leads nowhere.
 #[test]
 fn s_p3_08_10_link_is_a_stop() {
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
+    #[cfg(windows)]
+    use std::os::windows::fs::symlink_file as symlink;
     let folder = folder("link");
-    std::os::unix::fs::symlink("nowhere", folder.join("STOP")).unwrap();
+    let link = symlink("nowhere", folder.join("STOP"));
+    // Windows lets only some accounts make links.
+    if cfg!(windows) && link.as_ref().is_err_and(|e| e.raw_os_error() == Some(1314)) {
+        return eprintln!("not checked: this account may not make links");
+    }
+    link.unwrap();
     assert!(LocalStop::new(folder.join("STOP")).is_set());
 }
 
