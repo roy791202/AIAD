@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::Duration;
 
 /// Longest one GitHub query may take, within what is left of the tick's budget.
-const QUERY_SECONDS: u64 = 30;
+pub(super) const QUERY_SECONDS: u64 = 30;
 /// This many unclassified failures in a row count as an outage.
 const UNCLASSIFIED_LIMIT: u32 = 3;
 
@@ -214,7 +214,7 @@ impl GitHubReads {
         }
     }
 
-    fn seconds_left(&self, clock: &dyn ClockPort) -> u64 {
+    pub(super) fn seconds_left(&self, clock: &dyn ClockPort) -> u64 {
         let spent = self
             .started
             .zip(parse_rfc3339(&clock.now_rfc3339()))

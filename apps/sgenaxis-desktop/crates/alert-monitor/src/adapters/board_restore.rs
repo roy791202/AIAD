@@ -8,7 +8,7 @@
 //!
 //! It can be ended at any step and started again: `marks.json` is finished before the
 //! board changes, and the board changes in one step.
-use crate::adapters::boardjson::{BoardJsonFile, MONITOR};
+use crate::adapters::boardjson::{fix_card, BoardJsonFile, MONITOR};
 use crate::adapters::config::replace_file;
 use crate::adapters::git_guard::{Git, BOARD};
 use crate::adapters::instance_lock::LockError;
@@ -17,7 +17,7 @@ use crate::adapters::runner::{
     exit_code, message, project_folder, Files, Outside, BUSY, DONE, FAILED, UNFIT, UNUSABLE,
 };
 use crate::app::run_tick::parse_rfc3339;
-use crate::ports::{BoardReadPort, ClockPort, PortError};
+use crate::ports::{BoardReadPort, ClockPort, FixCardSpec, FixNote, PortError};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::fs;
@@ -158,7 +158,7 @@ fn restore<O: Outside>(
     // As in a tick, an interrupted write is finished first; saved only once it is clear
     // that the board will be put back.
     let settled = memory.recovered(&files.board)?;
-    let mut found = compare(&committed, &board, settled.written());
+    let mut found = compare(&committed, &board, settled.written(), &settled.fix_cards());
     let is_state = |field: &String| field == MONITOR;
     if found.others.iter().any(is_state) && settled.has_shown(board.get(MONITOR)) {
         found.others.retain(|field| !is_state(field));
@@ -202,7 +202,14 @@ fn restore<O: Outside>(
         is_still(&now, &outside.git(&files.root))?;
         is_same().then_some(()).ok_or(CHANGED)
     };
-    put_in_place(&files.board, &content, is_unchanged)?;
+    // The next check puts them back.
+    memory.take_off(found.fix_cards)?;
+    let put = put_in_place(&files.board, &content, is_unchanged);
+    if put.is_err() {
+        // They are still there. If this fails, the next run finds that out.
+        let _ = memory.recover(&files.board);
+    }
+    put?;
     if is_certain {
         say("docs/board.json is the one of the last commit again.");
     } else {
@@ -389,9 +396,16 @@ fn read_json(text: &str) -> Option<Value> {
 struct Comparison {
     marks: Vec<String>,
     others: Vec<String>,
+    /// FIX cards that only the monitor wrote, as they are now.
+    fix_cards: Vec<FixCardSpec>,
 }
 
-fn compare(committed: &Value, board: &Value, written: &[Mark]) -> Comparison {
+fn compare(
+    committed: &Value,
+    board: &Value,
+    written: &[Mark],
+    opened: &[FixCardSpec],
+) -> Comparison {
     let mut found = Comparison::default();
     let cards = |v: &Value| v["items"].as_array().cloned();
     let (Some(old), Some(new)) = (cards(committed), cards(board)) else {
@@ -402,16 +416,29 @@ fn compare(committed: &Value, board: &Value, written: &[Mark]) -> Comparison {
     found.others = fields.into_iter().filter(|f| f != "items").collect();
 
     let ids = |cards: &[Value]| cards.iter().map(|c| c["id"].clone()).collect::<Vec<_>>();
-    let is_same_order = ids(&old) == ids(&new);
     let mut left: Vec<&Value> = old.iter().collect();
     let mut is_same_set = true;
+    // Without the FIX cards of the monitor.
+    let mut kept = Vec::new();
     for card in &new {
         let name = name_of(card);
         let Some(at) = left.iter().position(|c| c["id"] == card["id"]) else {
+            let is_first = !found.fix_cards.iter().any(|f| f.id() == name);
+            if let Some(fix) = opened.iter().find(|f| f.id() == name && is_first) {
+                let (expected, marks) = with_marks(&fix_card(fix), card, written);
+                found.marks.push(format!("{name}: opened by the monitor"));
+                found.marks.extend(marks.iter().map(|m| describe(m)));
+                let fields = differing(&expected, card, "not an object");
+                let others = fields.iter().map(|f| format!("{name}: {f}"));
+                found.others.extend(others);
+                found.fix_cards.push(as_it_is(fix, card));
+                continue;
+            }
             found.others.push(format!("{name}: added"));
             is_same_set = false;
             continue;
         };
+        kept.push(card.clone());
         let before = left.remove(at);
         if before == card {
             continue;
@@ -426,10 +453,23 @@ fn compare(committed: &Value, board: &Value, written: &[Mark]) -> Comparison {
     for card in &left {
         found.others.push(format!("{}: removed", name_of(card)));
     }
-    if is_same_set && left.is_empty() && !is_same_order {
+    if is_same_set && left.is_empty() && ids(&old) != ids(&kept) {
         found.others.push("the order of the cards".into());
     }
     found
+}
+
+/// With the notes the card has got since.
+fn as_it_is(fix: &FixCardSpec, card: &Value) -> FixCardSpec {
+    let text = |v: &Value| v.as_str().map(String::from);
+    let notes = entries(card, "notes").iter().map(|n| FixNote {
+        at: text(&n["at"]),
+        text: text(&n["text"]).unwrap_or_default(),
+    });
+    FixCardSpec {
+        notes: notes.collect(),
+        ..fix.clone()
+    }
 }
 
 fn name_of(card: &Value) -> &str {

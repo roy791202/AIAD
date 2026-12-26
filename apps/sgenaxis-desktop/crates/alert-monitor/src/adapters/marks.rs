@@ -12,11 +12,12 @@ use crate::adapters::baseline::Baseline;
 use crate::adapters::config::replace_file;
 use crate::adapters::process_tree::is_running;
 use crate::app::branch_watch::StallMemory;
+use crate::app::fix_card::RECOVERED;
 use crate::app::run_tick::{parse_rfc3339, TickOutcome};
 use crate::core::verdict::{EscalationKey, Light, Verdict};
 use crate::ports::{
     BoardReadPort, BoardWritePort, CardFacts, CardView, ClockPort, CommitReport, EscalationPort,
-    FixCardSpec, MonitorStatePort, PortError, WritableLight,
+    FixCardPort, FixCardSpec, FixNote, KnownFixCard, MonitorStatePort, PortError, WritableLight,
 };
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -31,6 +32,8 @@ const RED: &str = "Red";
 /// are carried along.
 const CARD_EVENT: &str = "card";
 const BRANCH_EVENT: &str = "branch";
+/// `kind` of the FIX cards for a red `main`. Other kinds are carried along.
+const GATE_RED: &str = "gateRed";
 const RESLICE: &str = "RESLICE_REQUIRED";
 
 /// What the monitor writes to one card in one go.
@@ -79,11 +82,99 @@ struct Marks {
     /// Reported events: those of cards by [`EscalationPort`], those of branches by
     /// [`StallMemory`].
     events: Vec<Value>,
-    /// Created FIX cards, filled by T10.
+    /// FIX cards, see [`Fix`].
     fix_cards: Vec<Value>,
     /// What the board may show about the monitor itself, by [`Memory::note_shown`]; null
     /// is no such field. In the file only if there is any: older files do not have it.
     shown: Vec<Value>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixState {
+    /// About to be written for the first time.
+    Pending,
+    /// On the board, or a person deleted it.
+    Written,
+    /// `board restore` took it off, or was about to.
+    TakenOff,
+}
+
+const FIX_STATES: [(FixState, &str); 3] = [
+    (FixState::Pending, "pending"),
+    (FixState::Written, "written"),
+    (FixState::TakenOff, "takenOff"),
+];
+
+/// A FIX card the monitor opened. It is never forgotten, so the same event never gets
+/// another one, and it can be put back as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Fix {
+    state: FixState,
+    /// With all its times.
+    card: FixCardSpec,
+}
+
+impl Fix {
+    fn is_one(v: &Value) -> bool {
+        v["kind"].as_str() == Some(GATE_RED)
+    }
+
+    fn read(v: &Value) -> Option<Self> {
+        let [_, pr, commit, state, at, title, owner, reason, notes] = values(
+            v,
+            [
+                "kind", "pr", "commit", "state", "at", "title", "owner", "reason", "notes",
+            ],
+        )?;
+        let is_id = |c: &String| c.len() == 40 && c.bytes().all(|b| b.is_ascii_hexdigit());
+        let known = |(_, name): &&(FixState, &str)| state.as_str() == Some(*name);
+        Some(Self {
+            state: FIX_STATES.iter().find(known)?.0,
+            card: FixCardSpec {
+                pr: pr.as_u64()?,
+                commit: text(commit).filter(is_id)?,
+                title: text(title)?,
+                owner: text(owner)?,
+                reason: text(reason)?,
+                notes: list(notes, |v| {
+                    let [at, note] = values(v, ["at", "text"])?;
+                    Some(FixNote {
+                        at: Some(time(at)?),
+                        text: text(note)?,
+                    })
+                })?,
+                opened_at: Some(time(at)?),
+            },
+        })
+    }
+
+    fn to_json(&self) -> Value {
+        let state = FIX_STATES.iter().find(|(state, _)| *state == self.state);
+        let notes = self.card.notes.iter();
+        let notes = notes.map(|n| json!({ "at": n.at, "text": n.text }));
+        json!({
+            "kind": GATE_RED,
+            "pr": self.card.pr,
+            "commit": self.card.commit,
+            "state": state.map(|(_, name)| *name),
+            "at": self.card.opened_at,
+            "title": self.card.title,
+            "owner": self.card.owner,
+            "reason": self.card.reason,
+            "notes": notes.collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// The FIX cards in `list`: one that is not complete, or there twice, could hide another.
+fn fixes(list: &[Value]) -> Option<Vec<Fix>> {
+    let own = list.iter().filter(|v| Fix::is_one(v));
+    let fixes: Vec<Fix> = own.map(Fix::read).collect::<Option<_>>()?;
+    let is_twice = |(n, fix): (usize, &Fix)| {
+        let mut before = fixes[..n].iter();
+        before.any(|other| other.card.commit == fix.card.commit)
+    };
+    (!fixes.iter().enumerate().any(is_twice)).then_some(fixes)
 }
 
 /// The values of an object with exactly these keys.
@@ -247,7 +338,10 @@ impl Marks {
             written: list(written, Mark::read)?,
             red_starts,
             events: list(events, event)?,
-            fix_cards: fix_cards.as_array()?.clone(),
+            fix_cards: fix_cards
+                .as_array()
+                .filter(|list| fixes(list).is_some())?
+                .clone(),
             shown: match shown {
                 Some(shown) => shown.as_array()?.clone(),
                 None => Vec::new(),
@@ -299,6 +393,38 @@ impl Marks {
                 None => {}
             }
             self.written.push(mark);
+        }
+    }
+
+    fn fixes(&self) -> Vec<Fix> {
+        fixes(&self.fix_cards).unwrap_or_default()
+    }
+
+    /// Note `fix`, in place of what was noted about the same event.
+    fn set_fix(&mut self, fix: &Fix) {
+        let is_same = |v: &Value| Fix::is_one(v) && v["commit"] == json!(fix.card.commit);
+        match self.fix_cards.iter_mut().find(|v| is_same(v)) {
+            Some(known) => *known = fix.to_json(),
+            None => self.fix_cards.push(fix.to_json()),
+        }
+    }
+
+    /// What is on the board was written, whatever was planned. A new card that is not
+    /// there never was; one that was taken off is still to come back.
+    fn settle_fixes(&mut self, is_there: impl Fn(&str) -> bool) {
+        for mut fix in self.fixes() {
+            let is_there = is_there(&fix.card.id());
+            match fix.state {
+                FixState::Pending | FixState::TakenOff if is_there => {
+                    fix.state = FixState::Written;
+                    self.set_fix(&fix);
+                }
+                FixState::Pending => {
+                    let is_it = |v: &Value| *v == fix.to_json();
+                    self.fix_cards.retain(|v| !is_it(v));
+                }
+                _ => {}
+            }
         }
     }
 
@@ -442,21 +568,49 @@ impl Memory {
     /// [`Self::recover`] without saving, for a dry run.
     pub fn recovered(&self, board: &Path) -> Result<Self, PortError> {
         let mut settled = self.clone();
-        if self.marks.pending.is_empty() {
+        let states: Vec<FixState> = self.marks.fixes().iter().map(|f| f.state).collect();
+        let is_open = !self.marks.pending.is_empty() || states.contains(&FixState::Pending);
+        if !is_open && !states.contains(&FixState::TakenOff) {
             return Ok(settled);
         }
-        let board = fs::read_to_string(board)
+        let read = fs::read_to_string(board)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
-            .filter(|b| b["items"].is_array())
-            .ok_or_else(|| {
-                unavailable(
+            .filter(|b| b["items"].is_array());
+        let board = match read {
+            Some(board) => board,
+            None if !is_open => return Ok(settled),
+            None => {
+                return Err(unavailable(
                     "an interrupted write cannot be finished: the board cannot be read. \
                      marks.json was left as it is",
-                )
-            })?;
+                ))
+            }
+        };
         settled.marks.settle(|mark| mark.is_on(&board));
+        let mut cards = board["items"].as_array().into_iter().flatten();
+        let ids: Vec<&str> = cards.by_ref().filter_map(|c| c["id"].as_str()).collect();
+        settled.marks.settle_fixes(|id| ids.contains(&id));
         Ok(settled)
+    }
+
+    /// The FIX cards the monitor opened, with all their times.
+    pub fn fix_cards(&self) -> Vec<FixCardSpec> {
+        self.marks.fixes().into_iter().map(|f| f.card).collect()
+    }
+
+    /// Note that these FIX cards are about to be taken off the board, with the notes they
+    /// have by now.
+    pub fn take_off(&mut self, cards: Vec<FixCardSpec>) -> Result<(), PortError> {
+        if cards.is_empty() {
+            return Ok(());
+        }
+        let mut marks = self.marks.clone();
+        for card in cards {
+            let state = FixState::TakenOff;
+            marks.set_fix(&Fix { state, card });
+        }
+        self.save(marks)
     }
 
     /// Since when the card has been Red, if it is.
@@ -609,6 +763,8 @@ struct Pass {
     cards: Vec<CardView>,
     /// Changes since then; `at` is not known yet.
     staged: Vec<Mark>,
+    /// FIX cards to write, new or again.
+    new_cards: Vec<FixCardSpec>,
     /// Saving `marks.json` failed.
     not_saved: bool,
 }
@@ -634,6 +790,7 @@ impl<B> MarkedBoard<B> {
                 memory,
                 cards: Vec::new(),
                 staged: Vec::new(),
+                new_cards: Vec::new(),
                 not_saved: false,
             })),
         }
@@ -778,6 +935,24 @@ impl<B> EscalationPort for MarkedBoard<B> {
     }
 }
 
+impl<B> FixCardPort for MarkedBoard<B> {
+    fn fix_cards(&self) -> Vec<KnownFixCard> {
+        let marks = &self.pass.borrow().memory.marks;
+        let is_recovery = |text: &String| text.starts_with(RECOVERED);
+        let known = |fix: Fix| {
+            let id = fix.card.id();
+            let mut later = marks.written.iter().filter(|m| m.card_id == id);
+            KnownFixCard {
+                is_taken_off: fix.state == FixState::TakenOff,
+                is_recovery_noted: fix.card.notes.iter().any(|n| is_recovery(&n.text))
+                    || later.any(|m| m.notes.iter().any(is_recovery)),
+                card: fix.card,
+            }
+        };
+        marks.fixes().into_iter().map(known).collect()
+    }
+}
+
 impl Pass {
     fn save(&mut self, marks: Marks) -> Result<(), PortError> {
         let saved = self.memory.save(marks);
@@ -816,6 +991,7 @@ impl<B: BoardReadPort> BoardReadPort for MarkedBoard<B> {
         let mut pass = self.pass.borrow_mut();
         pass.cards = cards.clone();
         pass.staged.clear();
+        pass.new_cards.clear();
         Ok(cards)
     }
 }
@@ -854,9 +1030,10 @@ impl<B: BoardWritePort> BoardWritePort for MarkedBoard<B> {
         Ok(())
     }
 
-    /// The new card has to be noted here as well; that comes with FIX cards (T10).
     fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError> {
-        self.board.create_fix_card(fix)
+        let id = self.board.create_fix_card(fix)?;
+        self.pass.borrow_mut().new_cards.push(fix.clone());
+        Ok(id)
     }
 
     fn commit(&mut self) -> CommitReport {
@@ -864,17 +1041,32 @@ impl<B: BoardWritePort> BoardWritePort for MarkedBoard<B> {
         let mut staged = std::mem::take(&mut pass.staged);
         // Cards for which the board took nothing.
         staged.retain(|m| m.light.is_some() || !m.notes.is_empty() || !m.history.is_empty());
-        if staged.is_empty() {
+        let mut new_cards = std::mem::take(&mut pass.new_cards);
+        if staged.is_empty() && new_cards.is_empty() {
             return self.board.commit();
         }
         let now = self.clock.fix();
         for mark in &mut staged {
             mark.at.clone_from(&now);
         }
+        for card in &mut new_cards {
+            let notes = card.notes.iter_mut().map(|n| &mut n.at);
+            for at in notes.chain([&mut card.opened_at]) {
+                at.get_or_insert_with(|| now.clone());
+            }
+        }
         // An earlier write may still be open if the board could not be read then.
         let noted = pass.memory.recovered(&self.path).and_then(|settled| {
             let mut marks = settled.marks;
             marks.pending = staged;
+            for card in &new_cards {
+                let is_known = |f: &Fix| f.card.commit == card.commit;
+                // One that comes back stays noted as taken off until it is there.
+                if !marks.fixes().iter().any(is_known) {
+                    let (state, card) = (FixState::Pending, card.clone());
+                    marks.set_fix(&Fix { state, card });
+                }
+            }
             pass.save(marks)
         });
         if let Err(e) = noted {
@@ -891,7 +1083,9 @@ impl<B: BoardWritePort> BoardWritePort for MarkedBoard<B> {
             return report;
         }
         let mut marks = pass.memory.marks.clone();
-        marks.settle(|m| !report.rejected.iter().any(|(id, _)| *id == m.card_id));
+        let is_rejected = |card: &str| report.rejected.iter().any(|(id, _)| id == card);
+        marks.settle(|m| !is_rejected(&m.card_id));
+        marks.settle_fixes(|id| new_cards.iter().any(|c| c.id() == id) && !is_rejected(id));
         report.failure = pass.save(marks).err();
         report
     }

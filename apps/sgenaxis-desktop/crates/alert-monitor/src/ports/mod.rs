@@ -37,12 +37,53 @@ pub enum WritableLight {
     Red,
 }
 
-/// Minimal FIX card request (always Red, level Task).
+/// FIX card request (always Red, level Task, status Todo): the CI of `main` turned red
+/// with this pull request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FixCardSpec {
+    pub pr: u64,
+    /// The commit the pull request became on `main`: 40 hexadecimal digits.
+    pub commit: String,
     pub title: String,
+    /// Empty if it is not known; the card then has no owner.
     pub owner: String,
     pub reason: String,
+    pub notes: Vec<FixNote>,
+    /// RFC 3339; `None` is the time of the write. An earlier time puts a card back.
+    pub opened_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FixNote {
+    /// As [`FixCardSpec::opened_at`].
+    pub at: Option<String>,
+    pub text: String,
+}
+
+impl FixCardSpec {
+    /// The same for the same pull request and commit, so it exists only once.
+    pub fn id(&self) -> String {
+        fix_card_id(self.pr, &self.commit)
+    }
+}
+
+pub fn fix_card_id(pr: u64, commit: &str) -> String {
+    format!("FIX-PR{pr}-{}", commit.get(..8).unwrap_or(commit))
+}
+
+/// A FIX card the monitor opened, whether it is on the board or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownFixCard {
+    /// With all its times.
+    pub card: FixCardSpec,
+    /// `board restore` took it off, so it has to come back. One that is missing without
+    /// that was deleted by a person.
+    pub is_taken_off: bool,
+    pub is_recovery_noted: bool,
+}
+
+pub trait FixCardPort {
+    fn fix_cards(&self) -> Vec<KnownFixCard>;
 }
 
 /// Read-only card view for judging.
@@ -130,6 +171,57 @@ pub trait GitHubStatusPort {
     fn pr_status_within(&self, number: u64, _limit: Duration) -> Result<GitHubStatus, PortError> {
         self.pr_status(number)
     }
+}
+
+/// A pull request that was merged into `main`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedPull {
+    pub number: u64,
+    /// Login; `None` if the account is gone or the name is not one GitHub gives.
+    pub author: Option<String>,
+    pub branch: String,
+    /// The commit it became on `main`.
+    pub commit: String,
+    /// RFC 3339.
+    pub merged_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunResult {
+    /// Not concluded.
+    Running,
+    Passed,
+    Failed,
+    /// Nothing was to be done.
+    Skipped,
+    /// Ended without telling whether the commit is good, for example cancelled.
+    Unclear,
+}
+
+/// The latest attempt of one workflow for one commit pushed to `main`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainRun {
+    pub id: u64,
+    pub commit: String,
+    /// RFC 3339; stays the same when it is run again.
+    pub created_at: String,
+    pub result: RunResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MainRuns {
+    pub runs: Vec<MainRun>,
+    /// Whether these are all there are; otherwise the oldest are missing.
+    pub is_complete: bool,
+}
+
+/// CI of `main`. Each call is one question to GitHub that gives up after `limit` at the
+/// latest; an answer is complete and understood, or an error.
+pub trait MainCiPort {
+    /// The last 100 or so, in no certain order.
+    fn merged_pulls(&self, limit: Duration) -> Result<Vec<MergedPull>, PortError>;
+    /// Of every workflow, in no certain order.
+    fn main_runs(&self, limit: Duration) -> Result<MainRuns, PortError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

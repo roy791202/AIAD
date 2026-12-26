@@ -2,7 +2,8 @@
 //! There are no defaults: anything missing, unusable or not supported is reported by
 //! name and never with its value, which could be a misplaced token. These may be absent
 //! and then mean the safe choice: `alert_monitor.enabled` (off), `alert_monitor.mode`
-//! (observe), `alert_monitor.telegram_escalate` (off) and `alert_monitor.show_on_board` (off).
+//! (observe), `alert_monitor.telegram_escalate` (off), `alert_monitor.show_on_board` (off) and
+//! `alert_monitor.fix_cards` (off).
 //! See `alert-monitor.example.json` for the shape.
 use crate::core::snapshot::{CardStatus, Thresholds};
 use crate::ports::{PortError, ThresholdConfigPort, MIN_GITHUB_BUDGET_SECONDS};
@@ -83,9 +84,15 @@ fn supported(object: &str) -> Option<&'static [&'static str]> {
             "thresholds",
             "alert_monitor",
         ]),
-        "alert_monitor" => Some(&["enabled", "mode", "telegram_escalate", "show_on_board"]),
+        "alert_monitor" => Some(&[
+            "enabled",
+            "mode",
+            "telegram_escalate",
+            "show_on_board",
+            "fix_cards",
+        ]),
         "alert_monitor.telegram_escalate" => Some(&["enabled", "escalate_after_red_minutes"]),
-        "alert_monitor.show_on_board" => Some(&["enabled"]),
+        "alert_monitor.show_on_board" | "alert_monitor.fix_cards" => Some(&["enabled"]),
         "thresholds" => Some(&["in_progress", "review_qa"]),
         "thresholds.in_progress" | "thresholds.review_qa" => {
             Some(&["warn_minutes", "severe_minutes"])
@@ -318,21 +325,18 @@ fn escalate_after(root: &Value) -> Result<Option<u64>, PortError> {
     Ok(is_on.then_some(minutes))
 }
 
-/// Whether the board shows how the last checks went.
-fn show_on_board(root: &Value) -> Result<bool, PortError> {
-    const NAME: &str = "alert_monitor.show_on_board";
-    let Some(group) = root
-        .get("alert_monitor")
-        .and_then(|g| g.get("show_on_board"))
-    else {
+/// `alert_monitor.<name>.enabled`; absent means off.
+fn is_enabled(root: &Value, name: &str) -> Result<bool, PortError> {
+    let Some(group) = root.get("alert_monitor").and_then(|g| g.get(name)) else {
         return Ok(false);
     };
+    let name = format!("alert_monitor.{name}");
     if !group.is_object() {
-        return Err(invalid(&format!("{NAME} must be an object")));
+        return Err(invalid(&format!("{name} must be an object")));
     }
     group.get("enabled").map_or(Ok(false), |v| {
         v.as_bool()
-            .ok_or_else(|| invalid(&format!("{NAME}.enabled must be true or false")))
+            .ok_or_else(|| invalid(&format!("{name}.enabled must be true or false")))
     })
 }
 
@@ -340,6 +344,7 @@ fn show_on_board(root: &Value) -> Result<bool, PortError> {
 pub struct ConfigFile {
     mode: Mode,
     show_on_board: bool,
+    fix_cards: bool,
     escalate_after: Option<u64>,
     repo: String,
     in_progress: Thresholds,
@@ -370,7 +375,8 @@ impl ConfigFile {
             })?;
         Ok(Self {
             mode,
-            show_on_board: show_on_board(&root)?,
+            show_on_board: is_enabled(&root, "show_on_board")?,
+            fix_cards: is_enabled(&root, "fix_cards")?,
             escalate_after: escalate_after(&root)?,
             github_budget_seconds: budget,
             repo: repo.to_string(),
@@ -387,6 +393,11 @@ impl ConfigFile {
     /// board with every check, so the Owner has to decide on it (see `--help`).
     pub fn shows_on_board(&self) -> bool {
         self.show_on_board
+    }
+
+    /// Whether a check in write mode opens a FIX card when the CI of `main` turns red.
+    pub fn opens_fix_cards(&self) -> bool {
+        self.fix_cards
     }
 
     /// Minutes a card has to be Red before a person is notified through Telegram; `None`
