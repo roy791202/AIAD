@@ -902,6 +902,25 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         "shpss_",
         "shpca_",
         "shppa_",
+        "glrt-",
+        "glrtr-",
+        "glcbt-",
+        "glft-",
+        "glimt-",
+        "glsoat-",
+        "glffct-",
+        "glwt-",
+        "gljsrt-",
+        "glagent-",
+        "gloas-",
+        "GR1348941",
+        "GOCSPX-",
+        "xwfp-",
+        "xoxo-",
+        "sk_org_live_",
+        "sk_org_test_",
+        "AQ.Ab",
+        "1//0",
     ]
     .map(|prefix| (prefix, format!("{prefix}{plain}")))
     .to_vec();
@@ -919,6 +938,19 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         .map(|prefix| ("- comes first", format!("{prefix}-{plain}"))),
     );
     shapes.extend([
+        ("long, words only", format!("ABSK{}", plain.repeat(3))),
+        (
+            "long, words only",
+            format!("pypi-{}", format!("-{plain}").repeat(5)),
+        ),
+        (
+            "workflow",
+            "https://hooks.slack.com/workflows/fake".to_owned(),
+        ),
+        (
+            "trigger",
+            "https://hooks.slack.com/triggers/fake".to_owned(),
+        ),
         ("% comes first", format!("xoxd-%2F{plain}")),
         ("- further in", format!("eyJfake-made_{plain}")),
         (
@@ -1132,7 +1164,7 @@ impl Made {
 }
 
 /// The formats as their issuers describe them, with the letters and the length of a real one.
-const FORMATS: [&str; 51] = [
+const FORMATS: [&str; 74] = [
     "ghp_#a36",
     "gho_#a36",
     "ghu_#a36",
@@ -1184,6 +1216,29 @@ const FORMATS: [&str; 51] = [
     "AKIA#k16",
     "ASIA#k16",
     "#d10:#u35",
+    "glrt-#u20",
+    "glrtr-#u20",
+    "glcbt-#u20",
+    "glft-#u20",
+    "glimt-#u25",
+    "glsoat-#u20",
+    "glffct-#u20",
+    "glwt-#u20",
+    "gljsrt-#u20",
+    "glagent-#u50",
+    "gloas-#u64",
+    "GR1348941#u20",
+    "GOCSPX-#u28",
+    "xwfp-#d12-#d12-#a24",
+    "xoxo-#d12-#d12-#a24",
+    "sk_org_live_#a24",
+    "sk_org_test_#a24",
+    "AQ.Ab#u50",
+    "1//0#u90",
+    "ABSK#b128",
+    "pypi-#u160",
+    "https://hooks.slack.com/workflows/T#k10/A#k10/#d18/#a24",
+    "https://hooks.slack.com/triggers/T#k10/#d13/#h32",
 ];
 
 /// Formats that hold a secret of any kind.
@@ -1238,7 +1293,12 @@ fn s_p3_02_6_no_generated_key_gets_through() {
 
 #[test]
 fn s_p3_02_6_no_generated_key_of_another_kind_gets_through() {
-    assert_none_gets_through(&FORMATS[36..]);
+    assert_none_gets_through(&FORMATS[36..51]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_token_of_the_longer_list_gets_through() {
+    assert_none_gets_through(&FORMATS[51..]);
 }
 
 #[test]
@@ -1342,17 +1402,17 @@ fn assert_broken_is_withheld(shapes: &[(&'static str, String)]) {
 
 #[test]
 fn s_p3_02_6_broken_token_is_withheld() {
-    assert_broken_is_withheld(&credential_shapes()[..20]);
+    assert_broken_is_withheld(&credential_shapes()[..30]);
 }
 
 #[test]
 fn s_p3_02_6_broken_token_of_another_kind_is_withheld() {
-    assert_broken_is_withheld(&credential_shapes()[20..50]);
+    assert_broken_is_withheld(&credential_shapes()[30..66]);
 }
 
 #[test]
 fn s_p3_02_6_broken_login_or_setting_is_withheld() {
-    assert_broken_is_withheld(&credential_shapes()[50..]);
+    assert_broken_is_withheld(&credential_shapes()[66..]);
 }
 
 #[test]
