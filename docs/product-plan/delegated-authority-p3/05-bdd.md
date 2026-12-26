@@ -515,7 +515,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     Then the decision is DENIED, with no default and no earlier content used
 
   # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
-  # Not decided separately: the local stop file (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: the local stop file (09-open-decisions.md)
   Scenario: S-P3-08-10 The policy comes from one trusted commit and the local stop can only turn it off
     Given a policy file changed in the working copy, the target repository or the PR, or a local stop
     When the policy is read

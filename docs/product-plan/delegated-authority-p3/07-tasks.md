@@ -84,7 +84,7 @@
 
 | # | 允許改檔 | 完成定義 | 開工前要決定 |
 |---|---|---|---|
-| T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | 已決（D-P3-7、14）；本機停止檔待 Owner 確認 |
+| T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | 已決（D-P3-7、14，以及本機停止檔） |
 | T18 | `authority-runner/`（請求紀錄、政策、時鐘）與對應測試 | 四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的**其他**請求數，不含正在判定的這一筆（`execute` 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」 | D-P3-12 |
 | T19 | `app/observe.rs`、`app/mod.rs`、`tests/observe_app.rs`、`tests/surface.rs` | `evaluate`、`execute` 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責 | D-P3-1 |
 | T20 | `adapters/github/status.rs`（來源清單由建構時傳入）、錄製回應、對應測試 | 09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果；`post_merge` 有來源後，已合併的 PR 可由 `reconcile` 結案 | 已決（D-P3-2～5，2026-12-26） |
@@ -110,7 +110,7 @@
 | T04b | 加上引號與跳脫字元路徑的還原（09 §7）。4 個情境都在同一個讀取函式。 |
 | T05 | 加上指名的執行端與結構測試；**修訂 S-DA-04-2 的「唯一執行端」一句由本張做**（D-P3-6，Owner 已決（2026-12-25）；文字見 09 §3），同時改 `docs/bdd/S-DA-04.feature`、看板摘要與 `tests/executor_structural.rs`，需要 `spec-change`。沒有在文件 PR 先改，是因為現有測試要求執行端清單恰好只有 `FakeMergeExecutor`，先改會讓情境與測試不符。引擎的 net／process 禁令不放寬。沒有任何真實合併。 |
 | T05b | 送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 `Rejected`。 |
-| T06b | 清單由 T17 的政策檔提供，檔案讀取在組裝 crate。`docs/board.json` 是否列入待 Owner 決定（D-P3-9）。 |
+| T06b | 清單由 T17 的政策檔提供，檔案讀取在組裝 crate。`docs/board.json` 不列入（D-P3-9，Owner 已決（2026-12-26））。 |
 | T07 | 加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。 |
 | T09 | `post_merge` 的來源已決（D-P3-4）：目標分支上的合併後檢查，由 T20 讀取。 |
 | T10 | repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 `src/` 內仍不可呼叫 `register_verified`。撤銷的證明在 T21。 |
@@ -168,7 +168,7 @@ T13 ── T14／T14b
 同一批內可以平行，但改同一個檔案的不要同時做（例如 T20 與 T32 都改 `status.rs`）。每一批都要先通過獨立驗證並由 Owner 合併。
 
 **卡片以外的必要條件**
-- Owner 決定 [09 §0.2](09-open-decisions.md) 的事項（§0.1 已決），並確認本機停止檔。
+- Owner 決定 [09 §0.2](09-open-decisions.md) 的事項（§0.1 已決）。
 - 測試 repo 與它自己的 workflow、保護規則、只授權測試 repo 的 token 備妥。
 - 開發、驗證、Owner 三個身分分開，並由獨立驗證者確認開發代理讀不到另外兩個身分的憑證（[08 §8](08-release-plan.md)）。
 - T13 內先通過 07-5、07-6，Owner 才把測試 repo 的 `mode` 設為 `on`。
