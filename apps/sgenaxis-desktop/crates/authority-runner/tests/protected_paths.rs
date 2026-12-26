@@ -402,7 +402,7 @@ fn s_p3_03_9_every_rule_file_is_protected() {
     for file in [
         "apps/sgenaxis-desktop/crates/authority/settings/authority_registry.json",
         "apps/sgenaxis-desktop/crates/authority/src/adapters/registry/mod.rs",
-        "apps/sgenaxis-desktop/crates/authority-runner/build.rs",
+        "apps/sgenaxis-desktop/crates/authority-runner/src/main.rs",
         "CODEOWNERS",
         "docs/AGENTS.md",
     ] {

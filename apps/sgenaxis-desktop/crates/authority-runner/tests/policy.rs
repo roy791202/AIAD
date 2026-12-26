@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use support::source::{source_files, Kind};
+use support::source::{source_files, starts_with, tokenize, Kind};
 use support::{qualified_merge_snapshot, qualified_publish_snapshot, HEAD};
 
 const COMMIT: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -960,11 +960,18 @@ fn s_p3_08_10_stop_during_the_reading() {
     assert!(!found.dispatch_enabled);
 }
 
-/// Only the stop looks at this machine, and nothing here starts or reaches anything.
+/// Only the stop and the stored requests are files of this machine, and nothing here starts or
+/// reaches anything. The one value from outside is the fingerprint, fixed when it was built.
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
-    let files = source_files();
-    assert_eq!(files.len(), 5);
+    let mut files = source_files();
+    assert_eq!(files.len(), 8);
+    let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
+    files.push(("build.rs".into(), tokenize(&build.unwrap())));
+    let of_the_build = [
+        ("fingerprint.rs", "AUTHORITY_LOOP_FINGERPRINT"),
+        ("build.rs", "CARGO_MANIFEST_DIR"),
+    ];
     for (file, tokens) in &files {
         let names = tokens.iter().filter(|t| t.kind == Kind::Ident);
         for token in names {
@@ -974,7 +981,6 @@ fn s_p3_08_10_reads_no_other_file() {
                 "net",
                 "Command",
                 "extern",
-                "env",
                 "option_env",
                 "macro_rules",
                 "unsafe",
@@ -982,7 +988,18 @@ fn s_p3_08_10_reads_no_other_file() {
             assert!(!reaches_out.contains(&name), "{file}: {name}");
             assert!(!name.starts_with("include"), "{file}: {name}");
             assert!(!name.contains("Fake") && !name.contains("InMemory"));
-            assert!(name != "fs" || file == "local_stop.rs", "{file}: {name}");
+            let with_files = ["local_stop.rs", "request_log.rs", "build.rs"];
+            assert!(name != "fs" || with_files.contains(&&**file), "{file}");
+        }
+        let values: Vec<usize> = (0..tokens.len())
+            .filter(|i| tokens[*i].kind == Kind::Ident && tokens[*i].text == "env")
+            .collect();
+        let known = of_the_build.iter().find(|(name, _)| name == file);
+        assert_eq!(values.len(), usize::from(known.is_some()), "{file}");
+        for (at, (_, value)) in values.into_iter().zip(known) {
+            assert!(starts_with(&tokens[at..], &["env", "!", "("]), "{file}");
+            assert_eq!(tokens[at + 3].text, *value, "{file}");
+            assert!(tokens[at + 4].is(")"), "{file}");
         }
         let forbidden = support::source::forbidden_names(tokens);
         assert!(forbidden.is_empty(), "{file}: {forbidden:?}");
