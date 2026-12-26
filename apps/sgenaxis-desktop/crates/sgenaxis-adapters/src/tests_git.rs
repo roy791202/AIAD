@@ -1693,6 +1693,63 @@ fn gated_git_write_blocks_unstage_file_even_when_approved() {
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
+#[test]
+fn git_write_remove_file_denied_leaves_path_unchanged() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_file("/r", "a.txt");
+    let denied = w.remove_file("/r", "a.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_remove_file("/r").is_none());
+    assert!(w.is_tracked("/r", "a.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    let gated = GatedGitWrite::new();
+    let err = gated.remove_file("/r", "a.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn git_write_remove_file_granted_deletes_tracked_path() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_file("/r", "a.txt");
+    w.seed_tracked_file("/r", "b.txt");
+    w.remove_file("/r", "a.txt", GitWriteApproval::granted())
+        .expect("approved git rm -- a.txt");
+    assert_eq!(w.last_remove_file("/r").as_deref(), Some("a.txt"));
+    assert!(!w.is_tracked("/r", "a.txt"));
+    assert!(w.is_tracked("/r", "b.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn git_write_remove_file_rejects_missing_untracked_and_option_like() {
+    let w = FakeGitWrite::new();
+    w.seed_tracked_file("/r", "a.txt");
+    w.seed_untracked_file("/r", "new.txt");
+    for path in [
+        "",
+        ".",
+        "..",
+        "-f",
+        "--force",
+        "--cached",
+        "-r",
+        "--ignore-unmatch",
+        "../secret",
+        "a/../b",
+        "missing.txt",
+        "new.txt",
+    ] {
+        let err = w.remove_file("/r", path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert!(w.is_tracked("/r", "a.txt"), "{path}");
+        assert!(w.is_untracked("/r", "new.txt"), "{path}");
+        assert!(w.last_remove_file("/r").is_none(), "{path}");
+    }
+}
+
 const TEXT_HUNK: &str =
     "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 

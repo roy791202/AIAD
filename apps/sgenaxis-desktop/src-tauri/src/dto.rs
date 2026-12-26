@@ -725,6 +725,16 @@ pub struct GitWriteUnstageFileArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git rm -- path` (FILE-RM). Never -f/--cached/-r.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteRemoveFileArgs {
+    pub repo: Option<String>,
+    /// Single selected tracked path. Never `.` / flags / `..` / `--cached`.
+    pub path: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated `git apply --cached` (HUNK-STAGE). Text hunks only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteStageHunkArgs {

@@ -39,12 +39,13 @@ use eluslot_host::{
     ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
-    perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
+    perform_git_remove_file, perform_git_stage_hunk, perform_git_unstage_all,
+    perform_git_unstage_file,
     perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
-    GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
-    GitUnstageFileResult,
+    GitRemoveFileResult, GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult,
+    GitUnstageAllResult, GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
@@ -63,8 +64,8 @@ use crate::dto::{
     GitWriteFetchArgs, GitWriteFetchPruneArgs, GitWriteIdentityArgs, GitWriteIgnoreArgs,
     GitWritePullFfOnlyArgs, GitWritePushArgs, GitWriteRemoteAddArgs, GitWriteRemoteRemoveArgs,
     GitWriteRemoteRenameArgs, GitWriteRemoteSetUrlArgs, GitWriteResultDto, GitWriteSetUpstreamArgs,
-    GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs, GitWriteStashArgs,
-    GitWriteStashPushArgs, GitWriteUnstageFileArgs,
+    GitWriteRemoveFileArgs, GitWriteStageAllArgs, GitWriteStageFileArgs, GitWriteStageHunkArgs,
+    GitWriteStashArgs, GitWriteStashPushArgs, GitWriteUnstageFileArgs,
     GitWriteSwitchArgs, GitWriteUnstageAllArgs,
     GitWriteTagArgs, GitWriteTagDeleteArgs, GitWriteTagPushArgs, GitWriteUnsetUpstreamArgs,
     ListenProjectionDto, LoadLocalBoardArgs, LoadLocalBoardResult, OwnerClassifyGuardTaskArgs,
@@ -452,6 +453,7 @@ pub fn list_commands() -> Vec<CommandDescriptor> {
         "git_write_unstage_all",
         "git_write_stage_file",
         "git_write_unstage_file",
+        "git_write_remove_file",
         "git_write_stage_hunk",
         "git_write_fetch",
         "git_write_fetch_prune",
@@ -3560,6 +3562,47 @@ pub fn git_write_unstage_file(
     perform_git_write_unstage_file(root.git_write(), &repo, &args.path, args.approved)
 }
 
+fn git_remove_file_result_dto(r: GitRemoveFileResult) -> GitWriteResultDto {
+    GitWriteResultDto {
+        ok: r.ok,
+        op: r.op,
+        message: r.message,
+        local_preserved: r.local_preserved,
+    }
+}
+
+fn perform_git_write_remove_file(
+    write: &dyn GitWritePort,
+    repo: &str,
+    path: &str,
+    approved: bool,
+) -> Result<GitWriteResultDto, String> {
+    Ok(git_remove_file_result_dto(perform_git_remove_file(
+        write, repo, path, approved,
+    )))
+}
+
+/// Approval-gated `git rm -- path` (FILE-RM). Never -f/--cached/-r/--ignore-unmatch.
+/// Distinct from set_ignore (never git rm --cached).
+#[tauri::command]
+pub fn git_write_remove_file(
+    state: State<'_, HostState>,
+    args: GitWriteRemoveFileArgs,
+) -> Result<GitWriteResultDto, String> {
+    authorize("git_write_remove_file").map_err(|e| e.to_string())?;
+    let root = state.inner.lock().map_err(|_| poison_host())?;
+    let repo = resolve_repo(args.repo, root.host_settings())?;
+    if !root.git_writes_enabled() {
+        return Ok(GitWriteResultDto {
+            ok: false,
+            op: "remove-file".into(),
+            message: "git writes disabled (gated adapter)".into(),
+            local_preserved: true,
+        });
+    }
+    perform_git_write_remove_file(root.git_write(), &repo, &args.path, args.approved)
+}
+
 fn git_stage_hunk_result_dto(r: GitStageHunkResult) -> GitWriteResultDto {
     GitWriteResultDto {
         ok: r.ok,
@@ -6169,6 +6212,40 @@ mod git_ui_tests {
         assert!(ok.ok);
         assert_eq!(ok.op, "unstage-file");
         assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+        assert_eq!(w.local_commit_count("/r"), 0);
+        assert_eq!(w.push_count("/r"), 0);
+    }
+
+    #[test]
+    fn git_write_remove_file_gated_and_allowlisted() {
+        use sgenaxis_host::is_allowed;
+        assert!(is_allowed("git_write_remove_file"));
+        assert!(!is_allowed("git_remove_file"));
+        assert!(!is_allowed("git_rm"));
+
+        let w = FakeGitWrite::new();
+        w.seed_tracked_file("/r", "a.txt");
+        let denied = perform_git_write_remove_file(&w, "/r", "a.txt", false).unwrap();
+        assert!(!denied.ok);
+        assert!(denied.local_preserved);
+        assert!(w.last_remove_file("/r").is_none());
+        assert!(w.is_tracked("/r", "a.txt"));
+
+        let w = FakeGitWrite::new();
+        w.seed_tracked_file("/r", "a.txt");
+        w.seed_untracked_file("/r", "new.txt");
+        let invalid = perform_git_write_remove_file(&w, "/r", "../x", true).unwrap();
+        assert!(!invalid.ok);
+        assert!(w.last_remove_file("/r").is_none());
+        let untracked = perform_git_write_remove_file(&w, "/r", "new.txt", true).unwrap();
+        assert!(!untracked.ok);
+        assert!(w.is_tracked("/r", "a.txt"));
+
+        let ok = perform_git_write_remove_file(&w, "/r", "a.txt", true).unwrap();
+        assert!(ok.ok);
+        assert_eq!(ok.op, "remove-file");
+        assert_eq!(w.last_remove_file("/r").as_deref(), Some("a.txt"));
+        assert!(!w.is_tracked("/r", "a.txt"));
         assert_eq!(w.local_commit_count("/r"), 0);
         assert_eq!(w.push_count("/r"), 0);
     }

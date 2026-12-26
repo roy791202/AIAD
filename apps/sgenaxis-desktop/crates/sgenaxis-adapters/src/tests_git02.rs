@@ -2796,6 +2796,132 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    #[test]
+    fn git_write_remove_file_denied_leaves_path_unchanged() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+
+        w.remove_file(repo, "a.txt", GitWriteApproval::denied())
+            .expect_err("denied remove_file must not mutate");
+        assert!(
+            work.join("a.txt").exists(),
+            "denied must leave tracked worktree path"
+        );
+        let st = porcelain(repo);
+        assert!(
+            st.contains("?? new.txt"),
+            "denied must not untrack or delete others: {st}"
+        );
+        assert_eq!(head_of(repo), head_before);
+        let cached = Command::new("git")
+            .args(["-C", repo, "ls-files", "--", "a.txt"])
+            .output()
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&cached.stdout).trim().is_empty(),
+            "denied must not git rm --cached"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_remove_file_granted_deletes_tracked_path() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("keep.txt"), "keep\n").unwrap();
+        git(&work, &["add", "keep.txt"]);
+        git(&work, &["commit", "-m", "keep"]);
+        let head_after_keep = head_of(repo);
+
+        w.remove_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("approved git rm -- a.txt");
+        assert!(
+            !work.join("a.txt").exists(),
+            "granted git rm must delete worktree path"
+        );
+        assert!(
+            work.join("keep.txt").exists(),
+            "other tracked path must remain"
+        );
+        let st = porcelain(repo);
+        assert!(
+            st.contains("D  a.txt") || st.contains("D a.txt"),
+            "index must record deletion of a.txt: {st}"
+        );
+        assert!(
+            !st.contains("D  keep.txt") && !st.contains("D keep.txt"),
+            "must not remove keep.txt: {st}"
+        );
+        assert_eq!(
+            head_of(repo),
+            head_after_keep,
+            "remove_file must never commit"
+        );
+        assert_ne!(head_after_keep, head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn git_write_remove_file_rejects_missing_untracked_and_option_like() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+        let a_before = fs::read_to_string(work.join("a.txt")).unwrap();
+
+        for path in [
+            "",
+            ".",
+            "..",
+            "-f",
+            "--force",
+            "--cached",
+            "-r",
+            "--ignore-unmatch",
+            "../x",
+            "a/../b",
+            "missing.txt",
+            "new.txt",
+        ] {
+            w.remove_file(repo, path, GitWriteApproval::granted())
+                .expect_err("invalid/missing/untracked path must refuse");
+            assert!(
+                work.join("a.txt").exists(),
+                "{path} must not mutate tracked a.txt"
+            );
+            assert_eq!(
+                fs::read_to_string(work.join("a.txt")).unwrap(),
+                a_before,
+                "{path}"
+            );
+            assert!(
+                work.join("new.txt").exists(),
+                "{path} must not delete untracked"
+            );
+        }
+        let st = porcelain(repo);
+        assert!(
+            st.contains("?? new.txt"),
+            "must not git rm --cached / ignore-unmatch: {st}"
+        );
+        let cached = Command::new("git")
+            .args(["-C", repo, "ls-files", "--", "a.txt"])
+            .output()
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&cached.stdout).trim().is_empty(),
+            "must remain tracked"
+        );
+        assert_eq!(head_of(repo), head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     fn first_hunk_patch(full: &str) -> String {
         let mut out = String::new();
         let mut hunks = 0;
