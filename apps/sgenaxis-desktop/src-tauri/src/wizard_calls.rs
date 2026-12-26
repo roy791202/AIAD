@@ -85,7 +85,7 @@ fn store<'a>(
     caller: &Caller,
     state: &'a HostState,
 ) -> Outcome<MutexGuard<'a, WizardSessionStore>> {
-    if authorize(command).is_err() {
+    if authorize(command).is_err() || !caller.is_product_window() {
         return Err(WizardFailure::refused());
     }
     state.wizard.lock().map_err(|_| WizardFailure::refused())
@@ -118,9 +118,6 @@ pub(crate) fn begin(
     state: &HostState,
     args: &WizardBeginArgs,
 ) -> Outcome<WizardBeginView> {
-    if !caller.is_product_window() {
-        return Err(WizardFailure::refused());
-    }
     let mut store = store("wizard_begin", caller, state)?;
     let authority = {
         let dispatch = app.host.lock().map_err(|_| WizardFailure::refused())?;

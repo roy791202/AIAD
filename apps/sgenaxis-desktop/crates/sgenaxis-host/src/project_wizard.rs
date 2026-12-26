@@ -185,45 +185,86 @@ impl WizardSessionStore {
         }
     }
 
-    // Interface only: the behaviour comes with the next commit.
+    /// Notes a folder that the native dialog returned; the UI gets only the code.
     pub fn offer_place(
         &mut self,
-        _random: &dyn RandomPort,
+        random: &dyn RandomPort,
         owner_window: &str,
         path: &str,
     ) -> Result<String, WizardBridgeError> {
+        self.reclaim();
+        let code = self.issue(random, "place")?;
+        while self.places.len() >= MAX_PLACES {
+            let oldest = self.places.iter().min_by_key(|(_, place)| place.offered);
+            let Some(oldest) = oldest.map(|(code, _)| code.clone()) else {
+                break;
+            };
+            self.places.remove(&oldest);
+        }
         let place = Place {
             path: path.to_owned(),
             owner_window: owner_window.to_owned(),
             offered: (self.clock.0)(),
         };
-        let code = self.issue().0;
         self.places.insert(code.clone(), place);
         Ok(code)
     }
 
+    /// The folder behind a code, once.
     pub fn take_place(
         &mut self,
         code: &str,
-        _owner_window: &str,
+        owner_window: &str,
     ) -> Result<String, WizardBridgeError> {
-        let place = self.places.get(code);
-        Ok(place.map_or_else(|| code.to_owned(), |place| place.path.clone()))
+        self.reclaim();
+        match self.places.get(code) {
+            Some(place) if place.owner_window == owner_window => {}
+            _ => return Err(WizardBridgeError::PlaceUnavailable),
+        }
+        let place = self.places.remove(code);
+        place
+            .map(|place| place.path)
+            .ok_or(WizardBridgeError::PlaceUnavailable)
     }
 
+    /// Before every command for a session: is it there for this window?
     pub fn admit(
         &mut self,
         token: &WizardToken,
-        _owner_window: &str,
+        owner_window: &str,
     ) -> Result<(), WizardBridgeError> {
-        self.get_mut(token).map(|_| ())
+        self.reclaim();
+        let now = (self.clock.0)();
+        let state = self.get_mut(token)?;
+        if state.authority.owner_window != owner_window {
+            return Err(WizardBridgeError::UnknownToken);
+        }
+        state.last_used = now;
+        Ok(())
     }
 
-    pub fn release_window(&mut self, _owner_window: &str) {}
+    /// Ends everything that this window has open.
+    pub fn release_window(&mut self, owner_window: &str) {
+        self.sessions
+            .retain(|_, state| state.authority.owner_window != owner_window);
+        self.places
+            .retain(|_, place| place.owner_window != owner_window);
+    }
 
-    fn issue(&mut self) -> WizardToken {
+    /// Ends what has not been used for too long. Only called with a command, and a commit
+    /// has the store to itself from beginning to end.
+    fn reclaim(&mut self) {
+        let now = (self.clock.0)();
+        self.sessions
+            .retain(|_, state| now.saturating_sub(state.last_used) < SESSION_IDLE);
+        self.places
+            .retain(|_, place| now.saturating_sub(place.offered) < PLACE_VALID);
+    }
+
+    fn issue(&mut self, random: &dyn RandomPort, kind: &str) -> Result<String, WizardBridgeError> {
+        let bytes = random_bytes(random)?;
         self.next = self.next.wrapping_add(1);
-        WizardToken(format!("wiz-{:016x}", self.next))
+        Ok(format!("{kind}-{}-{:x}", hex(&bytes), self.next))
     }
 
     fn insert(&mut self, token: &WizardToken, state: InFlight) {
@@ -614,6 +655,10 @@ pub fn wizard_begin(
     {
         return Err(WizardBridgeError::Unauthorized);
     }
+    store.reclaim();
+    if store.len() >= MAX_SESSIONS {
+        return Err(WizardBridgeError::TooManySessions);
+    }
     let draft = ProjectDefinition {
         project_uuid: mint_identity(random)?,
         definition_revision: DefinitionRevision(0),
@@ -622,7 +667,7 @@ pub fn wizard_begin(
         approval_refs: Vec::new(),
         legacy_root_keys: Vec::new(),
     };
-    let token = store.issue();
+    let token = WizardToken(store.issue(random, "wiz")?);
     let view = draft_view(&draft, &location);
     store.insert(
         &token,
