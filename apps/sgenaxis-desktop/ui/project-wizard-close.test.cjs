@@ -599,3 +599,38 @@ test("quit: one question, not two", async () => {
   assert.deepEqual(await quit(true, "stay"), [0, 1, 0]);
   assert.deepEqual(await quit(true, "nothing"), [1, 1, 1]);
 });
+
+test("the window: unsaved changes are asked about first, and staying for either keeps the wizard", async (t) => {
+  const w = await open(t);
+  const log = [];
+  let may = false;
+  global.UnsavedChanges = { mayClose: async () => { log.push("unsaved " + w.asked()); return may; }, stay: () => log.push("stay") };
+  t.after(() => { delete global.UnsavedChanges; });
+  assert.equal(wizard.keepsWindow(), true);
+  w.field("purpose").value = "mine";
+  await w.page.pressX();
+  assert.deepEqual([log, w.asked(), w.dialog.open], [["unsaved 0"], 0, true]);
+  may = true;
+  await w.page.pressX();
+  await w.answer("keep");
+  assert.deepEqual([log, w.dialog.open], [["unsaved 0", "unsaved 0", "stay"], true]);
+  await w.page.pressX();
+  await w.answer("discard");
+  assert.deepEqual([w.page.windowClosed, w.outcome.state, wizard.keepsWindow()], [1, "resolved", false]);
+  assert.equal(log.at(-1), "unsaved 1");
+});
+
+test("the window: while the project is created, unsaved changes are no question", async (t) => {
+  const gate = deferred();
+  const w = await open(t, { wizard_commit: () => gate.promise });
+  let asked = 0;
+  global.UnsavedChanges = { mayClose: async () => { asked += 1; return true; }, stay() {} };
+  t.after(() => { delete global.UnsavedChanges; });
+  await w.toLast();
+  await w.click("next");
+  await w.page.pressX();
+  assert.deepEqual([asked, w.page.windowClosed], [0, 0]);
+  gate.resolve({ projectRoot: "C:\\Demo" });
+  await settle();
+  assert.equal(w.outcome.state, "resolved");
+});

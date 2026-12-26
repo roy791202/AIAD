@@ -145,6 +145,10 @@ test("X: after a cancel it asks again; X twice is one question", async () => {
   await w.pressX();
   assert.equal(w.dialogs.filter((d) => d.open).length, 1);
   assert.equal(w.dialogs.length, 2);
+  await w.answer("cancel");
+  await Promise.all([w.pressX(), w.pressX()]);
+  assert.equal(w.dialogs.length, 3);
+  assert.deepEqual(w.messages, []);
 });
 
 test("a failed save keeps window and content and says why; then every answer still works", async () => {
@@ -177,7 +181,7 @@ test("a save that never answers, or leaves something unsaved, does not close", a
     await w.answer("save");
     await settle(400);
     assert.equal(w.open, true);
-    assert.match(w.error(), /沒有回應|仍有未存檔/);
+    assert.match(w.error(), /design：(沒有回應|仍有未存檔)/);
   }
 });
 
@@ -485,6 +489,9 @@ test("the editor window does not touch what the main window keeps", () => {
   assert.equal(page(disk, true).isDirty(), false);
   assert.deepEqual(disk, before);
   assert.equal(page(disk).isDirty(), true);
+  const old = { "sgenaxis.arch.draft.v1": "<old" };
+  page(old, true).saved();
+  assert.equal(page(old).isDirty(), true);
 });
 
 function quitPage({ answer, wizard, fail }) {
@@ -614,10 +621,10 @@ test("leaving a field of the form without a change is no change", () => {
 });
 
 test("what the page asks about: the editor its design, the main window scene, preferences and settings", async () => {
-  const registered = (standalone, root) => {
+  const registered = (standalone, root, designError) => {
     const list = [], saved = [];
     const box = {
-      isUiDesignStandalone: () => standalone, designDirty: true, sceneDirty: true, cachedProjectRoot: root, toast() {}, setStatus() {}, saveUidesign: async () => saved.push("design"),
+      isUiDesignStandalone: () => standalone, designDirty: true, sceneDirty: true, cachedProjectRoot: root, toast() {}, setStatus() {}, saveUidesign: async () => { if (designError) throw designError; saved.push("design"); },
       saveSceneSgsToProject: async () => saved.push("scene"), keepArchDraft() {}, forgetArchDraft() {}, discardSceneChanges() {}, discardDesignChanges() {},
       window: {
         UnsavedChanges: { register: (s) => list.push(s), start: async () => {} },
@@ -633,6 +640,8 @@ test("what the page asks about: the editor its design, the main window scene, pr
   assert.deepEqual(editor.list.map((s) => s.id), ["design", "preferences", "settings"]);
   await editor.list[0].save();
   assert.deepEqual(editor.saved, ["design"]);
+  await assert.rejects(registered(true, "", "project_root not bound").list[0].save(), /還沒有開啟專案/);
+  await assert.rejects(registered(true, "", "disk full").list[0].save(), (err) => err === "disk full");
   const main = registered(false, "C:/a");
   assert.deepEqual(main.list.map((s) => [s.id, s.isDirty()]), [["scene", true], ["preferences", true], ["settings", true]]);
   await main.list[0].save();

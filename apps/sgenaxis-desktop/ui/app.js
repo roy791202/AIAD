@@ -331,6 +331,10 @@
   let sgbPathHint = SGB_DEFAULT_NAME;
   let sceneDirty = false;
   let sceneDirtySuppress = false;
+  /** The architecture draft in localStorage is not what was saved last. */
+  let archDirty = false;
+  /** The design as it was saved or loaded last; null = the blank one of the start. */
+  let savedDesign = null;
   /** UI 設計異動旗標（與 sceneDirty 同步；宣告提前避免 clearSceneDirty TDZ）。 */
   let designDirty = false;
 
@@ -458,6 +462,9 @@
   function clearSceneDirty() {
     sceneDirty = false;
     designDirty = false;
+    savedDesign = JSON.stringify(designDoc);
+    archDirty = false;
+    writeArchRecord(false, localStorage.getItem(ARCH_LS_KEY));
     updateSceneDirtyChrome();
   }
 
@@ -506,31 +513,124 @@
     });
   }
 
+  /** Puts back what was saved last. */
+  function discardSceneChanges() {
+    const record = readArchRecord();
+    withSceneDirtySuppressed(function () {
+      const doc = record && record.xml ? archDocFromXml(record.xml) : null;
+      applyArchDoc(doc || blankArchDoc(), { quiet: true });
+      if (!doc) ensureDefaultArchSeed();
+      persistArchDraft();
+      renderArchDag();
+    });
+    discardDesignChanges();
+    clearSceneDirty();
+  }
+
+  function discardDesignChanges() {
+    if (!designDirty) return;
+    withSceneDirtySuppressed(function () {
+      designDoc = savedDesign ? JSON.parse(savedDesign) : blankDesignDoc();
+      designDirty = false;
+      setDesignGridPx(
+        designDoc.meta && designDoc.meta.gridSize != null
+          ? designDoc.meta.gridSize
+          : DESIGN_GRID_DEFAULT,
+        { quiet: true }
+      );
+      renderDesignCanvas();
+      fillDesignProps();
+    });
+  }
+
+  /** PD-UNSAVED-CLOSE-01: what this window has to ask about before it goes. */
+  function registerUnsavedSources() {
+    const unsaved = window.UnsavedChanges;
+    if (!unsaved) return;
+    const noProject = "還沒有開啟專案，沒有地方可以存。請按「取消」，開啟專案後再存檔。";
+    unsaved.notify = function (msg) {
+      toast(msg);
+      setStatus(msg);
+    };
+    if (isUiDesignStandalone()) {
+      unsaved.register({
+        id: "design",
+        label: "介面設計",
+        isDirty: function () {
+          return designDirty;
+        },
+        save: function () {
+          return saveUidesign().catch(function (err) {
+            throw /project_root not bound/.test(String(err)) ? new Error(noProject) : err;
+          });
+        },
+        discard: function (how) {
+          if (how === "memory") discardDesignChanges();
+        },
+      });
+    } else {
+      unsaved.register({
+        id: "scene",
+        label: "場景（架構與介面設計）",
+        isDirty: function () {
+          return sceneDirty;
+        },
+        save: async function () {
+          if (!(cachedProjectRoot || "").trim()) {
+            throw new Error(noProject);
+          }
+          await saveSceneSgsToProject({ quiet: false });
+        },
+        discard: function (how) {
+          if (how === "memory") discardSceneChanges();
+          else forgetArchDraft();
+        },
+        keep: keepArchDraft,
+      });
+    }
+    unsaved.register({
+      id: "preferences",
+      label: "專案偏好",
+      isDirty: function () {
+        return !!window.ProjectPreferencesUI?.hasUnsaved();
+      },
+      save: function () {
+        return window.ProjectPreferencesUI.save();
+      },
+      discard: function (how) {
+        if (how === "memory") return window.ProjectPreferencesUI.refresh();
+      },
+    });
+    unsaved.register({
+      id: "settings",
+      label: "設定",
+      isDirty: function () {
+        return !!window.EluSlotSettingsUxMock?.hasUnsaved?.();
+      },
+      save: async function () {
+        const result = await window.EluSlotSettingsUxMock.saveAll();
+        if (!result.ok) throw new Error(result.message);
+      },
+    });
+    unsaved.start().catch(function (err) {
+      setStatus("關閉前的存檔提醒無法使用：" + String(err));
+    });
+  }
+
   /**
-   * 切換專案前：場景有異動則詢問是否存檔。
-   * @returns {"proceed"|"abort"}
+   * 切換專案前：有未存檔的內容則詢問 儲存／不儲存／取消。
+   * 選「不儲存」時，內容到 commit("memory") 才捨棄，切換失敗就不會遺失。
+   * @returns {"abort"|{commit: function(string): Promise<void>}}
    */
   async function confirmLeaveSceneIfDirty() {
-    if (!sceneDirty) return "proceed";
-    const saveFirst = window.confirm(
-      "目前專案場景有未存檔變更。\n\n確定＝先存到目前專案再切換\n取消＝下一步可選擇放棄變更"
-    );
-    if (saveFirst) {
-      try {
-        await saveSceneSgsToProject({ quiet: false });
-        return "proceed";
-      } catch (err) {
-        toast("存檔失敗，已取消切換：" + String(err));
-        setStatus("切換專案中止：場景存檔失敗");
-        return "abort";
-      }
-    }
-    const discard = window.confirm(
-      "放棄未存場景變更並切換專案？\n\n確定＝放棄並切換\n取消＝留在目前專案"
-    );
-    if (!discard) return "abort";
-    clearSceneDirty();
-    return "proceed";
+    const result = await window.UnsavedChanges.confirm("switch");
+    return result.answer === "stay" ? "abort" : result;
+  }
+
+  /** Before another document takes the place of the one in this window. */
+  async function mayReplaceDocument(id) {
+    const result = await window.UnsavedChanges.confirm("document", [id]);
+    return result.answer !== "stay";
   }
 
   function applyWorkSgJson(text) {
@@ -657,6 +757,7 @@
   }
 
   async function openSceneSgbPicker() {
+    if (!(await mayReplaceDocument("scene"))) return;
     try {
       await loadSceneBundleFromProject({ quiet: false });
     } catch (err) {
@@ -1122,6 +1223,7 @@
   }
 
   async function openSceneSgsPicker() {
+    if (!(await mayReplaceDocument("scene"))) return;
     try {
       await loadSceneSgsFromProject({ quiet: false });
     } catch (err) {
@@ -1137,6 +1239,13 @@
   /** 綁定專案後嘗試載入 scene/default.ess（無檔則試舊 .sgs；皆無則略過）。 */
   async function tryLoadProjectSceneQuiet() {
     if (!invoke || !cachedProjectRoot) return;
+    if (sceneDirty) {
+      /* 只有原本沒開專案時會這樣：場景是還沒存過的內容，不可被取代。 */
+      const msg = "目前場景未存檔，所以沒有載入專案裡的場景。";
+      toast(msg);
+      setStatus(msg);
+      return;
+    }
     try {
       await loadSceneSgsFromProject({ quiet: true });
       setStatus("已載入專案場景 " + SCENE_SGS_REL);
@@ -1204,12 +1313,20 @@
       setStatus(msg);
       return;
     }
-    // PD-HOST-01: confirm before app.exit(0). A wizard with content asks about that instead.
+    // PD-HOST-01: confirm before app.exit(0). Unsaved changes, or a wizard with content, ask
+    // about that instead.
+    const unsaved = window.UnsavedChanges ? await window.UnsavedChanges.confirm("quit") : null;
     const wizard = window.ProjectWizardUI;
-    const answer = wizard && wizard.isOpen() ? await wizard.confirmQuit() : "nothing";
+    const answer =
+      unsaved && unsaved.answer === "stay"
+        ? "stay"
+        : wizard && wizard.isOpen()
+          ? await wizard.confirmQuit()
+          : "nothing";
     if (
       answer === "stay" ||
       (answer === "nothing" &&
+        (!unsaved || unsaved.answer === "clean") &&
         typeof window.confirm === "function" &&
         !window.confirm("結束 EluSlot？"))
     ) {
@@ -1219,11 +1336,13 @@
     }
     try {
       setStatus("結束：host_request_shutdown…");
+      if (unsaved) await unsaved.commit("exit");
       await invoke("host_request_shutdown");
       // If exit is deferred, surface a readable status (shell should close).
       toast("正在結束…");
       setStatus("結束：已請求關閉");
     } catch (err) {
+      if (unsaved) unsaved.undo();
       const msg = "結束失敗：" + String(err);
       toast(msg);
       setStatus(msg);
@@ -1386,24 +1505,20 @@
       return;
     }
     const prevRoot = (cachedProjectRoot || "").trim();
-    const switching =
-      prevRoot &&
-      prevRoot.replace(/\\/g, "/").toLowerCase() !==
-        path.replace(/\\/g, "/").toLowerCase();
-    if (switching || (prevRoot && sceneDirty)) {
-      const leave = await confirmLeaveSceneIfDirty();
+    let leave = null;
+    if (prevRoot) {
+      leave = await confirmLeaveSceneIfDirty();
       if (leave === "abort") {
-        toast("已取消" + actionLabel + "（保留目前專案場景）");
+        toast(
+          actionLabel === "新增專案"
+            ? "專案已建立；已取消切換，保留目前專案與未存檔的內容。"
+            : "已取消" + actionLabel + "（保留目前專案與未存檔的內容）"
+        );
         setStatus(actionLabel + "已取消：場景未決");
         return;
       }
     }
     const cur = await invoke("host_get_settings");
-    if (window.ProjectPreferencesUI?.hasUnsaved() &&
-        !window.confirm("切換專案會捨棄尚未儲存的專案偏好，是否繼續？")) {
-      toast(actionLabel === "新增專案" ? "目錄已建立；已取消切換，保留目前專案與偏好草稿。" : "已取消切換專案，保留偏好草稿。");
-      return;
-    }
     const dto = await invoke("host_set_settings", {
       uiTheme: cur.ui_theme || "system",
       locale: cur.locale || "en",
@@ -1411,6 +1526,7 @@
       boardPath: cur.board_path === "PROJECT-BOARD.xml" ? "" : cur.board_path || null,
       projectRoot: path,
     });
+    if (leave && leave.commit) await leave.commit("memory");
     applyProjectBindingFromDto(dto);
     applySettingsDto(dto);
     if (window.ProjectPreferencesUI) window.ProjectPreferencesUI.refresh();
@@ -5492,6 +5608,7 @@
   };
   const ARCH_SNAP_PX = 8;
   const ARCH_LS_KEY = "sgenaxis.arch.draft.v1";
+  const ARCH_RECORD_LS_KEY = ARCH_LS_KEY + ".saved";
   const ARCH_XML_MIME = "application/xml";
   const ARCH_XML_DEFAULT_NAME = "default.esml";
 
@@ -6507,7 +6624,47 @@
     );
   }
 
+  /**
+   * Beside the draft: whether it was saved, and the last saved content ({dirty, xml}; xml is
+   * null if nothing was ever saved). Belongs to the main window; the other windows run the
+   * same code but do not show the architecture.
+   */
+  function readArchRecord() {
+    try {
+      return JSON.parse(localStorage.getItem(ARCH_RECORD_LS_KEY));
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function writeArchRecord(dirty, xml) {
+    if (isUiDesignStandalone()) return;
+    try {
+      localStorage.setItem(ARCH_RECORD_LS_KEY, JSON.stringify({ dirty: dirty, xml: xml }));
+    } catch (_e) {
+      /* ignore quota */
+    }
+  }
+
+  /** The next start begins with what was saved last. */
+  function forgetArchDraft() {
+    const record = readArchRecord();
+    const xml = record ? record.xml : null;
+    if (xml == null) localStorage.removeItem(ARCH_LS_KEY);
+    else localStorage.setItem(ARCH_LS_KEY, xml);
+    writeArchRecord(false, xml);
+  }
+
+  /** The program did not end after all. */
+  function keepArchDraft() {
+    const record = readArchRecord();
+    localStorage.setItem(ARCH_LS_KEY, archDocToXml(archDoc));
+    writeArchRecord(archDirty, record ? record.xml : null);
+  }
+
   function persistArchDraft(opts) {
+    const quiet = !!(opts && opts.quiet);
+    if (quiet && isUiDesignStandalone()) return;
     try {
       if (!archDoc.meta) archDoc.meta = {};
       archDoc.meta.encoding = "xml";
@@ -6516,13 +6673,19 @@
       }
       rememberArchViewport(archViewportKey());
       ensureArchDocUuids(archDoc);
-      localStorage.setItem(ARCH_LS_KEY, archDocToXml(archDoc));
+      const xml = archDocToXml(archDoc);
+      localStorage.setItem(ARCH_LS_KEY, xml);
+      if (!sceneDirtySuppress && !archDirty) {
+        const record = readArchRecord();
+        archDirty = !quiet;
+        writeArchRecord(archDirty, quiet ? xml : record ? record.xml : null);
+      }
     } catch (_e) {
       /* ignore quota */
     }
     const pathEl = document.getElementById("arch-xml-path");
     if (pathEl) pathEl.textContent = archXmlPathHint || ARCH_XML_DEFAULT_NAME;
-    if (!(opts && opts.quiet)) markSceneDirty();
+    if (!quiet) markSceneDirty();
   }
 
   function loadArchDraft() {
@@ -6544,8 +6707,13 @@
       }
       if (!doc) return;
       applyArchDoc(doc, { quiet: true });
+      const record = readArchRecord();
+      /* 沒有紀錄的舊草稿不知道是否存過：保留內容，並標為未存檔一次。 */
+      if (!record) writeArchRecord(true, archDocToXml(archDoc));
+      archDirty = !isUiDesignStandalone() && (!record || record.dirty);
       /* 立刻以 XML 覆寫 LS（載入草稿不算場景異動） */
       persistArchDraft({ quiet: true });
+      if (archDirty) markSceneDirty();
     } catch (_e) {
       /* ignore */
     }
@@ -14729,6 +14897,13 @@
     const n = selectedDesignNode();
     if (!n) return;
     if (!n.props) n.props = {};
+    // Leaving a field without a change is no change. What this function always fills in must
+    // not look like one.
+    ensureUiKindProperties(n);
+    n.behaviorHints = n.behaviorHints || [];
+    n.bddHint = n.bddHint || "";
+    n.tddHint = n.tddHint || "";
+    const before = JSON.stringify(designDoc);
     const nameEl = document.getElementById("desName");
     const xEl = document.getElementById("desX");
     const yEl = document.getElementById("desY");
@@ -14779,8 +14954,8 @@
       });
     }
     if (n.type !== "Form") applyDesignSnap(n);
-    touchDesignDirty();
     designDoc.product_pass = false;
+    if (JSON.stringify(designDoc) !== before) touchDesignDirty();
     renderDesignCanvas();
     fillDesignProps();
   }
@@ -15054,26 +15229,31 @@
       return;
     }
     try {
-      const args = { doc: designDoc, rel_path: UIDESIGN_DESIGN_REL };
-      if (cachedProjectRoot) args.project_root = cachedProjectRoot;
-      const dto = await invoke("uidesign_save_design", { args: args });
-      if (dto && dto.product_pass === true) {
-        setUidesignStatus("契約違反：design 不得 product_pass=true", true);
-        return;
-      }
-      designDirty = false;
-      if (dto && dto.path) setUidesignPathDisplay(dto.path);
-      setUidesignStatus(
-        (dto && dto.message) || "已儲存 .sgendesign（非產品 PASS）",
-        false
-      );
-      setUidesignStatusBadge("狀態：已存（非驗收 PASS）", "ok");
-      renderDesignCanvas();
-      toast("已儲存 .sgendesign");
+      await saveUidesign();
     } catch (err) {
-      setUidesignStatus("儲存失敗：" + String(err), true);
+      setUidesignStatus("儲存失敗：" + String((err && err.message) || err), true);
       toast("儲存失敗");
     }
+  }
+
+  async function saveUidesign() {
+    const saving = JSON.stringify(designDoc);
+    const args = { doc: designDoc, rel_path: UIDESIGN_DESIGN_REL };
+    if (cachedProjectRoot) args.project_root = cachedProjectRoot;
+    const dto = await invoke("uidesign_save_design", { args: args });
+    if (dto && dto.product_pass === true) {
+      throw new Error("契約違反：design 不得 product_pass=true");
+    }
+    savedDesign = saving;
+    designDirty = JSON.stringify(designDoc) !== saving;
+    if (dto && dto.path) setUidesignPathDisplay(dto.path);
+    setUidesignStatus(
+      (dto && dto.message) || "已儲存 .sgendesign（非產品 PASS）",
+      false
+    );
+    setUidesignStatusBadge("狀態：已存（非驗收 PASS）", "ok");
+    renderDesignCanvas();
+    toast("已儲存 .sgendesign");
   }
 
   async function cmdUidesignLoad() {
@@ -15085,6 +15265,7 @@
       toast("開啟 NOT RUN（無 IPC）");
       return;
     }
+    if (designDirty && !(await mayReplaceDocument(isUiDesignStandalone() ? "design" : "scene"))) return;
     try {
       const args = { rel_path: UIDESIGN_DESIGN_REL };
       if (cachedProjectRoot) args.project_root = cachedProjectRoot;
@@ -15099,6 +15280,7 @@
       if (!designDoc.meta) designDoc.meta = {};
       normalizeDesignFormRootSize();
       designDirty = false;
+      savedDesign = JSON.stringify(designDoc);
       setDesignGridPx(
         designDoc.meta.gridSize != null
           ? designDoc.meta.gridSize
@@ -16783,6 +16965,8 @@
   } catch (_sgb) {
     /* scene pack UI optional */
   }
+
+  registerUnsavedSources();
 
   // PD-WIRE-BOOT-01: 啟動且已有設定 → auto load_local_board＋git（假資料優先）
   try {

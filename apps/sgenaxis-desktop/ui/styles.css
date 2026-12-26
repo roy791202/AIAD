@@ -1697,20 +1697,31 @@ html.is-uidesign-standalone #toast-root {
   color: var(--text-primary);
 }
 
+#unsaved-ask,
 #project-wizard-ask {
   width: min(400px, calc(100vw - 32px));
   margin: auto;
 }
 
+#unsaved-ask ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+#unsaved-ask [role="alert"] {
+  white-space: pre-line;
+}
+#unsaved-ask h2,
 #project-wizard-ask h2 {
   margin: 0 0 8px;
 }
 
+#unsaved-ask button:focus-visible,
 #project-wizard-ask button:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
 
+#unsaved-ask .unsaved-actions,
 #project-wizard-ask .project-wizard-actions,
 #project-wizard-dialog .project-wizard-actions {
   display: flex;
@@ -1720,6 +1731,8 @@ html.is-uidesign-standalone #toast-root {
   margin-top: 10px;
 }
 
+#unsaved-ask .tool-btn.primary,
+#unsaved-ask .tool-btn.primary:hover,
 #project-wizard-ask .tool-btn.primary,
 #project-wizard-ask .tool-btn.primary:hover,
 #project-wizard-dialog .tool-btn.primary,
