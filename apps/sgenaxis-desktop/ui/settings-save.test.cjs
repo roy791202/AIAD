@@ -121,7 +121,7 @@ function start(disk, options) {
     document, console, setTimeout: () => 0, clearTimeout() {}, invoke: opts.browser ? null : invoke,
     localStorage: {
       getItem: (k) => disk.local[k] ?? null,
-      setItem: (k, v) => { if (opts.localFails) throw new Error("no space"); disk.local[k] = String(v); },
+      setItem: (k, v) => { if (opts.localFails && opts.localFails()) throw new Error("no space"); disk.local[k] = String(v); },
     },
     toast: (text) => toasts.push(text), setStatus() {}, updateToolbarBinding() {},
     isForbiddenDemoRoot: (r) => r === "/demo/root", sceneDirty: false,
@@ -231,6 +231,59 @@ test("each theme is saved alone and is there after a restart", async () => {
   }
 });
 
+test("theme and language do not change each other", async () => {
+  // No value here is a default of the host or of the page, so a fallback cannot pass by luck.
+  for (const before of [{ ui_theme: "light", locale: "ja" }, { ui_theme: "dark", locale: "zh-TW" }]) {
+    for (const [key, value, change] of [
+      ["ui.theme", before.ui_theme === "light" ? "lavender" : "light", { ui_theme: before.ui_theme === "light" ? "dark" : "light" }],
+      ["ui.language", before.locale === "ja" ? "zh-TW" : "en", { locale: before.locale === "ja" ? "zh-TW" : "en" }],
+    ]) {
+      const h = start(newDisk(before));
+      await h.openPage();
+      h.choose(key, value);
+      await h.save();
+      assert.deepEqual(h.disk.host, hostSettings({ ...before, ...change }), key + " from " + JSON.stringify(before));
+    }
+  }
+});
+
+test("a failed save is not a success: the change stays open and can be saved again", async () => {
+  for (const [name, key, value, stored] of [
+    ["host", "ui.theme", "light", (disk) => disk.host.ui_theme === "light"],
+    ["browser storage", "ui.accent", "mint", (disk) => (disk.local[KEY] || "").includes("mint")],
+  ]) {
+    for (const way of ["save", "menuSave"]) {
+      const label = name + ", " + way;
+      const options = { broken: true };
+      const h = start(newDisk(), {
+        fail: (command) => options.broken && name === "host" && command === "host_set_settings" && "disk is full",
+        localFails: () => options.broken && name !== "host",
+      });
+      await h.openPage();
+      h.choose(key, value);
+      const said = h.toasts.length;
+      await h[way]();
+      assert.equal(stored(h.disk), false, label);
+      assert.equal(h.draft().personal[key], value, label + ": the change is kept");
+      assert.equal(h.node("settings-ux-page-dirty").hidden, false, label + ": still marked as not saved");
+      assert.equal(h.node("settings-ux-save").disabled, false, label + ": can be pressed again");
+      if (way === "save") assert.equal(h.node("settings-ux-dialog").open, true, label + ": the failure is shown");
+      else {
+        assert.equal(h.toasts.length, said + 1, label + ": one message");
+        assert.equal(h.calls.some((c) => c.command === "file_save"), false, label + ": does not go on as if saved");
+      }
+      assert.doesNotMatch(h.messages(), /已儲存/, label);
+
+      options.broken = false;
+      await h[way]();
+      assert.equal(stored(h.disk), true, label + ": the second try is stored");
+      assert.equal(h.node("settings-ux-page-dirty").hidden, true, label);
+      assert.equal(h.node("settings-ux-save").disabled, true, label);
+      assert.match(h.messages(), /已儲存 1 項/, label);
+    }
+  }
+});
+
 test("the menu item saves a changed field of the page", async () => {
   const h = start(newDisk());
   await h.openPage();
@@ -254,7 +307,7 @@ test("a refused save says why, keeps the draft and does not say saved", async ()
 });
 
 test("a preference that cannot be stored is not called saved", async () => {
-  const h = start(newDisk(), { localFails: true });
+  const h = start(newDisk(), { localFails: () => true });
   await h.openPage();
   h.choose("ui.accent", "mint");
   await h.save();
