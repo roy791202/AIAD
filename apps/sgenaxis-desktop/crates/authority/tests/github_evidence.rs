@@ -1,10 +1,12 @@
-//! Where the evidence of each gate may come from. Recorded answers only: nothing here
-//! connects anywhere.
+//! Where the evidence of each gate may come from, and what is merged because of it. Recorded
+//! answers only: nothing here connects anywhere or merges anything.
 mod support;
 
+use eluslot_authority::adapters::audit_file::FileAuditStore;
 use eluslot_authority::adapters::certification_fake::FakeCertification;
 use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::command_fake::CommandAnswer;
+use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
 use eluslot_authority::adapters::github::status::{
     EvidenceSources, GitHubStatus, RequiredCheck, RequiredStatus,
 };
@@ -14,13 +16,15 @@ use eluslot_authority::adapters::policy_fake::FakePolicy;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
 use eluslot_authority::adapters::seam::{CommandOutput, CommandRunner, Secret};
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
-use eluslot_authority::app::evaluate::EvaluatePorts;
+use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
+use eluslot_authority::app::execute::{execute, ExecutePorts};
 use eluslot_authority::app::reconcile::{reconcile, ReconcilePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::core::evaluator::authorize;
 use eluslot_authority::ports::*;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use support::{qualified_merge_snapshot, HEAD};
 use GateState::{Failed, Passed, Pending, Unknown};
@@ -929,4 +933,297 @@ fn s_p3_03_11_merged_and_checked_is_complete() {
         reconciled(&[going(), failed])[1],
         BlockDownstreamAndEscalate
     );
+}
+
+// --- Reading and merging together ----------------------------------------------------------
+
+const SECRET: &str = "github_pat_FAKE_TEST";
+
+/// Answers as `before` until a merge is sent, and as `after` from then on.
+struct Merging {
+    before: Site,
+    after: Site,
+    answer: CommandAnswer,
+    sent: Mutex<Vec<String>>,
+}
+
+impl Merging {
+    fn new(before: Site) -> Self {
+        Self {
+            before,
+            after: Site::merged(),
+            answer: ended(0, ""),
+            sent: Mutex::default(),
+        }
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+fn ended(exit_code: i32, stderr: &str) -> CommandAnswer {
+    Ok(CommandOutput {
+        exit_code: Some(exit_code),
+        stdout: SECRET.into(),
+        stderr: stderr.into(),
+    })
+}
+
+impl CommandRunner for Merging {
+    fn run(&self, program: &str, args: &[&str], secret: Option<&Secret>) -> CommandAnswer {
+        if args[0] == "api" {
+            let is_sent = !self.sent().is_empty();
+            let site = if is_sent { &self.after } else { &self.before };
+            return site.run(program, args, secret);
+        }
+        self.sent.lock().unwrap().push(args.join(" "));
+        self.answer.clone()
+    }
+}
+
+/// What is known without the platform.
+fn known() -> RequestSnapshot {
+    qualified_merge_snapshot()
+}
+
+fn with_ports<T>(
+    known: &RequestSnapshot,
+    runner: &Merging,
+    audit: &mut dyn AuditStorePort,
+    act: impl FnOnce(&mut ExecutePorts<'_>) -> T,
+) -> T {
+    let identity = || {
+        MockIdentity::default()
+            .with_issuer("owner")
+            .with_approval("owner", "approval-1")
+    };
+    let mut registry = InMemoryRegistry::new(Arc::new(identity()));
+    if let Some(grant) = known.grant.clone() {
+        registry.register_verified(grant).unwrap();
+    }
+    let policy = FakePolicy::new("", "");
+    policy.set_answer(Ok(known.policy.clone().unwrap()));
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    act(&mut ExecutePorts {
+        evidence: EvaluatePorts {
+            registry: &registry,
+            identity: &identity(),
+            certification: &FakeCertification::new(known.certification.unwrap()),
+            clock: &FixedClock::new(known.now.clone().unwrap()),
+            policy: &policy,
+            platform: &GitHubStatus::new(runner, &secrets, sources()),
+            audit,
+        },
+        idempotency: &mut InMemoryIdempotencyStore::default(),
+        merge: &mut GitHubMergeExecutor::new(runner, &secrets),
+        publish: None,
+    })
+}
+
+type Outcome = Result<ExecutorOutcome, Refusal>;
+
+/// Evaluated, and then executed with that decision.
+fn asked(
+    known: &RequestSnapshot,
+    runner: &Merging,
+    audit: &mut dyn AuditStorePort,
+) -> (Decision, Outcome) {
+    with_ports(known, runner, audit, |ports| {
+        let decision = evaluate(&mut ports.evidence, &known.request);
+        let outcome = execute(ports, &known.request, &decision);
+        (decision, outcome)
+    })
+}
+
+/// Executed with a decision that nobody made.
+fn insisted(known: &RequestSnapshot, runner: &Merging) -> Outcome {
+    let made_up = Decision::Allowed(Rationale {
+        reason: "says who".into(),
+        evidence_refs: vec!["nothing".into()],
+    });
+    let mut audit = Kept::default();
+    let outcome = with_ports(known, runner, &mut audit, |ports| {
+        execute(ports, &known.request, &made_up)
+    });
+    let is_allowed = |e: &AuditEvent| matches!(e.decision, Decision::Allowed(_));
+    assert!(outcome.is_ok() || !audit.0.iter().any(is_allowed));
+    outcome
+}
+
+/// A pull request that changes this one file.
+fn changing(path: &str) -> Site {
+    let address = format!("https://api.github.com/repos/example/repo/contents/{path}?ref={HEAD}");
+    let of = |commit: &str| format!("git/trees/{commit}?recursive=1");
+    let renamed = |tree: &mut Value| tree["tree"][0]["path"] = json!(path);
+    Site::ready()
+        .change("pulls/7/files?per_page=100&page=1", |files| {
+            files[0]["filename"] = json!(path);
+            files[0]["contents_url"] = json!(address);
+        })
+        .change(&of(BASE), renamed)
+        .change(&of(HEAD), renamed)
+}
+
+#[test]
+fn s_p3_03_4_protected_path_not_called() {
+    // Of files in the product folders, one merge is sent.
+    let runner = Merging::new(changing("apps/shop/x"));
+    let (decision, outcome) = asked(&known(), &runner, &mut Kept::default());
+    assert!(matches!(decision, Decision::Allowed(_)), "{decision:?}");
+    assert_eq!(outcome, Ok(ExecutorOutcome::CompleteAndTrigger));
+    let expected =
+        format!("pr merge 7 --repo github.com/example/repo --squash --match-head-commit {HEAD}");
+    assert_eq!(runner.sent(), [expected]);
+
+    let mut listed = known();
+    let list = &mut listed.policy.as_mut().unwrap().protected_paths;
+    list.push("apps/shop/".into());
+    let mut no_grant = known();
+    no_grant.grant = None;
+    for (path, known) in [
+        (".github/workflows/ci.yml", known()),
+        ("CODEOWNERS", known()),
+        ("apps/sgenaxis-desktop/crates/authority/src/lib.rs", known()),
+        // Only the configured list has it.
+        ("apps/shop/x", listed),
+        (".github/workflows/ci.yml", no_grant),
+    ] {
+        let runner = Merging::new(changing(path));
+        let mut audit = Kept::default();
+        let (decision, outcome) = asked(&known, &runner, &mut audit);
+        let Decision::Denied(why) = &decision else {
+            panic!("{path}: {decision:?}");
+        };
+        assert!(why.reason.contains("protected path"), "{path}: {why:?}");
+        assert!(matches!(outcome, Err(Refusal::Denied(_))), "{path}");
+        assert!(matches!(insisted(&known, &runner), Err(Refusal::Denied(_))));
+        assert_eq!(runner.sent(), [""; 0], "{path}");
+        assert_eq!(audit.0.len(), 1, "{path}");
+    }
+}
+
+/// Whichever condition is not met, the merge command is not sent, not even if told to.
+#[test]
+fn s_p3_03_4_nothing_is_sent_unless_all_is_met() {
+    let ready = |change: &dyn Fn(&mut Value)| Site::ready().change(PULL, change);
+    let failed = || json!("failure");
+    let trees = format!("git/trees/{HEAD}?recursive=1");
+    let sites = [
+        ready(&|p| p["head"]["sha"] = json!(OTHER)),
+        ready(&|p| p["base"]["ref"] = json!("main")),
+        ready(&|p| p["state"] = json!("closed")),
+        ready(&|p| p["draft"] = json!(true)),
+        ready(&|p| p["mergeable"] = json!(false)),
+        ready(&|p| p["mergeable"] = json!(null)),
+        ready(&|p| p["mergeable_state"] = json!("blocked")),
+        ready(&|p| p["mergeable_state"] = json!("behind")),
+        Site::ready().without(PULL),
+        Site::ready().without(CI_JOBS),
+        Site::ready().without(STATUSES),
+        Site::ready().without(REVIEWS),
+        Site::ready().without("pulls/7/files?per_page=100&page=1"),
+        Site::ready().without(&trees),
+        Site::ready().change(&trees, |t| t["tree"][0]["mode"] = json!("100755")),
+        Site::ready().with(CI_JOBS, jobs(11, HEAD, "tests", "completed", failed())),
+        Site::ready().with(CI_JOBS, jobs(11, HEAD, "tests", "queued", json!(null))),
+        Site::ready().with(SCAN_JOBS, jobs(12, HEAD, "scan", "completed", failed())),
+        Site::ready().with(STATUSES, json!([status_of(1, bot(), "failure")])),
+        Site::ready().with(REVIEWS, json!([])),
+        Site::ready().with("rules/branches/develop?per_page=100", json!([])),
+        // It is merged already.
+        Site::merged(),
+    ];
+    let mut cases: Vec<(RequestSnapshot, Site)> = sites.map(|site| (known(), site)).into();
+    let changes: [&dyn Fn(&mut RequestSnapshot); 9] = [
+        &|k| k.grant = None,
+        &|k| k.grant.as_mut().unwrap().target = "main".into(),
+        &|k| k.grant.as_mut().unwrap().expires_at = "2026-12-02T00:00:00Z".into(),
+        &|k| k.policy.as_mut().unwrap().dispatch_enabled = false,
+        &|k| k.policy.as_mut().unwrap().budget_available = false,
+        &|k| k.policy.as_mut().unwrap().protected_paths.clear(),
+        &|k| k.request.subject = "agent-y".into(),
+        &|k| k.request.head_sha = None,
+        &|k| k.request.pr_number = Some(8),
+    ];
+    for change in changes {
+        let mut known = known();
+        change(&mut known);
+        cases.push((known, Site::ready()));
+    }
+    for (at, (known, site)) in cases.into_iter().enumerate() {
+        let runner = Merging::new(site);
+        let (decision, outcome) = asked(&known, &runner, &mut Kept::default());
+        assert!(!matches!(decision, Decision::Allowed(_)), "case {at}");
+        let is_done = |o: &Outcome| *o == Ok(ExecutorOutcome::CompleteAndTrigger);
+        assert!(!is_done(&outcome), "case {at}");
+        assert!(!is_done(&insisted(&known, &runner)), "case {at}");
+        assert_eq!(runner.sent(), [""; 0], "case {at}");
+    }
+}
+
+/// The audit file after a merge that worked, was refused, and ended unclearly.
+#[test]
+fn s_p3_03_7_no_secret_in_audit() {
+    let refused =
+        "GraphQL: Repository rule violations found\n\ngithub_pat_FAKE_TEST\n (mergePullRequest)";
+    let id = format!("github-merge-{MERGED}");
+    for (name, answer, after, expected, written_id) in [
+        (
+            "merged",
+            ended(0, SECRET),
+            Site::merged(),
+            "ALLOWED",
+            json!(id),
+        ),
+        (
+            "refused",
+            ended(1, refused),
+            Site::ready(),
+            "BLOCKED",
+            json!(null),
+        ),
+        (
+            "unclear",
+            ended(1, SECRET),
+            Site::ready(),
+            "RECONCILE",
+            json!(null),
+        ),
+        (
+            "no_answer",
+            Err(PortError::Unavailable(SECRET.into())),
+            Site::ready(),
+            "RECONCILE",
+            json!(null),
+        ),
+    ] {
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("github_evidence");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(format!("{name}.jsonl"));
+        if file.exists() {
+            std::fs::remove_file(&file).unwrap();
+        }
+        let mut runner = Merging::new(Site::ready());
+        (runner.answer, runner.after) = (answer, after);
+        let mut store = FileAuditStore::open(&file).unwrap();
+        let (decision, outcome) = asked(&known(), &runner, &mut store);
+        drop(store);
+        assert_eq!(runner.sent().len(), 1, "{name}");
+
+        let text = std::fs::read_to_string(&file).unwrap();
+        let shown = format!("{text} {decision:?} {outcome:?}");
+        for word in ["FAKE", "github_pat", "approval-1", "Bearer", "token"] {
+            assert!(!shown.contains(word), "{name}: {word} in {shown}");
+        }
+        let lines: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let last = lines.last().unwrap();
+        assert_eq!(last["decision"], expected, "{name}: {text}");
+        assert_eq!(last["external_operation_id"], written_id, "{name}");
+        // Evaluated, allowed to be sent, and what came of it.
+        assert_eq!(lines.len(), 3, "{name}: {text}");
+    }
 }

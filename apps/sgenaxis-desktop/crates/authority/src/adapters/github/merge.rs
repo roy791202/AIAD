@@ -66,12 +66,14 @@ fn is_ready(pull: &Pull, head: &str, target: &str) -> bool {
 enum RefusedFor {
     /// The platform did not find the expected head.
     Head,
-    /// `gh` did not send it, as the platform shows that it cannot be merged.
+    /// The pull request may not be merged as it is: either `gh` saw that and did not send it,
+    /// or the protection of the platform turned it down.
     State,
 }
 
-/// `None` for every end that is not known to be a refusal. Only the first line counts, and
-/// only as a whole: the texts of `gh` 2 for this very pull request.
+/// `None` for every end that is not known to be a refusal. The first line counts, and only
+/// as a whole: the texts of `gh` 2 for this very pull request, and of the platform. The rules
+/// that were violated are on further lines and can be any; only the end of them is known.
 fn refusal(output: &CommandOutput, (repository, number): (&str, u64)) -> Option<RefusedFor> {
     if output.exit_code != Some(1) {
         return None;
@@ -79,6 +81,10 @@ fn refusal(output: &CommandOutput, (repository, number): (&str, u64)) -> Option<
     let said = output.stderr.lines().next()?;
     if said == HEAD_CHANGED {
         return Some(RefusedFor::Head);
+    }
+    let is_of_merge = output.stderr.trim_end().ends_with(OF_THE_MERGE);
+    if said == NOT_REVIEWED || (said == AGAINST_RULES && is_of_merge) {
+        return Some(RefusedFor::State);
     }
     let start = format!("X Pull request {repository}#{number} is not mergeable: ");
     let why = said.strip_prefix(&start)?.strip_suffix('.')?;
@@ -88,6 +94,9 @@ fn refusal(output: &CommandOutput, (repository, number): (&str, u64)) -> Option<
 const NOT_KNOWN: &str = "it is not known whether the merge was done";
 const HEAD_CHANGED: &str =
     "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)";
+const NOT_REVIEWED: &str = "GraphQL: At least 1 approving review is required by reviewers with write access. (mergePullRequest)";
+const AGAINST_RULES: &str = "GraphQL: Repository rule violations found";
+const OF_THE_MERGE: &str = "(mergePullRequest)";
 const NOT_MERGEABLE: [&str; 3] = [
     "the base branch policy prohibits the merge",
     "the head branch is not up to date with the base branch",
