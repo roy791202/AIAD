@@ -10,14 +10,14 @@ use eluslot_authority::adapters::github::status::{GitHubStatus, RequiredCheck};
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
-use eluslot_authority::adapters::seam::CommandOutput;
+use eluslot_authority::adapters::seam::{CommandOutput, CommandRunner, Secret};
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
 use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::core::evaluator::authorize;
 use eluslot_authority::ports::{AuditStorePort, PlatformStatusPort, PortError, RegistryPort};
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use support::source::{source_files, tokenize, Kind, Token};
 use support::{qualified_merge_snapshot, HEAD};
 
@@ -128,6 +128,7 @@ fn compare_answer(base: &str, head: &str, merge_base: &str) -> Value {
 }
 
 /// The answers for a pull request that is ready, in the order in which they are asked for.
+/// `Platform` adds the two commits compared and the two trees, before the last one.
 fn ready() -> Vec<Value> {
     vec![
         pull(),
@@ -138,11 +139,168 @@ fn ready() -> Vec<Value> {
         pull(),
     ]
 }
+/// Answers in order, but the two commits compared and the two trees by what is asked for: as
+/// they have to be for the changed files among the answers, unless a test sets them.
+struct Platform {
+    in_order: FakeCommandRunner,
+    compared: Option<CommandAnswer>,
+    /// Of the merge base and of the head.
+    trees: [CommandAnswer; 2],
+    asked: Mutex<Vec<RecordedCommand>>,
+}
+
+/// Path, mode, type and content of the entries of a tree.
+type Entries = Vec<(String, &'static str, &'static str, String)>;
+
+fn blob(path: &str, mode: &'static str, content: char) -> Entries {
+    vec![(path.into(), mode, "blob", content.to_string().repeat(40))]
+}
+
+fn plain(path: &str, content: char) -> Entries {
+    blob(path, "100644", content)
+}
+
+/// A directory, which every tree has for what is in it.
+fn directory(path: &str, content: char) -> Entries {
+    vec![(
+        path.into(),
+        "040000",
+        "tree",
+        content.to_string().repeat(40),
+    )]
+}
+
+fn link(path: &str, content: char) -> Entries {
+    blob(path, "120000", content)
+}
+
+fn submodule(path: &str, content: char) -> Entries {
+    vec![(
+        path.into(),
+        "160000",
+        "commit",
+        content.to_string().repeat(40),
+    )]
+}
+
+/// Stands for the commit in a tree until it is known which one was asked for.
+const ASKED: &str = "the commit that was asked for";
+
+fn tree(commit: &str, entries: &Entries) -> Value {
+    let entries = entries.iter().map(|(path, mode, kind, sha)| {
+        json!({ "path": path, "mode": mode, "type": kind, "sha": sha, "url": HOSTILE })
+    });
+    let entries: Vec<Value> = entries.collect();
+    json!({ "sha": commit, "url": HOSTILE, "tree": entries, "truncated": false })
+}
+
+/// The trees that these changed files come from, all of them ordinary.
+fn trees_of(files: &[Value]) -> [Entries; 2] {
+    let (mut before, mut after) = (Entries::new(), Entries::new());
+    for file in files {
+        let name = file["filename"].as_str().unwrap_or_default();
+        let previous = file["previous_filename"].as_str().unwrap_or_default();
+        let status = file["status"].as_str().unwrap_or_default();
+        match status {
+            "added" => after.extend(plain(name, 'b')),
+            "removed" => before.extend(plain(name, 'a')),
+            "renamed" => {
+                before.extend(plain(previous, 'a'));
+                after.extend(plain(name, 'a'));
+            }
+            "copied" => {
+                // It can be changed as well, by an entry of its own.
+                let is_listed = files.iter().any(|f| f["filename"] == previous);
+                if !is_listed {
+                    before.extend(plain(previous, 'a'));
+                    after.extend(plain(previous, 'a'));
+                }
+                after.extend(plain(name, 'a'));
+            }
+            "unchanged" => {
+                before.extend(plain(name, 'a'));
+                after.extend(plain(name, 'a'));
+            }
+            _ => {
+                before.extend(plain(name, 'a'));
+                after.extend(plain(name, 'b'));
+            }
+        }
+    }
+    [before, after]
+}
+
+impl Platform {
+    fn new(answers: Vec<CommandAnswer>) -> Self {
+        let pages = answers.iter().flatten();
+        let pages = pages.filter_map(|page| serde_json::from_str::<Value>(&page.stdout).ok());
+        let files: Vec<Value> = pages
+            .filter_map(|page| page.as_array().cloned())
+            .flatten()
+            .filter(|file| file.get("filename").is_some())
+            .collect();
+        let [before, after] = trees_of(&files);
+        Self {
+            in_order: FakeCommandRunner::new(answers),
+            compared: None,
+            // The commit is filled in when it is asked for.
+            trees: [
+                printed(&tree(ASKED, &before)),
+                printed(&tree(ASKED, &after)),
+            ],
+            asked: Mutex::default(),
+        }
+    }
+
+    fn compared(mut self, answer: CommandAnswer) -> Self {
+        self.compared = Some(answer);
+        self
+    }
+
+    fn trees(mut self, before: &Entries, after: &Entries) -> Self {
+        self.trees = [before, after].map(|entries| printed(&tree(ASKED, entries)));
+        self
+    }
+
+    fn calls(&self) -> Vec<RecordedCommand> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl CommandRunner for Platform {
+    fn run(&self, program: &str, args: &[&str], credential: Option<&Secret>) -> CommandAnswer {
+        let path = *args.last().unwrap();
+        self.asked.lock().unwrap().push(RecordedCommand {
+            program: program.into(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            has_credential: credential.is_some(),
+        });
+        let name = path.split('?').next().unwrap();
+        if let Some((_, range)) = name.split_once("/compare/") {
+            let (base, head) = range.split_once("...").unwrap();
+            let usual = || printed(&compare_answer(base, head, MERGE_BASE));
+            return self.compared.clone().unwrap_or_else(usual);
+        }
+        if let Some((_, commit)) = name.split_once("/git/trees/") {
+            let asked = self.calls();
+            let is_tree = |call: &&RecordedCommand| call.args[9].contains("/git/trees/");
+            let mut answer = self.trees[asked.iter().filter(is_tree).count() - 1].clone();
+            if let Ok(output) = &mut answer {
+                output.stdout = output.stdout.replace(ASKED, commit);
+            }
+            return answer;
+        }
+        self.in_order.run(program, args, credential)
+    }
+}
+
 const RUNS: usize = 1;
 const JOBS: usize = 2;
 const RULES: usize = 3;
 const FILES: usize = 4;
 const LAST: usize = 5;
+/// The two commits compared, and the two trees.
+const COMPARING: usize = 3;
 
 fn printed(answer: &Value) -> CommandAnswer {
     Ok(CommandOutput {
@@ -164,9 +322,12 @@ fn request() -> AuthorityRequest {
 }
 
 fn ask(answers: Vec<CommandAnswer>) -> Result<PlatformStatus, PortError> {
-    let runner = FakeCommandRunner::new(answers);
+    ask_on(&Platform::new(answers))
+}
+
+fn ask_on(runner: &Platform) -> Result<PlatformStatus, PortError> {
     let secrets = FakeSecretSource::with_secret(SECRET);
-    GitHubStatus::new(&runner, &secrets, required()).status(&request())
+    GitHubStatus::new(runner, &secrets, required()).status(&request())
 }
 
 fn read(answers: &[Value]) -> PlatformStatus {
@@ -257,7 +418,7 @@ fn s_p3_01_1_maps_passing_checks() {
 /// Exactly these reads, each with the credential, and nothing foreign in them.
 #[test]
 fn s_p3_01_1_asks_only_to_read() {
-    let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+    let runner = Platform::new(ready().iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
     let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
     assert!(status.is_ok());
@@ -270,6 +431,9 @@ fn s_p3_01_1_asks_only_to_read() {
         format!("{runs}/11/jobs?filter=latest&per_page=100&page=1"),
         "repos/example/repo/rules/branches/develop?per_page=100".to_owned(),
         format!("{pull}/files?per_page=100&page=1"),
+        format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2"),
+        format!("repos/example/repo/git/trees/{MERGE_BASE}?recursive=1"),
+        format!("repos/example/repo/git/trees/{HEAD}?recursive=1"),
         pull.to_owned(),
     ];
     let paths: Vec<&str> = calls.iter().map(|c| c.args[9].as_str()).collect();
@@ -297,7 +461,7 @@ fn s_p3_01_1_branch_with_a_slash_is_one_name() {
     let mut request = request();
     request.target = "release/1.2".into();
     let answers = with_pull(|p| p["base"]["ref"] = json!("release/1.2"));
-    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let runner = Platform::new(answers.iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
     let status = GitHubStatus::new(&runner, &secrets, required()).status(&request);
     let status = status.unwrap();
@@ -678,7 +842,7 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
         ]);
         let answers = [pull(), runs(vec![run(11, CI, 5)]), jobs.clone(), jobs];
         let answers = answers.into_iter().chain(ready().split_off(RULES));
-        let runner = FakeCommandRunner::new(answers.map(|a| printed(&a)).collect());
+        let runner = Platform::new(answers.map(|a| printed(&a)).collect());
         let secrets = FakeSecretSource::with_secret(SECRET);
         let status = GitHubStatus::new(&runner, &secrets, required).status(&request());
         status.unwrap().ci.state
@@ -705,7 +869,7 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
 #[test]
 fn s_p3_01_1_no_required_check_is_unknown() {
     let answers = [vec![pull()], ready().split_off(RULES)].concat();
-    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let runner = Platform::new(answers.iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
     let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request());
     let status = status.unwrap();
@@ -889,7 +1053,7 @@ fn page(total: u64, items: Vec<Value>) -> Value {
 
 fn read_with_pages(pages: Vec<Value>) -> (PlatformStatus, Vec<String>) {
     let answers = [vec![pull()], pages, ready()[JOBS..].to_vec()].concat();
-    let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+    let runner = Platform::new(answers.iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
     let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
     let calls = runner.calls();
@@ -1022,7 +1186,7 @@ fn s_p3_01_1_foreign_text_is_not_passed_on() {
     for name in foreign {
         // The rules of such a branch are not asked for.
         let answers = without(RULES, with_pull(|p| p["base"]["ref"] = json!(name)));
-        let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
+        let runner = Platform::new(answers.iter().map(printed).collect());
         let secrets = FakeSecretSource::with_secret(SECRET);
         // Even if the same text was asked for.
         let mut request = request();
@@ -1072,7 +1236,7 @@ fn s_p3_01_1_other_requests_are_not_sent() {
         ..good.clone()
     });
     for request in requests {
-        let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+        let runner = Platform::new(ready().iter().map(printed).collect());
         let secrets = FakeSecretSource::with_secret(SECRET);
         let status = GitHubStatus::new(&runner, &secrets, required()).status(&request);
         assert!(
@@ -1086,7 +1250,7 @@ fn s_p3_01_1_other_requests_are_not_sent() {
 /// Otherwise `gh` would use whatever login is on the machine.
 #[test]
 fn s_p3_01_1_without_credential_nothing_is_asked() {
-    let runner = FakeCommandRunner::new(ready().iter().map(printed).collect());
+    let runner = Platform::new(ready().iter().map(printed).collect());
     let secrets = FakeSecretSource::default();
     let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
     assert!(matches!(status, Err(PortError::Unavailable(_))));
@@ -1114,6 +1278,10 @@ impl AuditStorePort for Kept {
 /// One evaluation in which everything but the platform is in order: the decision, what was
 /// recorded, and what was asked for.
 fn evaluated(answers: Vec<CommandAnswer>) -> (Decision, AuditEvent, Vec<RecordedCommand>) {
+    evaluated_on(&Platform::new(answers))
+}
+
+fn evaluated_on(runner: &Platform) -> (Decision, AuditEvent, Vec<RecordedCommand>) {
     let sample = qualified_merge_snapshot();
     let identity = || {
         MockIdentity::default()
@@ -1124,7 +1292,6 @@ fn evaluated(answers: Vec<CommandAnswer>) -> (Decision, AuditEvent, Vec<Recorded
     registry.register_verified(sample.grant.unwrap()).unwrap();
     let policy = FakePolicy::new("", "");
     policy.set_answer(Ok(sample.policy.unwrap()));
-    let runner = FakeCommandRunner::new(answers);
     let secrets = FakeSecretSource::with_secret(SECRET);
     let mut audit = Kept::default();
     let mut ports = EvaluatePorts {
@@ -1133,7 +1300,7 @@ fn evaluated(answers: Vec<CommandAnswer>) -> (Decision, AuditEvent, Vec<Recorded
         certification: &FakeCertification::new(sample.certification.unwrap()),
         clock: &FixedClock::new(sample.now.unwrap()),
         policy: &policy,
-        platform: &GitHubStatus::new(&runner, &secrets, required()),
+        platform: &GitHubStatus::new(runner, &secrets, required()),
         audit: &mut audit,
     };
     let decision = evaluate(&mut ports, &sample.request);
@@ -1166,7 +1333,8 @@ fn s_p3_01_3_unavailable_on_api_down() {
             if at == RUNS {
                 let _ = answers.remove(JOBS);
             }
-            let asked = answers.len();
+            // Without the list there is nothing to compare it with.
+            let asked = answers.len() + if at == FILES { 0 } else { COMPARING };
             if matches!(at, 0 | LAST) {
                 let status = ask(answers.clone());
                 let unavailable = matches!(status, Err(PortError::Unavailable(_)));
@@ -1408,9 +1576,6 @@ fn reported(files: &[Value]) -> Option<Vec<String>> {
     if files.len() % 100 == 0 {
         pages.push(json!([]));
     }
-    if files.iter().any(|file| file["status"] == "removed") {
-        pages.push(compare_answer(BASE, HEAD, MERGE_BASE));
-    }
     read(&with_pages(files.len(), pages)).diff_paths
 }
 
@@ -1582,14 +1747,12 @@ fn s_p3_01_7_file_list_bound_to_head() {
         file("added", "docs/a b.md"),
         file("modified", "docs/b.md"),
         file("changed", "docs/c.md"),
-        file("unchanged", "docs/d.md"),
         file("removed", "docs/e.md"),
         moved_file("renamed", "docs/f.md", "docs/g.md"),
         moved_file("copied", "docs/b.md", "docs/h.md"),
     ];
-    let compared = || compare_answer(BASE, HEAD, MERGE_BASE);
-    let status = read(&with_pages(all.len(), vec![json!(all), compared()]));
-    assert_eq!(status.diff_paths.as_ref().map(Vec::len), Some(9));
+    let status = read(&with_pages(all.len(), vec![json!(all)]));
+    assert_eq!(status.diff_paths.as_ref().map(Vec::len), Some(8));
     assert!(matches!(decided(status), Authorization::Authorized { .. }));
 
     // The whole list, or one entry of it.
@@ -1607,11 +1770,7 @@ fn s_p3_01_7_file_list_bound_to_head() {
             let mut list = all.clone();
             list[i] = at(commit, vec![entry.clone()]).remove(0);
             let count = list.len();
-            let mut pages = vec![json!(list)];
-            if entry["status"] == "removed" {
-                pages.push(compared());
-            }
-            let answers = with_pages(count, pages);
+            let answers = with_pages(count, vec![json!(list)]);
             refused(&answers, &format!("{} of {commit}", entry["status"]));
         }
     }
@@ -1627,36 +1786,28 @@ fn s_p3_01_7_file_list_bound_to_head() {
     refused(&with_pages(150, vec![json!(other)]), "first page");
     refused(&pages(first, at(OTHER, second)), "second page");
 
-    let moved_on = |base: &str| compare_answer(base, HEAD, MERGE_BASE);
     // The base went on in the meantime, whichever of them the list goes by.
     for at in [0, LAST] {
         for status in ["modified", "removed"] {
             let mut answers = ready();
             answers[FILES] = json!([file(status, "docs/x")]);
             answers[at]["base"]["sha"] = json!(OTHER);
-            if status == "removed" {
-                let base = if at == 0 { OTHER } else { BASE };
-                answers.insert(LAST, moved_on(base));
-            }
             refused(&answers, "another base");
         }
     }
 }
 
 /// The answers for one removed file, with this one about where the branch left the base.
-fn with_removed(answer: CommandAnswer) -> Vec<CommandAnswer> {
+fn with_removed(answer: CommandAnswer) -> Platform {
     let mut answers: Vec<CommandAnswer> = ready().iter().map(printed).collect();
     answers[FILES] = printed(&json!([file("removed", "docs/x")]));
-    answers.insert(LAST, answer);
-    answers
+    Platform::new(answers).compared(answer)
 }
 
 #[test]
 fn s_p3_01_7_removed_file_is_of_the_merge_base() {
-    let paths_asked = |answers: Vec<CommandAnswer>| {
-        let runner = FakeCommandRunner::new(answers);
-        let secrets = FakeSecretSource::with_secret(SECRET);
-        let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
+    let paths_asked = |runner: Platform| {
+        let status = ask_on(&runner);
         let asked: Vec<String> = runner.calls().iter().map(|c| c.args[9].clone()).collect();
         (status.unwrap(), asked)
     };
@@ -1668,30 +1819,27 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
     // The first page would hold the files as well, with all their text.
     let compare = format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2");
     assert_eq!(asked[LAST], compare);
-    assert_eq!(asked.len(), LAST + 2);
-    // Asked for once, however many are removed, and not at all if none is.
+    assert_eq!(asked.len(), LAST + 1 + COMPARING);
+    // Asked for once, however many are removed.
     let many = |status: &str| {
         let list: Vec<Value> = (0..150)
             .map(|i| file(status, &format!("docs/{i}")))
             .collect();
-        let mut pages: Vec<Value> = list.chunks(100).map(|page| json!(page)).collect();
-        if status == "removed" {
-            pages.push(good.clone());
-        }
+        let pages: Vec<Value> = list.chunks(100).map(|page| json!(page)).collect();
         let answers = with_pages(150, pages).iter().map(printed).collect();
-        let (status, asked) = paths_asked(answers);
+        let (status, asked) = paths_asked(Platform::new(answers));
         assert_eq!(status.diff_paths.map(|paths| paths.len()), Some(150));
         asked
             .iter()
             .filter(|path| path.contains("/compare/"))
             .count()
     };
-    assert_eq!((many("removed"), many("modified")), (1, 0));
+    assert_eq!((many("removed"), many("modified")), (1, 1));
     // Of a base that has not gone on.
-    let mut same = with_removed(printed(&compare_answer(BASE, HEAD, BASE)));
     let mut entry = file("removed", "docs/x");
     entry["contents_url"] = json!(contents_url("docs/x", BASE));
-    same[FILES] = printed(&json!([entry]));
+    let same = with(FILES, json!([entry])).iter().map(printed).collect();
+    let same = Platform::new(same).compared(printed(&compare_answer(BASE, HEAD, BASE)));
     assert!(paths_asked(same).0.diff_paths.is_some());
 
     let output = |exit_code, stdout: String| {
@@ -1751,7 +1899,7 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
         assert_eq!(status.diff_paths, None, "{bad:?}");
         assert_eq!(status.ci, bound(GateState::Passed));
         assert_eq!(asked.len(), LAST + 2);
-        let (decision, event, _) = evaluated(with_removed(bad.clone()));
+        let (decision, event, _) = evaluated_on(&with_removed(bad.clone()));
         assert!(matches!(decision, Decision::Denied(_)), "{bad:?}");
         assert!(!format!("{event:?}").contains("ignore"));
     }
@@ -1767,9 +1915,10 @@ fn s_p3_01_7_removed_files_agree_with_the_merge_base() {
     };
     let read_with = |list: Vec<Value>, answer: CommandAnswer| {
         let answers = with_pages(list.len(), vec![json!(list)]);
-        let mut answers: Vec<CommandAnswer> = answers.iter().map(printed).collect();
-        answers.insert(LAST, answer);
-        ask(answers).unwrap().diff_paths
+        let answers = answers.iter().map(printed).collect();
+        ask_on(&Platform::new(answers).compared(answer))
+            .unwrap()
+            .diff_paths
     };
     let answer = |merge_base: &str| printed(&compare_answer(BASE, HEAD, merge_base));
     let (one, two) = ("docs/1", "docs/2");
@@ -1977,11 +2126,10 @@ fn s_p3_01_9_reports_renamed_old_path() {
     assert!(reported(&files).is_some());
 }
 
-/// Whatever is done to a file, its path is reported. The answer does not tell a changed
-/// mode, a link or a submodule from other files, so they are reported in the same way.
+/// Whatever is done to a file, its path is reported.
 #[test]
 fn s_p3_01_9_every_kind_of_change_is_reported() {
-    for status in ["added", "modified", "removed", "changed", "unchanged"] {
+    for status in ["added", "modified", "removed", "changed"] {
         let mut change = file(status, "docs/x");
         change["changes"] = json!(0);
         change["additions"] = json!(0);
@@ -1989,10 +2137,8 @@ fn s_p3_01_9_every_kind_of_change_is_reported() {
         assert_eq!(reported(&[change]), Some(vec!["docs/x".into()]), "{status}");
         assert!(is_denied(&[file(status, ".github/x")]), "{status}");
     }
-    let mut submodule = file("modified", "docs/module");
-    submodule["patch"] = json!("-Subproject commit 1\n+Subproject commit 2");
-    submodule["blob_url"] = json!(null);
-    assert_eq!(reported(&[submodule]), Some(vec!["docs/module".into()]));
+    // Listed, but the same on both sides: then the list is not of these commits.
+    assert_eq!(reported(&[file("unchanged", "docs/x")]), None);
 }
 
 /// Exactly as they are: core decides what may be taken for another name.
@@ -2073,4 +2219,590 @@ fn s_p3_01_10_paths_are_restored() {
         let old = moved_file("renamed", broken, "docs/x");
         assert_eq!(reported(&[old]), None, "{broken}");
     }
+}
+
+// --- Links, submodules and execute permissions ---------------------------------------------
+
+/// Paths and status of a pull request with these changed files between these two trees.
+fn compared(files: &[Value], before: &Entries, after: &Entries) -> Platform {
+    let answers = with_pages(files.len(), vec![json!(files)]);
+    Platform::new(answers.iter().map(printed).collect()).trees(before, after)
+}
+
+/// What no pull request here touches: a link, a submodule, a program and their directories.
+fn untouched() -> Entries {
+    [
+        directory("docs", '1'),
+        directory("tools", '2'),
+        link("docs/link", '3'),
+        submodule("docs/module", '4'),
+        blob("tools/run", "100755", '5'),
+        plain("docs/same.md", '6'),
+    ]
+    .concat()
+}
+
+fn beside(entries: &[Entries]) -> Entries {
+    [untouched(), entries.concat()].concat()
+}
+
+/// All of the pull request is left to the Owner, and only this was read to find out.
+fn assert_left_to_the_owner(platform: &Platform, what: &str) {
+    let status = ask_on(platform).expect(what);
+    assert_eq!(status.diff_paths, None, "{what}");
+    assert_eq!(status.ci, bound(GateState::Passed), "{what}");
+    let refused = decided(status);
+    let is_denied = matches!(refused, Authorization::Refused(Refusal::Denied(_)));
+    assert!(is_denied, "{what}: {refused:?}");
+    for call in platform.calls() {
+        assert_eq!(call.args[..3], ["api", "--method", "GET"], "{what}");
+    }
+}
+
+fn assert_reported(platform: &Platform, expected: &[&str], what: &str) {
+    let status = ask_on(platform).expect(what);
+    let expected: Vec<String> = expected.iter().map(|p| (*p).to_owned()).collect();
+    assert_eq!(status.diff_paths, Some(expected), "{what}");
+    let decided = decided(status);
+    let is_authorized = matches!(decided, Authorization::Authorized { .. });
+    assert!(is_authorized, "{what}: {decided:?}");
+}
+
+/// The entry of a link or a submodule.
+type Special = fn(&str, char) -> Entries;
+const SPECIAL: [(&str, Special); 2] = [("link", link), ("submodule", submodule)];
+
+/// These files, alone and together with an ordinary one, wherever it stands in the list.
+fn assert_never_reported(files: &[Value], before: &[Entries], after: &[Entries], what: &str) {
+    let (old, new) = (beside(before), beside(after));
+    assert_left_to_the_owner(&compared(files, &old, &new), what);
+    let ordinary = || vec![file("modified", "docs/z.md")];
+    let old = [old, plain("docs/z.md", 'a')].concat();
+    let new = [new, plain("docs/z.md", 'b')].concat();
+    for files in [
+        [ordinary(), files.to_vec()].concat(),
+        [files.to_vec(), ordinary()].concat(),
+    ] {
+        assert_left_to_the_owner(&compared(&files, &old, &new), what);
+    }
+}
+
+#[test]
+fn s_p3_01_13_link_or_submodule_added_or_changed() {
+    for (kind, special) in SPECIAL {
+        let one = special("docs/x", 'a');
+        let other = special("docs/x", 'b');
+        let added = [file("added", "docs/x")];
+        assert_never_reported(&added, &[], std::slice::from_ref(&one), kind);
+        let changed = [file("modified", "docs/x")];
+        assert_never_reported(&changed, &[one], &[other], kind);
+        // A copy of one that is there already.
+        let name = if kind == "link" {
+            "docs/link"
+        } else {
+            "docs/module"
+        };
+        let content = if kind == "link" { '3' } else { '4' };
+        let copied = [moved_file("copied", name, "docs/x")];
+        assert_never_reported(&copied, &[], &[special("docs/x", content)], kind);
+    }
+}
+
+#[test]
+fn s_p3_01_14_link_or_submodule_removed() {
+    for (kind, special) in SPECIAL {
+        let one = special("docs/x", 'a');
+        assert_never_reported(
+            &[file("removed", "docs/x")],
+            std::slice::from_ref(&one),
+            &[],
+            kind,
+        );
+        for content in ['a', 'b'] {
+            let moved = [moved_file("renamed", "docs/x", "docs/y")];
+            let after = [special("docs/y", content)];
+            assert_never_reported(&moved, std::slice::from_ref(&one), &after, kind);
+        }
+        // Listed as two changes instead.
+        let both = [file("removed", "docs/x"), file("added", "docs/y")];
+        assert_never_reported(&both, &[one], &[special("docs/y", 'a')], kind);
+    }
+}
+
+#[test]
+fn s_p3_01_15_kind_of_path_swapped() {
+    let changed = || vec![file("modified", "docs/x")];
+    let within = || [directory("docs/x", 'd'), plain("docs/x/in", 'e')].concat();
+    for (kind, special) in SPECIAL {
+        let special = || vec![special("docs/x", 'a')];
+        for mode in ["100644", "100755"] {
+            // The content stays the same, or not.
+            for content in ['a', 'b'] {
+                let ordinary = || vec![blob("docs/x", mode, content)];
+                for status in ["modified", "changed"] {
+                    let files = [file(status, "docs/x")];
+                    assert_never_reported(&files, &ordinary(), &special(), kind);
+                    assert_never_reported(&files, &special(), &ordinary(), kind);
+                }
+            }
+        }
+        let to = [file("removed", "docs/x/in"), file("added", "docs/x")];
+        assert_never_reported(&to, &[within()], &special(), kind);
+        let from = [file("removed", "docs/x"), file("added", "docs/x/in")];
+        assert_never_reported(&from, &special(), &[within()], kind);
+        // Under another name.
+        let moved = [moved_file("renamed", "docs/w", "docs/x")];
+        assert_never_reported(&moved, &[plain("docs/w", 'a')], &special(), kind);
+        let moved = [moved_file("renamed", "docs/x", "docs/w")];
+        assert_never_reported(&moved, &special(), &[plain("docs/w", 'a')], kind);
+    }
+    for content in ['a', 'b'] {
+        let (one, other) = ([link("docs/x", 'a')], [submodule("docs/x", content)]);
+        assert_never_reported(&changed(), &one, &other, "link to submodule");
+        assert_never_reported(&changed(), &other, &one, "submodule to link");
+    }
+    // Between a file and a directory nothing special is in it.
+    let files = [file("removed", "docs/x"), file("added", "docs/x/in")];
+    let platform = compared(
+        &files,
+        &beside(&[plain("docs/x", 'a')]),
+        &beside(&[within()]),
+    );
+    assert_reported(&platform, &["docs/x", "docs/x/in"], "file to directory");
+}
+
+#[test]
+fn s_p3_01_16_execute_permission_changed() {
+    for (from, to) in [("100644", "100755"), ("100755", "100644")] {
+        for content in ['a', 'b'] {
+            let before = [blob("docs/x", from, 'a')];
+            for status in ["modified", "changed"] {
+                let after = [blob("docs/x", to, content)];
+                let files = [file(status, "docs/x")];
+                assert_never_reported(&files, &before, &after, to);
+            }
+            let after = [blob("docs/y", to, content)];
+            let moved = [moved_file("renamed", "docs/x", "docs/y")];
+            assert_never_reported(&moved, &before, &after, to);
+        }
+    }
+    // Moved to where another file was: what was there has a mode as well.
+    let moved = [moved_file("renamed", "docs/x", "docs/y")];
+    let before = [plain("docs/x", 'a'), blob("docs/y", "100755", 'b')];
+    assert_never_reported(&moved, &before, &[plain("docs/y", 'a')], "taken over");
+}
+
+#[test]
+fn s_p3_01_17_new_executable_file() {
+    let program = |path: &str, content| blob(path, "100755", content);
+    let added = [file("added", "docs/x")];
+    assert_never_reported(&added, &[], &[program("docs/x", 'a')], "added");
+    // A copy is a new file, whatever it was made of.
+    let copied = [moved_file("copied", "tools/run", "docs/x")];
+    assert_never_reported(&copied, &[], &[program("docs/x", '5')], "copied");
+    // Not what another file was renamed to.
+    let files = [
+        moved_file("renamed", "docs/w", "docs/y"),
+        file("added", "docs/x"),
+    ];
+    let after = [program("docs/y", 'a'), program("docs/x", 'a')];
+    assert_never_reported(&files, &[program("docs/w", 'a')], &after, "beside");
+    // One more than before, if the old place is taken again.
+    let files = [
+        moved_file("renamed", "docs/w", "docs/x"),
+        file("added", "docs/w"),
+    ];
+    let after = [program("docs/x", 'a'), program("docs/w", 'b')];
+    assert_never_reported(&files, &[program("docs/w", 'a')], &after, "again");
+}
+
+/// Modes that git does not have, or that do not belong to the type.
+const UNCLEAR: [(&str, &str); 14] = [
+    ("100664", "blob"),
+    ("0100644", "blob"),
+    ("100644 ", "blob"),
+    ("40000", "tree"),
+    ("100644", "commit"),
+    ("100644", "tree"),
+    ("100755", "commit"),
+    ("120000", "commit"),
+    ("120000", "tree"),
+    ("160000", "blob"),
+    ("160000", "tree"),
+    ("040000", "blob"),
+    ("040000", "commit"),
+    ("100644", "Blob"),
+];
+
+#[test]
+fn s_p3_01_18_incomplete_tree_failsafe() {
+    let files = [file("modified", "docs/x")];
+    let before = beside(&[plain("docs/x", 'a')]);
+    let after = beside(&[plain("docs/x", 'b')]);
+    let good = || compared(&files, &before, &after);
+    assert_reported(&good(), &["docs/x"], "complete");
+
+    let output = |exit_code, stdout: String| {
+        Ok(CommandOutput {
+            exit_code,
+            stdout,
+            stderr: HOSTILE.into(),
+        })
+    };
+    for (at, entries) in [&before, &after].into_iter().enumerate() {
+        let whole = tree(ASKED, entries);
+        let changed = |change: &dyn Fn(&mut Value)| {
+            let mut answer = whole.clone();
+            change(&mut answer);
+            printed(&answer)
+        };
+        let without_key = |parent: &str, key: &str| {
+            changed(&|t| {
+                let object = t.pointer_mut(parent).unwrap().as_object_mut();
+                object.unwrap().remove(key).unwrap();
+            })
+        };
+        let last = entries.len() - 1;
+        let entry = format!("/tree/{last}");
+        let text = whole.to_string();
+        let mut cases = vec![
+            Err(PortError::Unavailable(HOSTILE.into())),
+            Err(PortError::Rejected(HOSTILE.into())),
+            output(Some(1), text.clone()),
+            output(None, text.clone()),
+            output(Some(0), String::new()),
+            output(Some(0), text[..text.len() / 2].to_owned()),
+            output(Some(0), json!({ "message": HOSTILE }).to_string()),
+            output(
+                Some(0),
+                text.replace(
+                    "\"truncated\":false",
+                    "\"truncated\":true,\"truncated\":false",
+                ),
+            ),
+            without_key("", "sha"),
+            without_key("", "tree"),
+            without_key("", "truncated"),
+            changed(&|t| t["tree"] = json!({})),
+            changed(&|t| t["tree"][last] = json!("docs/x")),
+        ];
+        for value in [json!(true), json!(null), json!("false"), json!(0)] {
+            cases.push(changed(&|t| t["truncated"] = value.clone()));
+        }
+        for value in [json!(OTHER), json!(null), json!("develop"), json!(BASE)] {
+            cases.push(changed(&|t| t["sha"] = value.clone()));
+        }
+        for key in ["path", "mode", "type", "sha"] {
+            cases.push(without_key(&entry, key));
+            for value in [json!(null), json!(7), json!(""), json!([])] {
+                cases.push(changed(&|t| t["tree"][last][key] = value.clone()));
+            }
+        }
+        // Of an entry that did not change, too.
+        let each = [last, last - 1];
+        for (at, (mode, kind)) in each
+            .into_iter()
+            .flat_map(|at| UNCLEAR.map(|pair| (at, pair)))
+        {
+            cases.push(changed(&|t| {
+                t["tree"][at]["mode"] = json!(mode);
+                t["tree"][at]["type"] = json!(kind);
+            }));
+        }
+        for sha in [&HEAD[..39], &"A".repeat(40), "develop"] {
+            cases.push(changed(&|t| t["tree"][last - 1]["sha"] = json!(sha)));
+        }
+        for path in ["/docs/same.md", "docs//same.md", "docs/../same.md"] {
+            cases.push(changed(&|t| t["tree"][last - 1]["path"] = json!(path)));
+        }
+        // The same path twice, whether the two agree or not.
+        for again in [
+            whole["tree"][last].clone(),
+            tree(ASKED, &link("docs/x", '9'))["tree"][0].clone(),
+            tree(ASKED, &directory("docs/x", '9'))["tree"][0].clone(),
+            whole["tree"][0].clone(),
+        ] {
+            for place in [0, last + 1] {
+                cases.push(changed(&|t| {
+                    let entries = t["tree"].as_array_mut().unwrap();
+                    entries.insert(place, again.clone());
+                }));
+            }
+        }
+        for case in cases {
+            let mut platform = good();
+            platform.trees[at] = case.clone();
+            assert_left_to_the_owner(&platform, &format!("{at} {case:?}"));
+            let (decision, event, _) = evaluated_on(&{
+                let mut platform = good();
+                platform.trees[at] = case;
+                platform
+            });
+            assert!(matches!(decision, Decision::Denied(_)));
+            assert!(!format!("{event:?}").contains("ignore"));
+        }
+    }
+    // In both trees alike, so that it is no change: still not clear.
+    let alike = |change: &dyn Fn(&mut Value)| {
+        let mut platform = good();
+        platform.trees = [&before, &after].map(|entries| {
+            let mut answer = tree(ASKED, entries);
+            change(&mut answer["tree"][entries.len() - 2]);
+            printed(&answer)
+        });
+        platform
+    };
+    assert_reported(&alike(&|_| ()), &["docs/x"], "alike");
+    for (mode, kind) in UNCLEAR {
+        let platform = alike(&|entry| {
+            entry["mode"] = json!(mode);
+            entry["type"] = json!(kind);
+        });
+        assert_left_to_the_owner(&platform, &format!("{mode} {kind}"));
+    }
+    for path in ["", "/docs/same.md", "docs//same.md", "docs/../same.md"] {
+        let platform = alike(&|entry| entry["path"] = json!(path));
+        assert_left_to_the_owner(&platform, path);
+    }
+    // Everything there is was added, but that nothing was there before is not said.
+    let added = [file("added", "docs/x")];
+    let first = |answer: Value| {
+        let mut platform = compared(&added, &Entries::new(), &plain("docs/x", 'a'));
+        platform.trees[0] = printed(&answer);
+        platform
+    };
+    let nothing = tree(ASKED, &Entries::new());
+    assert_reported(&first(nothing.clone()), &["docs/x"], "first");
+    for unclear in [json!({}), json!(null), json!("")] {
+        let mut answer = nothing.clone();
+        answer["tree"] = unclear;
+        assert_left_to_the_owner(&first(answer), "first");
+    }
+    // Where the branch left the base is not clear.
+    for bad in [
+        Err(PortError::Unavailable(HOSTILE.into())),
+        output(Some(1), String::new()),
+        printed(&compare_answer(OTHER, HEAD, MERGE_BASE)),
+        printed(&compare_answer(BASE, HEAD, "develop")),
+    ] {
+        let platform = good().compared(bad);
+        assert_left_to_the_owner(&platform, "merge base");
+        let calls = platform.calls();
+        assert!(!calls.iter().any(|c| c.args[9].contains("/git/trees/")));
+    }
+}
+
+#[test]
+fn s_p3_01_19_trees_and_list_agree() {
+    let (x, y) = ("docs/x", "docs/y");
+    let (a, b) = ('a', 'b');
+    let none = Vec::new;
+    // Only the trees show it, or only the list, or they show another change.
+    let modified = || file("modified", x);
+    for (what, files, before, after) in [
+        (
+            "one more in the trees",
+            vec![modified()],
+            vec![plain(x, a), plain(y, a)],
+            vec![plain(x, b), plain(y, b)],
+        ),
+        (
+            "one more that is new",
+            vec![modified()],
+            vec![plain(x, a)],
+            vec![plain(x, b), plain(".github/y", b)],
+        ),
+        (
+            "one more that is gone",
+            vec![modified()],
+            vec![plain(x, a), plain(".github/y", b)],
+            vec![plain(x, b)],
+        ),
+        (
+            "one more that can be executed now",
+            vec![modified()],
+            vec![plain(x, a), plain(y, a)],
+            vec![plain(x, b), blob(y, "100755", a)],
+        ),
+        (
+            "one more in the list",
+            vec![modified(), file("modified", y)],
+            vec![plain(x, a), plain(y, a)],
+            vec![plain(x, b), plain(y, a)],
+        ),
+        ("in neither tree", vec![modified()], none(), none()),
+        (
+            "another letter case",
+            vec![modified()],
+            vec![plain("docs/X", a)],
+            vec![plain("docs/X", b)],
+        ),
+        (
+            "the old name is still there",
+            vec![moved_file("renamed", y, x)],
+            vec![plain(y, a)],
+            vec![plain(y, a), plain(x, a)],
+        ),
+        (
+            "the old name never was there",
+            vec![moved_file("renamed", y, x)],
+            none(),
+            vec![plain(x, a)],
+        ),
+        (
+            "two files renamed from one",
+            vec![
+                moved_file("renamed", y, x),
+                moved_file("renamed", y, "docs/z"),
+            ],
+            vec![plain(y, a)],
+            vec![plain(x, a), plain("docs/z", a)],
+        ),
+        (
+            "the old name is new",
+            vec![moved_file("renamed", y, x), file("added", y)],
+            none(),
+            vec![plain(x, a), plain(y, b)],
+        ),
+        (
+            "a copy of nothing",
+            vec![moved_file("copied", y, x)],
+            none(),
+            vec![plain(x, a)],
+        ),
+        (
+            "a copy of what is gone",
+            vec![moved_file("copied", y, x)],
+            vec![plain(y, a)],
+            vec![plain(x, a)],
+        ),
+    ] {
+        let platform = compared(&files, &beside(&before), &beside(&after));
+        assert_left_to_the_owner(&platform, what);
+    }
+
+    // As it should be, for a rename and a copy.
+    let renamed = [moved_file("renamed", y, x)];
+    let copied = [moved_file("copied", y, x)];
+    let old = beside(&[plain(y, a)]);
+    let moved = beside(&[plain(x, a)]);
+    let both = beside(&[plain(x, a), plain(y, a)]);
+    assert_reported(&compared(&renamed, &old, &moved), &[x, y], "renamed");
+    assert_reported(&compared(&copied, &old, &both), &[x, y], "copied");
+    // What was copied is changed as well, by an entry of its own.
+    let files = [copied[0].clone(), file("modified", y)];
+    let changed = beside(&[plain(x, a), plain(y, b)]);
+    assert_reported(&compared(&files, &old, &changed), &[x, y, y], "both");
+
+    // A name in quotes can be read in two ways, and has to fit in exactly one.
+    let quoted = r#""docs/\303\244.md""#;
+    let restored = "docs/\u{e4}.md";
+    let paths = |files: &[Value], before: &[Entries], after: &[Entries]| {
+        let platform = compared(files, &beside(before), &beside(after));
+        ask_on(&platform).unwrap().diff_paths
+    };
+    let new = [file("added", quoted)];
+    let two = || Some(vec![quoted.to_owned(), restored.to_owned()]);
+    assert_eq!(paths(&new, &[], &[plain(quoted, a)]), two());
+    assert_eq!(paths(&new, &[], &[plain(restored, a)]), two());
+    let after = [plain(quoted, a), plain(restored, a)];
+    assert_eq!(paths(&new, &[], &after), None);
+    // The other one is there as well, but did not change.
+    let other = [plain(restored, b)];
+    let after = [plain(restored, b), plain(quoted, a)];
+    assert_eq!(paths(&new, &other, &after), two());
+    let from = [moved_file("renamed", quoted, x)];
+    let gone = [plain(restored, b), plain(x, a)];
+    assert!(paths(&from, &after, &gone).is_some());
+    assert_eq!(paths(&new, &[], &[]), None);
+    for status in ["renamed", "copied"] {
+        let from = [moved_file(status, quoted, x)];
+        let to = |entries: &[Entries]| {
+            let kept = if status == "copied" { entries } else { &[] };
+            [kept.to_vec(), vec![plain(x, a)]].concat()
+        };
+        for name in [quoted, restored] {
+            let old = [plain(name, a)];
+            assert!(paths(&from, &old, &to(&old)).is_some(), "{status} {name}");
+        }
+        let old = [plain(quoted, a), plain(restored, a)];
+        assert_eq!(paths(&from, &old, &to(&old)), None, "{status}");
+    }
+}
+
+#[test]
+fn s_p3_01_20_untouched_links_do_not_matter() {
+    let program = |path: &str, content| blob(path, "100755", content);
+    let (x, y) = ("docs/x", "docs/y");
+    let chinese = "docs/\u{4e2d}\u{6587} \u{8aaa}\u{660e}.md";
+    for (what, files, before, after, expected) in [
+        (
+            "changed",
+            vec![file("modified", x)],
+            vec![plain(x, 'a')],
+            vec![plain(x, 'b')],
+            vec![x],
+        ),
+        (
+            "content of a program",
+            vec![file("modified", x)],
+            vec![program(x, 'a')],
+            vec![program(x, 'b')],
+            vec![x],
+        ),
+        (
+            "program removed",
+            vec![file("removed", x)],
+            vec![program(x, 'a')],
+            vec![],
+            vec![x],
+        ),
+        (
+            "program renamed",
+            vec![moved_file("renamed", x, y)],
+            vec![program(x, 'a')],
+            vec![program(y, 'b')],
+            vec![y, x],
+        ),
+        (
+            "renamed",
+            vec![moved_file("renamed", x, y)],
+            vec![plain(x, 'a')],
+            vec![plain(y, 'b')],
+            vec![y, x],
+        ),
+        (
+            "ordinary copy of a program",
+            vec![moved_file("copied", "tools/run", x)],
+            vec![],
+            vec![plain(x, '5')],
+            vec![x, "tools/run"],
+        ),
+        (
+            "Chinese name",
+            vec![file("added", chinese), file("removed", x)],
+            vec![plain(x, 'a')],
+            vec![plain(chinese, 'a')],
+            vec![chinese, x],
+        ),
+    ] {
+        // The directories have other contents then, which is no change of their own.
+        let mut after = beside(&after);
+        after[0] = directory("docs", '9').remove(0);
+        let platform = compared(&files, &beside(&before), &after);
+        if what == "ordinary copy of a program" {
+            // `tools/` is no product folder, so core refuses it for that.
+            let paths = ask_on(&platform).unwrap().diff_paths;
+            assert_eq!(paths, Some(expected.iter().map(|p| (*p).into()).collect()));
+        } else {
+            assert_reported(&platform, &expected, what);
+        }
+    }
+    // As many files as this repository has.
+    let many: Vec<Entries> = (0..9000)
+        .map(|i| plain(&format!("docs/{i}.md"), 'c'))
+        .collect();
+    let with_x = |content| beside(&[many.concat(), plain(x, content)]);
+    let platform = compared(&[file("modified", x)], &with_x('a'), &with_x('b'));
+    assert_reported(&platform, &[x], "many");
 }

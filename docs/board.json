@@ -41042,7 +41042,10 @@
           "given": "a real PR that adds a symbolic link or a submodule, or changes what an existing one points to",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_13_link_or_submodule_added_or_changed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-14",
@@ -41050,7 +41053,10 @@
           "given": "a real PR that removes or renames a symbolic link or a submodule that exists at the merge base",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_14_link_or_submodule_removed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-15",
@@ -41058,7 +41064,10 @@
           "given": "a real PR in which the same path is a file or directory on one side and a symbolic link or submodule on the other, or a link on one side and a submodule on the other",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_15_kind_of_path_swapped"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-16",
@@ -41066,7 +41075,10 @@
           "given": "a real PR in which an existing file gains or loses its execute permission, with or without a change of content or name",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_16_execute_permission_changed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-17",
@@ -41074,7 +41086,10 @@
           "given": "a real PR that adds a file with execute permission",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_17_new_executable_file"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-18",
@@ -41082,7 +41097,10 @@
           "given": "a tree of the merge base or of the head that is marked as truncated, cannot be read, belongs to another commit, or holds an entry with a missing, unknown, contradictory or repeated value",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_18_incomplete_tree_failsafe"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-19",
@@ -41090,7 +41108,10 @@
           "given": "a changed path that only the trees or only the changed-file list shows, as when the target branch moved away and back while it was read",
           "when": "the read adapter compares them",
           "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_19_trees_and_list_agree"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-20",
@@ -41098,7 +41119,10 @@
           "given": "a real PR that only changes ordinary files, or only the content of an executable file, in a repository that also holds symbolic links, submodules and executable files",
           "when": "the read adapter compares the merge base with the head",
           "then": "the changed files are reported in full, and this rule does not stop the merge",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_20_untouched_links_do_not_matter"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -44148,14 +44172,16 @@
       "level": "Task",
       "title": "T32 PR 含連結、子模組或執行權限的改動 → 不自動合併；比對兩棵樹並與檔案清單互相核對",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-26T14:03:59+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "startedAt": "2026-12-26T15:54:36+08:00",
+      "updatedAt": "2026-12-26T16:21:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/402",
       "estimate": {
         "hours": 6
       },
@@ -44174,6 +44200,36 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "Owner 2026-12-26 決定：PR 含符號連結、子模組，或改變執行權限的檔案，整個 PR 不自動合併，由 Owner 處理。相依：T04b。允許改檔：adapters/github/status.rs、對應測試（錄製形式的樹回應）；不改 ports/、core/。完成定義：09 §7 表格每一列都有測試，連結與子模組各自涵蓋新增、修改、刪除與型別互換；兩棵樹各自測讀不完整；檔案清單與樹不一致得到 DENIED；一般 PR 不受影響；只送唯讀 GET、固定 SHA；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一個比對函式的輸入表。不可與 T20 同時做（同一個檔案）。D-P3-16、17 不卡開工，T13 之前確認。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §7 與 07-tasks.md。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-13～20。不啟用任何真實能力：只用假的 CommandRunner，不連網、不啟動程式；只多了唯讀 GET，固定用 commit SHA。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "每次都讀 merge base，再讀 merge base 與 head 的兩棵樹。有變更的路徑只要任一邊是連結或子模組、執行權限改變，或新增的檔案一開始就可執行，diff_paths 就是 None，現有 core 得到 DENIED。ports、core 沒有改。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "樹讀不完整、欄位或模式不清楚、路徑重複，或兩棵樹算出的變更與檔案清單不完全相同，也是 None。改名成對比較；複製的來源不算變更，複製出來的檔案算新增。改名後舊路徑又放了新檔案時，等於多一個檔案，新的若可執行也不放行。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "可檢討的取捨：清單列為 unchanged 的檔案在兩棵樹沒有差異，照規格視為不一致，不放行；原本的測試已配合調整。樹有約 9,000 筆的情況有測試；讀進來後只留路徑、模式與內容編號。啟動 gh 的程式要容得下約 2.5 MB 的輸出，留給 T24；沒有用真的 gh 或 GitHub 驗證。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "09 只補澄清：改名與複製、.gitmodules 由資料夾規則擋、T32 在 D-P3-16、17 未決前照較嚴的預設開工、mode 離開 off 的前置含 T32。規則沒有改，沒有動 .feature。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 52 種，第一輪有 9 種沒抓到：8 種補了測試後都抓到，1 種是多餘的檢查，已刪除並另外驗證。內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -44183,6 +44239,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-FILEMODE-SPEC-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T16:21:25+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
