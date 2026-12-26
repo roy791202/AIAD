@@ -85,3 +85,53 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given a result that carries the expected name but comes from another identity or workflow, or belongs to another head
     When the engine reads platform state
     Then the result does not count as passed
+
+  # Decided by the Owner 2026-12-26: symbolic links, submodules and changed execute permissions are never merged automatically
+  @S-P3-01-13
+  Scenario: A symbolic link or submodule that a PR adds or changes is left to the Owner (security)
+    Given a real PR that adds a symbolic link or a submodule, or changes what an existing one points to
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-14
+  Scenario: Removing an existing symbolic link or submodule is left to the Owner
+    Given a real PR that removes or renames a symbolic link or a submodule that exists at the merge base
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-15
+  Scenario: A path that turns into or out of a symbolic link or submodule is left to the Owner
+    Given a real PR in which the same path is a file or directory on one side and a symbolic link or submodule on the other, or a link on one side and a submodule on the other
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-16
+  Scenario: A changed execute permission is left to the Owner
+    Given a real PR in which an existing file gains or loses its execute permission, with or without a change of content or name
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  # Pending Owner decision: D-P3-16 (09-open-decisions.md)
+  @S-P3-01-17
+  Scenario: A new file that is executable from the start is left to the Owner
+    Given a real PR that adds a file with execute permission
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-18
+  Scenario: A tree that is cut short, unreadable or unclear never passes (security)
+    Given a tree of the merge base or of the head that is marked as truncated, cannot be read, belongs to another commit, or holds an entry with a missing, unknown, contradictory or repeated value
+    When the read adapter compares the merge base with the head
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-19
+  Scenario: The changed paths of the two trees and the changed-file list have to agree (security)
+    Given a changed path that only the trees or only the changed-file list shows, as when the target branch moved away and back while it was read
+    When the read adapter compares them
+    Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
+
+  @S-P3-01-20
+  Scenario: An ordinary PR is not held back by links, submodules or executables it does not touch
+    Given a real PR that only changes ordinary files, or only the content of an executable file, in a repository that also holds symbolic links, submodules and executable files
+    When the read adapter compares the merge base with the head
+    Then the changed files are reported in full, and this rule does not stop the merge
