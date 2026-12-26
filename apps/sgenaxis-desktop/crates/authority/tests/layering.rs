@@ -177,7 +177,12 @@ fn oversteps_as_adapter(file: &str, tokens: &[Token]) -> Vec<String> {
 
 /// What is implemented in a file, as `trait for type` or `type`.
 fn implementations(tokens: &[Token]) -> Vec<String> {
-    let starts_item = |i: usize| i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t));
+    let starts_item = |i: usize| {
+        i == 0
+            || ["}", ";", "]", "{", "unsafe"]
+                .iter()
+                .any(|t| tokens[i - 1].is(t))
+    };
     let impls = (0..tokens.len()).filter(|i| tokens[*i].is("impl") && starts_item(*i));
     impls
         .map(|i| {
@@ -197,6 +202,13 @@ fn implementations(tokens: &[Token]) -> Vec<String> {
             words.collect()
         })
         .collect()
+}
+
+/// Names of all functions in a file, wherever they are declared.
+fn functions_of(tokens: &[Token]) -> Vec<&str> {
+    let named = tokens.windows(2).filter(|pair| pair[0].is("fn"));
+    let named = named.filter(|pair| pair[1].kind == Kind::Ident);
+    named.map(|pair| pair[1].text.as_str()).collect()
 }
 
 /// Types that implement a seam, as `file: seam for type`, and seams or ports that get
@@ -308,6 +320,8 @@ fn s_p3_06_2_seams_have_only_fakes() {
         implementations(&tokens),
         ["Secret", "fmt::Debug for Secret"]
     );
+    let functions = ["new", "reveal", "fmt", "run", "get", "secret"];
+    assert_eq!(functions_of(&tokens), functions);
     for code in [
         "impl CommandRunner for Real { }",
         "impl crate::adapters::seam::HttpClient for Real { }",
@@ -326,6 +340,18 @@ fn s_p3_06_2_seams_have_only_fakes() {
     let code = "impl<T: Into<X>> ports::P for Box<T> { fn f() -> impl Sized { 1 } } impl A<u8> { }";
     let expected = ["ports::P for Box<T>", "A<u8>"];
     assert_eq!(implementations(&tokenize(code)), expected);
+    // Wherever it is put.
+    for code in [
+        "const _: () = { impl ports::P for A { } };",
+        "fn f() { impl ports::P for A { } }",
+        "mod m { #[x] impl ports::P for A { } }",
+        "struct A; unsafe impl ports::P for A { }",
+    ] {
+        let found = implementations(&tokenize(code));
+        assert_eq!(found, ["ports::P for A"], "{code}");
+    }
+    let code = "fn a() { fn b() {} } const F: fn(u8) = |_| {}; pub(crate) const fn c() {}";
+    assert_eq!(functions_of(&tokenize(code)), ["a", "b", "c"]);
 }
 
 #[test]
@@ -341,8 +367,10 @@ fn s_p3_06_2_adapters_do_not_overstep() {
     let (_, tokens) = secrets.expect("the module that loads credentials");
     let reads: Vec<usize> = (0..tokens.len()).filter(|i| tokens[*i].is("env")).collect();
     assert_eq!(reads.len(), 1);
-    let read = ["std", ":", ":", "env", ":", ":", "var_os", "("];
-    assert!(starts_with(&tokens[reads[0] - 3..], &read));
+    // With what it is given, and nothing around it.
+    let read = tokenize("read: |variable| std::env::var_os(variable), }");
+    let read: Vec<&str> = read.iter().map(|t| t.text.as_str()).collect();
+    assert!(starts_with(&tokens[reads[0] - 8..], &read));
     for (file, code) in [
         ("adapters/a.rs", "use crate::app::execute::execute;"),
         ("adapters/a.rs", "use crate::{app, ports::X};"),

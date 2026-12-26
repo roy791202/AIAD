@@ -1,0 +1,444 @@
+//! Reads one pull request from GitHub through `gh`, and never writes.
+//!
+//! Whatever GitHub answers is foreign text. It is compared and mapped, but none of it gets
+//! into a path, an argument or an error; only a well-formed commit and branch name are
+//! passed on.
+//!
+//! A gate passes only on a clear answer from its designated source, for the head that was
+//! read. `acceptance`, `review`, `security` and `post_merge` have no source yet (D-P3-2 to
+//! D-P3-5), so they are unknown. So are the changed files, until PD-P3-DA-STATUS-03.
+use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
+use crate::core::contracts::{
+    Action, AuthorityRequest, GateEvidence, GateState, PlatformStatus, RemoteState,
+};
+use crate::ports::{PlatformStatusPort, PortError};
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+/// A check that has to pass. The name alone proves nothing: it counts only as a job of this
+/// workflow file, started by the pull request, for its head.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequiredCheck {
+    /// Path in the repository, as in `.github/workflows/ci.yml`.
+    pub workflow: String,
+    pub job: String,
+}
+
+pub struct GitHubStatus<'a> {
+    runner: &'a dyn CommandRunner,
+    secrets: &'a dyn SecretSource,
+    required: Vec<RequiredCheck>,
+}
+
+impl<'a> GitHubStatus<'a> {
+    /// Without a required check there is no source for `ci`, and it stays unknown.
+    pub fn new(
+        runner: &'a dyn CommandRunner,
+        secrets: &'a dyn SecretSource,
+        required: Vec<RequiredCheck>,
+    ) -> Self {
+        Self {
+            runner,
+            secrets,
+            required,
+        }
+    }
+}
+
+impl PlatformStatusPort for GitHubStatus<'_> {
+    fn status(&self, request: &AuthorityRequest) -> Result<PlatformStatus, PortError> {
+        let unavailable = |what: &str| PortError::Unavailable(what.to_owned());
+        let (repository, number) =
+            pull_request(request).ok_or_else(|| unavailable("not a request for a pull request"))?;
+        let secret = self.secrets.secret();
+        let api = Api {
+            runner: self.runner,
+            secret: secret.map_err(|_| unavailable("no credential for the platform"))?,
+        };
+        let read = || {
+            Pull::read(&api, repository, number)
+                .ok_or_else(|| unavailable("the pull request cannot be read"))
+        };
+        let before = read()?;
+        let ci = self.ci(&api, repository, &before.head);
+        // The path is made of what was requested, and only if that is the real base.
+        let is_ruled = before.base.as_ref() == Some(&request.target)
+            && has_merge_rules(&api, repository, &request.target);
+        // Read last, as GitHub works out whether it can be merged only when asked.
+        let pull = read()?;
+        if (&pull.head, &pull.base) != (&before.head, &before.base) {
+            return Ok(moved());
+        }
+        let bound = |state| GateEvidence {
+            state,
+            head_sha: (state != GateState::Unknown).then(|| pull.head.clone()),
+        };
+        Ok(PlatformStatus {
+            ci: bound(ci),
+            protection: bound(pull.protection(ci, is_ruled)),
+            no_conflicts: bound(pull.no_conflicts()),
+            // What was merged, and by which operation, is not read here yet.
+            remote: if pull.is_merged {
+                RemoteState::Unknown
+            } else {
+                RemoteState::NotApplied
+            },
+            head_sha: Some(pull.head.clone()),
+            target: pull.base.clone(),
+            ..moved()
+        })
+    }
+}
+
+impl GitHubStatus<'_> {
+    fn ci(&self, api: &Api<'_>, repository: &str, head: &str) -> GateState {
+        if self.required.is_empty() {
+            return GateState::Unknown;
+        }
+        let Some(runs) = Run::read_all(api, repository, head) else {
+            return GateState::Unknown;
+        };
+        let states: Vec<GateState> = self
+            .required
+            .iter()
+            .map(|check| {
+                let runs = Run::from_source(&runs, &check.workflow, head);
+                let state = Run::latest(&runs)
+                    .and_then(|run| run.job_state(api, repository, &check.job))
+                    .unwrap_or(GateState::Unknown);
+                // An earlier one that still goes on can yet come to something else.
+                let is_settled = runs.iter().all(|run| run.is_completed);
+                match state {
+                    GateState::Passed if !is_settled => GateState::Pending,
+                    state => state,
+                }
+            })
+            .collect();
+        // The worst one decides.
+        let order = [GateState::Failed, GateState::Unknown, GateState::Pending];
+        let worst = order.into_iter().find(|state| states.contains(state));
+        worst.unwrap_or(GateState::Passed)
+    }
+}
+
+/// Nothing is known, as when the pull request changed while it was read.
+fn moved() -> PlatformStatus {
+    let unknown = GateEvidence {
+        state: GateState::Unknown,
+        head_sha: None,
+    };
+    PlatformStatus {
+        head_sha: None,
+        target: None,
+        ci: unknown.clone(),
+        acceptance: unknown.clone(),
+        review: unknown.clone(),
+        security: unknown.clone(),
+        protection: unknown.clone(),
+        no_conflicts: unknown,
+        diff_paths: None,
+        post_merge: GateState::Unknown,
+        remote: RemoteState::Unknown,
+        asset: None,
+    }
+}
+
+/// The repository and the number, if the request is about a pull request and the
+/// repository can be part of a path.
+fn pull_request(request: &AuthorityRequest) -> Option<(&str, u64)> {
+    let (owner, name) = request.resource.split_once('/')?;
+    let is_plain = |part: &str| !part.contains('/') && is_plain_path(part);
+    let holds = request.action == Action::PrMerge && is_plain(owner) && is_plain(name);
+    holds.then_some((request.resource.as_str(), request.pr_number?))
+}
+
+/// Letters, digits, `.`, `_`, `-` and single `/` in between, and no part that is only dots:
+/// nothing that means anything else in an address or an argument.
+fn is_plain_path(text: &str) -> bool {
+    !text.starts_with('-')
+        && text.split('/').all(|part| {
+            part.contains(|c: char| c != '.')
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
+}
+
+fn is_commit(text: &str) -> bool {
+    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether the platform has rules for merging into the branch. Without any, "can be merged"
+/// would say nothing about protection.
+fn has_merge_rules(api: &Api<'_>, repository: &str, branch: &str) -> bool {
+    let branch = branch.replace('/', "%2F");
+    let path = format!("repos/{repository}/rules/branches/{branch}?per_page={PAGE}");
+    let rules = api.get(&path);
+    let rules = rules.as_ref().and_then(Value::as_array);
+    let kinds = rules.and_then(|rules| rules.iter().map(|r| r["type"].as_str()).collect());
+    kinds.is_some_and(|kinds: Vec<&str>| {
+        kinds
+            .iter()
+            .any(|kind| matches!(*kind, "pull_request" | "required_status_checks"))
+    })
+}
+
+struct Pull {
+    head: String,
+    /// `None` when the name is one that this adapter does not pass on.
+    base: Option<String>,
+    is_open: bool,
+    is_draft: bool,
+    is_merged: bool,
+    /// `None` while the platform is still working it out.
+    can_merge: Option<bool>,
+    merge_state: String,
+}
+
+impl Pull {
+    fn read(api: &Api<'_>, repository: &str, number: u64) -> Option<Self> {
+        let pull = api.get(&format!("repos/{repository}/pulls/{number}"))?;
+        let is_asked_for = pull["number"].as_u64()? == number
+            && pull["base"]["repo"]["full_name"].as_str()? == repository;
+        let head = pull["head"]["sha"].as_str()?;
+        let base = pull["base"]["ref"].as_str()?;
+        let can_merge = pull.get("mergeable")?;
+        if !is_asked_for || !is_commit(head) || !(can_merge.is_null() || can_merge.is_boolean()) {
+            return None;
+        }
+        Some(Self {
+            head: head.to_owned(),
+            base: is_plain_path(base).then(|| base.to_owned()),
+            is_open: pull["state"].as_str()? == "open",
+            is_draft: pull["draft"].as_bool()?,
+            is_merged: pull["merged"].as_bool()?,
+            can_merge: can_merge.as_bool(),
+            merge_state: pull["mergeable_state"].as_str()?.to_owned(),
+        })
+    }
+
+    fn no_conflicts(&self) -> GateState {
+        match (self.can_merge, self.merge_state.as_str()) {
+            _ if !self.is_open => GateState::Unknown,
+            (Some(false), _) => GateState::Failed,
+            (Some(true), state) if !matches!(state, "dirty" | "unknown") => GateState::Passed,
+            _ => GateState::Unknown,
+        }
+    }
+
+    fn protection(&self, ci: GateState, is_ruled: bool) -> GateState {
+        match self.merge_state.as_str() {
+            _ if !self.is_open => GateState::Unknown,
+            _ if self.is_draft => GateState::Failed,
+            // A check that still runs holds the merge back as well, so this is no refusal.
+            "blocked" | "unstable" if ci == GateState::Pending => GateState::Pending,
+            "blocked" | "behind" => GateState::Failed,
+            "clean" if is_ruled && self.can_merge == Some(true) => GateState::Passed,
+            _ => GateState::Unknown,
+        }
+    }
+}
+
+/// One run of a workflow.
+struct Run {
+    id: u64,
+    workflow: String,
+    event: String,
+    head: String,
+    /// Counts up for each workflow; running one again keeps it.
+    number: u64,
+    /// Counts up each time it is run again.
+    attempt: u64,
+    /// When the last attempt started, as in `2026-12-15T00:00:00Z`: sorts by time.
+    started_at: String,
+    is_completed: bool,
+}
+
+impl Run {
+    fn read_all(api: &Api<'_>, repository: &str, head: &str) -> Option<Vec<Self>> {
+        let path = format!("repos/{repository}/actions/runs?event={EVENT}&head_sha={head}");
+        let runs = api.get_all(&path, "workflow_runs")?;
+        runs.iter()
+            .map(|run| {
+                Some(Self {
+                    id: run["id"].as_u64()?,
+                    workflow: run["path"].as_str()?.to_owned(),
+                    event: run["event"].as_str()?.to_owned(),
+                    head: run["head_sha"].as_str()?.to_owned(),
+                    number: run["run_number"].as_u64()?,
+                    attempt: run["run_attempt"].as_u64()?,
+                    started_at: Some(run["run_started_at"].as_str()?)
+                        .filter(|time| is_utc_second(time))?
+                        .to_owned(),
+                    is_completed: match run["status"].as_str()? {
+                        "completed" => true,
+                        status if is_still_going(status) => false,
+                        _ => return None,
+                    },
+                })
+            })
+            .collect()
+    }
+
+    fn from_source<'r>(runs: &'r [Self], workflow: &str, head: &str) -> Vec<&'r Self> {
+        let is_from_source =
+            |run: &&Self| run.workflow == workflow && run.event == EVENT && run.head == head;
+        runs.iter().filter(is_from_source).collect()
+    }
+
+    /// The one that started last, which can be an old one that was run again. `None` if
+    /// there is none, or if the order is unclear.
+    fn latest<'r>(runs: &[&'r Self]) -> Option<&'r Self> {
+        let latest = *runs.iter().max_by_key(|run| &run.started_at)?;
+        let is_clear = runs.iter().all(|run| {
+            run.id == latest.id
+                || (run.started_at < latest.started_at
+                    // On its first attempt it was created last as well.
+                    && (latest.attempt > 1 || run.number < latest.number))
+        });
+        is_clear.then_some(latest)
+    }
+
+    /// `None` when that cannot be read or is not clear.
+    fn job_state(&self, api: &Api<'_>, repository: &str, name: &str) -> Option<GateState> {
+        let id = self.id;
+        let path = format!("repos/{repository}/actions/runs/{id}/jobs?filter=latest");
+        let jobs = api.get_all(&path, "jobs")?;
+        let mut states = Vec::new();
+        for job in &jobs {
+            let belongs = job["run_id"].as_u64()? == id && job["head_sha"].as_str()? == self.head;
+            let state = state_of(job["status"].as_str()?, job.get("conclusion")?)?;
+            if job["name"].as_str()? == name {
+                states.push(if belongs { state } else { GateState::Unknown });
+            }
+        }
+        match states[..] {
+            [state] => Some(state),
+            // It may still be waiting for other jobs.
+            [] if !self.is_completed => Some(GateState::Pending),
+            _ => None,
+        }
+    }
+}
+
+/// `2026-12-15T00:00:00Z`, the one way in which GitHub writes a time. Only texts of one
+/// form can be compared.
+fn is_utc_second(text: &str) -> bool {
+    let form = b"0000-00-00T00:00:00Z";
+    text.len() == form.len()
+        && text.bytes().zip(form).all(|(byte, form)| match form {
+            b'0' => byte.is_ascii_digit(),
+            _ => byte == *form,
+        })
+}
+
+fn is_still_going(status: &str) -> bool {
+    matches!(
+        status,
+        "queued" | "in_progress" | "waiting" | "requested" | "pending"
+    )
+}
+
+/// `None` when the answer has another form. A job that was skipped did not check anything.
+fn state_of(status: &str, conclusion: &Value) -> Option<GateState> {
+    Some(match (status, conclusion) {
+        ("completed", Value::String(conclusion)) => match conclusion.as_str() {
+            "success" => GateState::Passed,
+            "failure" | "cancelled" | "timed_out" | "startup_failure" | "action_required" => {
+                GateState::Failed
+            }
+            _ => GateState::Unknown,
+        },
+        (status, Value::Null) if is_still_going(status) => GateState::Pending,
+        (_, Value::Null | Value::String(_)) => GateState::Unknown,
+        _ => return None,
+    })
+}
+
+/// The only event whose runs count: others can run another version of the workflow file.
+const EVENT: &str = "pull_request";
+const PAGE: usize = 100;
+/// GitHub lists no more than 1000 runs, so a longer list could not be complete.
+const MOST_PAGES: usize = 10;
+
+/// Keys of all objects, at every depth.
+fn count_keys(value: &Value) -> usize {
+    match value {
+        Value::Object(fields) => fields.values().map(|v| 1 + count_keys(v)).sum(),
+        Value::Array(items) => items.iter().map(count_keys).sum(),
+        _ => 0,
+    }
+}
+
+/// Colons outside of texts, for valid JSON: one for each key that was written. A repeated
+/// key is written twice and kept once, so then there are more of them than keys.
+fn count_colons(json: &str) -> usize {
+    let (mut colons, mut in_text, mut is_escaped) = (0, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if is_escaped => is_escaped = false,
+            b'\\' => is_escaped = true,
+            b'"' => in_text = !in_text,
+            b':' if !in_text => colons += 1,
+            _ => {}
+        }
+    }
+    colons
+}
+
+struct Api<'a> {
+    runner: &'a dyn CommandRunner,
+    secret: Secret,
+}
+
+impl Api<'_> {
+    /// Asks for one page. `None` whatever went wrong: what the program printed is not to be
+    /// repeated anywhere.
+    fn get(&self, path: &str) -> Option<Value> {
+        // Named in full, so that no setting on the machine can turn it into something else.
+        let args = [
+            "api",
+            "--method",
+            "GET",
+            "--hostname",
+            "github.com",
+            "--header",
+            "Accept: application/vnd.github+json",
+            "--header",
+            "X-GitHub-Api-Version: 2022-11-28",
+            path,
+        ];
+        let output = self.runner.run("gh", &args, Some(&self.secret)).ok()?;
+        if output.exit_code != Some(0) {
+            return None;
+        }
+        let answer = serde_json::from_str(&output.stdout).ok()?;
+        (count_colons(&output.stdout) == count_keys(&answer)).then_some(answer)
+    }
+
+    /// Asks for every page of a list. `None` unless it is complete: as many as were
+    /// announced, each time the same number, and each one once.
+    fn get_all(&self, path: &str, key: &str) -> Option<Vec<Value>> {
+        let mut all: Vec<Value> = Vec::new();
+        let mut announced = None;
+        for page in 1..=MOST_PAGES {
+            let mut answer = self.get(&format!("{path}&per_page={PAGE}&page={page}"))?;
+            let total = answer["total_count"].as_u64()?;
+            if *announced.get_or_insert(total) != total {
+                return None;
+            }
+            let Value::Array(items) = answer[key].take() else {
+                return None;
+            };
+            let is_last = items.is_empty();
+            all.extend(items);
+            if all.len() as u64 >= total || is_last {
+                let ids: Option<BTreeSet<u64>> = all.iter().map(|i| i["id"].as_u64()).collect();
+                return ids
+                    .is_some_and(|ids| ids.len() as u64 == total)
+                    .then_some(all);
+            }
+        }
+        None
+    }
+}

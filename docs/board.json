@@ -40363,7 +40363,28 @@
           "given": "a real PR whose checks pass and review is approved",
           "when": "the engine reads platform state",
           "then": "the evidence reflects passing checks and approved review",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_1_maps_passing_checks",
+            "tests/github_status.rs::s_p3_01_1_asks_only_to_read",
+            "tests/github_status.rs::s_p3_01_1_branch_with_a_slash_is_one_name",
+            "tests/github_status.rs::s_p3_01_1_only_success_passes",
+            "tests/github_status.rs::s_p3_01_1_check_counts_only_from_its_source",
+            "tests/github_status.rs::s_p3_01_1_only_the_latest_run_counts",
+            "tests/github_status.rs::s_p3_01_1_run_started_again_is_the_latest",
+            "tests/github_status.rs::s_p3_01_1_repeated_key_spoils_the_answer",
+            "tests/github_status.rs::s_p3_01_1_every_required_check_has_to_pass",
+            "tests/github_status.rs::s_p3_01_1_no_required_check_is_unknown",
+            "tests/github_status.rs::s_p3_01_1_incomplete_answers_do_not_pass",
+            "tests/github_status.rs::s_p3_01_1_answer_about_something_else_is_unavailable",
+            "tests/github_status.rs::s_p3_01_1_list_is_read_to_its_end",
+            "tests/github_status.rs::s_p3_01_1_incomplete_list_does_not_pass",
+            "tests/github_status.rs::s_p3_01_1_change_while_reading_does_not_pass",
+            "tests/github_status.rs::s_p3_01_1_failed_call_is_no_answer",
+            "tests/github_status.rs::s_p3_01_1_foreign_text_is_not_passed_on",
+            "tests/github_status.rs::s_p3_01_1_other_requests_are_not_sent",
+            "tests/github_status.rs::s_p3_01_1_without_credential_nothing_is_asked"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-2",
@@ -40371,7 +40392,12 @@
           "given": "a real PR that branch protection or CODEOWNERS would reject",
           "when": "the engine reads platform state",
           "then": "the evidence marks the merge as blocked by platform protection",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_2_maps_protection_rejection",
+            "tests/github_status.rs::s_p3_01_2_no_rules_is_not_protection",
+            "tests/github_status.rs::s_p3_01_2_closed_or_merged_is_not_ready"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-3",
@@ -40403,7 +40429,10 @@
           "given": "a real PR whose required checks are still pending",
           "when": "the engine reads platform state",
           "then": "the evidence is pending, which maps to WAIT and never to ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_6_pending_is_pending"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-7",
@@ -40506,6 +40535,7 @@
           "then": "it obtains the credential without the value being written anywhere",
           "tests": [
             "src/adapters/secrets/mod.rs::tests::s_p3_02_1_loads_from_source",
+            "src/adapters/secrets/mod.rs::tests::s_p3_02_1_variables_have_the_settled_names",
             "src/adapters/secrets/mod.rs::tests::s_p3_02_1_each_source_has_its_own_variable",
             "tests/seam.rs::s_p3_02_1_credential_reaches_the_program_unseen"
           ],
@@ -41533,14 +41563,16 @@
       "level": "Task",
       "title": "T03 真實狀態映射（pass/保護拒絕/pending→證據）",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T02:11:49+08:00",
+      "updatedAt": "2026-12-26T02:29:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/391",
       "estimate": {
         "hours": 5
       },
@@ -41564,6 +41596,41 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：沒有指定來源的證據一律回 Unknown；來源核對由 T20 做（09 §2）。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "範圍：adapters/github/status.rs 的 GitHubStatus 實作 PlatformStatusPort，只讀，經 CommandRunner 執行 gh 的 GET；測試只用錄製形式的回應與假 seam，不連網、不啟動程式、沒有真的 token。目前沒有程式會建立它，不啟用任何真實能力。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "證據：ci 逐項核對 workflow 檔路徑、pull_request 事件、head、所屬執行與工作名稱，只看最後開始的一次執行；protection 要平台說可以合併，而且目標分支真的有合併規則；no_conflicts 看平台的可合併狀態。acceptance、review、security、post_merge 還沒有指定來源（D-P3-2～5 待 Owner），一律 Unknown；變更檔案清單由 T04b 讀，現在是 None。所以單靠本張，引擎不會得到 ALLOWED。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "規格落差（待 Owner 或 T20）：S-P3-01-1 寫「審查已核准要反映為證據」，但 review 的來源未定，本張只完成檢查那一半，情境不可只憑本張改 Green。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "讀不懂就不放行：缺欄位、格式不合、分頁不全、前後兩次讀到的 head 或目標分支不同，都不算通過。平台回應是外來資料，不進指令、路徑與錯誤訊息；只傳回格式正確的 commit 與分支名稱。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "補 T02 驗證找到的測試缺口：環境變數名稱以完整字串固定；唯一讀取處連參數一起固定；seam.rs 的實作不論寫在哪裡都會被找到，函式清單也固定。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED（22 個測試因斷言失敗），再 GREEN。新增 22 個測試。故意改壞 67 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正：① 同一來源改看最後開始的一次執行（舊的重跑也算），順序不清楚或時間缺漏就是 Unknown，其他執行還在跑就不算通過；② 回應任何一層有重複的欄位名稱，整份不採用。先 RED（3 個測試因斷言失敗）再 GREEN。S-P3-01-1 的審查部分要等 D-P3-5，不可只憑本張標 Green。"
         }
       ],
       "history": [
@@ -41573,6 +41640,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -41710,6 +41784,11 @@
           "at": "2026-12-26T00:14:05+08:00",
           "by": "dev-agent",
           "text": "給 T05 的備註（來自 T01 驗證）：CommandRunner 在程式被外部中止時回 Ok 且 exit_code 為 None，非零結束碼也是 Ok。兩者都不代表「沒有生效」，合併可能已經發生，不可一律當成 Rejected；無法確定時要當成 Unavailable，再讀平台狀態核對。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "給 T05 的備註（來自 T02 驗證）：沒有可用的憑證時，SecretSource 回 Unavailable。這時還沒有執行任何程式，確定沒有送出，所以合併 adapter 應回 Rejected，不要原樣傳回 Unavailable，否則會進入不必要的 RECONCILE。"
         }
       ],
       "history": [
@@ -42762,6 +42841,16 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T03。允許改檔：adapters/github/status.rs（來源清單由建構時傳入）、錄製回應、對應測試。完成定義：09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-2、D-P3-3、D-P3-4、D-P3-5。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T02:29:09+08:00",
+          "by": "dev-agent",
+          "text": "給 T20 的備註（來自 T03）：ci 的來源核對（workflow 檔路徑、事件、head）已在 T03 完成，必要檢查清單由建構時傳入。本張剩下 acceptance、review、security、post_merge，以及情境 S-P3-01-11、S-P3-01-12 的測試；S-P3-01-1 的審查部分也要等 D-P3-5 決定後在這裡完成。"
+        },
+        {
+          "at": "2026-12-26T03:00:18+08:00",
+          "by": "dev-agent",
+          "text": "待辦：啟用前要能確認 ci 的執行屬於被判定的目標分支。執行清單的回應不足以可靠核對，做法由本張提出並交 Owner 決定。"
         }
       ],
       "history": [

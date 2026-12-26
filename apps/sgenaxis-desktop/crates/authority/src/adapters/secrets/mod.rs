@@ -8,7 +8,8 @@ use crate::adapters::seam::{Secret, SecretSource};
 use crate::ports::PortError;
 use std::ffi::OsString;
 
-/// The names of the variables; nothing else spells them out.
+/// The names of the variables. Besides this only a test spells them out, so that they do
+/// not change unnoticed.
 pub const TEST_VARIABLE: &str = "ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN";
 pub const PRODUCTION_VARIABLE: &str = "ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN";
 
@@ -81,6 +82,13 @@ mod tests {
         // The longest one that is accepted.
         let longest = with(|_| Some(format!("{FAKE:0<255}").into()));
         assert_eq!(longest.secret().unwrap().reveal().len(), 255);
+    }
+
+    /// As settled in 09 of the P3 plan. A common name could hold a login of a person.
+    #[test]
+    fn s_p3_02_1_variables_have_the_settled_names() {
+        assert_eq!(TEST_VARIABLE, "ELUSLOT_AUTHORITY_TEST_GITHUB_TOKEN");
+        assert_eq!(PRODUCTION_VARIABLE, "ELUSLOT_AUTHORITY_PROD_GITHUB_TOKEN");
     }
 
     /// Each source asks for its own variable, and for no other one when that has nothing.
