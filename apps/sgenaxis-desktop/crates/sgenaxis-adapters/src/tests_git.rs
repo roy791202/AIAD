@@ -1,6 +1,6 @@
 //! PD-GIT-01 unit tests — FakeGit + gated write + summary DTO (no real repos).
 
-use sgenaxis_ports::{
+use eluslot_ports::{
     GitBranch, GitCommit, GitConflictFile, GitConflictState, GitPort, GitRemote, GitSettings,
     GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag, GitWriteApproval, GitWritePort,
     PortError,
@@ -1497,6 +1497,88 @@ fn gated_git_write_blocks_unset_upstream_even_when_approved() {
 }
 
 #[test]
+fn pd_git_cherry_pick_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.cherry_pick("/r", "abc123", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.cherry_picked("/r").is_empty());
+
+    for bad in ["", "   ", "-n", "--ff", "-x", "--continue", "a\nb"] {
+        let err = w.cherry_pick("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.cherry_picked("/r").is_empty());
+
+    w.cherry_pick("/r", "abc123", GitWriteApproval::granted())
+        .expect("approved cherry-pick");
+    assert_eq!(w.cherry_picked("/r"), vec!["abc123".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_cherry_pick_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.cherry_pick("/any", "abc123", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_merge_ff_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.merge_ff_only("/r", "topic", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.ff_merged("/r").is_empty());
+
+    for bad in ["", "   ", "--no-ff", "-X", "-Xtheirs", "--squash", "a\nb"] {
+        let err = w.merge_ff_only("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.ff_merged("/r").is_empty());
+
+    w.merge_ff_only("/r", "topic", GitWriteApproval::granted())
+        .expect("approved ff-only merge");
+    assert_eq!(w.ff_merged("/r"), vec!["topic".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_merge_ff_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.merge_ff_only("/any", "topic", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_repo_init_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.init_repo("/d", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert_eq!(w.initialized("/d"), 0);
+
+    for bad in ["", "   ", "--bare", "--template=/x", "-b", "a\nb"] {
+        let err = w.init_repo(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+
+    w.init_repo("/d", GitWriteApproval::granted())
+        .expect("approved init");
+    assert_eq!(w.initialized("/d"), 1);
+    assert!(w.init_repo("/d", GitWriteApproval::granted()).is_err());
+    assert_eq!(w.initialized("/d"), 1);
+    assert_eq!(w.push_count("/d"), 0);
+}
+
+#[test]
+fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.init_repo("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());
@@ -1544,6 +1626,162 @@ fn fake_git_write_unstage_all_records_when_approved() {
 fn gated_git_write_blocks_unstage_all_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.unstage_all("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_stage_file_records_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.stage_file("/r", "a.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_stage_file("/r").is_none());
+
+    w.stage_file("/r", "a.txt", GitWriteApproval::granted())
+        .expect("already-staged path is success no-op");
+    assert_eq!(w.last_stage_file("/r").as_deref(), Some("a.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    for path in ["", "-", "-A", "../secret", "a/../b", "."] {
+        let err = w.stage_file("/r", path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(w.last_stage_file("/r").as_deref(), Some("a.txt"));
+    }
+
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.stage_file("/r", "src/a.rs", GitWriteApproval::granted());
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(w.last_stage_file("/r").as_deref(), Some("a.txt"));
+}
+
+#[test]
+fn gated_git_write_blocks_stage_file_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.stage_file("/any", "a.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn fake_git_write_unstage_file_records_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.unstage_file("/r", "a.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_unstage_file("/r").is_none());
+
+    w.unstage_file("/r", "a.txt", GitWriteApproval::granted())
+        .expect("already-unstaged path is success no-op");
+    assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    for path in ["", "-", "-A", "../secret", "a/../b", "."] {
+        let err = w.unstage_file("/r", path, GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+    }
+
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.unstage_file("/r", "src/a.rs", GitWriteApproval::granted());
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(w.last_unstage_file("/r").as_deref(), Some("a.txt"));
+}
+
+#[test]
+fn gated_git_write_blocks_unstage_file_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.unstage_file("/any", "a.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+const TEXT_HUNK: &str =
+    "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+#[test]
+fn fake_git_write_stage_hunk_records_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.stage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_stage_hunk("/r").is_none());
+
+    w.stage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("approved stage-hunk records");
+    let recorded = w.last_stage_hunk("/r").expect("recorded");
+    assert_eq!(recorded.0, "a.txt");
+    assert_eq!(recorded.2, "abc");
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    w.stage_hunk("/r", "a.txt", TEXT_HUNK, "abc", GitWriteApproval::granted())
+        .expect("already-applied matching hunk is success no-op");
+    assert_eq!(w.local_commit_count("/r"), 0);
+
+    for path in ["", "-", "-A", "../secret", "a/../b", "."] {
+        let err = w.stage_hunk("/r", path, TEXT_HUNK, "abc", GitWriteApproval::granted());
+        assert!(err.is_err(), "{path}");
+        assert_eq!(
+            w.last_stage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+            Some("a.txt")
+        );
+    }
+
+    let empty_patch = w.stage_hunk("/r", "a.txt", "", "abc", GitWriteApproval::granted());
+    assert!(empty_patch.is_err());
+    let binary = w.stage_hunk(
+        "/r",
+        "a.txt",
+        "GIT binary patch\nliteral 1\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(binary.is_err(), "binary must refuse");
+    let rename = w.stage_hunk(
+        "/r",
+        "a.txt",
+        "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(rename.is_err(), "rename must refuse");
+    let truncated = w.stage_hunk(
+        "/r",
+        "a.txt",
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n-old\n",
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(truncated.is_err(), "truncated hunk must refuse");
+    let empty_hash = w.stage_hunk("/r", "a.txt", TEXT_HUNK, "", GitWriteApproval::granted());
+    assert!(empty_hash.is_err());
+    assert_eq!(
+        w.last_stage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+        Some("a.txt")
+    );
+
+    w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
+    let conflict = w.stage_hunk(
+        "/r",
+        "src/a.rs",
+        TEXT_HUNK,
+        "abc",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(conflict, Err(PortError::Git(ref m)) if m.contains("OPERATION_IN_PROGRESS")));
+    assert_eq!(
+        w.last_stage_hunk("/r").as_ref().map(|t| t.0.as_str()),
+        Some("a.txt")
+    );
+}
+
+#[test]
+fn gated_git_write_blocks_stage_hunk_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.stage_hunk(
+        "/any",
+        "a.txt",
+        TEXT_HUNK,
+        "abc",
+        GitWriteApproval::granted(),
+    );
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 

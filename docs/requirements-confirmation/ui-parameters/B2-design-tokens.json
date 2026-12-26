@@ -1,0 +1,225 @@
+{
+  "batch": "B2",
+  "title": "設計 tokens（只列和實作不一致或對應不明的項目）",
+  "status": "APPROVED",
+  "approvedBy": "roy791202 (Owner)",
+  "approvedAt": "2026-12-04",
+  "sources": [
+    "docs/ui-design/ui-spec.json",
+    "apps/sgenaxis-desktop/ui/styles.css",
+    "apps/sgenaxis-desktop/src-tauri/tauri.conf.json",
+    ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#22-設計-tokens"
+  ],
+  "note": "tokens 是建置時的常數，沒有使用者可調的值。這一批的 current 是「實作現況」，ui-spec 的 token 值另列在 component 後的 spec 說明。approve＝以實作現況為準（之後要改 ui-spec）；modify＝在 target 寫要採用的值（例如照 ui-spec）。已經一致、而且畫面真的用到那個 CSS 變數的 tokens（背景、面板、邊框、text、blue、attention、failed、complete、字型、reference_canvas）不列入。styles.css :root 另有 ui-spec 沒定義的顏色（--bg-sidebar、--bg-chrome、--bg-hover、--bg-panel-active、--border-soft、--border-light），屬於實作自己的介面層次色，不在 ui-spec tokens 範圍內，這一批不列。使用次數一律用 grep 數 styles.css，說明裡會寫清楚算法。",
+  "items": [
+    {
+      "id": "UIP-B2-01",
+      "rules": ["R-UI-12"],
+      "param": "muted 文字色的對應",
+      "component": "次要文字。ui-spec tokens.muted＝#aeb5bf",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "--text-secondary＝#aeb5bf（var(--text-secondary) 34 處，沒有帶後備值的寫法）；另有 --text-muted＝#6e7681（var(--text-muted) 74 處，再加 var(--text-muted, #9aa3b2) 3 處（:1585、:1701、:4884），共 77 處；後備值 #9aa3b2 因為變數有定義所以不會顯示），ui-spec 沒有這個顏色",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:93；apps/sgenaxis-desktop/ui/styles.css:8-9"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "以實作為準，ui-spec 補 --text-muted"
+    },
+    {
+      "id": "UIP-B2-02",
+      "rules": ["R-UI-12"],
+      "param": "running 狀態色",
+      "component": "狀態燈、徽章。ui-spec tokens.running＝#56a8ff",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "沒有實作：styles.css 和整個 ui/ 都找不到 #56a8ff",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:96；apps/sgenaxis-desktop/ui/styles.css:24-35（:root 色彩變數）"
+      },
+      "resolvesConflict": ["§7 running 狀態色 #56a8ff 沒有實作"],
+      "decision": "modify",
+      "target": {"default": "#56a8ff，新增 --status-running 並用在執行中狀態燈"},
+      "reason": "規格色沒有實作"
+    },
+    {
+      "id": "UIP-B2-03",
+      "rules": ["R-UI-14"],
+      "param": "圓角 radius",
+      "component": "按鈕、輸入框、面板。ui-spec tokens.radius_px＝4",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": "--radius-sm/md/lg＝3/5/8，--radius＝--radius-md（5）；另有直接寫死的 border-radius 4px 30 處（再加 var(--radius, 4px) 的預設值 3 處，共 33 處）、6px 10 處、3px 10 處",
+        "min": 3,
+        "max": 8,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:106；apps/sgenaxis-desktop/ui/styles.css:36-38、:53"
+      },
+      "resolvesConflict": ["§7 圓角：規格 4 px，實作 3／5／8 px"],
+      "decision": "approve",
+      "target": null,
+      "reason": "以實作 3／5／8 為準，ui-spec 改寫"
+    },
+    {
+      "id": "UIP-B2-04",
+      "rules": ["R-UI-15"],
+      "param": "主視窗最小尺寸 min_window",
+      "component": "主視窗。ui-spec tokens.min_window＝1024×720",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "960×600",
+        "min": "960×600",
+        "max": null,
+        "outOfRange": "clamp（作業系統不讓視窗再縮小）",
+        "source": "docs/ui-design/ui-spec.json:118-121；apps/sgenaxis-desktop/src-tauri/tauri.conf.json:18-19"
+      },
+      "resolvesConflict": ["§7 主視窗最小尺寸：規格 1024×720，實作 960×600"],
+      "decision": "approve",
+      "target": null,
+      "reason": "960×600 比規格寬鬆，ui-spec 改寫"
+    },
+    {
+      "id": "UIP-B2-05",
+      "rules": [],
+      "param": "主視窗預設尺寸",
+      "component": "主視窗。ui-spec 沒有這個 token",
+      "type": "寬×高",
+      "unit": "px",
+      "current": {
+        "default": "1280×800",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "apps/sgenaxis-desktop/src-tauri/tauri.conf.json:16-17"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": null
+    },
+    {
+      "id": "UIP-B2-06",
+      "rules": ["R-UI-13"],
+      "param": "本文字級 body_px",
+      "component": "全域文字。ui-spec tokens.body_px＝14",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "body＝13px（font-size: 13px 共 13 處）；整份 CSS 最常見的是 12px（71 處）、11px（41 處）、10px（21 處）、12.5px（19 處）；14px 只有 3 處",
+        "min": 9,
+        "max": 18,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:102；apps/sgenaxis-desktop/ui/styles.css:89-93"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "13px 已是全介面基準，改 14 是全面視覺變動"
+    },
+    {
+      "id": "UIP-B2-07",
+      "rules": ["R-UI-13"],
+      "param": "次要文字字級 secondary_px",
+      "component": "次要文字。ui-spec tokens.secondary_px＝12",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "沒有對應的 CSS 變數；12px 是全檔最常見的字級，另有 11px、10px、9px 也用在次要文字",
+        "min": 9,
+        "max": 12,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:103；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
+      },
+      "resolvesConflict": [],
+      "decision": "defer",
+      "target": null,
+      "reason": "沒有對應變數，等字級 token 化再定"
+    },
+    {
+      "id": "UIP-B2-08",
+      "rules": ["R-UI-13"],
+      "param": "標題字級 heading_px",
+      "component": "標題。ui-spec tokens.heading_px＝18",
+      "type": "數字",
+      "unit": "px",
+      "current": {
+        "default": "沒有對應的 CSS 變數；18px 只出現 2 處，另有 16px、15px 各 1 處",
+        "min": 15,
+        "max": 18,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:104；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 font-size）"
+      },
+      "resolvesConflict": [],
+      "decision": "defer",
+      "target": null,
+      "reason": "同 UIP-B2-07"
+    },
+    {
+      "id": "UIP-B2-09",
+      "rules": ["R-UI-14"],
+      "param": "控制項高度 control_height_px",
+      "component": "按鈕、輸入框。ui-spec tokens.control_height_px＝32",
+      "type": "整數",
+      "unit": "px",
+      "current": {
+        "default": "按鈕沒有固定高度（由 padding 決定）；寫死的高度常見 28px、26px、22px（--icon-btn-h）；--toolbar-h＝32px 是工具列高度，不是控制項",
+        "min": 22,
+        "max": 28,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:105；apps/sgenaxis-desktop/ui/styles.css:56、:60、:100"
+      },
+      "resolvesConflict": [],
+      "decision": "defer",
+      "target": null,
+      "reason": "同 UIP-B2-07"
+    },
+    {
+      "id": "UIP-B2-10",
+      "rules": ["R-UI-14"],
+      "param": "間距 spacing_px",
+      "component": "padding、margin、gap。ui-spec tokens.spacing_px＝[4, 8, 12, 16, 24]",
+      "type": "整數陣列",
+      "unit": "px",
+      "current": {
+        "default": "除了 4/8/12/16/24 之外，還大量使用 6px（93 處）、10px（72 處）、2px（46 處），以及 3、14、20、1、9、5、7px；另有 32px（padding: 32px 20px，styles.css:2346）和負的 margin：-1px（:774、:4432）、-3px（:1012、:2436、:4437）、-4px（:2036、:2047）。定位用的負偏移（top/left/right/bottom -4px、-6px）不算間距",
+        "min": -4,
+        "max": 32,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:107-113；apps/sgenaxis-desktop/ui/styles.css（各選擇器直接寫 px）"
+      },
+      "resolvesConflict": [],
+      "decision": "defer",
+      "target": null,
+      "reason": "同 UIP-B2-07"
+    },
+    {
+      "id": "UIP-B2-11",
+      "rules": ["R-UI-12"],
+      "param": "gray 狀態色的對應",
+      "component": "閒置／未知狀態燈、狀態列圓點、zone chip。ui-spec tokens.gray＝#a4adba",
+      "type": "色碼",
+      "unit": "hex",
+      "current": {
+        "default": "畫面用的是 --gray → --status-gray＝#8b949e（var(--gray) 5 處：:495、:1131、:1139、:2532、:2665；另有寫死的 #8b949e 2 處：:2791-2792）；ui-spec 的 #a4adba 只定義在 --color-gray，整個 ui/ 沒有任何地方用到。ui-parameters.md §2.2 把 gray 標已核准並對到 --color-gray，測試會驗到一個沒用到的變數",
+        "min": null,
+        "max": null,
+        "outOfRange": null,
+        "source": "docs/ui-design/ui-spec.json:95；apps/sgenaxis-desktop/ui/styles.css:33、:35、:52；.agents/skills/ai-dev-product-tests/references/ui-parameters.md:76"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "以畫面實際用的 #8b949e 為準；ui-parameters.md 改指 --gray"
+    }
+  ]
+}

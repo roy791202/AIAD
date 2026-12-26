@@ -1,0 +1,39 @@
+[
+  {
+    "pointer": "/effective_spec/viewer/refresh/failure",
+    "supersedes": "../viewer-refresh-integration/before-after.json (same pointer)",
+    "before": "every unsuccessful model response sets stale=true/can_act=false; old projection values, sequence, count and retired list unchanged",
+    "after": {
+      "preview_state_unchanged": [
+        "UnauthorizedCaller: every path (untrusted caller, other consumer or window, at capture or delivery)",
+        "PreviewClosed caused by a preview_session that is retired or does not match, while the current preview is not closed",
+        "InvalidRequest: every path",
+        "StaleRevision when the request expected_revision is wrong but the preview revision equals the captured owner revision"
+      ],
+      "preview_disabled": "every other unsuccessful response, as before, including StaleRevision when the preview is behind the captured revision or the change is found at delivery, dependency and codec errors"
+    },
+    "response": "unchanged: same error code and details",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/ui/error",
+    "supersedes": "../viewer-refresh-integration/ui-schema.json controls[0].error",
+    "before": "retain old visibly stale projection; all mock actions disabled; show error using textContent",
+    "after": "show error using textContent; mark stale and disable mock actions only when the failure disables the preview; otherwise leave the preview as it is",
+    "status": "OWNER_DECIDED_2026-12-24"
+  },
+  {
+    "pointer": "/effective_spec/viewer/refresh/failure/not_covered_by_decision",
+    "before": "preview disabled",
+    "after": "preview disabled (sealed design kept)",
+    "cases": [
+      "MissingBinding",
+      "StaleOwner",
+      "PreviewClosed when the preview itself is closed",
+      "DependencyNotReady from a malformed identity record, which is reported before the caller is checked",
+      "StaleRevision when the request expected_revision is wrong and the preview revision is newer than the captured revision"
+    ],
+    "superseded": "cases 0 and 1 (MissingBinding, StaleOwner) by ../viewer-close-correction/before-after.json, Owner decision 2026-12-24; case 3 confirmed by the same decision",
+    "status": "SEALED_DESIGN_KEPT_NO_SEPARATE_OWNER_DECISION"
+  }
+]

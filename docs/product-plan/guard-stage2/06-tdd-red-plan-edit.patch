@@ -1,0 +1,86 @@
+diff --git a/tests/test_ai_dev_guard_planning_edit.py b/tests/test_ai_dev_guard_planning_edit.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_ai_dev_guard_planning_edit.py
+@@ -0,0 +1,81 @@
++"""S-GUARD-PLAN-02 — planning PRs may refine cards that have not started."""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++import pytest
++
++from test_ai_dev_guard_closeout import (  # noqa: F401  (repo is a fixture)
++    T0, T2, _base_board, _card, _copy, _head, _out, _rebase_fixture, repo,
++)
++from test_ai_dev_guard_planning import NEW, _assert_fail, _assert_pass, _new, _run
++
++STORY = "PD-N-02"
++
++
++def _start(repo: Path, status: str = "Backlog") -> dict:
++    base = _base_board()
++    for card in (_new(status=status), _new("Story", STORY, status=status)):
++        card.update(createdAt=T0, updatedAt=T0)
++        card["history"][0]["at"] = T0
++        base["items"].append(card)
++    _rebase_fixture(repo, base)
++    head = _copy(base)
++    head["updatedAt"] = T2
++    return head
++
++
++@pytest.mark.parametrize("status", ["Backlog", "Todo"])
++def test_s_guard_plan_02_1_unstarted_card_can_be_refined(repo: Path, status: str) -> None:
++    head = _start(repo, status)
++    card = _card(head, NEW)
++    card.update(title="new title", tdd="Red", scenarioIds=[f"{STORY}-1"], updatedAt=T2)
++    card["notes"].append({"at": T2, "by": "high-tier", "text": "scope"})
++    story = _card(head, STORY)
++    story["bdd"].append({"id": f"{STORY}-2", "title": "added", "status": "Red"})
++    story["updatedAt"] = T2
++    _head(repo, head)
++    _assert_pass(_run(repo))
++
++
++def test_s_guard_plan_02_1_decision_can_be_resolved(repo: Path) -> None:
++    head = _start(repo)
++    base = _copy(head)
++    _card(base, NEW).update(light="Red", lightReason="待決策：門檻")
++    _rebase_fixture(repo, base)
++    head = _copy(base)
++    card = _card(head, NEW)
++    card.update(status="Todo", light="Gray", updatedAt=T2)
++    del card["lightReason"]
++    card["history"].append({"at": T2, "from": "Backlog", "to": "Todo", "by": "Owner"})
++    _head(repo, head)
++    _assert_pass(_run(repo, title=f"chore(board): record decision ({NEW})"))
++
++
++@pytest.mark.parametrize(("card_id", "change", "reason"), [
++    (NEW, {"status": "In Progress"}, "status 必須是 Backlog／Todo（目前 In Progress）"),
++    (NEW, {"light": "Green"}, "light 必須是 Gray，或 Red 且 lightReason 以「待決策：」開頭"),
++    (NEW, {"tdd": "Green"}, "tdd 必須是 None／Red"),
++    (NEW, {"ci": "Green"}, "ci 必須是 None"),
++    (NEW, {"approvedBy": "Owner"}, "不可填 approvedBy"),
++    (STORY, {"bdd": [{"id": f"{STORY}-1", "title": "scenario", "status": "Green"}]},
++     f"BDD 情境 {STORY}-1 不可預先標成 Green"),
++    (NEW, {"level": "Epic"}, "不可修改欄位 level"),
++    (NEW, {"createdAt": T2}, "不可修改欄位 createdAt"),
++    (NEW, {"notes": []}, "notes 只能追加，不可修改或刪除舊紀錄"),
++], ids=["start", "light", "tdd", "ci", "approve", "bdd", "level", "created", "notes"])
++def test_s_guard_plan_02_2_refining_cannot_claim_progress(repo: Path, card_id: str, change: dict, reason: str) -> None:
++    head = _start(repo)
++    card = _card(head, card_id)
++    card.update(change, updatedAt=T2)
++    card["history"].append({"at": T2, "from": "Backlog", "to": card["status"], "by": "x"})
++    _head(repo, head)
++    _assert_fail(_run(repo), f"{card_id}: 規劃 PR 修改的卡片 {reason}")
++
++
++def test_s_guard_plan_02_2_history_cannot_be_rewritten(repo: Path) -> None:
++    head = _start(repo)
++    _card(head, NEW)["history"][0]["by"] = "someone-else"
++    _head(repo, head)
++    _assert_fail(_run(repo), f"{NEW}: 規劃 PR 修改的卡片 history 只能追加，不可修改或刪除舊紀錄")

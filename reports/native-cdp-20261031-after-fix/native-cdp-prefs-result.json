@@ -1,0 +1,114 @@
+{
+  "generatedAt": "2026-10-31T11:30:32.973Z",
+  "exe": "C:\\AIAD-Work\\cargo-target-fix\\debug\\sgenaxis-desktop.exe",
+  "tmp": "C:\\Users\\g6812\\AppData\\Local\\Temp\\sgenaxis-native-XzStaT",
+  "cdpPort": 9333,
+  "method": "WebView2 remote-debugging (CDP), real Tauri IPC + FS, isolated LOCALAPPDATA",
+  "results": [
+    {
+      "id": "ENV-01 native WebView panel present via real Tauri window",
+      "pass": "PASS",
+      "detail": "panel=true"
+    },
+    {
+      "id": "SET10 unbound project: save disabled + hint",
+      "pass": "PASS",
+      "detail": "disabled=true status=先開啟專案；模型與預算不會寫入本機 mock 設定。"
+    },
+    {
+      "id": "SET09a project A unconfigured on first open",
+      "pass": "PASS",
+      "detail": "此專案尚未配置偏好。請選方案並設定模型／預算。"
+    },
+    {
+      "id": "SET01a preset draft loaded (balanced 4/2)",
+      "pass": "PASS",
+      "detail": "tasks=4 concurrent=2"
+    },
+    {
+      "id": "SET03a save writes .sgenaxis/preferences.json in project A",
+      "pass": "PASS",
+      "detail": "status=已保存至目前專案。 file=true"
+    },
+    {
+      "id": "SET08a project B does not show A's values",
+      "pass": "PASS",
+      "detail": "modelIds=''"
+    },
+    {
+      "id": "SET08b project B saved independently",
+      "pass": "PASS",
+      "detail": "A unchanged=true"
+    },
+    {
+      "id": "SET09b reopen A restores A values (not B / not default)",
+      "pass": "PASS",
+      "detail": "modelIds='model-a1, model-a2' input=1000"
+    },
+    {
+      "id": "SET02 invalid (negative) rejected, file preserved",
+      "pass": "PASS",
+      "detail": "status=未保存：Error: 請輸入安全範圍內的正整數；空白預算表示尚未配置。"
+    },
+    {
+      "id": "SET05 stale digest save rejected (no overwrite of newer)",
+      "pass": "PASS",
+      "detail": "first.ok=true stale.ok=false err=Conflict"
+    },
+    {
+      "id": "SET08c load with mismatched expected root rejected",
+      "pass": "PASS",
+      "detail": "PROJECT_CHANGED_OR_UNBOUND"
+    },
+    {
+      "id": "SET06 save IO failure keeps original",
+      "pass": "PASS",
+      "detail": "err=Storage(PermissionDenied(\"C:\\\\Users\\\\g6812\\\\AppData\\\\Local\\\\Temp\\\\sgenaxis-native-XzStaT\\\\projectA/.sgenaxis/preferences.json\"))"
+    },
+    {
+      "id": "SET11/14 new-project dialog choice=skip/apply",
+      "pass": "PASS",
+      "detail": "got={\"presetId\":null,\"importedJson\":null}"
+    },
+    {
+      "id": "SET11/14 new-project dialog choice=balanced/apply",
+      "pass": "PASS",
+      "detail": "got={\"presetId\":\"balanced\",\"importedJson\":null}"
+    },
+    {
+      "id": "SET11/14 new-project dialog choice=conservative/cancel",
+      "pass": "PASS",
+      "detail": "got=null"
+    },
+    {
+      "id": "SET14 skip: project created, no preferences silently applied",
+      "pass": "PASS",
+      "detail": "{\"ok\":true,\"v\":{\"path\":\"C:\\\\Users\\\\g6812\\\\AppData\\\\Local\\\\Temp\\\\sgenaxis-native-XzStaT\\\\newSkip\",\"status\":\"ok\"}}"
+    },
+    {
+      "id": "SET11 preset applied on new project",
+      "pass": "PASS",
+      "detail": "{\"ok\":true,\"v\":{\"path\":\"C:\\\\Users\\\\g6812\\\\AppData\\\\Local\\\\Temp\\\\sgenaxis-native-XzStaT\\\\newPreset\",\"status\":\"ok\"}}"
+    },
+    {
+      "id": "SET12 import creates independent copy; source unchanged",
+      "pass": "PASS",
+      "detail": "{\"ok\":true,\"v\":{\"path\":\"C:\\\\Users\\\\g6812\\\\AppData\\\\Local\\\\Temp\\\\sgenaxis-native-XzStaT\\\\newImport\",\"status\":\"ok\"}}"
+    },
+    {
+      "id": "SET13 malformed import rejected, no success claimed",
+      "pass": "PASS",
+      "detail": "Policy(InvalidDocument)"
+    },
+    {
+      "id": "NOT-COVERED native file-picker dialog (pick_import)",
+      "pass": "INCONCLUSIVE",
+      "detail": "rfd native dialog not automated; import covered via IPC importedJson only"
+    }
+  ],
+  "counts": {
+    "pass": 19,
+    "fail": 0,
+    "inconclusive": 1
+  }
+}

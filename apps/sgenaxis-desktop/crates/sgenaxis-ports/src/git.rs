@@ -262,7 +262,9 @@ pub trait GitPort: Send + Sync {
 ///   Never fetch / set-url / push. Unknown `old`, duplicate `new`, empty names,
 ///   identical old==new, invalid names, and option-like names fail honestly.
 /// - Fetch requires approval (no skip default). Updates remote-tracking
-///   refs only: `git fetch -- <remote>` with an optional non-force refspec.
+///   refs only (`refs/remotes/<remote>/`): `git fetch -- <remote>` with an
+///   optional non-force refspec. Any other destination, in the refspec or in the
+///   configured `remote.<name>.fetch`, fails honestly. No tags, no submodules.
 ///   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 ///   `--update-head-ok`. Never prune in this command. Unknown remotes fail
 ///   honestly and must not be created. HEAD and the worktree stay unchanged.
@@ -524,6 +526,37 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Apply one commit onto HEAD as a new commit. Requires approval.
+    /// `git cherry-pick -- <oid>`. Never `--ff` / `-n` / `--no-commit` / `-x` /
+    /// `--continue` / `--skip` / `--abort`. Never rebase / merge / push /
+    /// fetch / pull / reset. Missing / empty / option-like oids, unreachable
+    /// objects, and picks that would overwrite dirty worktree files fail
+    /// honestly without moving HEAD.
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Fast-forward HEAD to a local branch. Requires approval.
+    /// `git merge --ff-only -- <branch>`. Never `--no-ff` / `--squash` /
+    /// `-X theirs|ours` / remote merge / pull / rebase / push / fetch. Empty,
+    /// multi-line, option-like, or missing branch names and diverged histories
+    /// fail honestly without moving HEAD.
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Create a non-bare repository in `dir`. Requires approval.
+    /// `git init -- <dir>`. Never `--bare` / `--template` / `-b` (force branch
+    /// name) / clone / fetch / remote add. Empty, multi-line, or option-like
+    /// paths and directories that are already repositories fail honestly.
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
     /// Never commit / push / `reset --hard` / `--force`. Never add paths
@@ -540,6 +573,60 @@ pub trait GitWritePort: Send + Sync {
     /// (`OPERATION_IN_PROGRESS`). A clean index relative to HEAD succeeds as
     /// a no-op. Untracked files remain untracked.
     fn unstage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
+    /// Stage one selected dirty/untracked path without committing. Requires approval.
+    /// `git add -- <path>` from the repo root. Exactly one pathspec.
+    /// Never `.` / `-A` / commit / push / `reset --hard` / `--force` / `-f` /
+    /// `-D`. Never merge / rebase / pull / fetch. Distinct from
+    /// [`Self::conflict_save`]: FILE-STAGE is worktree staging, not marking
+    /// conflicts resolved. Empty, option-like (`-…`), and `..` paths fail
+    /// honestly with no mutation. In-progress merge/rebase/cherry-pick/revert
+    /// with unmerged paths fails honestly (`OPERATION_IN_PROGRESS`). An
+    /// already-staged path succeeds as a no-op. Missing paths fail honestly.
+    fn stage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Unstage one selected path without touching worktree contents. Requires approval.
+    /// `git reset -- <path>` from the repo root (mixed pathspec reset: that path's
+    /// index → HEAD). Exactly one pathspec. Never `.` / commit / push /
+    /// `git add -A` / `git add -- .` / `reset --hard` / `--force` / `-f` / `-D`.
+    /// Never merge / rebase / pull / fetch. Distinct from [`Self::unstage_all`]
+    /// (`git reset -- .`) and from [`Self::conflict_abort`] (`--abort`). Empty,
+    /// option-like (`-…`), `..`, and `.` paths fail honestly with no mutation.
+    /// In-progress merge/rebase/cherry-pick/revert with unmerged paths fails
+    /// honestly (`OPERATION_IN_PROGRESS`). An already-unstaged path succeeds as
+    /// a no-op. Untracked files remain untracked. Missing paths fail honestly.
+    fn unstage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Stage one selected text hunk without committing. Requires approval.
+    /// `git apply --cached --check -` then `git apply --cached -` with the patch
+    /// on stdin. Never commit / push / `git add -A` / `git add -- .` /
+    /// `reset --hard` / `--force`. Never merge / rebase / pull / fetch.
+    /// Distinct from [`Self::stage_file`] and [`Self::conflict_save`].
+    /// Empty, option-like (`-…`), `..`, and `.` paths fail honestly with no
+    /// mutation. Empty, truncated, binary, and rename patches fail honestly.
+    /// Content-hash mismatch or `git apply --cached --check` failure is patch
+    /// drift: refuse with no mutation (do not guess hunk positions).
+    /// In-progress merge/rebase/cherry-pick/revert with unmerged paths fails
+    /// honestly (`OPERATION_IN_PROGRESS`). An already-applied matching hunk
+    /// succeeds as a no-op when Git can reverse-check the cached patch.
+    fn stage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 
     /// Stage one resolved conflict path (`git add -- <path>`). Requires approval.
     /// Never `git add -A` / `.`. Remaining conflict markers fail honestly.
@@ -566,7 +653,8 @@ pub trait GitWritePort: Send + Sync {
     fn conflict_skip(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 
     /// Update remote-tracking refs only. Requires approval.
-    /// `git fetch -- <remote>` with an optional non-force refspec.
+    /// `git fetch -- <remote>` with an optional non-force refspec whose
+    /// destination, if any, is under `refs/remotes/<remote>/`.
     /// Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
     /// `--update-head-ok`. Never prune. Unknown remotes fail honestly.
     fn fetch(

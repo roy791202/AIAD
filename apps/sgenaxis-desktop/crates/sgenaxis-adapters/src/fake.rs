@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use sgenaxis_ports::{
+use eluslot_ports::{
     unsupported_platform_reason, windows_wix_supported, DeployCapability, DeployPlatform,
     DeployPort, DeploySupport, FileSystemPort, GitBranch, GitCommit, GitConflictState, GitPort,
     GitRemote, GitSettings, GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag,
@@ -354,12 +354,12 @@ impl ProcessPort for FakeProcess {
             stdout: std::mem::take(&mut entry.stdout),
             stderr: std::mem::take(&mut entry.stderr),
             stdout_completion: if entry.exit.is_some() {
-                sgenaxis_ports::StreamCompletion::Eof
+                eluslot_ports::StreamCompletion::Eof
             } else {
                 Default::default()
             },
             stderr_completion: if entry.exit.is_some() {
-                sgenaxis_ports::StreamCompletion::Eof
+                eluslot_ports::StreamCompletion::Eof
             } else {
                 Default::default()
             },
@@ -597,10 +597,22 @@ struct FakeGitWriteState {
     last_set_upstream: HashMap<String, (String, String, String)>,
     /// repo → last approved unset-upstream local branch.
     last_unset_upstream: HashMap<String, String>,
+    /// repo → approved cherry-picked oids, in order.
+    cherry_picks: HashMap<String, Vec<String>>,
+    /// repo → approved ff-only merged branches, in order.
+    ff_merges: HashMap<String, Vec<String>>,
+    /// dir → count of approved `init_repo` calls.
+    inits: HashMap<String, usize>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
     last_unstage_all: HashMap<String, bool>,
+    /// repo → last approved stage-file path (already-staged still records).
+    last_stage_file: HashMap<String, String>,
+    /// repo → last approved unstage-file path (already-unstaged still records).
+    last_unstage_file: HashMap<String, String>,
+    /// repo → last approved stage-hunk `(path, patch, content_hash)`.
+    last_stage_hunk: HashMap<String, (String, String, String)>,
     /// repo → local branch → `(remote, branch)` tracking.
     upstreams: HashMap<String, HashMap<String, (String, String)>>,
     /// repo → current HEAD branch name (empty local uses this).
@@ -838,6 +850,30 @@ impl FakeGitWrite {
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
     }
 
+    /// Approved cherry-picked oids for `repo`, in order.
+    pub fn cherry_picked(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.cherry_picks
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Approved ff-only merged branches for `repo`, in order.
+    pub fn ff_merged(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.ff_merges
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Number of approved `init_repo` calls recorded for `dir`.
+    pub fn initialized(&self, dir: &str) -> usize {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
+    }
+
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
     pub fn last_stage_all(&self, repo: &str) -> Option<bool> {
         let st = self.inner.lock().expect("fake git write lock");
@@ -848,6 +884,24 @@ impl FakeGitWrite {
     pub fn last_unstage_all(&self, repo: &str) -> Option<bool> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_all.get(&Self::key(repo)).copied()
+    }
+
+    /// Last approved stage-file path for `repo`, if any.
+    pub fn last_stage_file(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_stage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved unstage-file path for `repo`, if any.
+    pub fn last_unstage_file(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_unstage_file.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved stage-hunk `(path, patch, content_hash)` for `repo`, if any.
+    pub fn last_stage_hunk(&self, repo: &str) -> Option<(String, String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_stage_hunk.get(&Self::key(repo)).cloned()
     }
 
     /// Recorded upstream for `local` as `(remote, branch)`.
@@ -1831,6 +1885,74 @@ impl GitWritePort for FakeGitWrite {
         Ok(())
     }
 
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let commit = oid.trim();
+        crate::git_write::require_cherry_pick_oid(commit)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.cherry_picks
+            .entry(Self::key(repo))
+            .or_default()
+            .push(commit.to_string());
+        Ok(())
+    }
+
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = branch.trim();
+        crate::git_write::require_merge_branch(name)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.ff_merges
+            .entry(Self::key(repo))
+            .or_default()
+            .push(name.to_string());
+        Ok(())
+    }
+
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let target = dir.trim();
+        crate::git_write::require_init_dir(target)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let count = st.inits.entry(Self::key(target)).or_default();
+        if *count > 0 {
+            return Err(PortError::Git(format!("'{target}' is already a repository")));
+        }
+        *count += 1;
+        Ok(())
+    }
+
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         if !approval.is_granted() {
             return Err(PortError::PermissionDenied(
@@ -1890,6 +2012,152 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_all.insert(key, true);
+        Ok(())
+    }
+
+    fn stage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty stage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all stage paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before stage-file".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-file to mark conflicts resolved"
+                    .into(),
+            ));
+        }
+        st.last_stage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn unstage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty unstage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all unstage paths are out of scope".into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before unstage-file".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-file to clear conflict state"
+                    .into(),
+            ));
+        }
+        st.last_unstage_file.insert(key, rel.to_string());
+        Ok(())
+    }
+
+    fn stage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty stage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all stage paths are out of scope".into(),
+            ));
+        }
+        if content_hash.trim().is_empty() {
+            return Err(PortError::Other("empty content hash".into()));
+        }
+        if let Some(reason) = crate::git_write::stage_hunk_patch_refused(patch) {
+            return Err(PortError::Git(reason.into()));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        if st.conflict_kind.contains_key(&key) {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before stage-hunk".into(),
+            ));
+        }
+        let unmerged = st
+            .conflict_files
+            .get(&key)
+            .map(|files| !files.is_empty())
+            .unwrap_or(false);
+        if unmerged {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-hunk to mark conflicts resolved"
+                    .into(),
+            ));
+        }
+        st.last_stage_hunk.insert(
+            key,
+            (rel.to_string(), patch.to_string(), content_hash.to_string()),
+        );
         Ok(())
     }
 
@@ -2039,10 +2307,8 @@ impl GitWritePort for FakeGitWrite {
         }
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
         if let Some(s) = spec {
-            if crate::git_write::fetch_refspec_out_of_scope(s) {
-                return Err(PortError::Other(
-                    "force/prune/update-head-ok fetch refspecs are out of scope".into(),
-                ));
+            if let Some(refusal) = crate::git_write::fetch_refspec_refusal(name, s) {
+                return Err(PortError::Other(refusal.into()));
             }
         }
         let mut st = self
@@ -2090,7 +2356,7 @@ impl GitWritePort for FakeGitWrite {
             return Err(PortError::Other("empty remote name".into()));
         }
         if crate::git_write::remote_name_out_of_scope(name)
-            || crate::git_write::fetch_refspec_out_of_scope(name)
+            || crate::git_write::fetch_name_out_of_scope(name)
         {
             return Err(PortError::Other(
                 "fetch/force/set-url/push remote writes are out of scope".into(),
@@ -2140,7 +2406,7 @@ impl GitWritePort for FakeGitWrite {
             return Err(PortError::Other("empty remote name".into()));
         }
         if crate::git_write::remote_name_out_of_scope(name)
-            || crate::git_write::fetch_refspec_out_of_scope(name)
+            || crate::git_write::fetch_name_out_of_scope(name)
         {
             return Err(PortError::Other(
                 "fetch/force/set-url/push remote writes are out of scope".into(),
@@ -2148,7 +2414,9 @@ impl GitWritePort for FakeGitWrite {
         }
         let branch_owned = branch.map(str::trim).filter(|s| !s.is_empty());
         if let Some(b) = branch_owned {
-            if crate::git_write::branch_name_out_of_scope(b) {
+            if crate::git_write::branch_name_out_of_scope(b)
+                || crate::git_write::fetch_name_out_of_scope(b)
+            {
                 return Err(PortError::Other(
                     "force/delete/upstream/switch branch writes are out of scope".into(),
                 ));

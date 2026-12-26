@@ -10,7 +10,7 @@
 
 | | |
 |--|--|
-| 開發看板 | `http://127.0.0.1:28789/`（`docs/start-board-watch.cmd`） |
+| 開發看板 | `docs/board.json`（桌面 App 直接讀；舊 HTTP 看板埠 28789／`start-board-watch.cmd` 已移除，PD-BOARD-GAPS-RETIRE-01） |
 | 產品桌機 | `apps/sgenaxis-desktop` → `npm run tauri dev` |
 | **禁區** | `:8788`（HoneyBadger mailbox）、`:8787` |
 | 已讓出 | `:18789`（勿寫回） |

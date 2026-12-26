@@ -1,5 +1,5 @@
 # PD-CARGO-WORKSPACE-01 — desktop Cargo workspace root
-# From this directory: cargo test -p sgenaxis-core (or -p 'sgenaxis-*')
+# From this directory: cargo test -p eluslot-core (or -p 'sgenaxis-*')
 [workspace]
 resolver = "2"
 members = [
@@ -13,6 +13,8 @@ members = [
     "crates/sgenaxis-spec",
     "crates/sgenaxis-work",
     "crates/sgenaxis-host",
+    "crates/alert-monitor",
+    "crates/authority",
 ]
 # Tauri host stays a separate package under src-tauri/ (own Cargo.toml + lock).
 # Run its tests from src-tauri: cargo test --lib
@@ -27,4 +29,6 @@ default-members = [
     "crates/sgenaxis-spec",
     "crates/sgenaxis-work",
     "crates/sgenaxis-host",
+    "crates/alert-monitor",
+    "crates/authority",
 ]

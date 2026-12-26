@@ -2034,7 +2034,7 @@
     const v = el && el.value ? el.value.trim() : "";
     if (v) return v;
     if (cachedBoardPath) return cachedBoardPath;
-    return "docs/PROJECT-BOARD.html";
+    return "docs/board.json";
   }
 
   async function refreshBoard() {
@@ -2096,11 +2096,8 @@
         return;
       }
       renderBoard(result.board);
-      const n = result.board && result.board.tasks ? result.board.tasks.length : 0;
-      const msg =
-        (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-        (result.path || path);
-      setBoardLiveStatus(msg, false);
+      // S-BOARD-LIVE-JSON-02-10：直接顯示 host 的 message（可能帶 02-13 存檔警告），不自組。
+      setBoardLiveStatus(result.message || "", false);
       toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       setStatus("load_local_board → " + result.status + " write_back=false");
       showPanel("board", { quiet: true });
@@ -2499,6 +2496,8 @@
       url: payload.url,
       path: payload.path,
       contents: payload.contents,
+      patch: payload.patch,
+      contentHash: payload.contentHash,
     };
     const box = document.getElementById("git-approve");
     const title = document.getElementById("git-approve-title");
@@ -2557,6 +2556,12 @@
           ? "審核全部暫存"
           : op === "unstage-all"
           ? "審核全部取消暫存"
+          : op === "stage-file"
+          ? "審核暫存檔案"
+          : op === "unstage-file"
+          ? "審核取消暫存檔案"
+          : op === "stage-hunk"
+          ? "審核暫存區塊"
           : op === "remote-remove"
           ? "審核 Remote Remove"
           : op === "fetch"
@@ -2637,6 +2642,16 @@
           ? "核准後經 git_write_stage_all → GitWritePort；於儲存庫根執行 git add -- .。不提交、不推送、不加 -A、不做 reset --hard／--force。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以全部暫存標記衝突已解決。乾淨工作區為成功 no-op。拒絕則無突變。"
           : op === "unstage-all"
           ? "核准後經 git_write_unstage_all → GitWritePort；於儲存庫根執行 git reset -- .（mixed pathspec，索引回到 HEAD，不改工作區內容）。不提交、不推送、不加 -A、不做 reset --hard／--force。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以全部取消暫存清除衝突。乾淨索引為成功 no-op。拒絕則無突變。"
+          : op === "stage-file"
+          ? "核准後經 git_write_stage_file → GitWritePort；於儲存庫根執行 git add -- " +
+            (payload.path || "") +
+            "（單一 pathspec）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與衝突儲存分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以暫存標記衝突已解決。已暫存路徑為成功 no-op。拒絕則無突變。"
+          : op === "unstage-file"
+          ? "核准後經 git_write_unstage_file → GitWritePort；於儲存庫根執行 git reset -- " +
+            (payload.path || "") +
+            "（單一 pathspec，mixed reset：該路徑索引回到 HEAD，不改工作區內容）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
+          : op === "stage-hunk"
+          ? "核准後經 git_write_stage_hunk → GitWritePort；stdin 執行 git apply --cached --check 再 git apply --cached。只處理核對的文字 Hunk 與內容 hash。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已套用的相同 Hunk 為成功 no-op。拒絕則無突變。"
           : op === "remote-remove"
           ? "核准後經 git_write_remote_remove → GitWritePort；只移除本機遠端設定 " +
             (payload.name || "") +
@@ -3381,6 +3396,97 @@
             true
           );
           toast("全部取消暫存失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "stage-file") {
+        const path = pendingGitWrite.path || "";
+        const dto = await invoke("git_write_stage_file", {
+          args: {
+            repo: repo,
+            path: path,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已暫存 " +
+              path +
+              "（經 GitWritePort；git add -- path；未提交／未推送）",
+            false
+          );
+          toast("暫存完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "暫存失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（工作區依 Git 真實結果保留；未標記衝突已解決）",
+            true
+          );
+          toast("暫存失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "stage-hunk") {
+        const path = pendingGitWrite.path || "";
+        const patch = pendingGitWrite.patch || "";
+        const contentHash = pendingGitWrite.contentHash || "";
+        const dto = await invoke("git_write_stage_hunk", {
+          args: {
+            repo: repo,
+            path: path,
+            patch: patch,
+            contentHash: contentHash,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已暫存區塊 " +
+              path +
+              "（經 GitWritePort；git apply --cached；未提交／未推送）",
+            false
+          );
+          toast("暫存區塊完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "暫存區塊失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（工作區依 Git 真實結果保留；未猜測 Hunk 位置）",
+            true
+          );
+          toast("暫存區塊失敗（未假裝成功）");
+          await cmdGitRefresh();
+        }
+      } else if (op === "unstage-file") {
+        const path = pendingGitWrite.path || "";
+        const dto = await invoke("git_write_unstage_file", {
+          args: {
+            repo: repo,
+            path: path,
+            approved: true,
+          },
+        });
+        hideGitApprove();
+        if (dto && dto.ok) {
+          setGitStatusLine(
+            "已取消暫存 " +
+              path +
+              "（經 GitWritePort；git reset -- path；未提交／未推送／未 hard reset）",
+            false
+          );
+          toast("取消暫存完成");
+          await cmdGitRefresh();
+        } else {
+          setGitStatusLine(
+            "取消暫存失敗：" +
+              ((dto && dto.message) || "unknown") +
+              "（工作區依 Git 真實結果保留；未清除衝突）",
+            true
+          );
+          toast("取消暫存失敗（未假裝成功）");
           await cmdGitRefresh();
         }
       } else if (op === "remote-rename") {
@@ -4233,6 +4339,31 @@
         unstageAll: function () {
           showGitApprove("unstage-all", {});
         },
+        stageFile: function (path) {
+          showGitApprove("stage-file", { path: path || "" });
+        },
+        unstageFile: function (path) {
+          showGitApprove("unstage-file", { path: path || "" });
+        },
+        stageHunk: async function (path, patch, contentHash) {
+          let hunkPatch = patch || "";
+          if (!hunkPatch && path) {
+            try {
+              const d = await invoke("git_workbench_diff", {
+                repo: gitRepoArg(),
+                pathspec: path,
+              });
+              hunkPatch = d && d.diff_text != null ? d.diff_text : "";
+            } catch (_e) {
+              hunkPatch = "";
+            }
+          }
+          showGitApprove("stage-hunk", {
+            path: path || "",
+            patch: hunkPatch,
+            contentHash: contentHash || "",
+          });
+        },
         unsetUpstream: function (local) {
           const branchEl = document.getElementById("git-ux-branch");
           let current = "";
@@ -4392,36 +4523,38 @@
       /* continue — commands return readable empty／not_run */
     }
 
+    // S-BOARD-LIVE-JSON-02-10..02-13：host 的 message 原文顯示（含存檔警告），不自組、不截斷。
+    let boardMsg = "";
     try {
       const path = boardPathFromInput();
       const pathEl = document.getElementById("board-path-input");
       if (pathEl && !pathEl.value.trim()) pathEl.value = path;
-      const args = { path: path, persist_path: false };
+      // 02-12：路徑原樣交給 host；host 換新路徑並只在成功時存回設定。
+      const args = { path: path, persist_path: true };
       if (cachedProjectRoot) args.project_root = cachedProjectRoot;
       setBoardLiveStatus("boot 載入看板…", false);
       const result = await invoke("load_local_board", { args: args });
       if (result.write_back) {
+        boardMsg = "write_back 違規";
         showBoardError("契約違規：write_back 必須為 false");
-        setBoardLiveStatus("write_back 違規", true);
+        setBoardLiveStatus(boardMsg, true);
       } else if (result.status === "error") {
+        boardMsg = result.message || "error";
         if (result.board) renderBoard(result.board);
         else renderBoard(null);
         showBoardError(result.message || "看板載入失敗（可讀空態）");
-        setBoardLiveStatus(result.message || "error", true);
+        setBoardLiveStatus(boardMsg, true);
       } else {
+        boardMsg = result.message || "";
         renderBoard(result.board);
-        const n =
-          result.board && result.board.tasks ? result.board.tasks.length : 0;
-        setBoardLiveStatus(
-          (result.status === "empty" ? "空板 — " : "已載入 " + n + " 工項 — ") +
-            (result.path || path || ""),
-          false
-        );
+        setBoardLiveStatus(boardMsg, false);
+        toast(result.status === "empty" ? "本機看板為空" : "已載入本機看板投影");
       }
     } catch (err) {
+      boardMsg = String(err);
       renderBoard(null);
-      showBoardError("load_local_board 失敗：" + String(err));
-      setBoardLiveStatus(String(err), true);
+      showBoardError("load_local_board 失敗：" + boardMsg);
+      setBoardLiveStatus(boardMsg, true);
     }
 
     if (isGitUxMockMode()) {
@@ -4445,7 +4578,9 @@
     setStatus(
       "wire-boot (" +
         reason +
-        ") → load_local_board＋" +
+        ") → 看板：" +
+        boardMsg +
+        "＋" +
         (isGitUxMockMode() ? "git-ux-mock" : "git_workbench_summary")
     );
     if (!quiet) toast("已自動載入看板＋Git 投影");
@@ -5627,6 +5762,18 @@
     return v == null || v === "" ? fallback : v;
   }
 
+  // esml import reuses the Inspector's shared validator (normalizeArchInt).
+  function esmlSizeOrAuto(raw) {
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? "" : n;
+  }
+
+  function esmlTimeoutSeconds(raw) {
+    const defaultTimeoutSeconds = 600;
+    const n = normalizeArchInt(raw, 1);
+    return n === null ? defaultTimeoutSeconds : n;
+  }
+
   function archDocFromXml(xmlText) {
     const raw = String(xmlText || "").trim();
     if (!raw) return null;
@@ -5702,14 +5849,8 @@
         updatedAt: archXmlAttr(nel, "updatedAt", ""),
         contentHash: archXmlAttr(nel, "contentHash", ""),
         rootNodeId: archXmlAttr(nel, "rootNodeId", ""),
-        width: (function () {
-          const w = archXmlAttr(nel, "width", "");
-          return w === "" ? "" : Number(w) || "";
-        })(),
-        height: (function () {
-          const h = archXmlAttr(nel, "height", "");
-          return h === "" ? "" : Number(h) || "";
-        })(),
+        width: esmlSizeOrAuto(archXmlAttr(nel, "width", "")),
+        height: esmlSizeOrAuto(archXmlAttr(nel, "height", "")),
         dependencies: [],
         bddSpecs: [],
         tddSpecs: [],
@@ -5734,10 +5875,7 @@
         healthCheck: archXmlAttr(nel, "healthCheck", "") || null,
         rollbackPolicy: archXmlAttr(nel, "rollbackPolicy", "") || null,
         approvalPolicy: archXmlAttr(nel, "approvalPolicy", "") || null,
-        timeoutSeconds: (function () {
-          const t = archXmlAttr(nel, "timeoutSeconds", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        timeoutSeconds: esmlTimeoutSeconds(archXmlAttr(nel, "timeoutSeconds", "")),
         retryPolicy: archXmlAttr(nel, "retryPolicy", "") || null,
         resourceLimits: archXmlAttr(nel, "resourceLimits", "") || null,
         costBudget: archXmlAttr(nel, "costBudget", "") || null,
@@ -5756,14 +5894,8 @@
         parentRefs: archXmlAttr(nel, "parentRefs", "") || null,
         dependencyRefs: archXmlAttr(nel, "dependencyRefs", "") || null,
         blockerNote: archXmlAttr(nel, "blockerNote", "") || null,
-        inputTokens: (function () {
-          const t = archXmlAttr(nel, "inputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
-        outputTokens: (function () {
-          const t = archXmlAttr(nel, "outputTokens", "");
-          return t === "" ? null : Number(t) || 0;
-        })(),
+        inputTokens: normalizeArchInt(archXmlAttr(nel, "inputTokens", ""), 0),
+        outputTokens: normalizeArchInt(archXmlAttr(nel, "outputTokens", ""), 0),
         apiCost: archXmlAttr(nel, "apiCost", "") || null,
         implementationRef: archXmlAttr(nel, "implementationRef", "") || "",
         specVersion: archXmlAttr(nel, "specVersion", "") || "",
@@ -7841,9 +7973,17 @@
       const nb = pool.find(function (x) {
         return x && x.id === b;
       });
-      const oa = na && na.layoutOrder != null ? Number(na.layoutOrder) : 0;
-      const ob = nb && nb.layoutOrder != null ? Number(nb.layoutOrder) : 0;
-      if (oa !== ob) return oa - ob;
+      // UIP-B3-07: sort by (layoutOrder, id); members without a numeric
+      // layoutOrder go last.
+      const oa =
+        na && na.layoutOrder != null && Number.isFinite(Number(na.layoutOrder))
+          ? Number(na.layoutOrder)
+          : Infinity;
+      const ob =
+        nb && nb.layoutOrder != null && Number.isFinite(Number(nb.layoutOrder))
+          ? Number(nb.layoutOrder)
+          : Infinity;
+      if (oa !== ob) return oa < ob ? -1 : 1;
       return String(a).localeCompare(String(b));
     });
   }
@@ -7870,7 +8010,8 @@
           assigned[mid] = true;
           n.layerRef = L.id;
           n.moduleRef = mod.moduleId || mod.slotId;
-          if (n.layoutOrder == null) n.layoutOrder = idx;
+          /* UIP-B3-07: renumber each Module 1..n (no duplicates, no gaps). */
+          n.layoutOrder = idx + 1;
           n.packedIn = L.id;
           n.packedSlotId = mod.slotId;
         });
@@ -7893,7 +8034,29 @@
 
   function assignNodeToModule(node, layer, mod) {
     if (!node || !layer || !mod) return;
-    const order = (mod.memberIds || []).length;
+    // UIP-B3-07: memberIds already contains node here, so n is the member
+    // count. Keep the node's current order when it is a valid slot (1..n)
+    // that no other member holds (re-pack into the same Module); otherwise
+    // append it at the end.
+    const ids = mod.memberIds || [];
+    const n = ids.length;
+    const pool = (archDoc && archDoc.nodes) || [];
+    const taken = {};
+    ids.forEach(function (mid) {
+      if (mid === node.id) return;
+      const m = pool.find(function (x) {
+        return x && x.id === mid;
+      });
+      if (m && m.layoutOrder != null) taken[Number(m.layoutOrder)] = true;
+    });
+    const cur = node.layoutOrder;
+    const keep =
+      ids.indexOf(node.id) >= 0 &&
+      Number.isInteger(cur) &&
+      cur >= 1 &&
+      cur <= n &&
+      !taken[cur];
+    const order = keep ? cur : n;
     node.layerRef = layer.id;
     node.moduleRef = mod.moduleId || mod.slotId;
     node.layoutOrder = order;
@@ -8299,6 +8462,16 @@
     });
   }
 
+  // Integer-equivalent writings ("1.0", "1e3") count as integers. Returns null
+  // for blank, non-integers, values below min or above MAX_SAFE_INTEGER.
+  function normalizeArchInt(raw, min) {
+    const t = String(raw).trim();
+    if (t === "") return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < min) return null;
+    return n <= Number.MAX_SAFE_INTEGER ? n : null;
+  }
+
   function readArchCommonInspector(node) {
     if (!node) return;
     ensureArchCommonAttrs(node);
@@ -8322,14 +8495,18 @@
     if (bdd != null) node.bddSpecs = parseArchLineList(bdd);
     const tdd = val("archNodeTddSpecs");
     if (tdd != null) node.tddSpecs = parseArchLineList(tdd);
+    // UIP-B3-06: width/height accept positive integers (min 1) only;
+    // blank, 0, negatives and decimals become auto (""); values beyond
+    // MAX_SAFE_INTEGER are rejected and the current value is kept.
+    const sizeOrAuto = function (raw, current) {
+      if (Number(raw) > Number.MAX_SAFE_INTEGER) return current;
+      const n = normalizeArchInt(raw, 1);
+      return n === null ? "" : n;
+    };
     const width = val("archNodeWidth");
-    if (width != null) {
-      node.width = width.trim() === "" ? "" : Number(width) || "";
-    }
+    if (width != null) node.width = sizeOrAuto(width, node.width);
     const height = val("archNodeHeight");
-    if (height != null) {
-      node.height = height.trim() === "" ? "" : Number(height) || "";
-    }
+    if (height != null) node.height = sizeOrAuto(height, node.height);
     document
       .querySelectorAll(
         "#archInList [data-arch-port-line], #archOutList [data-arch-port-line]"
@@ -9604,8 +9781,23 @@
     }
     if (colEl) node.collapsed = !!colEl.checked;
     if (orderEl && node.moduleRef && !orderEl.disabled) {
-      const o = Number(orderEl.value);
-      if (!Number.isNaN(o)) node.layoutOrder = o;
+      // UIP-B3-07: move the node to position k (clamped to 1..n); the other
+      // members keep their relative order. Blank or non-integer input is
+      // ignored.
+      const raw = String(orderEl.value == null ? "" : orderEl.value).trim();
+      const hit = /^-?[0-9]+$/.test(raw) ? findArchModuleContaining(node.id) : null;
+      if (hit) {
+        const others = sortedModuleMemberIds(hit.module).filter(function (mid) {
+          return mid !== node.id;
+        });
+        const n = others.length + 1;
+        const k = Math.min(n, Math.max(1, Number(raw)));
+        others.splice(k - 1, 0, node.id);
+        others.forEach(function (mid, idx) {
+          const m = mid === node.id ? node : findArchNode(mid);
+          if (m) m.layoutOrder = idx + 1;
+        });
+      }
     }
     if (isArchUiLayerNode(node)) {
       ensureUiLayerFields(node);
@@ -9639,10 +9831,12 @@
       node.parentRefs = getVal("archWiParentRefs");
       node.dependencyRefs = getVal("archWiDepRefs");
       node.blockerNote = getVal("archWiBlocker");
-      const it = Number(getVal("archWiInTok"));
-      if (!Number.isNaN(it)) node.inputTokens = it;
-      const ot = Number(getVal("archWiOutTok"));
-      if (!Number.isNaN(ot)) node.outputTokens = ot;
+      // UIP-B3-11: tokens accept non-negative integers (min 0); blank,
+      // negatives and decimals are rejected and the current value is kept.
+      const it = normalizeArchInt(getVal("archWiInTok"), 0);
+      if (it !== null) node.inputTokens = it;
+      const ot = normalizeArchInt(getVal("archWiOutTok"), 0);
+      if (ot !== null) node.outputTokens = ot;
       node.apiCost = getVal("archWiCost");
       ensureWorkItemFields(node);
       const changes = [];
@@ -9683,8 +9877,12 @@
       node.healthCheck = getVal("archDepHealth");
       node.rollbackPolicy = getVal("archDepRollback");
       node.approvalPolicy = getVal("archDepApproval");
-      const to = Number(getVal("archDepTimeout"));
-      if (!Number.isNaN(to)) node.timeoutSeconds = to;
+      // UIP-B3-12: timeoutSeconds accepts positive integers (min 1); blank
+      // resets to 600; 0, negatives and decimals are rejected (value kept).
+      const to = getVal("archDepTimeout");
+      const seconds = normalizeArchInt(to, 1);
+      if (to === "") node.timeoutSeconds = 600;
+      else if (seconds !== null) node.timeoutSeconds = seconds;
       node.retryPolicy = getVal("archDepRetry");
       node.resourceLimits = getVal("archDepResources");
       node.costBudget = getVal("archDepCost");
@@ -13060,6 +13258,7 @@
 
   function applyDesignRecoveryState(doc, dirty) {
     designDoc = doc;
+    normalizeDesignFormRootSize();
     designDirty = !!dirty.design;
     // sceneDirty is aggregate workspace state; never restore it from a document-only checkpoint.
     markSceneDirty();
@@ -13181,6 +13380,39 @@
 
   function designFormSizeToken(w, h) {
     return Math.round(Number(w) || 0) + "x" + Math.round(Number(h) || 0);
+  }
+
+  // UIP-B4-03: Form size limits shared by every path that sets the Form size.
+  const DESIGN_FORM_MIN_PX = 64;
+  const DESIGN_FORM_MAX_W = 7680;
+  const DESIGN_FORM_MAX_H = 4320;
+
+  // Inspector rule: clamp into [64, max]; a non-number keeps the previous value.
+  function clampDesignFormDim(v, prev, max) {
+    const n = Number(v);
+    if (!isFinite(n)) return prev;
+    return Math.min(max, Math.max(DESIGN_FORM_MIN_PX, n));
+  }
+
+  // Load rule: non-number or < 64 -> 800/600, above max -> max; in-range values
+  // (decimals included) are kept as-is so recovery snapshots still match.
+  // Used for .sgendesign load and recovery; does NOT clamp child x/y.
+  function normalizeDesignFormRootSize() {
+    const root = formRootNode();
+    if (!root || !root.props) return;
+    function fix(v, fallback, max) {
+      const n = Number(v);
+      if (!isFinite(n) || n < DESIGN_FORM_MIN_PX) return fallback;
+      if (n > max) return max;
+      return v;
+    }
+    const ww = fix(root.props.w, 800, DESIGN_FORM_MAX_W);
+    const hh = fix(root.props.h, 600, DESIGN_FORM_MAX_H);
+    if (root.props.w === ww && root.props.h === hh) return;
+    root.props.w = ww;
+    root.props.h = hh;
+    if (!designDoc.meta) designDoc.meta = {};
+    designDoc.meta.formSize = designFormSizeToken(ww, hh);
   }
 
   function syncDesFormSizeSelect() {
@@ -13305,16 +13537,20 @@
   }
 
   function snapDesignValue(v, guides) {
-    let best = v;
-    let bestDist = DESIGN_SNAP_PX + 1;
+    const hit = nearestDesignGuide(v, guides);
+    return hit ? hit.guide : v;
+  }
+
+  /** 8 px 內最近的對齊線；沒有就回傳 null。 */
+  function nearestDesignGuide(v, guides) {
+    let hit = null;
     for (let i = 0; i < guides.length; i++) {
       const d = Math.abs(v - guides[i]);
-      if (d <= DESIGN_SNAP_PX && d < bestDist) {
-        bestDist = d;
-        best = guides[i];
+      if (d <= DESIGN_SNAP_PX && (!hit || d < hit.dist)) {
+        hit = { guide: guides[i], dist: d };
       }
     }
-    return best;
+    return hit;
   }
 
   function ensureDesignGuidesMeta() {
@@ -13375,17 +13611,15 @@
     let bestX = null;
     let bestY = null;
     candidatesX.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.xs);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestX || dist < bestX.dist)) {
-        bestX = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.xs);
+      if (hit && (!bestX || hit.dist < bestX.dist)) {
+        bestX = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     candidatesY.forEach(function (c) {
-      const snapped = snapDesignValue(c.val, guides.ys);
-      const dist = Math.abs(snapped - c.val);
-      if (dist <= DESIGN_SNAP_PX && (!bestY || dist < bestY.dist)) {
-        bestY = { edge: c.edge, guide: snapped, dist: dist };
+      const hit = nearestDesignGuide(c.val, guides.ys);
+      if (hit && (!bestY || hit.dist < bestY.dist)) {
+        bestY = { edge: c.edge, guide: hit.guide, dist: hit.dist };
       }
     });
     const g = getDesignGridPx();
@@ -13473,6 +13707,12 @@
     const pool = axis === "v" ? guides.xs : guides.ys;
     const snapped = snapDesignValue(out, pool);
     if (Math.abs(snapped - out) <= DESIGN_SNAP_PX) out = snapped;
+    // UIP-B4-10: keep the guide inside 0..Form width/height after Grid rounding.
+    const root = formRootNode();
+    if (root && root.props) {
+      const max = Number(axis === "v" ? root.props.w : root.props.h) || 0;
+      out = Math.max(0, Math.min(out, max));
+    }
     return out;
   }
 
@@ -13790,6 +14030,8 @@
     if (node && commit) {
       clampDesignNodeInForm(node);
       applyDesignSnap(node);
+      // 對齊 Grid 可能進位到 Form 外，吸附後再夾回 Form 內（R-UI-20）。
+      clampDesignNodeInForm(node);
       touchDesignDirty();
       updateDesignNodeDom(node);
       fillDesignProps();
@@ -13809,8 +14051,7 @@
       return n.id === designDrag.nodeId;
     });
     if (!node || !node.props) return;
-    const dx = (ev.clientX - designDrag.startX) / (designDrag.scale || 1);
-    const dy = (ev.clientY - designDrag.startY) / (designDrag.scale || 1);
+    const { dx, dy } = designDragOffset(ev);
     if (Math.abs(dx) > 2 || Math.abs(dy) > 2) designDragMoved = true;
     node.props.x = designDrag.originX + dx;
     node.props.y = designDrag.originY + dy;
@@ -13826,6 +14067,27 @@
     if (xEl && document.activeElement !== xEl) xEl.value = String(node.props.x);
     if (yEl && document.activeElement !== yEl) yEl.value = String(node.props.y);
     touchDesignDirty();
+  }
+
+  /**
+   * 拖曳起點到目前指標的位移（畫布 px），用當下的 designZoom 換算。
+   * 縮放中途改變時，先把舊倍率走過的位移定案，新倍率只換算之後的移動。
+   */
+  function designDragOffset(ev) {
+    const zoom = Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1;
+    if (zoom !== designDrag.scale) {
+      designDrag.originDx += (designDrag.lastX - designDrag.startX) / designDrag.scale;
+      designDrag.originDy += (designDrag.lastY - designDrag.startY) / designDrag.scale;
+      designDrag.startX = designDrag.lastX;
+      designDrag.startY = designDrag.lastY;
+      designDrag.scale = zoom;
+    }
+    designDrag.lastX = ev.clientX;
+    designDrag.lastY = ev.clientY;
+    return {
+      dx: designDrag.originDx + (ev.clientX - designDrag.startX) / zoom,
+      dy: designDrag.originDy + (ev.clientY - designDrag.startY) / zoom,
+    };
   }
 
   function onDesignPointerUp(ev) {
@@ -13846,9 +14108,13 @@
       nodeId: node.id,
       startX: ev.clientX,
       startY: ev.clientY,
+      lastX: ev.clientX,
+      lastY: ev.clientY,
+      originDx: 0,
+      originDy: 0,
       originX: Number(node.props.x) || 0,
       originY: Number(node.props.y) || 0,
-      scale: 1,
+      scale: Number.isFinite(designZoom) && designZoom > 0 ? designZoom : 1,
     };
     designDoc.selection = node.id;
     document.querySelectorAll("#designNodes .design-node").forEach(function (b) {
@@ -14186,6 +14452,156 @@
     }
   }
 
+  // UIP-B5-02~07：Designer 各元件種類數值欄的「套用時型別化＋範圍驗證」。
+  // 其餘種類屬性（UIP-B5-01）維持自由字串、不驗證。非法一律 reject（保留原值）；
+  // 空字串＝清空（存 ""）。數字欄接受整數等值寫法（1.0／1e3），上界 Number.MAX_SAFE_INTEGER（比照 B3-NUM2）。
+  const UI_KIND_PROP_RULES = {
+    NumberInput: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+        step: { kind: "number", positive: true },
+        precision: { kind: "int", min: 0 },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    Slider: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+        step: { kind: "number", positive: true },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    ProgressBar: {
+      fields: {
+        value: { kind: "number" },
+        min: { kind: "number" },
+        max: { kind: "number" },
+      },
+      relations: ["minLeMax", "valueInRange"],
+    },
+    Pagination: {
+      fields: {
+        pageSize: { kind: "int", min: 1 },
+        currentPage: { kind: "int", min: 1 },
+        totalCount: { kind: "int", min: 0 },
+      },
+      relations: ["currentPageInRange"],
+    },
+    TextInput: {
+      fields: { maxLength: { kind: "int", min: 0 } },
+      relations: [],
+    },
+    TextArea: {
+      fields: {
+        rows: { kind: "int", min: 1 },
+        maxRows: { kind: "int", min: 1 },
+        maxLength: { kind: "int", min: 0 },
+      },
+      relations: ["maxRowsGeRows"],
+    },
+  };
+
+  // 單一欄位型別化：clear（空）／ok（接受數值）／reject（非法，保留原值）。
+  function parseUiPropField(raw, spec) {
+    const t = String(raw == null ? "" : raw).trim();
+    if (t === "") return { state: "clear" };
+    const n = Number(t);
+    if (!Number.isFinite(n)) return { state: "reject" };
+    if (Math.abs(n) > Number.MAX_SAFE_INTEGER) return { state: "reject" };
+    if (spec.kind === "int" && !Number.isInteger(n)) return { state: "reject" };
+    if (spec.kind === "int" && typeof spec.min === "number" && n < spec.min) {
+      return { state: "reject" };
+    }
+    if (spec.positive && !(n > 0)) return { state: "reject" };
+    return { state: "ok", value: n };
+  }
+
+  // 既有已存值轉數字：數字直接用；非空數值字串轉數字；其餘（""、非數值）回 null＝未設。
+  function uiPropNumber(v) {
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+    return null;
+  }
+
+  function applyValidatedKindProps(node, inputs) {
+    if (!node) return;
+    if (
+      !node.properties ||
+      typeof node.properties !== "object" ||
+      Array.isArray(node.properties)
+    ) {
+      node.properties = {};
+    }
+    const rules = UI_KIND_PROP_RULES[canonicalUiType(node.type)] || null;
+    const fields = rules ? rules.fields : null;
+    // 1) 非驗證欄位（含 UIP-B5-01 的其餘屬性）：維持現況，原樣寫入字串。
+    Object.keys(inputs).forEach(function (key) {
+      if (!fields || !fields[key]) node.properties[key] = inputs[key];
+    });
+    if (!rules) return;
+    // 2) 驗證欄位：逐欄型別化（reject 者不進 result，之後保留原值）。
+    const result = Object.create(null);
+    Object.keys(fields).forEach(function (key) {
+      if (!Object.prototype.hasOwnProperty.call(inputs, key)) return;
+      const parsed = parseUiPropField(inputs[key], fields[key]);
+      if (parsed.state === "ok") result[key] = { value: parsed.value };
+      else if (parsed.state === "clear") result[key] = { value: "" };
+    });
+    // 欄位的有效數值：這次接受的有限數值優先；清空或未設或非數值 → null（跳過關聯檢查）。
+    const eff = function (key) {
+      if (result[key]) {
+        return typeof result[key].value === "number" ? result[key].value : null;
+      }
+      return uiPropNumber(node.properties[key]);
+    };
+    const reject = function (key) {
+      delete result[key];
+    };
+    (rules.relations || []).forEach(function (rel) {
+      if (rel === "minLeMax") {
+        const mn = eff("min");
+        const mx = eff("max");
+        if (mn != null && mx != null && mn > mx) {
+          reject("min");
+          reject("max");
+        }
+      } else if (rel === "valueInRange") {
+        const v = eff("value");
+        const mn = eff("min");
+        const mx = eff("max");
+        if (v != null && ((mn != null && v < mn) || (mx != null && v > mx))) {
+          reject("value");
+        }
+      } else if (rel === "currentPageInRange") {
+        const ps = eff("pageSize");
+        const tc = eff("totalCount");
+        const cp = eff("currentPage");
+        if (cp != null && ps != null && ps >= 1 && tc != null && tc >= 0) {
+          const maxPage = Math.max(1, Math.ceil(tc / ps));
+          if (cp < 1 || cp > maxPage) reject("currentPage");
+        }
+      } else if (rel === "maxRowsGeRows") {
+        const r = eff("rows");
+        const mr = eff("maxRows");
+        if (r != null && mr != null && mr < r) {
+          reject("rows");
+          reject("maxRows");
+        }
+      }
+    });
+    // 3) 寫回被接受的欄位（其餘保留 node.properties 既有值）。
+    Object.keys(result).forEach(function (key) {
+      node.properties[key] = result[key].value;
+    });
+  }
+
   function applyPropsFromInputs() {
     const n = selectedDesignNode();
     if (!n) return;
@@ -14202,17 +14618,25 @@
     if (nameEl) n.props.name = nameEl.value;
     if (xEl && xEl.value !== "") n.props.x = Number(xEl.value);
     if (yEl && yEl.value !== "") n.props.y = Number(yEl.value);
-    if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
-    if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    if (n.type === "Form") {
+      if (wEl && wEl.value !== "")
+        n.props.w = clampDesignFormDim(wEl.value, n.props.w, DESIGN_FORM_MAX_W);
+      if (hEl && hEl.value !== "")
+        n.props.h = clampDesignFormDim(hEl.value, n.props.h, DESIGN_FORM_MAX_H);
+    } else {
+      if (wEl && wEl.value !== "") n.props.w = Math.max(8, Number(wEl.value));
+      if (hEl && hEl.value !== "") n.props.h = Math.max(8, Number(hEl.value));
+    }
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
+    const kindInputs = Object.create(null);
     document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
       function (el) {
         const key = el.getAttribute("data-ui-prop") || "";
-        if (!key) return;
-        n.properties[key] = el.value;
+        if (key) kindInputs[key] = el.value;
       }
     );
+    applyValidatedKindProps(n, kindInputs);
     if (behEl) {
       n.behaviorHints = behEl.value
         .split(",")
@@ -14550,6 +14974,7 @@
       designDoc = retainUiExclusiveNodes(dto.doc);
       designDoc.product_pass = false;
       if (!designDoc.meta) designDoc.meta = {};
+      normalizeDesignFormRootSize();
       designDirty = false;
       setDesignGridPx(
         designDoc.meta.gridSize != null
@@ -15978,7 +16403,7 @@
   async function prefBoardPath() {
     const el = document.getElementById("board-path-input");
     if (!el || !invoke) {
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -15987,11 +16412,11 @@
       if (dto && dto.board_path) {
         el.value = dto.board_path;
       } else if (!el.value) {
-        el.value = "docs/PROJECT-BOARD.html";
+        el.value = "docs/board.json";
       }
       return dto;
     } catch (_e) {
-      if (!el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (!el.value) el.value = "docs/board.json";
       updateToolbarBinding("");
       return null;
     }
@@ -16321,7 +16746,7 @@
         renderGitNotRun("瀏覽器模式：無 IPC → Git NOT RUN");
       }
       const el = document.getElementById("board-path-input");
-      if (el && !el.value) el.value = "docs/PROJECT-BOARD.html";
+      if (el && !el.value) el.value = "docs/board.json";
       dismissAppSplash({ caption: "Ready" });
     }
   } catch (err) {

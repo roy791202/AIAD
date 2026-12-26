@@ -3,7 +3,7 @@
 //! - [`GatedGitWrite`]: default-deny adapter (compose stays safe).
 //! - [`redact_credentials`]: strip secrets from error text before surfacing.
 
-use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
+use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
 
 /// Human-readable reason returned by the default write gate.
 pub const GIT_WRITE_GATED_MSG: &str =
@@ -11,6 +11,53 @@ pub const GIT_WRITE_GATED_MSG: &str =
 
 /// Returned when approval was not granted for this mutation.
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
+
+/// Reject empty, multi-line, and option-like commit ids before `cherry-pick`.
+pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
+    if oid.is_empty() {
+        return Err(PortError::Other("empty commit oid".into()));
+    }
+    if oid.contains('\n') || oid.contains('\0') {
+        return Err(PortError::Other("commit oid must be a single line".into()));
+    }
+    if oid.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like commit oid is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Reject empty, multi-line, and option-like directories before `init`.
+pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
+    if dir.is_empty() {
+        return Err(PortError::Other("empty init directory".into()));
+    }
+    if dir.contains('\n') || dir.contains('\0') {
+        return Err(PortError::Other(
+            "init directory must be a single line".into(),
+        ));
+    }
+    if dir.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like init directory is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Reject empty, multi-line, and option-like branch names before `merge`.
+pub(crate) fn require_merge_branch(branch: &str) -> Result<(), PortError> {
+    if branch.is_empty() {
+        return Err(PortError::Other("empty branch name".into()));
+    }
+    if branch_name_out_of_scope(branch) {
+        return Err(PortError::Other(
+            "branch name is out of scope for ff-only merge".into(),
+        ));
+    }
+    Ok(())
+}
 
 /// Names that would become flags or mutate remotes / switch HEAD.
 pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
@@ -115,8 +162,9 @@ pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
         )
 }
 
-/// Refspecs that would force-update, prune, or move HEAD during fetch.
-pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
+/// Remote or branch names that would act as a force refspec or an option on the
+/// fetch, fetch-prune and pull command lines. Shared with the desktop host.
+pub fn fetch_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     let lower = t.to_ascii_lowercase();
     t.starts_with('+')
@@ -140,6 +188,85 @@ pub(crate) fn fetch_refspec_out_of_scope(value: &str) -> bool {
         )
 }
 
+const FETCH_REFSPEC_OUT_OF_SCOPE_MSG: &str =
+    "fetch refspec is out of scope: only refs/remotes/<same remote>/ may be written (no force, prune, or options)";
+const FETCH_REFSPEC_NAME_MSG: &str =
+    "fetch refspec has a part that is not a valid ref name (see git check-ref-format; hidden characters are refused too)";
+
+/// Why a caller-supplied fetch refspec is refused, or `None` when it is fine.
+/// Shared with the desktop host.
+///
+/// Accepted: `<src>`, or `<src>:refs/remotes/<remote>/<name>`, with at most one
+/// `*` on each side. The prefix must match exactly, so look-alikes cannot leave
+/// the namespace whatever characters the rest of the name uses.
+pub fn fetch_refspec_refusal(remote: &str, spec: &str) -> Option<&'static str> {
+    if spec.starts_with(['+', '-']) {
+        return Some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG);
+    }
+    fetch_mapping_refusal(remote, spec)
+}
+
+/// Same rule for a `remote.<name>.fetch` value from the user's git config, where
+/// force (`+`) is normal and `^src` only excludes refs.
+pub(crate) fn configured_fetch_refspec_refusal(remote: &str, spec: &str) -> Option<&'static str> {
+    if let Some(excluded) = spec.strip_prefix('^') {
+        return excluded
+            .contains(':')
+            .then_some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG);
+    }
+    fetch_mapping_refusal(remote, spec.strip_prefix('+').unwrap_or(spec))
+}
+
+fn fetch_mapping_refusal(remote: &str, spec: &str) -> Option<&'static str> {
+    let (src, dst) = match spec.split_once(':') {
+        Some((src, dst)) => (src, Some(dst)),
+        None => (spec, None),
+    };
+    if !is_ref_pattern(src) {
+        return Some(FETCH_REFSPEC_NAME_MSG);
+    }
+    let Some(dst) = dst else {
+        return src.contains('*').then_some(FETCH_REFSPEC_NAME_MSG);
+    };
+    let name = dst
+        .strip_prefix("refs/remotes/")
+        .and_then(|rest| rest.strip_prefix(remote))
+        .and_then(|rest| rest.strip_prefix('/'))
+        // `<remote>/HEAD` is a symbolic ref: writing it moves another ref.
+        .filter(|name| !name.eq_ignore_ascii_case("HEAD"));
+    match name {
+        None => Some(FETCH_REFSPEC_OUT_OF_SCOPE_MSG),
+        Some(name) if is_ref_pattern(name) && src.contains('*') == name.contains('*') => None,
+        Some(_) => Some(FETCH_REFSPEC_NAME_MSG),
+    }
+}
+
+/// The `git check-ref-format` rules, with one `*` allowed. Also refuses a leading
+/// `-` and [`hides_text`] characters, which git would accept.
+fn is_ref_pattern(value: &str) -> bool {
+    !value.starts_with('-')
+        && !value.ends_with('.')
+        && !value.contains("..")
+        && !value.contains("@{")
+        && value.matches('*').count() <= 1
+        && !value
+            .chars()
+            .any(|c| c.is_control() || "~^:?[\\".contains(c) || hides_text(c))
+        && value
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
+}
+
+/// White space, invisible or direction-changing characters, and the full-width
+/// colon: they make a refspec read differently from what git does with it.
+/// Zero-width joiners stay legal because emoji and some scripts need them.
+fn hides_text(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c,
+            '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}'
+            | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{ff1a}')
+}
+
 pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
     let t = value.trim();
     t.starts_with('-')
@@ -154,6 +281,119 @@ pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
                 ';' | '|' | '&' | '$' | '`' | '<' | '>' | '(' | ')' | '\'' | '"' | '\\' | '*' | '?'
             )
         })
+}
+
+/// Paths that would become flags or widen `git add` / `git reset` beyond one selected file.
+pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
+    conflict_path_out_of_scope(value)
+}
+
+/// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
+pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
+    let t = patch.trim();
+    if t.is_empty() {
+        return Some("empty patch");
+    }
+    if t.contains('\0') {
+        return Some("binary hunks are disabled");
+    }
+    let lower = t.to_ascii_lowercase();
+    if lower.contains("git binary patch")
+        || lower.contains("binary files ")
+        || t.lines()
+            .any(|line| line.starts_with("delta ") && line.contains("GIT"))
+    {
+        return Some("binary hunks are disabled");
+    }
+    if t.lines().any(|line| {
+        let s = line.trim_start();
+        s.starts_with("rename from") || s.starts_with("rename to")
+    }) {
+        return Some("rename hunks are disabled");
+    }
+    if !t.contains("@@") {
+        return Some("truncated hunk");
+    }
+    if hunk_line_counts_truncated(t) {
+        return Some("truncated hunk");
+    }
+    None
+}
+
+fn hunk_line_counts_truncated(patch: &str) -> bool {
+    let mut pending_old: Option<usize> = None;
+    let mut pending_new: Option<usize> = None;
+    let mut old_seen = 0usize;
+    let mut new_seen = 0usize;
+    let mut in_hunk = false;
+    for line in patch.lines() {
+        if line.starts_with("@@") {
+            if in_hunk && hunk_counts_short(pending_old, pending_new, old_seen, new_seen) {
+                return true;
+            }
+            let (old_n, new_n) = match parse_hunk_header_counts(line) {
+                Some(v) => v,
+                None => return true,
+            };
+            pending_old = Some(old_n);
+            pending_new = Some(new_n);
+            old_seen = 0;
+            new_seen = 0;
+            in_hunk = true;
+            continue;
+        }
+        if !in_hunk {
+            continue;
+        }
+        if line.starts_with("diff --git") || line.starts_with("--- ") || line.starts_with("+++ ") {
+            if hunk_counts_short(pending_old, pending_new, old_seen, new_seen) {
+                return true;
+            }
+            in_hunk = false;
+            continue;
+        }
+        match line.as_bytes().first() {
+            Some(b'\\') => {}
+            Some(b' ') => {
+                old_seen += 1;
+                new_seen += 1;
+            }
+            Some(b'-') => old_seen += 1,
+            Some(b'+') => new_seen += 1,
+            _ => {}
+        }
+    }
+    in_hunk && hunk_counts_short(pending_old, pending_new, old_seen, new_seen)
+}
+
+fn hunk_counts_short(
+    pending_old: Option<usize>,
+    pending_new: Option<usize>,
+    old_seen: usize,
+    new_seen: usize,
+) -> bool {
+    match (pending_old, pending_new) {
+        (Some(o), Some(n)) => old_seen < o || new_seen < n,
+        _ => true,
+    }
+}
+
+fn parse_hunk_header_counts(header: &str) -> Option<(usize, usize)> {
+    // @@ -oldStart,oldCount +newStart,newCount @@
+    let rest = header.trim_start_matches('@').trim_start();
+    let mut parts = rest.split_whitespace();
+    let old = parts.next()?;
+    let new = parts.next()?;
+    Some((hunk_side_count(old)?, hunk_side_count(new)?))
+}
+
+fn hunk_side_count(token: &str) -> Option<usize> {
+    let body = token.trim_start_matches(['-', '+']);
+    if let Some((_, count)) = body.split_once(',') {
+        count.parse().ok()
+    } else {
+        Some(1)
+    }
 }
 
 /// Paths that would become flags or widen `git add` beyond one conflicted file.
@@ -392,11 +632,62 @@ impl GitWritePort for GatedGitWrite {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 
+    fn cherry_pick(
+        &self,
+        _repo: &str,
+        _oid: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn merge_ff_only(
+        &self,
+        _repo: &str,
+        _branch: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn init_repo(&self, _dir: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
     fn stage_all(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 
     fn unstage_all(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn stage_file(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn unstage_file(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn stage_hunk(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _patch: &str,
+        _content_hash: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 

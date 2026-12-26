@@ -173,7 +173,7 @@ pub struct StartRunArgs {
     pub worktree_fingerprint: Option<String>,
     /// PD-GUARD-CMD-01: when set, GUARD must allow before EXEC starts.
     #[serde(default)]
-    pub guard: Option<sgenaxis_host::GuardPacketDto>,
+    pub guard: Option<eluslot_host::GuardPacketDto>,
 }
 
 fn default_true() -> bool {
@@ -194,7 +194,7 @@ pub struct StartRunResult {
 /// PD-GUARD-CMD-01 — GUARD packet + EXEC DryRun args for `start_implementation`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StartImplementationArgs {
-    pub guard: sgenaxis_host::GuardPacketDto,
+    pub guard: eluslot_host::GuardPacketDto,
     pub provider: ProviderDto,
     #[serde(default = "default_true")]
     pub dry_run: bool,
@@ -705,6 +705,41 @@ pub struct GitWriteUnstageAllArgs {
     pub approved: bool,
 }
 
+/// Args for approval-gated `git add -- path` (FILE-STAGE). Never commit/push/-A/`.`/force.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteStageFileArgs {
+    pub repo: Option<String>,
+    /// Single selected dirty/untracked path. Never `.` / `-A` / flags / `..`.
+    pub path: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
+/// Args for approval-gated `git reset -- path` (FILE-UNSTAGE). Never commit/push/hard/`.`/force.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteUnstageFileArgs {
+    pub repo: Option<String>,
+    /// Single selected staged path. Never `.` / flags / `..`.
+    pub path: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
+/// Args for approval-gated `git apply --cached` (HUNK-STAGE). Text hunks only.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct GitWriteStageHunkArgs {
+    pub repo: Option<String>,
+    /// Single selected dirty path. Never `.` / `-A` / flags / `..`.
+    pub path: String,
+    /// Unified diff hunk for stdin (`git apply --cached -`).
+    pub patch: String,
+    /// Worktree content hash (sha256 or git blob oid). Empty / mismatch → drift.
+    #[serde(alias = "contentHash")]
+    pub content_hash: String,
+    /// Must be `true` after UI confirm; `false` → no mutation.
+    pub approved: bool,
+}
+
 /// Args for approval-gated local `git remote rename -- old new`. Never fetch/set-url/push.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteRemoteRenameArgs {
@@ -1052,7 +1087,7 @@ pub struct GuardReferenceStartRunArgs {
     #[serde(default)]
     pub worktree_fingerprint: Option<String>,
     #[serde(default)]
-    pub guard: Option<sgenaxis_host::GuardPacketDto>,
+    pub guard: Option<eluslot_host::GuardPacketDto>,
     #[serde(default)]
     pub approval_ref: Option<u64>,
 }

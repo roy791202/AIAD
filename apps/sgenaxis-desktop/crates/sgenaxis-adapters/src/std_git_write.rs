@@ -51,14 +51,41 @@
 //!   In-progress merge/rebase/cherry-pick/revert fails with
 //!   `OPERATION_IN_PROGRESS`. Clean index → success no-op. Untracked files
 //!   remain `??`.
-//! - Fetch: `git fetch -- <remote>` with an optional non-force refspec.
+//! - Stage-file: `git add -- <path>` from the repo root (exactly one pathspec).
+//!   Never `.` / `-A` / commit / push / `reset --hard` / `--force`. Distinct
+//!   from conflict-save. In-progress merge/rebase/cherry-pick/revert fails
+//!   with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` paths fail honestly.
+//!   Already-staged path → success no-op. Missing path fails honestly.
+//! - Unstage-file: `git reset -- <path>` from the repo root (exactly one
+//!   pathspec; mixed reset: that path's index → HEAD). Worktree unchanged.
+//!   Never `.` / commit / push / `git add -A` / `git add -- .` /
+//!   `reset --hard` / `--force`. Distinct from unstage-all (`git reset -- .`)
+//!   and conflict-abort (`--abort`). In-progress merge/rebase/cherry-pick/
+//!   revert fails with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` / `.`
+//!   paths fail honestly. Already-unstaged path → success no-op. Untracked
+//!   files remain untracked. Missing path fails honestly.
+//! - Stage-hunk: `git apply --cached --check -` then `git apply --cached -`
+//!   with a text hunk on stdin. Never commit / push / `git add -A` /
+//!   `git add -- .` / `reset --hard` / `--force`. Distinct from stage-file
+//!   and conflict-save. Empty / `-flag` / `..` paths fail honestly. Empty /
+//!   truncated / binary / rename patches fail honestly. Content-hash
+//!   mismatch or apply `--check` failure is patch drift (no mutation; do not
+//!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
+//!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
+//!   no-op when reverse `--check` succeeds.
+//! - Fetch: `git fetch --no-prune --no-prune-tags --no-tags
+//!   --no-recurse-submodules -- <remote>` with an optional non-force refspec.
+//!   Writes `refs/remotes/<remote>/` only: other destinations are refused, both
+//!   in the refspec and in the user's `remote.<name>.fetch` (never rewritten).
+//!   Fetch, fetch-prune and pull ignore `fetch.bundleURI`.
 //!   Never merge / pull / rebase / checkout. Never `--force` / `+refspec` /
 //!   `--update-head-ok`. Never prune. Unknown remotes fail honestly.
-//! - Fetch-prune: `git fetch --prune -- <remote>`. Never `--prune-tags`.
+//! - Fetch-prune: same flags and config check with `--prune`. Never `--prune-tags`.
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
-//! - Pull (ff-only): `git pull --ff-only -- <remote> [<branch>]`. Never
-//!   `--rebase` / `--no-ff` / `--force` / `+refspec` / `--update-head-ok`.
+//! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
+//!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
+//!   `--force` / `+refspec` / `--update-head-ok`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -67,15 +94,24 @@
 //! - Error text is credential-redacted.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
+use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
 
 use crate::git_write::{git_error_redacted, GIT_WRITE_NOT_APPROVED_MSG};
 
 /// Root `.gitignore` is a text file; keep a hard cap so the UI cannot dump unbounded bytes.
 const MAX_GITIGNORE_BYTES: usize = 1_048_576;
+
+/// Override user config (`tagOpt`, `pruneTags`, `fetch.recurseSubmodules`) that
+/// would make a fetch write tags or other repositories.
+const TRACKING_ONLY_FLAGS: [&str; 3] = ["--no-prune-tags", "--no-tags", "--no-recurse-submodules"];
+
+/// For `git -c`: an empty value turns the user's `fetch.bundleURI` off for one
+/// command. Git would otherwise write `refs/bundles/*`.
+const NO_BUNDLE_URI: &str = "fetch.bundleURI=";
 
 /// Real Git write adapter — shells `git -C <repo> …` after approval.
 #[derive(Debug, Default, Clone)]
@@ -127,6 +163,39 @@ impl StdGitWrite {
             ));
         }
 
+        String::from_utf8(output.stdout)
+            .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+    }
+
+    fn run_stdin(&self, repo: &str, args: &[&str], stdin: &str) -> Result<String, PortError> {
+        if repo.trim().is_empty() {
+            return Err(PortError::InvalidPath("empty git repo path".into()));
+        }
+        let mut child = Command::new(&self.program)
+            .arg("-C")
+            .arg(repo)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if let Some(mut sin) = child.stdin.take() {
+            sin.write_all(stdin.as_bytes()).map_err(|e| {
+                git_error_redacted(&format!("git {:?} stdin", args), &e.to_string())
+            })?;
+        }
+        let output = child
+            .wait_with_output()
+            .map_err(|e| git_error_redacted(&format!("git {:?} wait", args), &e.to_string()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let code = output.status.code().unwrap_or(-1);
+            return Err(git_error_redacted(
+                &format!("git {:?} exit {code}", args),
+                &stderr,
+            ));
+        }
         String::from_utf8(output.stdout)
             .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
     }
@@ -238,14 +307,64 @@ impl StdGitWrite {
         Ok(())
     }
 
-    fn require_fetch_refspec(refspec: &str) -> Result<(), PortError> {
-        if refspec.trim().is_empty() {
-            return Ok(());
+    fn require_fetch_refspec(remote: &str, refspec: &str) -> Result<(), PortError> {
+        match crate::git_write::fetch_refspec_refusal(remote, refspec) {
+            Some(refusal) => Err(PortError::Other(refusal.into())),
+            None => Ok(()),
         }
-        if crate::git_write::fetch_refspec_out_of_scope(refspec) {
-            return Err(PortError::Other(
-                "force/prune/update-head-ok fetch refspecs are out of scope".into(),
-            ));
+    }
+
+    /// Refuse a remote that is unknown, or whose git config would make a fetch
+    /// write outside `refs/remotes/<name>/`. Git applies that config even when a
+    /// refspec is given. Reads only; the user's config is never changed.
+    fn require_fetchable_remote(&self, repo: &str, name: &str) -> Result<(), PortError> {
+        let listed = self.run(repo, &["remote"])?;
+        if !listed.lines().any(|line| line.trim() == name) {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        let config = self.run(repo, &["config", "--null", "--get-regexp", r"^remotes?\."])?;
+        let (fetch_key, url_key) = (format!("remote.{name}.fetch"), format!("remote.{name}.url"));
+        let mut has_url = false;
+        for entry in config.split('\0') {
+            let (key, value) = entry.split_once('\n').unwrap_or((entry, ""));
+            if key == url_key {
+                // An empty value clears the urls before it.
+                has_url = !value.is_empty();
+            }
+            if key == fetch_key {
+                if let Some(refusal) =
+                    crate::git_write::configured_fetch_refspec_refusal(name, value)
+                {
+                    return Err(PortError::Git(format!(
+                        "not fetched: {fetch_key} is '{value}': {refusal}"
+                    )));
+                }
+            }
+            // `git fetch <name>` fetches every member when a group has this name.
+            if key
+                .strip_prefix("remotes.")
+                .is_some_and(|group| group.eq_ignore_ascii_case(name))
+            {
+                return Err(PortError::Git(format!(
+                    "'{name}' is also a remote group (remotes.{name}); not fetched"
+                )));
+            }
+        }
+        // Without a url git falls back to legacy .git/remotes and .git/branches
+        // files, which can map straight onto local branches.
+        if !has_url {
+            return Err(PortError::Git(format!("remote '{name}' has no url")));
+        }
+        // Git writes through a symbolic ref, so a tracking ref may be a local branch.
+        let own = format!("refs/remotes/{name}/");
+        let targets = self.run(repo, &["for-each-ref", "--format=%(symref)", &own])?;
+        if let Some(target) = targets
+            .lines()
+            .find(|t| !t.is_empty() && !t.starts_with(&own))
+        {
+            return Err(PortError::Git(format!(
+                "a ref under {own} points to '{target}'; not fetched"
+            )));
         }
         Ok(())
     }
@@ -342,14 +461,14 @@ impl StdGitWrite {
             .arg(repo)
             .args([
                 "-c",
-                "core.editor=/bin/true",
+                "core.editor=true",
                 "-c",
-                "sequence.editor=/bin/true",
+                "sequence.editor=true",
             ])
             .args(args)
-            .env("GIT_EDITOR", "/bin/true")
-            .env("GIT_SEQUENCE_EDITOR", "/bin/true")
-            .env("EDITOR", "/bin/true")
+            .env("GIT_EDITOR", "true")
+            .env("GIT_SEQUENCE_EDITOR", "true")
+            .env("EDITOR", "true")
             .output()
             .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
 
@@ -897,6 +1016,71 @@ impl GitWritePort for StdGitWrite {
         Ok(())
     }
 
+    fn cherry_pick(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let commit = oid.trim();
+        crate::git_write::require_cherry_pick_oid(commit)?;
+        // Plain pick only: never `--ff` / `-n` / `-x` / `--continue` / `--skip` /
+        // `--abort`. Never rebase / push / fetch. `--` stops option parse.
+        // Git itself refuses dirty overwrites and leaves HEAD untouched.
+        self.run(repo, &["cherry-pick", "--", commit])?;
+        Ok(())
+    }
+
+    fn merge_ff_only(
+        &self,
+        repo: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let name = branch.trim();
+        crate::git_write::require_merge_branch(name)?;
+        // Local branch only; `refs/heads/` prefix keeps tags / remote refs out.
+        // Never `--no-ff` / `--squash` / `-X`. Never pull / rebase / push.
+        // `--ff-only` refuses diverged history and leaves HEAD untouched.
+        let local_ref = format!("refs/heads/{name}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &local_ref])
+            .is_err()
+        {
+            return Err(PortError::Git(format!("branch '{name}' not found")));
+        }
+        self.run(repo, &["merge", "--ff-only", "--", name])?;
+        Ok(())
+    }
+
+    fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = dir.trim();
+        crate::git_write::require_init_dir(target)?;
+        let path = std::path::Path::new(target);
+        // `git init` silently re-initializes; an existing work tree or bare
+        // repo must fail honestly instead.
+        let is_bare_repo = path.join("HEAD").exists() && path.join("objects").exists();
+        if path.join(".git").exists() || is_bare_repo {
+            return Err(PortError::Git(format!("'{target}' is already a repository")));
+        }
+        // Non-bare only: never `--bare` / `--template` / `-b`. No remote, no
+        // clone / fetch. `--` stops option parse. Runs outside any repo, so
+        // no `-C`.
+        let output = Command::new(&self.program)
+            .args(["init", "--", target])
+            .output()
+            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let code = output.status.code().unwrap_or(-1);
+            return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
+        }
+        Ok(())
+    }
+
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
         if self.require_conflict_kind(repo).is_ok() {
@@ -934,6 +1118,160 @@ impl GitWritePort for StdGitWrite {
         // Mixed pathspec reset from repo root: index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / --force.
         self.run(repo, &["reset", "--", "."])?;
+        Ok(())
+    }
+
+    fn stage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty stage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all stage paths are out of scope".into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before stage-file".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-file to mark conflicts resolved"
+                    .into(),
+            ));
+        }
+        // Worktree-only: exactly one pathspec. Never `.` / `-A`.
+        // Never commit / push / reset --hard / --force.
+        self.run(repo, &["add", "--", rel])?;
+        Ok(())
+    }
+
+    fn unstage_file(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty unstage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all unstage paths are out of scope".into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before unstage-file".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-file to clear conflict state"
+                    .into(),
+            ));
+        }
+        let present = Path::new(repo).join(rel).exists()
+            || !self.run(repo, &["ls-files", "--", rel])?.trim().is_empty();
+        if !present {
+            return Err(PortError::Git(format!(
+                "pathspec '{rel}' did not match any files"
+            )));
+        }
+        // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
+        // Never `--hard`. Never commit / push / add -A / `.` / --force.
+        self.run(repo, &["reset", "--", rel])?;
+        Ok(())
+    }
+
+    fn stage_hunk(
+        &self,
+        repo: &str,
+        path: &str,
+        patch: &str,
+        content_hash: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        if rel.is_empty() {
+            return Err(PortError::Other("empty stage path".into()));
+        }
+        if crate::git_write::stage_file_path_out_of_scope(rel) {
+            return Err(PortError::Other(
+                "flag/traversal/all stage paths are out of scope".into(),
+            ));
+        }
+        if content_hash.trim().is_empty() {
+            return Err(PortError::Other("empty content hash".into()));
+        }
+        if let Some(reason) = crate::git_write::stage_hunk_patch_refused(patch) {
+            return Err(PortError::Git(reason.into()));
+        }
+        if patch_targets_other_path(patch, rel) {
+            return Err(PortError::Git(
+                "patch path does not match selected file".into(),
+            ));
+        }
+        if self.require_conflict_kind(repo).is_ok() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: resolve or abort before stage-hunk".into(),
+            ));
+        }
+        let unmerged = self.run(repo, &["ls-files", "-u"])?;
+        if !unmerged.trim().is_empty() {
+            return Err(PortError::Git(
+                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-hunk to mark conflicts resolved"
+                    .into(),
+            ));
+        }
+        let worktree = Path::new(repo).join(rel);
+        let bytes = fs::read(&worktree)
+            .map_err(|e| PortError::Git(format!("cannot read worktree path '{rel}': {e}")))?;
+        if bytes.contains(&0) {
+            return Err(PortError::Git("binary hunks are disabled".into()));
+        }
+        let sha = eluslot_spec::packet::source_sha256(&bytes);
+        let oid = self
+            .run(repo, &["hash-object", "--", rel])
+            .ok()
+            .unwrap_or_default();
+        let hash_ok = content_hash.eq_ignore_ascii_case(&sha) || content_hash.trim() == oid.trim();
+        if !hash_ok {
+            return Err(PortError::Git(
+                "patch drift: content hash mismatch; no mutation".into(),
+            ));
+        }
+        match self.run_stdin(repo, &["apply", "--cached", "--check", "-"], patch) {
+            Ok(_) => {}
+            Err(_) => {
+                // Already-applied matching hunk: reverse check succeeds → no-op.
+                if self
+                    .run_stdin(
+                        repo,
+                        &["apply", "--cached", "--reverse", "--check", "-"],
+                        patch,
+                    )
+                    .is_ok()
+                {
+                    return Ok(());
+                }
+                return Err(PortError::Git("patch drift refused; no mutation".into()));
+            }
+        }
+        self.run_stdin(repo, &["apply", "--cached", "-"], patch)?;
         Ok(())
     }
 
@@ -994,17 +1332,16 @@ impl GitWritePort for StdGitWrite {
         Self::require_remote_name(name)?;
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
         if let Some(s) = spec {
-            Self::require_fetch_refspec(s)?;
+            Self::require_fetch_refspec(name, s)?;
         }
-        let listed = self.run(repo, &["remote"])?;
-        if !listed.lines().any(|line| line.trim() == name) {
-            return Err(PortError::Git(format!("No such remote: '{name}'")));
-        }
-        // Remote-tracking refs only: `git fetch -- <remote> [refspec]`.
+        self.require_fetchable_remote(repo, name)?;
+        // Remote-tracking refs only: `git fetch … -- <remote> [refspec]`.
         // `--` stops option parse. Never `--force` / `+refspec` / prune /
         // `--update-head-ok`. Never merge / pull / rebase / checkout.
         let spec_owned = spec.map(str::to_string);
-        let mut args = vec!["fetch", "--", name];
+        let mut args = vec!["-c", NO_BUNDLE_URI, "fetch", "--no-prune"];
+        args.extend(TRACKING_ONLY_FLAGS);
+        args.extend(["--", name]);
         if let Some(s) = spec_owned.as_deref() {
             args.push(s);
         }
@@ -1021,15 +1358,15 @@ impl GitWritePort for StdGitWrite {
         Self::require_approval(approval)?;
         let name = remote.trim();
         Self::require_remote_name(name)?;
-        let listed = self.run(repo, &["remote"])?;
-        if !listed.lines().any(|line| line.trim() == name) {
-            return Err(PortError::Git(format!("No such remote: '{name}'")));
-        }
-        // Remote-tracking refs only: `git fetch --prune -- <remote>`.
+        self.require_fetchable_remote(repo, name)?;
+        // Remote-tracking refs only: `git fetch --prune … -- <remote>`.
         // `--prune` is a dedicated flag on this path; `--` stops option parse.
         // Never `--prune-tags`. Never `--force` / `+refspec` / `--update-head-ok`.
         // Never pull / merge / rebase / checkout.
-        self.run(repo, &["fetch", "--prune", "--", name])?;
+        let mut args = vec!["-c", NO_BUNDLE_URI, "fetch", "--prune"];
+        args.extend(TRACKING_ONLY_FLAGS);
+        args.extend(["--", name]);
+        self.run(repo, &args)?;
         Ok(())
     }
 
@@ -1046,18 +1383,58 @@ impl GitWritePort for StdGitWrite {
         let branch_owned = branch.map(str::trim).filter(|s| !s.is_empty());
         if let Some(b) = branch_owned {
             Self::require_branch_name(b)?;
+            if crate::git_write::fetch_name_out_of_scope(b) {
+                return Err(PortError::Other(
+                    "force/option pull branches are out of scope".into(),
+                ));
+            }
         }
-        let listed = self.run(repo, &["remote"])?;
-        if !listed.lines().any(|line| line.trim() == name) {
-            return Err(PortError::Git(format!("No such remote: '{name}'")));
-        }
-        // Only fast-forward pull: `git pull --ff-only -- <remote> [<branch>]`.
+        self.require_fetchable_remote(repo, name)?;
+        // Only fast-forward pull: `git pull --ff-only … -- <remote> [<branch>]`.
         // `--` stops option parse. Never `--rebase` / `--no-ff` / `--force`.
-        let mut args = vec!["pull", "--ff-only", "--", name];
+        // `--no-autostash`: merge.autostash must not hide a dirty overwrite.
+        let mut args = vec!["-c", NO_BUNDLE_URI, "pull", "--ff-only"];
+        args.extend(["--no-autostash", "--no-prune", "--", name]);
         if let Some(b) = branch_owned {
             args.push(b);
         }
         self.run(repo, &args)?;
         Ok(())
     }
+}
+
+fn patch_targets_other_path(patch: &str, rel: &str) -> bool {
+    let mut saw_path = false;
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            saw_path = true;
+            let parts: Vec<&str> = rest.split_whitespace().collect();
+            if parts.len() >= 2 {
+                let a = parts[0].trim_start_matches("a/");
+                let b = parts[1].trim_start_matches("b/");
+                if a != rel || b != rel {
+                    return true;
+                }
+            }
+        }
+        if let Some(rest) = line.strip_prefix("--- ") {
+            if rest != "/dev/null" {
+                saw_path = true;
+                let p = rest.trim_start_matches("a/");
+                if p != rel {
+                    return true;
+                }
+            }
+        }
+        if let Some(rest) = line.strip_prefix("+++ ") {
+            if rest != "/dev/null" {
+                saw_path = true;
+                let p = rest.trim_start_matches("b/");
+                if p != rel {
+                    return true;
+                }
+            }
+        }
+    }
+    !saw_path
 }

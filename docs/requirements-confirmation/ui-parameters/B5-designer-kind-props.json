@@ -1,0 +1,187 @@
+{
+  "batch": "B5",
+  "title": "UI Designer 各元件種類專屬屬性（node.properties，R-UI-24）",
+  "status": "APPROVED",
+  "approvedBy": "Owner（2026-12-19 session 逐項核准，全部照 PM 提議；檔案由 Claude Opus 4.8 代填）",
+  "approvedAt": "2026-12-19T19:30:00+08:00",
+  "sources": [
+    "apps/sgenaxis-desktop/ui/app.js:12946-13082（UI_BHV_SECTIONS → UI_BHV_PROPS：kind → 屬性名稱清單）",
+    "apps/sgenaxis-desktop/ui/app.js:13107-13120（ensureUiKindProperties：每個種類屬性種成 \"\"）",
+    "apps/sgenaxis-desktop/ui/app.js:13172-13197（renderUiKindPropertyFields：一律 text input）",
+    "apps/sgenaxis-desktop/ui/app.js:14451-14458（applyPropsFromInputs：種類屬性寫入原始字串，不驗證）",
+    "apps/sgenaxis-desktop/ui/index.html:1226（#desKindProps）",
+    ".agents/skills/ai-dev-product-tests/references/ui-parameters.md#r-ui-24（:129、:154、:396）",
+    "docs/requirements-confirmation/ui-parameters/B4-designer-props.json:14（R-UI-24 放 B5）"
+  ],
+  "note": "DRAFT，decision 全部留 null，待 Owner 逐項核准（approve／modify／defer／drop）；approve＝把現況當規格（之後只補測試），modify＝在 target 寫要改成的型別/範圍/outOfRange（之後先寫 RED 測試再改程式），defer＝維持待確認，drop＝不需要範圍。現況三條確定事實（適用全部種類屬性）：(1) 每個 node.properties[*] 一律存字串、預設 \"\"（ensureUiKindProperties）；(2) Inspector 套用時原樣寫入字串，無型別/列舉/範圍檢查（applyPropsFromInputs :14451-14458）；(3) 存檔只有 scene/default.esui（JSON）保留 node.properties，design/main.sgendesign（HOST）與 scene/default.ess（XML）都會丟掉（同 UIP-B4-13 的持久化缺口，建議另開 FIX 卡，不混入本批）。程式裡沒有任何逐屬性的型別/預設/範圍 metadata，所以本表的 type 欄與 reason 的範圍都是『提議』，不是現況。範圍決策（Owner 指定）：本批第一版只收兩類——UIP-B5-01 一條全局政策（涵蓋約 340 個其餘種類屬性），加上明確數值、會破壞場景的子集（NumberInput／Slider／ProgressBar／Pagination／TextInput／TextArea 的 min／max／step／value／maxLength／rows）。其餘種類屬性的逐一型別/範圍延後，等這版核准後視需要再開 B6+。R-UI-24 代表測試：Slider.min=\"abc\"、max<min（ui-parameters.md:396）。種類屬性名稱共 73 種元件、約 350+ 個，完整名單見 UI_BHV_SECTIONS（app.js:12946-13082）。",
+  "items": [
+    {
+      "id": "UIP-B5-01",
+      "rules": ["R-UI-24"],
+      "param": "全部種類專屬屬性的全局政策（node.properties[*]，未列入本批數值子集的約 340 個）",
+      "component": "#desKindProps 的所有 [data-ui-prop] 欄位（73 種元件）",
+      "type": "規則（提議）",
+      "unit": null,
+      "current": {
+        "default": "\"\"（空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況：一律存字串，Inspector 套用不做型別/列舉/範圍檢查（applyPropsFromInputs 把 el.value 原樣寫入 node.properties[key]）；任何字串照收。存檔只有 .esui 保留，.sgendesign 與 .ess 丟棄後讀回重新種成 \"\"。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13107-13120（ensureUiKindProperties）、:13172-13197（renderUiKindPropertyFields text input）、:14451-14458（applyPropsFromInputs 原樣寫入）、:12946-13082（UI_BHV_SECTIONS 名單）"
+      },
+      "resolvesConflict": [],
+      "decision": "approve",
+      "target": null,
+      "reason": "提議 approve（把現況當規格：這些屬性維持自由字串、不驗證，之後只補『存成字串』型別測試），逐屬性型別/範圍延後到 B6+。替代：defer（維持待確認、不寫斷言）。選 modify 則要指定全局型別化策略。"
+    },
+    {
+      "id": "UIP-B5-02",
+      "rules": ["R-UI-24"],
+      "param": "NumberInput 的 value／min／max／step／precision",
+      "component": "NumberInput（#desKindProps 欄位；palette app.js:12991-13002）",
+      "type": "數字（提議；現況字串）",
+      "unit": null,
+      "current": {
+        "default": "\"\"（五個欄位都空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：value/min/max/step/precision 任何字串照存（含 \"abc\"、空白、負數、小數）；min 與 max 不比較，value 不夾在 [min,max]，precision 不限非負整數。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（NumberInput 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max", "step", "precision"],
+        "type": "number（整數等值寫法比照 B3-NUM2）",
+        "rules": ["min<=max", "value 須在 [min,max]", "step>0", "precision 非負整數"],
+        "outOfRange": "reject（保留原值）"
+      },
+      "reason": "提議 modify：value/min/max/step 為數字（整數等值寫法比照 B3-NUM2），precision 為非負整數；規則 min≤max、value 須在 [min,max]、step>0；非法 outOfRange＝reject（保留原值）。Owner 核准時填 target 的 min/max/outOfRange。"
+    },
+    {
+      "id": "UIP-B5-03",
+      "rules": ["R-UI-24"],
+      "param": "Slider 的 value／min／max／step",
+      "component": "Slider（#desKindProps 欄位；palette app.js:12991-13002）",
+      "type": "數字（提議；現況字串）",
+      "unit": null,
+      "current": {
+        "default": "\"\"（四個欄位都空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：min=\"abc\"、max<min 都照存（R-UI-24 代表測試 ui-parameters.md:396）；value 不夾、step 不限正數。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（Slider 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max", "step"],
+        "type": "number",
+        "rules": ["min<=max", "value 須在 [min,max]", "step>0"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["orientation 列舉 horizontal/vertical", "showValue 布林"]
+      },
+      "reason": "提議 modify：value/min/max/step 為數字；min≤max、value 須在 [min,max]、step>0；非法 reject。orientation（列舉 horizontal/vertical）、showValue（布林）屬非數值,延後到全局政策或 B6+。"
+    },
+    {
+      "id": "UIP-B5-04",
+      "rules": ["R-UI-24"],
+      "param": "ProgressBar 的 value／min／max",
+      "component": "ProgressBar（#desKindProps 欄位；palette app.js:13032-13040）",
+      "type": "數字（提議；現況字串）",
+      "unit": null,
+      "current": {
+        "default": "\"\"（三個欄位都空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：value/min/max 任何字串照存；value 不夾、min 與 max 不比較。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:13032-13040（ProgressBar 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["value", "min", "max"],
+        "type": "number",
+        "rules": ["min<=max", "value 須在 [min,max]"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["indeterminate", "showLabel"]
+      },
+      "reason": "提議 modify：value/min/max 為數字；min≤max、value 須在 [min,max]；非法 reject。indeterminate、showLabel（布林）延後。"
+    },
+    {
+      "id": "UIP-B5-05",
+      "rules": ["R-UI-24"],
+      "param": "Pagination 的 pageSize／currentPage／totalCount",
+      "component": "Pagination（#desKindProps 欄位；palette app.js:12962-12974）",
+      "type": "整數（提議；現況字串）",
+      "unit": null,
+      "current": {
+        "default": "\"\"（三個欄位都空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：三者任何字串照存；pageSize/currentPage 不限正整數、currentPage 不限 ≤ 總頁數、totalCount 不限非負。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:12962-12974（Pagination 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["pageSize", "currentPage", "totalCount"],
+        "type": "integer",
+        "rules": ["pageSize>=1", "totalCount>=0", "currentPage 須在 1..ceil(totalCount/pageSize)"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["pageSizeOptions"]
+      },
+      "reason": "提議 modify：pageSize 正整數（≥1）、totalCount 非負整數（≥0）、currentPage 正整數並須在 1..ceil(totalCount/pageSize)；非法 reject。pageSizeOptions（清單）延後。"
+    },
+    {
+      "id": "UIP-B5-06",
+      "rules": ["R-UI-24"],
+      "param": "TextInput 的 maxLength（與 TextArea 共用語意）",
+      "component": "TextInput（#desKindProps 欄位；palette app.js:12991-13002）",
+      "type": "整數（提議；現況字串）",
+      "unit": "字元",
+      "current": {
+        "default": "\"\"",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：maxLength 任何字串照存（含負數、小數、\"abc\"）；不限非負整數。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（TextInput 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["maxLength"],
+        "type": "integer",
+        "rules": ["maxLength>=0（0=不限）", "上界 Number.MAX_SAFE_INTEGER"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["value", "placeholder", "inputMode"]
+      },
+      "reason": "提議 modify：maxLength 非負整數（0＝不限），上界 Number.MAX_SAFE_INTEGER；非法 reject。value/placeholder/inputMode 等字串欄延後。"
+    },
+    {
+      "id": "UIP-B5-07",
+      "rules": ["R-UI-24"],
+      "param": "TextArea 的 rows／maxRows／maxLength",
+      "component": "TextArea（#desKindProps 欄位；palette app.js:12991-13002）",
+      "type": "整數（提議；現況字串）",
+      "unit": "列／字元",
+      "current": {
+        "default": "\"\"（三個欄位都空字串）",
+        "min": null,
+        "max": null,
+        "outOfRange": "現況不驗證：rows/maxRows/maxLength 任何字串照存；rows 不限正整數、maxRows 不限 ≥ rows、maxLength 不限非負。",
+        "source": "apps/sgenaxis-desktop/ui/app.js:12991-13002（TextArea 屬性名單）、:14451-14458（套用不驗證）"
+      },
+      "resolvesConflict": [],
+      "decision": "modify",
+      "target": {
+        "fields": ["rows", "maxRows", "maxLength"],
+        "type": "integer",
+        "rules": ["rows>=1", "maxRows>=rows", "maxLength>=0（0=不限）"],
+        "outOfRange": "reject（保留原值）",
+        "deferred": ["resizeMode"]
+      },
+      "reason": "提議 modify：rows 正整數（≥1）、maxRows 正整數並 ≥ rows、maxLength 非負整數（0＝不限）；非法 reject。resizeMode（列舉）延後。"
+    }
+  ]
+}

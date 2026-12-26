@@ -34,28 +34,28 @@ mod mcp_stdio;
 mod pd_report_call;
 
 /// Pure Property + Dirty + Evaluation core (no OS).
-pub use sgenaxis_core as core;
+pub use eluslot_core as core;
 
 /// Port traits (FileSystem / Path / Process / Git).
-pub use sgenaxis_ports as ports;
+pub use eluslot_ports as ports;
 
 /// Port adapters + compose for Fake ↔ Std swap at host boot.
-pub use sgenaxis_adapters as adapters;
+pub use eluslot_adapters as adapters;
 
 /// Agent EXEC (CLI + MCP).
-pub use sgenaxis_exec as exec;
+pub use eluslot_exec as exec;
 
 /// EVID — immutable evidence, RED/GREEN classification, version binding (PD-EVID-01).
-pub use sgenaxis_evid as evid;
+pub use eluslot_evid as evid;
 
 /// SPEC — ModuleSpec / contract load; approved revisions immutable (PD-SPEC-01).
-pub use sgenaxis_spec as spec;
+pub use eluslot_spec as spec;
 
 /// Listen bridge — adapter events → debounce → Dirty／ListenProjection (PD-LISTEN-01).
-pub use sgenaxis_listen as listen;
+pub use eluslot_listen as listen;
 
 /// HOST lifecycle / settings / restricted IPC (PD-HOST-01).
-pub use sgenaxis_host as host;
+pub use eluslot_host as host;
 
 pub use commands::{AppState, HostState};
 pub use dispatch::DispatchHost;
@@ -147,6 +147,9 @@ pub fn run() {
             commands::git_write_unset_upstream,
             commands::git_write_stage_all,
             commands::git_write_unstage_all,
+            commands::git_write_stage_file,
+            commands::git_write_unstage_file,
+            commands::git_write_stage_hunk,
             commands::git_write_conflict_save,
             commands::git_write_conflict_continue,
             commands::git_write_conflict_abort,
@@ -174,7 +177,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod host_ipc_integration {
-    use sgenaxis_host::{authorize, is_allowed, CompositionRoot, LifecyclePhase};
+    use eluslot_host::{authorize, is_allowed, CompositionRoot, LifecyclePhase};
 
     #[test]
     fn boot_std_reaches_ready() {
@@ -224,6 +227,9 @@ mod host_ipc_integration {
             "git_write_unset_upstream",
             "git_write_stage_all",
             "git_write_unstage_all",
+            "git_write_stage_file",
+            "git_write_unstage_file",
+            "git_write_stage_hunk",
             "git_write_conflict_save",
             "git_write_conflict_continue",
             "git_write_conflict_abort",
@@ -266,6 +272,9 @@ mod host_ipc_integration {
         assert!(!is_allowed("git_set_upstream"));
         assert!(!is_allowed("git_unset_upstream"));
         assert!(!is_allowed("git_unstage_all"));
+        assert!(!is_allowed("git_stage_file"));
+        assert!(!is_allowed("git_unstage_file"));
+        assert!(!is_allowed("git_stage_hunk"));
         assert!(!is_allowed("git_fetch"));
         assert!(!is_allowed("git_fetch_prune"));
         assert!(!is_allowed("git_pull"));

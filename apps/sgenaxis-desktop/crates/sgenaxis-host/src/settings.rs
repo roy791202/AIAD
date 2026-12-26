@@ -4,12 +4,12 @@
 //! stored as active; projections omit secrets.
 
 use serde::{Deserialize, Serialize};
-use sgenaxis_exec::{
+use eluslot_exec::{
     is_cli_path_activatable, is_mcp_endpoint_activatable, probe_live_cli_targets,
     AgentSettingsDocument, AgentSettingsProjection, CliAgentAdapter, CliAgentSettings,
     LiveTargetProbeResult, LiveTargetSettingsProjection,
 };
-use sgenaxis_ports::{FileSystemPort, ProcessPort};
+use eluslot_ports::{FileSystemPort, ProcessPort};
 
 use crate::error::HostError;
 
@@ -20,7 +20,118 @@ pub const HOST_SETTINGS_VERSION: u32 = 4;
 pub const HOST_SETTINGS_FILE: &str = "host-settings.json";
 
 /// Default relative board path suggestion (repo-root relative; not an HTTP URL).
-pub const DEFAULT_BOARD_PATH_HINT: &str = "docs/PROJECT-BOARD.html";
+pub const DEFAULT_BOARD_PATH_HINT: &str = "docs/board.json";
+
+/// Retired default board path (repo-root relative), recognised only to switch it.
+const OLD_DEFAULT_BOARD_PATH: &str = "docs/PROJECT-BOARD.html";
+
+/// Normalise a path string for old-default comparison: trim, `\` → `/`,
+/// drop trailing `/`, ASCII lower-case. String-only (no `Path::is_absolute`)
+/// so Windows-style paths compare the same on every OS.
+fn normalize_board_path(p: &str) -> String {
+    p.trim()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+}
+
+/// S-BOARD-LIVE-JSON-02 (Q3 = A) — board path actually used for a load.
+///
+/// - blank `saved` → [`DEFAULT_BOARD_PATH_HINT`];
+/// - the retired default (`docs/PROJECT-BOARD.html`, either relative or under
+///   `project_root`; compared trimmed, slash- and case-insensitively)
+///   → [`DEFAULT_BOARD_PATH_HINT`];
+/// - a full `<folder>/docs/board.json` the app itself saved (rule 3, 02-14 /
+///   03-1) — this project's own default, or one not under `project_root` at
+///   all — → [`DEFAULT_BOARD_PATH_HINT`]. Compared by whole-segment path keys
+///   (03 §4 "規則 3 的路徑比對鍵"), so a custom path under the root is kept however
+///   the root or the path is written; a saved path with an empty, `.` or `..`
+///   segment is always custom;
+/// - rule 4: any other value (a custom path) is returned unchanged.
+///
+/// Pure function: no I/O.
+pub fn effective_board_path(saved: &str, project_root: &str) -> String {
+    let norm = normalize_board_path(saved);
+    if norm.is_empty() {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    let old_rel = OLD_DEFAULT_BOARD_PATH.to_ascii_lowercase();
+    if norm == old_rel {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    let root = normalize_board_path(project_root);
+    if !root.is_empty() && norm == format!("{root}/{old_rel}") {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    if is_saved_full_default(saved, project_root) {
+        return DEFAULT_BOARD_PATH_HINT.to_string();
+    }
+    saved.to_string()
+}
+
+/// 03 §4 "規則 3 的路徑比對鍵": trim, `\` → `/`, Unicode lower-case, drop the
+/// `//?/unc/` (→ `//`), `//?/` and `//./` prefixes, then split into the lead
+/// (`//`, `/` or none) and the raw `/`-separated segments. String-only.
+fn rule3_path_key(p: &str) -> (&'static str, Vec<String>) {
+    let mut key = p.trim().replace('\\', "/").to_lowercase();
+    if let Some(rest) = key.strip_prefix("//?/unc/") {
+        key = format!("//{rest}");
+    } else if let Some(rest) = key.strip_prefix("//?/").or_else(|| key.strip_prefix("//./")) {
+        key = rest.to_string();
+    }
+    let (lead, rest) = if let Some(rest) = key.strip_prefix("//") {
+        ("//", rest)
+    } else if let Some(rest) = key.strip_prefix('/') {
+        ("/", rest)
+    } else {
+        ("", key.as_str())
+    };
+    (lead, rest.split('/').map(str::to_string).collect())
+}
+
+/// A path key is a full path: it has a lead, or its first segment is a drive
+/// (one ASCII letter followed by `:`).
+fn is_full_path_key(lead: &str, segs: &[String]) -> bool {
+    if !lead.is_empty() {
+        return true;
+    }
+    let first = segs.first().map(|s| s.as_bytes()).unwrap_or_default();
+    first.len() == 2 && first[0].is_ascii_alphabetic() && first[1] == b':'
+}
+
+/// 03 §4 rule 3 (S-BOARD-LIVE-JSON-02-14, 03-1): a full `<some root>/docs/board.json`
+/// the app itself saved (#144), either this project's own or one that is not
+/// under `project_root` at all (left over from another project). Compared by
+/// [`rule3_path_key`] segments; a saved path with an empty, `.` or `..` segment
+/// was written by hand, so it is custom (rule 4). String-only, like the rest of Q3.
+fn is_saved_full_default(saved: &str, project_root: &str) -> bool {
+    let (lead, segs) = rule3_path_key(saved);
+    if !is_full_path_key(lead, &segs)
+        || segs.len() < 2
+        || segs[segs.len() - 2..] != ["docs", "board.json"]
+        || segs.iter().any(|s| s.is_empty() || s == "." || s == "..")
+    {
+        return false;
+    }
+    if project_root.trim().is_empty() {
+        return true;
+    }
+    let (root_lead, root_raw) = rule3_path_key(project_root);
+    if !is_full_path_key(root_lead, &root_raw) {
+        return true;
+    }
+    let root: Vec<&str> = root_raw
+        .iter()
+        .map(String::as_str)
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    if lead != root_lead {
+        return true;
+    }
+    let own_default = segs.len() == root.len() + 2 && segs[..root.len()] == root[..];
+    let under_root = segs.len() > root.len() && segs[..root.len()] == root[..];
+    own_default || !under_root
+}
 
 /// Host-level preferences (PD-HOST-01 + PD-SET-01 + PD-BOARD-LIVE-01 + PD-WIRE-ROOT-01).
 /// Not project／task／run state.
@@ -270,8 +381,8 @@ fn split_parent(path: &str) -> Option<(&str, &str)> {
 
 #[cfg(test)]
 mod tests {
-    use sgenaxis_adapters::FakeFileSystem;
-    use sgenaxis_exec::CliToolKind;
+    use eluslot_adapters::FakeFileSystem;
+    use eluslot_exec::CliToolKind;
 
     use super::*;
 
@@ -398,8 +509,8 @@ mod tests {
 
     #[test]
     fn activate_wires_cli_live_approved_and_dry_run_revocable() {
-        use sgenaxis_adapters::FakeProcess;
-        use sgenaxis_exec::{AgentPort, StartRunRequest};
+        use eluslot_adapters::FakeProcess;
+        use eluslot_exec::{AgentPort, StartRunRequest};
 
         let fs = FakeFileSystem::new();
         fs.seed("/tools/claude.exe", b"");
@@ -422,7 +533,7 @@ mod tests {
         let ev = adapter.poll_chunks(run).expect("poll");
         assert!(matches!(
             &ev[0],
-            sgenaxis_exec::AgentChunk::Started { dry_run: true, .. }
+            eluslot_exec::AgentChunk::Started { dry_run: true, .. }
         ));
 
         host.revoke_agent_live();
@@ -447,7 +558,7 @@ mod tests {
         let fs = FakeFileSystem::new();
         let host = HostSettings::defaults();
         let r = host.probe_live_cli_targets(&fs, "", ':', false);
-        assert_eq!(r.status, sgenaxis_exec::LIVE_TARGET_STATUS_NOT_RUN);
+        assert_eq!(r.status, eluslot_exec::LIVE_TARGET_STATUS_NOT_RUN);
         assert!(r.targets.is_empty());
     }
 
@@ -459,7 +570,7 @@ mod tests {
         host.agent.cli.claude.path = "/tools/claude.exe".into();
         host.agent.mcp.secret_token = Some("host-live-secret".into());
         let r = host.probe_live_cli_targets(&fs, "", ':', false);
-        assert_eq!(r.status, sgenaxis_exec::LIVE_TARGET_STATUS_PASS);
+        assert_eq!(r.status, eluslot_exec::LIVE_TARGET_STATUS_PASS);
         assert_eq!(r.targets[0].tool, "claude");
         assert!(r.settings.mcp_has_secret);
         let json = r.to_json_pretty().expect("json");
@@ -475,5 +586,179 @@ mod tests {
         s.agent.cli.claude.path = "/tools/claude.exe".into();
         s.agent.mcp.endpoint = "http://127.0.0.1:8788/sse".into();
         assert!(s.try_activate_agent(&fs).is_err());
+    }
+}
+
+/// S-BOARD-LIVE-JSON-02 — effective_board_path (TDD packet 06-tdd.md §3).
+#[cfg(test)]
+mod board_path_tests {
+    use super::*;
+
+    #[test]
+    fn s_board_live_json_02_1_empty_saved_path_uses_board_json() {
+        for saved in ["", "   "] {
+            assert_eq!(effective_board_path(saved, "/work/repo"), "docs/board.json", "{saved:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_2_old_default_switches_to_board_json() {
+        let cases = [
+            ("docs/PROJECT-BOARD.html", "/work/repo"),
+            ("  docs/PROJECT-BOARD.html  ", "/work/repo"),
+            (r"docs\PROJECT-BOARD.html", "/work/repo"),
+            ("DOCS/project-board.HTML", "/work/repo"),
+            ("/work/repo/docs/PROJECT-BOARD.html", "/work/repo"),
+            (r"C:\work\repo\docs\PROJECT-BOARD.html", r"C:\work\repo"),
+            ("C:/work/repo/docs/PROJECT-BOARD.html", r"C:\work\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_4_custom_path_is_kept() {
+        let cases = [
+            "boards/team.json",
+            "docs/PROJECT-BOARD.json",
+            "other/docs/PROJECT-BOARD.html",
+            "/other_root/docs/PROJECT-BOARD.html",
+            r"D:\other_root\docs\PROJECT-BOARD.html",
+        ];
+        for saved in cases {
+            assert_eq!(effective_board_path(saved, "/work/repo"), saved, "{saved:?}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_7_network_board_path_rejected() {
+        for path in ["http://127.0.0.1:8788/", "https://example.com/b.json"] {
+            let mut s = HostSettings::defaults();
+            s.board_path = path.into();
+            let err = s.validate().expect_err(path);
+            assert!(err.to_string().contains("local file path"), "{path}: {err}");
+        }
+    }
+
+    #[test]
+    fn s_board_live_json_02_8_host_default_hint_is_board_json() {
+        assert_eq!(DEFAULT_BOARD_PATH_HINT, "docs/board.json");
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-02 (06-tdd.md §3.1, PREPROD-04) ─────────────────
+
+    /// 02-14: a full path ending in `/docs/board.json` is the app's own saved
+    /// default (written by #144), not a custom path. Outside the bound root, or
+    /// exactly `<root>/docs/board.json`, it becomes `docs/board.json`.
+    #[test]
+    fn s_board_live_json_02_14_saved_default_of_any_project_uses_board_json() {
+        let cases = [
+            ("/work/repo_a/docs/board.json", "/work/repo"),
+            ("  /work/repo_a/docs/board.json  ", "/work/repo"),
+            (r"C:\work\repo_a\docs\board.json", r"C:\work\repo"),
+            (r"C:\work\repo_a\docs/board.json", "C:/work/repo"),
+            ("D:/Other/DOCS/Board.JSON", "/work/repo"),
+            ("/work/repo/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\docs\board.json", r"C:\work\repo"),
+            ("c:/WORK/Repo/docs/board.json", r"C:\work\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), "docs/board.json", "{saved:?} under {root:?}");
+        }
+    }
+
+    /// 02-14 guard (02-4 still holds): every other path is returned unchanged.
+    #[test]
+    fn s_board_live_json_02_14_other_paths_still_kept() {
+        let cases = [
+            ("docs/board.json", "/work/repo"),
+            ("sub/docs/board.json", "/work/repo"),
+            ("/work/repo/sub/docs/board.json", "/work/repo"),
+            (r"C:\work\repo\sub\docs\board.json", r"C:\work\repo"),
+            ("/other_root/boards/board.json", "/work/repo"),
+            ("/other_root/mydocs/board.json", "/work/repo"),
+            ("/other_root/docs/board.json.bak", "/work/repo"),
+            ("/other_root/docs/PROJECT-BOARD.html", "/work/repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(effective_board_path(saved, root), saved, "{saved:?} under {root:?}");
+        }
+    }
+
+    // ── PD-BOARD-LIVE-JSON-FIX-04 (06-tdd.md §3.2, PREPROD-06; #156 review N-1, N-2) ──
+
+    /// 03-1: a custom full path under the project root is kept, however the root
+    /// or the path is written (03 §4 rule 3 compares path keys by whole segments).
+    #[test]
+    fn s_board_live_json_03_1_custom_path_under_root_kept_however_written() {
+        // (saved, project_root)
+        let cases = [
+            // non-ASCII case (N-1, reproduced by the #156 reviewer)
+            (r"C:\w\ä\sub\docs\board.json", r"C:\w\Ä"),
+            (r"C:\w\Ä\sub\docs\board.json", r"C:\w\ä"),
+            // `\\?\` on one side only (N-1, reproduced by the #156 reviewer)
+            (r"C:\w\repo\sub\docs\board.json", r"\\?\C:\w\repo"),
+            (r"\\?\C:\w\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"\\?\UNC\srv\share\repo\sub\docs\board.json", r"\\srv\share\repo"),
+            (r"\\.\C:\w\repo\sub\docs\board.json", r"C:\w\repo"),
+            // `.` segments
+            (r"C:\w\repo\sub\docs\board.json", r"C:\w\.\repo"),
+            (r"C:\w\.\repo\sub\docs\board.json", r"C:\w\repo"),
+            ("/w/repo/sub/docs/board.json", "/w/./repo"),
+            // doubled separators
+            (r"C:\w\\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\repo\sub\docs\board.json", r"C:\w\\repo"),
+            // a `.`, `..` or empty segment in the saved path: the app never saved
+            // such a default, so it is custom even when it ends in /docs/board.json
+            (r"C:\w\repo\.\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\\repo\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\x\..\repo\sub\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\a\..\other\docs\board.json", r"C:\w\b"),
+            // root `/` (N-2)
+            ("/sub/docs/board.json", "/"),
+            // protective: already kept on main
+            (r"d:\work\repo\sub\docs\board.json", r"D:\Work\Repo"),
+            (r"D:\work\repo\sub\docs\board.json", r"D:\work\repo\"),
+            (r"D:\work\repo/sub\docs/board.json", "D:/work/repo"),
+            (r"C:\sub\docs\board.json", r"C:\"),
+            (r"\\srv\share\repo\sub\docs\board.json", r"\\srv\share\repo"),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(
+                effective_board_path(saved, root),
+                saved,
+                "{saved:?} 在 {root:?} 底下，是自訂路徑，要原樣保留"
+            );
+        }
+    }
+
+    /// 03-1 (protective, Green on main): a saved full `<folder>/docs/board.json`
+    /// that is this project's own default or is not under the root is still
+    /// switched (02-14), whichever spelling the root or the path uses.
+    #[test]
+    fn s_board_live_json_03_1_saved_default_still_switches() {
+        // (saved, project_root)
+        let cases = [
+            (r"C:\w\a\docs\board.json", r"C:\w\b"),
+            (r"\\?\C:\w\a\docs\board.json", r"C:\w\b"),
+            (r"C:\w\repo2\docs\board.json", r"C:\w\repo"),
+            (r"\\srv\share\a\docs\board.json", r"\\srv\share\b"),
+            ("/w/a/docs/board.json", "/w/b"),
+            (r"C:\w\ä\docs\board.json", r"C:\w\Ä"),
+            (r"\\?\C:\w\repo\docs\board.json", r"C:\w\repo"),
+            (r"C:\w\repo\docs\board.json", r"C:\w\repo\\"),
+            (r"C:\docs\board.json", r"C:\"),
+            ("/docs/board.json", "/"),
+            // a root that is not a full path has nothing under it (#171 review N-4)
+            (r"C:\w\a\docs\board.json", "."),
+        ];
+        for (saved, root) in cases {
+            assert_eq!(
+                effective_board_path(saved, root),
+                DEFAULT_BOARD_PATH_HINT,
+                "{saved:?}（根目錄 {root:?}）是 App 存的預設，要換成 docs/board.json"
+            );
+        }
     }
 }

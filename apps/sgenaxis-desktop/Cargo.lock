@@ -74,6 +74,96 @@ dependencies = [
 ]
 
 [[package]]
+name = "eluslot-adapters"
+version = "0.1.0"
+dependencies = [
+ "eluslot-ports",
+ "eluslot-spec",
+ "roxmltree",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "eluslot-alert-monitor"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "eluslot-authority"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "eluslot-core"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-evid"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-exec"
+version = "0.1.0"
+dependencies = [
+ "eluslot-adapters",
+ "eluslot-ports",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "eluslot-guard"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-host"
+version = "0.1.0"
+dependencies = [
+ "eluslot-adapters",
+ "eluslot-exec",
+ "eluslot-guard",
+ "eluslot-ports",
+ "eluslot-spec",
+ "eluslot-work",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "eluslot-listen"
+version = "0.1.0"
+dependencies = [
+ "eluslot-core",
+ "eluslot-exec",
+ "notify",
+]
+
+[[package]]
+name = "eluslot-ports"
+version = "0.1.0"
+
+[[package]]
+name = "eluslot-spec"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "eluslot-work"
+version = "0.1.0"
+dependencies = [
+ "eluslot-ports",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -271,81 +361,6 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
-]
-
-[[package]]
-name = "sgenaxis-adapters"
-version = "0.1.0"
-dependencies = [
- "roxmltree",
- "sgenaxis-ports",
- "sgenaxis-spec",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "sgenaxis-core"
-version = "0.1.0"
-
-[[package]]
-name = "sgenaxis-evid"
-version = "0.1.0"
-
-[[package]]
-name = "sgenaxis-exec"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sgenaxis-adapters",
- "sgenaxis-ports",
-]
-
-[[package]]
-name = "sgenaxis-guard"
-version = "0.1.0"
-
-[[package]]
-name = "sgenaxis-host"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sgenaxis-adapters",
- "sgenaxis-exec",
- "sgenaxis-guard",
- "sgenaxis-ports",
- "sgenaxis-spec",
- "sgenaxis-work",
-]
-
-[[package]]
-name = "sgenaxis-listen"
-version = "0.1.0"
-dependencies = [
- "notify",
- "sgenaxis-core",
- "sgenaxis-exec",
-]
-
-[[package]]
-name = "sgenaxis-ports"
-version = "0.1.0"
-
-[[package]]
-name = "sgenaxis-spec"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "sgenaxis-work"
-version = "0.1.0"
-dependencies = [
- "sgenaxis-ports",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 //!
 //! Temp dirs only for StdGitWrite; never touches user repos.
 
-use sgenaxis_ports::{GitWriteApproval, GitWritePort, PortError};
+use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
 
 use crate::fake::FakeGitWrite;
 use crate::git_write::{
@@ -1121,7 +1121,11 @@ mod std_write_temp {
     fn std_write_add_and_remove_remote_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
         let repo = work.to_str().unwrap();
-        let url = bare.to_str().unwrap();
+        // Local-path remote URL: git accepts forward slashes on every platform,
+        // and the adapter rejects backslashes as out-of-scope, so a Windows
+        // temp path (C:\...) must be given slash-normalized.
+        let url_buf = bare.to_str().unwrap().replace('\\', "/");
+        let url = url_buf.as_str();
         let w = StdGitWrite::new();
 
         w.add_remote(repo, "upstream", url, GitWriteApproval::denied())
@@ -1190,6 +1194,341 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn remote_names(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "remote"])
+            .output()
+            .expect("git remote");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn slash_url(bare: &Path) -> String {
+        bare.to_str().unwrap().replace('\\', "/")
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_1_denied_approval_adds_no_remote() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_names(repo);
+
+        let err = w
+            .add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::denied())
+            .expect_err("denied add must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_names(repo), before);
+        assert!(!remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_2_approved_add_lists_url_without_fetch_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url = slash_url(&bare);
+        let w = StdGitWrite::new();
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+
+        w.add_remote(repo, "upstream", &url, GitWriteApproval::granted())
+            .expect("approved add");
+
+        let listed = remote_list(repo);
+        assert!(listed.contains("upstream"), "{listed}");
+        assert!(listed.contains(&url), "{listed}");
+        let git_dir = work.join(".git");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+        assert!(!git_dir.join("refs/remotes/upstream").exists(), "no tracking refs");
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_add_remote_01_3_duplicate_option_like_and_empty_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let url = slash_url(&bare);
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        let cases = [
+            ("origin", url.as_str()),
+            ("-f", url.as_str()),
+            ("--mirror", url.as_str()),
+            ("", url.as_str()),
+            ("upstream", ""),
+        ];
+        for (name, remote_url) in cases {
+            w.add_remote(repo, name, remote_url, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for name={name:?} url={remote_url:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {name:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remove_remote_01_1_denied_approval_keeps_remote() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        let before = remote_names(repo);
+
+        let err = w
+            .remove_remote(repo, "upstream", GitWriteApproval::denied())
+            .expect_err("denied remove must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_names(repo), before);
+        assert!(remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remove_remote_01_2_approved_remove_keeps_origin_without_fetch_prune_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        // A stale origin tracking ref: a prune would delete it.
+        git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
+        let bare_refs_before = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+
+        w.remove_remote(repo, "upstream", GitWriteApproval::granted())
+            .expect("approved remove");
+
+        let names = remote_names(repo);
+        assert!(!names.contains("upstream"), "{names}");
+        assert!(names.contains("origin"), "{names}");
+        let git_dir = work.join(".git");
+        assert!(!git_dir.join("FETCH_HEAD").exists(), "no fetch");
+        assert!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "no prune"
+        );
+        let bare_refs_after = Command::new("git")
+            .args(["-C", bare.to_str().unwrap(), "for-each-ref"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(bare_refs_before, bare_refs_after, "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remove_remote_01_3_missing_and_option_like_names_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        for name in ["ghost", "--prune", "-v", ""] {
+            w.remove_remote(repo, name, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for name={name:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {name:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    fn make_second_bare_url() -> (PathBuf, String) {
+        let next = unique_temp("set-url-bare");
+        fs::create_dir_all(&next).unwrap();
+        git(&next, &["init", "--bare"]);
+        let url = slash_url(&next);
+        (next, url)
+    }
+
+    #[test]
+    fn pd_git_set_remote_url_01_1_denied_approval_keeps_old_url() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (next, new_url) = make_second_bare_url();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        let err = w
+            .set_remote_url(repo, "origin", &new_url, GitWriteApproval::denied())
+            .expect_err("denied set-url must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_list(repo), before);
+        assert!(!remote_list(repo).contains(&new_url));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&next);
+    }
+
+    #[test]
+    fn pd_git_set_remote_url_01_2_approved_updates_url_without_fetch_prune_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (next, new_url) = make_second_bare_url();
+        let w = StdGitWrite::new();
+        git(&work, &["update-ref", "refs/remotes/origin/stale", "HEAD"]);
+        let bare_refs = |dir: &Path| {
+            Command::new("git")
+                .args(["-C", dir.to_str().unwrap(), "for-each-ref"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let bare_refs_before = bare_refs(&bare);
+
+        w.set_remote_url(repo, "origin", &new_url, GitWriteApproval::granted())
+            .expect("approved set-url");
+
+        let listed = remote_list(repo);
+        assert!(listed.contains("origin"), "{listed}");
+        assert!(listed.contains(&new_url), "{listed}");
+        assert!(!listed.contains(&slash_url(&bare)), "old url still listed: {listed}");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--verify", "refs/remotes/origin/stale"])
+                .output()
+                .unwrap()
+                .status
+                .success(),
+            "no prune"
+        );
+        assert_eq!(bare_refs_before, bare_refs(&bare), "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&next);
+    }
+
+    #[test]
+    fn pd_git_set_remote_url_01_3_unknown_and_option_like_names_or_empty_url_fail_without_mutation()
+    {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (next, new_url) = make_second_bare_url();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        for (name, url) in [
+            ("ghost", new_url.as_str()),
+            ("", new_url.as_str()),
+            ("-f", new_url.as_str()),
+            ("--push", new_url.as_str()),
+            ("--mirror", new_url.as_str()),
+            ("origin", ""),
+        ] {
+            w.set_remote_url(repo, name, url, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for name={name:?} url={url:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {name:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&next);
+    }
+
+    #[test]
+    fn pd_git_rename_remote_01_1_denied_approval_keeps_name() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = remote_list(repo);
+
+        let err = w
+            .rename_remote(repo, "origin", "upstream", GitWriteApproval::denied())
+            .expect_err("denied rename must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(remote_list(repo), before);
+        assert!(remote_names(repo).contains("origin"));
+        assert!(!remote_names(repo).contains("upstream"));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_rename_remote_01_2_approved_renames_keeping_url_without_fetch_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let bare_refs = |dir: &Path| {
+            Command::new("git")
+                .args(["-C", dir.to_str().unwrap(), "for-each-ref"])
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let bare_refs_before = bare_refs(&bare);
+        let get_url = |name: &str| {
+            let out = Command::new("git")
+                .args(["-C", repo, "remote", "get-url", name])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "get-url {name}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        let original_url = get_url("origin");
+
+        w.rename_remote(repo, "origin", "upstream", GitWriteApproval::granted())
+            .expect("approved rename");
+
+        let names = remote_names(repo);
+        assert!(names.contains("upstream"), "{names}");
+        assert!(!names.contains("origin"), "{names}");
+        assert_eq!(get_url("upstream"), original_url, "url must be unchanged");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(bare_refs_before, bare_refs(&bare), "no push");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_rename_remote_01_3_unknown_duplicate_and_option_like_names_fail_without_mutation() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.add_remote(repo, "upstream", &slash_url(&bare), GitWriteApproval::granted())
+            .expect("seed upstream");
+        let before = remote_list(repo);
+
+        for (old, new) in [
+            ("ghost", "renamed"),
+            ("origin", "upstream"),
+            ("origin", "-f"),
+            ("origin", "--push"),
+            ("origin", "--mirror"),
+            ("-f", "renamed"),
+            ("--push", "renamed"),
+            ("origin", ""),
+            ("", "renamed"),
+        ] {
+            w.rename_remote(repo, old, new, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for old={old:?} new={new:?}"));
+            assert_eq!(remote_list(repo), before, "remotes mutated for {old:?}->{new:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     #[test]
     fn std_write_set_remote_url_without_fetch_when_approved() {
         let (work, bare) = make_worktree_with_bare_remote();
@@ -1199,7 +1538,9 @@ mod std_write_temp {
         let next = unique_temp("set-url-bare");
         fs::create_dir_all(&next).unwrap();
         git(&next, &["init", "--bare"]);
-        let new_url = next.to_str().unwrap();
+        // Slash-normalized: adapter rejects backslashes; git accepts `/` on Windows.
+        let new_url_buf = next.to_str().unwrap().replace('\\', "/");
+        let new_url = new_url_buf.as_str();
 
         w.set_remote_url(repo, "origin", new_url, GitWriteApproval::denied())
             .expect_err("denied set-url must not mutate");
@@ -2188,4 +2529,1044 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
         let _ = fs::remove_dir_all(&conflict);
     }
+
+    fn head_of(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn std_write_stage_file_adds_only_selected_path_without_commit() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+
+        w.stage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("already-clean selected path is success no-op");
+        assert!(porcelain(repo).trim().is_empty());
+
+        fs::write(work.join("a.txt"), "dirty-a\n").unwrap();
+        fs::write(work.join("b.txt"), "dirty-b\n").unwrap();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+
+        w.stage_file(repo, "a.txt", GitWriteApproval::denied())
+            .expect_err("denied stage-file must not mutate");
+        let denied_st = porcelain(repo);
+        assert!(
+            denied_st.contains(" M a.txt")
+                || denied_st.contains("M a.txt")
+                || denied_st.contains(" a.txt"),
+            "denied must leave dirty a.txt: {denied_st}"
+        );
+        assert!(
+            denied_st.contains("?? new.txt"),
+            "denied must leave untracked: {denied_st}"
+        );
+
+        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+            w.stage_file(repo, path, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+        let after_invalid = porcelain(repo);
+        assert!(
+            after_invalid.contains("?? new.txt"),
+            "invalid path must not stage others: {after_invalid}"
+        );
+
+        let missing = w
+            .stage_file(repo, "missing.txt", GitWriteApproval::granted())
+            .expect_err("missing path must fail honestly");
+        assert!(
+            missing
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("pathspec")
+                || missing.to_string().contains("missing.txt")
+                || missing
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .contains("did not match"),
+            "expected missing pathspec error, got {missing}"
+        );
+        let after_missing = porcelain(repo);
+        assert!(
+            after_missing.contains("?? new.txt"),
+            "missing path must not mutate other files: {after_missing}"
+        );
+
+        w.stage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("approved git add -- a.txt");
+        let staged = porcelain(repo);
+        assert!(
+            staged.contains("M  a.txt"),
+            "selected dirty path must be staged: {staged}"
+        );
+        assert!(
+            staged.contains(" M b.txt") || staged.contains("M b.txt") || staged.contains(" b.txt"),
+            "other dirty file must stay unstaged: {staged}"
+        );
+        assert!(
+            !staged.contains("M  b.txt"),
+            "b.txt must not be staged: {staged}"
+        );
+        assert!(
+            staged.contains("?? new.txt"),
+            "untracked other file must stay untracked: {staged}"
+        );
+        assert_eq!(head_of(repo), head_before, "stage-file must never commit");
+
+        w.stage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("already-staged path is success no-op");
+        assert_eq!(head_of(repo), head_before);
+
+        w.stage_file(repo, "new.txt", GitWriteApproval::granted())
+            .expect("untracked selected path stages via git add -- path");
+        let after_untracked = porcelain(repo);
+        assert!(
+            after_untracked.contains("A  new.txt"),
+            "untracked selected path must be staged: {after_untracked}"
+        );
+        let worktree_new = fs::read_to_string(work.join("new.txt")).unwrap();
+        assert_eq!(worktree_new, "untracked\n");
+        assert_eq!(head_of(repo), head_before);
+
+        let conflict = make_merge_conflict();
+        let crepo = conflict.to_str().unwrap();
+        let fail = w
+            .stage_file(crepo, "a.txt", GitWriteApproval::granted())
+            .expect_err("conflict must fail honestly");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&conflict));
+        let unmerged = Command::new("git")
+            .args(["-C", crepo, "ls-files", "-u"])
+            .output()
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&unmerged.stdout).trim().is_empty(),
+            "stage-file must not mark conflicts resolved"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&conflict);
+    }
+
+    #[test]
+    fn std_write_unstage_file_resets_only_selected_path_without_commit_or_hard() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let w = StdGitWrite::new();
+
+        w.unstage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("already-unstaged selected path is success no-op");
+        assert!(porcelain(repo).trim().is_empty());
+
+        fs::write(work.join("a.txt"), "dirty-a\n").unwrap();
+        fs::write(work.join("b.txt"), "dirty-b\n").unwrap();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+        w.stage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("stage a.txt for unstage fixture");
+        w.stage_file(repo, "b.txt", GitWriteApproval::granted())
+            .expect("stage b.txt to prove single-path unstage");
+
+        w.unstage_file(repo, "a.txt", GitWriteApproval::denied())
+            .expect_err("denied unstage-file must not mutate");
+        let denied_st = porcelain(repo);
+        assert!(
+            denied_st.contains("M  a.txt"),
+            "denied must leave staged a.txt: {denied_st}"
+        );
+        assert!(
+            denied_st.contains("A  b.txt") || denied_st.contains("M  b.txt"),
+            "denied must leave staged b.txt: {denied_st}"
+        );
+        assert!(
+            denied_st.contains("?? new.txt"),
+            "denied must leave untracked: {denied_st}"
+        );
+
+        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+            w.unstage_file(repo, path, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+        let after_invalid = porcelain(repo);
+        assert!(
+            after_invalid.contains("M  a.txt"),
+            "invalid path must not unstage a.txt: {after_invalid}"
+        );
+        assert!(
+            after_invalid.contains("?? new.txt"),
+            "invalid path must not mutate untracked: {after_invalid}"
+        );
+
+        let missing = w
+            .unstage_file(repo, "missing.txt", GitWriteApproval::granted())
+            .expect_err("missing path must fail honestly");
+        assert!(
+            missing
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("pathspec")
+                || missing.to_string().contains("missing.txt")
+                || missing
+                    .to_string()
+                    .to_ascii_lowercase()
+                    .contains("did not match"),
+            "expected missing pathspec error, got {missing}"
+        );
+        let after_missing = porcelain(repo);
+        assert!(
+            after_missing.contains("M  a.txt"),
+            "missing path must not mutate other files: {after_missing}"
+        );
+
+        w.unstage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("approved git reset -- a.txt");
+        let unstaged = porcelain(repo);
+        assert!(
+            unstaged.contains(" M a.txt")
+                || unstaged.contains("M a.txt")
+                || unstaged.contains(" a.txt"),
+            "selected staged path must become unstaged: {unstaged}"
+        );
+        assert!(
+            !unstaged.contains("M  a.txt"),
+            "index must not keep staged a.txt: {unstaged}"
+        );
+        assert!(
+            unstaged.contains("A  b.txt") || unstaged.contains("M  b.txt"),
+            "other staged file must stay staged: {unstaged}"
+        );
+        assert!(
+            unstaged.contains("?? new.txt"),
+            "untracked other file must stay untracked: {unstaged}"
+        );
+        let worktree_a = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert_eq!(
+            worktree_a, "dirty-a\n",
+            "unstage-file must never reset --hard worktree contents"
+        );
+        assert_eq!(head_of(repo), head_before, "unstage-file must never commit");
+
+        w.unstage_file(repo, "a.txt", GitWriteApproval::granted())
+            .expect("already-unstaged path is success no-op");
+        assert_eq!(head_of(repo), head_before);
+
+        w.unstage_file(repo, "new.txt", GitWriteApproval::granted())
+            .expect("untracked selected path is success no-op");
+        let after_untracked = porcelain(repo);
+        assert!(
+            after_untracked.contains("?? new.txt"),
+            "untracked file must remain untracked: {after_untracked}"
+        );
+        let worktree_new = fs::read_to_string(work.join("new.txt")).unwrap();
+        assert_eq!(
+            worktree_new, "untracked\n",
+            "reset of a never-added file must not delete worktree"
+        );
+        assert_eq!(head_of(repo), head_before);
+
+        let conflict = make_merge_conflict();
+        let crepo = conflict.to_str().unwrap();
+        let fail = w
+            .unstage_file(crepo, "a.txt", GitWriteApproval::granted())
+            .expect_err("conflict must fail honestly");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&conflict));
+        let unmerged = Command::new("git")
+            .args(["-C", crepo, "ls-files", "-u"])
+            .output()
+            .unwrap();
+        assert!(
+            !String::from_utf8_lossy(&unmerged.stdout).trim().is_empty(),
+            "unstage-file must not clear conflict state"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&conflict);
+    }
+
+    fn first_hunk_patch(full: &str) -> String {
+        let mut out = String::new();
+        let mut hunks = 0;
+        for line in full.lines() {
+            if line.starts_with("@@") {
+                hunks += 1;
+                if hunks > 1 {
+                    break;
+                }
+            }
+            if hunks <= 1 {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn std_write_stage_hunk_applies_only_selected_hunk_without_commit() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_of(repo);
+        let committed = (1..=40)
+            .map(|n| format!("line-{n}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        fs::write(work.join("a.txt"), &committed).unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "lines"]);
+        let head_seed = head_of(repo);
+        let dirty = committed
+            .replace("line-2\n", "LINE-2\n")
+            .replace("line-35\n", "LINE-35\n");
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let full = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let patch = first_hunk_patch(&full);
+        assert!(patch.contains("LINE-2"), "expected first hunk: {patch}");
+        assert!(
+            !patch.contains("LINE-35"),
+            "first hunk must not include second change: {patch}"
+        );
+        let hash = eluslot_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        let w = StdGitWrite::new();
+
+        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::denied())
+            .expect_err("denied stage-hunk must not mutate");
+        let denied_st = porcelain(repo);
+        assert!(
+            denied_st.contains(" M a.txt") || denied_st.contains("M a.txt"),
+            "denied must leave dirty a.txt: {denied_st}"
+        );
+
+        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+            w.stage_hunk(repo, path, &patch, &hash, GitWriteApproval::granted())
+                .expect_err("invalid path must refuse");
+        }
+
+        w.stage_hunk(repo, "a.txt", "", &hash, GitWriteApproval::granted())
+            .expect_err("empty patch");
+        w.stage_hunk(
+            repo,
+            "a.txt",
+            "GIT binary patch\nliteral 1\nMc$`\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("binary patch");
+        w.stage_hunk(
+            repo,
+            "a.txt",
+            "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("rename patch");
+        w.stage_hunk(
+            repo,
+            "a.txt",
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,8 +1,8 @@\n-one\n",
+            &hash,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("truncated hunk");
+
+        let drifted_hash = "0".repeat(64);
+        let drift_hash = w
+            .stage_hunk(
+                repo,
+                "a.txt",
+                &patch,
+                &drifted_hash,
+                GitWriteApproval::granted(),
+            )
+            .expect_err("hash mismatch is drift");
+        assert!(
+            drift_hash
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("drift")
+                || drift_hash.to_string().contains("hash"),
+            "expected hash drift, got {drift_hash}"
+        );
+
+        let index_drift = dirty.replace("LINE-2\n", "YYY\n");
+        fs::write(work.join("a.txt"), &index_drift).unwrap();
+        git(&work, &["add", "a.txt"]);
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let hash_now = eluslot_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        let index_before_drift = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        let drift_apply = w
+            .stage_hunk(
+                repo,
+                "a.txt",
+                &patch,
+                &hash_now,
+                GitWriteApproval::granted(),
+            )
+            .expect_err("apply check fail is drift");
+        assert!(
+            drift_apply
+                .to_string()
+                .to_ascii_lowercase()
+                .contains("drift"),
+            "expected patch drift refused, got {drift_apply}"
+        );
+        let index_after_drift = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert_eq!(
+            index_after_drift, index_before_drift,
+            "drift must not mutate index"
+        );
+        git(&work, &["reset", "--", "a.txt"]);
+
+        fs::write(work.join("a.txt"), &dirty).unwrap();
+        let hash = eluslot_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect("approved git apply --cached");
+        let staged = porcelain(repo);
+        assert!(
+            staged.contains("MM a.txt")
+                || (staged.contains("M  a.txt") && staged.contains(" M a.txt"))
+                || staged.contains("MM"),
+            "partial stage leaves both index and worktree dirty: {staged}"
+        );
+        let cached = {
+            let out = Command::new("git")
+                .args(["-C", repo, "diff", "--cached", "--", "a.txt"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).to_string()
+        };
+        assert!(
+            cached.contains("LINE-2"),
+            "first hunk must be in index: {cached}"
+        );
+        assert!(
+            !cached.contains("LINE-35"),
+            "second hunk must stay unstaged: {cached}"
+        );
+        let wt = fs::read_to_string(work.join("a.txt")).unwrap();
+        assert!(wt.contains("LINE-35"), "worktree must remain dirty");
+        assert_eq!(head_of(repo), head_seed, "stage-hunk must never commit");
+        assert_ne!(head_seed, head_before);
+
+        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+            .expect("already-applied matching hunk is success no-op");
+        assert_eq!(head_of(repo), head_seed);
+
+        let conflict = make_merge_conflict();
+        let crepo = conflict.to_str().unwrap();
+        let fail = w
+            .stage_hunk(
+                crepo,
+                "a.txt",
+                TEXT_HUNK_FALLBACK,
+                "deadbeef",
+                GitWriteApproval::granted(),
+            )
+            .expect_err("conflict must fail honestly");
+        assert!(
+            fail.to_string().contains("OPERATION_IN_PROGRESS"),
+            "expected OPERATION_IN_PROGRESS, got {fail}"
+        );
+        assert!(merge_head_exists(&conflict));
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&conflict);
+    }
+
+    fn git_stdout(cwd: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .expect("spawn git");
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn tracked_upstream(work: &Path, branch: &str) -> String {
+        git_stdout(
+            work,
+            &[
+                "for-each-ref",
+                "--format=%(upstream:short)",
+                &format!("refs/heads/{branch}"),
+            ],
+        )
+    }
+
+    fn make_topic_without_upstream(work: &Path) {
+        git(work, &["branch", "topic"]);
+        assert_eq!(
+            tracked_upstream(work, "topic"),
+            "",
+            "fixture: topic untracked"
+        );
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_1_denied_approval_sets_no_upstream() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .set_upstream(repo, "origin", "main", "topic", GitWriteApproval::denied())
+            .expect_err("denied set-upstream must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            tracked_upstream(&work, "topic"),
+            "",
+            "denied must not track"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_2_approved_tracks_origin_main_without_fetch_or_checkout() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let head_before = git_stdout(&work, &["symbolic-ref", "HEAD"]);
+        let _ = fs::remove_file(work.join(".git").join("FETCH_HEAD"));
+
+        w.set_upstream(repo, "origin", "main", "topic", GitWriteApproval::granted())
+            .expect("approved set-upstream");
+
+        assert_eq!(tracked_upstream(&work, "topic"), "origin/main");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before);
+        assert_eq!(git_stdout(&work, &["symbolic-ref", "HEAD"]), head_before);
+        assert_eq!(head_before, "refs/heads/main", "no checkout");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_set_upstream_01_3_unknown_remote_missing_ref_or_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_without_upstream(&work);
+        let w = StdGitWrite::new();
+        let remotes_before = remote_list(repo);
+        let branches_before = git_stdout(&work, &["for-each-ref", "refs/heads"]);
+
+        for (remote, branch, local) in [
+            ("ghost", "main", "topic"),
+            ("origin", "nope", "topic"),
+            ("origin", "main", "missing"),
+            ("-f", "main", "topic"),
+            ("--unset-upstream", "main", "topic"),
+            ("origin", "--force", "topic"),
+            ("origin", "main", "-M"),
+            ("", "main", "topic"),
+        ] {
+            w.set_upstream(repo, remote, branch, local, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {remote:?}/{branch:?}/{local:?}"));
+            assert_eq!(remote_list(repo), remotes_before, "remotes mutated");
+            assert_eq!(
+                git_stdout(&work, &["for-each-ref", "refs/heads"]),
+                branches_before,
+                "branches mutated"
+            );
+            assert_eq!(tracked_upstream(&work, "topic"), "");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    fn make_topic_tracking_origin_main(work: &Path) {
+        git(work, &["branch", "topic"]);
+        git(work, &["branch", "--set-upstream-to=origin/main", "topic"]);
+        assert_eq!(
+            tracked_upstream(work, "topic"),
+            "origin/main",
+            "fixture: topic tracks origin/main"
+        );
+    }
+
+    #[test]
+    fn pd_git_unset_upstream_01_1_denied_approval_keeps_tracking() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_tracking_origin_main(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .unset_upstream(repo, "topic", GitWriteApproval::denied())
+            .expect_err("denied unset-upstream must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(tracked_upstream(&work, "topic"), "origin/main");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_unset_upstream_01_2_approved_clears_tracking_without_checkout() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_tracking_origin_main(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["symbolic-ref", "HEAD"]);
+        let remotes_before = remote_list(repo);
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+
+        w.unset_upstream(repo, "topic", GitWriteApproval::granted())
+            .expect("approved unset-upstream");
+
+        assert_eq!(tracked_upstream(&work, "topic"), "", "upstream cleared");
+        assert_eq!(
+            tracked_upstream(&work, "main"),
+            "origin/main",
+            "others untouched"
+        );
+        assert_eq!(git_stdout(&work, &["symbolic-ref", "HEAD"]), head_before);
+        assert_eq!(head_before, "refs/heads/main", "no checkout");
+        assert_eq!(remote_list(repo), remotes_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_unset_upstream_01_3_missing_branch_no_upstream_or_detached_head_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_topic_tracking_origin_main(&work);
+        git(&work, &["branch", "lonely"]);
+        let w = StdGitWrite::new();
+        let remotes_before = remote_list(repo);
+        let branches_before = git_stdout(&work, &["for-each-ref", "refs/heads"]);
+        let config_before = git_stdout(&work, &["config", "--local", "--list"]);
+
+        for local in ["missing", "lonely", "-u", "--force"] {
+            w.unset_upstream(repo, local, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {local:?}"));
+            assert_eq!(remote_list(repo), remotes_before);
+            assert_eq!(
+                git_stdout(&work, &["for-each-ref", "refs/heads"]),
+                branches_before
+            );
+            assert_eq!(
+                git_stdout(&work, &["config", "--local", "--list"]),
+                config_before,
+                "config mutated for {local:?}"
+            );
+        }
+
+        git(&work, &["checkout", "--detach"]);
+        w.unset_upstream(repo, "", GitWriteApproval::granted())
+            .expect_err("detached HEAD with empty local must fail");
+        assert_eq!(tracked_upstream(&work, "main"), "origin/main");
+        assert_eq!(tracked_upstream(&work, "topic"), "origin/main");
+        assert_eq!(
+            git_stdout(&work, &["config", "--local", "--list"]),
+            config_before
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// main: seed → c.txt (diverged); `feature`: seed → b.txt. Returns the
+    /// `feature` tip oid. HEAD stays on `main`, so a fast-forward is impossible.
+    fn make_diverged_feature_commit(work: &Path) -> String {
+        git(work, &["checkout", "-b", "feature"]);
+        fs::write(work.join("b.txt"), "from-feature\n").unwrap();
+        git(work, &["add", "b.txt"]);
+        git(work, &["commit", "-m", "feature change"]);
+        let oid = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["checkout", "main"]);
+        fs::write(work.join("c.txt"), "from-main\n").unwrap();
+        git(work, &["add", "c.txt"]);
+        git(work, &["commit", "-m", "main change"]);
+        oid
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_1_denied_approval_keeps_head_and_worktree() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+
+        let err = w
+            .cherry_pick(repo, &oid, GitWriteApproval::denied())
+            .expect_err("denied cherry-pick must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert!(
+            !work.join("b.txt").exists(),
+            "changeset must not be applied"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_2_approved_applies_new_commit_without_ff_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_ne!(head_after, head_before, "HEAD moved");
+        assert_ne!(head_after, oid, "new commit, not a fast-forward to source");
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD^"]),
+            head_before,
+            "parent is the previous HEAD"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--count", "HEAD^..HEAD"]),
+            "1",
+            "exactly one new commit"
+        );
+        assert_eq!(
+            git_stdout(&work, &["show", "-s", "--format=%s", "HEAD"]),
+            "feature change"
+        );
+        assert_eq!(
+            git_stdout(
+                &work,
+                &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+            ),
+            "b.txt",
+            "only the source changeset is carried"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "from-feature\n"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("c.txt")).unwrap(),
+            "from-main\n"
+        );
+        assert_eq!(
+            git_stdout(&work, &["symbolic-ref", "HEAD"]),
+            "refs/heads/main"
+        );
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        assert_eq!(
+            git_stdout(&work, &["show", "-s", "--format=%B", "HEAD"]),
+            "feature change",
+            "no -x provenance line"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_2b_linear_history_still_makes_new_commit_not_ff() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        // base (HEAD, main) -> A on `feature`; HEAD is exactly A's parent, so
+        // `--ff` would fast-forward HEAD to A while a plain pick makes a new commit.
+        git(&work, &["checkout", "-b", "feature"]);
+        fs::write(work.join("b.txt"), "from-feature\n").unwrap();
+        git(&work, &["add", "b.txt"]);
+        // Pin A's dates well in the past: a pick keeps A's author date but stamps
+        // committer date "now", so oids always differ even within one clock second.
+        let out = Command::new("git")
+            .args(["commit", "-m", "feature change"])
+            .env("GIT_AUTHOR_DATE", "2020-01-01T00:00:00 +0000")
+            .env("GIT_COMMITTER_DATE", "2020-01-01T00:00:00 +0000")
+            .current_dir(&work)
+            .output()
+            .expect("spawn git");
+        assert!(out.status.success(), "commit A: {}", String::from_utf8_lossy(&out.stderr));
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        git(&work, &["checkout", "main"]);
+        let base = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_eq!(git_stdout(&work, &["rev-parse", &format!("{oid}^")]), base);
+        let w = StdGitWrite::new();
+
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect("approved cherry-pick");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_ne!(head_after, oid, "must be a new commit, not a fast-forward to source");
+        assert_ne!(head_after, base);
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), base);
+        assert_eq!(fs::read_to_string(work.join("b.txt")).unwrap(), "from-feature\n");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cherry_pick_01_3_missing_oid_option_like_and_dirty_overwrite_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let missing_oid = "0123456789abcdef0123456789abcdef01234567";
+        for bad in [
+            "",
+            "   ",
+            missing_oid,
+            "-n",
+            "--ff",
+            "-x",
+            "--continue",
+            "--abort",
+            "nope",
+        ] {
+            w.cherry_pick(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        }
+
+        // Dirty overwrite: untracked b.txt would be clobbered by the pick.
+        fs::write(work.join("b.txt"), "local-precious\n").unwrap();
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        w.cherry_pick(repo, &oid, GitWriteApproval::granted())
+            .expect_err("dirty overwrite must fail");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert_eq!(
+            fs::read_to_string(work.join("b.txt")).unwrap(),
+            "local-precious\n"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    /// main: seed; `ff`: seed → f.txt (HEAD is its direct ancestor).
+    fn make_ff_branch(work: &Path) -> String {
+        git(work, &["checkout", "-b", "ff"]);
+        fs::write(work.join("f.txt"), "ff\n").unwrap();
+        git(work, &["add", "f.txt"]);
+        git(work, &["commit", "-m", "ff change"]);
+        let tip = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["checkout", "main"]);
+        tip
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_1_denied_approval_keeps_head() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_ff_branch(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .merge_ff_only(repo, "ff", GitWriteApproval::denied())
+            .expect_err("denied merge must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(!work.join("f.txt").exists());
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_2_approved_fast_forwards_without_merge_commit_or_push() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let tip = make_ff_branch(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.merge_ff_only(repo, "ff", GitWriteApproval::granted())
+            .expect("approved ff-only merge");
+
+        let head_after = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert_eq!(head_after, tip, "HEAD equals branch tip");
+        assert_eq!(git_stdout(&work, &["rev-parse", "ff"]), tip);
+        let ancestor = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&work)
+            .args(["merge-base", "--is-ancestor", &head_before, &head_after])
+            .status()
+            .unwrap();
+        assert!(ancestor.success(), "old HEAD is an ancestor of new HEAD");
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--parents", "-n", "1", "HEAD"])
+                .split_whitespace()
+                .count(),
+            2,
+            "HEAD has exactly one parent: no merge commit"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD^"]), head_before);
+        assert_eq!(
+            git_stdout(&work, &["symbolic-ref", "HEAD"]),
+            "refs/heads/main"
+        );
+        assert_eq!(fs::read_to_string(work.join("f.txt")).unwrap(), "ff\n");
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before, "no push");
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_merge_ff_01_3_diverged_option_like_and_missing_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        make_diverged_feature_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        for bad in [
+            "feature",
+            "",
+            "   ",
+            "--no-ff",
+            "-X",
+            "-Xtheirs",
+            "--squash",
+            "--ff",
+            "nope",
+            "feature\nmain",
+        ] {
+            w.merge_ff_only(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+            assert!(!work.join("b.txt").exists(), "no merge for {bad:?}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_1_denied_approval_creates_no_git_dir() {
+        let dir = unique_temp("init1").join("d");
+        fs::create_dir_all(&dir).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .init_repo(dir.to_str().unwrap(), GitWriteApproval::denied())
+            .expect_err("denied init must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(!dir.join(".git").exists());
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_2_approved_creates_non_bare_repo_without_remote() {
+        let dir = unique_temp("init2").join("d");
+        fs::create_dir_all(&dir).unwrap();
+        let w = StdGitWrite::new();
+        w.init_repo(dir.to_str().unwrap(), GitWriteApproval::granted())
+            .expect("approved init");
+        assert!(dir.join(".git").exists());
+        assert_eq!(
+            git_stdout(&dir, &["rev-parse", "--is-bare-repository"]),
+            "false"
+        );
+        assert_eq!(git_stdout(&dir, &["remote"]), "");
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_2b_bare_dir_fails_without_reinit() {
+        let dir = unique_temp("init2b").join("bare");
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init", "--bare"]);
+        let head_before = fs::read_to_string(dir.join("HEAD")).unwrap();
+        let w = StdGitWrite::new();
+        let err = w
+            .init_repo(dir.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("bare dir must fail, not be re-initialised");
+        assert!(matches!(err, PortError::Git(_)), "got {err}");
+        assert!(!dir.join(".git").exists(), "no work-tree .git created");
+        assert_eq!(fs::read_to_string(dir.join("HEAD")).unwrap(), head_before);
+        assert_eq!(git_stdout(&dir, &["remote"]), "");
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repo_init_01_3_existing_repo_and_option_like_paths_fail() {
+        let root = unique_temp("init3");
+        let existing = root.join("existing");
+        fs::create_dir_all(&existing).unwrap();
+        git(&existing, &["init"]);
+        let w = StdGitWrite::new();
+        w.init_repo(existing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("already a repo must fail");
+        assert_eq!(git_stdout(&existing, &["remote"]), "");
+
+        for bad in ["", "   ", "--bare", "--template=/x", "-b", "a\nb"] {
+            w.init_repo(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+        }
+        assert!(!root.join("--bare").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    const TEXT_HUNK_FALLBACK: &str =
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

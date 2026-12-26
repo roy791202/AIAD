@@ -5,7 +5,7 @@
 //!   Windows-aware path conventions + read-only [`StdGit`] + approving
 //!   [`StdGitWrite`] + query-only [`StdDeploy`]
 //! - **Default write** remains [`GatedGitWrite`] (deny); approving writes use
-//!   [`FakeGitWrite`] / [`StdGitWrite`] with [`sgenaxis_ports::GitWriteApproval`]
+//!   [`FakeGitWrite`] / [`StdGitWrite`] with [`eluslot_ports::GitWriteApproval`]
 //!
 //! Core (`sgenaxis-core`) must **not** depend on this crate. Host / use-cases
 //! compose Ports at the boundary; see [`compose`] and [`git_summary`].
@@ -49,8 +49,8 @@ pub use compose::{boxed_deploy_std, std_deploy};
 pub use fake::{FakeDeploy, FakeFileSystem, FakeGit, FakeGitWrite, FakePath, FakeProcess};
 pub use git_summary::{summarize_worktree, GitWorkbenchSummary};
 pub use git_write::{
-    git_error_redacted, redact_credentials, GatedGitWrite, GIT_WRITE_GATED_MSG,
-    GIT_WRITE_NOT_APPROVED_MSG,
+    fetch_name_out_of_scope, fetch_refspec_refusal, git_error_redacted, redact_credentials,
+    GatedGitWrite, GIT_WRITE_GATED_MSG, GIT_WRITE_NOT_APPROVED_MSG,
 };
 
 #[cfg(feature = "std-adapters")]
@@ -78,6 +78,8 @@ mod tests_swap;
 mod tests_git;
 #[cfg(test)]
 mod tests_git02;
+#[cfg(all(test, feature = "std-adapters"))]
+mod tests_git_fetch_scope;
 
 // EA-A0 approved fixture adapter skeleton; no native composition yet.
 #[cfg(any(windows, test))]
