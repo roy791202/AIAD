@@ -51,6 +51,8 @@ fn repository(name: &str, mode: &str) -> Value {
                 "check": "smoke", "workflow": ".github/workflows/after.yml", "event": "push",
             }],
             "acceptance": [{ "context": "acceptance", "bot_account_id": 200 }],
+            "ci_confirmation": [{ "context": "confirmed/ci", "bot_account_id": 200 }],
+            "security_confirmation": [{ "context": "confirmed/security", "bot_account_id": 200 }],
             "review": [{ "reviewer_account_id": 300 }],
         },
     })
@@ -62,6 +64,16 @@ fn file_of(repositories: &[Value]) -> Value {
         "protected_paths": ["apps/sgenaxis-desktop/crates/authority-runner/"],
     })
 }
+
+const SOURCES: [&str; 7] = [
+    "ci",
+    "ci_confirmation",
+    "security",
+    "security_confirmation",
+    "post_merge",
+    "acceptance",
+    "review",
+];
 
 /// A file that lets `example/repo` through.
 fn good() -> Value {
@@ -329,6 +341,8 @@ fn s_p3_08_9_every_field_is_there_once() {
         "/repositories/0/evidence_sources/security/0",
         "/repositories/0/evidence_sources/post_merge/0",
         "/repositories/0/evidence_sources/acceptance/0",
+        "/repositories/0/evidence_sources/ci_confirmation/0",
+        "/repositories/0/evidence_sources/security_confirmation/0",
         "/repositories/0/evidence_sources/review/0",
     ];
     let mut fields = 0;
@@ -366,7 +380,7 @@ fn s_p3_08_9_every_field_is_there_once() {
             &format!("one more in {object}"),
         );
     }
-    assert_eq!(fields, 3 + 4 + 5 + 3 * 3 + 2 + 1);
+    assert_eq!(fields, 3 + 4 + 7 + 3 * 3 + 3 * 2 + 1);
 }
 
 #[test]
@@ -470,7 +484,7 @@ fn s_p3_08_9_only_known_values() {
             .collect(),
         ),
     ];
-    for gate in ["ci", "security", "post_merge", "acceptance", "review"] {
+    for gate in SOURCES {
         cases.push((format!("{sources}/{gate}"), no_list.to_vec()));
         cases.push((format!("{sources}/{gate}/0"), vec![json!("x"), json!([])]));
     }
@@ -499,12 +513,12 @@ fn s_p3_08_9_only_known_values() {
         let workflows = workflows.map(|path| json!(path)).to_vec();
         cases.push((format!("{sources}/{gate}/0/workflow"), workflows));
     }
-    cases.push((format!("{sources}/acceptance/0/context"), texts.to_vec()));
     let no_number = no_number_of_an_account.to_vec();
-    cases.push((
-        format!("{sources}/acceptance/0/bot_account_id"),
-        no_number.clone(),
-    ));
+    for gate in ["acceptance", "ci_confirmation", "security_confirmation"] {
+        let entry = format!("{sources}/{gate}/0");
+        cases.push((format!("{entry}/context"), texts.to_vec()));
+        cases.push((format!("{entry}/bot_account_id"), no_number.clone()));
+    }
     cases.push((format!("{sources}/review/0/reviewer_account_id"), no_number));
     for (address, values) in cases {
         for value in values {
@@ -525,8 +539,7 @@ fn s_p3_08_9_nothing_is_listed_twice() {
         }
     }
     let sources = "/repositories/0/evidence_sources";
-    let gates = ["ci", "security", "post_merge", "acceptance", "review"];
-    let lists = gates.map(|gate| format!("{sources}/{gate}"));
+    let lists = SOURCES.map(|gate| format!("{sources}/{gate}"));
     for list in lists.into_iter().chain(["/protected_paths".into()]) {
         let mut file = good();
         let entries = at(&mut file, &list).as_array_mut().unwrap();
@@ -577,6 +590,17 @@ fn s_p3_08_9_what_the_file_says() {
     };
     let listed = policy.repository("example/repo").unwrap();
     assert_eq!(listed.evidence_sources, expected);
+    let confirmed = |context: &str| {
+        Some(RequiredStatus {
+            context: context.into(),
+            bot: 200,
+        })
+    };
+    assert_eq!(listed.ci_confirmation, confirmed("confirmed/ci"));
+    assert_eq!(
+        listed.security_confirmation,
+        confirmed("confirmed/security")
+    );
     assert_eq!((listed.mode, listed.max_merges_per_day), (Mode::On, 10));
     assert_eq!(
         policy.protected_paths,
@@ -585,7 +609,7 @@ fn s_p3_08_9_what_the_file_says() {
 
     // Nobody named for a gate: it stays unknown. And none at all may be merged.
     let mut file = good();
-    for gate in ["ci", "security", "post_merge", "acceptance", "review"] {
+    for gate in SOURCES {
         *at(
             &mut file,
             &format!("/repositories/0/evidence_sources/{gate}"),
@@ -597,7 +621,56 @@ fn s_p3_08_9_what_the_file_says() {
         policy.repositories[0].evidence_sources,
         EvidenceSources::default()
     );
-    assert_eq!(policy.repositories[0].max_merges_per_day, 0);
+    let listed = &policy.repositories[0];
+    assert_eq!(listed.max_merges_per_day, 0);
+    let confirmations = (&listed.ci_confirmation, &listed.security_confirmation);
+    assert_eq!(confirmations, (&None, &None));
+}
+
+/// Each kind of status has a name of its own, and each gate at most one confirmation.
+#[test]
+fn s_p3_08_9_confirmations_are_told_apart() {
+    let place = |gate: &str| format!("/repositories/0/evidence_sources/{gate}");
+    let confirmations = ["ci_confirmation", "security_confirmation"];
+    let pairs = [
+        ("ci_confirmation", "acceptance"),
+        ("security_confirmation", "acceptance"),
+        ("security_confirmation", "ci_confirmation"),
+    ];
+    for (one, other) in pairs {
+        // Whoever writes it, and however its letters are written.
+        for bot in [200, 201] {
+            for name in ["same/name", "Same/Name"] {
+                let mut file = good();
+                *at(&mut file, &place(other)) =
+                    json!([{ "context": "same/name", "bot_account_id": 200 }]);
+                *at(&mut file, &place(one)) = json!([{ "context": name, "bot_account_id": bot }]);
+                assert_denies(file.to_string().as_bytes(), &format!("{one} as {other}"));
+            }
+        }
+    }
+    // Also if it is not the first one.
+    let mut file = good();
+    let entries = at(&mut file, &place("acceptance")).as_array_mut().unwrap();
+    entries.push(json!({ "context": "confirmed/ci", "bot_account_id": 200 }));
+    assert_denies(file.to_string().as_bytes(), "second acceptance");
+    for gate in confirmations {
+        let mut file = good();
+        let entries = at(&mut file, &place(gate)).as_array_mut().unwrap();
+        entries.push(json!({ "context": "another", "bot_account_id": 200 }));
+        assert_denies(file.to_string().as_bytes(), &format!("two for {gate}"));
+
+        // None is no mistake in the file, but only that one is missing then.
+        let mut file = good();
+        *at(&mut file, &place(gate)) = json!([]);
+        let policy = MergePolicy::parse(file.to_string().as_bytes()).unwrap();
+        let listed = &policy.repositories[0];
+        let is_there = [&listed.ci_confirmation, &listed.security_confirmation];
+        assert_eq!(
+            is_there.map(Option::is_some),
+            confirmations.map(|c| c != gate)
+        );
+    }
 }
 
 /// The file that is delivered lets nobody merge.

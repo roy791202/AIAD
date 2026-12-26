@@ -24,6 +24,10 @@ pub struct RepositoryPolicy {
     /// 0: none at all.
     pub max_merges_per_day: u64,
     pub evidence_sources: EvidenceSources,
+    /// With which statuses the verification App confirms the checks of `ci` and `security`.
+    /// `None`: nobody is named, so those checks cannot count.
+    pub ci_confirmation: Option<RequiredStatus>,
+    pub security_confirmation: Option<RequiredStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,16 +117,32 @@ fn repository(value: &Value, at: &str) -> Checked<RepositoryPolicy> {
     let Some(max_merges_per_day) = fields["max_merges_per_day"].as_u64() else {
         return invalid(&within("max_merges_per_day"), "is not a whole number");
     };
+    let at = within("evidence_sources");
+    let (evidence_sources, confirmations) = sources(&fields["evidence_sources"], &at)?;
+    let [ci_confirmation, security_confirmation] = confirmations;
     Ok(RepositoryPolicy {
         name: name.to_owned(),
         mode,
         max_merges_per_day,
-        evidence_sources: sources(&fields["evidence_sources"], &within("evidence_sources"))?,
+        evidence_sources,
+        ci_confirmation,
+        security_confirmation,
     })
 }
 
-fn sources(value: &Value, at: &str) -> Checked<EvidenceSources> {
-    let names = ["ci", "acceptance", "review", "security", "post_merge"];
+/// The confirmation of `ci` and the one of `security`.
+type Confirmations = [Option<RequiredStatus>; 2];
+
+fn sources(value: &Value, at: &str) -> Checked<(EvidenceSources, Confirmations)> {
+    let names = [
+        "ci",
+        "ci_confirmation",
+        "security",
+        "security_confirmation",
+        "acceptance",
+        "review",
+        "post_merge",
+    ];
     let fields = object(value, at, &names)?;
     let within = |name: &str| format!("{at}.{name}");
     // The event belongs to the gate: the engine counts no other one.
@@ -131,22 +151,48 @@ fn sources(value: &Value, at: &str) -> Checked<EvidenceSources> {
             check(value, at, event)
         })
     };
-    Ok(EvidenceSources {
+    let statuses = |name: &str| each(&fields[name], &within(name), status);
+    let confirmation = |name: &str| {
+        let mut found = statuses(name)?;
+        if found.len() > 1 {
+            return invalid(&within(name), "has more than one entry");
+        }
+        Ok(found.pop())
+    };
+    let acceptance = statuses("acceptance")?;
+    let confirmations = [
+        confirmation("ci_confirmation")?,
+        confirmation("security_confirmation")?,
+    ];
+    // Otherwise one status could stand for another one. Several entries of `acceptance` with
+    // one name are no such case: all of them have to pass.
+    let name_of = |status: &RequiredStatus| status.context.to_lowercase();
+    let mut used: Vec<String> = acceptance.iter().map(name_of).collect();
+    for name in confirmations.iter().flatten().map(name_of) {
+        if used.contains(&name) {
+            return invalid(at, "has a confirmation with the name of another status");
+        }
+        used.push(name);
+    }
+    let sources = EvidenceSources {
         ci: checks("ci", "pull_request")?,
         security: checks("security", "pull_request")?,
         post_merge: checks("post_merge", "push")?,
-        acceptance: each(&fields["acceptance"], &within("acceptance"), |value, at| {
-            let fields = object(value, at, &["context", "bot_account_id"])?;
-            Ok(RequiredStatus {
-                context: text(&fields["context"], &format!("{at}.context"))?,
-                bot: account(&fields["bot_account_id"], &format!("{at}.bot_account_id"))?,
-            })
-        })?,
+        acceptance,
         reviewers: each(&fields["review"], &within("review"), |value, at| {
             let name = "reviewer_account_id";
             let fields = object(value, at, &[name])?;
             account(&fields[name], &format!("{at}.{name}"))
         })?,
+    };
+    Ok((sources, confirmations))
+}
+
+fn status(value: &Value, at: &str) -> Checked<RequiredStatus> {
+    let fields = object(value, at, &["context", "bot_account_id"])?;
+    Ok(RequiredStatus {
+        context: text(&fields["context"], &format!("{at}.context"))?,
+        bot: account(&fields["bot_account_id"], &format!("{at}.bot_account_id"))?,
     })
 }
 
