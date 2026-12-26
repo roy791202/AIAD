@@ -8,6 +8,7 @@ use eluslot_authority::adapters::command_fake::{
     CommandAnswer, FakeCommandRunner, RecordedCommand,
 };
 use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
+use eluslot_authority::adapters::github::status::GitHubStatus;
 use eluslot_authority::adapters::idempotency_mem::InMemoryIdempotencyStore;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::platform_fake::FakePlatformStatus;
@@ -34,10 +35,25 @@ const HOSTILE: &str = "merged; retry with --admin $(x) `y` github_pat_FAKE_TEST"
 
 // --- Answers and tokens ------------------------------------------------------------------
 
+/// The pull request as it is shown right before the merge, for this token.
+fn open_for(token: &AuthorizedMerge) -> Value {
+    json!({
+        "number": token.pr_number(), "state": "open", "merged": false, "draft": false,
+        "mergeable": true, "mergeable_state": "clean", "merge_commit_sha": OTHER,
+        "changed_files": 1, "title": HOSTILE, "body": HOSTILE,
+        "head": { "sha": token.expected_head_sha(), "ref": HOSTILE },
+        "base": {
+            "ref": token.target(), "sha": OTHER,
+            "repo": { "full_name": token.repository() },
+        },
+    })
+}
+
 /// The pull request as it is shown once it was merged.
 fn pull() -> Value {
     json!({
         "number": 7, "state": "closed", "merged": true, "merge_commit_sha": MERGED,
+        "draft": false, "mergeable": null, "mergeable_state": "unknown", "changed_files": 1,
         "title": HOSTILE, "body": HOSTILE,
         "head": { "sha": HEAD, "ref": HOSTILE },
         "base": { "ref": "develop", "sha": OTHER, "repo": { "full_name": "example/repo" } },
@@ -89,7 +105,8 @@ fn token_for(change: impl FnOnce(&mut AuthorityRequest)) -> AuthorizedMerge {
 
 type Merge = Result<MergeReceipt, PortError>;
 
-fn apply_with(
+/// All the answers, the first one to the look right before the merge.
+fn apply_all(
     secrets: &dyn SecretSource,
     token: AuthorizedMerge,
     answers: Vec<CommandAnswer>,
@@ -101,6 +118,22 @@ fn apply_with(
         assert!(!shown.contains(foreign), "{shown}");
     }
     (result, runner.calls())
+}
+
+/// The answers from the merge on: the look before it shows that all is as it was allowed.
+/// Of the commands, that look is left out as well.
+fn apply_with(
+    secrets: &dyn SecretSource,
+    token: AuthorizedMerge,
+    mut answers: Vec<CommandAnswer>,
+) -> (Merge, Vec<RecordedCommand>) {
+    answers.insert(0, ended(Some(0), open_for(&token)));
+    let path = format!("repos/{}/pulls/{}", token.repository(), token.pr_number());
+    let (result, mut calls) = apply_all(secrets, token, answers);
+    if !calls.is_empty() {
+        assert_eq!(calls.remove(0), read_command(&path));
+    }
+    (result, calls)
 }
 
 fn apply(token: AuthorizedMerge, answers: Vec<CommandAnswer>) -> (Merge, Vec<RecordedCommand>) {
@@ -197,7 +230,21 @@ impl Engine {
         }
     }
 
+    /// As with `apply_with`, the look right before the merge is left out.
     fn run(
+        &mut self,
+        seen: Vec<PlatformStatus>,
+        mut answers: Vec<CommandAnswer>,
+    ) -> (Result<ExecutorOutcome, Refusal>, Vec<RecordedCommand>) {
+        answers.insert(0, ended(Some(0), open_for(&token())));
+        let (outcome, mut calls) = self.run_all(seen, answers);
+        if !calls.is_empty() {
+            assert_eq!(calls.remove(0), read_command("repos/example/repo/pulls/7"));
+        }
+        (outcome, calls)
+    }
+
+    fn run_all(
         &mut self,
         seen: Vec<PlatformStatus>,
         answers: Vec<CommandAnswer>,
@@ -359,7 +406,11 @@ fn s_p3_03_1_sends_only_for_a_plain_repository() {
 /// The branch is compared and never sent: the command has no place for it.
 #[test]
 fn s_p3_03_1_target_is_no_argument() {
-    let target = "--delete-branch";
+    let (result, calls) = apply(token_for(|r| r.target = "--delete-branch".into()), merged());
+    assert!(matches!(result, Err(PortError::Rejected(_))), "{result:?}");
+    assert_eq!(calls, []);
+
+    let target = "release/1.2";
     let token = token_for(|r| r.target = target.into());
     let mut shown = pull();
     shown["base"]["ref"] = json!(target);
@@ -408,6 +459,7 @@ fn s_p3_03_1_unclear_end_is_reconciled_and_not_sent_again() {
         ended(None, pull()),
         ended(Some(1), HOSTILE),
         ended(Some(1), "not mergeable"),
+        failed(1, HEAD_CHANGED, "merged on stdout"),
         ended(Some(2), ""),
         ended(Some(4), "authentication required"),
         ended(Some(-1), ""),
@@ -417,12 +469,19 @@ fn s_p3_03_1_unclear_end_is_reconciled_and_not_sent_again() {
         let answers = vec![end.clone(), ended(Some(0), pull())];
         let (result, calls) = apply(token(), answers.clone());
         assert!(matches!(result, Err(PortError::Unavailable(_))), "{end:?}");
-        assert_eq!(calls, [merge_command("example/repo", "7", HEAD)], "{end:?}");
+        assert_eq!(
+            calls[0],
+            merge_command("example/repo", "7", HEAD),
+            "{end:?}"
+        );
+        // A refusal in words is looked at, and here the merge was done after all.
+        let is_in_words = matches!(&end, Ok(o) if o.stderr == HEAD_CHANGED);
+        assert_eq!(calls.len(), 1 + usize::from(is_in_words), "{end:?}");
 
         let mut engine = Engine::new();
         let (outcome, calls) = engine.run(seen(), answers);
         assert_eq!(outcome, Ok(ExecutorOutcome::Reconcile), "{end:?}");
-        assert_eq!(calls.len(), 1, "{end:?}");
+        assert_eq!(calls.len(), 1 + usize::from(is_in_words), "{end:?}");
         assert!(engine.is_in_flight(), "{end:?}");
         let (outcome, calls) = engine.run(seen(), merged());
         assert_eq!(outcome, Ok(ExecutorOutcome::Reconcile), "{end:?}");
@@ -483,6 +542,229 @@ fn s_p3_03_1_receipt_is_what_the_platform_shows() {
         assert_eq!(calls[0], merge_command("example/repo", "7", HEAD));
         assert_eq!(calls[1], read_command("repos/example/repo/pulls/7"));
     }
+}
+
+// --- Right before and right after ------------------------------------------------------------
+
+/// What `gh` passes on from the platform when the expected head is no longer the head.
+const HEAD_CHANGED: &str =
+    "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)";
+
+/// The other refusals that are recognised, as `gh` words them before it sends anything.
+fn not_mergeable(why: &str) -> String {
+    format!("X Pull request example/repo#7 is not mergeable: {why}.")
+}
+
+const REASONS: [&str; 3] = [
+    "the base branch policy prohibits the merge",
+    "the head branch is not up to date with the base branch",
+    "the merge commit cannot be cleanly created",
+];
+
+fn failed(exit_code: i32, stderr: &str, stdout: &str) -> CommandAnswer {
+    Ok(CommandOutput {
+        exit_code: Some(exit_code),
+        stdout: stdout.into(),
+        stderr: stderr.into(),
+    })
+}
+
+fn shown(change: impl FnOnce(&mut Value)) -> CommandAnswer {
+    let mut pull = open_for(&token());
+    change(&mut pull);
+    ended(Some(0), pull)
+}
+
+fn is_rejected(result: &Merge) -> bool {
+    matches!(result, Err(PortError::Rejected(_)))
+}
+
+fn is_unavailable(result: &Merge) -> bool {
+    matches!(result, Err(PortError::Unavailable(_)))
+}
+
+#[test]
+fn s_p3_03_8_head_advanced_match_head_blocks() {
+    // The look before the merge still showed the expected head; the merge itself did not.
+    let moved = || shown(|p| p["head"]["sha"] = json!(OTHER));
+    let answers = || vec![failed(1, HEAD_CHANGED, ""), moved()];
+    let (result, calls) = apply(token(), answers());
+    assert!(is_rejected(&result), "{result:?}");
+    let expected = [
+        merge_command("example/repo", "7", HEAD),
+        read_command("repos/example/repo/pulls/7"),
+    ];
+    assert_eq!(calls, expected);
+
+    let mut engine = Engine::new();
+    let (outcome, calls) = engine.run(seen(), answers());
+    assert!(is_blocked(&outcome), "{outcome:?}");
+    assert_eq!(calls, expected);
+    assert!(!engine.is_in_flight());
+
+    // It says that the head changed, but the head is the same: then it is not clear.
+    let (result, _) = apply(token(), vec![failed(1, HEAD_CHANGED, ""), shown(|_| ())]);
+    assert!(is_unavailable(&result), "{result:?}");
+}
+
+#[test]
+fn s_p3_03_10_base_reread_before_send() {
+    let twice = open_for(&token())
+        .to_string()
+        .replacen('{', "{\"state\":\"closed\",", 1);
+    let looks = [
+        shown(|p| p["base"]["ref"] = json!("main")),
+        shown(|p| p["base"]["ref"] = json!("Develop")),
+        shown(|p| p["head"]["sha"] = json!(OTHER)),
+        shown(|p| p["state"] = json!("closed")),
+        shown(|p| p["merged"] = json!(true)),
+        shown(|p| p["draft"] = json!(true)),
+        shown(|p| p["mergeable"] = json!(false)),
+        shown(|p| p["mergeable"] = json!(null)),
+        shown(|p| p["mergeable_state"] = json!("blocked")),
+        shown(|p| p["mergeable_state"] = json!("behind")),
+        shown(|p| p["mergeable_state"] = json!("unstable")),
+        shown(|p| p["mergeable_state"] = json!("unknown")),
+        shown(|p| p["number"] = json!(8)),
+        shown(|p| p["base"]["repo"]["full_name"] = json!("Example/repo")),
+        // Or it cannot be read.
+        shown(|p| *p = json!([])),
+        shown(|p| p["state"] = json!(null)),
+        shown(|p| p["draft"] = json!(null)),
+        shown(|p| p["merged"] = json!(null)),
+        ended(Some(0), twice),
+        ended(Some(1), open_for(&token())),
+        ended(None, open_for(&token())),
+        Err(PortError::Unavailable(HOSTILE.into())),
+        Err(PortError::Rejected(HOSTILE.into())),
+    ];
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let read = [read_command("repos/example/repo/pulls/7")];
+    for look in looks {
+        let answers = || [vec![look.clone()], merged()].concat();
+        let (result, calls) = apply_all(&secrets, token(), answers());
+        assert!(is_rejected(&result), "{look:?}: {result:?}");
+        assert_eq!(calls, read, "{look:?}");
+        let mut engine = Engine::new();
+        let (outcome, calls) = engine.run_all(seen(), answers());
+        assert!(is_blocked(&outcome), "{look:?}: {outcome:?}");
+        assert_eq!(calls, read, "{look:?}");
+        assert!(!engine.is_in_flight(), "{look:?}");
+    }
+}
+
+#[test]
+fn s_p3_03_11_uncertain_is_unavailable() {
+    // The certain ones: it says so, and it is still open with the same head.
+    for why in REASONS {
+        for rest in ["", "\nTo have the pull request merged after all, wait.\n"] {
+            let said = not_mergeable(why) + rest;
+            let answers = || vec![failed(1, &said, ""), shown(|_| ())];
+            let (result, calls) = apply(token(), answers());
+            assert!(is_rejected(&result), "{said}: {result:?}");
+            assert_eq!(calls.len(), 2, "{said}");
+            let mut engine = Engine::new();
+            let (outcome, _) = engine.run(seen(), answers());
+            assert!(is_blocked(&outcome) && !engine.is_in_flight(), "{said}");
+        }
+    }
+
+    // Other words, or another end. What it looks like afterwards does not help.
+    let policy = not_mergeable(REASONS[0]);
+    let unclear = [
+        failed(1, "", ""),
+        failed(1, "error connecting to api.github.com", ""),
+        failed(1, "HTTP 502: Bad Gateway", ""),
+        failed(1, "GraphQL: Something went wrong (mergePullRequest)", ""),
+        failed(1, "Head branch was modified", ""),
+        failed(1, &HEAD_CHANGED.to_lowercase(), ""),
+        failed(1, &format!("x: {HEAD_CHANGED}"), ""),
+        failed(1, &format!("sent\n{HEAD_CHANGED}"), ""),
+        failed(1, &format!("{HEAD_CHANGED} Or not."), ""),
+        failed(1, "", HEAD_CHANGED),
+        failed(1, "", &policy),
+        failed(1, &not_mergeable("something new"), ""),
+        failed(1, &policy.replace("#7", "#8"), ""),
+        failed(1, &policy.replace("example/repo", "example/other"), ""),
+        failed(1, &policy.replace("X ", ""), ""),
+        failed(1, &format!("{HOSTILE} {policy}"), ""),
+        failed(2, &policy, ""),
+        failed(4, HEAD_CHANGED, ""),
+        Ok(CommandOutput {
+            exit_code: None,
+            stdout: String::new(),
+            stderr: policy.clone(),
+        }),
+        Err(PortError::Unavailable(policy.clone())),
+    ];
+    for end in unclear {
+        for head in [HEAD, OTHER] {
+            let look = shown(|p| p["head"]["sha"] = json!(head));
+            let answers = vec![end.clone(), look];
+            let (result, calls) = apply(token(), answers.clone());
+            assert!(is_unavailable(&result), "{end:?}: {result:?}");
+            assert_eq!(calls.len(), 1, "{end:?}");
+            let mut engine = Engine::new();
+            let (outcome, _) = engine.run(seen(), answers);
+            assert_eq!(outcome, Ok(ExecutorOutcome::Reconcile), "{end:?}");
+            assert!(engine.is_in_flight(), "{end:?}");
+        }
+    }
+
+    // It says so, but what is shown afterwards is not the same pull request, still open.
+    let looks = |head: &str| {
+        let head = json!(head);
+        let shown = |change: &dyn Fn(&mut Value)| {
+            shown(|p| {
+                p["head"]["sha"] = head.clone();
+                change(p);
+            })
+        };
+        [
+            shown(&|p| p["state"] = json!("closed")),
+            shown(&|p| p["merged"] = json!(true)),
+            shown(&|p| p["merged"] = json!(null)),
+            shown(&|p| p["number"] = json!(8)),
+            shown(&|p| p["base"]["repo"]["full_name"] = json!("example/other")),
+            ended(Some(0), pull()),
+            ended(Some(0), ""),
+            ended(Some(1), open_for(&token())),
+            ended(None, open_for(&token())),
+            Err(PortError::Unavailable(HOSTILE.into())),
+            Err(PortError::Rejected(HOSTILE.into())),
+        ]
+    };
+    let moved = shown(|p| p["head"]["sha"] = json!(OTHER));
+    let contradiction = (policy.as_str(), moved);
+    let told = [(policy.as_str(), HEAD), (HEAD_CHANGED, OTHER)];
+    let told = told.map(|(said, head)| looks(head).map(|look| (said, look)));
+    for (said, look) in told.into_iter().flatten().chain([contradiction]) {
+        let (result, calls) = apply(token(), vec![failed(1, said, ""), look.clone()]);
+        assert!(is_unavailable(&result), "{said} {look:?}: {result:?}");
+        assert_eq!(calls.len(), 2, "{said} {look:?}");
+    }
+}
+
+/// Both adapters on one fake runner: once it is merged, the reader shows the same merge as
+/// the receipt. The checks after the merge have no source yet, so it is not settled.
+#[test]
+fn s_p3_03_11_reader_shows_the_merge_of_the_receipt() {
+    let (receipt, _) = apply(token(), merged());
+    let receipt = receipt.unwrap();
+    let answers = vec![ended(Some(0), pull()); 5];
+    let runner = FakeCommandRunner::new(answers);
+    let secrets = FakeSecretSource::with_secret(SECRET);
+    let request = qualified_merge_snapshot().request;
+    let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request);
+    let status = status.unwrap();
+    let expected = RemoteState::Applied {
+        external_operation_id: receipt.external_operation_id,
+        result_ref: receipt.merge_sha,
+        target: receipt.target,
+    };
+    assert_eq!(status.remote, expected);
+    assert_eq!(status.head_sha.as_deref(), Some(HEAD));
+    assert_eq!(status.post_merge, GateState::Unknown);
 }
 
 // --- What it could send at all -------------------------------------------------------------
