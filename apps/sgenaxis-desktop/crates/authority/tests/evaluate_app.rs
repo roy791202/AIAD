@@ -900,6 +900,19 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         ("cut short", "ghp_FAKE".to_owned()),
         ("cut short", "github_pat_F".to_owned()),
         ("cut short", "xapp-1-F".to_owned()),
+        (
+            "with - and _",
+            "AIzaFake1Made-Up2For3_Tests4Only5-Abc6D".to_owned(),
+        ),
+        (
+            "with - and _",
+            "sk-proj-_fake-made-up-for-tests-only".to_owned(),
+        ),
+        ("with - and _", "glpat--_fake-made-up".to_owned()),
+        (
+            "webhook",
+            format!("https://hooks.slack.com/{}/T0FAKE/B0FAKE/fake", "services"),
+        ),
         ("upper case", "GHP_FAKE0SECRET".to_owned()),
         ("in a word", format!("xghp_{plain}")),
         ("in a sentence", "please use ghp_FAKE0 for this".to_owned()),
@@ -1038,6 +1051,174 @@ fn s_p3_02_6_credential_like_text_withheld() {
             assert!(lists(&event, &format!("withheld:{field}")), "{event:?}");
         }
     }
+}
+
+/// Texts that look random and are the same in every run (xorshift).
+struct Made(u64);
+
+impl Made {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from((self.0 >> 16) % end as u64).unwrap()
+    }
+
+    fn text(&mut self, letters: &str, length: usize) -> String {
+        let letters = letters.as_bytes();
+        (0..length)
+            .map(|_| char::from(letters[self.below(letters.len())]))
+            .collect()
+    }
+
+    /// `#{letters}{length}` in `format` is that many random ones of these letters:
+    /// `a` letters and digits, `u` also `-` and `_`, `b` also `+` and `/`, `l` letters only,
+    /// `h` hex, `d` digits, `k` capitals and `2` to `7`.
+    fn like(&mut self, format: &str) -> String {
+        const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        let mut parts = format.split('#');
+        let mut made = parts.next().unwrap().to_owned();
+        for part in parts {
+            let (kind, rest) = part.split_at(1);
+            let end = rest.find(|c: char| !c.is_ascii_digit());
+            let (length, fixed) = rest.split_at(end.unwrap_or(rest.len()));
+            let letters = match kind {
+                "a" => format!("{LETTERS}0123456789"),
+                "u" => format!("{LETTERS}0123456789-_"),
+                "b" => format!("{LETTERS}0123456789+/"),
+                "l" => LETTERS.to_owned(),
+                "h" => "0123456789abcdef".to_owned(),
+                "d" => "0123456789".to_owned(),
+                "k" => format!("{}234567", &LETTERS[..26]),
+                _ => unreachable!("{format}"),
+            };
+            made += &self.text(&letters, length.parse().unwrap());
+            made += fixed;
+        }
+        made
+    }
+}
+
+/// The formats as their issuers describe them, with the letters and the length of a real one.
+const FORMATS: [&str; 51] = [
+    "ghp_#a36",
+    "gho_#a36",
+    "ghu_#a36",
+    "ghs_#a36",
+    "ghr_#a76",
+    "github_pat_#a22_#a59",
+    "glpat-#u20",
+    "glptt-#h40",
+    "gldt-#u20",
+    "xoxa-2-#d12-#d12-#h32",
+    "xoxb-#d12-#d13-#a24",
+    "xoxc-#d12-#d12-#d12-#h64",
+    "xoxd-#u80",
+    "xoxe-1-#a146",
+    "xoxe.xoxp-1-#a166",
+    "xoxp-#d12-#d12-#d12-#h32",
+    "xoxr-#d12-#d12-#d12-#h32",
+    "xoxs-#d12-#d12-#d12-#h32",
+    "xapp-1-A#k10-#d13-#h64",
+    "https://hooks.slack.com/services/T#k10/B#k10/#a24",
+    "sk-ant-api03-#u93AA",
+    "sk-proj-#u156",
+    "sk-svcacct-#u156",
+    "sk-admin-#u156",
+    "sk-or-v1-#h64",
+    "sk-#a20T3BlbkFJ#a20",
+    "sk_live_#a24",
+    "sk_live_#a99",
+    "sk_test_#a24",
+    "rk_live_#a24",
+    "rk_test_#a24",
+    "whsec_#b32",
+    "dckr_pat_#u27",
+    "dop_v1_#h64",
+    "doo_v1_#h64",
+    "dor_v1_#h64",
+    "shpat_#h32",
+    "shpss_#h32",
+    "shpca_#h32",
+    "shppa_#h32",
+    "lin_api_#a40",
+    "npm_#a36",
+    "hf_#l34",
+    "pypi-AgEIcHlwaS5vcmc#u150",
+    "pypi-AgENdGVzdC5weXBpLm9yZ#u150",
+    "AIza#u35",
+    "ya29.#u60",
+    "eyJ#u40.eyJ#u80.#u43",
+    "AKIA#k16",
+    "ASIA#k16",
+    "#d10:#u35",
+];
+
+/// Formats that hold a secret of any kind.
+const CARRIERS: [&str; 7] = [
+    "Authorization: Bearer #u40",
+    "Bearer #u43",
+    "Bearer #h32",
+    "https://#a8:#u20@example.test/x",
+    "https://#u20@example.test/x",
+    "DefaultEndpointsProtocol=https;AccountKey=#b86==",
+    "password=#u12",
+];
+
+/// A thousand of each, none of which may get through. The seed is fixed, so that a failure
+/// can be repeated.
+#[test]
+fn s_p3_02_6_no_generated_credential_gets_through() {
+    let mut made = Made(0x5eed_2026_1226);
+    let mut misses = Vec::new();
+    for format in FORMATS.into_iter().chain(CARRIERS) {
+        let (mut missed, mut last) = (0, String::new());
+        for _ in 0..334 {
+            let mut request = qualified_merge_snapshot().request;
+            let values = [(); 3].map(|()| made.like(format));
+            request.subject = values[0].clone();
+            request.resource = format!("acme/{}", values[1]);
+            request.target = format!("use {} now", values[2]);
+            let decision = granting_all(request).evaluate_into(&mut RecordingAudit::default());
+            let refs = &rationale(&decision).evidence_refs;
+            for (field, value) in ["subject", "resource", "target"].iter().zip(values) {
+                if !refs.contains(&format!("withheld:{field}")) {
+                    missed += 1;
+                    last = value;
+                }
+            }
+        }
+        if missed > 0 {
+            misses.push(format!("{missed} of 1002 like {format}, such as {last}"));
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+/// The login is what is made up here, and the header is made from it.
+#[test]
+fn s_p3_02_6_no_generated_basic_login_gets_through() {
+    let mut made = Made(0x5eed_2026_1227);
+    for count in 0..1000 {
+        let length = 1 + count % 24;
+        let login = made.like(&format!("#a{}:#u{length}", 4 + count % 5));
+        let mut request = qualified_merge_snapshot().request;
+        request.target = format!("Basic {}", base64(login.as_bytes()));
+        assert_withheld(&granting_all(request), &login);
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut written = String::new();
+    for group in bytes.chunks(3) {
+        let bits = (0..3).fold(0, |n, i| n << 8 | usize::from(*group.get(i).unwrap_or(&0)));
+        for i in 0..4 {
+            let letter = char::from(LETTERS[bits >> (18 - 6 * i) & 63]);
+            written.push(if i <= group.len() { letter } else { '=' });
+        }
+    }
+    written
 }
 
 /// Broken up, hidden in the text, or written in another way.
@@ -1351,7 +1532,7 @@ fn assert_kept(request: AuthorityRequest) {
 }
 
 /// Names as they are used every day, some of them from this repository.
-const ORDINARY: [&str; 66] = [
+const ORDINARY: [&str; 71] = [
     "roy791202/AIAD",
     "acme/flask-app",
     "acme/task-runner",
@@ -1380,6 +1561,11 @@ const ORDINARY: [&str; 66] = [
     "agent-basic",
     "bearerauthenticationmiddleware",
     "acme/coughp_tests",
+    "sk-learn-for-beginners-and-for-experts",
+    "acme/sk-admin-panel",
+    "acme/aiza-malik-portfolio-and-other-pages",
+    "acme/pypi-agent-release-notes-and-tests",
+    "https://hooks.slack.com/docs",
     "PD-UIDESIGNER-ASK-01",
     "PD-P3-DA-AUDIT-02",
     "feature/PD-P3-DA-AUDIT-02-redact",
@@ -1460,7 +1646,7 @@ fn s_p3_02_6_ordinary_names_are_kept() {
 /// A name is no part of a credential only because of what stands in the next field.
 #[test]
 fn s_p3_02_6_ordinary_names_side_by_side_are_kept() {
-    let names = &ORDINARY[..48];
+    let names = &ORDINARY[..53];
     for (i, resource) in names.iter().enumerate() {
         for step in [1, 7, 20] {
             let mut request = qualified_merge_snapshot().request;
