@@ -37,11 +37,11 @@ use eluslot_exec::{
     CliToolConfig, CliToolKind, McpAgentSettings, McpTransportKind,
 };
 use eluslot_host::{
-    ask_agent_draft, authorize, build_preview_file, load_board_file, load_design_file,
+    ask_agent_draft, authorize, load_board_file, load_design_file,
     load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
-    perform_git_unset_upstream, save_design_file, save_scene_text, CompositionRoot,
+    perform_git_unset_upstream, CompositionRoot,
     DeployArtifactView, DeployCheckView, DeployStatusView, DesignDoc, DesignNode,
     GitRemoteRenameResult, GitRenameResult, GitSetUpstreamResult, GitStageAllResult,
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
@@ -77,6 +77,7 @@ use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
 };
 use crate::project_file_open::{open_design_file, preview_outcome, DesignFile};
+use crate::project_output::{write_design, write_preview, write_scene};
 
 /// Shared CMD dispatch state for IPC.
 pub struct AppState {
@@ -4503,8 +4504,8 @@ pub fn uidesign_save_design(
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = uidesign_rel(args.rel_path.as_deref());
-    let path =
-        save_design_file(root.fs(), &project_root, &rel, &args.doc).map_err(|e| e.to_string())?;
+    let current = root.host_settings().bound_project_root();
+    let path = write_design(root.fs(), current, &project_root, &rel, &args.doc)?;
     Ok(UiDesignSaveDto {
         path,
         relative_path: rel,
@@ -4547,10 +4548,15 @@ pub fn uidesign_build_preview(
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let name = args.name.as_deref().unwrap_or("main");
-    let path =
-        build_preview_file(root.fs(), &project_root, &args.doc, name).map_err(|e| e.to_string())?;
     let settings = root.host_settings();
     let current = settings.bound_project_root().map(str::to_string);
+    let path = write_preview(
+        root.fs(),
+        current.as_deref(),
+        &project_root,
+        &args.doc,
+        name,
+    )?;
     // The host is free again before the system opens the file.
     drop(root);
     let (opened, message) = preview_outcome(args.open_after.then(|| {
@@ -4657,8 +4663,8 @@ pub fn scene_save(host: State<'_, HostState>, args: SceneSaveArgs) -> Result<Sce
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = scene_rel(args.rel_path.as_deref());
-    let path =
-        save_scene_text(root.fs(), &project_root, &rel, &args.text).map_err(|e| e.to_string())?;
+    let current = root.host_settings().bound_project_root();
+    let path = write_scene(root.fs(), current, &project_root, &rel, &args.text)?;
     Ok(SceneSaveDto {
         path,
         relative_path: rel,

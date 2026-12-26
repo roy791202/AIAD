@@ -1,39 +1,139 @@
 //! Writes the design files of the current project.
+//!
+//! The place of the output is confirmed first, and once more right before the file is
+//! written. The confirmation and the write stay two operations of the system.
+
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 
 use eluslot_host::{build_preview_file, save_design_file, save_scene_text, DesignDoc};
-use eluslot_ports::FileSystemPort;
+use eluslot_ports::{FileSystemPort, PortError};
+
+use crate::project_file_open::current_project;
+
+/// A file system that makes folders and files only inside the current project.
+struct ProjectOutput<'a> {
+    fs: &'a dyn FileSystemPort,
+    /// The resolved project folder.
+    root: PathBuf,
+}
+
+impl<'a> ProjectOutput<'a> {
+    fn new(
+        fs: &'a dyn FileSystemPort,
+        current_root: Option<&str>,
+        requested_root: &str,
+    ) -> Result<Self, String> {
+        let root = current_project(current_root, requested_root)
+            .map_err(|reason| format!("無法寫入檔案：{reason}"))?;
+        Ok(Self { fs, root })
+    }
+
+    /// The nearest folder that exists on the way to `folder` is inside the project. The
+    /// folders below it do not exist yet, so none of them is a link.
+    fn confirm_folder(&self, folder: &Path) -> Result<(), PortError> {
+        for existing in folder.ancestors() {
+            match existing.symlink_metadata() {
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) => return refuse(&format!("無法讀取輸出資料夾（{e}）。")),
+                Ok(_) => {}
+            }
+            return match existing.canonicalize() {
+                Err(e) => refuse(&format!("無法讀取輸出資料夾（{e}）。")),
+                Ok(place) if !place.starts_with(&self.root) => refuse("輸出位置不在目前專案內。"),
+                Ok(place) if !place.is_dir() => refuse("輸出位置不是資料夾。"),
+                Ok(_) => Ok(()),
+            };
+        }
+        refuse("找不到輸出資料夾。")
+    }
+
+    fn confirm_file(&self, file: &Path) -> Result<(), PortError> {
+        let Some(folder) = file.parent() else {
+            return refuse("輸出位置不是檔案。");
+        };
+        self.confirm_folder(folder)?;
+        match file.symlink_metadata() {
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Err(e) => refuse(&format!("無法讀取輸出檔（{e}）。")),
+            Ok(found) if found.file_type().is_symlink() => refuse("輸出檔是連結。"),
+            Ok(found) if !found.is_file() => refuse("輸出位置不是檔案。"),
+            Ok(_) => Ok(()),
+        }
+    }
+}
+
+fn refuse(reason: &str) -> Result<(), PortError> {
+    Err(PortError::Other(format!("無法寫入檔案：{reason}")))
+}
+
+impl FileSystemPort for ProjectOutput<'_> {
+    fn exists(&self, path: &str) -> Result<bool, PortError> {
+        self.fs.exists(path)
+    }
+
+    fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        self.fs.read_to_string(path)
+    }
+
+    fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        self.fs.read(path)
+    }
+
+    fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        self.confirm_file(Path::new(path))?;
+        self.fs.write_atomic(path, contents)
+    }
+
+    fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+        self.confirm_folder(Path::new(path))?;
+        self.fs.create_dir_all(path)
+    }
+
+    fn is_file(&self, path: &str) -> Result<bool, PortError> {
+        self.fs.is_file(path)
+    }
+
+    fn remove_file(&self, path: &str) -> Result<(), PortError> {
+        self.confirm_file(Path::new(path))?;
+        self.fs.remove_file(path)
+    }
+}
 
 /// Writes `design/build/<name>.preview.html` and gives its path.
 pub(crate) fn write_preview(
     fs: &dyn FileSystemPort,
-    _current_root: Option<&str>,
+    current_root: Option<&str>,
     requested_root: &str,
     doc: &DesignDoc,
     name: &str,
 ) -> Result<String, String> {
-    build_preview_file(fs, requested_root, doc, name).map_err(|e| e.to_string())
+    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
+    build_preview_file(&fs, requested_root, doc, name).map_err(|e| e.to_string())
 }
 
 /// Writes the design document `rel` and gives its path.
 pub(crate) fn write_design(
     fs: &dyn FileSystemPort,
-    _current_root: Option<&str>,
+    current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
     doc: &DesignDoc,
 ) -> Result<String, String> {
-    save_design_file(fs, requested_root, rel, doc).map_err(|e| e.to_string())
+    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
+    save_design_file(&fs, requested_root, rel, doc).map_err(|e| e.to_string())
 }
 
 /// Writes the scene `rel` and gives its path.
 pub(crate) fn write_scene(
     fs: &dyn FileSystemPort,
-    _current_root: Option<&str>,
+    current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
     text: &str,
 ) -> Result<String, String> {
-    save_scene_text(fs, requested_root, rel, text).map_err(|e| e.to_string())
+    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
+    save_scene_text(&fs, requested_root, rel, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -41,11 +141,9 @@ mod tests {
     use std::cell::Cell;
     use std::collections::BTreeMap;
     use std::fs;
-    use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
     use eluslot_adapters::StdFileSystem;
-    use eluslot_ports::PortError;
 
     use super::*;
 
