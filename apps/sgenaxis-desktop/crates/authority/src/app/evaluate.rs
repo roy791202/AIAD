@@ -393,7 +393,7 @@ impl Mended {
     fn new(broken: &str) -> Mended {
         let (mut text, mut breaks) = (String::new(), Vec::new());
         let mut rest = broken;
-        while let Some(c) = rest.chars().next() {
+        while !rest.is_empty() {
             let word = rest.find(|c| c == ' ' || is_break(c)).unwrap_or(rest.len());
             if word > 0 {
                 text.push_str(&rest[..word]);
@@ -407,7 +407,7 @@ impl Mended {
             if gap.contains(' ') && !ends_line {
                 text.push(' ');
             }
-            breaks.extend((gap != " " || is_break(c)).then_some(text.len()));
+            breaks.extend(gap.contains(is_break).then_some(text.len()));
             rest = after;
         }
         Mended {
@@ -665,7 +665,6 @@ fn has_login_header(mended: &Mended, is_row: bool) -> bool {
             let is_scheme = mended.starts_word(start)
                 && (!is_row
                     || mended.breaks.contains(&start)
-                    || mended.has_break_within(start, end)
                     || before.is_empty()
                     || before.ends_with([' ', ':']));
             let is_apart = after.starts_with(' ') || mended.breaks.contains(&end);

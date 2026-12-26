@@ -899,6 +899,7 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
     shapes.extend([
         ("cut short", "ghp_FAKE".to_owned()),
         ("cut short", "github_pat_F".to_owned()),
+        ("cut short", "xapp-1-F".to_owned()),
         ("upper case", "GHP_FAKE0SECRET".to_owned()),
         ("in a word", format!("xghp_{plain}")),
         ("in a sentence", "please use ghp_FAKE0 for this".to_owned()),
@@ -1074,6 +1075,9 @@ fn s_p3_02_6_disguised_credential_is_withheld() {
         ("base64 of a setting", "cGFzc3dvcmQ9ZmFrZQ=="),
         ("base64, wide", "ZwBoAHAAXwBGAEEASwBFAA=="),
         ("hex", "6768705f46414b4530534543524554"),
+        ("hex after another digit", "a6768705f46414b45"),
+        // The first letter, U+200B, and the rest.
+        ("hex with an invisible letter", "67e2808b68705f46414b45"),
         ("hex in capitals", "x6768705F46414B45"),
         ("basic", "Basic c29tZW9uZTpmYWtl"),
     ];
@@ -1134,6 +1138,8 @@ fn s_p3_02_6_broken_login_header_is_withheld() {
         "Ba\u{200b}sic c29tZW9uZTpmYWtl",
         "Basic c29tZW9u\nZTpmYWtl",
         "Ba\nsic\nc29t\nZW9uZTpmYWtl",
+        // Among plain words, which must not make it look like one of them.
+        "the longest key which anyone would ever know is FAKE0Made1Up2For\n3The4Tests5Only6789A",
         // The same as the first two, in base64.
         "QmVhcmVyIGZha2UKZmFrZW1hZGV1cGZvcnRlc3Rz",
         "QmVh4oCLcmVyIGZha2VtYWRldXBmb3J0ZXN0cw==",
@@ -1167,6 +1173,27 @@ fn s_p3_02_6_every_shape_cut_across_fields_is_withheld() {
             );
         }
     }
+}
+
+/// Between a name that goes on in the next field and a token that is cut, this is decisive:
+/// a prefix that is cut itself, or digits behind it.
+#[test]
+fn s_p3_02_6_letters_in_the_next_field_do_not_make_a_token() {
+    let with = |resource: &str, target: &str| {
+        let mut request = qualified_merge_snapshot().request;
+        request.resource = resource.into();
+        request.target = target.into();
+        request
+    };
+    assert_kept(with("acme/sk-app", "developmentenvironment"));
+    assert_withheld(
+        &granting_all(with("acme/s", "k-fakemadeupfortests")),
+        "cut in the prefix",
+    );
+    assert_withheld(
+        &granting_all(with("acme/sk-fake", "2made2up2for2tests")),
+        "digits",
+    );
 }
 
 /// No part stays, neither where a text ends in the middle nor in the field beside it.
@@ -1324,7 +1351,7 @@ fn assert_kept(request: AuthorityRequest) {
 }
 
 /// Names as they are used every day, some of them from this repository.
-const ORDINARY: [&str; 62] = [
+const ORDINARY: [&str; 66] = [
     "roy791202/AIAD",
     "acme/flask-app",
     "acme/task-runner",
@@ -1351,6 +1378,8 @@ const ORDINARY: [&str; 62] = [
     "merge-task-executor",
     "agent-bearer",
     "agent-basic",
+    "bearerauthenticationmiddleware",
+    "acme/coughp_tests",
     "PD-UIDESIGNER-ASK-01",
     "PD-P3-DA-AUDIT-02",
     "feature/PD-P3-DA-AUDIT-02-redact",
@@ -1380,6 +1409,8 @@ const ORDINARY: [&str; 62] = [
     "the bearer\u{3000}of news and of 2026",
     "add basic authentication and other options",
     "basic furniture for everyone",
+    "basic ozonegenerator",
+    "basic anVzdCBzb21lIHRleHQ",
     "ASIA PACIFIC REGION NORTH EAST",
     "sk-learn for machine learning tasks",
     "\u{4f7f}\u{7528}\u{8005}/\u{5c08}\u{6848}",
@@ -1429,7 +1460,7 @@ fn s_p3_02_6_ordinary_names_are_kept() {
 /// A name is no part of a credential only because of what stands in the next field.
 #[test]
 fn s_p3_02_6_ordinary_names_side_by_side_are_kept() {
-    let names = &ORDINARY[..46];
+    let names = &ORDINARY[..48];
     for (i, resource) in names.iter().enumerate() {
         for step in [1, 7, 20] {
             let mut request = qualified_merge_snapshot().request;
