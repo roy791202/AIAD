@@ -483,6 +483,16 @@ fn test_should_refuse_when_the_push_would_move_a_local_branch() {
     let before = linked.all();
     let res = linked.push("origin", Some("main:x"));
     linked.assert_refused("symbolic tracking ref", res, &before);
+    git(
+        &linked.work,
+        &[
+            "symbolic-ref",
+            "refs/remotes/origin/y",
+            "refs/heads/not-there",
+        ],
+    );
+    let res = linked.push("origin", Some("main:y"));
+    linked.assert_refused("dangling symbolic tracking ref", res, &before);
     linked
         .push("origin", Some("main"))
         .expect("an unrelated symbolic ref does not matter");

@@ -73,6 +73,12 @@
 //!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
 //!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
 //!   no-op when reverse `--check` succeeds.
+//! - Push: one local branch to one branch of one configured remote:
+//!   `git push --no-follow-tags --no-recurse-submodules -- <remote>
+//!   refs/heads/<a>:refs/heads/<b>`, always written out in full so that user
+//!   config cannot choose other refs. No refspec means the current branch to the
+//!   same name. Mirror remotes, remote groups and pushes that would move a local
+//!   ref through the fetch mapping are refused. The user's config is never changed.
 //! - Fetch: `git fetch --no-prune --no-prune-tags --no-tags
 //!   --no-recurse-submodules -- <remote>` with an optional non-force refspec.
 //!   Writes `refs/remotes/<remote>/` only: other destinations are refused, both
@@ -112,6 +118,10 @@ const TRACKING_ONLY_FLAGS: [&str; 3] = ["--no-prune-tags", "--no-tags", "--no-re
 /// For `git -c`: an empty value turns the user's `fetch.bundleURI` off for one
 /// command. Git would otherwise write `refs/bundles/*`.
 const NO_BUNDLE_URI: &str = "fetch.bundleURI=";
+
+/// For `git -c`: an empty value clears the user's `push.pushOption` list for one
+/// command; those options can ask the server for more than a branch update.
+const NO_PUSH_OPTIONS: &str = "push.pushOption=";
 
 /// Real Git write adapter — shells `git -C <repo> …` after approval.
 #[derive(Debug, Default, Clone)]
@@ -369,6 +379,87 @@ impl StdGitWrite {
         Ok(())
     }
 
+    fn require_push_refspec(spec: &str) -> Result<crate::git_write::PushBranches<'_>, PortError> {
+        crate::git_write::parse_push_refspec(spec).map_err(|e| PortError::Other(e.into()))
+    }
+
+    /// Refuse a remote that is not one configured name, or whose git config would
+    /// push more than `target`, or let git move a ref outside `refs/remotes/`
+    /// afterwards. Reads only; the user's config is never changed.
+    fn require_pushable_remote(
+        &self,
+        repo: &str,
+        name: &str,
+        target: &str,
+    ) -> Result<(), PortError> {
+        let refuse = |why: String| Err(PortError::Git(format!("not pushed: {why}")));
+        if !self
+            .run(repo, &["remote"])?
+            .lines()
+            .any(|line| line == name)
+        {
+            return refuse(format!("'{name}' is not a configured remote"));
+        }
+        let config = self.run(repo, &["config", "--null", "--get-regexp", r"^remotes?\."])?;
+        let (mirror_key, url_key) = (
+            format!("remote.{name}.mirror"),
+            format!("remote.{name}.url"),
+        );
+        let fetch_key = format!("remote.{name}.fetch");
+        let (mut mirror, mut has_url, mut tracking) = (false, false, Vec::new());
+        for entry in config.split('\0') {
+            let (key, value) = match entry.split_once('\n') {
+                Some((key, value)) => (key, Some(value)),
+                None => (entry, None),
+            };
+            if key == mirror_key {
+                // Git reads a key without a value as true.
+                mirror = !value.is_some_and(|v| {
+                    ["false", "no", "off", "0", ""]
+                        .iter()
+                        .any(|off| v.eq_ignore_ascii_case(off))
+                });
+            } else if key == url_key {
+                // An empty value clears the urls before it.
+                has_url = value.is_some_and(|v| !v.is_empty());
+            } else if key == fetch_key {
+                tracking.extend(value.and_then(|v| crate::git_write::fetch_target_of(v, target)));
+            } else if key
+                .strip_prefix("remotes.")
+                .is_some_and(|group| group.eq_ignore_ascii_case(name))
+            {
+                return refuse(format!("'{name}' is also a remote group (remotes.{name})"));
+            }
+        }
+        if mirror {
+            return refuse(format!("{mirror_key} is on; a mirror pushes every ref"));
+        }
+        // Without a url git falls back to legacy .git/remotes and .git/branches files.
+        if !has_url {
+            return refuse(format!("remote '{name}' has no url"));
+        }
+        for moved in tracking {
+            // Git writes through a symbolic ref, even to a ref that does not exist
+            // yet. `symbolic-ref` fails for an ordinary or missing ref.
+            let link = self.run(repo, &["symbolic-ref", "--quiet", &moved]);
+            let end = link.as_deref().map_or(moved.as_str(), str::trim);
+            if !end.starts_with("refs/remotes/") {
+                return refuse(format!("{fetch_key} would move the local ref '{end}'"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The checked-out branch without `refs/heads/`.
+    fn current_branch(&self, repo: &str) -> Result<String, PortError> {
+        self.run(repo, &["symbolic-ref", "--quiet", "HEAD"])
+            .ok()
+            .and_then(|head| Some(head.trim().strip_prefix("refs/heads/")?.to_string()))
+            .ok_or_else(|| {
+                PortError::Git("not pushed: no branch is checked out (detached HEAD)".into())
+            })
+    }
+
     fn require_conflict_path(path: &str) -> Result<(), PortError> {
         if path.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
@@ -545,18 +636,46 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        if remote.trim().is_empty() {
-            return Err(PortError::Other("empty remote name".into()));
+        let name = remote.trim();
+        if name.is_empty() || crate::git_write::remote_name_out_of_scope(name) {
+            return Err(PortError::Other(
+                "not pushed: the remote must be the name of one configured remote".into(),
+            ));
         }
-        // Explicitly refuse force: never pass --force / --force-with-lease.
-        let mut args: Vec<&str> = vec!["push", remote];
-        if let Some(r) = refspec {
-            if !r.is_empty() {
-                args.push(r);
+        let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
+        let wanted = Self::require_push_refspec(spec.unwrap_or("HEAD"))?;
+        let src = match wanted.src {
+            Some(branch) => branch.to_string(),
+            None => {
+                let branch = self.current_branch(repo)?;
+                Self::require_push_refspec(&format!("refs/heads/{branch}"))?;
+                branch
             }
+        };
+        let source = format!("refs/heads/{src}");
+        let target = format!("refs/heads/{}", wanted.dst.unwrap_or(&src));
+        if !self.rev_exists(repo, &source) {
+            return Err(PortError::Git(format!(
+                "not pushed: there is no local branch '{src}' with a commit"
+            )));
         }
+        self.require_pushable_remote(repo, name, &target)?;
+        // Both sides in full: git then ignores push.default and remote.<name>.push.
+        let one_branch = format!("{source}:{target}");
         // On failure: return redacted error only — do not reset / amend / discard.
-        self.run(repo, &args)?;
+        self.run(
+            repo,
+            &[
+                "-c",
+                NO_PUSH_OPTIONS,
+                "push",
+                "--no-follow-tags",
+                "--no-recurse-submodules",
+                "--",
+                name,
+                &one_branch,
+            ],
+        )?;
         Ok(())
     }
 
