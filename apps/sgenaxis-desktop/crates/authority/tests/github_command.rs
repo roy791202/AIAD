@@ -10,7 +10,7 @@ use eluslot_authority::adapters::secret_fake::FakeSecretSource;
 use eluslot_authority::adapters::secrets::{EnvSecretSource, PRODUCTION_VARIABLE, TEST_VARIABLE};
 use eluslot_authority::ports::PortError;
 use serde_json::{json, Value};
-use support::source::{source_files, tokenize, Kind, Token};
+use support::source::{checked_runs, source_files, tokenize, Kind, Token};
 use support::HEAD;
 
 const BASE: &str = "3333333333333333333333333333333333333333";
@@ -469,16 +469,6 @@ fn risky_texts(tokens: &[Token]) -> Vec<String> {
         .collect()
 }
 
-/// How often something named `run` is called, and how often the list is asked.
-fn calls(tokens: &[Token]) -> (usize, usize) {
-    let count = |name: &str| {
-        (1..tokens.len().saturating_sub(1))
-            .filter(|i| tokens[*i].is(name) && tokens[i + 1].is("(") && !tokens[i - 1].is("fn"))
-            .count()
-    };
-    (count("run"), count("is_allowed"))
-}
-
 #[test]
 fn s_p3_06_5_every_command_is_checked_by_source() {
     let files = source_files();
@@ -497,7 +487,7 @@ fn s_p3_06_5_every_command_is_checked_by_source() {
     // Whoever runs a program asks the list first, and nobody else runs one.
     let runs: Vec<(&str, (usize, usize))> = files
         .iter()
-        .map(|(file, tokens)| (file.as_str(), calls(tokens)))
+        .map(|(file, tokens)| (file.as_str(), checked_runs(tokens)))
         .filter(|(_, (runs, _))| *runs > 0)
         .collect();
     let expected = [
@@ -519,8 +509,69 @@ fn s_p3_06_5_every_command_is_checked_by_source() {
         assert!(!risky_texts(&tokenize(code)).is_empty(), "{code}");
     }
     assert!(risky_texts(&tokenize("let a = [\"--repo\", \"compute\", \"output\"];")).is_empty());
-    let unchecked = "fn run(&self) { self.runner.run(\"gh\", &a, None) }";
-    assert_eq!(calls(&tokenize(unchecked)), (1, 0));
+}
+
+/// Asking the list is not enough: its answer has to decide, about this very command.
+#[test]
+fn s_p3_06_5_an_ignored_answer_is_found() {
+    const RUN: &str = "self.runner.run(program, args, None)";
+    let runs = |code: String| checked_runs(&tokenize(&code));
+    for check in [
+        "if !is_allowed(program, args) { return None; }",
+        "if !is_allowed(program, &args) { return Err(unclear()); }",
+    ] {
+        assert_eq!(runs(format!("{{ {check} {RUN} }}")), (1, 1), "{check}");
+        let kept = format!("{{ {check} let output = runner.run(program, &args, x).ok()?; }}");
+        assert_eq!(runs(kept), (1, 1), "{check}");
+    }
+    let check = "if !is_allowed(program, args) { return None; }";
+    for ignored in [
+        String::new(),
+        "is_allowed(program, args);".into(),
+        "let _ = is_allowed(program, args);".into(),
+        "let ok = is_allowed(program, args);".into(),
+        "drop(is_allowed(program, args));".into(),
+        "assert!(is_allowed(program, args));".into(),
+        "debug_assert!(is_allowed(program, args));".into(),
+        "if is_allowed(program, args) { return None; }".into(),
+        "if !is_allowed(program, args) { }".into(),
+        "if !is_allowed(program, args) { log(); }".into(),
+        "if !is_allowed(program, args) { log(); return None; }".into(),
+        "if !is_allowed(program, args) && strict { return None; }".into(),
+        "if strict && !is_allowed(program, args) { return None; }".into(),
+        "if !is_allowed(program, args) || lax { return None; }".into(),
+        "if !!is_allowed(program, args) { return None; }".into(),
+        "if lax { } else if !is_allowed(program, args) { return None; }".into(),
+        "if !is_allowed(\"gh\", args) { return None; }".into(),
+        "if !is_allowed(program, other) { return None; }".into(),
+        "if !is_allowed(program, args) { return Ok(output); }".into(),
+        "// if !is_allowed(program, args) { return None; }\n".into(),
+        format!("if strict {{ {check} }}"),
+        format!("{check} let args = other;"),
+        format!("{check} args = other;"),
+        format!("{check} let program = other;"),
+        format!("{check} self.change();"),
+        format!("let check = || {{ {check} }};"),
+    ] {
+        assert_eq!(runs(format!("{{ {ignored} {RUN} }}")), (1, 0), "{ignored}");
+    }
+    for other in [
+        "self.runner.run(program, other, None)",
+        "self.runner.run(other, args, None)",
+        "self.runner.run(\"gh\", args, None)",
+        "CommandRunner::run(self.runner, program, args, None)",
+    ] {
+        assert_eq!(runs(format!("{{ {check} {other} }}")), (1, 0), "{other}");
+    }
+    for own in [
+        "fn is_allowed() { }",
+        "use x::y as is_allowed;",
+        "let is_allowed = f;",
+    ] {
+        assert_eq!(runs(format!("{own} {{ {check} {RUN} }}")), (1, 0), "{own}");
+    }
+    // One check is for one command.
+    assert_eq!(runs(format!("{{ {check} {RUN}; {RUN} }}")), (2, 1));
 }
 
 // --- 02-5: the credential --------------------------------------------------------------------

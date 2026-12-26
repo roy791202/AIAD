@@ -2025,3 +2025,36 @@ fn s_da_01_2_concurrent_writers_keep_every_event_whole() {
     }
     assert!(FileAuditStore::open(&file).is_ok());
 }
+
+/// Whoever has the file open for writing, and whatever that one shares. The tests with real
+/// processes are in `authority-runner/tests/audit_file.rs`.
+#[cfg(windows)]
+#[test]
+fn s_p3_04_13_audit_in_use_is_refused() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_NOTHING: u32 = 0;
+    const SHARE_READING: u32 = 1;
+    const SHARE_ALL: u32 = 7;
+    let file = temp_file("in_use");
+    let mut store = FileAuditStore::open(&file).unwrap();
+    write_event(&mut store);
+    let before = fs::read(&file).unwrap();
+    let world = World::qualified();
+    for share in [SHARE_NOTHING, SHARE_READING, SHARE_ALL] {
+        let mut options = fs::File::options();
+        let writer = options.append(true).share_mode(share).open(&file).unwrap();
+        let in_use = PortError::Unavailable("audit file is in use by another writer".into());
+        let event = event(&mut store);
+        assert_eq!(store.append(&event), Err(in_use.clone()), "{share}");
+        let opened = FileAuditStore::open(&file).map(|_| ());
+        assert_eq!(opened, Err(in_use), "{share}");
+        assert_eq!(kind(&world.evaluate_into(&mut store)), "BLOCKED", "{share}");
+        drop(writer);
+        assert_eq!(fs::read(&file).unwrap(), before, "{share}");
+    }
+    // A reader is in nobody's way.
+    let reader = fs::File::open(&file).unwrap();
+    assert_eq!(kind(&world.evaluate_into(&mut store)), "ALLOWED");
+    drop(reader);
+    assert_eq!(lines(&file).len(), 2);
+}

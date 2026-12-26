@@ -1060,6 +1060,24 @@ fn s_p3_01_25_confirmation_ends_with_a_new_run() {
         }
     }
 
+    // One of several runs of the gate is enough for that.
+    let mut both = sources();
+    both.ci.extend(check(SCAN, "scan"));
+    for (at, run) in ["11", "12"].into_iter().enumerate() {
+        for text in ["runs=11.1,12.1", ["runs=11.2,12.1", "runs=11.1,12.2"][at]] {
+            let text = format!("v1 pr=7 base=develop {text}");
+            for (attempt, expected) in [(1, text.contains("11.1,12.1")), (2, false)] {
+                let site = confirmed_by(&[ci_confirmed(&text)]);
+                let site = site.change(&CI_JOBS.replace("11", run), |j| {
+                    j["jobs"][0]["run_attempt"] = json!(attempt);
+                });
+                let found = site.read(both.clone()).ci.state;
+                let expected = if expected { Passed } else { Unknown };
+                assert_eq!(found, expected, "{run} {attempt} {text}");
+            }
+        }
+    }
+
     // Or after its job was read, while the rest still is.
     let while_reading = |change: &dyn Fn(&mut Value)| {
         let mut site = Site::ready();
