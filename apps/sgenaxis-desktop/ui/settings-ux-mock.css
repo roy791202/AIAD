@@ -38,11 +38,18 @@
 #settings-ux-root .inspector { height: auto !important; max-height: 100%; }
 /* The page takes the whole panel; the project policy section below it is reached by scrolling. */
 #panel-settings { padding: 0; overflow: auto; }
-#panel-settings > #settings-ux-root { flex: 0 0 100%; }
-#settings-ux-root .shell { grid-template-rows: minmax(0, 1fr); }
+#panel-settings > #settings-ux-root { flex: 0 0 100%; container-type: inline-size; }
+#panel-settings #settings-ux-root .shell { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+/* The panel is narrower than the window: without room for three columns the help stays behind the ⓘ buttons. */
+@container (max-width: 1000px) {
+  #panel-settings #settings-ux-root .shell { grid-template-columns: 195px minmax(0, 1fr); }
+  #panel-settings #settings-ux-root .inspector { display: none; }
+}
 #settings-ux-root .center { min-height: 0; overflow: auto; }
 #settings-ux-root .center > .content { flex: 1 0 auto; }
 #settings-ux-root .pending[hidden] { display: none; }
+/* Both sit outside #settings-ux-root, so its colours are not defined for them. */
+#settings-ux-toast[role] { background: var(--bg-panel, #191b22); color: var(--text, #ececf5); }
 #settings-ux-dialog[open] { margin: auto; background: var(--bg-panel, #191b22); }
 #settings-ux-dialog .dialoghead { display: flex; align-items: center; padding: 14px 20px; }
 #settings-ux-dialog .dialoghead h2 { font-size: 17px; margin: 0; flex: 1; }
