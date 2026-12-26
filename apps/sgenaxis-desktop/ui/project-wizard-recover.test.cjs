@@ -185,11 +185,11 @@ test("recover: another place can be chosen on the last step, everything filled i
   assert.deepEqual(calls, [
     ["host_pick_project_directory", undefined],
     ["wizard_begin", { locationKind: "new", selection: "second", name: "Demo", purpose: "" }],
-    step("basics", { name: "Demo" }),
-    step("delivery", { deliveryForm: "desktop" }),
+    step("basics", { name: "Demo", purpose: "" }),
+    step("delivery", { deliveryForm: "desktop", deliveryPlatform: "", deliveryLanguage: "", deliveryFramework: "", deliveryHasUi: null }),
     step("topology", { topology: "single-crate" }),
-    step("requirements", {}),
-    step("technology-ui", {}),
+    step("requirements", { requirementIntent: "", requirementAcceptance: "" }),
+    step("technology-ui", { deliveryHost: "", deliveryHostVersion: "", deliveryToolchain: "" }),
     ["wizard_cancel", { token: "t1" }],
   ]);
   assert.match(w.part("preview").textContent, /建立位置：D:\\other\\Demo/);
