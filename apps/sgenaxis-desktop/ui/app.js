@@ -1153,7 +1153,8 @@
 
   /**
    * PD-REMAIN-FILE-SAVE-01: UI → file_save Command → HostSettings store only.
-   * Persists theme／locale／project_root／board_path. Never arbitrary path; never board HTML write-back.
+   * Saves the open changes of the settings page; project_root／board_path stay as the binding flow set them.
+   * Never arbitrary path; never board HTML write-back.
    * Browser／no IPC: NOT RUN.
    */
   async function cmdFileSave() {
@@ -1163,26 +1164,13 @@
       setStatus(msg);
       return;
     }
-    const boardPath = readBoardPath();
-    const projectRoot = readProjectRoot();
-    if (isForbiddenDemoRoot(projectRoot)) {
-      toast("拒絕：/demo/root");
-      setStatus("file.save 拒絕：禁止 /demo/root");
-      return;
-    }
-    if (!isBoardPathAcceptable(boardPath)) {
-      toast("拒絕：無效看板路徑");
-      setStatus("file.save 拒絕：看板路徑不可為 http／:8788／:8787");
-      return;
-    }
     try {
-      const cur = await invoke("host_get_settings");
-      const result = await invoke("file_save", {
-        uiTheme: cur.ui_theme || "system",
-        locale: cur.locale || "en",
-        boardPath: boardPath,
-        projectRoot: projectRoot,
-      });
+      // Changes that are still open on the settings page belong to this save.
+      const page = window.EluSlotSettingsUxMock;
+      const changes = page && page.saveAll ? await page.saveAll() : { ok: true, message: "" };
+      if (!changes.ok) throw new Error(changes.message);
+      // Project and board belong to the binding flow: what is left out stays unchanged in the host.
+      const result = await invoke("file_save", {});
       if (result && result.settings) {
         applyProjectBindingFromDto(result.settings);
       }
@@ -1192,17 +1180,14 @@
         setStatus("file_save 契約違反：board_write_back=true");
         return;
       }
-      toast("已儲存設定／看板路徑（file_save）");
+      toast(changes.message || "設定沒有未儲存的變更");
       setStatus(
         "file_save ok — " +
           ((result && result.persisted_kind) || "host-settings") +
           "；board_write_back=false"
       );
-      if ((projectRoot || "").trim()) {
-        await onProjectBound(projectRoot.trim());
-      }
     } catch (err) {
-      const msg = "儲存失敗：" + String(err);
+      const msg = "儲存失敗：" + String((err && err.message) || err);
       toast(msg);
       setStatus(msg);
     }
@@ -1378,7 +1363,8 @@
     const dto = await invoke("host_set_settings", {
       uiTheme: cur.ui_theme || "system",
       locale: cur.locale || "en",
-      boardPath: cur.board_path || null,
+      // An earlier version could write its example board; it does not follow the new binding.
+      boardPath: cur.board_path === "PROJECT-BOARD.xml" ? "" : cur.board_path || null,
       projectRoot: path,
     });
     applyProjectBindingFromDto(dto);
@@ -1406,6 +1392,8 @@
     if (rootInput && dto.project_root != null) {
       rootInput.value = dto.project_root;
     }
+    const page = window.EluSlotSettingsUxMock;
+    if (page && page.applyHost) page.applyHost(dto);
   }
 
   async function refreshProjectBinding() {
@@ -4538,6 +4526,8 @@
   function bootSettingsUxMockIfPresent() {
     if (!window.EluSlotSettingsUxMock || !window.EluSlotSettingsUxMock.boot)
       return false;
+    if (window.EluSlotSettingsUxMock.connect)
+      window.EluSlotSettingsUxMock.connect(invoke ? saveHostSettingsFields : null);
     window.EluSlotSettingsUxMock.boot();
     return true;
   }
@@ -15789,55 +15779,15 @@
     updateModeBadge(mode === "live");
   }
 
-  async function cmdPersistBoardPathIfChanged() {
-    if (!invoke) return;
-    const boardPath = readBoardPath();
-    const projectRoot = readProjectRoot();
-    if (isForbiddenDemoRoot(projectRoot)) {
-      setSettingsStatus("禁止硬編碼 /demo/root 作為 project_root。", true);
-      toast("拒絕：/demo/root");
-      throw new Error("forbidden demo project_root");
-    }
-    if (!isBoardPathAcceptable(boardPath)) {
-      setSettingsStatus("看板路徑不可為 http／:8788／:8787。", true);
-      toast("拒絕：無效看板路徑");
-      throw new Error("invalid board_path");
-    }
-    try {
-      const cur = await invoke("host_get_settings");
-      const sameBoard = (cur.board_path || "") === boardPath;
-      const sameRoot = (cur.project_root || "") === projectRoot;
-      if (sameBoard && sameRoot) return;
-      const prevRoot = (cur.project_root || "").trim();
-      const nextRoot = (projectRoot || "").trim();
-      const rootChanging =
-        prevRoot.replace(/\\/g, "/").toLowerCase() !==
-        nextRoot.replace(/\\/g, "/").toLowerCase();
-      if (rootChanging && (sceneDirty || prevRoot)) {
-        const leave = await confirmLeaveSceneIfDirty();
-        if (leave === "abort") {
-          setSettingsStatus("已取消專案根切換（場景未決）", true);
-          toast("已取消切換專案");
-          throw new Error("scene dirty — project switch aborted");
-        }
-      }
-      const dto = await invoke("host_set_settings", {
-        uiTheme: cur.ui_theme || "system",
-        locale: cur.locale || "en",
-        boardPath: boardPath,
-        projectRoot: projectRoot,
-      });
-      applyProjectBindingFromDto(dto);
-      // PD-WIRE-BOOT-01: settings bind／path change → auto board＋git＋scene
-      if ((projectRoot || "").trim()) {
-        await onProjectBound(projectRoot.trim());
-      } else {
-        await wireBootLoadProjections({ reason: "bind", quiet: true });
-      }
-    } catch (err) {
-      setSettingsStatus("專案根／看板路徑儲存失敗：" + String(err), true);
-      throw err;
-    }
+  /** PD-SETTINGS-SAVE-01: stores only the fields in `patch` ({ui_theme, locale}); all other settings stay. */
+  async function saveHostSettingsFields(patch) {
+    const cur = await invoke("host_get_settings");
+    const dto = await invoke("host_set_settings", {
+      uiTheme: patch.ui_theme || cur.ui_theme,
+      locale: patch.locale || cur.locale,
+    });
+    applySettingsDto(dto);
+    return dto;
   }
 
   async function cmdLoadSettings() {
@@ -15909,7 +15859,6 @@
       return;
     }
     try {
-      await cmdPersistBoardPathIfChanged();
       const dto = await invoke("host_set_agent_settings", { args: args });
       applySettingsDto(dto);
       setSettingsStatus(

@@ -36,7 +36,18 @@
 #settings-ux-root .shell { flex: 1; min-height: 0; height: auto !important; }
 #settings-ux-root .sidebar,
 #settings-ux-root .inspector { height: auto !important; max-height: 100%; }
-#panel-settings { padding: 0; overflow: hidden; }
+/* The page takes the whole panel; the project policy section below it is reached by scrolling. */
+#panel-settings { padding: 0; overflow: auto; }
+#panel-settings > #settings-ux-root { flex: 0 0 100%; }
+#settings-ux-root .shell { grid-template-rows: minmax(0, 1fr); }
+#settings-ux-root .center { min-height: 0; overflow: auto; }
+#settings-ux-root .center > .content { flex: 1 0 auto; }
+#settings-ux-root .pending[hidden] { display: none; }
+#settings-ux-dialog[open] { margin: auto; background: var(--bg-panel, #191b22); }
+#settings-ux-dialog .dialoghead { display: flex; align-items: center; padding: 14px 20px; }
+#settings-ux-dialog .dialoghead h2 { font-size: 17px; margin: 0; flex: 1; }
+#settings-ux-dialog .dialogbody { padding: 4px 20px 14px; }
+#settings-ux-dialog .dialogfoot { padding: 0 20px 16px; display: flex; justify-content: flex-end; gap: 8px; }
 #panel-settings.active { display: flex; flex-direction: column; }
 #settings-ux-dialog button, #settings-ux-dialog input, #settings-ux-dialog select, #settings-ux-dialog textarea {
   font: inherit; color: inherit;
