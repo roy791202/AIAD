@@ -1,11 +1,12 @@
-//! The merge executor of P2 is a fake, and there is no other.
+//! Which merge executors there are: the fake, and the one designated for GitHub.
 mod support;
 
+use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
 use eluslot_authority::adapters::merge_fake::{FakeMergeExecutor, MergeAnswer, MergeCall};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::core::evaluator::authorize;
 use eluslot_authority::ports::{MergeExecutorPort, MergeReceipt, PortError};
-use support::source::{layer, source_files, starts_with, tokenize, Kind, Token};
+use support::source::{layer, source_files, starts_with, tokenize, Kind, SourceFile, Token};
 use support::{qualified_merge_snapshot, HEAD};
 
 const OTHER_HEAD: &str = "2222222222222222222222222222222222222222";
@@ -64,6 +65,12 @@ fn expected_call() -> MergeCall {
 
 // --- 04-2: nothing else can merge ----------------------------------------------------
 
+/// All there may be (D-P3-6). The type of each is checked below as well.
+const DESIGNATED: [&str; 2] = [
+    "adapters/github/merge.rs: GitHubMergeExecutor<'_>",
+    "adapters/merge_fake.rs: FakeMergeExecutor",
+];
+
 /// Types that implement the merge port, as `file: type`.
 fn merge_executors(file: &str, tokens: &[Token]) -> Vec<String> {
     let after_name = |i: usize| &tokens[i + 1..];
@@ -75,6 +82,13 @@ fn merge_executors(file: &str, tokens: &[Token]) -> Vec<String> {
             format!("{file}: {name}")
         })
         .collect()
+}
+
+fn all_merge_executors(files: &[SourceFile]) -> Vec<String> {
+    let found = files.iter().flat_map(|(f, t)| merge_executors(f, t));
+    let mut found: Vec<String> = found.collect();
+    found.sort();
+    found
 }
 
 /// Ways out of the process. `tests/layering.rs` covers `std::net` and `std::process` in
@@ -107,15 +121,46 @@ fn s_da_04_2_executor_fake_only_structural() {
         fn(&mut FakeMergeExecutor, AuthorizedMerge) -> Result<MergeReceipt, PortError>;
     let _: ApplyMerge = <FakeMergeExecutor as MergeExecutorPort>::apply_merge;
 
+    type Designated = for<'a, 'b> fn(
+        &'a mut GitHubMergeExecutor<'b>,
+        AuthorizedMerge,
+    ) -> Result<MergeReceipt, PortError>;
+    let _: Designated = |executor, operation| executor.apply_merge(operation);
+
     let files = source_files();
-    let executors: Vec<String> = files
-        .iter()
-        .flat_map(|(f, t)| merge_executors(f, t))
-        .collect();
-    assert_eq!(executors, ["adapters/merge_fake.rs: FakeMergeExecutor"]);
+    assert_eq!(all_merge_executors(&files), DESIGNATED);
     let adapters = files.iter().filter(|(file, _)| layer(file) == "adapters");
     let hits: Vec<String> = adapters.flat_map(|(f, t)| remote_access(f, t)).collect();
     assert!(hits.is_empty(), "{hits:#?}");
+}
+
+#[test]
+fn s_p3_06_7_designated_executors() {
+    let files = source_files();
+    assert_eq!(all_merge_executors(&files), DESIGNATED);
+    // One fewer.
+    for missing in ["adapters/github/merge.rs", "adapters/merge_fake.rs"] {
+        let rest = files.iter().filter(|(file, _)| file != missing);
+        let rest: Vec<SourceFile> = rest.cloned().collect();
+        assert_eq!(all_merge_executors(&rest).len(), 1, "{missing}");
+    }
+    // One more, wherever it is, or the same name in another file.
+    for (file, code) in [
+        ("adapters/other.rs", "impl MergeExecutorPort for Other { }"),
+        (
+            "adapters/github/merge.rs",
+            "impl ports::MergeExecutorPort for Other<'_> { }",
+        ),
+        (
+            "adapters/github/other.rs",
+            "impl MergeExecutorPort for GitHubMergeExecutor<'_> { }",
+        ),
+        ("app/other.rs", "impl MergeExecutorPort for Other { }"),
+    ] {
+        let mut more = files.clone();
+        more.push((file.into(), tokenize(code)));
+        assert_ne!(all_merge_executors(&more), DESIGNATED, "{file}: {code}");
+    }
 }
 
 #[test]
