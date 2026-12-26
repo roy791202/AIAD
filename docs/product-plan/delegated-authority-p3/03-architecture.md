@@ -162,6 +162,6 @@ crates/authority/
 
 ## 12. 待決（給 Owner/團隊）＋下一步
 
-- 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**專用拋棄式 private repo**。**OQ-4 誤報率數值** 待補（D-P3-11）。開工前的其他待決事項見 [09](09-open-decisions.md)。GitHub 存取採 `gh`（經 CommandRunner seam）。
+- 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**免費組織下專用的拋棄式公開 repo**（2026-12-26 改定）。**OQ-4 誤報率數值** 待補（D-P3-11）。開工前的其他待決事項見 [09](09-open-decisions.md)。GitHub 存取採 `gh`（經 CommandRunner seam）。
 - **啟用任何真實能力前必備（未完成就不可開旗標）**：**撤銷要有 Owner 證明**。`RegistryPort::revoke` 只收 `grant_id`，不知道是誰撤銷；基線 `authority_revocation.yaml` 要求由已驗證的 Owner 授權並留稽核。P2 不實作。做法待 Owner 決定（D-P3-8，三個選項見 [09 §5](09-open-decisions.md)）；若要改 port，須先由 Owner 核准修訂 INV-P3-6 的凍結。由 T21 負責。
 - **下一步**：進步驟 4（Epic→Feature→Story）→ 已完成；見 `04-stories.md`。
