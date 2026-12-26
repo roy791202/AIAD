@@ -24,6 +24,9 @@ serde_json = "1"
 # PD-ELU-IDENTITY-ARCH-01: host outer adapter supplies cross-project UUIDs;
 # WORK validates and owns the persisted identity.
 uuid = { version = "=1.29.0", features = ["v4"] }
+# PD-P1-M01-WIZARD-UUID-01: OS random numbers with an error to handle, where uuid's own
+# v4 constructor panics. The version that uuid already uses.
+getrandom = "=0.4.3"
 # PD-ELU-IMPORT-ARCH-01: pinned Rust syntax parser for read-only preview only.
 syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing", "visit"] }
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
