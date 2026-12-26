@@ -34522,14 +34522,16 @@
       "level": "Task",
       "title": "T04 核對 guard 放行 monitor 設 Yellow/Red＋notes（OQ-3）",
       "parentId": "S-ALERT-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-26T07:29:00+08:00",
+      "updatedAt": "2026-12-26T08:01:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/394",
       "estimate": {
         "hours": 2
       },
@@ -34543,6 +34545,11 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "OQ-3：優先路 1（不動 guard）；若需動 guard＝路 2 敏感變更，另開 guard-change 工單（guard-change 標籤＋CODEOWNERS），不在本卡改保護檔。為 T03/T10 進 PR 前置。"
+        },
+        {
+          "at": "2026-12-26T08:01:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。核對結論：路 1，不需要改 guard；保護檔未動。範圍：.github/ai-dev-guard/、.githooks/、validate-board.ps1（三份內容相同）。佐證：在暫存 repo 的看板副本上，用執行檔標黃燈與紅燈（含原因、備註、歷程、updatedAt），本機驗證、pre-commit 檢查與 CI guard 腳本都放行；對照組（沒填原因、沒追加歷程、設 Done／藍燈）都被擋下。沒有用到真的看板，也沒有啟用監控。限制：T10 尚未完成，FIX 卡是依規格手工做的，不是 monitor 的實際輸出；T10 完成時要用實際輸出再驗一次。FIX 卡要跟修正程式放在同一個 PR 進 main，因為只改看板的 PR 不可新增卡片。本卡只有核對與記錄，沒有自動化測試適用；tdd=Green 表示沒有失敗的測試，scenarioIds 空。"
         }
       ],
       "history": [
@@ -34552,6 +34559,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T08:01:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #394；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
