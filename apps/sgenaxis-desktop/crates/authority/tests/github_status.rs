@@ -23,6 +23,8 @@ use support::{qualified_merge_snapshot, HEAD};
 
 const OTHER: &str = "2222222222222222222222222222222222222222";
 const BASE: &str = "3333333333333333333333333333333333333333";
+/// Where the branch left the base, which has gone on since.
+const MERGE_BASE: &str = "4444444444444444444444444444444444444444";
 const CI: &str = ".github/workflows/ci.yml";
 const SECRET: &str = "github_pat_FAKE_TEST";
 /// In every field that others can write.
@@ -95,9 +97,13 @@ fn contents_url(name: &str, commit: &str) -> String {
 }
 
 /// One entry of the changed files, with the text of the change in it. What is removed is
-/// shown as it is in the base, and all others as in the head.
+/// shown as it was where the branch left the base, and all others as in the head.
 fn file(status: &str, name: &str) -> Value {
-    let commit = if status == "removed" { BASE } else { HEAD };
+    let commit = if status == "removed" {
+        MERGE_BASE
+    } else {
+        HEAD
+    };
     json!({
         "contents_url": contents_url(name, commit),
         "sha": OTHER, "filename": name, "status": status,
@@ -109,6 +115,16 @@ fn moved_file(status: &str, from: &str, to: &str) -> Value {
     let mut file = file(status, to);
     file["previous_filename"] = json!(from);
     file
+}
+
+/// The two commits compared, without the files.
+fn compare_answer(base: &str, head: &str, merge_base: &str) -> Value {
+    json!({
+        "url": format!("https://api.github.com/repos/example/repo/compare/{base}...{head}"),
+        "base_commit": { "sha": base, "commit": { "message": HOSTILE } },
+        "merge_base_commit": { "sha": merge_base, "commit": { "message": HOSTILE } },
+        "status": "diverged", "ahead_by": 1, "behind_by": 2, "commits": [],
+    })
 }
 
 /// The answers for a pull request that is ready, in the order in which they are asked for.
@@ -1346,6 +1362,9 @@ fn reported(files: &[Value]) -> Option<Vec<String>> {
     if files.len() % 100 == 0 {
         pages.push(json!([]));
     }
+    if files.iter().any(|file| file["status"] == "removed") {
+        pages.push(compare_answer(BASE, HEAD, MERGE_BASE));
+    }
     read(&with_pages(files.len(), pages)).diff_paths
 }
 
@@ -1369,6 +1388,12 @@ fn s_p3_01_8_incomplete_filelist_failsafe() {
     let one = |change: &dyn Fn(&mut Value)| {
         let mut files = numbered(2);
         change(&mut files[1]);
+        // The address fits, so that it is not the reason.
+        if let Some(name) = files[1]["filename"].as_str().map(str::to_owned) {
+            let is_removed = files[1]["status"] == "removed";
+            let commit = if is_removed { MERGE_BASE } else { HEAD };
+            files[1]["contents_url"] = json!(contents_url(&name, commit));
+        }
         (2, vec![json!(files)])
     };
     let mut cases = vec![
@@ -1506,7 +1531,7 @@ fn s_p3_01_7_file_list_bound_to_head() {
         let is_denied = matches!(refused, Authorization::Refused(Refusal::Denied(_)));
         assert!(is_denied, "{what}");
     };
-    // Of the head and the base, in every way in which a file can change.
+    // Of the head and the merge base, in every way in which a file can change.
     let all = vec![
         file("added", "docs/a b.md"),
         file("modified", "docs/b.md"),
@@ -1516,24 +1541,31 @@ fn s_p3_01_7_file_list_bound_to_head() {
         moved_file("renamed", "docs/f.md", "docs/g.md"),
         moved_file("copied", "docs/b.md", "docs/h.md"),
     ];
-    let status = read(&with_pages(all.len(), vec![json!(all)]));
+    let compared = || compare_answer(BASE, HEAD, MERGE_BASE);
+    let status = read(&with_pages(all.len(), vec![json!(all), compared()]));
     assert_eq!(status.diff_paths.as_ref().map(Vec::len), Some(9));
     assert!(matches!(decided(status), Authorization::Authorized { .. }));
 
     // The whole list, or one entry of it.
-    for commit in [OTHER, BASE] {
+    for commit in [OTHER, BASE, MERGE_BASE] {
         let list = at(commit, numbered(2));
         refused(&with_pages(2, vec![json!(list)]), "all of another commit");
     }
     for (i, entry) in all.iter().enumerate() {
         let commits = match entry["status"].as_str() {
-            Some("removed") => [OTHER, HEAD],
-            _ => [OTHER, BASE],
+            // Not the base as it is now, either.
+            Some("removed") => [OTHER, HEAD, BASE],
+            _ => [OTHER, BASE, MERGE_BASE],
         };
         for commit in commits {
             let mut list = all.clone();
             list[i] = at(commit, vec![entry.clone()]).remove(0);
-            let answers = with_pages(list.len(), vec![json!(list)]);
+            let count = list.len();
+            let mut pages = vec![json!(list)];
+            if entry["status"] == "removed" {
+                pages.push(compared());
+            }
+            let answers = with_pages(count, pages);
             refused(&answers, &format!("{} of {commit}", entry["status"]));
         }
     }
@@ -1549,15 +1581,216 @@ fn s_p3_01_7_file_list_bound_to_head() {
     refused(&with_pages(150, vec![json!(other)]), "first page");
     refused(&pages(first, at(OTHER, second)), "second page");
 
+    let moved_on = |base: &str| compare_answer(base, HEAD, MERGE_BASE);
     // The base went on in the meantime, whichever of them the list goes by.
     for at in [0, LAST] {
         for status in ["modified", "removed"] {
             let mut answers = ready();
             answers[FILES] = json!([file(status, "docs/x")]);
             answers[at]["base"]["sha"] = json!(OTHER);
+            if status == "removed" {
+                let base = if at == 0 { OTHER } else { BASE };
+                answers.insert(LAST, moved_on(base));
+            }
             refused(&answers, "another base");
         }
     }
+}
+
+/// The answers for one removed file, with this one about where the branch left the base.
+fn with_removed(answer: CommandAnswer) -> Vec<CommandAnswer> {
+    let mut answers: Vec<CommandAnswer> = ready().iter().map(printed).collect();
+    answers[FILES] = printed(&json!([file("removed", "docs/x")]));
+    answers.insert(LAST, answer);
+    answers
+}
+
+#[test]
+fn s_p3_01_7_removed_file_is_of_the_merge_base() {
+    let paths_asked = |answers: Vec<CommandAnswer>| {
+        let runner = FakeCommandRunner::new(answers);
+        let secrets = FakeSecretSource::with_secret(SECRET);
+        let status = GitHubStatus::new(&runner, &secrets, required()).status(&request());
+        let asked: Vec<String> = runner.calls().iter().map(|c| c.args[9].clone()).collect();
+        (status.unwrap(), asked)
+    };
+    // The base has gone on, which is no reason to refuse.
+    let good = compare_answer(BASE, HEAD, MERGE_BASE);
+    let (status, asked) = paths_asked(with_removed(printed(&good)));
+    assert_eq!(status.diff_paths, Some(vec!["docs/x".to_owned()]));
+    assert!(matches!(decided(status), Authorization::Authorized { .. }));
+    // The first page would hold the files as well, with all their text.
+    let compare = format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2");
+    assert_eq!(asked[LAST], compare);
+    assert_eq!(asked.len(), LAST + 2);
+    // Asked for once, however many are removed, and not at all if none is.
+    let many = |status: &str| {
+        let list: Vec<Value> = (0..150)
+            .map(|i| file(status, &format!("docs/{i}")))
+            .collect();
+        let mut pages: Vec<Value> = list.chunks(100).map(|page| json!(page)).collect();
+        if status == "removed" {
+            pages.push(good.clone());
+        }
+        let answers = with_pages(150, pages).iter().map(printed).collect();
+        let (status, asked) = paths_asked(answers);
+        assert_eq!(status.diff_paths.map(|paths| paths.len()), Some(150));
+        asked
+            .iter()
+            .filter(|path| path.contains("/compare/"))
+            .count()
+    };
+    assert_eq!((many("removed"), many("modified")), (1, 0));
+    // Of a base that has not gone on.
+    let mut same = with_removed(printed(&compare_answer(BASE, HEAD, BASE)));
+    let mut entry = file("removed", "docs/x");
+    entry["contents_url"] = json!(contents_url("docs/x", BASE));
+    same[FILES] = printed(&json!([entry]));
+    assert!(paths_asked(same).0.diff_paths.is_some());
+
+    let output = |exit_code, stdout: String| {
+        Ok(CommandOutput {
+            exit_code,
+            stdout,
+            stderr: HOSTILE.into(),
+        })
+    };
+    let changed = |pointer: &str, value: Value| {
+        let mut answer = good.clone();
+        *answer.pointer_mut(pointer).unwrap() = value;
+        printed(&answer)
+    };
+    let without_key = |key: &str| {
+        let mut answer = good.clone();
+        answer.as_object_mut().unwrap().remove(key).unwrap();
+        printed(&answer)
+    };
+    let url = |text: String| changed("/url", json!(text));
+    let start = "https://api.github.com/repos/example";
+    let twice = good.to_string().replacen(
+        "\"merge_base_commit\":",
+        "\"merge_base_commit\":{},\"merge_base_commit\":",
+        1,
+    );
+    for bad in [
+        Err(PortError::Unavailable(HOSTILE.into())),
+        output(Some(1), good.to_string()),
+        output(None, good.to_string()),
+        output(Some(0), String::new()),
+        output(Some(0), json!({ "message": HOSTILE }).to_string()),
+        output(Some(0), twice),
+        // Of other commits than those that were asked for.
+        printed(&compare_answer(OTHER, HEAD, MERGE_BASE)),
+        printed(&compare_answer(BASE, OTHER, MERGE_BASE)),
+        printed(&compare_answer(HEAD, BASE, MERGE_BASE)),
+        printed(&compare_answer(BASE, HEAD, OTHER)),
+        printed(&compare_answer(BASE, HEAD, BASE)),
+        changed("/base_commit/sha", json!(OTHER)),
+        changed("/base_commit/sha", json!(null)),
+        changed("/merge_base_commit", json!(null)),
+        changed("/merge_base_commit/sha", json!(null)),
+        changed("/merge_base_commit/sha", json!(MERGE_BASE[..39])),
+        changed("/merge_base_commit/sha", json!([MERGE_BASE])),
+        without_key("url"),
+        without_key("base_commit"),
+        without_key("merge_base_commit"),
+        url(format!("{start}/repo/compare/{BASE}..{HEAD}")),
+        url(format!("{start}/repo/compare/{BASE}...{HEAD}?x")),
+        url(format!("{start}/repo/compare/{BASE}")),
+        url(format!("{start}/other/compare/{BASE}...{HEAD}")),
+        url(format!("{start}/repo/contents/{BASE}...{HEAD}")),
+        url(format!("{BASE}...{HEAD}")),
+    ] {
+        let (status, asked) = paths_asked(with_removed(bad.clone()));
+        assert_eq!(status.diff_paths, None, "{bad:?}");
+        assert_eq!(status.ci, bound(GateState::Passed));
+        assert_eq!(asked.len(), LAST + 2);
+        let (decision, event, _) = evaluated(with_removed(bad.clone()));
+        assert!(matches!(decision, Decision::Denied(_)), "{bad:?}");
+        assert!(!format!("{event:?}").contains("ignore"));
+    }
+}
+
+/// An address is of this file in this repository, or the list is not taken.
+#[test]
+fn s_p3_01_7_address_is_of_the_file() {
+    let read_at = |name: &str, address: String| {
+        let mut entry = file("modified", name);
+        entry["contents_url"] = json!(format!("{address}?ref={HEAD}"));
+        read(&with(FILES, json!([entry]))).diff_paths
+    };
+    let start = "https://api.github.com/repos/example/repo/contents";
+    for (name, path) in [
+        ("docs/a b.md", "docs/a%20b.md"),
+        ("docs/a#b", "docs/a%23b"),
+        ("docs/a?ref=b", "docs/a%3Fref=b"),
+        ("docs/a?ref=b", "docs/a%3fref%3db"),
+        ("docs/100%", "docs/100%25"),
+        ("docs/a%20b", "docs/a%2520b"),
+        ("docs/\u{4e2d}\u{6587}", "docs/%E4%B8%AD%E6%96%87"),
+        ("docs/\u{1f600}", "docs/%F0%9F%98%80"),
+        ("docs/a\u{308}", "docs/a%CC%88"),
+        ("docs/a+b&c=(d)@e!.md", "docs/a+b&c=(d)@e!.md"),
+        ("docs/a\\b", "docs/a%5Cb"),
+        ("docs/a\nb", "docs/a%0Ab"),
+    ] {
+        let found = read_at(name, format!("{start}/{path}"));
+        assert_eq!(found, Some(vec![name.to_owned()]), "{path}");
+    }
+    for (name, path) in [
+        ("docs/a", "docs/b"),
+        ("docs/a", "docs/A"),
+        ("docs/a", "docs/a/"),
+        ("docs/a", "/docs/a"),
+        ("docs/a", "docs/a/b"),
+        ("docs/a", "a"),
+        ("docs/a", ""),
+        ("docs/a b", "docs/a+b"),
+        ("docs/a b", "docs/a b"),
+        ("docs/a%20b", "docs/a%20b"),
+        ("docs/\u{e4}", "docs/\u{e4}"),
+        ("docs/\u{e4}", "docs/a%CC%88"),
+        ("docs/\u{e4}", "docs/%E4"),
+        ("docs/\u{fffd}", "docs/%E4"),
+        ("docs/a#b", "docs/a#b"),
+        ("docs/a%", "docs/a%"),
+        ("docs/a%2", "docs/a%2"),
+        ("docs/a%zz", "docs/a%zz"),
+        ("docs/a\u{1}", "docs/a%+1"),
+        ("docs/a\nb", "docs/a\nb"),
+        // What is written in quotes has to be written so there as well.
+        ("\"docs/\\303\\244\"", "docs/%C3%A4"),
+    ] {
+        assert_eq!(
+            read_at(name, format!("{start}/{path}")),
+            None,
+            "{name} {path}"
+        );
+    }
+    for repository in [
+        "example/other",
+        "other/repo",
+        "example/Repo",
+        "example/repo2",
+        "example/rep",
+        "example",
+        "example/repo/repo",
+        "example%2Frepo",
+    ] {
+        let start = format!("https://api.github.com/repos/{repository}/contents");
+        assert_eq!(
+            read_at("docs/a", format!("{start}/docs/a")),
+            None,
+            "{repository}"
+        );
+    }
+    // One of them is enough, wherever it stands.
+    let mut other = file("modified", "docs/b");
+    let address = other["contents_url"].as_str().unwrap();
+    other["contents_url"] = json!(address.replace("/repo/", "/other/"));
+    let ours = file("modified", "docs/a");
+    assert_eq!(reported(&[ours.clone(), other.clone()]), None);
+    assert_eq!(reported(&[other, ours]), None);
 }
 
 #[test]
