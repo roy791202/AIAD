@@ -140,6 +140,8 @@ fn review_of(at: u64, user: Value, state: &str) -> Value {
 
 struct Site {
     answers: BTreeMap<String, Value>,
+    /// What there is instead, once it was asked for before.
+    later: BTreeMap<String, Value>,
     asked: Mutex<Vec<String>>,
 }
 
@@ -204,6 +206,7 @@ impl Site {
         ];
         Self {
             answers: answers.into_iter().collect(),
+            later: BTreeMap::new(),
             asked: Mutex::default(),
         }
     }
@@ -269,9 +272,12 @@ impl CommandRunner for Site {
     fn run(&self, _: &str, args: &[&str], _: Option<&Secret>) -> CommandAnswer {
         assert_eq!(args[..3], ["api", "--method", "GET"]);
         let path = args[9].strip_prefix("repos/example/repo/").unwrap();
-        self.asked.lock().unwrap().push(path.to_owned());
+        let mut asked = self.asked.lock().unwrap();
+        let later = self.later.get(path);
+        let later = later.filter(|_| asked.iter().any(|before| before == path));
+        asked.push(path.to_owned());
         let unavailable = || PortError::Unavailable("nothing there".into());
-        let answer = self.answers.get(path).ok_or_else(unavailable)?;
+        let answer = later.or(self.answers.get(path)).ok_or_else(unavailable)?;
         Ok(CommandOutput {
             exit_code: Some(0),
             stdout: answer.to_string(),
@@ -840,7 +846,7 @@ fn s_p3_01_22_unconfirmed_is_not_passed() {
     assert_eq!(ci_with(&[ci_confirmed(OF_CI)]), Passed);
     assert_eq!(ci_with(&[]), Unknown);
     let pending = confirmation(20, CI_CONFIRMED, "pending", OF_CI);
-    assert_eq!(ci_with(&[pending.clone()]), Pending);
+    assert_eq!(ci_with(std::slice::from_ref(&pending)), Pending);
     // As long as the App has not come to a result, the request waits.
     let blocked = |p: &mut Value| p["mergeable_state"] = json!("blocked");
     let waiting = confirmed_by(&[pending.clone(), scan_confirmed(OF_SCAN)]).change(PULL, blocked);
@@ -1040,6 +1046,41 @@ fn s_p3_01_25_confirmation_ends_with_a_new_run() {
             assert_eq!(ci(confirm_too(site, text)), Unknown, "{attempt} {text}");
         }
     }
+
+    // Or after its job was read, while the rest still is.
+    let while_reading = |change: &dyn Fn(&mut Value)| {
+        let mut site = Site::ready();
+        let mut later = site.answers[RUNS].clone();
+        change(&mut later);
+        site.later.insert(RUNS.to_owned(), later);
+        ci(site)
+    };
+    let add = |list: &mut Value, run: Value| {
+        list["workflow_runs"].as_array_mut().unwrap().push(run);
+        list["total_count"] = json!(3);
+    };
+    assert_eq!(while_reading(&|_| {}), Passed);
+    for (key, value) in [
+        ("run_attempt", json!(2)),
+        ("status", json!("queued")),
+        ("run_started_at", json!(time(30))),
+        ("id", json!(15)),
+    ] {
+        let found = while_reading(&|r| r["workflow_runs"][0][key] = value.clone());
+        assert_eq!(found, Unknown, "{key} = {value}");
+    }
+    assert_eq!(
+        while_reading(&|r| add(r, run(14, CI, "pull_request", HEAD))),
+        Unknown
+    );
+    // Without a clear answer it is so for both gates.
+    let mut site = Site::ready();
+    site.later.insert(RUNS.to_owned(), json!(null));
+    let status = site.read(sources());
+    assert_eq!((status.ci.state, status.security.state), (Unknown, Unknown));
+    // What does not belong to the gate does not matter.
+    let other = || run(14, ".github/workflows/x.yml", "pull_request", HEAD);
+    assert_eq!(while_reading(&|r| add(r, other())), Passed);
 
     // Another target branch by now, and asked for as such.
     let mut request = qualified_merge_snapshot().request;

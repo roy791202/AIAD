@@ -146,6 +146,24 @@ impl PlatformStatusPort for GitHubStatus<'_> {
         let is_ruled = before.base.as_ref() == Some(&request.target)
             && has_merge_rules(&api, repository, &request.target);
         let files = diff_paths(&api, repository, number, &before);
+        // A check can be run again while all this is read.
+        let has_passed = [ci, security].contains(&GateState::Passed);
+        let again = has_passed.then(|| Run::read_all(&api, repository, &origin));
+        let again = again.flatten();
+        let settled = |state, required: &[RequiredCheck]| {
+            let is_same = |check: &RequiredCheck| {
+                let of = |runs| Run::from_source(runs, &check.workflow, &origin);
+                again.as_deref().map(of) == runs.as_deref().map(of)
+            };
+            match state {
+                GateState::Passed if !required.iter().all(is_same) => GateState::Unknown,
+                state => state,
+            }
+        };
+        let (ci, security) = (
+            settled(ci, &sources.ci),
+            settled(security, &sources.security),
+        );
         // Read last, as GitHub works out whether it can be merged only when asked.
         let pull = read()?;
         if (&pull.head, &pull.base) != (&before.head, &before.base) {
@@ -783,6 +801,7 @@ fn without_quotes(text: &str) -> Option<String> {
 }
 
 /// One run of a workflow.
+#[derive(PartialEq)]
 struct Run {
     id: u64,
     workflow: String,

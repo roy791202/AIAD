@@ -156,6 +156,8 @@ struct Platform {
     /// Of the merge base and of the head.
     trees: [CommandAnswer; 2],
     asked: Mutex<Vec<RecordedCommand>>,
+    /// The lists of runs, which are the same when they are asked for again.
+    runs: Mutex<BTreeMap<String, CommandAnswer>>,
 }
 
 /// Path, mode, type and content of the entries of a tree.
@@ -263,6 +265,7 @@ impl Platform {
                 printed(&tree(ASKED, &after)),
             ],
             asked: Mutex::default(),
+            runs: Mutex::default(),
         }
     }
 
@@ -332,6 +335,13 @@ impl CommandRunner for Platform {
             let (_, commit) = commit.rsplit_once('/').unwrap();
             return printed(&self.confirmation(commit));
         }
+        if name.ends_with("/actions/runs") {
+            let mut runs = self.runs.lock().unwrap();
+            let answer = runs.entry(path.to_owned());
+            return answer
+                .or_insert_with(|| self.in_order.run(program, args, credential))
+                .clone();
+        }
         self.in_order.run(program, args, credential)
     }
 }
@@ -348,6 +358,8 @@ const LAST: usize = 5;
 /// The two commits compared, and the two trees.
 const COMPARING: usize = 3;
 const STATUSES: usize = 1;
+/// The runs once more, if `ci` has passed.
+const AGAIN: usize = 1;
 
 fn printed(answer: &Value) -> CommandAnswer {
     Ok(CommandOutput {
@@ -490,6 +502,7 @@ fn s_p3_01_1_asks_only_to_read() {
         format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2"),
         format!("repos/example/repo/git/trees/{MERGE_BASE}?recursive=1"),
         format!("repos/example/repo/git/trees/{HEAD}?recursive=1"),
+        format!("{runs}?event=pull_request&head_sha={HEAD}&per_page=100&page=1"),
         pull.to_owned(),
     ];
     let paths: Vec<&str> = calls.iter().map(|c| c.args[9].as_str()).collect();
@@ -1395,6 +1408,7 @@ fn s_p3_01_3_unavailable_on_api_down() {
             }
             // Without the list there is nothing to compare it with.
             let asked = answers.len() + STATUSES + if at == FILES { 0 } else { COMPARING };
+            let asked = asked + if matches!(at, RUNS | JOBS) { 0 } else { AGAIN };
             if matches!(at, 0 | LAST) {
                 let status = ask(answers.clone());
                 let unavailable = matches!(status, Err(PortError::Unavailable(_)));
@@ -1764,7 +1778,7 @@ fn s_p3_01_8_incomplete_filelist_failsafe() {
         // Every answer was asked for, and nothing else.
         let count = answers.len();
         let (decision, _, calls) = evaluated(answers.iter().map(printed).collect());
-        assert_eq!(calls.len(), count + STATUSES, "{what}");
+        assert_eq!(calls.len(), count + STATUSES + AGAIN, "{what}");
         let Decision::Denied(because) = decision else {
             panic!("{what}: {decision:?}");
         };
@@ -1879,7 +1893,7 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
     // The first page would hold the files as well, with all their text.
     let compare = format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2");
     assert_eq!(asked[LAST + STATUSES], compare);
-    assert_eq!(asked.len(), LAST + 1 + STATUSES + COMPARING);
+    assert_eq!(asked.len(), LAST + 1 + STATUSES + COMPARING + AGAIN);
     // Asked for once, however many are removed.
     let many = |status: &str| {
         let list: Vec<Value> = (0..150)
@@ -1958,7 +1972,7 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
         let (status, asked) = paths_asked(with_removed(bad.clone()));
         assert_eq!(status.diff_paths, None, "{bad:?}");
         assert_eq!(status.ci, bound(GateState::Passed));
-        assert_eq!(asked.len(), LAST + 2 + STATUSES);
+        assert_eq!(asked.len(), LAST + 2 + STATUSES + AGAIN);
         let (decision, event, _) = evaluated_on(&with_removed(bad.clone()));
         assert!(matches!(decision, Decision::Denied(_)), "{bad:?}");
         assert!(!format!("{event:?}").contains("ignore"));
