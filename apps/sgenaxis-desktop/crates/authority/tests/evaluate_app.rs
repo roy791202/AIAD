@@ -893,10 +893,42 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         "AIza",
         "ya29.",
         "eyJ",
+        "xoxc-",
+        "xoxd-",
+        "sk-svcacct-",
+        "sk-or-v1-",
+        "doo_v1_",
+        "dor_v1_",
+        "shpss_",
+        "shpca_",
+        "shppa_",
     ]
     .map(|prefix| (prefix, format!("{prefix}{plain}")))
     .to_vec();
+    // The same with `-` or `_` early on, where these formats have them.
+    shapes.extend(
+        [
+            "github_pat_",
+            "gldt-",
+            "dckr_pat_",
+            "sk-ant-",
+            "sk-svcacct-",
+            "pypi-AgEIcHlwaS5vcmc",
+            "pypi-AgENdGVzdC5weXBpLm9yZ",
+        ]
+        .map(|prefix| ("- comes first", format!("{prefix}-{plain}"))),
+    );
     shapes.extend([
+        ("% comes first", format!("xoxd-%2F{plain}")),
+        ("- further in", format!("eyJfake-made_{plain}")),
+        (
+            "words only",
+            format!("sk-admin-fake_made-up-{plain}-and-{plain}"),
+        ),
+        (
+            "letters only",
+            "Bearer fakeMade-UpFor_testsOnly-withNoDigit".to_owned(),
+        ),
         ("cut short", "ghp_FAKE".to_owned()),
         ("cut short", "github_pat_F".to_owned()),
         ("cut short", "xapp-1-F".to_owned()),
@@ -1315,12 +1347,12 @@ fn s_p3_02_6_broken_token_is_withheld() {
 
 #[test]
 fn s_p3_02_6_broken_token_of_another_kind_is_withheld() {
-    assert_broken_is_withheld(&credential_shapes()[20..40]);
+    assert_broken_is_withheld(&credential_shapes()[20..50]);
 }
 
 #[test]
 fn s_p3_02_6_broken_login_or_setting_is_withheld() {
-    assert_broken_is_withheld(&credential_shapes()[40..]);
+    assert_broken_is_withheld(&credential_shapes()[50..]);
 }
 
 #[test]

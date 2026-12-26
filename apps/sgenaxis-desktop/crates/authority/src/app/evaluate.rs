@@ -538,7 +538,7 @@ fn decoded(text: &str, skip: usize, bits: u32, value: impl Fn(u8) -> Option<u8>)
 /// The last value says whether a long one counts within a word too; it does not where words
 /// end like that, as in `task-`, `laughs_` or `kotlin_api_`. A prefix with capitals has to
 /// be written like that; the others are found in capitals as well.
-const PREFIXES: [(&str, &str, usize, bool); 47] = [
+const PREFIXES: [(&str, &str, usize, bool); 46] = [
     ("github_pat_", "-_", 1, true),
     ("ghp_", "", 1, true),
     ("gho_", "", 1, true),
@@ -581,7 +581,6 @@ const PREFIXES: [(&str, &str, usize, bool); 47] = [
     ("npm_", "", 16, false),
     ("hf_", "", 16, false),
     ("pypi-ageichlwas5vcmc", "-_", 1, false),
-    ("pypi-agendgvzdc5wexbplm9yz", "-_", 1, false),
     ("pypi-", "", 16, false),
     ("AIza", "-_", 16, false),
     ("ya29.", "-_", 10, false),
@@ -616,7 +615,7 @@ const SETTINGS: [&str; 20] = [
 /// in other ways there, because a name goes on in the next field.
 fn has_known_shape(mended: &Mended, together: bool, is_row: bool) -> bool {
     mended.lower.contains("-----begin")
-        || around(&mended.lower, "hooks.slack.com/services/").any(|(_, path)| !path.is_empty())
+        || mended.lower.contains("hooks.slack.com/services/")
         || has_prefixed_token(mended, together, is_row)
         || SETTINGS.iter().any(|name| is_set(&mended.lower, name))
         || has_bot_token(&mended.text)
