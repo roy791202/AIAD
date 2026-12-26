@@ -1346,3 +1346,29 @@ fn s_da_04_1_grant_changed_after_dispatch_reconciles() {
         assert_eq!(kinds(&run.events), ["ALLOWED", "RECONCILE"], "{case}");
     }
 }
+
+/// Anyone can hand in an `ALLOWED`, so executing looks at the text as well.
+#[test]
+fn s_p3_02_6_credential_like_text_is_neither_sent_nor_recorded() {
+    let mut world = World::new();
+    let mut granted = grant(2);
+    granted.grant_id = "grant-2".into();
+    granted.target = SECRET.into();
+    lock(&world.registry).register_verified(granted).unwrap();
+    world.request.target = SECRET.into();
+    world.answers([
+        Ok(status(|p| p.target = Some(SECRET.into()))),
+        Ok(merged(|_| ())),
+    ]);
+    let run = world.run();
+    assert!(matches!(run.outcome, Err(Refusal::Denied(_))));
+    assert_eq!(world.calls(), []);
+    assert_eq!(run.events.len(), 1);
+    assert_eq!(kind(&run.events[0].decision), "DENIED");
+    let written = format!("{:?}", run.events[0].to_fields());
+    assert!(
+        written.contains("withheld") && !written.contains("FAKE"),
+        "{written}"
+    );
+    assert!(lock(&world.store.0).records.is_empty());
+}

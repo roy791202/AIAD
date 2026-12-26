@@ -846,6 +846,394 @@ fn s_da_04_5_platform_fake_can_follow_something_else() {
     assert_eq!(fake.calls().len(), 6);
 }
 
+// --- S-P3-02-6 -----------------------------------------------------------------------
+
+/// What every text of the request becomes in the audit.
+const WITHHELD: &str = "(withheld: looks like a credential)";
+
+/// Made-up texts in the shapes that credentials have. Put together here, so that this file
+/// holds none in one piece.
+fn credential_shapes() -> Vec<(&'static str, String)> {
+    let body = "FAKE0Made1Up2For3The4Tests5Only6789A";
+    let hex = "0123456789abcdef".repeat(3);
+    let mut shapes: Vec<_> = [
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "xoxb-",
+        "xapp-",
+        "sk-",
+        "sk-ant-",
+        "sk-proj-",
+        "sk_live_",
+        "npm_",
+        "hf_",
+        "pypi-",
+        "AIza",
+        "ya29.",
+    ]
+    .map(|prefix| (prefix, format!("{prefix}{body}")))
+    .to_vec();
+    shapes.extend([
+        ("cut short", "ghp_FAKE".to_owned()),
+        ("cut short", "github_pat_F".to_owned()),
+        ("upper case", "GHP_FAKE0SECRET".to_owned()),
+        ("in a word", format!("xghp_{body}x")),
+        ("in a sentence", "please use ghp_FAKE0 for this".to_owned()),
+        ("AWS key ID", format!("AKIA{}", "FAKE".repeat(4))),
+        ("JWT", format!("eyJ{body}.eyJ{body}.{body}")),
+        (
+            "private key",
+            format!("-----BEGIN {} KEY-----\nFAKE", "RSA PRIVATE"),
+        ),
+        (
+            "address with login",
+            "https://someone:fake@example.test/x".to_owned(),
+        ),
+        (
+            "address with token",
+            "https://fake@example.test/x".to_owned(),
+        ),
+        ("password", "password=fake".to_owned()),
+        ("spaces", "Password : fake".to_owned()),
+        ("JSON", r#"{"access_token": "fake"}"#.to_owned()),
+        ("escaped JSON", r#"{\"secret\":\"fake\"}"#.to_owned()),
+        ("query", "https://example.test/?api_key=fake".to_owned()),
+        ("connection", format!("AccountName=x;Account{}=fake", "Key")),
+        ("header", format!("Authorization: Bearer {body}")),
+        ("bearer", format!("bearer {body}")),
+        ("bot token", format!("123456789:{body}")),
+        ("no known prefix", body.to_owned()),
+        (
+            "40 mixed",
+            "wJalr/UtnF3EMI+K7MDENG/bPxRfiCYFAKEk9Ab1".to_owned(),
+        ),
+        ("hex", hex),
+    ]);
+    shapes
+}
+
+type Field = (&'static str, fn(&mut AuthorityRequest, String));
+
+const FIELDS: [Field; 6] = [
+    ("subject", |r, text| r.subject = text),
+    ("resource", |r, text| r.resource = text),
+    ("target", |r, text| r.target = text),
+    ("head_sha", |r, text| r.head_sha = Some(text)),
+    ("asset version", |r, text| {
+        r.asset = Some(AssetVersion {
+            version: text,
+            digest: "sha256:0".into(),
+        })
+    }),
+    ("asset digest", |r, text| {
+        r.asset = Some(AssetVersion {
+            version: "1.2.0".into(),
+            digest: text,
+        })
+    }),
+];
+
+/// Everything passes for whatever is asked for, so that only the text speaks against it.
+fn granting_all(request: AuthorityRequest) -> World {
+    let mut world = World::qualified();
+    let mut grant = qualified_grant();
+    grant.subject = request.subject.clone();
+    grant.resource = request.resource.clone();
+    grant.target = request.target.clone();
+    let target = Some(request.target.clone());
+    world.registry = Box::new(OddRegistry(grant));
+    world.set_platform(|p| p.target = target.clone());
+    world.request = request;
+    world
+}
+
+/// Denied, and the event holds nothing of the texts that were asked for.
+#[track_caller]
+fn assert_withheld(world: &World, case: &str) -> AuditEvent {
+    let mut audit = RecordingAudit::default();
+    let decision = world.evaluate_into(&mut audit);
+    assert_eq!(kind(&decision), "DENIED", "{case}");
+    assert_eq!(audit.events.len(), 1, "{case}");
+    let event = audit.events.remove(0);
+    for text in [&event.subject, &event.resource, &event.target] {
+        assert_eq!(text, WITHHELD, "{case}");
+    }
+    let head = world.request.head_sha.as_ref();
+    assert_eq!(event.head_sha.as_deref(), head.map(|_| WITHHELD), "{case}");
+    let mut fixed = qualified_merge_snapshot().request;
+    fixed.action = world.request.action;
+    fixed.pr_number = world.request.pr_number;
+    fixed.subject = WITHHELD.into();
+    fixed.resource = WITHHELD.into();
+    fixed.target = WITHHELD.into();
+    fixed.head_sha = head.map(|_| WITHHELD.into());
+    fixed.asset = world.request.asset.as_ref().map(|_| AssetVersion {
+        version: WITHHELD.into(),
+        digest: WITHHELD.into(),
+    });
+    assert_eq!(event.operation_key, OperationKey::for_request(&fixed));
+    assert_eq!((&event.grant_id, event.grant_version), (&None, None));
+    // The same for the reason and the references, and for the answer to the caller.
+    let request = &world.request;
+    let mut asked = vec![&request.subject, &request.resource, &request.target];
+    asked.extend(&request.head_sha);
+    asked.extend(request.asset.iter().flat_map(|a| [&a.version, &a.digest]));
+    let why = format!(
+        "{:?} {:?}",
+        rationale(&event.decision),
+        rationale(&decision)
+    );
+    for text in asked.into_iter().filter(|t| t.len() > 3) {
+        assert!(!why.contains(text.as_str()), "{case}: {why}");
+    }
+    event
+}
+
+#[test]
+fn s_p3_02_6_credential_like_text_withheld() {
+    for (shape, text) in credential_shapes() {
+        for (field, set) in FIELDS {
+            // Nobody can tell a key from a commit by its digits alone.
+            if shape == "hex" && !["subject", "resource", "target"].contains(&field) {
+                continue;
+            }
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.clone());
+            let event = assert_withheld(&granting_all(request), &format!("{shape} in {field}"));
+            assert!(lists(&event, &format!("withheld:{field}")), "{event:?}");
+        }
+    }
+}
+
+/// Broken up, hidden in the text, or written in another way.
+#[test]
+fn s_p3_02_6_disguised_credential_is_withheld() {
+    let cases = [
+        ("line break", "ghp_\nFAKE0SECRET0FOR0TESTS"),
+        ("line break in the prefix", "gh\r\np_FAKE0SECRET0FOR0TESTS"),
+        ("spaces", "g h p _ F A K E"),
+        ("invisible", "gh\u{200b}p_FAKE0SECRET"),
+        (
+            "wide letters",
+            "\u{ff47}\u{ff48}\u{ff50}\u{ff3f}FAKE0SECRET",
+        ),
+        ("percent", "ghp%5FFAKE0SECRET"),
+        ("percent twice", "ghp%255FFAKE0SECRET"),
+        ("percent all", "%67%68%70%5f%46%41%4b%45"),
+        ("JSON escape", "ghp\\u005fFAKE0SECRET"),
+        ("byte escape", "\\x67hp_FAKE0SECRET"),
+        ("entity", "ghp&#95;FAKE0SECRET"),
+        ("hex entity", "ghp&#x5f;FAKE0SECRET"),
+        ("shell escape", "gh\\p_FAKE0SECRET"),
+        ("quotes", "gh''p_FAKE0SECRET"),
+        // `ghp_FAKE0SECRET`
+        ("base64", "Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 in a path", "feature/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 over two lines", "Z2hwX0Z\nBS0UwU0VDUkVU"),
+        // `x:ghp_FAKE0SECRET`
+        ("base64 further in", "eDpnaHBfRkFLRTBTRUNSRVQ="),
+        ("base64 twice", "WjJod1gwWkJTMFV3VTBWRFVrVlU="),
+        // `password=fake`, and `ghp_FAKE` with two bytes for each letter
+        ("base64 of a setting", "cGFzc3dvcmQ9ZmFrZQ=="),
+        ("base64, wide", "ZwBoAHAAXwBGAEEASwBFAA=="),
+        ("hex", "6768705f46414b4530534543524554"),
+        ("hex in capitals", "x6768705F46414B45"),
+        ("basic", "Basic c29tZW9uZTpmYWtl"),
+    ];
+    for (case, text) in cases {
+        for (field, set) in FIELDS {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.into());
+            assert_withheld(&granting_all(request), &format!("{case} in {field}"));
+        }
+    }
+}
+
+/// No part stays, neither where a text ends in the middle nor in the field beside it.
+#[test]
+fn s_p3_02_6_credential_cut_across_fields_is_withheld() {
+    let whole = "github_pat_FAKE0SECRET0FOR0TESTS";
+    for cut in 1..whole.len() {
+        let (first, second) = whole.split_at(cut);
+        let mut request = qualified_merge_snapshot().request;
+        request.subject = format!("agent-{first}");
+        request.resource = format!("{second}/repo");
+        assert_withheld(&granting_all(request.clone()), &format!("cut at {cut}"));
+        request.subject = "agent-x".into();
+        request.resource = format!("example/{first}");
+        request.target = second.into();
+        assert_withheld(&granting_all(request), &format!("later, cut at {cut}"));
+    }
+}
+
+/// Where the text would travel further than into the audit, it is not handed on either.
+#[test]
+fn s_p3_02_6_nobody_is_asked_with_the_text() {
+    struct Nobody;
+    impl RegistryPort for Nobody {
+        fn grant(&self, _: &AuthorityRequest) -> Result<Option<Grant>, PortError> {
+            panic!("the registry was asked")
+        }
+        fn register_verified(&mut self, _: Grant) -> Result<(), PortError> {
+            unreachable!()
+        }
+        fn revoke(&mut self, _: &str) -> Result<(), PortError> {
+            unreachable!()
+        }
+    }
+    impl PlatformStatusPort for Nobody {
+        fn status(&self, _: &AuthorityRequest) -> Result<PlatformStatus, PortError> {
+            panic!("the platform was asked")
+        }
+    }
+    struct Watching(FakePolicy);
+    impl PolicyPort for Watching {
+        fn policy(&self, request: &AuthorityRequest) -> Result<PolicyStatus, PortError> {
+            assert!(!format!("{request:?}").contains(SECRET));
+            self.0.policy(request)
+        }
+    }
+    let mut world = World::qualified();
+    world.request.resource = format!("example/{SECRET}");
+    world.registry = Box::new(Nobody);
+    world.platform = Box::new(Nobody);
+    let policy = qualified_merge_snapshot().policy.unwrap();
+    world.policy = Box::new(Watching(FakePolicy::new(
+        policy.policy_digest.clone(),
+        policy.loop_fingerprint,
+    )));
+    let event = assert_withheld(&world, "nobody");
+    // What does not come from the request is still there.
+    assert_eq!(event.time, "2026-12-15T00:00:00Z");
+    assert_eq!(event.policy_digest, policy.policy_digest);
+}
+
+/// The caller, who knows the request, gets the ID of the event with the answer. The event
+/// names the action, the pull request and the fields that were at fault.
+#[test]
+fn s_p3_02_6_event_can_be_matched_to_its_request() {
+    let file = temp_file("withheld");
+    let mut store = FileAuditStore::open(&file).unwrap();
+    let mut answers = Vec::new();
+    for number in [7, 8, 8] {
+        let mut world = World::qualified();
+        world.request.pr_number = Some(number);
+        world.request.target = SECRET.into();
+        let decision = world.evaluate_into(&mut store);
+        let refs = &rationale(&decision).evidence_refs;
+        let id = refs.iter().find_map(|r| r.strip_prefix("decision:"));
+        answers.push((number, id.expect("no ID").to_owned()));
+    }
+    let written = lines(&file);
+    assert_eq!(written.len(), answers.len());
+    for ((number, id), line) in answers.iter().zip(&written) {
+        assert_eq!(written.iter().filter(|l| l.contains(id)).count(), 1);
+        assert!(
+            line.contains(&format!("\"decision_id\":\"{id}\"")),
+            "{line}"
+        );
+        assert!(line.contains(&format!("1:{number}")), "{line}");
+        assert!(line.contains("pr.merge") && line.contains("withheld:target"));
+        assert!(!line.contains("FAKE"), "{line}");
+    }
+    assert!(FileAuditStore::open(&file).is_ok());
+}
+
+/// An event is never left out because of the text, whatever else is missing.
+#[test]
+fn s_p3_02_6_withheld_request_is_always_recorded() {
+    for action in [
+        Action::PrMerge,
+        Action::AssetPublish,
+        Action::Forbidden(ForbiddenAction::SelfGrant),
+    ] {
+        let mut world = World::qualified();
+        world.request.action = action;
+        world.request.subject = SECRET.into();
+        world.clock = Box::new(Failing(PortError::Unavailable));
+        world.policy = Box::new(Failing(PortError::Rejected));
+        let event = assert_withheld(&world, action.as_str());
+        assert_eq!(event.action, action.as_str());
+        assert_placeholders(&event, true, true);
+    }
+    // If it cannot be recorded, it is denied all the same and says nothing more.
+    for (fail_id, fail_append) in [(true, false), (false, true)] {
+        let mut world = World::qualified();
+        world.request.subject = SECRET.into();
+        let mut audit = RecordingAudit {
+            fail_id,
+            fail_append,
+            ..Default::default()
+        };
+        let decision = world.evaluate_into(&mut audit);
+        assert_eq!(kind(&decision), "DENIED");
+        assert!(!format!("{decision:?}").contains("FAKE"));
+        let refs = &rationale(&decision).evidence_refs;
+        assert!(!refs.iter().any(|r| r.starts_with("decision:")), "{refs:?}");
+    }
+}
+
+/// A text too long to look through is not recorded unseen.
+#[test]
+fn s_p3_02_6_text_that_is_too_long_is_withheld() {
+    for (length, withheld) in [(4096, false), (4097, true), (3_000_000, true)] {
+        let mut request = qualified_merge_snapshot().request;
+        request.target = "a-".repeat(length / 2) + &"b".repeat(length % 2);
+        let world = granting_all(request);
+        if withheld {
+            assert_withheld(&world, "long");
+        } else {
+            let (_, event) = world.evaluate();
+            assert_eq!(event.target, world.request.target);
+        }
+    }
+}
+
+/// Names as they are used every day are recorded as they are, and can be allowed.
+#[test]
+fn s_p3_02_6_ordinary_names_are_kept() {
+    for name in [
+        "roy791202/AIAD",
+        "example/token-service",
+        "example/secrets",
+        "example/password_reset",
+        "example/highs_and_lows",
+        "feature/PD-P3-DA-AUDIT-02-redact",
+        "feature/PD-P3-DA-DIFFSCOPE-02-Another-Long-Name-2026",
+        "task-list-for-the-release-of-2026",
+        "release/asia-northeast1-rollout",
+        "example/SomeRepositoryName2WithLongDescription",
+        "example/npm_package_publishing",
+        "example/basic-lamp",
+        "agent-123e4567-e89b-12d3-a456-426614174000",
+        "https://github.com/example/repo",
+        "\u{4f7f}\u{7528}\u{8005}/\u{5c08}\u{6848}",
+        "100%",
+        "a\\b",
+        "a&#b",
+        "%5",
+    ] {
+        for (field, set) in &FIELDS[..3] {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, name.into());
+            let world = granting_all(request);
+            let (decision, event) = world.evaluate();
+            assert_eq!(kind(&decision), "ALLOWED", "{name} in {field}");
+            let recorded = [event.subject, event.resource, event.target];
+            assert!(recorded.contains(&name.to_owned()), "{name} in {field}");
+        }
+    }
+    let mut request = support::qualified_publish_snapshot().request;
+    request.asset.as_mut().unwrap().version = format!("1.2.0+{OTHER_HEAD}");
+    let (_, event) = granting_all(request.clone()).evaluate();
+    assert_eq!(event.operation_key, OperationKey::for_request(&request));
+}
+
 // --- Audit file ----------------------------------------------------------------------
 
 /// A path of its own under the target directory, with nothing there.
