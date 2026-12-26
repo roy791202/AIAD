@@ -287,7 +287,8 @@ fn s_p3_08_9_bad_policy_file_denies() {
 
     let nested = "[".repeat(200) + &"]".repeat(200);
     let mut not_text = text.clone().into_bytes();
-    let place = text.find("acceptance").unwrap();
+    // Within a name, where any other letter would be fine.
+    let place = text.find("tests").unwrap();
     not_text[place] = 0xff;
     for (case, bytes) in [
         ("empty", Vec::new()),
@@ -762,12 +763,26 @@ fn s_p3_08_10_unclear_answer_denies() {
 #[test]
 fn s_p3_08_10_file_is_read_as_it_is_stored() {
     for length in 0..8 {
-        for byte in [0, 0x7f, 0xff] {
-            let bytes = [vec![byte; length], b"\r\n".to_vec()].concat();
+        for part in [[0; 3], [0x7f; 3], [0xff; 3], [0xfb, 0xef, 0xbe]] {
+            let bytes = [part.repeat(length), b"\r\n".to_vec()].concat();
             let site = Site::holding(&bytes);
             let secrets = FakeSecretSource::with_secret(SECRET);
             assert_eq!(TrustedFile::new(&site, &secrets).read(), Ok(bytes));
         }
+    }
+    // Filled up in the middle, with other signs in between, or cut off: not for the size.
+    for (content, size) in [
+        ("QQ==QQ==", 2),
+        ("QUFB QUFB", 6),
+        ("QUFB\tQUFB", 6),
+        ("QUFBQQ", 4),
+    ] {
+        let mut answer = contents(&vec![b'A'; size]);
+        answer["content"] = json!(content);
+        let site = Site::with(ended(Some(0), head_of_main()), ended(Some(0), answer));
+        let secrets = FakeSecretSource::with_secret(SECRET);
+        let read = TrustedFile::new(&site, &secrets).read();
+        assert!(read.is_err(), "{content}: {read:?}");
     }
     // As the platform wrote it.
     let mut answer = contents(b"[package]\nname = \"eluslot-authority\"\nversion = \"0.1.0\"\n");
@@ -817,6 +832,8 @@ fn s_p3_08_10_local_stop_only_stops() {
         there("missing"),
         there("no_folder"),
         PathBuf::from("STOP"),
+        // The folder is there, but it depends on where the program was started.
+        PathBuf::from("./STOP"),
         PathBuf::from("./no_folder/STOP"),
         PathBuf::new(),
         folder.ancestors().last().unwrap().to_path_buf(),
