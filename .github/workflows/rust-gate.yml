@@ -1,6 +1,8 @@
 name: Rust baseline gate
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,4 +66,4 @@ jobs:
       - name: Retained acceptance and guard tests
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
-        run: python -I -m pytest -o pythonpath=. tests/test_added_test_disables.py tests/test_ai_hooks.py tests/test_pd_live_cli_smoke_01.py tests/test_pd_m2_e2e_loop_01.py tests/test_pd_mcp_live_smoke_01.py tests/test_pd_rel_02_wix.py tests/test_pd_release_rec_01.py -q
+        run: python -I -m pytest -o pythonpath=. tests/test_added_test_disables.py tests/test_ai_hooks.py tests/test_ci_main_push.py tests/test_pd_live_cli_smoke_01.py tests/test_pd_m2_e2e_loop_01.py tests/test_pd_mcp_live_smoke_01.py tests/test_pd_rel_02_wix.py tests/test_pd_release_rec_01.py -q
