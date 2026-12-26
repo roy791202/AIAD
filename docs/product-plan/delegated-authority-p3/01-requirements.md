@@ -74,7 +74,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **INV-P3-15 設定檔自我保護＋可信 base**：受保護路徑清單檔與 repo 白名單設定檔本身屬受保護路徑；兩者一律從**可信 base 讀取**，絕不採用 PR 自帶版本（防以改清單繞過）。改名／搬移後的舊路徑由讀取 adapter 提供並一併比對。
 - **INV-P3-12 真實 CLI 窄指令**：GitHub adapter 僅能組白名單指令；源碼掃描阻擋 `--admin`、`gh api` 寫入動詞、force；token 權限過大即拒絕、測試／正式分開（FR-P3-9／CS-P3-10）。
 - **INV-P3-13 合併寫入不重試**：任何真實合併寫入一律不自動重試；回應遺失／不明→RECONCILE（NFR 可用性；與 P2 S-DA-06-3 一致）。
-- **INV-P3-14 證據綁定 head**：review／CI／保護狀態等證據必須綁定被判定與將被合併的那個 head；證據對不上 head 不算滿足；變更檔案清單讀取不完整→不視為安全（fail-safe，非 ALLOWED）。
+- **INV-P3-14 證據綁定 head**：review／CI／保護狀態等證據必須綁定被判定與將被合併的那個 head；證據對不上 head 不算滿足；變更檔案清單讀取不完整→不視為安全（fail-safe，非 ALLOWED）。`ci`、`security` 另需驗證 App 對該 head 的確認（Owner 2026-12-26 決定，[09 §2](09-open-decisions.md)）。
 
 > 以上每條都要在步驟 5（BDD）寫成可觀察情境（含負向），步驟 6（TDD）寫成測試；結構性保證走型別層＋源碼掃描，不靠執行期斷言。
 
