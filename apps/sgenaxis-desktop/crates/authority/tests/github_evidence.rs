@@ -10,6 +10,7 @@ use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
 use eluslot_authority::adapters::github::status::{
     EvidenceSources, GitHubStatus, RequiredCheck, RequiredStatus,
 };
+use eluslot_authority::adapters::idempotency_file::FileIdempotencyStore;
 use eluslot_authority::adapters::idempotency_mem::InMemoryIdempotencyStore;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
@@ -24,8 +25,9 @@ use eluslot_authority::core::evaluator::authorize;
 use eluslot_authority::ports::*;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier, Mutex};
 use support::{qualified_merge_snapshot, HEAD};
 use GateState::{Failed, Passed, Pending, Unknown};
 
@@ -865,11 +867,6 @@ impl AuditStorePort for Kept {
 /// What becomes of a merge that was sent, each time it is looked at.
 fn reconciled(sites: &[Site]) -> Vec<ExecutorOutcome> {
     let sample = qualified_merge_snapshot();
-    let identity = || {
-        MockIdentity::default()
-            .with_issuer("owner")
-            .with_approval("owner", "approval-1")
-    };
     let mut registry = InMemoryRegistry::new(Arc::new(identity()));
     let grant = sample.grant.unwrap();
     let version = grant.version;
@@ -987,27 +984,40 @@ fn known() -> RequestSnapshot {
     qualified_merge_snapshot()
 }
 
+fn identity() -> MockIdentity {
+    MockIdentity::default()
+        .with_issuer("owner")
+        .with_approval("owner", "approval-1")
+}
+
 fn with_ports<T>(
     known: &RequestSnapshot,
     runner: &Merging,
     audit: &mut dyn AuditStorePort,
-    act: impl FnOnce(&mut ExecutePorts<'_>) -> T,
+    act: impl FnOnce(ExecutePorts<'_>) -> T,
 ) -> T {
-    let identity = || {
-        MockIdentity::default()
-            .with_issuer("owner")
-            .with_approval("owner", "approval-1")
-    };
     let mut registry = InMemoryRegistry::new(Arc::new(identity()));
     if let Some(grant) = known.grant.clone() {
         registry.register_verified(grant).unwrap();
     }
+    let mut store = InMemoryIdempotencyStore::default();
+    with_kept(known, runner, audit, (&registry, &mut store), act)
+}
+
+/// With grants and records that are there before and afterwards.
+fn with_kept<T>(
+    known: &RequestSnapshot,
+    runner: &dyn CommandRunner,
+    audit: &mut dyn AuditStorePort,
+    (registry, idempotency): (&dyn RegistryPort, &mut dyn IdempotencyStorePort),
+    act: impl FnOnce(ExecutePorts<'_>) -> T,
+) -> T {
     let policy = FakePolicy::new("", "");
     policy.set_answer(Ok(known.policy.clone().unwrap()));
     let secrets = FakeSecretSource::with_secret(SECRET);
-    act(&mut ExecutePorts {
+    act(ExecutePorts {
         evidence: EvaluatePorts {
-            registry: &registry,
+            registry,
             identity: &identity(),
             certification: &FakeCertification::new(known.certification.unwrap()),
             clock: &FixedClock::new(known.now.clone().unwrap()),
@@ -1015,7 +1025,7 @@ fn with_ports<T>(
             platform: &GitHubStatus::new(runner, &secrets, sources()),
             audit,
         },
-        idempotency: &mut InMemoryIdempotencyStore::default(),
+        idempotency,
         merge: &mut GitHubMergeExecutor::new(runner, &secrets),
         publish: None,
     })
@@ -1029,22 +1039,25 @@ fn asked(
     runner: &Merging,
     audit: &mut dyn AuditStorePort,
 ) -> (Decision, Outcome) {
-    with_ports(known, runner, audit, |ports| {
+    with_ports(known, runner, audit, |mut ports| {
         let decision = evaluate(&mut ports.evidence, &known.request);
-        let outcome = execute(ports, &known.request, &decision);
+        let outcome = execute(&mut ports, &known.request, &decision);
         (decision, outcome)
+    })
+}
+
+fn made_up() -> Decision {
+    Decision::Allowed(Rationale {
+        reason: "says who".into(),
+        evidence_refs: vec!["nothing".into()],
     })
 }
 
 /// Executed with a decision that nobody made.
 fn insisted(known: &RequestSnapshot, runner: &Merging) -> Outcome {
-    let made_up = Decision::Allowed(Rationale {
-        reason: "says who".into(),
-        evidence_refs: vec!["nothing".into()],
-    });
     let mut audit = Kept::default();
-    let outcome = with_ports(known, runner, &mut audit, |ports| {
-        execute(ports, &known.request, &made_up)
+    let outcome = with_ports(known, runner, &mut audit, |mut ports| {
+        execute(&mut ports, &known.request, &made_up())
     });
     let is_allowed = |e: &AuditEvent| matches!(e.decision, Decision::Allowed(_));
     assert!(outcome.is_ok() || !audit.0.iter().any(is_allowed));
@@ -1162,6 +1175,17 @@ fn s_p3_03_4_nothing_is_sent_unless_all_is_met() {
     }
 }
 
+/// A path of its own under the target directory, with nothing there.
+fn no_file(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("github_evidence");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join(format!("{name}.jsonl"));
+    if file.exists() {
+        std::fs::remove_file(&file).unwrap();
+    }
+    file
+}
+
 /// The audit file after a merge that worked, was refused, and ended unclearly.
 #[test]
 fn s_p3_03_7_no_secret_in_audit() {
@@ -1198,12 +1222,7 @@ fn s_p3_03_7_no_secret_in_audit() {
             json!(null),
         ),
     ] {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("github_evidence");
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join(format!("{name}.jsonl"));
-        if file.exists() {
-            std::fs::remove_file(&file).unwrap();
-        }
+        let file = no_file(name);
         let mut runner = Merging::new(Site::ready());
         (runner.answer, runner.after) = (answer, after);
         let mut store = FileAuditStore::open(&file).unwrap();
@@ -1226,4 +1245,495 @@ fn s_p3_03_7_no_secret_in_audit() {
         // Evaluated, allowed to be sent, and what came of it.
         assert_eq!(lines.len(), 3, "{name}: {text}");
     }
+}
+
+// --- After it was sent, and after a restart ------------------------------------------------
+
+use ExecutorOutcome::{CompleteAndTrigger, NoDuplicateEffect, Reconcile};
+
+const NOW: &str = "2026-12-15T00:00:00Z";
+
+/// What is left when a process ends: the platform, the grants, and the records in a file.
+struct World {
+    merging: Merging,
+    registry: Mutex<InMemoryRegistry>,
+    records: PathBuf,
+}
+
+/// The registry, locked for one call at a time.
+struct Grants<'a>(&'a Mutex<InMemoryRegistry>);
+
+impl RegistryPort for Grants<'_> {
+    fn grant(&self, request: &AuthorityRequest) -> Result<Option<Grant>, PortError> {
+        self.0.lock().unwrap().grant(request)
+    }
+    fn register_verified(&mut self, _: Grant) -> Result<(), PortError> {
+        unreachable!("the engine issues no grant")
+    }
+    fn revoke(&mut self, _: &str) -> Result<(), PortError> {
+        unreachable!("the engine revokes no grant")
+    }
+}
+
+/// One process: it starts, does one thing, and ends.
+struct Run<'a> {
+    world: &'a World,
+    now: &'a str,
+    /// Called once the platform has done what it was asked for: with how many commands there
+    /// were before, and whether this one is the merge. `false`: its answer never arrives.
+    answers: &'a dyn Fn(usize, bool) -> bool,
+    commands: AtomicUsize,
+}
+
+impl CommandRunner for Run<'_> {
+    fn run(&self, program: &str, args: &[&str], secret: Option<&Secret>) -> CommandAnswer {
+        let answer = self.world.merging.run(program, args, secret);
+        let before = self.commands.fetch_add(1, Ordering::SeqCst);
+        if (self.answers)(before, args[0] != "api") {
+            answer
+        } else {
+            Err(PortError::Unavailable("timed out".into()))
+        }
+    }
+}
+
+impl Run<'_> {
+    fn with<T>(&self, act: impl FnOnce(ExecutePorts<'_>, &AuthorityRequest) -> T) -> (T, Kept) {
+        let mut known = known();
+        known.now = Some(self.now.into());
+        let mut audit = Kept::default();
+        let mut store = FileIdempotencyStore::open(&self.world.records).unwrap();
+        let grants = Grants(&self.world.registry);
+        let result = with_kept(&known, self, &mut audit, (&grants, &mut store), |ports| {
+            act(ports, &known.request)
+        });
+        (result, audit)
+    }
+
+    fn execute(&self) -> (Outcome, Kept) {
+        self.with(|mut ports, request| execute(&mut ports, request, &made_up()))
+    }
+
+    fn reconcile(&self) -> (Outcome, Kept) {
+        self.with(|ports, request| {
+            let (evidence, idempotency) = (ports.evidence, ports.idempotency);
+            let ports = &mut ReconcilePorts {
+                evidence,
+                idempotency,
+            };
+            reconcile(ports, request)
+        })
+    }
+}
+
+impl World {
+    /// `after` is what the platform shows once the merge was sent.
+    fn new(name: &str, answer: CommandAnswer, after: Site) -> World {
+        let mut merging = Merging::new(Site::ready());
+        (merging.answer, merging.after) = (answer, after);
+        let mut registry = InMemoryRegistry::new(Arc::new(identity()));
+        registry.register_verified(known().grant.unwrap()).unwrap();
+        let records = no_file(name);
+        FileIdempotencyStore::create(&records).unwrap();
+        World {
+            merging,
+            registry: Mutex::new(registry),
+            records,
+        }
+    }
+
+    fn run(&self) -> Run<'_> {
+        self.run_with(&|_, _| true)
+    }
+
+    fn run_with<'a>(&'a self, answers: &'a dyn Fn(usize, bool) -> bool) -> Run<'a> {
+        Run {
+            world: self,
+            now: NOW,
+            answers,
+            commands: AtomicUsize::new(0),
+        }
+    }
+
+    fn revoke(&self) {
+        self.registry.lock().unwrap().revoke("grant-1").unwrap();
+    }
+
+    fn sends(&self) -> usize {
+        self.merging.sent().len()
+    }
+
+    fn record(&self) -> Option<OperationRecord> {
+        let store = FileIdempotencyStore::open(&self.records).unwrap();
+        let key = OperationKey::for_request(&known().request);
+        store.state(&key).unwrap()
+    }
+
+    /// How often the pull request itself was asked for since it was sent.
+    fn looks(&self) -> usize {
+        let asked = self.merging.after.asked.lock().unwrap();
+        asked.iter().filter(|path| *path == PULL).count()
+    }
+
+    /// Sent once, and it waits for someone to settle it: with the version and the time with
+    /// which it was sent.
+    fn assert_waits(&self, case: &str) {
+        let expected = OperationRecord {
+            grant_version: 1,
+            reserved_at: NOW.into(),
+            state: OperationState::InFlight,
+        };
+        assert_eq!(self.record(), Some(expected), "{case}");
+        assert_eq!(self.sends(), 1, "{case}");
+    }
+
+    /// However often it starts anew, nothing is sent and nothing is settled.
+    fn assert_stays(&self, case: &str) {
+        for _ in 0..2 {
+            // The record alone decides, so the platform is not even asked.
+            let program = self.run();
+            assert_eq!(program.execute().0, Ok(Reconcile), "{case}");
+            assert_eq!(program.commands.into_inner(), 0, "{case}");
+
+            let looks = self.looks();
+            let (outcome, audit) = self.run().reconcile();
+            assert_eq!(outcome, Ok(Reconcile), "{case}");
+            assert!(self.looks() > looks, "{case}");
+            assert_reconciles(&audit, case);
+            self.assert_waits(case);
+        }
+    }
+}
+
+/// The last event says so, and promises neither another try nor that it is undone.
+fn assert_reconciles(audit: &Kept, case: &str) {
+    let last = audit.0.last().unwrap();
+    let Decision::Reconcile(why) = &last.decision else {
+        panic!("{case}: {last:?}");
+    };
+    for promise in ["undo", "undone", "roll", "revert", "retry", "again"] {
+        assert!(!why.reason.contains(promise), "{case}: {why:?}");
+    }
+}
+
+fn has_ref(audit: &Kept, evidence: &str) -> bool {
+    let last = audit.0.last().unwrap();
+    matches!(&last.decision, Decision::Reconcile(why) if why.evidence_refs.iter().any(|r| r == evidence))
+}
+
+fn no_answer() -> CommandAnswer {
+    Err(PortError::Unavailable("timed out".into()))
+}
+
+/// Merged, but the checks have not started.
+fn unchecked() -> Site {
+    Site::merged().with(PUSHED, runs(&[]))
+}
+
+#[test]
+fn s_p3_04_3_ambiguous_reconciles() {
+    let cut_off = CommandOutput {
+        exit_code: None,
+        stdout: String::new(),
+        stderr: String::new(),
+    };
+    let elsewhere = || Site::merged().change(PULL, |p| p["base"]["ref"] = json!("main"));
+    let other_head = || Site::merged().change(PULL, |p| p["head"]["sha"] = json!(OTHER));
+    let cases: [(&str, CommandAnswer, Site, &str); 8] = [
+        ("cut off", Ok(cut_off), Site::ready(), "remote:not_applied"),
+        (
+            "error",
+            ended(1, "HTTP 502"),
+            Site::ready(),
+            "remote:not_applied",
+        ),
+        (
+            "error, but merged",
+            ended(1, "HTTP 502"),
+            Site::merged(),
+            "remote:applied",
+        ),
+        // It ended well, and yet the platform does not show it.
+        (
+            "not shown",
+            ended(0, ""),
+            Site::ready(),
+            "remote:not_applied",
+        ),
+        ("unchecked", ended(0, ""), unchecked(), "remote:applied"),
+        ("elsewhere", ended(0, ""), elsewhere(), "remote:unknown"),
+        ("other head", ended(0, ""), other_head(), "remote:unknown"),
+        (
+            "unreadable",
+            ended(0, ""),
+            Site::merged().without(PULL),
+            "missing:platform",
+        ),
+    ];
+    for (case, answer, after, evidence) in cases {
+        let mut world = World::new("ambiguous", answer, after);
+        let (outcome, audit) = world.run().execute();
+        assert_eq!(outcome, Ok(Reconcile), "{case}");
+        // The real state was looked at before saying so.
+        assert!(world.looks() > 0, "{case}");
+        assert!(has_ref(&audit, evidence), "{case}: {:?}", audit.0.last());
+        assert_reconciles(&audit, case);
+        world.assert_waits(case);
+        if case != "error, but merged" {
+            world.assert_stays(case);
+        }
+
+        // Only what the platform shows settles it.
+        world.merging.after = Site::merged();
+        assert_eq!(world.run().reconcile().0, Ok(CompleteAndTrigger), "{case}");
+        for outcome in [world.run().execute().0, world.run().reconcile().0] {
+            assert_eq!(outcome, Ok(NoDuplicateEffect), "{case}");
+        }
+        assert_eq!(world.sends(), 1, "{case}");
+    }
+}
+
+/// Others look at it, and try it as well, while it is being sent and afterwards.
+#[test]
+fn s_p3_04_3_others_at_the_same_time_send_nothing() {
+    let mut world = World::new("others", ended(0, ""), unchecked());
+    let others = |_: usize, is_merge: bool| {
+        if is_merge {
+            world.assert_stays("being sent");
+        }
+        true
+    };
+    let outcome = world.run_with(&others).execute().0;
+    assert_eq!(outcome, Ok(Reconcile));
+    world.assert_waits("sent");
+
+    // Checked by now: one of those who look settles it, and those who try send nothing.
+    world.merging.after = Site::merged();
+    for _ in 0..10 {
+        world.records = no_file("others");
+        let mut store = FileIdempotencyStore::create(&world.records).unwrap();
+        let key = OperationKey::for_request(&known().request);
+        assert_eq!(store.reserve(&key, 1, NOW), Ok(None));
+        let start = Barrier::new(6);
+        let answers: Vec<Outcome> = std::thread::scope(|scope| {
+            let (world, start) = (&world, &start);
+            let act = |tries: bool| {
+                move || {
+                    start.wait();
+                    let run = world.run();
+                    let done = if tries {
+                        run.execute()
+                    } else {
+                        run.reconcile()
+                    };
+                    done.0
+                }
+            };
+            let threads: Vec<_> = (0..6).map(|n| scope.spawn(act(n % 2 == 0))).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        let count = |outcome| answers.iter().filter(|a| **a == Ok(outcome)).count();
+        assert_eq!(count(CompleteAndTrigger), 1, "{answers:?}");
+        let rest = count(Reconcile) + count(NoDuplicateEffect);
+        assert_eq!(rest, 5, "{answers:?}");
+        assert_eq!(world.sends(), 1);
+    }
+}
+
+/// The records cannot be written, or only in part, at any moment. What was sent stays sent;
+/// what is not on record as sent is not sent.
+#[test]
+fn s_p3_04_3_interrupted_records_send_nothing_again() {
+    let commands = {
+        let world = World::new("interrupted", ended(0, ""), Site::merged());
+        let run = world.run();
+        assert_eq!(run.execute().0, Ok(CompleteAndTrigger));
+        run.commands.into_inner()
+    };
+    let (mut before, mut after) = (0, 0);
+    for at in 0..commands {
+        for is_gone in [true, false] {
+            let case = format!("command {at}, gone: {is_gone}");
+            let world = World::new("interrupted", ended(0, ""), Site::merged());
+            let (records, aside) = (&world.records, world.records.with_extension("aside"));
+            let interrupt = |now: usize, _: bool| {
+                if now == at && is_gone {
+                    std::fs::rename(records, &aside).unwrap();
+                } else if now == at {
+                    std::fs::copy(records, &aside).unwrap();
+                    let text = std::fs::read_to_string(records).unwrap();
+                    std::fs::write(records, text + "{\"id\":").unwrap();
+                }
+                true
+            };
+            let (outcome, _) = world.run_with(&interrupt).execute();
+            if world.sends() == 0 {
+                assert!(
+                    matches!(outcome, Err(Refusal::Blocked(_))),
+                    "{case}: {outcome:?}"
+                );
+                before += 1;
+            } else {
+                assert_eq!(outcome, Ok(Reconcile), "{case}");
+                after += 1;
+            }
+            // With such records the engine does not even start.
+            assert!(FileIdempotencyStore::open(records).is_err(), "{case}");
+
+            // A person has put them right.
+            std::fs::rename(&aside, records).unwrap();
+            if world.sends() == 0 {
+                assert_eq!(world.record(), None, "{case}");
+                continue;
+            }
+            world.assert_waits(&case);
+            assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+            assert_eq!(world.run().reconcile().0, Ok(CompleteAndTrigger), "{case}");
+            assert_eq!(world.sends(), 1, "{case}");
+        }
+    }
+    assert!(before > 0 && after > 0, "{before} {after}");
+}
+
+/// After a restart it is earlier than when it was sent, or there is no time at all. The
+/// record keeps its time, and nothing is sent.
+#[test]
+fn s_p3_04_3_clock_going_back_sends_nothing() {
+    for now in [
+        "2026-12-14T23:59:59Z",
+        // Before the grant was valid.
+        "2026-11-30T00:00:00Z",
+        "1970-01-01T00:00:00Z",
+        "",
+        "yesterday",
+    ] {
+        let mut world = World::new("clock", no_answer(), Site::ready());
+        assert_eq!(world.run().execute().0, Ok(Reconcile));
+        let run = || Run { now, ..world.run() };
+        for _ in 0..2 {
+            assert_eq!(run().execute().0, Ok(Reconcile), "{now}");
+            assert_eq!(run().reconcile().0, Ok(Reconcile), "{now}");
+            world.assert_waits(now);
+        }
+        // Without a real time there is no result either.
+        world.merging.after = Site::merged();
+        let is_real = now.starts_with("2026");
+        let expected = if is_real {
+            CompleteAndTrigger
+        } else {
+            Reconcile
+        };
+        let run = Run { now, ..world.run() };
+        assert_eq!(run.reconcile().0, Ok(expected), "{now}");
+        assert_eq!(world.sends(), 1, "{now}");
+    }
+}
+
+/// Whether the answer arrives or not: once the grant is revoked, nothing settles it, even
+/// though the platform shows it merged and checked.
+#[test]
+fn s_p3_04_5_revoke_after_dispatch_reconciles() {
+    for (case, answer) in [("answered", ended(0, "")), ("no answer", no_answer())] {
+        let world = World::new("revoked", answer, Site::merged());
+        let revoke = |_: usize, is_merge: bool| {
+            if is_merge {
+                world.revoke();
+            }
+            true
+        };
+        let (outcome, audit) = world.run_with(&revoke).execute();
+        assert_eq!(outcome, Ok(Reconcile), "{case}");
+        assert!(world.looks() > 0, "{case}");
+        assert!(has_ref(&audit, "remote:applied"), "{case}");
+        assert_reconciles(&audit, case);
+        world.assert_waits(case);
+        world.assert_stays(case);
+
+        // A new grant is not the one with which it was sent.
+        let mut anew = known().grant.unwrap();
+        anew.version = 2;
+        let mut registry = world.registry.lock().unwrap();
+        registry.register_verified(anew).unwrap();
+        drop(registry);
+        world.assert_stays(case);
+    }
+}
+
+/// Revoked only after a restart, or while the platform is being asked.
+#[test]
+fn s_p3_04_5_revoke_after_restart_reconciles() {
+    let world = World::new("revoked_later", no_answer(), Site::merged());
+    assert_eq!(world.run().execute().0, Ok(Reconcile));
+    world.revoke();
+    world.assert_stays("revoked later");
+    // Before it is sent, it stops the merge.
+    let world = World::new("revoked_before", ended(0, ""), Site::merged());
+    world.revoke();
+    let outcome = world.run().execute().0;
+    assert!(matches!(outcome, Err(Refusal::Denied(_))), "{outcome:?}");
+    assert_eq!((world.sends(), world.record()), (0, None));
+}
+
+/// From one command on there is no answer any more, or only to this one, wherever that is.
+#[test]
+fn s_p3_04_6_timeout_reconcile_not_retry() {
+    let count = |run: Run<'_>| {
+        let outcome = run.execute().0;
+        (outcome, run.commands.into_inner())
+    };
+    let world = World::new("timeout", ended(0, ""), Site::merged());
+    let (outcome, commands) = count(world.run());
+    assert_eq!(outcome, Ok(CompleteAndTrigger));
+
+    let (mut before, mut after) = (0, 0);
+    for at in 0..commands {
+        for is_for_good in [true, false] {
+            let case = format!("command {at} of {commands}, for good: {is_for_good}");
+            let world = World::new("timeout", ended(0, ""), Site::merged());
+            let fails = |now: usize, _: bool| now != at && !(is_for_good && now > at);
+            let (outcome, asked) = count(world.run_with(&fails));
+            // It asks no more often than without a time-out.
+            assert!(asked <= commands, "{case}: {asked}");
+            if world.sends() == 0 {
+                assert!(outcome.is_err(), "{case}: {outcome:?}");
+                assert_eq!(world.record(), None, "{case}");
+                before += 1;
+                continue;
+            }
+            // Behind the merge, one lost answer counts if the result depends on it.
+            let sent_at = world.merging.before.asked.lock().unwrap().len();
+            let later = world.merging.after.asked.lock().unwrap().clone();
+            let lost = at.checked_sub(sent_at + 1).map(|i| later[i].as_str());
+            let is_needed = matches!(lost, None | Some(PULL | PUSHED | AFTER_JOBS));
+            if !is_for_good && !is_needed {
+                assert_eq!(outcome, Ok(CompleteAndTrigger), "{case}");
+                continue;
+            }
+            assert_eq!(outcome, Ok(Reconcile), "{case}");
+            world.assert_waits(&case);
+            // Asking for the state can time out as well, and that settles nothing.
+            let (outcome, audit) = world.run_with(&|_, _| false).reconcile();
+            assert_eq!(outcome, Ok(Reconcile), "{case}");
+            assert!(has_ref(&audit, "missing:platform"), "{case}");
+            world.assert_waits(&case);
+
+            assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+            assert_eq!(world.run().reconcile().0, Ok(CompleteAndTrigger), "{case}");
+            assert_eq!(world.sends(), 1, "{case}");
+            after += 1;
+        }
+    }
+    assert!(before > 0 && after > 0, "{before} {after}");
+}
+
+/// It timed out and the platform does not show it. That says nothing for certain, so it is
+/// neither sent again nor given up.
+#[test]
+fn s_p3_04_6_timeout_and_not_shown_stays() {
+    let mut world = World::new("not_shown", no_answer(), Site::ready());
+    assert_eq!(world.run().execute().0, Ok(Reconcile));
+    world.assert_stays("not shown");
+    // It arrives late.
+    world.merging.after = unchecked();
+    world.assert_stays("arrived late");
 }
