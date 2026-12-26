@@ -4,19 +4,19 @@ use crate::ports::{AuditStorePort, PortError};
 use serde_json::Value;
 use std::collections::hash_map::RandomState;
 use std::collections::HashSet;
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::hash::BuildHasher;
-use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-/// One check-and-write at a time in this process, whatever number of stores is open.
-/// Another process is not held back. Each event is a single appended write, and a mix-up
-/// would make the file unreadable, which refuses every later event.
+/// One check-and-write at a time in this process, whatever number of stores is open: they
+/// wait for each other. Another process is held back by [`open_alone`], and is refused.
 static WRITING: Mutex<()> = Mutex::new(());
 
 /// Existing content is never changed. If any of it cannot be read back, a last line cut
 /// short included, every call fails until a person has looked at the file.
+/// While another process has the file open for writing, every call fails too, at once.
 /// Each call reads the whole file; index the IDs if the log ever gets large.
 pub struct FileAuditStore {
     path: PathBuf,
@@ -27,9 +27,7 @@ impl FileAuditStore {
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, PortError> {
         let path = path.into();
         let _guard = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut options = OpenOptions::new();
-        let file = options.read(true).append(true).create(true).open(&path);
-        recorded_ids(&mut file.map_err(|_| unavailable("cannot be opened"))?)?;
+        recorded_ids(&mut open_alone(OpenOptions::new().create(true), &path)?)?;
         Ok(Self { path })
     }
 }
@@ -45,12 +43,51 @@ impl AuditStorePort for FileAuditStore {
     fn append(&mut self, event: &AuditEvent) -> Result<(), PortError> {
         let _guard = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         // Not created again here: a file that vanished took its events with it.
-        let file = OpenOptions::new().read(true).append(true).open(&self.path);
-        let mut file = file.map_err(|_| unavailable("cannot be opened"))?;
+        let mut file = open_alone(&mut OpenOptions::new(), &self.path)?;
         add(&mut file, event)?;
         file.sync_data()
             .map_err(|_| unavailable("may not have been written"))
     }
+}
+
+/// The only writer there is, until the file is closed; others may read. The open file itself
+/// is the lock, so it holds whatever name the file was opened by, and the system ends it with
+/// the process, however that ends: nothing stays behind that would have to be cleaned up.
+fn open_alone(options: &mut OpenOptions, path: &Path) -> Result<File, PortError> {
+    keep_others_from_writing(options.read(true).append(true))
+        .and_then(|options| options.open(path))
+        .map_err(|e| {
+            unavailable(if is_in_use(&e) {
+                "is in use by another writer"
+            } else {
+                "cannot be opened"
+            })
+        })
+}
+
+/// Fails to open if somebody has the file open for writing already.
+#[cfg(windows)]
+fn keep_others_from_writing(options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    Ok(options.share_mode(FILE_SHARE_READ))
+}
+
+#[cfg(windows)]
+fn is_in_use(e: &io::Error) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    e.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
+}
+
+/// Other platforms are not supported yet: without this, there is no audit there.
+#[cfg(not(windows))]
+fn keep_others_from_writing(_options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(not(windows))]
+fn is_in_use(_e: &io::Error) -> bool {
+    false
 }
 
 /// Reads all there is, then writes the event behind it.
@@ -145,7 +182,6 @@ mod tests {
     use crate::core::contracts::{
         Action, AuthorityRequest, Decision, OperationKey, Rationale, AUDIT_DIGEST_PLACEHOLDER,
     };
-    use std::io;
 
     /// A file on a disk with only so much room left.
     struct Disk {
