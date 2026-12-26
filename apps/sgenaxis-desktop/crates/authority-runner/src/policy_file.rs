@@ -24,10 +24,6 @@ pub struct RepositoryPolicy {
     /// 0: none at all.
     pub max_merges_per_day: u64,
     pub evidence_sources: EvidenceSources,
-    /// With which statuses the verification App confirms the checks of `ci` and `security`.
-    /// `None`: nobody is named, so those checks cannot count.
-    pub ci_confirmation: Option<RequiredStatus>,
-    pub security_confirmation: Option<RequiredStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,22 +114,16 @@ fn repository(value: &Value, at: &str) -> Checked<RepositoryPolicy> {
         return invalid(&within("max_merges_per_day"), "is not a whole number");
     };
     let at = within("evidence_sources");
-    let (evidence_sources, confirmations) = sources(&fields["evidence_sources"], &at)?;
-    let [ci_confirmation, security_confirmation] = confirmations;
+    let evidence_sources = sources(&fields["evidence_sources"], &at)?;
     Ok(RepositoryPolicy {
         name: name.to_owned(),
         mode,
         max_merges_per_day,
         evidence_sources,
-        ci_confirmation,
-        security_confirmation,
     })
 }
 
-/// The confirmation of `ci` and the one of `security`.
-type Confirmations = [Option<RequiredStatus>; 2];
-
-fn sources(value: &Value, at: &str) -> Checked<(EvidenceSources, Confirmations)> {
+fn sources(value: &Value, at: &str) -> Checked<EvidenceSources> {
     let names = [
         "ci",
         "ci_confirmation",
@@ -160,32 +150,32 @@ fn sources(value: &Value, at: &str) -> Checked<(EvidenceSources, Confirmations)>
         Ok(found.pop())
     };
     let acceptance = statuses("acceptance")?;
-    let confirmations = [
-        confirmation("ci_confirmation")?,
-        confirmation("security_confirmation")?,
-    ];
+    let ci_confirmation = confirmation("ci_confirmation")?;
+    let security_confirmation = confirmation("security_confirmation")?;
     // Otherwise one status could stand for another one. Several entries of `acceptance` with
     // one name are no such case: all of them have to pass.
     let name_of = |status: &RequiredStatus| status.context.to_lowercase();
     let mut used: Vec<String> = acceptance.iter().map(name_of).collect();
-    for name in confirmations.iter().flatten().map(name_of) {
+    let confirmations = [&ci_confirmation, &security_confirmation];
+    for name in confirmations.into_iter().flatten().map(name_of) {
         if used.contains(&name) {
             return invalid(at, "has a confirmation with the name of another status");
         }
         used.push(name);
     }
-    let sources = EvidenceSources {
+    Ok(EvidenceSources {
         ci: checks("ci", "pull_request")?,
         security: checks("security", "pull_request")?,
         post_merge: checks("post_merge", "push")?,
+        ci_confirmation,
+        security_confirmation,
         acceptance,
         reviewers: each(&fields["review"], &within("review"), |value, at| {
             let name = "reviewer_account_id";
             let fields = object(value, at, &[name])?;
             account(&fields[name], &format!("{at}.{name}"))
         })?,
-    };
-    Ok((sources, confirmations))
+    })
 }
 
 fn status(value: &Value, at: &str) -> Checked<RequiredStatus> {

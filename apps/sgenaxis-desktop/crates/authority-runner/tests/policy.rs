@@ -578,29 +578,21 @@ fn s_p3_08_9_what_the_file_says() {
             job: job.into(),
         }]
     };
+    let status = |context: &str| RequiredStatus {
+        context: context.into(),
+        bot: 200,
+    };
     let expected = EvidenceSources {
         ci: check(".github/workflows/ci.yml", "tests"),
         security: check(".github/workflows/scan.yaml", "scan"),
         post_merge: check(".github/workflows/after.yml", "smoke"),
-        acceptance: vec![RequiredStatus {
-            context: "acceptance".into(),
-            bot: 200,
-        }],
+        ci_confirmation: Some(status("confirmed/ci")),
+        security_confirmation: Some(status("confirmed/security")),
+        acceptance: vec![status("acceptance")],
         reviewers: vec![300],
     };
     let listed = policy.repository("example/repo").unwrap();
     assert_eq!(listed.evidence_sources, expected);
-    let confirmed = |context: &str| {
-        Some(RequiredStatus {
-            context: context.into(),
-            bot: 200,
-        })
-    };
-    assert_eq!(listed.ci_confirmation, confirmed("confirmed/ci"));
-    assert_eq!(
-        listed.security_confirmation,
-        confirmed("confirmed/security")
-    );
     assert_eq!((listed.mode, listed.max_merges_per_day), (Mode::On, 10));
     assert_eq!(
         policy.protected_paths,
@@ -621,10 +613,7 @@ fn s_p3_08_9_what_the_file_says() {
         policy.repositories[0].evidence_sources,
         EvidenceSources::default()
     );
-    let listed = &policy.repositories[0];
-    assert_eq!(listed.max_merges_per_day, 0);
-    let confirmations = (&listed.ci_confirmation, &listed.security_confirmation);
-    assert_eq!(confirmations, (&None, &None));
+    assert_eq!(policy.repositories[0].max_merges_per_day, 0);
 }
 
 /// Each kind of status has a name of its own, and each gate at most one confirmation.
@@ -664,7 +653,7 @@ fn s_p3_08_9_confirmations_are_told_apart() {
         let mut file = good();
         *at(&mut file, &place(gate)) = json!([]);
         let policy = MergePolicy::parse(file.to_string().as_bytes()).unwrap();
-        let listed = &policy.repositories[0];
+        let listed = &policy.repositories[0].evidence_sources;
         let is_there = [&listed.ci_confirmation, &listed.security_confirmation];
         assert_eq!(
             is_there.map(Option::is_some),

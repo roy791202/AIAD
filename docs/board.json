@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T21:22:03+08:00",
+  "updatedAt": "2026-12-26T20:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -42249,7 +42249,10 @@
           "given": "ci and security checks that passed for the head, and for each of the two gates a commit status of the designated verification App on that head that is a success and names this PR, its target branch and exactly the runs that the engine reads",
           "when": "the engine reads platform state",
           "then": "both gates are reported as passed",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_21_confirmed_checks_pass"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-22",
@@ -42257,7 +42260,10 @@
           "given": "ci or security checks that passed, without a confirmation on the head, or with one that the verification App has marked as pending",
           "when": "the engine reads platform state",
           "then": "the gate is unknown without a confirmation and pending while the App says so, and in neither case is the result ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_22_unconfirmed_is_not_passed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-23",
@@ -42265,7 +42271,10 @@
           "given": "a commit status with the expected context whose creator is another account, is not a bot, or cannot be told, or which stands on another commit",
           "when": "the engine reads platform state",
           "then": "it does not confirm anything, and the gate is not passed because of it",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_23_confirmation_source_checked"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-24",
@@ -42273,7 +42282,10 @@
           "given": "a confirmation of the designated App that names another PR, another target branch, or other runs or attempts than the engine reads, or not all of them",
           "when": "the engine reads platform state",
           "then": "the gate is reported as unknown and the result is not ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_24_confirmation_matches_what_is_read"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-25",
@@ -42281,7 +42293,10 @@
           "given": "a confirmed check that is run again or for which a newer run exists, or a PR whose head or target branch is now another than the confirmed one",
           "when": "the engine reads platform state",
           "then": "the earlier confirmation does not count for what the engine now reads, whatever a new run comes to, until the App confirms that",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_25_confirmation_ends_with_a_new_run"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-26",
@@ -42289,7 +42304,10 @@
           "given": "a check that failed, still runs or is unknown, together with a confirmation of the designated App that is a success",
           "when": "the engine reads platform state",
           "then": "the gate keeps the result of the check, and a confirmation that the App has marked as failed makes a passed check count as failed",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_26_confirmation_never_improves"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-27",
@@ -42297,7 +42315,11 @@
           "given": "a confirmation of the designated App for only one of ci and security, while the checks of both have passed",
           "when": "the engine reads platform state",
           "then": "only the confirmed gate is passed and the other one is unknown",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_27_gates_confirmed_separately",
+            "tests/github_evidence.rs::s_p3_01_27_after_the_merge_nothing_is_confirmed"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-28",
@@ -42305,7 +42327,10 @@
           "given": "a confirmation of the designated App whose text has another form or version, is cut short, or has a missing, additional or repeated part",
           "when": "the engine reads platform state",
           "then": "the gate is reported as unknown and none of the text is repeated anywhere",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_28_confirmation_form_is_exact"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -45960,14 +45985,16 @@
       "level": "Task",
       "title": "T33 ci、security 的確認記錄：驗證 App 在該 head 上指明 PR、目標分支與執行，相符才算通過",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-26T18:57:25+08:00",
-      "updatedAt": "2026-12-26T18:57:25+08:00",
+      "startedAt": "2026-12-26T20:20:43+08:00",
+      "updatedAt": "2026-12-26T20:53:50+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/417",
       "estimate": {
         "hours": 5
       },
@@ -45986,6 +46013,46 @@
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
           "text": "Owner 2026-12-26 決定：ci 與 security 除了既有的來源核對，還要有驗證專用 GitHub App 在該 head 上寫的確認記錄，才算通過。相依：T20（已合併）。允許改檔：adapters/github/ 的證據讀取（目前是 status.rs）、對應測試（github_evidence.rs、github_status.rs 與共用樣本）；不改 ports/、core/。完成定義：09 §2 結果表每一列都有測試；PR、目標分支、執行編號、第幾次逐項不符都得到 Unknown；重跑與新的執行會讓舊確認失效；確認不能改善檢查結果；post_merge 的結果不變；既有情境的斷言不變；只送唯讀 GET；外部文字不進錯誤與稽核；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一段核對的輸入表。D-P3-19 已決（Owner 2026-12-26）：ci 與 security 各寫一筆，寫法與 Pending、Unknown 的分法照 09 §2。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §2 與 07-tasks.md。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-21～28。只改 adapters/github/status.rs 與對應測試；ports/、core/、.feature 都沒改。不啟用任何真實能力：測試只用假的 CommandRunner，不連網，只送唯讀的 GET。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "做法：檢查通過之後，引擎依 09 §2 自己寫出這次讀到的 PR、目標分支與執行應有的確認文字，再與指定 App 最新一筆的 description 整段比對；一字不同就是 Unknown。檢查沒通過時不看確認，所以確認只能維持或降低結果。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "讀取途中的改變：工作與執行必須屬於同一次；關卡通過時，最後再讀一次執行清單，該關卡的執行有任何改變就是 Unknown。無關的 workflow 不影響。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "長度上限查證（2026-12-26）：官方 schema 仍未載明；多個公開專案回報超過 140 字元會被平台以 422 拒絕，不是截短；抽查 4306 筆公開紀錄，最長剛好 140。AIAD 三個 workflow 的確認文字約 70 字元，有測試固定在上限內。重跑失敗的工作時，沒重跑的工作也會記成新的一次，已用公開資料核對。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "固定樣本：authority/tests/samples/confirmations.json（正確與錯誤的寫法），供驗證者的工具共用。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "請驗證者留意：commit status 清單讀不完整或有一筆看不懂時，acceptance、ci、security 一起是 Unknown；PR 作者不明時也是。既有測試補上確認記錄；兩處測試的預期因這條規則改變（作者不明或就是該 App 時，ci、security 也不通過），另有幾處送出的 GET 數量增加。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 68 種，第一輪有 4 種沒抓到，補測試後都抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "by": "dev-agent",
+          "text": "依協調者同意，併入 #412 後一併把 authority-runner 的 policy_file.rs 與 tests/policy.rs 接上兩個新欄位（ci_confirmation、security_confirmation 改放在 EvidenceSources），驗證規則不變。"
         }
       ],
       "history": [
@@ -45995,6 +46062,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-CONFIRM-SPEC-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T20:53:50+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
