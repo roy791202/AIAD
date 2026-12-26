@@ -276,6 +276,55 @@ fn s_alert_01_1_file_board_records_monitor_authorship() {
     );
 }
 
+/// One card at a time, past the warn and past the severe threshold of every status.
+#[test]
+fn s_alert_01_4_tick_marks_only_watched_statuses() {
+    let ages = [
+        ("2026-12-19T07:59:00+08:00", WritableLight::Yellow, "Yellow"),
+        ("2026-12-01T00:00:00+08:00", WritableLight::Red, "Red"),
+    ];
+    let statuses = [
+        ("In Progress", true),
+        ("In Review", true),
+        ("In QA", true),
+        ("Todo", false),
+        ("Backlog", false),
+        ("Done", false),
+    ];
+    for (status, is_watched) in statuses {
+        for (updated, light, name) in ages {
+            let case = format!("{status}, {updated}");
+            // Four hours are severe for In Progress already.
+            let (light, name) = match status {
+                "In Progress" => (WritableLight::Red, "Red"),
+                _ => (light, name),
+            };
+            let (out, writes) = tick(vec![card("T-1", status, updated)]);
+            assert!(out.is_success() && out.skipped.is_empty(), "{case}");
+            if is_watched {
+                assert_eq!(lights(&writes), [("T-1", light)], "{case}");
+                let is_note = |w: &&Write| matches!(w, Write::Note(id, _) if id == "T-1");
+                assert_eq!(writes.iter().filter(is_note).count(), 1, "{case}");
+            } else {
+                assert_eq!(writes, [], "{case}");
+            }
+
+            // The same on a file.
+            let d = TempDir::new();
+            let before = board_text(vec![item("T-1", status, "Green", updated, json!({}))]);
+            let p = d.board("board.json", &before);
+            assert!(file_tick(&p).is_success(), "{case}");
+            if is_watched {
+                let c = load(&p)["items"][0].clone();
+                assert_eq!(c["light"], name, "{case}");
+                assert_eq!(c["notes"].as_array().unwrap().len(), 1, "{case}");
+            } else {
+                assert_eq!(fs::read_to_string(&p).unwrap(), before, "{case}");
+            }
+        }
+    }
+}
+
 #[test]
 fn s_alert_01_5_tick_never_sets_blue_done_status_approvedby() {
     let cards = vec![

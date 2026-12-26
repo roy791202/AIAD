@@ -106,8 +106,8 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 **實作前置**：P2 的 13 張 PD-DA 工單實作完成並獨立驗證 → **已滿足（2026-12-25）**。P3 各工單另有自己的前置與待決事項，見 07 與 [09](09-open-decisions.md)。
 
 **P3-OQ-1~8 決議（Owner 2026-12-24 經協調 session 全數採納建議）**：
-- **OQ-1**：test repo＝**專用拋棄式 private repo**，白名單預設只含它。
-- **OQ-2**：**環境變數注入**；fine-grained token 只授權 sandbox、**無 admin**；正式 token 另開、另命名。
+- **OQ-1**：test repo＝**免費組織下專用的拋棄式公開 repo**，白名單預設只含它（Owner 2026-12-26 改定，原為 private repo）。因為公開，**只放假內容**，不放任何祕密或正式程式。
+- **OQ-2**：**環境變數注入**；fine-grained token 只授權 sandbox（OQ-1 的測試 repo）、**無 admin**；正式 token 另開、另命名。
 - **OQ-3**：**Prod 關卡前**收緊 main ruleset 並加 CODEOWNERS，權威核准者＝**Owner**。
 - **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，提議進入正式 repo 前，並同步改 08 的關卡）。
 - **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。如何證明尚待 Owner 決定（D-P3-8，[09 §5](09-open-decisions.md)）。

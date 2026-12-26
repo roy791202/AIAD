@@ -8,7 +8,7 @@ use eluslot_authority::adapters::command_fake::{
     CommandAnswer, FakeCommandRunner, RecordedCommand,
 };
 use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
-use eluslot_authority::adapters::github::status::GitHubStatus;
+use eluslot_authority::adapters::github::status::{EvidenceSources, GitHubStatus};
 use eluslot_authority::adapters::idempotency_mem::InMemoryIdempotencyStore;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::platform_fake::FakePlatformStatus;
@@ -755,7 +755,7 @@ fn s_p3_03_11_reader_shows_the_merge_of_the_receipt() {
     let runner = FakeCommandRunner::new(answers);
     let secrets = FakeSecretSource::with_secret(SECRET);
     let request = qualified_merge_snapshot().request;
-    let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request);
+    let status = GitHubStatus::new(&runner, &secrets, EvidenceSources::default()).status(&request);
     let status = status.unwrap();
     let expected = RemoteState::Applied {
         external_operation_id: receipt.external_operation_id,
