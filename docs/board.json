@@ -41613,9 +41613,9 @@
         {
           "id": "S-P3-01-25",
           "title": "A confirmation ends when the checks run again",
-          "given": "a confirmed check that is run again or for which a newer run exists, or a PR whose target branch or head has changed",
+          "given": "a confirmed check that is run again or for which a newer run exists, or a PR whose head or target branch is now another than the confirmed one",
           "when": "the engine reads platform state",
-          "then": "the earlier confirmation no longer counts, whatever the new run comes to, until the App confirms the new one",
+          "then": "the earlier confirmation does not count for what the engine now reads, whatever a new run comes to, until the App confirms that",
           "status": "None"
         },
         {

@@ -136,7 +136,8 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     When the read adapter compares the merge base with the head
     Then the changed files are reported in full, and this rule does not stop the merge
 
-  # Decided by the Owner 2026-12-26: D-P3-18, ci and security also need a confirmation of the verification App
+  # Decided by the Owner 2026-12-26: D-P3-18 and D-P3-19 (S-P3-01-21 to -28), ci and security each need a
+  # confirmation of the verification App, in the form and with the states of 09-open-decisions.md, section 2
   @S-P3-01-21
   Scenario: Checks that passed count once the verification App has confirmed them
     Given ci and security checks that passed for the head, and for each of the two gates a commit status of the designated verification App on that head that is a success and names this PR, its target branch and exactly the runs that the engine reads
@@ -163,9 +164,9 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
 
   @S-P3-01-25
   Scenario: A confirmation ends when the checks run again
-    Given a confirmed check that is run again or for which a newer run exists, or a PR whose target branch or head has changed
+    Given a confirmed check that is run again or for which a newer run exists, or a PR whose head or target branch is now another than the confirmed one
     When the engine reads platform state
-    Then the earlier confirmation no longer counts, whatever the new run comes to, until the App confirms the new one
+    Then the earlier confirmation does not count for what the engine now reads, whatever a new run comes to, until the App confirms that
 
   @S-P3-01-26
   Scenario: A confirmation never improves the result of a check (security)
@@ -173,7 +174,6 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     When the engine reads platform state
     Then the gate keeps the result of the check, and a confirmation that the App has marked as failed makes a passed check count as failed
 
-  # Decided by the Owner 2026-12-26: D-P3-19, one confirmation for each of the two gates
   @S-P3-01-27
   Scenario: The two gates are confirmed separately
     Given a confirmation of the designated App for only one of ci and security, while the checks of both have passed

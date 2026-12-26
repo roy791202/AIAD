@@ -48,7 +48,7 @@
 | 01-22 | `s_p3_01_22_unconfirmed_is_not_passed` | U | 沒有確認 → `Unknown`；App 寫 `pending` → `Pending`；沒有設定確認來源、清單讀不完整 → `Unknown` |
 | 01-23 | `s_p3_01_23_confirmation_source_checked` | U | 編號、類型、PR 作者、請求者、commit 逐項不符；查不到建立者 → `Unknown`；其他帳號寫同名的，不影響指定來源的那一筆 |
 | 01-24 | `s_p3_01_24_confirmation_matches_what_is_read` | U | PR 編號、目標分支、執行編號、第幾次逐項不符；少列一次、多列一次 → `Unknown` |
-| 01-25 | `s_p3_01_25_confirmation_ends_with_a_new_run` | U | 重跑中 → `Pending`；重跑變紅 → 失敗；重跑又通過但沒有新確認 → `Unknown`；新確認之後 → 通過；改目標分支、推新 commit → 不通過 |
+| 01-25 | `s_p3_01_25_confirmation_ends_with_a_new_run` | U | 重跑中 → `Pending`；重跑變紅 → 失敗；重跑又通過但沒有新確認 → `Unknown`；新確認之後 → 通過；現在的目標分支與確認的不同、推新 commit 而沒有新確認 → `Unknown`；改回原目標且沒有新執行時，原確認仍相符 |
 | 01-26 | `s_p3_01_26_confirmation_never_improves` | U | 失敗、執行中、不明三種各配成功的確認 → 維持原結果；通過配 `failure`、`error` → 失敗 |
 | 01-27 | `s_p3_01_27_gates_confirmed_separately` | U | 只有 `ci` 的、只有 `security` 的各測一次 |
 | 01-28 | `s_p3_01_28_confirmation_form_is_exact` | U | 版本、順序、空白、大小寫、前導零、重複、截短、空白或缺少的 description → `Unknown`；錯誤與稽核都沒有原文 |
