@@ -856,33 +856,51 @@ const WITHHELD: &str = "(withheld: looks like a credential)";
 fn credential_shapes() -> Vec<(&'static str, String)> {
     let body = "FAKE0Made1Up2For3The4Tests5Only6789A";
     let hex = "0123456789abcdef".repeat(3);
+    // Words only, so that nothing but the prefix gives them away.
+    let plain = "fakemadeupfortests";
     let mut shapes: Vec<_> = [
+        "github_pat_",
         "ghp_",
         "gho_",
         "ghu_",
         "ghs_",
         "ghr_",
-        "github_pat_",
         "glpat-",
+        "glptt-",
+        "gldt-",
+        "xoxa-",
         "xoxb-",
+        "xoxe-",
+        "xoxp-",
+        "xoxr-",
+        "xoxs-",
         "xapp-",
-        "sk-",
         "sk-ant-",
         "sk-proj-",
         "sk_live_",
+        "sk_test_",
+        "rk_live_",
+        "rk_test_",
+        "whsec_",
+        "dckr_pat_",
+        "dop_v1_",
+        "shpat_",
+        "lin_api_",
+        "sk-",
         "npm_",
         "hf_",
         "pypi-",
         "AIza",
         "ya29.",
+        "eyJ",
     ]
-    .map(|prefix| (prefix, format!("{prefix}{body}")))
+    .map(|prefix| (prefix, format!("{prefix}{plain}")))
     .to_vec();
     shapes.extend([
         ("cut short", "ghp_FAKE".to_owned()),
         ("cut short", "github_pat_F".to_owned()),
         ("upper case", "GHP_FAKE0SECRET".to_owned()),
-        ("in a word", format!("xghp_{body}x")),
+        ("in a word", format!("xghp_{plain}")),
         ("in a sentence", "please use ghp_FAKE0 for this".to_owned()),
         ("AWS key ID", format!("AKIA{}", "FAKE".repeat(4))),
         ("JWT", format!("eyJ{body}.eyJ{body}.{body}")),
@@ -905,8 +923,8 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         ("query", "https://example.test/?api_key=fake".to_owned()),
         ("connection", format!("AccountName=x;Account{}=fake", "Key")),
         ("header", format!("Authorization: Bearer {body}")),
-        ("bearer", format!("bearer {body}")),
-        ("bot token", format!("123456789:{body}")),
+        ("bearer", format!("bearer {plain}")),
+        ("bot token", format!("123456789:{}", "fake-test".repeat(4))),
         ("no known prefix", body.to_owned()),
         (
             "40 mixed",
@@ -919,18 +937,27 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
 
 type Field = (&'static str, fn(&mut AuthorityRequest, String));
 
+/// Only a publish has a version and a digest in its key.
+fn as_publish(request: &mut AuthorityRequest) {
+    request.action = Action::AssetPublish;
+    request.pr_number = None;
+    request.head_sha = None;
+}
+
 const FIELDS: [Field; 6] = [
     ("subject", |r, text| r.subject = text),
     ("resource", |r, text| r.resource = text),
     ("target", |r, text| r.target = text),
     ("head_sha", |r, text| r.head_sha = Some(text)),
     ("asset version", |r, text| {
+        as_publish(r);
         r.asset = Some(AssetVersion {
             version: text,
             digest: "sha256:0".into(),
         })
     }),
     ("asset digest", |r, text| {
+        as_publish(r);
         r.asset = Some(AssetVersion {
             version: "1.2.0".into(),
             digest: text,
@@ -1034,6 +1061,9 @@ fn s_p3_02_6_disguised_credential_is_withheld() {
         // `ghp_FAKE0SECRET`
         ("base64", "Z2hwX0ZBS0UwU0VDUkVU"),
         ("base64 in a path", "feature/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 1", "/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 2", "a/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 3", "ab/Z2hwX0ZBS0UwU0VDUkVU"),
         ("base64 over two lines", "Z2hwX0Z\nBS0UwU0VDUkVU"),
         // `x:ghp_FAKE0SECRET`
         ("base64 further in", "eDpnaHBfRkFLRTBTRUNSRVQ="),
@@ -1209,6 +1239,7 @@ fn s_p3_02_6_ordinary_names_are_kept() {
         "release/asia-northeast1-rollout",
         "example/SomeRepositoryName2WithLongDescription",
         "example/npm_package_publishing",
+        "registry/tasks/M02/s1/green/M05-focused",
         "example/basic-lamp",
         "agent-123e4567-e89b-12d3-a456-426614174000",
         "https://github.com/example/repo",

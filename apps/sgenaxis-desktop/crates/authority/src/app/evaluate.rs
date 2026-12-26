@@ -569,7 +569,11 @@ fn has_random_run(text: &str, holds_hash: bool) -> bool {
     };
     let is_mixed = |run: &str| {
         let kinds: Vec<_> = run.bytes().map(kind).collect();
-        let changes = kinds.windows(2).filter(|w| w[0] != w[1]).count();
+        // A `/` only ends a short name, as in `tasks/M02/s1`.
+        let changes = kinds
+            .windows(2)
+            .filter(|w| w[0] != w[1] && !w.contains(&3))
+            .count();
         run.len() >= 24 && (0..3).all(|k| kinds.contains(&k)) && changes * 5 >= run.len() * 2
     };
     let is_hex = |run: &str| run.len() >= 32 && run.bytes().all(|b| b.is_ascii_hexdigit());
