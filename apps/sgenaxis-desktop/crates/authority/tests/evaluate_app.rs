@@ -924,6 +924,8 @@ fn credential_shapes() -> Vec<(&'static str, String)> {
         ("connection", format!("AccountName=x;Account{}=fake", "Key")),
         ("header", format!("Authorization: Bearer {body}")),
         ("bearer", format!("bearer {plain}")),
+        ("bearer, short", "Bearer 3f9a1c770be2d45".to_owned()),
+        ("basic", "Basic c29tZW9uZTpmYWtl".to_owned()),
         ("bot token", format!("123456789:{}", "fake-test".repeat(4))),
         ("no known prefix", body.to_owned()),
         (
@@ -1084,6 +1086,89 @@ fn s_p3_02_6_disguised_credential_is_withheld() {
     }
 }
 
+/// Every shape, broken at every place, in each of the ways that a text gets broken.
+fn assert_broken_is_withheld(shapes: &[(&'static str, String)]) {
+    let breaks = ["\n", "\u{200b}", "\r\n  ", "\u{feff}", "\t", "\u{ad}"];
+    for (shape, text) in shapes {
+        for (count, (at, _)) in text.char_indices().skip(1).enumerate() {
+            let broken = format!(
+                "{}{}{}",
+                &text[..at],
+                breaks[count % breaks.len()],
+                &text[at..]
+            );
+            let mut request = qualified_merge_snapshot().request;
+            request.target = broken.clone();
+            assert_withheld(&granting_all(request), &format!("{shape}: {broken:?}"));
+        }
+    }
+}
+
+#[test]
+fn s_p3_02_6_broken_token_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[..20]);
+}
+
+#[test]
+fn s_p3_02_6_broken_token_of_another_kind_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[20..40]);
+}
+
+#[test]
+fn s_p3_02_6_broken_login_or_setting_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[40..]);
+}
+
+#[test]
+fn s_p3_02_6_broken_login_header_is_withheld() {
+    for text in [
+        "Bearer fake\nfakemadeupfortests",
+        "Bea\u{200b}rer fakemadeupfortests",
+        "Bearer 3f9a\n1c770be2d45",
+        "Bearer 3f9a\n    1c770be2d45",
+        "Bearer\nfake\nfakemadeupfortests",
+        "Bea\u{200b}rer\u{a0}fake\u{2060}fakemadeupfortests",
+        "\"Bea\"rer fakemadeupfortests",
+        "Bearer%20fake%0Afakemadeupfortests",
+        "Bea%E2%80%8Brer%20fakemadeupfortests",
+        "Ba\u{200b}sic c29tZW9uZTpmYWtl",
+        "Basic c29tZW9u\nZTpmYWtl",
+        "Ba\nsic\nc29t\nZW9uZTpmYWtl",
+        // The same as the first two, in base64.
+        "QmVhcmVyIGZha2UKZmFrZW1hZGV1cGZvcnRlc3Rz",
+        "QmVh4oCLcmVyIGZha2VtYWRldXBmb3J0ZXN0cw==",
+        // Other things that are put together from words.
+        "use s\nk-fakemadeupfortests",
+        "the key A\nKIAFAKEFAKEFAKEFAKE",
+        "https://some\none:fa\nke@example.test/",
+    ] {
+        for (field, set) in FIELDS {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.into());
+            assert_withheld(&granting_all(request), &format!("{text:?} in {field}"));
+        }
+    }
+}
+
+/// Every shape, cut at every place into two fields.
+#[test]
+fn s_p3_02_6_every_shape_cut_across_fields_is_withheld() {
+    for (shape, text) in credential_shapes() {
+        // Only letters behind `sk-` could be a name, as in `sk-app` and `develop`.
+        let text = text.replace("fakemadeupfortests", "fake2made2up2for2tests");
+        for at in 1..text.len() {
+            let mut request = qualified_merge_snapshot().request;
+            let (first, second) = text.split_at(at);
+            request.resource = first.into();
+            request.target = second.into();
+            assert_withheld(
+                &granting_all(request),
+                &format!("{shape}: {first}|{second}"),
+            );
+        }
+    }
+}
+
 /// No part stays, neither where a text ends in the middle nor in the field beside it.
 #[test]
 fn s_p3_02_6_credential_cut_across_fields_is_withheld() {
@@ -1224,45 +1309,150 @@ fn s_p3_02_6_text_that_is_too_long_is_withheld() {
     }
 }
 
-/// Names as they are used every day are recorded as they are, and can be allowed.
+/// Recorded as it is, and allowed.
+#[track_caller]
+fn assert_kept(request: AuthorityRequest) {
+    let world = granting_all(request);
+    let (decision, event) = world.evaluate();
+    let request = &world.request;
+    assert_eq!(kind(&decision), "ALLOWED", "{request:?}: {decision:?}");
+    assert_eq!(event.subject, request.subject);
+    assert_eq!(event.resource, request.resource);
+    assert_eq!(event.target, request.target);
+    assert_eq!(event.head_sha, request.head_sha);
+    assert_eq!(event.operation_key, OperationKey::for_request(request));
+}
+
+/// Names as they are used every day, some of them from this repository.
+const ORDINARY: [&str; 62] = [
+    "roy791202/AIAD",
+    "acme/flask-app",
+    "acme/task-runner",
+    "acme/disk-tools",
+    "acme/helpdesk-api",
+    "acme/sk-app",
+    "acme/pnpm_workspace_configuration",
+    "acme/kotlin_api_client",
+    "acme/berlin_api_documentation",
+    "acme/linuxapp-release",
+    "acme/roughs_app",
+    "acme/token-service",
+    "acme/secrets",
+    "acme/password_reset",
+    "acme/highs_and_lows",
+    "acme/laughs_everywhere_and_always",
+    "acme/SomeRepositoryName2WithLongDescription",
+    "acme/npm_package_publishing",
+    "acme/basic-lamp",
+    "develop",
+    "main",
+    "release/task-1",
+    "feature/risk-review",
+    "merge-task-executor",
+    "agent-bearer",
+    "agent-basic",
+    "PD-UIDESIGNER-ASK-01",
+    "PD-P3-DA-AUDIT-02",
+    "feature/PD-P3-DA-AUDIT-02-redact",
+    "feature/PD-P3-DA-DIFFSCOPE-02-Another-Long-Name-2026",
+    "feature/PD-GIT-STASH-PUSH-01-high-tier-review",
+    "feature/pd-alert-gatered-core-01-gate-red",
+    "feature/pd-git-fetch-harden-01-refspec",
+    "feature/PD-P1-IO-PREREQ-IMPL-01-win11-recipe",
+    "feature/cron-next-batch-bundle-notes-submodule",
+    "cursor/git-remove-remote-impl-e1f6",
+    "cursor/bc-10fee6e5-863c-4059-bb8a-8ff69059733e-a6bf",
+    "cursor/bc-5be28ad0-dc1b-40e1-ba1b-2cf98fb8657f-5167",
+    "cursor/discard-file-worktree-438f",
+    "claude/skills-index-structure-f8398d",
+    "claude/winsize-1024x720-4cfc1d",
+    "claude/story-accept-live-json-01-02",
+    "chore/downstream-dec8-cards",
+    "task-list-for-the-release-of-2026",
+    "release/asia-northeast1-rollout",
+    "apps/sgenaxis-desktop/crates/authority/src/app/evaluate.rs",
+    "docs/product-plan/delegated-authority-p3/07-tasks.md",
+    "registry/tasks/M02/s1/green/M05-focused",
+    "agent-123e4567-e89b-12d3-a456-426614174000",
+    "https://github.com/example/repo",
+    "the bearer of news",
+    "support bearer authentication for the api",
+    "the bearer\u{3000}of news and of 2026",
+    "add basic authentication and other options",
+    "basic furniture for everyone",
+    "ASIA PACIFIC REGION NORTH EAST",
+    "sk-learn for machine learning tasks",
+    "\u{4f7f}\u{7528}\u{8005}/\u{5c08}\u{6848}",
+    "100%",
+    "a\\b",
+    "a&#b",
+    "%5",
+];
+
+/// Heads of this repository, which stand beside those names.
+const HEADS: [&str; 4] = [
+    "2064d34b7155db560aa3da6c59fd3889ebe623e3",
+    "7f13e1fcf6201f6037bb44adac0a789250f167e2",
+    "b01006f0f76788145c9678d8daf4bdfe510eb437",
+    HEAD,
+];
+
 #[test]
 fn s_p3_02_6_ordinary_names_are_kept() {
-    for name in [
-        "roy791202/AIAD",
-        "example/token-service",
-        "example/secrets",
-        "example/password_reset",
-        "example/highs_and_lows",
-        "feature/PD-P3-DA-AUDIT-02-redact",
-        "feature/PD-P3-DA-DIFFSCOPE-02-Another-Long-Name-2026",
-        "task-list-for-the-release-of-2026",
-        "release/asia-northeast1-rollout",
-        "example/SomeRepositoryName2WithLongDescription",
-        "example/npm_package_publishing",
-        "registry/tasks/M02/s1/green/M05-focused",
-        "example/basic-lamp",
-        "agent-123e4567-e89b-12d3-a456-426614174000",
-        "https://github.com/example/repo",
-        "\u{4f7f}\u{7528}\u{8005}/\u{5c08}\u{6848}",
-        "100%",
-        "a\\b",
-        "a&#b",
-        "%5",
-    ] {
-        for (field, set) in &FIELDS[..3] {
+    for (count, name) in ORDINARY.into_iter().enumerate() {
+        for (_, set) in &FIELDS[..3] {
             let mut request = qualified_merge_snapshot().request;
             set(&mut request, name.into());
-            let world = granting_all(request);
-            let (decision, event) = world.evaluate();
-            assert_eq!(kind(&decision), "ALLOWED", "{name} in {field}");
-            let recorded = [event.subject, event.resource, event.target];
-            assert!(recorded.contains(&name.to_owned()), "{name} in {field}");
+            // Whitespace that is not a plain blank is refused for another reason.
+            if name.contains('\u{3000}') {
+                let (decision, event) = granting_all(request).evaluate();
+                assert!(!format!("{decision:?}{event:?}").contains("withheld"));
+                continue;
+            }
+            assert_kept(request);
+        }
+        let mut request = qualified_merge_snapshot().request;
+        let head = HEADS[count % HEADS.len()];
+        request.resource = name.into();
+        request.target = "main".into();
+        request.head_sha = Some(head.into());
+        let mut world = granting_all(request);
+        world.set_platform(|p| {
+            p.target = Some("main".into());
+            p.head_sha = Some(head.into());
+        });
+        let (_, event) = world.evaluate();
+        assert_eq!(event.resource, name);
+    }
+}
+
+/// A name is no part of a credential only because of what stands in the next field.
+#[test]
+fn s_p3_02_6_ordinary_names_side_by_side_are_kept() {
+    let names = &ORDINARY[..46];
+    for (i, resource) in names.iter().enumerate() {
+        for step in [1, 7, 20] {
+            let mut request = qualified_merge_snapshot().request;
+            request.resource = (*resource).into();
+            request.target = names[(i + step) % names.len()].into();
+            request.subject = names[(i + 2 * step) % names.len()].into();
+            assert_kept(request);
         }
     }
-    let mut request = support::qualified_publish_snapshot().request;
-    request.asset.as_mut().unwrap().version = format!("1.2.0+{OTHER_HEAD}");
-    let (_, event) = granting_all(request.clone()).evaluate();
-    assert_eq!(event.operation_key, OperationKey::for_request(&request));
+}
+
+#[test]
+fn s_p3_02_6_ordinary_versions_are_kept() {
+    for (i, head) in HEADS.into_iter().enumerate() {
+        for version in ["1.2.0", "2026.12.26", &format!("1.2.0+{head}"), &head[..12]] {
+            let mut request = support::qualified_publish_snapshot().request;
+            request.resource = ORDINARY[1 + i].into();
+            request.asset.as_mut().unwrap().version = version.into();
+            let (_, event) = granting_all(request.clone()).evaluate();
+            assert_eq!(event.resource, request.resource, "{version}");
+            assert_eq!(event.operation_key, OperationKey::for_request(&request));
+        }
+    }
 }
 
 // --- Audit file ----------------------------------------------------------------------
