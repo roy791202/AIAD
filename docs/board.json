@@ -38262,12 +38262,12 @@
         },
         {
           "id": "S-DA-04-2",
-          "title": "The executor is structurally fake-only",
-          "given": "the MergeExecutorPort surface and its P2 adapter",
+          "title": "The merge executors are a closed, named list",
+          "given": "the MergeExecutorPort surface and its adapters",
           "when": "inspected at type level, source scan and layering",
-          "then": "no force/bypass parameter; only FakeMergeExecutor; adapters import no net/process",
+          "then": "no force/bypass parameter; only adapters: FakeMergeExecutor and the one designated GitHub merge adapter; adapters import no net/process",
           "tests": [
-            "tests/executor_structural.rs::s_da_04_2_executor_fake_only_structural",
+            "tests/executor_structural.rs::s_da_04_2_executors_are_a_named_list_structural",
             "tests/executor_structural.rs::should_catch_another_executor_or_a_way_out"
           ],
           "status": "Green"
@@ -40778,7 +40778,16 @@
           "given": "an ALLOWED decision, a consistent preflight re-read, and an expected head",
           "when": "the engine executes",
           "then": "the real GitHub merge is performed once and the outcome is COMPLETE_AND_TRIGGER",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_1_allowed_merges_once",
+            "tests/github_merge.rs::s_p3_03_1_sends_only_for_a_plain_repository",
+            "tests/github_merge.rs::s_p3_03_1_target_is_no_argument",
+            "tests/github_merge.rs::s_p3_03_1_without_a_credential_nothing_is_sent",
+            "tests/github_merge.rs::s_p3_03_1_not_started_is_rejected",
+            "tests/github_merge.rs::s_p3_03_1_unclear_end_is_reconciled_and_not_sent_again",
+            "tests/github_merge.rs::s_p3_03_1_receipt_is_what_the_platform_shows"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-2",
@@ -40786,7 +40795,10 @@
           "given": "an ALLOWED decision whose real head changed at preflight",
           "when": "the engine attempts to execute",
           "then": "the outcome is BLOCKED and no merge is performed",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_2_head_changed_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-3",
@@ -40794,7 +40806,11 @@
           "given": "an execution request without a matching expected head",
           "when": "the engine attempts to execute",
           "then": "the real merge is refused and nothing is merged",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_3_requires_expected_head",
+            "tests/github_merge.rs::s_p3_03_3_merge_adapter_has_one_narrow_command"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-4",
@@ -41251,7 +41267,10 @@
           "given": "all implementations of the merge executor port",
           "when": "they are listed by source scan",
           "then": "they are exactly the in-memory fake and the one designated GitHub merge adapter",
-          "status": "None"
+          "tests": [
+            "tests/executor_structural.rs::s_p3_06_7_designated_executors"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-8",
@@ -41971,14 +41990,16 @@
       "level": "Task",
       "title": "T05 合併執行器＋expected head＋拒盲合（用假的 CommandRunner，不含真實合併）",
       "parentId": "S-P3-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "startedAt": "2026-12-26T14:01:53+08:00",
+      "updatedAt": "2026-12-26T14:18:51+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/399",
       "estimate": {
         "hours": 6
       },
@@ -42013,6 +42034,36 @@
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
           "text": "給 T05 的備註（來自 T02 驗證）：沒有可用的憑證時，SecretSource 回 Unavailable。這時還沒有執行任何程式，確定沒有送出，所以合併 adapter 應回 Rejected，不要原樣傳回 Unavailable，否則會進入不必要的 RECONCILE。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-03-1～03-3、06-7。新增指名的 GitHubMergeExecutor（adapters/github/merge.rs）。不啟用任何真實能力：只用假的 CommandRunner，沒有真實合併、不連網、不啟動程式，目前沒有程式會建立它。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "合併指令是固定的一個（squash），一定帶完整的 expected head，參數逐一傳入；head 或 repo 名稱格式不合、沒有憑證、程式確定沒啟動，都是 Rejected（沒有送出）。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "程式啟動後，結束碼非 0、被外部中止、沒有回應，都當成不明，得到 RECONCILE，不重送。結束碼 0 之後再讀一次 PR，編號、repo、head、目標分支、已合併與合併 commit 都對得上才回報完成，否則也是不明。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "限制：指令沒有目標分支的參數，送出前重讀 base 與「確定沒生效」的細分在 T05b。設定的 repo 名稱必須和 GitHub 的 full_name 完全相同（含大小寫）。狀態讀取目前不會回報已合併的內容，接上真的狀態讀取時，合併後會停在 RECONCILE；07 沒有寫明由哪一張補，已回報。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "S-DA-04-2：依 D-P3-6 改「唯一執行端」一句，標題與 Given 由 Owner 2026-12-26 核准一併更新；同步 .feature、本看板摘要、09 §3、P2 的 06 追溯與結構測試。清單必須恰好等於指名的兩個。需要 spec-change。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 48 種，全部抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -42022,6 +42073,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
