@@ -1,8 +1,10 @@
 //! PD-P1-M01-WIZARD-SESSION-01: the commands of the wizard, on the real file system.
 
 use crate::commands::{AppState, HostState};
+use crate::os_random::OsRandom;
 use crate::wizard_calls::*;
-use eluslot_host::project_wizard::{WizardDraftPatch, WizardStepDto, MAX_SESSIONS};
+use eluslot_host::project_definition::{DefinitionAuthorityContext, DefinitionLocation};
+use eluslot_host::project_wizard::{wizard_begin, WizardDraftPatch, WizardStepDto, MAX_SESSIONS};
 use eluslot_host::project_wizard_recovery::{WizardFailure, WizardFailureCode};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -192,4 +194,27 @@ fn session_many() {
     let first = tokens.iter().next().unwrap();
     cancel(&window, &desk.state, &args(first)).unwrap();
     desk.begin(&window, &desk.select()).unwrap();
+}
+
+#[test]
+fn session_of_another_window() {
+    let desk = Desk::new();
+    let authority = DefinitionAuthorityContext {
+        selection_id: "selection".into(),
+        session_id: "session".into(),
+        owner_window: "second".into(),
+    };
+    let location = DefinitionLocation::NewProject {
+        canonical_parent: desk.path(),
+        single_name: "Demo".into(),
+    };
+    let begin = {
+        let mut store = desk.state.wizard.lock().unwrap();
+        wizard_begin(&OsRandom, &mut store, authority, location, "Demo", "").unwrap()
+    };
+    for failure in desk.try_all(&main_window(), &begin.token) {
+        assert_eq!(failure.code, WizardFailureCode::SessionEnded);
+    }
+    assert_eq!(desk.state.wizard.lock().unwrap().len(), 1);
+    assert!(desk.is_empty());
 }
