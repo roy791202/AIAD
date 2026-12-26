@@ -235,8 +235,8 @@ fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> O
     Some(paths)
 }
 
-/// The commit in the address of the contents of a file. `None` unless the address has just
-/// the form that GitHub gives it, with the commit alone behind the path.
+/// All that the address of the contents of a file has as its commit, for the caller to
+/// compare as a whole. `None` unless the address has just the form that GitHub gives it.
 fn commit_of(address: &str) -> Option<&str> {
     let (path, query) = address.split_once('?')?;
     let parts: Vec<&str> = path.split('/').collect();
@@ -255,7 +255,7 @@ fn commit_of(address: &str) -> Option<&str> {
         ]
     );
     let commit = query.strip_prefix("ref=")?;
-    (is_contents && !path.contains('#') && is_commit(commit)).then_some(commit)
+    (is_contents && !path.contains('#')).then_some(commit)
 }
 
 /// The path as it is, and what it stands for if it is written in quotes, as git does with

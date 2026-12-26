@@ -1614,6 +1614,7 @@ fn s_p3_01_7_commit_of_a_file_has_to_be_clear() {
         "https://api.github.com/repos/example/repo/contents",
         "https://api.github.com/repos/example/repo/other/docs/notes.md",
         "https://api.github.com/example/repo/contents/docs/notes.md",
+        "https://api.github.com/other/example/repo/contents/docs/notes.md",
     ] {
         assert_eq!(
             with_url(json!(format!("{before}?ref={HEAD}"))),
