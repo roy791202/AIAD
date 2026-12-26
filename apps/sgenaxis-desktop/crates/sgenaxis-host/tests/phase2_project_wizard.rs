@@ -20,6 +20,7 @@ use eluslot_host::project_preferences::PreferenceChoice;
 use eluslot_host::project_wizard::*;
 use eluslot_ports::{
     CommitError, CommitReceipt, FileCommitPort, FileSystemPort, FileWriteLease, PortError,
+    RandomPort,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -134,6 +135,24 @@ impl FileWriteLease for Lease {
     }
 }
 
+/// The bytes a test asks for. There is no such source outside of tests.
+struct Fixed([u8; 16]);
+
+impl RandomPort for Fixed {
+    fn random_bytes(&self) -> Result<[u8; 16], PortError> {
+        Ok(self.0)
+    }
+}
+
+/// An operating system without random numbers.
+struct NoRandom;
+
+impl RandomPort for NoRandom {
+    fn random_bytes(&self) -> Result<[u8; 16], PortError> {
+        Err(PortError::Other("no random numbers".into()))
+    }
+}
+
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
 fn snapshot() -> OwnerWindowSnapshot {
@@ -172,8 +191,15 @@ fn wizard_bridge_new_project_commit_persists_definition() {
     let mut store = WizardSessionStore::new();
 
     // begin → opaque token + initial Basics view.
-    let begin = wizard_begin(&mut store, authority(), new_location(), NAME, "先保存需求草稿")
-        .expect("wizard_begin should open an in-flight draft and return a token");
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "先保存需求草稿",
+    )
+    .expect("wizard_begin should open an in-flight draft and return a token");
     assert_eq!(begin.step, WizardStepDto::Basics);
     assert_eq!(begin.view.name, NAME);
     let token = WizardToken::from_raw(&begin.token);
@@ -224,7 +250,15 @@ fn wizard_bridge_new_project_commit_persists_definition() {
 fn wizard_commit_clears_token_and_rejects_reuse() {
     let rig = Rig::default();
     let mut store = WizardSessionStore::new();
-    let begin = wizard_begin(&mut store, authority(), new_location(), NAME, "p").expect("begin");
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    )
+    .expect("begin");
     let token = WizardToken::from_raw(&begin.token);
     for step in STEPS {
         wizard_apply_step(&mut store, &token, step, WizardDraftPatch::default()).expect("apply");
@@ -248,7 +282,15 @@ fn wizard_commit_clears_token_and_rejects_reuse() {
 #[test]
 fn wizard_apply_step_rejects_invalid_name() {
     let mut store = WizardSessionStore::new();
-    let begin = wizard_begin(&mut store, authority(), new_location(), NAME, "p").expect("begin");
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    )
+    .expect("begin");
     let token = WizardToken::from_raw(&begin.token);
     // "CON" is a reserved device name → validate_definition rejects it.
     let applied = wizard_apply_step(
@@ -271,8 +313,15 @@ fn wizard_apply_step_rejects_invalid_name() {
 fn wizard_full_fields_commit_persists_delivery_and_topology() {
     let rig = Rig::default();
     let mut store = WizardSessionStore::new();
-    let begin = wizard_begin(&mut store, authority(), new_location(), NAME, "先保存需求草稿")
-        .expect("begin");
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "先保存需求草稿",
+    )
+    .expect("begin");
     let token = WizardToken::from_raw(&begin.token);
 
     wizard_apply_step(
@@ -369,7 +418,15 @@ fn wizard_full_fields_commit_persists_delivery_and_topology() {
 #[test]
 fn wizard_cancel_drops_in_flight_session() {
     let mut store = WizardSessionStore::new();
-    let begin = wizard_begin(&mut store, authority(), new_location(), NAME, "p").expect("begin");
+    let begin = wizard_begin(
+        &Fixed([7; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    )
+    .expect("begin");
     let token = WizardToken::from_raw(&begin.token);
     assert_eq!(store.len(), 1);
     wizard_cancel(&mut store, &token).expect("cancel");
@@ -378,4 +435,92 @@ fn wizard_cancel_drops_in_flight_session() {
         wizard_cancel(&mut store, &token),
         Err(WizardBridgeError::UnknownToken)
     ));
+}
+
+// ── PD-P1-M01-WIZARD-UUID-01: identity of a new project ──────────────────────
+
+/// Creates a project and returns the identity in its definition file.
+fn created_identity(store: &mut WizardSessionStore, random: &dyn RandomPort) -> String {
+    let rig = Rig::default();
+    let begin = wizard_begin(random, store, authority(), new_location(), NAME, "p").expect("begin");
+    let token = WizardToken::from_raw(&begin.token);
+    wizard_commit(&rig, &rig, store, &token).expect("commit");
+    let definition: serde_json::Value =
+        serde_json::from_slice(&rig.read(PATH).expect("definition")).expect("json");
+    definition["projectUuid"]
+        .as_str()
+        .expect("projectUuid")
+        .to_owned()
+}
+
+#[test]
+fn new_project_identity_is_a_v4_uuid_of_the_random_bytes() {
+    let counting = std::array::from_fn(|i| i as u8 * 0x11);
+    for (bytes, expected) in [
+        // Only the version and the variant are not random.
+        ([0x00; 16], "00000000-0000-4000-8000-000000000000"),
+        ([0xff; 16], "ffffffff-ffff-4fff-bfff-ffffffffffff"),
+        (counting, "00112233-4455-4677-8899-aabbccddeeff"),
+    ] {
+        // Whatever was created before has no influence.
+        let mut store = WizardSessionStore::new();
+        for _ in 0..2 {
+            assert_eq!(created_identity(&mut store, &Fixed(bytes)), expected);
+        }
+    }
+}
+
+#[test]
+fn new_project_needs_random_numbers() {
+    let mut store = WizardSessionStore::new();
+    let begin = wizard_begin(
+        &NoRandom,
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    );
+    let error = begin.expect_err("no identity may be made up");
+    assert!(
+        matches!(error, WizardBridgeError::IdentityUnavailable { .. }),
+        "{error:?}"
+    );
+    let shown = error.to_string();
+    assert!(shown.starts_with("IDENTITY_UNAVAILABLE: "), "{shown}");
+    assert!(shown.contains("no random numbers"), "{shown}");
+    assert!(store.is_empty(), "no session is left to commit");
+}
+
+/// The Owner decided that projects keep the identity they have, even one that was counted.
+#[test]
+fn existing_project_keeps_its_identity() {
+    let rig = Rig::default();
+    let mut store = WizardSessionStore::new();
+    let begin = wizard_begin(
+        &Fixed([0; 16]),
+        &mut store,
+        authority(),
+        new_location(),
+        NAME,
+        "p",
+    );
+    let token = WizardToken::from_raw(begin.expect("begin").token);
+    wizard_commit(&rig, &rig, &mut store, &token).expect("commit");
+    let before = rig.tree();
+
+    let existing = DefinitionLocation::ExistingProject {
+        canonical_root: ROOT.into(),
+    };
+    for location in [existing, new_location()] {
+        let random = Fixed([9; 16]);
+        let begin = wizard_begin(&random, &mut store, authority(), location, NAME, "p");
+        let token = WizardToken::from_raw(begin.expect("begin").token);
+        let error = wizard_commit(&rig, &rig, &mut store, &token).expect_err("is there already");
+        assert!(
+            matches!(error, WizardBridgeError::Commit { .. }),
+            "{error:?}"
+        );
+        assert_eq!(rig.tree(), before);
+    }
 }

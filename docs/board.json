@@ -25493,6 +25493,48 @@
       "prUrl": "https://github.com/roy791202/AIAD/pull/109"
     },
     {
+      "id": "PD-P1-M01-WIZARD-UUID-01",
+      "level": "Task",
+      "title": "新專案的 UUID 改用作業系統亂數（UUIDv4）",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-26T20:08:49+08:00",
+      "startedAt": "2026-12-26T20:08:49+08:00",
+      "updatedAt": "2026-12-26T21:08:31+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/420",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-26T21:08:31+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #420。原本由程序內計數器產生，每次啟動後的第一個專案都相同；改用作業系統亂數，取不到時回 IDENTITY_UNAVAILABLE，不建立專案。既有專案的識別碼不變（Owner 決定）。RED 重現三次啟動得到相同識別碼；GREEN 為 3 個程序共 12 個專案都不同。7 種變異全被抓到。未測：實際 App 視窗操作、作業系統真的取不到亂數、Windows 以外的平台。其他產生識別碼的地方列在 PR，沒有改。看板沒有 M01 的 Story 或 Epic，所以掛在 M01 的準備卡下。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:08:49+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2026-12-26T21:08:31+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #420；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M02-G14-INDEP-REVIEW-01",
       "level": "Task",
       "title": "Golden14 candidate 獨立審查（非正式入場）",
