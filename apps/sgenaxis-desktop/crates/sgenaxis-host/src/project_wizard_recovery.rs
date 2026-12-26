@@ -69,6 +69,8 @@ pub fn explain(error: &WizardBridgeError) -> WizardFailure {
             let message = "這次的精靈已經結束，不能再使用。請關閉精靈，需要時重新新增專案。";
             return WizardFailure::new(WizardFailureCode::SessionEnded, message);
         }
+        E::PlaceUnavailable => "選取的位置已經失效。請重新選擇資料夾。",
+        E::TooManySessions => "同時開啟的精靈太多。請先完成或取消其他精靈，再重新新增專案。",
         E::Unauthorized => "無法確認是哪個視窗要建立專案。請關閉精靈，再重新新增專案。",
         E::InvalidInput { .. } => "填寫的內容或偏好設定無法使用。請檢查後再試。",
         E::IdentityUnavailable { .. } => {
