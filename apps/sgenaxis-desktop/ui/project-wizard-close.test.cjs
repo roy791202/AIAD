@@ -297,6 +297,71 @@ test("close: the window goes although a step is being checked, and nothing is cr
   assert.equal(w.outcome.state, "resolved");
 });
 
+test("close: two ways at once share one question, and the window closes once", async (t) => {
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  await w.esc();
+  await w.page.pressX();
+  await w.page.pressX();
+  assert.equal(w.asked(), 1);
+  await w.answer("discard");
+  assert.equal(w.asked(), 1);
+  assert.equal(w.count("wizard_cancel"), 1);
+  assert.equal(w.page.windowClosed, 1);
+  assert.equal(w.outcome.state, "resolved");
+});
+
+test("close: Esc does nothing while a step is being checked", async (t) => {
+  const gate = deferred();
+  const w = await open(t, { wizard_apply_step: () => gate.promise });
+  await w.click("next");
+  await w.esc();
+  await w.click("cancel");
+  gate.resolve();
+  await settle();
+  assert.equal(w.outcome.state, "pending");
+  assert.match(w.part("title").textContent, /^2/);
+});
+
+test("close: a creation stays on screen however often the browser closes it", async (t) => {
+  const gate = deferred();
+  const w = await open(t, { wizard_commit: () => gate.promise });
+  await w.toLast();
+  await w.click("next");
+  for (let i = 0; i < 3; i += 1) {
+    w.dialog.close();
+    await settle();
+    assert.equal(w.dialog.open, true);
+  }
+  gate.resolve({ projectRoot: "C:\\Demo" });
+  await settle();
+  assert.equal(w.outcome.value.status, "ok");
+});
+
+test("quit: the wizard says whether there is something to ask about", async (t) => {
+  assert.equal(await wizard.confirmQuit(), "nothing");
+  const gate = deferred();
+  const w = await open(t, { wizard_commit: () => gate.promise });
+  assert.equal(await wizard.confirmQuit(), "nothing");
+  assert.equal(w.asked(), 0);
+  w.field("purpose").value = "why";
+  for (const [button, answer] of [["keep", "stay"], ["discard", "discard"]]) {
+    const quit = wizard.confirmQuit();
+    await settle();
+    await w.answer(button);
+    assert.equal(await quit, answer);
+    // The app is not gone yet: if it stays, so does the wizard.
+    assert.equal(w.outcome.state, "pending");
+  }
+  await w.toLast();
+  await w.click("next");
+  assert.equal(await wizard.confirmQuit(), "stay");
+  assert.equal(w.asked(), 2);
+  assert.match(w.part("notice").textContent, /正在建立專案/);
+  gate.resolve({ projectRoot: "C:\\Demo" });
+  await settle();
+});
+
 test("close: the question does not say there is no project when nobody knows", async (t) => {
   const w = await open(t, { wizard_commit: () => Promise.reject(new Error("ipc closed")) });
   w.field("purpose").value = "why";
