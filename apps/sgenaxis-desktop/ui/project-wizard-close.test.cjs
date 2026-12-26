@@ -40,7 +40,7 @@ class El {
     const name = /data-field="([^"]+)"/.exec(sel);
     return (name ? all.find((e) => e.dataset.field === name[1]) : all[0]) || null;
   }
-  showModal() { assert.equal(this.open, false, "showModal of an open dialog"); this.open = true; }
+  showModal() { assert.equal(this.open, false, "showModal of an open dialog"); this.open = true; this.page.top = this; }
   close() {
     if (!this.open) return;
     this.open = false;
@@ -295,6 +295,24 @@ test("close: the window goes although a step is being checked, and nothing is cr
   assert.equal(w.count("wizard_commit"), 0);
   assert.equal(w.count("wizard_cancel"), 1);
   assert.equal(w.outcome.state, "resolved");
+});
+
+test("close: the question is on top although the browser closed the wizard after Esc", async (t) => {
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  for (const button of ["keep", "discard"]) {
+    // Repeated Esc: the browser tells the wizard and closes it all the same.
+    w.dialog.emit("cancel", { preventDefault() {} });
+    w.dialog.close();
+    await settle();
+    assert.equal(w.asks().length, 1);
+    assert.equal(w.page.top, w.asks()[0]);
+    assert.equal(w.dialog.open, true);
+    await w.answer(button);
+    assert.equal(w.outcome.state, button === "keep" ? "pending" : "resolved");
+  }
+  assert.equal(w.asked(), 2);
+  assert.equal(w.count("wizard_cancel"), 1);
 });
 
 test("close: two ways at once share one question, and the window closes once", async (t) => {
