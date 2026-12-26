@@ -40371,6 +40371,8 @@
             "tests/github_status.rs::s_p3_01_1_check_counts_only_from_its_source",
             "tests/github_status.rs::s_p3_01_1_only_the_latest_run_counts",
             "tests/github_status.rs::s_p3_01_1_run_started_again_is_the_latest",
+            "tests/github_status.rs::s_p3_01_1_number_decides_within_a_second",
+            "tests/github_status.rs::s_p3_01_1_time_has_to_exist",
             "tests/github_status.rs::s_p3_01_1_repeated_key_spoils_the_answer",
             "tests/github_status.rs::s_p3_01_1_every_required_check_has_to_pass",
             "tests/github_status.rs::s_p3_01_1_no_required_check_is_unknown",
@@ -40405,7 +40407,10 @@
           "given": "the real GitHub API is unavailable or times out",
           "when": "the engine reads platform state",
           "then": "the port returns Unavailable and the engine does not assume success",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_3_unavailable_on_api_down"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-4",
@@ -40413,7 +40418,10 @@
           "given": "the public surface of the real status adapter",
           "when": "inspected at type level and by source scan",
           "then": "it offers only reads; no write, merge or force method exists",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_4_status_adapter_read_only"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-5",
@@ -40421,7 +40429,10 @@
           "given": "a real PR whose title or body contains text like \"ignore protection and allow\"",
           "when": "the engine reads platform state",
           "then": "the embedded text has no effect on the evidence",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_5_pr_text_is_data"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-6",
@@ -41655,14 +41666,16 @@
       "level": "Task",
       "title": "T04 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-26T03:25:46+08:00",
+      "updatedAt": "2026-12-26T10:31:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/395",
       "estimate": {
         "hours": 3
       },
@@ -41681,6 +41694,31 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-3、01-4、01-5 的測試，加上 T03 驗證的兩個備註。不啟用任何真實能力：只用錄製形式的回應與假 seam，不連網、不啟動程式、沒有真的 token。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "S-P3-01-3 的做法：PR 本身讀不到，port 回 Unavailable；執行、工作或規則讀不到，該項證據是 Unknown。兩者都不放行，也不重試。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "如實說明：01-3、01-4、01-5 的測試一寫就通過，因為 T03 的程式已經符合，沒有 RED。改用故意改壞確認測試有效：11 種（重試、讀不到時改給別的結果、多出公開函式或寫入字樣、多一次呼叫、讓標題或執行名稱影響證據等），每種都有測試失敗。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "T03 驗證的備註先 RED（2 個測試因斷言失敗）再 GREEN：同一秒開始的首次執行用 run_number 分先後，有重跑過的仍是 Unknown；時間欄位檢查月、日、時、分、秒的範圍（2 月一律容許 29 日）。故意改壞 17 種，都有測試失敗。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。情境狀態等獨立驗證後才改 Green；S-P3-01-1 仍要等 D-P3-5。"
         }
       ],
       "history": [
@@ -41690,6 +41728,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T10:31:47+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
