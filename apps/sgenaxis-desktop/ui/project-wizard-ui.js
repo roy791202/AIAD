@@ -153,11 +153,17 @@
         resolve(discard);
       };
     });
+    const raise = () => {
+      dialog.close();
+      dialog.showModal();
+    };
     q("discard").onclick = () => done(true);
     q("keep").onclick = () => done(false);
-    dialog.addEventListener("close", () => done(false));
+    dialog.addEventListener("close", () => {
+      if (!dialog.open) done(false); // not when it was only raised
+    });
     dialog.showModal();
-    return { answer, dismiss: () => done(false), focus: () => q("keep").focus() };
+    return { answer, dismiss: () => done(false), raise, focus: () => q("keep").focus() };
   }
 
   // Present the modal and drive the lifecycle. Resolves to {status:"ok",path}
@@ -524,6 +530,7 @@
         const content = hasContent();
         if (creating || content) {
           dialog.showModal();
+          if (question) question.raise(); // Esc had asked before the browser closed the wizard
           // With nothing to lose, a creation that fails still ends the wizard.
           if (!content) closed = true;
           leave(true);
