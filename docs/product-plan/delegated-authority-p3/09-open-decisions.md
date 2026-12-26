@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 開工前的規格缺口與待決事項
 
 > **層級：[L1 架構／L2 介面]**。只補規格，不含程式。
-> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工，且決定 **D-P3-6＝D、D-P3-7＝A、D-P3-14＝A**。**其餘各題都還沒有決定**。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工。
+> **狀態（2026-12-25）**：Owner 已核准開這張文件工單（PD-P3-SPEC-GAPS-01），並於同日核准 P3 開工，且決定 **D-P3-6＝D、D-P3-7＝A、D-P3-14＝A**。**其餘各題都還沒有決定**。Owner 2026-12-26 決定連結、子模組與執行權限的規則（§7，T32）。凡標「待 Owner 決定」的都不是定案；相關工單在決定前不可開工。
 > 相關新情境在 `docs/bdd/S-P3-0*.feature` 以 `Pending Owner decision` 註明，已決的改註 `Decided by the Owner`，工單見 [07](07-tasks.md)。
 
 ## 0. 請 Owner 決定
@@ -32,6 +32,8 @@
 | D-P3-10 | 卡住的操作多久要通知 Owner、用什麼管道？（§7） | 期限由 Owner 填；管道 A 沿用 ALERT／B 寫檔，並以非 0 結束碼結束 | 測試期 B；期限要長於合併後檢查的最長時間 | T22、T23 |
 | D-P3-12 | 預算與 `loop_fingerprint` 的定義？（§4） | 每日上限由 Owner 填；指紋 A 原始碼的雜湊／B 人工填的版本字串 | 每日上限**測試 repo 約 10、正式 repo 從 1 開始**（逐 repo 設定）；指紋 A | T18 |
 | D-P3-13 | 整合測試在哪裡跑？（§7） | A 先由獨立驗證者在本機手動跑／B 先改 CI | A | T13 |
+| D-P3-16 | 新增的檔案一開始就可執行，算不算「改變執行權限」？（§7） | A 算，由 Owner 處理／B 不算，照一般新增檔案 | A；決定前 T32 先照較嚴的 A 做，改成 B 只要拿掉一條規則 | —（不卡 T32，T13 之前確認） |
+| D-P3-17 | 因連結、子模組、執行權限被擋時，稽核要不要寫出原因？（§7） | A 不寫，沿用「變更檔案清單不可用」／B 擴充凍結的 `PlatformStatus` 與理由碼 | A；測試期常分不清原因時再改 B | —（不卡 T32，T13 之前確認） |
 
 每日上限的理由：測試 repo 要連續做成功與失敗的整合測試，1 會讓測試拖好幾天；正式 repo 從最小開始。
 
@@ -122,7 +124,7 @@
 - **A 引擎內指名放行**：一個執行端，加上引擎內一個可以啟動程序的檔案。要在引擎的禁令開一個例外。
 - B 放寬整個 `adapters/github`：範圍較大，OQ-7 時已不採。
 - C 不放寬：P3 無法進行。
-- **D 放在組裝 crate（Owner 已決（2026-12-25））**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句。
+- **D 放在組裝 crate（Owner 已決（2026-12-25））**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句（標題與 `Given` 後來也更新，見下）。
 
 **D 的規格**
 - `MergeExecutorPort` 只能有兩個實作：`adapters/merge_fake.rs` 的 `FakeMergeExecutor`，與 `adapters/github/merge.rs` 的 `GitHubMergeExecutor`。測試以完整清單比對，多一個或少一個都失敗。
@@ -133,18 +135,18 @@
 - 順序：T01 只加「adapter 不可互相引用」並保留全部禁令，不加任何 `MergeExecutorPort` 實作；T05 加指名的執行端；T24 才在組裝 crate 加真的會啟動程序的檔案，而且要在 T12c 的指令白名單之後。
 - 代價：引擎的測試看不到組裝 crate，所以那個 crate 也要受保護（§4 的前置）並有自己的結構測試。
 
-**S-DA-04-2 的修訂**（D-P3-6，Owner 已決（2026-12-25），**只改「唯一執行端」一句**，其他文字不動）。本 PR 沒有修改 `docs/bdd/S-DA-04.feature`：`tests/executor_structural.rs` 現在要求清單恰好只有 `FakeMergeExecutor`，先改會不符，所以由 T05 與測試一起改，並需 `spec-change`：
+**S-DA-04-2 的修訂**（D-P3-6，Owner 已決（2026-12-25），「唯一執行端」一句；標題與 `Given` 由 Owner 2026-12-26 核准一併更新，其他文字不動）。當時的文件 PR 沒有修改 `docs/bdd/S-DA-04.feature`：`tests/executor_structural.rs` 當時要求清單恰好只有 `FakeMergeExecutor`，先改會不符，所以由 T05 與測試一起改，並需 `spec-change`：
 
 ```gherkin
   @S-DA-04-2
-  Scenario: The executor is structurally fake-only (INV-7)
-    Given the MergeExecutorPort surface and its P2 adapter
+  Scenario: The merge executors are a closed, named list (INV-7)
+    Given the MergeExecutorPort surface and its adapters
     Then the port exposes no force-push or bypass-protection parameter
     And the only adapters are the in-memory FakeMergeExecutor and the one designated GitHub merge adapter
     And the adapters layer imports no network or process facility
 ```
 
-改動的是第一個 `And` 那一句（原文：`And the only P2 adapter is the in-memory FakeMergeExecutor`）。標題與 `Given` 仍寫 fake-only、P2，依決定不動。
+改動三處：第一個 `And`（原文：`And the only P2 adapter is the in-memory FakeMergeExecutor`）、標題（原文：`The executor is structurally fake-only (INV-7)`）與 `Given`（原文：`Given the MergeExecutorPort surface and its P2 adapter`）。標題與 `Given` 原本決定不動，Owner 2026-12-26 改為一併更新。
 
 **影響**：T05、T12、T24，以及 `tests/executor_structural.rs`（執行端清單）。`tests/layering.rs` 不放寬。
 
@@ -265,9 +267,31 @@
 
 **發版核准（T16、S-P3-08-4）**：看板卡的 `approvedBy` 是可以編輯的文字。**引擎與 Prod 關卡都不可只憑看板認定已核准**，要另外核對 Owner 的證明（§5）。
 
-**名稱（T10）**：repo 名稱以平台回報的正式寫法登記；大小寫或 Unicode 寫法不同的，登記時拒絕，請求時不匹配。
+**名稱（T10）**：repo 名稱以平台回報的正式寫法登記；大小寫或 Unicode 寫法不同的，登記時拒絕，請求時不匹配。**政策檔設定的 repo 名稱必須等於 GitHub 回傳的 `full_name`**；大小寫不同，或 repo 已改名而設定沒跟著改，都會被擋，要由 Owner 更新設定。
 
 **路徑（T04b）**：讀取 adapter 要先還原引號與跳脫字元，再交給 core。還原不了 → 清單不完整，不放行。
+
+**連結、子模組與執行權限（T32；Owner 2026-12-26 決定）**
+
+Owner 2026-12-26 決定：PR 含符號連結、子模組，或改變執行權限的檔案，**整個 PR 一律不自動合併，由 Owner 處理**。以下是把它寫成規格的做法。
+
+- **為什麼要另外讀**：GitHub 的 PR 檔案清單沒有模式欄位，分不出一般檔案與連結、子模組。
+- **讀什麼**：唯讀的 `GET /repos/{o}/{r}/git/trees/{sha}?recursive=1`，讀兩次：merge base 與 head。**兩個都用固定的 commit SHA**，不用分支名稱。head 是這次判定的 head；merge base 用 T04b 已有的取得方式，改為每次都讀。
+- **怎麼比**：逐一路徑比對兩邊的 `mode`、`type`、`sha`；目錄（`040000`）只用來辨認型別，本身不算變更。
+
+| 情形 | 結果 |
+|---|---|
+| 有變更的路徑，任一邊是連結（`120000`）或子模組（`160000`）：新增、改指向、刪除、改名、與其他型別互換 | 不放行 |
+| 同一檔案在 `100644` 與 `100755` 之間改變。改名依檔案清單的新舊路徑成對比較 | 不放行 |
+| 新增的檔案一開始就是 `100755` | 不放行（較嚴的預設；**待 Owner 決定，D-P3-16**） |
+| 只改可執行檔的內容，或刪除一般的可執行檔 | 不因本規則被擋 |
+| repo 內本來就有、這個 PR 沒碰到的連結、子模組、可執行檔 | 不影響 |
+
+- **讀不完整就不放行**：`truncated` 不是明確的 false、任一棵樹或 merge base 讀不到、回應的 `sha` 不是所要求的 commit、`mode` 不認得或與 `type` 不符、欄位缺少、路徑重複。
+- **與檔案清單互相核對**：由兩棵樹算出的變更路徑，必須與 T04b 的檔案清單完全相同（改名算新舊兩個路徑；複製的來源沒有變更，不算）。清單的名稱若有兩種讀法，要恰好一種對得上。不一致就不放行。這也補上一個殘餘風險：目標分支在讀取途中改走又改回時，前後兩次讀到的值相同，單看清單發現不了。
+- **結果**：不放行＝`diff_paths` 為 `None`，現有 core 得到 DENIED，不改 `ports`、`core`。代價是稽核只看得到「變更檔案清單不可用」，看不出是哪一種原因（**D-P3-17**）。
+- **讀取範圍**：固定的是比對用的 commit。送出前 base 與 head 仍由 T05b 再核對一次，那之後的殘餘風險不變（03 §3）。
+- **查證（2026-12-26，公開 repo，唯讀）**：用 commit SHA 讀樹時，回應的 `sha` 就是該 commit；AIAD 的 `main` 約 8,800 筆、2.5 MB，沒有被截斷。平台對單次回應有上限；檔案多的 repo 會被截斷，因此得到 DENIED。啟動 `gh` 的程式（T24）要容得下這個大小，T12c 的白名單要列入這個 GET。
 
 **整合測試（D-P3-13）**：選 A 時，S-P3-07-6 改為「預設略過，只有明確啟用（獨立驗證者在本機，或日後在 CI）才執行」。新增的 `#[ignore]` 會被 `scripts/check_added_test_disables.py` 擋下，除非同一行註明 `ci:allow-test-disable` 與理由；理由只能是「需要測試 repo 與 token」。
 

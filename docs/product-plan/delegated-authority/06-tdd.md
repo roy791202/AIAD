@@ -154,7 +154,7 @@
 **結構/保護性**
 | 情境 | 測試 | 斷言 |
 |---|---|---|
-| 04-2 | `s_da_04_2_executor_fake_only_structural` | 型別層＋源碼掃描（§9）＋layering：MergeExecutorPort 無 force/bypass 參數；P2 唯一 adapter＝FakeMergeExecutor；adapters 不 import net/process（＝「到不了真實遠端」）。**非靠執行期斷言** |
+| 04-2 | `s_da_04_2_executors_are_a_named_list_structural` | 型別層＋源碼掃描（§9）＋layering：MergeExecutorPort 無 force/bypass 參數；adapter 清單恰好是 FakeMergeExecutor 與指名的 GitHubMergeExecutor（P3 D-P3-6，Owner 2026-12-25／26）；adapters 不 import net/process（＝「到不了真實遠端」）。**非靠執行期斷言** |
 
 **補列（2026-12-24）**
 | 情境 | 測試 | 設定 | 斷言 |

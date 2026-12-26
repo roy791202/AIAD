@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T02:05:01+08:00",
+  "updatedAt": "2026-12-26T14:03:59+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -38262,12 +38262,12 @@
         },
         {
           "id": "S-DA-04-2",
-          "title": "The executor is structurally fake-only",
-          "given": "the MergeExecutorPort surface and its P2 adapter",
+          "title": "The merge executors are a closed, named list",
+          "given": "the MergeExecutorPort surface and its adapters",
           "when": "inspected at type level, source scan and layering",
-          "then": "no force/bypass parameter; only FakeMergeExecutor; adapters import no net/process",
+          "then": "no force/bypass parameter; only adapters: FakeMergeExecutor and the one designated GitHub merge adapter; adapters import no net/process",
           "tests": [
-            "tests/executor_structural.rs::s_da_04_2_executor_fake_only_structural",
+            "tests/executor_structural.rs::s_da_04_2_executors_are_a_named_list_structural",
             "tests/executor_structural.rs::should_catch_another_executor_or_a_way_out"
           ],
           "status": "Green"
@@ -40389,7 +40389,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -40553,6 +40553,70 @@
           "when": "the engine reads platform state",
           "then": "the result does not count as passed",
           "status": "None"
+        },
+        {
+          "id": "S-P3-01-13",
+          "title": "A symbolic link or submodule that a PR adds or changes is left to the Owner (security)",
+          "given": "a real PR that adds a symbolic link or a submodule, or changes what an existing one points to",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-14",
+          "title": "Removing an existing symbolic link or submodule is left to the Owner",
+          "given": "a real PR that removes or renames a symbolic link or a submodule that exists at the merge base",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-15",
+          "title": "A path that turns into or out of a symbolic link or submodule is left to the Owner",
+          "given": "a real PR in which the same path is a file or directory on one side and a symbolic link or submodule on the other, or a link on one side and a submodule on the other",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-16",
+          "title": "A changed execute permission is left to the Owner",
+          "given": "a real PR in which an existing file gains or loses its execute permission, with or without a change of content or name",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-17",
+          "title": "A new file that is executable from the start is left to the Owner",
+          "given": "a real PR that adds a file with execute permission",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-18",
+          "title": "A tree that is cut short, unreadable or unclear never passes (security)",
+          "given": "a tree of the merge base or of the head that is marked as truncated, cannot be read, belongs to another commit, or holds an entry with a missing, unknown, contradictory or repeated value",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-19",
+          "title": "The changed paths of the two trees and the changed-file list have to agree (security)",
+          "given": "a changed path that only the trees or only the changed-file list shows, as when the target branch moved away and back while it was read",
+          "when": "the read adapter compares them",
+          "then": "the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-20",
+          "title": "An ordinary PR is not held back by links, submodules or executables it does not touch",
+          "given": "a real PR that only changes ordinary files, or only the content of an executable file, in a repository that also holds symbolic links, submodules and executable files",
+          "when": "the read adapter compares the merge base with the head",
+          "then": "the changed files are reported in full, and this rule does not stop the merge",
+          "status": "None"
         }
       ],
       "notes": [
@@ -40570,6 +40634,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 01-10～01-12（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-FILEMODE-SPEC-01：追加情境 01-13～01-20（只有規格，尚無測試；T32）。Owner 2026-12-26 決定：PR 含連結、子模組或執行權限的改動，整個 PR 不自動合併。01-17 待 D-P3-16。"
         }
       ],
       "history": [
@@ -40709,7 +40778,16 @@
           "given": "an ALLOWED decision, a consistent preflight re-read, and an expected head",
           "when": "the engine executes",
           "then": "the real GitHub merge is performed once and the outcome is COMPLETE_AND_TRIGGER",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_1_allowed_merges_once",
+            "tests/github_merge.rs::s_p3_03_1_sends_only_for_a_plain_repository",
+            "tests/github_merge.rs::s_p3_03_1_target_is_no_argument",
+            "tests/github_merge.rs::s_p3_03_1_without_a_credential_nothing_is_sent",
+            "tests/github_merge.rs::s_p3_03_1_not_started_is_rejected",
+            "tests/github_merge.rs::s_p3_03_1_unclear_end_is_reconciled_and_not_sent_again",
+            "tests/github_merge.rs::s_p3_03_1_receipt_is_what_the_platform_shows"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-2",
@@ -40717,7 +40795,10 @@
           "given": "an ALLOWED decision whose real head changed at preflight",
           "when": "the engine attempts to execute",
           "then": "the outcome is BLOCKED and no merge is performed",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_2_head_changed_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-3",
@@ -40725,7 +40806,11 @@
           "given": "an execution request without a matching expected head",
           "when": "the engine attempts to execute",
           "then": "the real merge is refused and nothing is merged",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_3_requires_expected_head",
+            "tests/github_merge.rs::s_p3_03_3_merge_adapter_has_one_narrow_command"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-4",
@@ -41182,7 +41267,10 @@
           "given": "all implementations of the merge executor port",
           "when": "they are listed by source scan",
           "then": "they are exactly the in-memory fake and the one designated GitHub merge adapter",
-          "status": "None"
+          "tests": [
+            "tests/executor_structural.rs::s_p3_06_7_designated_executors"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-8",
@@ -41902,14 +41990,16 @@
       "level": "Task",
       "title": "T05 合併執行器＋expected head＋拒盲合（用假的 CommandRunner，不含真實合併）",
       "parentId": "S-P3-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "startedAt": "2026-12-26T14:01:53+08:00",
+      "updatedAt": "2026-12-26T14:18:51+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/399",
       "estimate": {
         "hours": 6
       },
@@ -41944,6 +42034,36 @@
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
           "text": "給 T05 的備註（來自 T02 驗證）：沒有可用的憑證時，SecretSource 回 Unavailable。這時還沒有執行任何程式，確定沒有送出，所以合併 adapter 應回 Rejected，不要原樣傳回 Unavailable，否則會進入不必要的 RECONCILE。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-03-1～03-3、06-7。新增指名的 GitHubMergeExecutor（adapters/github/merge.rs）。不啟用任何真實能力：只用假的 CommandRunner，沒有真實合併、不連網、不啟動程式，目前沒有程式會建立它。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "合併指令是固定的一個（squash），一定帶完整的 expected head，參數逐一傳入；head 或 repo 名稱格式不合、沒有憑證、程式確定沒啟動，都是 Rejected（沒有送出）。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "程式啟動後，結束碼非 0、被外部中止、沒有回應，都當成不明，得到 RECONCILE，不重送。結束碼 0 之後再讀一次 PR，編號、repo、head、目標分支、已合併與合併 commit 都對得上才回報完成，否則也是不明。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "限制：指令沒有目標分支的參數，送出前重讀 base 與「確定沒生效」的細分在 T05b。設定的 repo 名稱必須和 GitHub 的 full_name 完全相同（含大小寫）。狀態讀取目前不會回報已合併的內容，接上真的狀態讀取時，合併後會停在 RECONCILE；07 沒有寫明由哪一張補，已回報。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "S-DA-04-2：依 D-P3-6 改「唯一執行端」一句，標題與 Given 由 Owner 2026-12-26 核准一併更新；同步 .feature、本看板摘要、09 §3、P2 的 06 追溯與結構測試。清單必須恰好等於指名的兩個。需要 spec-change。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 48 種，全部抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -41953,6 +42073,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T14:18:51+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -42438,7 +42565,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42460,6 +42587,11 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-FILEMODE-SPEC-01：白名單要列入 T32 用的唯讀 GET（git/trees，固定 SHA）。"
         }
       ],
       "history": [
@@ -42480,7 +42612,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:15:55+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -42514,6 +42646,11 @@
           "at": "2026-12-25T23:15:55+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：併入 T13b。4 個情境是例外：07-5、07-6 是安全守門，必須先通過，才可執行 07-1、07-2。"
+        },
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-FILEMODE-SPEC-01：前置加上 T32（PD-P3-DA-FILEMODE-01）。"
         }
       ],
       "history": [
@@ -43136,7 +43273,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -43152,6 +43289,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T02、T12c、T17。允許改檔：authority-runner/（一個啟動程序的檔案）與結構測試；引擎的 tests/layering.rs、tests/executor_structural.rs 不放寬。完成定義：只收 T12c 白名單產生的指令；有逾時；token 只放進子程序的環境變數，錯誤訊息不含它；本張不連真實 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-6＝D、D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-FILEMODE-SPEC-01：要容得下 T32 讀兩棵樹的回應（AIAD 約 2.5 MB 一棵）；超過上限要回錯誤，不可只回一部分。"
         }
       ],
       "history": [
@@ -43348,7 +43490,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -43364,6 +43506,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T19、T25。允許改檔：authority-runner/ 與對應測試。完成定義：誤放與誤擋分開統計；執行前 T28 必須完成；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1、D-P3-11。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-FILEMODE-SPEC-01：執行前除了 T28，T32（PD-P3-DA-FILEMODE-01）也必須完成。"
         }
       ],
       "history": [
@@ -43461,6 +43608,86 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Owner 2026-12-25 核准開這張文件工單；送獨立審查。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-FILEMODE-01",
+      "level": "Task",
+      "title": "T32 PR 含連結、子模組或執行權限的改動 → 不自動合併；比對兩棵樹並與檔案清單互相核對",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T14:03:59+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 6
+      },
+      "scenarioIds": [
+        "S-P3-01-13",
+        "S-P3-01-14",
+        "S-P3-01-15",
+        "S-P3-01-16",
+        "S-P3-01-17",
+        "S-P3-01-18",
+        "S-P3-01-19",
+        "S-P3-01-20"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-26 決定：PR 含符號連結、子模組，或改變執行權限的檔案，整個 PR 不自動合併，由 Owner 處理。相依：T04b。允許改檔：adapters/github/status.rs、對應測試（錄製形式的樹回應）；不改 ports/、core/。完成定義：09 §7 表格每一列都有測試，連結與子模組各自涵蓋新增、修改、刪除與型別互換；兩棵樹各自測讀不完整；檔案清單與樹不一致得到 DENIED；一般 PR 不受影響；只送唯讀 GET、固定 SHA；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一個比對函式的輸入表。不可與 T20 同時做（同一個檔案）。D-P3-16、17 不卡開工，T13 之前確認。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §7 與 07-tasks.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-FILEMODE-SPEC-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-FILEMODE-SPEC-01",
+      "level": "Task",
+      "title": "DOC：連結、子模組與執行權限的改動不自動合併（規格與工單）",
+      "parentId": "S-P3-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，PR #398 送審；無自動化測試適用。",
+      "createdAt": "2026-12-26T14:03:59+08:00",
+      "startedAt": "2026-12-26T14:03:59+08:00",
+      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/398",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "by": "dev-agent",
+          "text": "只改 docs/：P3 的 03、05～09、S-P3-01.feature 與看板；新增 T32 與情境 01-13～01-20。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。待 Owner 決定：D-P3-16、D-P3-17。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T14:03:59+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 決定的規則寫成規格；送獨立審查。"
         }
       ]
     },
