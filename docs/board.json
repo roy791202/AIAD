@@ -43018,7 +43018,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-27T01:36:14+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43057,7 +43057,7 @@
           "given": "a grant revoked in the real registry",
           "when": "a matching request is evaluated",
           "then": "the decision is DENIED",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-5",
@@ -43065,7 +43065,7 @@
           "given": "the real registry has no matching grant",
           "when": "a request is evaluated",
           "then": "the decision is DENIED",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-6",
@@ -43073,7 +43073,7 @@
           "given": "a registration attempt not backed by a verified issuer",
           "when": "it is submitted",
           "then": "the registry rejects it",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-05-7",
@@ -43105,7 +43105,7 @@
           "given": "a grant or a request that names the repository in another case or Unicode form than the platform reports",
           "when": "it is registered or evaluated",
           "then": "the grant is refused, and the request matches no grant and is DENIED",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -43123,6 +43123,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 05-7～05-10（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "情境 05-4、05-5、05-6、05-10 標 Red：PD-P3-DA-REGISTRY-01 的測試已存在（tests/registry_file.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -44676,14 +44681,16 @@
       "level": "Task",
       "title": "T10 真實 registry 登錄/撤銷/default-deny/拒未驗證登錄",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-27T01:36:14+08:00",
+      "updatedAt": "2026-12-27T01:36:14+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/433",
       "estimate": {
         "hours": 5
       },
@@ -44708,6 +44715,21 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 src/ 內仍不可呼叫 register_verified。撤銷的證明在 T21。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "真實 registry（adapters/registry/）：檔案式、只追加，重啟後仍在、多個程序共用；規則與 P2 相同。每次判定都重讀檔案，所以登記已撤銷的新版本後，下一次判定就是 DENIED。查無、過期、草稿、檔案不見、損壞或讀不到，都等於沒有授權。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "repo 名稱只收政策所列的正式寫法，逐字相符才登記、才匹配。登記須由 IdentityPort 確認簽發者與核准；引擎 src/ 內沒有任何地方登記。只收 pr.merge（asset.publish 不在本輪）。沒有改 ports、core、app。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；逐一拿掉規則都被測試抓到。直接呼叫 revoke 一律拒絕，憑證明撤銷屬於 T21。組裝與檔案位置屬於 PD-P3-DA-ASSEMBLY-01。"
         }
       ],
       "history": [
@@ -44717,6 +44739,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T01:36:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
