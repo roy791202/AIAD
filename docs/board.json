@@ -40452,7 +40452,9 @@
           "when": "the engine reads platform state",
           "then": "evidence not bound to that exact head does not count as satisfied",
           "tests": [
-            "tests/github_status.rs::s_p3_01_7_evidence_bound_to_head"
+            "tests/github_status.rs::s_p3_01_7_evidence_bound_to_head",
+            "tests/github_status.rs::s_p3_01_7_file_list_bound_to_head",
+            "tests/github_status.rs::s_p3_01_7_commit_of_a_file_has_to_be_clear"
           ],
           "status": "Red"
         },
@@ -41822,6 +41824,11 @@
           "at": "2026-12-26T11:26:46+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED 再 GREEN；01-7 核對檢查結果的 head 在 T03 已完成，本張補專屬測試。故意改壞 155 種（新增 51 種），第一輪有 4 種沒被抓到，補樣本後全部抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T12:09:46+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正：檔案清單逐筆核對所屬的 commit，刪除的要是目標分支的 commit，其他都要是這次核對的 head；對不上、缺少或格式不合，整份不採用；目標分支的 commit 前後兩次也要相同。先 RED（3 個測試因斷言失敗）再 GREEN，故意改壞 80 種（新增 32 種）都有測試失敗，內容已還原。"
         }
       ],
       "history": [
