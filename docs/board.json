@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T18:05:56+08:00",
+  "updatedAt": "2026-12-26T18:46:43+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -33997,13 +33997,13 @@
       "level": "Story",
       "title": "S-ALERT-02 M2 兩訊號停滯判讀、門檻、冪等與降級",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 5
@@ -34136,6 +34136,21 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 9 個情境中 9 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-02-1～S-ALERT-02-9 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過；之後監控只加了測試（#407，543 過），產品碼沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T07 完成定義中的 U-3、U-4（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。已用真執行檔加假的 gh 在暫存 repo 核對判讀結果，不能代替現場實測。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：02-3、02-4 與 06 仍把門檻寫成 Q2 待定；定案為 In Progress 120／240 分，In Review 與 In QA 240／720 分，含等於。"
         }
       ],
       "history": [
@@ -34145,6 +34160,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -34153,13 +34175,13 @@
       "level": "Story",
       "title": "S-ALERT-03 M3a gate-red 漏網開 FIX 卡",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -34254,6 +34276,21 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 6 個情境中 6 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-03-1～S-ALERT-03-6 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過；之後監控只加了測試（#407，543 過），產品碼沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T10 完成定義中的 U-5（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。已用真執行檔加假的 gh 在暫存 repo 核對判讀結果，不能代替現場實測。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：07 的 OQ-R8 寫 FIX 卡走「一般的看板 PR」，但只改看板的 PR 不能新增卡，要和修正程式放同一個 PR；03 寫 FIX 卡「丟掉後會重開」，實際上只有被 board restore 拿掉的會重開，人刪掉的不會；03-1 的分支擁有者實作為 PR 作者；03-5 的路徑比對目前只有單元測試涵蓋。"
         }
       ],
       "history": [
@@ -34263,6 +34300,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -34271,13 +34315,13 @@
       "level": "Story",
       "title": "S-ALERT-04 M3b 無可重試紅燈 escalate 到 Telegram",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 3
@@ -34383,6 +34427,21 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 6 個情境中 6 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-04-1～S-ALERT-04-6 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過；之後監控只加了測試（#407，543 過），產品碼沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。以假的 Telegram 通道驗收。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T13 完成定義中的 U-6、U-7（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。真的 Telegram 完全沒有測過。本 Story 結案要等真的收到 Telegram（U-6、U-7）。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：04-3 與 06 仍把無可重試條件寫成 Q3 待定；04-stories 寫 Telegram 經現有 plugin 通道，實作是自行送出。"
         }
       ],
       "history": [
@@ -34392,6 +34451,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -34400,13 +34466,13 @@
       "level": "Story",
       "title": "S-ALERT-05 monitor 自身存活／降級可見性",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 2
@@ -34472,6 +34538,21 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 4 個情境中 4 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-05-1～S-ALERT-05-4 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過；之後監控只加了測試（#407，543 過），產品碼沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T14 完成定義中的 U-8、U-9（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。已用真執行檔加假的 gh 在暫存 repo 核對成功與降級的記錄，不能代替現場實測。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：06、07、09 仍把 D-1-form 寫成待定；定案為看板最上層的 monitor 欄位，預設關閉。EluSlot App 目前不顯示這個欄位。"
         }
       ],
       "history": [
@@ -34481,6 +34562,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -36651,13 +36739,13 @@
       "level": "Story",
       "title": "S-ALERT-07 在主要工作目錄安全執行",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T15:40:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 8
@@ -36881,6 +36969,11 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 a24b855e）。本 Story 12 個情境中 12 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-07-1～S-ALERT-07-12 全部 PASS。由獨立驗證代理 a24b855e 於 main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e 驗收（不是開發者）；本 PR 由 ac941c61 代為記錄，沒有重驗這些情境。之後監控只加了測試（#407），產品碼沒變。監控預設關閉，沒有啟用。"
         }
       ],
       "history": [
@@ -36890,6 +36983,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
@@ -37283,13 +37383,13 @@
       "level": "Story",
       "title": "S-ALERT-08 開發中途停住會被發現（工單分支與開著的 PR）",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T18:00:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T18:46:43+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 8
@@ -37482,6 +37582,11 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 a24b855e）。本 Story 12 個情境中 12 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-08-1～S-ALERT-08-12 全部 PASS。由獨立驗證代理 a24b855e 於 main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e 驗收（不是開發者）；本 PR 由 ac941c61 代為記錄，沒有重驗這些情境。之後監控只加了測試（#407），產品碼沒變。監控預設關閉，沒有啟用。"
         }
       ],
       "history": [
@@ -37491,6 +37596,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期補件建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:46:43+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
