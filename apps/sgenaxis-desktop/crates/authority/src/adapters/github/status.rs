@@ -1,12 +1,12 @@
 //! Reads one pull request from GitHub through `gh`, and never writes.
 //!
 //! Whatever GitHub answers is foreign text. It is compared and mapped, but none of it gets
-//! into a path, an argument or an error; only a well-formed commit and branch name are
-//! passed on.
+//! into a path, an argument or an error; only a well-formed commit and branch name, and the
+//! names of the changed files, are passed on. Core compares those names and repeats none.
 //!
 //! A gate passes only on a clear answer from its designated source, for the head that was
 //! read. `acceptance`, `review`, `security` and `post_merge` have no source yet (D-P3-2 to
-//! D-P3-5), so they are unknown. So are the changed files, until PD-P3-DA-STATUS-03.
+//! D-P3-5), so they are unknown. The changed files are told completely or not at all.
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
 use crate::core::contracts::{
     Action, AuthorityRequest, GateEvidence, GateState, PlatformStatus, RemoteState,
@@ -65,6 +65,7 @@ impl PlatformStatusPort for GitHubStatus<'_> {
         // The path is made of what was requested, and only if that is the real base.
         let is_ruled = before.base.as_ref() == Some(&request.target)
             && has_merge_rules(&api, repository, &request.target);
+        let files = changed_files(&api, repository, number, &before);
         // Read last, as GitHub works out whether it can be merged only when asked.
         let pull = read()?;
         if (&pull.head, &pull.base) != (&before.head, &before.base) {
@@ -86,6 +87,9 @@ impl PlatformStatusPort for GitHubStatus<'_> {
             },
             head_sha: Some(pull.head.clone()),
             target: pull.base.clone(),
+            diff_paths: files.filter(|_| {
+                (&pull.base_head, pull.changed_files) == (&before.base_head, before.changed_files)
+            }),
             ..moved()
         })
     }
@@ -184,16 +188,168 @@ fn has_merge_rules(api: &Api<'_>, repository: &str, branch: &str) -> bool {
     })
 }
 
+/// Every path that the pull request touches: the old and the new one of a rename or a copy.
+/// `None` unless the list holds as many files as were announced, each one once and of the
+/// commits that belong to the pull request, and all of them can be read.
+fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> Option<Vec<String>> {
+    let announced = usize::try_from(pull.changed_files).ok()?;
+    if !(1..MOST_FILES).contains(&announced) {
+        return None;
+    }
+    let (mut names, mut paths) = (BTreeSet::new(), Vec::new());
+    let mut removed_at = BTreeSet::new();
+    // The last page is never full, which shows that nothing comes after it.
+    for page in 1..=announced / PAGE + 1 {
+        let path = format!("repos/{repository}/pulls/{number}/files?per_page={PAGE}&page={page}");
+        let answer = api.get(&path)?;
+        let files = answer.as_array()?;
+        if files.len() != PAGE.min(announced - names.len()) {
+            return None;
+        }
+        for file in files {
+            let name = file["filename"].as_str()?;
+            if !names.insert(name.to_owned()) {
+                return None;
+            }
+            paths.extend(plain_paths(name)?);
+            let previous = &file["previous_filename"];
+            let status = file["status"].as_str()?;
+            let commit = commit_of(file["contents_url"].as_str()?, repository, name)?;
+            if status == "removed" {
+                removed_at.insert(commit.to_owned());
+            } else if commit != pull.head {
+                return None;
+            }
+            match status {
+                "renamed" | "copied" => {
+                    let previous = previous.as_str().filter(|previous| *previous != name)?;
+                    paths.extend(plain_paths(previous)?);
+                }
+                "added" | "modified" | "removed" | "changed" | "unchanged"
+                    if previous.is_null() => {}
+                _ => return None,
+            }
+        }
+    }
+    if !removed_at.is_empty() && removed_at != BTreeSet::from([merge_base(api, repository, pull)?])
+    {
+        return None;
+    }
+    Some(paths)
+}
+
+/// The commit where the branch left the base: files that were removed are shown as they were
+/// there. `None` unless the answer is clear and about just these two commits.
+fn merge_base(api: &Api<'_>, repository: &str, pull: &Pull) -> Option<String> {
+    let range = format!("{}...{}", pull.base_head, pull.head);
+    // Only the first page holds the files, with all their text, and they are not needed.
+    let answer = api.get(&format!(
+        "repos/{repository}/compare/{range}?per_page=1&page=2"
+    ))?;
+    let is_asked_for = answer["base_commit"]["sha"].as_str()? == pull.base_head
+        && address_part(answer["url"].as_str()?, repository, "compare")? == range;
+    let commit = answer["merge_base_commit"]["sha"].as_str()?;
+    (is_asked_for && is_commit(commit)).then(|| commit.to_owned())
+}
+
+/// All that the address of the contents of this file has as its commit, for the caller to
+/// compare as a whole. `None` if it is the address of anything else.
+fn commit_of<'a>(address: &'a str, repository: &str, name: &str) -> Option<&'a str> {
+    let (path, query) = address_part(address, repository, "contents")?.split_once('?')?;
+    let commit = query.strip_prefix("ref=")?;
+    (decoded(path)? == name).then_some(commit)
+}
+
+/// What comes after the kind, in an address of that kind in the repository.
+fn address_part<'a>(address: &'a str, repository: &str, kind: &str) -> Option<&'a str> {
+    let (owner, name) = repository.split_once('/')?;
+    let parts: Vec<&str> = address.splitn(8, '/').collect();
+    let (rest, start) = parts.split_last()?;
+    let expected = ["https:", "", "api.github.com", "repos", owner, name, kind];
+    (start == expected).then_some(rest)
+}
+
+/// Undoes `%20` and the like. `None` for what does not belong in the path of an address.
+fn decoded(path: &str) -> Option<String> {
+    let (mut plain, mut rest) = (Vec::new(), path.bytes());
+    while let Some(byte) = rest.next() {
+        plain.push(match byte {
+            b'%' => {
+                let mut value = 0;
+                for _ in 0..2 {
+                    value = value * 16 + char::from(rest.next()?).to_digit(16)?;
+                }
+                u8::try_from(value).ok()?
+            }
+            b'#' => return None,
+            _ if byte.is_ascii_graphic() => byte,
+            _ => return None,
+        });
+    }
+    String::from_utf8(plain).ok()
+}
+
+/// The path as it is, and what it stands for if it is written in quotes, as git does with
+/// some names. Quotes can be part of a name as well, so both count then. `None` for what
+/// cannot be restored, or cannot be the path of a file in git.
+fn plain_paths(text: &str) -> Option<Vec<String>> {
+    let mut paths = vec![text.to_owned()];
+    if text.starts_with('"') {
+        paths.push(without_quotes(text)?);
+    }
+    let is_path = |path: &String| {
+        let mut parts = path.split('/');
+        !path.contains('\0') && parts.all(|part| !matches!(part, "" | "." | ".."))
+    };
+    paths.iter().all(is_path).then_some(paths)
+}
+
+/// Undoes how git writes a path in quotes: `\"`, `\\`, one letter for some control
+/// characters, and three octal digits for any other byte.
+fn without_quotes(text: &str) -> Option<String> {
+    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+    let (mut plain, mut rest) = (Vec::new(), inner.bytes());
+    while let Some(byte) = rest.next() {
+        plain.push(match byte {
+            b'"' => return None,
+            b'\\' => match rest.next()? {
+                b'a' => 0x07,
+                b'b' => 0x08,
+                b't' => b'\t',
+                b'n' => b'\n',
+                b'v' => 0x0b,
+                b'f' => 0x0c,
+                b'r' => b'\r',
+                same @ (b'"' | b'\\') => same,
+                first @ b'0'..=b'3' => {
+                    let mut value = first - b'0';
+                    for _ in 0..2 {
+                        let digit = rest.next().filter(|b| matches!(b, b'0'..=b'7'))?;
+                        value = value * 8 + (digit - b'0');
+                    }
+                    value
+                }
+                _ => return None,
+            },
+            _ => byte,
+        });
+    }
+    String::from_utf8(plain).ok()
+}
+
 struct Pull {
     head: String,
     /// `None` when the name is one that this adapter does not pass on.
     base: Option<String>,
+    /// The commit of the base, which can have gone on since the branch left it.
+    base_head: String,
     is_open: bool,
     is_draft: bool,
     is_merged: bool,
     /// `None` while the platform is still working it out.
     can_merge: Option<bool>,
     merge_state: String,
+    changed_files: u64,
 }
 
 impl Pull {
@@ -203,6 +359,7 @@ impl Pull {
             && pull["base"]["repo"]["full_name"].as_str()? == repository;
         let head = pull["head"]["sha"].as_str()?;
         let base = pull["base"]["ref"].as_str()?;
+        let base_head = pull["base"]["sha"].as_str().filter(|sha| is_commit(sha))?;
         let can_merge = pull.get("mergeable")?;
         if !is_asked_for || !is_commit(head) || !(can_merge.is_null() || can_merge.is_boolean()) {
             return None;
@@ -210,11 +367,13 @@ impl Pull {
         Some(Self {
             head: head.to_owned(),
             base: is_plain_path(base).then(|| base.to_owned()),
+            base_head: base_head.to_owned(),
             is_open: pull["state"].as_str()? == "open",
             is_draft: pull["draft"].as_bool()?,
             is_merged: pull["merged"].as_bool()?,
             can_merge: can_merge.as_bool(),
             merge_state: pull["mergeable_state"].as_str()?.to_owned(),
+            changed_files: pull["changed_files"].as_u64()?,
         })
     }
 
@@ -378,6 +537,8 @@ fn state_of(status: &str, conclusion: &Value) -> Option<GateState> {
 /// The only event whose runs count: others can run another version of the workflow file.
 const EVENT: &str = "pull_request";
 const PAGE: usize = 100;
+/// GitHub lists no more changed files than this, so there may be others at this number.
+const MOST_FILES: usize = 3000;
 /// GitHub lists no more than 1000 runs, so a longer list could not be complete.
 const MOST_PAGES: usize = 10;
 

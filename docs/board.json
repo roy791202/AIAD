@@ -40451,7 +40451,15 @@
           "given": "review or CI results that refer to a head different from the head being decided and merged",
           "when": "the engine reads platform state",
           "then": "evidence not bound to that exact head does not count as satisfied",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_7_evidence_bound_to_head",
+            "tests/github_status.rs::s_p3_01_7_file_list_bound_to_head",
+            "tests/github_status.rs::s_p3_01_7_commit_of_a_file_has_to_be_clear",
+            "tests/github_status.rs::s_p3_01_7_removed_file_is_of_the_merge_base",
+            "tests/github_status.rs::s_p3_01_7_removed_files_agree_with_the_merge_base",
+            "tests/github_status.rs::s_p3_01_7_address_is_of_the_file"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-8",
@@ -40459,7 +40467,11 @@
           "given": "the PR's changed-file list cannot be read completely",
           "when": "the engine evaluates diff scope",
           "then": "it does not treat the diff as safe and the result is not ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_8_file_list_is_read_to_its_end",
+            "tests/github_status.rs::s_p3_01_8_incomplete_filelist_failsafe"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-9",
@@ -40467,7 +40479,11 @@
           "given": "a real PR whose diff renames or moves a file from an old path to a new path",
           "when": "the read adapter reports the changed files",
           "then": "it reports both the new path and the original old path, so diff_scope can match a protected old path",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_9_reports_renamed_old_path",
+            "tests/github_status.rs::s_p3_01_9_every_kind_of_change_is_reported"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-10",
@@ -40475,7 +40491,11 @@
           "given": "a real PR whose changed-file list holds paths that the platform or git reports quoted or escaped",
           "when": "the read adapter reports the changed files",
           "then": "each path is reported in its plain form, and one that cannot be restored makes the whole list incomplete, so the result is not ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_status.rs::s_p3_01_10_names_are_not_changed",
+            "tests/github_status.rs::s_p3_01_10_paths_are_restored"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-11",
@@ -41743,14 +41763,16 @@
       "level": "Task",
       "title": "T04b 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋改名/搬移回報新舊兩路徑給 diff_scope（含專屬測試 01-9）",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T11:02:45+08:00",
+      "updatedAt": "2026-12-26T11:26:46+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/396",
       "estimate": {
         "hours": 4
       },
@@ -41775,6 +41797,46 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：加上引號與跳脫字元路徑的還原（09 §7）。4 個情境都在同一個讀取函式。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-7～01-10。GitHubStatus 讀取變更檔案清單，填入 diff_paths。不啟用任何真實能力：只用錄製形式的回應與假 seam，不連網、不啟動程式、沒有真的 token。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "清單要完整才回報，否則是 None，引擎得到 DENIED：每頁筆數要與 PR 的 changed_files 相符，最後一頁要不滿，檔名不重複，前後兩次讀到的 head 與檔案數相同；0 個或 3000 個以上（GitHub 的上限）不採用。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "改名與複製都回報新舊兩個路徑；其他狀態帶著舊路徑、狀態不認得、路徑不可能是 git 的檔名，整份不採用。加引號的路徑照 git 的寫法還原，還原不了就不採用；引號也可能是檔名的一部分，所以原文一併回報。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "限制：回應不含檔案模式，子模組、連結與只改權限都和一般檔案一樣只回報路徑，無法另外辨認。規格沒寫是否要另外擋下，請 Owner 決定。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "補 T04 驗證的備註：01-4 的只讀掃描認得其他呼叫寫法，並固定執行程式的物件出現的次數。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；01-7 核對檢查結果的 head 在 T03 已完成，本張補專屬測試。故意改壞 155 種（新增 51 種），第一輪有 4 種沒被抓到，補樣本後全部抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T12:09:46+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回後修正：檔案清單逐筆核對所屬的 commit，刪除的要是目標分支的 commit，其他都要是這次核對的 head；對不上、缺少或格式不合，整份不採用；目標分支的 commit 前後兩次也要相同。先 RED（3 個測試因斷言失敗）再 GREEN，故意改壞 80 種（新增 32 種）都有測試失敗，內容已還原。"
+        },
+        {
+          "at": "2026-12-26T13:01:52+08:00",
+          "by": "dev-agent",
+          "text": "第二次驗證後修正，並更正上一則：刪除的檔案對應的是 merge base，不是目標分支現在的 commit。有刪除的檔案時，多讀一次兩個 commit 的比較（只讀、不含檔案內容）取得 merge base，讀不到或對不上就整份不採用；沒有刪除就不讀。另外核對每一筆的 repo 與路徑，解碼後要與檔名相同。先 RED（4 個測試失敗）再 GREEN；故意改壞 104 種，第一輪有 4 種沒被抓到，補樣本後全部抓到，內容已還原。"
         }
       ],
       "history": [
@@ -41784,6 +41846,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T11:26:46+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
