@@ -1505,14 +1505,14 @@ pub fn host_create_project_with_preferences(
 // In-flight state lives server-side in `HostState.wizard`, keyed by an opaque
 // token. Orchestration bodies are SKELETON (RED): `wizard_commit` returns the
 // NOT_IMPLEMENTED sentinel until GREEN wires bind_definition + save_definition.
-use eluslot_host::project_definition::DefinitionLocation;
+use eluslot_host::project_definition::{DefinitionAuthorityContext, DefinitionLocation};
 use eluslot_host::project_preferences::PreferenceChoice;
 use eluslot_host::project_wizard::{
     wizard_apply_step as host_wizard_apply_step, wizard_begin as host_wizard_begin,
     wizard_cancel as host_wizard_cancel, wizard_commit as host_wizard_commit,
     wizard_prepare_preferences as host_wizard_prepare_preferences, WizardBeginView,
     WizardCommitReceipt, WizardDraftPatch, WizardPreferencePlanView, WizardStepDto, WizardStepView,
-    WizardToken,
+    WizardSessionStore, WizardToken,
 };
 
 #[derive(Debug, Deserialize)]
@@ -1525,7 +1525,7 @@ pub struct WizardBeginArgs {
     pub purpose: Option<String>,
 }
 
-fn wizard_build_location(args: &WizardBeginArgs) -> Result<DefinitionLocation, String> {
+pub(crate) fn wizard_build_location(args: &WizardBeginArgs) -> Result<DefinitionLocation, String> {
     match args.location_kind.as_str() {
         "new" => Ok(DefinitionLocation::NewProject {
             canonical_parent: args.parent.clone(),
@@ -1563,8 +1563,20 @@ pub fn wizard_begin(
             .map_err(|e| e.to_string())?
     };
     let mut store = state.wizard.lock().map_err(|_| poison_host())?;
+    begin_new_definition(&mut store, authority, location, &args)
+}
+
+/// What `wizard_begin` does once the caller is known; the identity comes from the
+/// operating system's random numbers.
+pub(crate) fn begin_new_definition(
+    store: &mut WizardSessionStore,
+    authority: DefinitionAuthorityContext,
+    location: DefinitionLocation,
+    args: &WizardBeginArgs,
+) -> Result<WizardBeginView, String> {
     host_wizard_begin(
-        &mut store,
+        &crate::os_random::OsRandom,
+        store,
         authority,
         location,
         &args.name,

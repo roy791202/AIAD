@@ -80,6 +80,8 @@ mod tests_git;
 mod tests_git02;
 #[cfg(all(test, feature = "std-adapters"))]
 mod tests_git_fetch_scope;
+#[cfg(all(test, feature = "std-adapters"))]
+mod tests_git_push_scope;
 
 // EA-A0 approved fixture adapter skeleton; no native composition yet.
 #[cfg(any(windows, test))]

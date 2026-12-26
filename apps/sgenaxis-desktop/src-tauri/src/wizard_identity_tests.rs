@@ -1,0 +1,154 @@
+//! PD-P1-M01-WIZARD-UUID-01: projects made by the assembled product, in this process and
+//! in others, on the real file system.
+
+use crate::commands::{begin_new_definition, wizard_build_location, WizardBeginArgs};
+use crate::os_random::OsRandom;
+use eluslot_adapters::{StdFileCommit, StdFileSystem};
+use eluslot_host::project_definition::DefinitionAuthorityContext;
+use eluslot_host::project_wizard::{wizard_commit, WizardSessionStore, WizardToken};
+use eluslot_ports::RandomPort;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// Where the process started by the test puts its projects.
+const PARENT: &str = "ELUSLOT_TEST_WIZARD_PARENT";
+const EACH: usize = 4;
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let folder = format!("eluslot-wizard-uuid-{}-{name}", std::process::id());
+        let path = std::env::temp_dir().join(folder);
+        std::fs::create_dir(&path).unwrap();
+        Folder(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `path` as the folder dialog gives it: no short names, no verbatim prefix.
+fn canonical(path: &Path) -> String {
+    let path = path.canonicalize().unwrap();
+    let path = path.to_str().unwrap();
+    path.trim_start_matches(r"\\?\").to_owned()
+}
+
+/// Makes projects in `parent` the way a freshly started app does.
+fn create_projects(parent: &Path) {
+    let parent = canonical(parent);
+    let mut store = WizardSessionStore::new();
+    for n in 0..EACH {
+        let args = WizardBeginArgs {
+            location_kind: "new".into(),
+            parent: parent.clone(),
+            name: format!("Project-{n}"),
+            purpose: None,
+        };
+        let authority = DefinitionAuthorityContext {
+            selection_id: "selection".into(),
+            session_id: "session".into(),
+            owner_window: "main".into(),
+        };
+        let location = wizard_build_location(&args).unwrap();
+        let begin = begin_new_definition(&mut store, authority, location, &args).unwrap();
+        let token = WizardToken::from_raw(begin.token);
+        wizard_commit(&StdFileSystem, &StdFileCommit::new(), &mut store, &token).unwrap();
+    }
+}
+
+fn identities(parent: &Path) -> Vec<String> {
+    let read = |n| {
+        let file = format!("Project-{n}/.sgenaxis/project-definition.json");
+        let text = std::fs::read(parent.join(file)).unwrap();
+        let definition: serde_json::Value = serde_json::from_slice(&text).unwrap();
+        definition["projectUuid"].as_str().unwrap().to_owned()
+    };
+    (0..EACH).map(read).collect()
+}
+
+fn assert_distinct_v4(identities: &[String]) {
+    for identity in identities {
+        let uuid = uuid::Uuid::parse_str(identity).unwrap();
+        assert_eq!(uuid.to_string(), *identity);
+        assert_eq!(uuid.get_version(), Some(uuid::Version::Random));
+        assert_eq!(uuid.get_variant(), uuid::Variant::RFC4122);
+    }
+    let distinct: HashSet<_> = identities.iter().collect();
+    assert_eq!(distinct.len(), identities.len(), "{identities:?}");
+}
+
+/// Does nothing unless the test below starts it.
+#[test]
+fn child_creates_projects() {
+    if let Some(parent) = std::env::var_os(PARENT) {
+        create_projects(Path::new(&parent));
+    }
+}
+
+#[test]
+fn new_projects_differ_between_starts_and_between_processes() {
+    let folders = ["first", "second", "third"].map(Folder::new);
+    let start = |folder: &Folder| {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "wizard_identity_tests::child_creates_projects"])
+            .env(PARENT, &folder.0)
+            .stdout(Stdio::null());
+        child.spawn().unwrap()
+    };
+    // Two at the same time, then the app is started once more.
+    let mut together = [start(&folders[0]), start(&folders[1])];
+    for child in &mut together {
+        assert!(child.wait().unwrap().success());
+    }
+    assert!(start(&folders[2]).wait().unwrap().success());
+    let all: Vec<_> = folders.iter().flat_map(|f| identities(&f.0)).collect();
+    assert_eq!(all.len(), 3 * EACH);
+    assert_distinct_v4(&all);
+}
+
+#[test]
+fn os_random_does_not_repeat() {
+    let batch: HashSet<_> = (0..1000)
+        .map(|_| OsRandom.random_bytes().unwrap())
+        .collect();
+    assert_eq!(batch.len(), 1000);
+}
+
+/// Every `.rs` file below `folder`.
+fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, found);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            found.push(path);
+        }
+    }
+}
+
+/// Fixed sources are for tests only: what is built into the product has one adapter.
+#[test]
+fn product_has_no_other_source_of_random_numbers() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut files = Vec::new();
+    sources(&app.join("src-tauri/src"), &mut files);
+    for member in std::fs::read_dir(app.join("crates")).unwrap() {
+        sources(&member.unwrap().path().join("src"), &mut files);
+    }
+    let wanted = concat!("RandomPort", " for ");
+    let mut adapters = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for _ in text.matches(wanted) {
+            adapters.push(file.file_name().unwrap().to_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(adapters, ["os_random.rs"]);
+}

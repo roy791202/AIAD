@@ -17,6 +17,7 @@ mod git_index_commit;
 mod interactive;
 mod path;
 mod process;
+mod random;
 
 pub use deploy::{
     unsupported_platform_reason, windows_wix_artifact_relpath, windows_wix_supported, DeployCapability,
@@ -41,3 +42,4 @@ pub use interactive::{
 };
 pub use path::PathPort;
 pub use process::{ProcessId, ProcessOutput, ProcessPort, StreamCompletion};
+pub use random::RandomPort;

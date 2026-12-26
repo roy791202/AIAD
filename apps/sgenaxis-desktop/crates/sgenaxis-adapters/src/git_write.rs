@@ -241,6 +241,74 @@ fn fetch_mapping_refusal(remote: &str, spec: &str) -> Option<&'static str> {
     }
 }
 
+const PUSH_REFSPEC_SCOPE_MSG: &str =
+    "not pushed: only one local branch to one remote branch (<branch> or <branch>:<branch>) is accepted; no force, delete, options, wildcards, tags or other refs";
+const PUSH_REFSPEC_NAME_MSG: &str =
+    "not pushed: the refspec has a part that is not a valid branch name (see git check-ref-format; hidden characters are refused too)";
+
+/// Source and target branch of an accepted push refspec, without `refs/heads/`.
+/// `None` as the source means `HEAD`, the current branch.
+pub(crate) struct PushBranches<'a> {
+    pub src: Option<&'a str>,
+    /// `None` when the refspec has no `:`; the target is then the source name.
+    pub dst: Option<&'a str>,
+}
+
+/// The only accepted push refspecs: `<branch>` and `<branch>:<branch>`, where each
+/// side may also be spelled `refs/heads/<branch>` and the source may be `HEAD`.
+pub(crate) fn parse_push_refspec(spec: &str) -> Result<PushBranches<'_>, &'static str> {
+    let (src, dst) = match spec.split_once(':') {
+        Some((src, dst)) => (src, Some(dst)),
+        None => (spec, None),
+    };
+    Ok(PushBranches {
+        src: if src == "HEAD" {
+            None
+        } else {
+            Some(push_branch(src)?)
+        },
+        dst: dst.map(push_branch).transpose()?,
+    })
+}
+
+/// Branch name of one refspec side. A short name that starts like another ref
+/// path (`tags/x`) is refused, because it reads as something else than a branch;
+/// `refs/heads/tags/x` is accepted.
+fn push_branch(side: &str) -> Result<&str, &'static str> {
+    let full = side.strip_prefix("refs/heads/");
+    let name = full.unwrap_or(side);
+    let first = name.split('/').next().unwrap_or(name);
+    let other_ref = full.is_none()
+        && (name.starts_with('+')
+            || (name.contains('/')
+                && ["refs", "heads", "tags", "remotes"]
+                    .iter()
+                    .any(|p| first.eq_ignore_ascii_case(p))));
+    if name.is_empty()
+        || name.starts_with(['-', '^'])
+        || name.contains('*')
+        || matches!(name, "HEAD" | "@")
+        || other_ref
+    {
+        return Err(PUSH_REFSPEC_SCOPE_MSG);
+    }
+    if !is_ref_pattern(name) {
+        return Err(PUSH_REFSPEC_NAME_MSG);
+    }
+    Ok(name)
+}
+
+/// Where a configured `remote.<name>.fetch` value maps `source`, if it does.
+/// Git updates that ref after a push.
+pub(crate) fn fetch_target_of(spec: &str, source: &str) -> Option<String> {
+    let (src, dst) = spec.strip_prefix('+').unwrap_or(spec).split_once(':')?;
+    let Some((before, after)) = src.split_once('*') else {
+        return (src == source).then(|| dst.to_string());
+    };
+    let middle = source.strip_prefix(before)?.strip_suffix(after)?;
+    Some(dst.replacen('*', middle, 1))
+}
+
 /// The `git check-ref-format` rules, with one `*` allowed. Also refuses a leading
 /// `-` and [`hides_text`] characters, which git would accept.
 fn is_ref_pattern(value: &str) -> bool {
