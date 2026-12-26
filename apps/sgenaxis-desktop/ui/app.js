@@ -2479,7 +2479,7 @@
       reason = "寫入閘門關閉";
     } else if (!(dto.remotes || []).length) {
       reason = "此儲存庫尚未設定遠端。請先到「遠端與驗證」新增遠端";
-    } else if (!dto.branch) {
+    } else if (!dto.branch || dto.branch === "HEAD") {
       reason = "目前不在任何分支（Detached HEAD）。請先建立或切換分支";
     }
     if (reason) {
