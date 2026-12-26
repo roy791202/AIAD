@@ -43438,7 +43438,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-27T03:28:52+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43501,7 +43501,7 @@
           "given": "a repository whose policy mode is observe and a request that would otherwise be ALLOWED",
           "when": "the engine observes it",
           "then": "the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-08-8",
@@ -43509,7 +43509,7 @@
           "given": "the public surface of the observing entry",
           "when": "it is inspected at type level",
           "then": "it receives neither an idempotency store nor an executor, and its result cannot be passed to execution",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-08-9",
@@ -43619,6 +43619,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 08-7～08-13（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-27T03:28:52+08:00",
+          "by": "dev-agent",
+          "text": "情境 08-7、08-8 標 Red：PD-P3-DA-OBSERVE-01 的測試已存在（tests/observe_app.rs、tests/surface.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -45604,14 +45609,16 @@
       "level": "Task",
       "title": "T19 觀察入口：只判定與記錄，不保留、不送出",
       "parentId": "S-P3-08",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-27T03:28:52+08:00",
+      "updatedAt": "2026-12-27T03:28:52+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/435",
       "estimate": {
         "hours": 3
       },
@@ -45624,6 +45631,21 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T01。允許改檔：app/observe.rs、app/mod.rs、tests/observe_app.rs、tests/surface.rs。完成定義：evaluate、execute 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責；另加 07 的共用完成定義。開工前要 Owner 決定：D-P3-1。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-27T03:28:52+08:00",
+          "by": "dev-agent",
+          "text": "新增觀察入口 app/observe.rs：同一份證據判定兩次（照現況、把派工視為開啟），稽核寫一筆 DENIED，並註明 mode:observe、would_be 與每個原本的理由。只收 EvaluatePorts，沒有冪等儲存與執行端；回傳 Observation，不是 Decision。evaluate、execute 沒有改。"
+        },
+        {
+          "at": "2026-12-27T03:28:52+08:00",
+          "by": "dev-agent",
+          "text": "派工不是關閉、政策讀不到或稽核寫不進去，都不算觀察，回傳錯誤。只對 mode 是 observe 的 repo 呼叫，由 PD-P3-DA-OBSERVE-02 接線時負責。D-P3-1 採 A（依派工訊息）。"
+        },
+        {
+          "at": "2026-12-27T03:28:52+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；22 種情形與 evaluate 的結果一致；弄壞 21 處，20 處被測試抓到，1 處無法編譯。"
         }
       ],
       "history": [
@@ -45633,6 +45655,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T03:28:52+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
