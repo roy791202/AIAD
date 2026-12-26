@@ -34,9 +34,9 @@ use eluslot_work::project_definition::{
 };
 
 use crate::project_definition::{
-    bind_definition, save_definition, DefinitionAuthorityContext, DefinitionBaseline,
-    DefinitionBinding, DefinitionLocation, DefinitionSaveReceipt, DefinitionStoreError,
-    PreferenceCommitStatus, PreparedPreferencePlan,
+    bind_definition, location_root, save_definition, DefinitionAuthorityContext,
+    DefinitionBaseline, DefinitionBinding, DefinitionLocation, DefinitionSaveReceipt,
+    DefinitionStoreError, PreferenceCommitStatus, PreparedPreferencePlan,
 };
 use crate::project_preferences::PreferenceChoice;
 
@@ -251,6 +251,8 @@ pub struct WizardDraftPatch {
 pub struct WizardDraftView {
     pub name: String,
     pub purpose: String,
+    /// Folder the commit will use; empty if there is no such path (say, a blank name).
+    pub location_preview: String,
     pub last_saved_step: WizardStepDto,
     pub preference_source: String,
     /// Confirmed topology value, if any.
@@ -383,7 +385,7 @@ fn empty_draft(name: &str, purpose: &str) -> DefinitionDraft {
     }
 }
 
-fn draft_view(def: &ProjectDefinition) -> WizardDraftView {
+fn draft_view(def: &ProjectDefinition, location: &DefinitionLocation) -> WizardDraftView {
     let topology = match &def.draft.topology {
         FieldState::Confirmed(v) => Some(v.clone()),
         _ => None,
@@ -391,6 +393,7 @@ fn draft_view(def: &ProjectDefinition) -> WizardDraftView {
     WizardDraftView {
         name: def.draft.name.clone(),
         purpose: def.draft.purpose.clone(),
+        location_preview: location_root(location).unwrap_or_default(),
         last_saved_step: def.draft.last_saved_step.into(),
         preference_source: match def.draft.preference_source {
             PreferenceSource::Skip => "skip",
@@ -521,7 +524,7 @@ pub fn wizard_begin(
         legacy_root_keys: Vec::new(),
     };
     let token = store.issue();
-    let view = draft_view(&draft);
+    let view = draft_view(&draft, &location);
     store.insert(
         &token,
         InFlight {
@@ -554,7 +557,12 @@ pub fn wizard_apply_step(
     match step {
         WizardStepDto::Basics => {
             if let Some(name) = patch.name {
-                draft.name = name;
+                draft.name = name.trim().to_owned();
+                // A new project has no other folder name than its own; one that is there
+                // already stays where it is.
+                if let DefinitionLocation::NewProject { single_name, .. } = &mut state.location {
+                    single_name.clone_from(&draft.name);
+                }
             }
             if let Some(purpose) = patch.purpose {
                 draft.purpose = purpose;
@@ -631,7 +639,7 @@ pub fn wizard_apply_step(
     Ok(WizardStepView {
         step,
         validation,
-        view: draft_view(&state.draft),
+        view: draft_view(&state.draft, &state.location),
     })
 }
 

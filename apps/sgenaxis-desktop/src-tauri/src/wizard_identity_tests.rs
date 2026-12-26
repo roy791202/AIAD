@@ -199,11 +199,26 @@ fn product_has_no_other_source_of_random_numbers() {
     }
     let wanted = concat!("RandomPort", " for ");
     let mut adapters = Vec::new();
+    // Whoever implements it under another name has to import it first.
+    let mut mentions = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
+        let name = file.strip_prefix(app).unwrap().to_str().unwrap();
+        if text.contains("RandomPort") && !name.ends_with("wizard_identity_tests.rs") {
+            assert!(!text.contains("RandomPort as "), "{name}");
+            mentions.push(name.replace('\\', "/"));
+        }
         for _ in text.matches(wanted) {
             adapters.push(file.file_name().unwrap().to_str().unwrap().to_owned());
         }
     }
     assert_eq!(adapters, ["os_random.rs"]);
+    mentions.sort();
+    let known = [
+        "crates/sgenaxis-host/src/project_wizard.rs",
+        "crates/sgenaxis-ports/src/lib.rs",
+        "crates/sgenaxis-ports/src/random.rs",
+        "src-tauri/src/os_random.rs",
+    ];
+    assert_eq!(mentions, known);
 }
