@@ -591,12 +591,11 @@ fn s_p3_08_11_unclear_log_is_no_budget() {
         format!("{good}{{}}\n").into(),
         format!("{good}{}", good.lines().last().unwrap()).into(),
         good.replace('\n', "\r\n").into(),
-        [
-            &good.as_bytes()[..good.find("agent-x").unwrap()],
-            b"\xff",
-            lines[3].as_bytes(),
-        ]
-        .concat(),
+        {
+            let mut bytes = good.clone().into_bytes();
+            bytes[good.find("agent-x").unwrap()] = 0xff;
+            bytes
+        },
         good.replacen("12:00:00Z", "12:00:00", 1).into(),
         good.replacen("2026-12-15", "2026-13-15", 1).into(),
         good.replacen("\"pr_number\":1", "\"pr_number\":-1", 1)

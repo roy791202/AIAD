@@ -105,6 +105,34 @@ mod tests {
         assert_eq!(text_of(nearly).as_deref(), Ok("2026-12-31T23:59:59Z"));
     }
 
+    /// The last day of every month, and the first one after it.
+    #[test]
+    fn s_p3_08_11_every_month() {
+        for (month, (seconds, last)) in (1..).zip([
+            (1_769_817_600, "2026-01-31T00:00:00Z"),
+            (1_772_236_800, "2026-02-28T00:00:00Z"),
+            (1_774_915_200, "2026-03-31T00:00:00Z"),
+            (1_777_507_200, "2026-04-30T00:00:00Z"),
+            (1_780_185_600, "2026-05-31T00:00:00Z"),
+            (1_782_777_600, "2026-06-30T00:00:00Z"),
+            (1_785_456_000, "2026-07-31T00:00:00Z"),
+            (1_788_134_400, "2026-08-31T00:00:00Z"),
+            (1_790_726_400, "2026-09-30T00:00:00Z"),
+            (1_793_404_800, "2026-10-31T00:00:00Z"),
+            (1_795_996_800, "2026-11-30T00:00:00Z"),
+            (1_798_675_200, "2026-12-31T00:00:00Z"),
+        ]) {
+            assert_eq!(after(seconds).as_deref(), Ok(last));
+            let (year, next) = if month == 12 {
+                (2027, 1)
+            } else {
+                (2026, month + 1)
+            };
+            let first = format!("{year}-{next:02}-01T00:00:00Z");
+            assert_eq!(after(seconds + 86_400), Ok(first));
+        }
+    }
+
     #[test]
     fn s_p3_08_11_time_that_cannot_be_told() {
         for time in [
