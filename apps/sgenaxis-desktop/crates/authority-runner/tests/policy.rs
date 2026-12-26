@@ -960,6 +960,22 @@ fn s_p3_08_10_stop_during_the_reading() {
     assert!(!found.dispatch_enabled);
 }
 
+/// The one place that asks for a command has it checked against the list of the engine.
+#[test]
+fn s_p3_06_5_policy_command_is_checked() {
+    let mut calls = Vec::new();
+    for (file, tokens) in &source_files() {
+        let count = |name: &str| {
+            let is_call = |w: &&[support::source::Token]| w[0].is(name) && w[1].is("(");
+            tokens.windows(2).filter(is_call).count()
+        };
+        if count("run") > 0 {
+            calls.push((file.clone(), count("run"), count("is_allowed")));
+        }
+    }
+    assert_eq!(calls, [("trusted_file.rs".to_owned(), 1, 1)]);
+}
+
 /// Only the stop looks at this machine, and nothing here starts or reaches anything.
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
