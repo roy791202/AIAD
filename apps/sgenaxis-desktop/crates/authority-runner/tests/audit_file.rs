@@ -442,6 +442,54 @@ fn s_p3_04_13_audit_other_names_are_the_same_file() {
     fs::remove_dir(&junction).unwrap();
 }
 
+/// While it is written to, the file cannot be moved away, deleted or exchanged: the event
+/// would end up in a file that nobody looks at.
+#[test]
+fn s_p3_04_13_audit_in_use_cannot_be_moved_or_replaced() {
+    let _alone = alone();
+    let dir = folder("moved");
+    let file = dir.join("audit.jsonl");
+    filled(&file, MANY);
+    // Another name of the same file, to undo what succeeds between two appends.
+    let same = dir.join("same.jsonl");
+    fs::hard_link(&file, &same).unwrap();
+    let (moved, other) = (dir.join("moved.jsonl"), dir.join("other.jsonl"));
+    let mut writer = Writer::new(&file, usize::MAX);
+    writer.go();
+    let done = during_an_append(&file, || {
+        let renamed = fs::rename(&file, &moved);
+        if renamed.is_ok() {
+            fs::rename(&moved, &file).unwrap();
+        }
+        let deleted = fs::remove_file(&file);
+        if deleted.is_ok() {
+            fs::hard_link(&same, &file).unwrap();
+        }
+        fs::write(&other, "").unwrap();
+        let replaced = fs::rename(&other, &file);
+        if replaced.is_ok() {
+            fs::remove_file(&file).unwrap();
+            fs::hard_link(&same, &file).unwrap();
+        }
+        [
+            ("renamed", renamed.is_ok()),
+            ("deleted", deleted.is_ok()),
+            ("replaced", replaced.is_ok()),
+        ]
+    });
+    writer.kill();
+    for (name, is_done) in done {
+        assert!(!is_done, "{name} while in use");
+    }
+    let now: HashSet<_> = recorded(&file).into_iter().collect();
+    let (kept, _) = writer.said();
+    assert!(kept.iter().all(|id| now.contains(id)));
+
+    // Afterwards it is a file like any other.
+    fs::rename(&file, &moved).unwrap();
+    fs::rename(&moved, &file).unwrap();
+}
+
 /// A file that cannot be written is no reason to go without an audit.
 #[test]
 fn s_p3_04_13_audit_read_only_allows_nothing() {
