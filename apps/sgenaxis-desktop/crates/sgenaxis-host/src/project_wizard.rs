@@ -120,25 +120,12 @@ struct InFlight {
 #[derive(Debug, Default)]
 pub struct WizardSessionStore {
     next: u64,
-    minted: u64,
     sessions: BTreeMap<String, InFlight>,
 }
 
 impl WizardSessionStore {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Mint a fresh persistent project identity, host-side.
-    ///
-    /// Identity minting is a HOST responsibility (never derived from a UI root).
-    /// A monotonic per-store counter is formatted as a RFC-4122 v4-shaped uuid so
-    /// it passes the domain's structural `valid_uuid` check without pulling a uuid
-    /// dependency into this crate. It is unique within one running store; a
-    /// process-global random id is a defensible later refinement.
-    fn mint_identity(&mut self) -> PersistentProjectId {
-        self.minted = self.minted.wrapping_add(1);
-        PersistentProjectId::candidate(format!("00000000-0000-4000-8000-{:012x}", self.minted))
     }
 
     /// Number of live in-flight sessions (diagnostics / tests).
@@ -480,15 +467,39 @@ fn plan_kind(plan: &PreparedPreferencePlan) -> PreferencePlanKind {
     }
 }
 
+/// Mint a fresh persistent project identity: a random (version 4) UUID.
+///
+/// Minting is a HOST responsibility, never derived from a UI root. Without random
+/// numbers there is no identity: nothing else is unique across starts and processes.
+fn mint_identity(random: &dyn RandomPort) -> Result<PersistentProjectId, WizardBridgeError> {
+    let mut bytes = random
+        .random_bytes()
+        .map_err(|e| WizardBridgeError::IdentityUnavailable {
+            message: e.to_string(),
+        })?;
+    bytes[6] = bytes[6] & 0x0f | 0x40; // version 4
+    bytes[8] = bytes[8] & 0x3f | 0x80; // RFC 4122 variant
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(PersistentProjectId::candidate(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )))
+}
+
 // ─────────────────────────── Lifecycle entrypoints ──────────────────────────
 
 /// Begin a wizard session: validate the owner authority, build an initial
 /// in-flight draft (no filesystem), store it, and hand back an opaque token.
 ///
-/// The initial draft carries a placeholder identity; real identity minting and
-/// `open_definition` adoption for Existing/Legacy locations are GREEN work.
+/// The draft gets a new random identity. `open_definition` adoption for
+/// Existing/Legacy locations is not done here: an existing definition keeps its own
+/// identity, because the commit refuses to replace it.
 pub fn wizard_begin(
-    _random: &dyn RandomPort,
+    random: &dyn RandomPort,
     store: &mut WizardSessionStore,
     authority: DefinitionAuthorityContext,
     location: DefinitionLocation,
@@ -502,7 +513,7 @@ pub fn wizard_begin(
         return Err(WizardBridgeError::Unauthorized);
     }
     let draft = ProjectDefinition {
-        project_uuid: store.mint_identity(),
+        project_uuid: mint_identity(random)?,
         definition_revision: DefinitionRevision(0),
         draft: empty_draft(name, purpose),
         mode: DefinitionMode::Draft,

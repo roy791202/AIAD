@@ -7,6 +7,10 @@ pub(crate) struct OsRandom;
 
 impl RandomPort for OsRandom {
     fn random_bytes(&self) -> Result<[u8; 16], PortError> {
-        Err(PortError::Other("PD-P1-M01-WIZARD-UUID-01".into()))
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes).map_err(|e| {
+            PortError::Other(format!("the operating system gave no random numbers: {e}"))
+        })?;
+        Ok(bytes)
     }
 }
