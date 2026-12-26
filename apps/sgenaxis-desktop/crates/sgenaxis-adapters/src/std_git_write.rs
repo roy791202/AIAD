@@ -76,9 +76,10 @@
 //! - Push: one local branch to one branch of one configured remote:
 //!   `git push --no-follow-tags --no-recurse-submodules -- <remote>
 //!   refs/heads/<a>:refs/heads/<b>`, always written out in full so that user
-//!   config cannot choose other refs. No refspec means the current branch to the
-//!   same name. Mirror remotes, remote groups and pushes that would move a local
-//!   ref through the fetch mapping are refused. The user's config is never changed.
+//!   config cannot choose other refs. The refspec is required; git never chooses
+//!   what to push. A tag push sends one tag under the same rules. Mirror
+//!   remotes, remote groups and pushes that would move another local ref through
+//!   the fetch mapping are refused. The user's config is never changed.
 //! - Fetch: `git fetch --no-prune --no-prune-tags --no-tags
 //!   --no-recurse-submodules -- <remote>` with an optional non-force refspec.
 //!   Writes `refs/remotes/<remote>/` only: other destinations are refused, both
@@ -390,6 +391,7 @@ impl StdGitWrite {
         &self,
         repo: &str,
         name: &str,
+        source: &str,
         target: &str,
     ) -> Result<(), PortError> {
         let refuse = |why: String| Err(PortError::Git(format!("not pushed: {why}")));
@@ -443,10 +445,29 @@ impl StdGitWrite {
             // yet. `symbolic-ref` fails for an ordinary or missing ref.
             let link = self.run(repo, &["symbolic-ref", "--quiet", &moved]);
             let end = link.as_deref().map_or(moved.as_str(), str::trim);
-            if !end.starts_with("refs/remotes/") {
+            // Moving the source to its own commit changes nothing.
+            if end != source && !end.starts_with("refs/remotes/") {
                 return refuse(format!("{fetch_key} would move the local ref '{end}'"));
             }
         }
+        Ok(())
+    }
+
+    /// The only `git push` in this adapter: `source` to `target` on one remote.
+    fn push_one(
+        &self,
+        repo: &str,
+        name: &str,
+        source: &str,
+        target: &str,
+    ) -> Result<(), PortError> {
+        self.require_pushable_remote(repo, name, source, target)?;
+        // Both sides in full: git then ignores push.default and remote.<name>.push.
+        // `--` stops option parse.
+        let one_ref = format!("{source}:{target}");
+        let mut args = vec!["-c", NO_PUSH_OPTIONS, "push", "--no-follow-tags"];
+        args.extend(["--no-recurse-submodules", "--", name, &one_ref]);
+        self.run(repo, &args)?;
         Ok(())
     }
 
@@ -643,7 +664,10 @@ impl GitWritePort for StdGitWrite {
             ));
         }
         let spec = refspec.map(str::trim).filter(|s| !s.is_empty());
-        let wanted = Self::require_push_refspec(spec.unwrap_or("HEAD"))?;
+        let spec = spec.ok_or_else(|| {
+            PortError::Other("not pushed: name the branch to push; the refspec is empty".into())
+        })?;
+        let wanted = Self::require_push_refspec(spec)?;
         let src = match wanted.src {
             Some(branch) => branch.to_string(),
             None => {
@@ -659,24 +683,8 @@ impl GitWritePort for StdGitWrite {
                 "not pushed: there is no local branch '{src}' with a commit"
             )));
         }
-        self.require_pushable_remote(repo, name, &target)?;
-        // Both sides in full: git then ignores push.default and remote.<name>.push.
-        let one_branch = format!("{source}:{target}");
         // On failure: return redacted error only — do not reset / amend / discard.
-        self.run(
-            repo,
-            &[
-                "-c",
-                NO_PUSH_OPTIONS,
-                "push",
-                "--no-follow-tags",
-                "--no-recurse-submodules",
-                "--",
-                name,
-                &one_branch,
-            ],
-        )?;
-        Ok(())
+        self.push_one(repo, name, &source, &target)
     }
 
     fn switch_branch(
@@ -881,11 +889,9 @@ impl GitWritePort for StdGitWrite {
         }) {
             return Err(PortError::Git(format!("remote tag '{tag}' already exists")));
         }
-        // One tag only: `git push -- <remote> refs/tags/<tag>`.
-        // `--` stops option parse. Never `--force` / `+refspec` / `--tags` /
-        // `--all` / `--mirror` / `--delete` / branch refspecs.
-        self.run(repo, &["push", "--", remote_name, &tag_ref])?;
-        Ok(())
+        // One tag only. Never `--force` / `+refspec` / `--tags` / `--all` /
+        // `--mirror` / `--delete` / branch refspecs.
+        self.push_one(repo, remote_name, &tag_ref, &tag_ref)
     }
 
     fn create_branch(
