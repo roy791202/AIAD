@@ -25493,6 +25493,42 @@
       "prUrl": "https://github.com/roy791202/AIAD/pull/109"
     },
     {
+      "id": "PD-SETTINGS-SAVE-01",
+      "level": "Task",
+      "title": "設定頁：儲存真的生效，且不改專案綁定",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-27T00:33:31+08:00",
+      "startedAt": "2026-12-27T00:33:31+08:00",
+      "updatedAt": "2026-12-27T00:52:29+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/430",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T00:52:29+08:00",
+          "by": "dev-agent",
+          "text": "設定頁與選單「儲存設定」不再改變專案根目錄與看板路徑；主題與語言存進主程式設定；主程式還不使用的設定標示「尚未生效」；專案位置是範例值時提示重新綁定。預設工具與四個執行檔路徑在這張標「尚未生效」，另行決定。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T00:52:29+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M01-WIZARD-RECOVER-01",
       "level": "Task",
       "title": "精靈建立失敗時說清楚、清得乾淨、可以重試",
@@ -42846,7 +42882,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T22:45:54+08:00",
+      "updatedAt": "2026-12-27T01:07:25+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42885,7 +42921,7 @@
           "given": "a real merge applied but post-merge validation fails",
           "when": "the engine handles the failure",
           "then": "the outcome is BLOCK_DOWNSTREAM_AND_ESCALATE, with no force-push",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-5",
@@ -42909,7 +42945,7 @@
           "given": "a merge write whose response was lost",
           "when": "the engine recovers",
           "then": "it never re-issues the merge and instead reconciles against the authoritative PR state",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-8",
@@ -42957,7 +42993,7 @@
           "given": "two processes that append to the same audit file",
           "when": "both write",
           "then": "every event is stored whole, and a writer that cannot get the lock returns an error and nothing is merged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-14",
@@ -42993,6 +43029,16 @@
           "at": "2026-12-26T22:45:54+08:00",
           "by": "dev-agent",
           "text": "情境 04-3、04-5、04-6 標 Red：PD-P3-DA-RECON-02 的測試已存在（tests/github_evidence.rs），尚未獨立驗收。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "by": "dev-agent",
+          "text": "T26（PD-P3-DA-AUDIT-01）送審，S-P3-04-13 → Red；見 PR #425。"
+        },
+        {
+          "at": "2026-12-27T00:12:27+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-4、04-7 標 Red：PD-P3-DA-RECON-03 的測試已存在（tests/github_evidence.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -44595,14 +44641,16 @@
       "level": "Task",
       "title": "T09 post-merge 失敗→BLOCK_DOWNSTREAM＋合併寫入不重試（回應遺失→RECONCILE）",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-27T00:12:27+08:00",
+      "updatedAt": "2026-12-27T00:38:55+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/427",
       "estimate": {
         "hours": 3
       },
@@ -44625,6 +44673,26 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：post_merge 的來源待 Owner 決定（D-P3-4）。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-27T00:12:27+08:00",
+          "by": "dev-agent",
+          "text": "合併後檢查失敗 → BLOCK_DOWNSTREAM_AND_ESCALATE，重啟、重跑成功或重新核發授權都不改變；還沒跑完、讀不到、看不懂或不屬於這次合併的檢查都不算通過，維持 RECONCILE；合併回應遺失只查狀態、不重送。以真實的合併 adapter、狀態 adapter 與檔案式紀錄測試（tests/github_evidence.rs），指令的回應是假的。"
+        },
+        {
+          "at": "2026-12-27T00:12:27+08:00",
+          "by": "dev-agent",
+          "text": "程式只改 adapters/github/status.rs 一處：job 註明屬於另一次執行時，它的通過改為 Unknown。app、core、ports 都沒有改。post_merge 的來源已決（D-P3-4）。"
+        },
+        {
+          "at": "2026-12-27T00:12:27+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。上面那一處先 RED 再 GREEN；其餘行為原本就有，以逐一拿掉規則證明，30 處全部被抓到。待決定：失敗之後，同一目標分支的其他 PR 要不要也停下。目前每個操作各自判定；要停就需要修訂 port。"
+        },
+        {
+          "at": "2026-12-27T00:38:55+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一處，已修正：執行是第 2 次以上，而 job 沒有註明第幾次或格式錯誤時，通過改為 Unknown（先 RED 再 GREEN）。另加測試固定：舊執行的失敗仍算失敗。失敗之後其他 PR 是否要停，由 Owner 決定，維持現狀。"
         }
       ],
       "history": [
@@ -44634,6 +44702,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T00:12:27+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -45761,14 +45836,16 @@
       "level": "Task",
       "title": "T26 稽核檔：跨程序只有一個寫入者",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T23:08:19+08:00",
+      "updatedAt": "2026-12-26T23:46:22+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/425",
       "estimate": {
         "hours": 3
       },
@@ -45780,6 +45857,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：無。允許改檔：adapters/audit_file.rs、對應測試。完成定義：損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。稽核檔同一時間只有一個程序能寫；拿不到就立刻回錯誤，不放行也不送出。檔案格式不變，沒有另外的鎖檔。見 PR #425。"
         }
       ],
       "history": [
@@ -45789,6 +45871,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #425；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
