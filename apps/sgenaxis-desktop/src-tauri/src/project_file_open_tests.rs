@@ -66,7 +66,7 @@ fn refused(root: &str, current: Option<&str>, path: &Path, kind: DesignFile) -> 
 #[test]
 fn project_folders_with_special_characters_open_their_own_file() {
     let temp = TempFolder::new("names");
-    let long = ["長資料夾 long name"; 16].join("/");
+    let long = ["長資料夾 long name"; 20].join("/");
     for name in [
         "plain",
         "R&D",
