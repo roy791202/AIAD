@@ -597,7 +597,7 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
             job(22, 11, "lint", state(two).0, state(two).1),
         ]);
         let answers = [pull(), runs(vec![run(11, CI, 5)]), jobs.clone(), jobs];
-        let answers = answers.into_iter().chain([rules(), pull()]);
+        let answers = answers.into_iter().chain(ready().split_off(RULES));
         let runner = FakeCommandRunner::new(answers.map(|a| printed(&a)).collect());
         let secrets = FakeSecretSource::with_secret(SECRET);
         let status = GitHubStatus::new(&runner, &secrets, required).status(&request());
@@ -624,7 +624,7 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
 
 #[test]
 fn s_p3_01_1_no_required_check_is_unknown() {
-    let answers = [pull(), rules(), pull()];
+    let answers = [vec![pull()], ready().split_off(RULES)].concat();
     let runner = FakeCommandRunner::new(answers.iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
     let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request());
@@ -1177,10 +1177,10 @@ fn s_p3_01_4_status_adapter_read_only() {
     assert_eq!(public_functions(tokens), ["new"]);
     // One place that calls the program, and one method.
     assert_eq!(uses_of_run(tokens).len(), 1);
-    let count = |text: &str| tokens.iter().filter(|t| t.is(text)).count();
+    let count = |text: &str| tokens.iter().filter(|t| t.text == text).count();
     assert_eq!(count("gh"), 1);
-    // Nor is the runner given to anything else that could call it: imported, two fields
-    // and a parameter; and declared or filled in five times, and used once.
+    // Nor is the runner given to anything else that could call it: these are the import, the
+    // fields that keep it and what fills them in, and that one call.
     assert_eq!((count("CommandRunner"), count("runner")), (4, 7));
     let methods = (0..tokens.len()).filter(|i| tokens[*i].text == "--method");
     let methods: Vec<usize> = methods.collect();
@@ -1321,7 +1321,7 @@ fn with_pages(announced: usize, pages: Vec<Value>) -> Vec<Value> {
 /// What is reported for a complete list.
 fn reported(files: &[Value]) -> Option<Vec<String>> {
     let mut pages: Vec<Value> = files.chunks(100).map(|page| json!(page)).collect();
-    if files.len().is_multiple_of(100) {
+    if files.len() % 100 == 0 {
         pages.push(json!([]));
     }
     read(&with_pages(files.len(), pages)).diff_paths
