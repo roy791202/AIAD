@@ -41773,7 +41773,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42039,6 +42039,70 @@
             "tests/github_status.rs::s_p3_01_20_untouched_links_do_not_matter"
           ],
           "status": "Red"
+        },
+        {
+          "id": "S-P3-01-21",
+          "title": "Checks that passed count once the verification App has confirmed them",
+          "given": "ci and security checks that passed for the head, and for each of the two gates a commit status of the designated verification App on that head that is a success and names this PR, its target branch and exactly the runs that the engine reads",
+          "when": "the engine reads platform state",
+          "then": "both gates are reported as passed",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-22",
+          "title": "Checks that nobody has confirmed are not passed",
+          "given": "ci or security checks that passed, without a confirmation on the head, or with one that the verification App has marked as pending",
+          "when": "the engine reads platform state",
+          "then": "the gate is unknown without a confirmation and pending while the App says so, and in neither case is the result ALLOWED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-23",
+          "title": "A confirmation counts only from the designated App (security)",
+          "given": "a commit status with the expected context whose creator is another account, is not a bot, or cannot be told, or which stands on another commit",
+          "when": "the engine reads platform state",
+          "then": "it does not confirm anything, and the gate is not passed because of it",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-24",
+          "title": "A confirmation counts only for the PR, target branch and runs that it names (security)",
+          "given": "a confirmation of the designated App that names another PR, another target branch, or other runs or attempts than the engine reads, or not all of them",
+          "when": "the engine reads platform state",
+          "then": "the gate is reported as unknown and the result is not ALLOWED",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-25",
+          "title": "A confirmation ends when the checks run again",
+          "given": "a confirmed check that is run again or for which a newer run exists, or a PR whose head or target branch is now another than the confirmed one",
+          "when": "the engine reads platform state",
+          "then": "the earlier confirmation does not count for what the engine now reads, whatever a new run comes to, until the App confirms that",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-26",
+          "title": "A confirmation never improves the result of a check (security)",
+          "given": "a check that failed, still runs or is unknown, together with a confirmation of the designated App that is a success",
+          "when": "the engine reads platform state",
+          "then": "the gate keeps the result of the check, and a confirmation that the App has marked as failed makes a passed check count as failed",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-27",
+          "title": "The two gates are confirmed separately",
+          "given": "a confirmation of the designated App for only one of ci and security, while the checks of both have passed",
+          "when": "the engine reads platform state",
+          "then": "only the confirmed gate is passed and the other one is unknown",
+          "status": "None"
+        },
+        {
+          "id": "S-P3-01-28",
+          "title": "A confirmation that is not written exactly as agreed is unknown",
+          "given": "a confirmation of the designated App whose text has another form or version, is cut short, or has a missing, additional or repeated part",
+          "when": "the engine reads platform state",
+          "then": "the gate is reported as unknown and none of the text is repeated anywhere",
+          "status": "None"
         }
       ],
       "notes": [
@@ -42061,6 +42125,11 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "PD-P3-FILEMODE-SPEC-01：追加情境 01-13～01-20（只有規格，尚無測試；T32）。Owner 2026-12-26 決定：PR 含連結、子模組或執行權限的改動，整個 PR 不自動合併。01-17 待 D-P3-16。"
+        },
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-CONFIRM-SPEC-01：追加情境 01-21～01-28（只有規格，尚無測試；T33）。Owner 2026-12-26 決定：ci 與 security 另需驗證專用 GitHub App 在該 head 上的確認記錄。D-P3-19 已決（Owner 2026-12-26）：兩者各寫一筆。"
         }
       ],
       "history": [
@@ -44246,7 +44315,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -44285,6 +44354,11 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "PD-P3-FILEMODE-SPEC-01：前置加上 T32（PD-P3-DA-FILEMODE-01）。"
+        },
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-CONFIRM-SPEC-01：前置加上 T33（PD-P3-DA-STATUS-05）。驗證者要能以驗證 App 寫 acceptance 與兩筆確認記錄。"
         }
       ],
       "history": [
@@ -44638,7 +44712,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -44656,6 +44730,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T01、T02。允許改檔：新建 authority-runner/（Cargo.toml 相依 eluslot-authority、serde_json、sha2）、workspace Cargo.toml 與 Cargo.lock、settings/merge_policy.json（沒有任何 repo）、對應測試。完成定義：引擎 crate 的相依與 tests/surface.rs 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-7＝A、D-P3-14＝A。本機停止檔尚待 Owner 確認。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-CONFIRM-SPEC-01：政策檔的 evidence_sources 加上 ci_confirmation、security_confirmation（09 §4）。"
         }
       ],
       "history": [
@@ -45006,7 +45085,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -45022,6 +45101,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：T05b、T06、T07、T11、T15、T18、T20、T24、T26。允許改檔：authority-runner/ 與對應測試。完成定義：逐一缺少或換成 fake 都不啟動；第二個同時執行的程序不啟動；引擎 crate 仍沒有執行檔；政策檔沒有開啟任何 repo；另加 07 的共用完成定義。Owner 已決（2026-12-25）：D-P3-14＝A。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-CONFIRM-SPEC-01：相依加上 T33；把兩個確認來源傳給狀態讀取 adapter，有 ci 或 security 而沒有對應的確認來源時不啟動。"
         }
       ],
       "history": [
@@ -45182,7 +45266,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -45203,6 +45287,11 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "PD-P3-FILEMODE-SPEC-01：執行前除了 T28，T32（PD-P3-DA-FILEMODE-01）也必須完成。"
+        },
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-CONFIRM-SPEC-01：執行前除了 T28、T32，T33（PD-P3-DA-STATUS-05）也必須完成。"
         }
       ],
       "history": [
@@ -45461,6 +45550,86 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #398 已合併（96882ecc）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-STATUS-05",
+      "level": "Task",
+      "title": "T33 ci、security 的確認記錄：驗證 App 在該 head 上指明 PR、目標分支與執行，相符才算通過",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T18:57:25+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-P3-01-21",
+        "S-P3-01-22",
+        "S-P3-01-23",
+        "S-P3-01-24",
+        "S-P3-01-25",
+        "S-P3-01-26",
+        "S-P3-01-27",
+        "S-P3-01-28"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-26 決定：ci 與 security 除了既有的來源核對，還要有驗證專用 GitHub App 在該 head 上寫的確認記錄，才算通過。相依：T20（已合併）。允許改檔：adapters/github/ 的證據讀取（目前是 status.rs）、對應測試（github_evidence.rs、github_status.rs 與共用樣本）；不改 ports/、core/。完成定義：09 §2 結果表每一列都有測試；PR、目標分支、執行編號、第幾次逐項不符都得到 Unknown；重跑與新的執行會讓舊確認失效；確認不能改善檢查結果；post_merge 的結果不變；既有情境的斷言不變；只送唯讀 GET；外部文字不進錯誤與稽核；任何 repo 的 mode 離開 off 之前必須完成；另加 07 的共用完成定義。8 個情境是例外：同一段核對的輸入表。D-P3-19 已決（Owner 2026-12-26）：ci 與 security 各寫一筆，寫法與 Pending、Unknown 的分法照 09 §2。規格見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §2 與 07-tasks.md。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-CONFIRM-SPEC-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-CONFIRM-SPEC-01",
+      "level": "Task",
+      "title": "DOC：ci 與 security 的確認記錄（規格與工單）",
+      "parentId": "S-P3-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "純文件交付，送獨立審查；無自動化測試適用。",
+      "createdAt": "2026-12-26T18:57:25+08:00",
+      "startedAt": "2026-12-26T18:57:25+08:00",
+      "updatedAt": "2026-12-26T18:57:25+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/410",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "by": "dev-agent",
+          "text": "只改 docs/：P3 的 01、03、05～09、S-P3-01.feature 與看板；新增 T33 與情境 01-21～01-28，既有情境文字沒有改。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。D-P3-19 已由 Owner 決定（2026-12-26）：各寫一筆。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T18:57:25+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 決定的規則寫成規格；送獨立審查。"
         }
       ]
     },
