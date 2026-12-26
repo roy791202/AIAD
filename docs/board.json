@@ -42846,7 +42846,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T00:12:27+08:00",
+      "updatedAt": "2026-12-27T01:07:25+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42957,7 +42957,7 @@
           "given": "two processes that append to the same audit file",
           "when": "both write",
           "then": "every event is stored whole, and a writer that cannot get the lock returns an error and nothing is merged",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-14",
@@ -42993,6 +42993,11 @@
           "at": "2026-12-26T22:45:54+08:00",
           "by": "dev-agent",
           "text": "情境 04-3、04-5、04-6 標 Red：PD-P3-DA-RECON-02 的測試已存在（tests/github_evidence.rs），尚未獨立驗收。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "by": "dev-agent",
+          "text": "T26（PD-P3-DA-AUDIT-01）送審，S-P3-04-13 → Red；見 PR #425。"
         },
         {
           "at": "2026-12-27T00:12:27+08:00",
@@ -45795,14 +45800,16 @@
       "level": "Task",
       "title": "T26 稽核檔：跨程序只有一個寫入者",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T23:08:19+08:00",
+      "updatedAt": "2026-12-26T23:46:22+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/425",
       "estimate": {
         "hours": 3
       },
@@ -45814,6 +45821,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：無。允許改檔：adapters/audit_file.rs、對應測試。完成定義：損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。稽核檔同一時間只有一個程序能寫；拿不到就立刻回錯誤，不放行也不送出。檔案格式不變，沒有另外的鎖檔。見 PR #425。"
         }
       ],
       "history": [
@@ -45823,6 +45835,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T23:46:22+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #425；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
