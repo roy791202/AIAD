@@ -21,8 +21,31 @@ use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Who is trusted for which gate. A gate without a source stays unknown, and of the checks
+/// and statuses every one that is listed has to pass.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EvidenceSources {
+    pub ci: Vec<RequiredCheck>,
+    pub security: Vec<RequiredCheck>,
+    /// For the commit that the merge made, on the target branch.
+    pub post_merge: Vec<RequiredCheck>,
+    pub acceptance: Vec<RequiredStatus>,
+    /// Numbers of the accounts whose approval counts. One is enough, unless another one of
+    /// them asks for changes.
+    pub reviewers: Vec<u64>,
+}
+
+/// A commit status that has to be a success. Anyone who may write to the repository can
+/// use the same context, so it counts only from this GitHub App.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequiredStatus {
+    pub context: String,
+    /// Number of the account that the App writes as, not of the App itself.
+    pub bot: u64,
+}
+
 /// A check that has to pass. The name alone proves nothing: it counts only as a job of this
-/// workflow file, started by the pull request, for its head.
+/// workflow file, started by the event that belongs to the gate, for its commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequiredCheck {
     /// Path in the repository, as in `.github/workflows/ci.yml`.
@@ -33,20 +56,19 @@ pub struct RequiredCheck {
 pub struct GitHubStatus<'a> {
     runner: &'a dyn CommandRunner,
     secrets: &'a dyn SecretSource,
-    required: Vec<RequiredCheck>,
+    sources: EvidenceSources,
 }
 
 impl<'a> GitHubStatus<'a> {
-    /// Without a required check there is no source for `ci`, and it stays unknown.
     pub fn new(
         runner: &'a dyn CommandRunner,
         secrets: &'a dyn SecretSource,
-        required: Vec<RequiredCheck>,
+        sources: EvidenceSources,
     ) -> Self {
         Self {
             runner,
             secrets,
-            required,
+            sources,
         }
     }
 }
@@ -99,14 +121,15 @@ impl PlatformStatusPort for GitHubStatus<'_> {
 
 impl GitHubStatus<'_> {
     fn ci(&self, api: &Api<'_>, repository: &str, head: &str) -> GateState {
-        if self.required.is_empty() {
+        if self.sources.ci.is_empty() {
             return GateState::Unknown;
         }
         let Some(runs) = Run::read_all(api, repository, head) else {
             return GateState::Unknown;
         };
         let states: Vec<GateState> = self
-            .required
+            .sources
+            .ci
             .iter()
             .map(|check| {
                 let runs = Run::from_source(&runs, &check.workflow, head);
