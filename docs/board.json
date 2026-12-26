@@ -42740,7 +42740,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-26T19:49:58+08:00",
+      "updatedAt": "2026-12-26T22:45:54+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42771,7 +42771,7 @@
           "given": "the real merge returns an ambiguous result",
           "when": "the engine handles it",
           "then": "the outcome is RECONCILE via a real PR-state query, with no blind retry and no undo promise",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-4",
@@ -42787,7 +42787,7 @@
           "given": "a real merge already dispatched, then its grant is revoked",
           "when": "the engine handles it",
           "then": "the outcome is RECONCILE using the authoritative real PR state",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-6",
@@ -42795,7 +42795,7 @@
           "given": "the real API times out mid-execution",
           "when": "the engine handles it",
           "then": "the outcome is not ALLOWED and recovery is via RECONCILE, never by re-issuing the merge",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-P3-04-7",
@@ -42882,6 +42882,11 @@
           "at": "2026-12-26T19:49:58+08:00",
           "by": "dev-agent",
           "text": "情境 04-1、04-2、04-8、04-9 標 Red：PD-P3-DA-RECON-01 的測試已存在（tests/idempotency_file.rs），尚未獨立驗收。"
+        },
+        {
+          "at": "2026-12-26T22:45:54+08:00",
+          "by": "dev-agent",
+          "text": "情境 04-3、04-5、04-6 標 Red：PD-P3-DA-RECON-02 的測試已存在（tests/github_evidence.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -44389,14 +44394,16 @@
       "level": "Task",
       "title": "T08 送出後不明/撤銷→RECONCILE＋逾時降級（不重試）",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-26T22:45:54+08:00",
+      "updatedAt": "2026-12-26T22:45:54+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/422",
       "estimate": {
         "hours": 4
       },
@@ -44415,6 +44422,21 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-26T22:45:54+08:00",
+          "by": "dev-agent",
+          "text": "合併送出後結果不明、逾時或授權被撤銷 → RECONCILE，留在進行中等人工確認，不自動重送，重啟後仍然如此。行為在 app 與合併 adapter 已存在；本卡用真實的合併 adapter、狀態 adapter 與檔案式紀錄一起測（tests/github_evidence.rs），指令的回應是假的。app、core、ports 都沒有改。"
+        },
+        {
+          "at": "2026-12-26T22:45:54+08:00",
+          "by": "dev-agent",
+          "text": "補 T07：更正 idempotency_file.rs 的說明（格式仍合法的改動與檔尾整行移除，檔案本身看不出來，由 T25 啟動時與稽核逐筆核對）；新增「寫入後找不到自己那一行就停下」的測試，為此把讀檔與寫檔抽成可替換的兩個函式。"
+        },
+        {
+          "at": "2026-12-26T22:45:54+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。大多數新測試一開始就通過，所以改以逐一拿掉規則證明：26 處全部被抓到（4 處由既有的 P2 測試）。未測：真的平台（T14）、同一次執行途中時鐘倒退。"
         }
       ],
       "history": [
@@ -44424,6 +44446,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T22:45:54+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

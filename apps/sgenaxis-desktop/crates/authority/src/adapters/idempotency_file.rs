@@ -16,20 +16,26 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::hash::BuildHasher;
 use std::io::{ErrorKind, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// The first line. Without it the file was not made here, or lost its content.
 const HEADER: &str = "{\"operation_records\":1}\n";
 
-/// Content that cannot be read back exactly as it was written is an error of every call, and
-/// never "no record"; it stays as it is until a person has looked at it. The one thing that
-/// the file cannot show is that whole lines are missing at its end: a store notices that only
-/// if it has seen them.
+/// Content that is not in the form in which it is written is an error of every call, and never
+/// "no record"; it stays as it is until a person has looked at it.
+///
+/// The file alone does not show every change that was made to it from outside. Two are not
+/// noticed: one that leaves the form valid, such as another digit in a grant version, and
+/// whole lines missing at the end, unless this store has seen them. So whoever starts the
+/// engine has to compare each record with the audit first (PD-P3-DA-ASSEMBLY-01).
 pub struct FileIdempotencyStore {
     path: PathBuf,
     /// The most that was ever read; the file only grows.
     seen: AtomicUsize,
+    /// The disk; other functions only where it is tested what happens when it fails.
+    load: fn(&Path) -> Result<String, PortError>,
+    add: fn(&Path, &str) -> Result<(), PortError>,
 }
 
 impl FileIdempotencyStore {
@@ -51,20 +57,15 @@ impl FileIdempotencyStore {
         let store = Self {
             path: path.into(),
             seen: AtomicUsize::new(0),
+            load,
+            add,
         };
         store.read()?.records()?;
         Ok(store)
     }
 
     fn read(&self) -> Result<Log, PortError> {
-        let file = File::open(&self.path).map_err(|_| unavailable("cannot be opened"))?;
-        self.read_from(file)
-    }
-
-    fn read_from(&self, mut file: impl Read) -> Result<Log, PortError> {
-        let mut text = String::new();
-        file.read_to_string(&mut text)
-            .map_err(|_| unavailable("cannot be read"))?;
+        let text = (self.load)(&self.path)?;
         if text.len() < self.seen.fetch_max(text.len(), Ordering::SeqCst) {
             return Err(unavailable("are fewer than before"));
         }
@@ -80,11 +81,7 @@ impl FileIdempotencyStore {
             after: log.text.len(),
             change,
         };
-        let line = entry.to_line();
-        let file = OpenOptions::new().append(true).open(&self.path);
-        let mut file = file.map_err(|_| unavailable("cannot be opened"))?;
-        write(&mut file, &line)?;
-        synced(&file)?;
+        (self.add)(&self.path, &entry.to_line())?;
         self.read()?.up_to(&entry.id)
     }
 }
@@ -378,6 +375,21 @@ fn random_id() -> String {
     format!("{:016x}{:016x}", random(), random())
 }
 
+fn load(path: &Path) -> Result<String, PortError> {
+    let mut file = File::open(path).map_err(|_| unavailable("cannot be opened"))?;
+    let mut text = String::new();
+    file.read_to_string(&mut text)
+        .map_err(|_| unavailable("cannot be read"))?;
+    Ok(text)
+}
+
+fn add(path: &Path, line: &str) -> Result<(), PortError> {
+    let file = OpenOptions::new().append(true).open(path);
+    let mut file = file.map_err(|_| unavailable("cannot be opened"))?;
+    write(&mut file, line)?;
+    synced(&file)
+}
+
 fn write(file: &mut impl Write, line: &str) -> Result<(), PortError> {
     file.write_all(line.as_bytes())
         .map_err(|_| unavailable("could not be written"))
@@ -399,6 +411,7 @@ fn rejected(reason: &str) -> PortError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::contracts::{Action, AuthorityRequest};
     use std::io;
 
     const NOW: &str = "2026-12-15T00:00:00Z";
@@ -471,6 +484,50 @@ mod tests {
         let log = Log { text };
         assert!(matches!(log.records(), Err(PortError::Unavailable(_))));
         assert!(matches!(log.up_to("b"), Err(PortError::Unavailable(_))));
+    }
+
+    /// The disk says that the line is written, but it is not there afterwards. No call may
+    /// take that for success: what was reserved like this is not to be sent.
+    #[test]
+    fn s_p3_04_8_own_line_not_found_is_no_success() {
+        let request = AuthorityRequest {
+            subject: "agent-x".into(),
+            action: Action::PrMerge,
+            resource: "example/repo".into(),
+            target: "develop".into(),
+            pr_number: Some(7),
+            head_sha: Some("1".repeat(40)),
+            asset: None,
+        };
+        let key = &OperationKey::for_request(&request);
+        let step = Change::of(key.as_str(), 1, reserve());
+        let (id, after) = ("a".to_owned(), HEADER.len());
+        let first = Entry {
+            id,
+            after,
+            change: step,
+        }
+        .to_line();
+        let in_flight = format!("{HEADER}{first}");
+        // The path stands for the content, so whatever is added is lost.
+        let store = |content: &str| FileIdempotencyStore {
+            path: content.into(),
+            seen: AtomicUsize::new(0),
+            load: |path| Ok(path.to_str().unwrap().to_owned()),
+            add: |_, _| Ok(()),
+        };
+        let outcome = ExecutorOutcome::CompleteAndTrigger;
+        let lost = || unavailable("have lost what was written");
+        let mut empty = store(HEADER);
+        assert_eq!(empty.reserve(key, 1, NOW), Err(lost()));
+        let mut open = store(&in_flight);
+        assert_eq!(open.complete(key, 1, outcome, "decision-1"), Err(lost()));
+        assert_eq!(open.release(key, 1), Err(lost()));
+
+        // The same change is there, but it is that of another process.
+        let log = Log { text: in_flight };
+        assert_eq!(log.up_to("a").map(|(_, first)| first), Ok(true));
+        assert_eq!(log.up_to("b").map(|_| ()), Err(lost()));
     }
 
     /// A disk with only so much room left.
