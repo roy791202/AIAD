@@ -4,11 +4,18 @@ use eluslot_authority::ports::PortError;
 
 /// Of the sources that this program was built from.
 pub fn of_this_build() -> Result<String, PortError> {
-    checked("")
+    checked(env!("AUTHORITY_LOOP_FINGERPRINT"))
 }
 
-fn checked(_: &str) -> Result<String, PortError> {
-    Err(PortError::Unavailable("not there yet".to_owned()))
+/// Empty if it could not be worked out. The program is built all the same, and lets nothing
+/// through.
+fn checked(text: &str) -> Result<String, PortError> {
+    let is_digit = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    if text.len() != 64 || !text.bytes().all(is_digit) {
+        let why = "it is not known which version of the program this is";
+        return Err(PortError::Unavailable(why.to_owned()));
+    }
+    Ok(text.to_owned())
 }
 
 #[cfg(test)]

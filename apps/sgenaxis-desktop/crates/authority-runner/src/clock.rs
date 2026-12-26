@@ -1,6 +1,6 @@
 //! The time of this machine.
 use eluslot_authority::ports::{ClockPort, PortError};
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct SystemClock;
 
@@ -11,14 +11,69 @@ impl ClockPort for SystemClock {
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ`, never later than it is: what is left of a second is dropped.
-fn text_of(_: SystemTime) -> Result<String, PortError> {
-    Err(PortError::Unavailable("not there yet".to_owned()))
+fn text_of(time: SystemTime) -> Result<String, PortError> {
+    let unknown = || PortError::Unavailable("the time of this machine cannot be told".to_owned());
+    let seconds = time.duration_since(UNIX_EPOCH).map_err(|_| unknown())?;
+    let seconds = seconds.as_secs();
+    if seconds > LAST_SECOND {
+        return Err(unknown());
+    }
+    let (year, month, day) = date_of(seconds / SECONDS_OF_A_DAY);
+    let (hour, minute) = (seconds / 3600 % 24, seconds / 60 % 60);
+    let second = seconds % 60;
+    Ok(format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z"
+    ))
+}
+
+const SECONDS_OF_A_DAY: u64 = 86_400;
+/// Of the year 9999: a later one has five digits.
+const LAST_SECOND: u64 = 253_402_300_799;
+
+/// Year, month and day of the day that is so many days after 1970-01-01.
+fn date_of(mut days: u64) -> (u64, u64, u64) {
+    let is_leap = |year: u64| year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let mut year = 1970;
+    while days >= 365 + u64::from(is_leap(year)) {
+        days -= 365 + u64::from(is_leap(year));
+        year += 1;
+    }
+    let february = 28 + u64::from(is_leap(year));
+    let mut month = 1;
+    for length in [31, february, 31, 30, 31, 30, 31, 31, 30, 31, 30] {
+        if days < length {
+            break;
+        }
+        days -= length;
+        month += 1;
+    }
+    (year, month, days + 1)
 }
 
 /// The day of a time as [`SystemClock`] writes it. Days written like this sort by time.
-pub(crate) fn utc_day(_: &str) -> Option<&str> {
-    None
+pub(crate) fn utc_day(text: &str) -> Option<&str> {
+    let is_written_so = text.len() == PATTERN.len()
+        && text
+            .bytes()
+            .zip(PATTERN.bytes())
+            .all(|(found, at)| match at {
+                b'0' => found.is_ascii_digit(),
+                _ => found == at,
+            });
+    let within = |from: usize, least: &str, most: &str| {
+        let found = text.get(from..from + 2);
+        found.is_some_and(|found| (least..=most).contains(&found))
+    };
+    let is_time = is_written_so
+        && within(5, "01", "12")
+        && within(8, "01", "31")
+        && within(11, "00", "23")
+        && within(14, "00", "59")
+        && within(17, "00", "59");
+    is_time.then(|| &text[..10])
 }
+
+const PATTERN: &str = "0000-00-00T00:00:00Z";
 
 #[cfg(test)]
 mod tests {
