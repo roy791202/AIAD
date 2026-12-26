@@ -229,7 +229,7 @@ fn is_real(event: &AuditEvent, time: &str, policy_digest: &str, loop_fingerprint
 // This compares with known shapes, and that has limits. It finds usual tokens, keys, logins
 // and settings, long random text, and the same broken up or written in a common encoding. It
 // cannot find
-// - a password that stands alone, or a kind of token that looks like a plain name;
+// - a password that stands alone, or a token with a prefix that is not on the list below;
 // - every AWS secret key that stands alone: it has no prefix, so it is found only by how
 //   often its letters change, and a few do not change often enough. The same goes for any
 //   other random text without a prefix;
@@ -538,7 +538,7 @@ fn decoded(text: &str, skip: usize, bits: u32, value: impl Fn(u8) -> Option<u8>)
 /// The last value says whether a long one counts within a word too; it does not where words
 /// end like that, as in `task-`, `laughs_` or `kotlin_api_`. A prefix with capitals has to
 /// be written like that; the others are found in capitals as well.
-const PREFIXES: [(&str, &str, usize, bool); 46] = [
+const PREFIXES: [(&str, &str, usize, bool); 67] = [
     ("github_pat_", "-_", 1, true),
     ("ghp_", "", 1, true),
     ("gho_", "", 1, true),
@@ -585,6 +585,34 @@ const PREFIXES: [(&str, &str, usize, bool); 46] = [
     ("AIza", "-_", 16, false),
     ("ya29.", "-_", 10, false),
     ("eyJ", "-_", 10, false),
+    ("glrt-", "-_", 1, false),
+    ("glrtr-", "-_", 1, false),
+    ("glcbt-", "-_", 1, false),
+    ("glft-", "-_", 1, false),
+    ("glimt-", "-_", 1, false),
+    ("glsoat-", "-_", 1, false),
+    ("glffct-", "-_", 1, false),
+    ("glwt-", "-_", 1, false),
+    ("gljsrt-", "-_", 1, false),
+    ("glagent-", "-_", 1, false),
+    ("gloas-", "-_", 1, false),
+    ("GR1348941", "-_", 1, false),
+    ("GOCSPX-", "-_", 1, false),
+    ("xwfp-", "", 1, false),
+    ("xoxo-", "", 1, false),
+    ("sk_org_live_", "", 1, false),
+    ("sk_org_test_", "", 8, false),
+    ("AQ.Ab", "-_", 10, false),
+    ("1//0", "-_", 16, false),
+    ("ABSK", "+/", 40, false),
+    ("pypi-", "-_", 85, false),
+];
+
+/// Whoever knows such an address can post to it.
+const WEBHOOKS: [&str; 3] = [
+    "hooks.slack.com/services/",
+    "hooks.slack.com/workflows/",
+    "hooks.slack.com/t",
 ];
 
 /// What a setting with a secret is called. The end of its name is enough.
@@ -615,7 +643,9 @@ const SETTINGS: [&str; 20] = [
 /// in other ways there, because a name goes on in the next field.
 fn has_known_shape(mended: &Mended, together: bool, is_row: bool) -> bool {
     mended.lower.contains("-----begin")
-        || mended.lower.contains("hooks.slack.com/services/")
+        || WEBHOOKS
+            .iter()
+            .any(|address| mended.lower.contains(address))
         || has_prefixed_token(mended, together, is_row)
         || SETTINGS.iter().any(|name| is_set(&mended.lower, name))
         || has_bot_token(&mended.text)
