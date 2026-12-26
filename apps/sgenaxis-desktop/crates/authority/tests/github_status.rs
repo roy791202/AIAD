@@ -1711,6 +1711,38 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
     }
 }
 
+/// Every removed file goes by the merge base, and only if there is one that can be read.
+#[test]
+fn s_p3_01_7_removed_files_agree_with_the_merge_base() {
+    let removed = |name: &str, commit: &str| {
+        let mut entry = file("removed", name);
+        entry["contents_url"] = json!(contents_url(name, commit));
+        entry
+    };
+    let read_with = |list: Vec<Value>, answer: CommandAnswer| {
+        let answers = with_pages(list.len(), vec![json!(list)]);
+        let mut answers: Vec<CommandAnswer> = answers.iter().map(printed).collect();
+        answers.insert(LAST, answer);
+        ask(answers).unwrap().diff_paths
+    };
+    let answer = |merge_base: &str| printed(&compare_answer(BASE, HEAD, merge_base));
+    let (one, two) = ("docs/1", "docs/2");
+    let both = |a: &str, b: &str| vec![removed(one, a), removed(two, b)];
+    assert!(read_with(both(MERGE_BASE, MERGE_BASE), answer(MERGE_BASE)).is_some());
+    for (a, b) in [(MERGE_BASE, OTHER), (OTHER, MERGE_BASE), (OTHER, OTHER)] {
+        assert_eq!(read_with(both(a, b), answer(MERGE_BASE)), None);
+    }
+    // The base or the head does not stand in for one that cannot be read.
+    for commit in [BASE, HEAD] {
+        let failed = Err(PortError::Unavailable(HOSTILE.into()));
+        assert_eq!(read_with(vec![removed(one, commit)], failed), None);
+    }
+    // Agreeing is not enough for what is no commit.
+    for text in ["develop", "", &MERGE_BASE[..39]] {
+        assert_eq!(read_with(vec![removed(one, text)], answer(text)), None);
+    }
+}
+
 /// An address is of this file in this repository, or the list is not taken.
 #[test]
 fn s_p3_01_7_address_is_of_the_file() {
@@ -1753,6 +1785,7 @@ fn s_p3_01_7_address_is_of_the_file() {
         ("docs/\u{e4}", "docs/%E4"),
         ("docs/\u{fffd}", "docs/%E4"),
         ("docs/a#b", "docs/a#b"),
+        ("docs/a?b", "docs/a?b"),
         ("docs/a%", "docs/a%"),
         ("docs/a%2", "docs/a%2"),
         ("docs/a%zz", "docs/a%zz"),
