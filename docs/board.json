@@ -44594,7 +44594,7 @@
       "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
       "startedAt": "2026-12-26T16:15:39+08:00",
-      "updatedAt": "2026-12-26T17:58:38+08:00",
+      "updatedAt": "2026-12-26T19:22:02+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -44616,6 +44616,11 @@
           "at": "2026-12-26T17:58:38+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。請求文字疑似憑證 → DENIED，稽核所有文字欄位（含 operation key）改寫固定字句；execute 與 reconcile 同樣適用。以 decision:<id>、動作、PR 編號對回請求。樣式比對有限制，已寫在程式註解。只改 app/evaluate.rs 與測試，core、ports 未改；只用假值。見 PR #406。"
+        },
+        {
+          "at": "2026-12-26T19:22:02+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證第一次退回：(A) 正常名稱因欄位相接被誤擋；(B) 斷開的 Bearer／Basic 標頭原文仍進稽核。已修正：前綴要在字詞開頭，跨欄時不因下一欄的字母變長而算成 token；斷開處先接回再比對並記住位置。新增每種樣式逐位置斷開、逐位置切到兩欄，以及一般名稱並排的測試。限制補寫在程式註解。READY_FOR_TDD，待重新驗證。見 PR #406。"
         }
       ],
       "history": [
