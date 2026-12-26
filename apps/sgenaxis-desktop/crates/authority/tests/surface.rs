@@ -1266,3 +1266,90 @@ fn s_da_structural_token_and_key_uses_are_listed() {
         elsewhere + 1
     );
 }
+
+// --- S-P3-08-8 -------------------------------------------------------------------------
+
+/// Names by which the observing entry could reach further than judging and recording.
+/// `observe` gives out no [`Decision`], and neither do the methods of its result.
+fn observing_reaches_further(file: &str, tokens: &[Token]) -> Vec<String> {
+    if file != "app/observe.rs" {
+        return Vec::new();
+    }
+    const OUT_OF_REACH: [&str; 7] = [
+        "execute",
+        "reconcile",
+        "authorize",
+        "reserve",
+        "adapters",
+        "unsafe",
+        "macro_rules",
+    ];
+    let is_out_of_reach = |t: &Token| {
+        t.kind == Kind::Ident
+            && (OUT_OF_REACH.iter().any(|name| t.is(name))
+                || ["Executor", "Idempotency", "Authoriz", "Execute"]
+                    .iter()
+                    .any(|part| t.text.contains(part)))
+    };
+    let named = tokens.iter().filter(|t| is_out_of_reach(t));
+    let mut hits: Vec<String> = named.map(|t| at(file, t)).collect();
+    for f in functions(tokens) {
+        if mentions(f.returns, &["Decision", "RequestSnapshot"]) {
+            hits.push(at(file, f.name));
+        }
+    }
+    // Fields that are open could be filled in, and a trait could turn the result into more.
+    let open_field =
+        |pair: &&[Token]| pair[0].is("pub") && !pair[1].is("fn") && !pair[1].is("struct");
+    hits.extend(
+        tokens
+            .windows(2)
+            .filter(open_field)
+            .map(|p| at(file, &p[1])),
+    );
+    let traits = impl_blocks(tokens).into_iter();
+    let traits = traits.filter(|(header, _)| header.iter().any(|t| t.is("for")));
+    hits.extend(traits.map(|_| format!("{file}: trait implemented")));
+    hits
+}
+
+#[test]
+fn s_p3_08_8_observe_only_judges_and_records() {
+    let hits = in_sources(observing_reaches_further);
+    assert!(hits.is_empty(), "{hits:#?}");
+    let found = source_files().iter().any(|(f, _)| f == "app/observe.rs");
+    assert!(found, "the entry is somewhere else");
+    let home = "app/observe.rs";
+    assert_caught(
+        observing_reaches_further,
+        &[
+            (home, "use super::execute::execute;"),
+            (home, "use super::reconcile;"),
+            (home, "fn f(p: &mut dyn MergeExecutorPort) {}"),
+            (home, "fn f(p: &mut dyn IdempotencyStorePort) {}"),
+            (home, "fn f() { store.reserve(k, 1, t); }"),
+            (home, "fn f(p: &mut ExecutePorts<'_>) {}"),
+            (home, "use crate::core::contracts::AuthorizedMerge;"),
+            (
+                home,
+                "impl Observation { pub fn decision(&self) -> &Decision { &self.d } }",
+            ),
+            (home, "pub struct Observation { pub would_be: String }"),
+            (home, "impl From<Observation> for u8 { }"),
+        ],
+    );
+    assert_quiet(
+        observing_reaches_further,
+        &[
+            (
+                home,
+                "// execute\nfn f(d: Decision) -> String { \"reserve\" }",
+            ),
+            (
+                home,
+                "impl Observation { pub fn would_be(&self) -> &str { self.w } }",
+            ),
+            ("app/execute.rs", "fn f(p: &mut ExecutePorts<'_>) {}"),
+        ],
+    );
+}
