@@ -65,7 +65,7 @@ impl PlatformStatusPort for GitHubStatus<'_> {
         // The path is made of what was requested, and only if that is the real base.
         let is_ruled = before.base.as_ref() == Some(&request.target)
             && has_merge_rules(&api, repository, &request.target);
-        let files = changed_files(&api, repository, number, before.changed_files);
+        let files = changed_files(&api, repository, number, &before);
         // Read last, as GitHub works out whether it can be merged only when asked.
         let pull = read()?;
         if (&pull.head, &pull.base) != (&before.head, &before.base) {
@@ -87,7 +87,9 @@ impl PlatformStatusPort for GitHubStatus<'_> {
             },
             head_sha: Some(pull.head.clone()),
             target: pull.base.clone(),
-            diff_paths: files.filter(|_| pull.changed_files == before.changed_files),
+            diff_paths: files.filter(|_| {
+                (&pull.base_head, pull.changed_files) == (&before.base_head, before.changed_files)
+            }),
             ..moved()
         })
     }
@@ -187,15 +189,10 @@ fn has_merge_rules(api: &Api<'_>, repository: &str, branch: &str) -> bool {
 }
 
 /// Every path that the pull request touches: the old and the new one of a rename or a copy.
-/// `None` unless the list holds as many files as were announced, each one once, and all of
-/// them can be read.
-fn changed_files(
-    api: &Api<'_>,
-    repository: &str,
-    number: u64,
-    announced: u64,
-) -> Option<Vec<String>> {
-    let announced = usize::try_from(announced).ok()?;
+/// `None` unless the list holds as many files as were announced, each one once and of the
+/// commits that were read, and all of them can be read.
+fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> Option<Vec<String>> {
+    let announced = usize::try_from(pull.changed_files).ok()?;
     if !(1..MOST_FILES).contains(&announced) {
         return None;
     }
@@ -215,7 +212,16 @@ fn changed_files(
             }
             paths.extend(plain_paths(name)?);
             let previous = &file["previous_filename"];
-            match file["status"].as_str()? {
+            let status = file["status"].as_str()?;
+            // The base still has what is removed, and the head has all the others.
+            let commit = match status {
+                "removed" => &pull.base_head,
+                _ => &pull.head,
+            };
+            if commit_of(file["contents_url"].as_str()?)? != commit {
+                return None;
+            }
+            match status {
                 "renamed" | "copied" => {
                     let previous = previous.as_str().filter(|previous| *previous != name)?;
                     paths.extend(plain_paths(previous)?);
@@ -227,6 +233,29 @@ fn changed_files(
         }
     }
     Some(paths)
+}
+
+/// The commit in the address of the contents of a file. `None` unless the address has just
+/// the form that GitHub gives it, with the commit alone behind the path.
+fn commit_of(address: &str) -> Option<&str> {
+    let (path, query) = address.split_once('?')?;
+    let parts: Vec<&str> = path.split('/').collect();
+    let is_contents = matches!(
+        parts[..],
+        [
+            "https:",
+            "",
+            "api.github.com",
+            "repos",
+            _,
+            _,
+            "contents",
+            _,
+            ..
+        ]
+    );
+    let commit = query.strip_prefix("ref=")?;
+    (is_contents && !path.contains('#') && is_commit(commit)).then_some(commit)
 }
 
 /// The path as it is, and what it stands for if it is written in quotes, as git does with
@@ -281,6 +310,8 @@ struct Pull {
     head: String,
     /// `None` when the name is one that this adapter does not pass on.
     base: Option<String>,
+    /// The commit of the base that the pull request is compared with.
+    base_head: String,
     is_open: bool,
     is_draft: bool,
     is_merged: bool,
@@ -297,6 +328,7 @@ impl Pull {
             && pull["base"]["repo"]["full_name"].as_str()? == repository;
         let head = pull["head"]["sha"].as_str()?;
         let base = pull["base"]["ref"].as_str()?;
+        let base_head = pull["base"]["sha"].as_str().filter(|sha| is_commit(sha))?;
         let can_merge = pull.get("mergeable")?;
         if !is_asked_for || !is_commit(head) || !(can_merge.is_null() || can_merge.is_boolean()) {
             return None;
@@ -304,6 +336,7 @@ impl Pull {
         Some(Self {
             head: head.to_owned(),
             base: is_plain_path(base).then(|| base.to_owned()),
+            base_head: base_head.to_owned(),
             is_open: pull["state"].as_str()? == "open",
             is_draft: pull["draft"].as_bool()?,
             is_merged: pull["merged"].as_bool()?,

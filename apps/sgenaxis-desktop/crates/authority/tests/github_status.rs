@@ -1545,7 +1545,8 @@ fn s_p3_01_7_file_list_bound_to_head() {
         .diff_paths
         .is_some());
     let other = at(OTHER, first.clone());
-    refused(&pages(other, second.clone()), "first page");
+    // The second page is not even asked for.
+    refused(&with_pages(150, vec![json!(other)]), "first page");
     refused(&pages(first, at(OTHER, second)), "second page");
 
     // The base went on in the meantime, whichever of them the list goes by.
