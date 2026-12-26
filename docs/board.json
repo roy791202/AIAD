@@ -38221,12 +38221,12 @@
         },
         {
           "id": "S-DA-04-2",
-          "title": "The executor is structurally fake-only",
-          "given": "the MergeExecutorPort surface and its P2 adapter",
+          "title": "The merge executors are a closed, named list",
+          "given": "the MergeExecutorPort surface and its adapters",
           "when": "inspected at type level, source scan and layering",
-          "then": "no force/bypass parameter; only FakeMergeExecutor; adapters import no net/process",
+          "then": "no force/bypass parameter; only adapters: FakeMergeExecutor and the one designated GitHub merge adapter; adapters import no net/process",
           "tests": [
-            "tests/executor_structural.rs::s_da_04_2_executor_fake_only_structural",
+            "tests/executor_structural.rs::s_da_04_2_executors_are_a_named_list_structural",
             "tests/executor_structural.rs::should_catch_another_executor_or_a_way_out"
           ],
           "status": "Green"

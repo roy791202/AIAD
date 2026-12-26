@@ -122,7 +122,7 @@
 - **A 引擎內指名放行**：一個執行端，加上引擎內一個可以啟動程序的檔案。要在引擎的禁令開一個例外。
 - B 放寬整個 `adapters/github`：範圍較大，OQ-7 時已不採。
 - C 不放寬：P3 無法進行。
-- **D 放在組裝 crate（Owner 已決（2026-12-25））**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句。
+- **D 放在組裝 crate（Owner 已決（2026-12-25））**：真正啟動 `gh` 的程式放 `crates/authority-runner/`，實作引擎的 `CommandRunner` 再注入。引擎沒有任何例外，S-DA-04-2 只需改「唯一執行端」一句（標題與 `Given` 後來也更新，見下）。
 
 **D 的規格**
 - `MergeExecutorPort` 只能有兩個實作：`adapters/merge_fake.rs` 的 `FakeMergeExecutor`，與 `adapters/github/merge.rs` 的 `GitHubMergeExecutor`。測試以完整清單比對，多一個或少一個都失敗。
@@ -133,18 +133,18 @@
 - 順序：T01 只加「adapter 不可互相引用」並保留全部禁令，不加任何 `MergeExecutorPort` 實作；T05 加指名的執行端；T24 才在組裝 crate 加真的會啟動程序的檔案，而且要在 T12c 的指令白名單之後。
 - 代價：引擎的測試看不到組裝 crate，所以那個 crate 也要受保護（§4 的前置）並有自己的結構測試。
 
-**S-DA-04-2 的修訂**（D-P3-6，Owner 已決（2026-12-25），**只改「唯一執行端」一句**，其他文字不動）。本 PR 沒有修改 `docs/bdd/S-DA-04.feature`：`tests/executor_structural.rs` 現在要求清單恰好只有 `FakeMergeExecutor`，先改會不符，所以由 T05 與測試一起改，並需 `spec-change`：
+**S-DA-04-2 的修訂**（D-P3-6，Owner 已決（2026-12-25），「唯一執行端」一句；標題與 `Given` 由 Owner 2026-12-26 核准一併更新，其他文字不動）。當時的文件 PR 沒有修改 `docs/bdd/S-DA-04.feature`：`tests/executor_structural.rs` 當時要求清單恰好只有 `FakeMergeExecutor`，先改會不符，所以由 T05 與測試一起改，並需 `spec-change`：
 
 ```gherkin
   @S-DA-04-2
-  Scenario: The executor is structurally fake-only (INV-7)
-    Given the MergeExecutorPort surface and its P2 adapter
+  Scenario: The merge executors are a closed, named list (INV-7)
+    Given the MergeExecutorPort surface and its adapters
     Then the port exposes no force-push or bypass-protection parameter
     And the only adapters are the in-memory FakeMergeExecutor and the one designated GitHub merge adapter
     And the adapters layer imports no network or process facility
 ```
 
-改動的是第一個 `And` 那一句（原文：`And the only P2 adapter is the in-memory FakeMergeExecutor`）。標題與 `Given` 仍寫 fake-only、P2，依決定不動。
+改動三處：第一個 `And`（原文：`And the only P2 adapter is the in-memory FakeMergeExecutor`）、標題（原文：`The executor is structurally fake-only (INV-7)`）與 `Given`（原文：`Given the MergeExecutorPort surface and its P2 adapter`）。標題與 `Given` 原本決定不動，Owner 2026-12-26 改為一併更新。
 
 **影響**：T05、T12、T24，以及 `tests/executor_structural.rs`（執行端清單）。`tests/layering.rs` 不放寬。
 

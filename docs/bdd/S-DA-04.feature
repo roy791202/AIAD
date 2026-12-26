@@ -27,10 +27,10 @@ Feature: Fake executor, preflight re-read, and operation key (M-B)
     And no real remote was contacted
 
   @S-DA-04-2
-  Scenario: The executor is structurally fake-only (INV-7)
-    Given the MergeExecutorPort surface and its P2 adapter
+  Scenario: The merge executors are a closed, named list (INV-7)
+    Given the MergeExecutorPort surface and its adapters
     Then the port exposes no force-push or bypass-protection parameter
-    And the only P2 adapter is the in-memory FakeMergeExecutor
+    And the only adapters are the in-memory FakeMergeExecutor and the one designated GitHub merge adapter
     And the adapters layer imports no network or process facility
 
   @S-DA-04-3

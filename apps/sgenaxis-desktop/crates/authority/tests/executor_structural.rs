@@ -115,7 +115,7 @@ fn remote_access(file: &str, tokens: &[Token]) -> Vec<String> {
 }
 
 #[test]
-fn s_da_04_2_executor_fake_only_structural() {
+fn s_da_04_2_executors_are_a_named_list_structural() {
     // The token is all the port can be told: no flag, no option.
     type ApplyMerge =
         fn(&mut FakeMergeExecutor, AuthorizedMerge) -> Result<MergeReceipt, PortError>;
