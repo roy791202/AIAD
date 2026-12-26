@@ -984,6 +984,51 @@ fn should_change_nothing_else_in_the_file() {
     }
 }
 
+/// The last guard, whatever asks for the card.
+#[test]
+fn should_refuse_a_card_that_cannot_be_on_the_board() {
+    let mut first = item(&id(8));
+    first["title"] = json!("mine");
+    let r = Repo::with(&pretty(&board_value(vec![first])));
+    let good = FixCardSpec {
+        pr: 9,
+        commit: sha(9),
+        title: "t".into(),
+        owner: String::new(),
+        reason: "r".into(),
+        notes: vec![],
+        opened_at: None,
+    };
+    let mut board = BoardJsonFile::new(r.files().board, Rc::new(Clock(AT_3)));
+    type Change = fn(&mut FixCardSpec);
+    let changes: [Change; 6] = [
+        |f| f.pr = 0,
+        |f| f.commit = "abc".into(),
+        |f| f.title = String::new(),
+        |f| f.reason = "x".repeat(201),
+        |f| f.owner = "x".repeat(201),
+        |f| f.opened_at = Some("today".into()),
+    ];
+    for change in changes {
+        let mut bad = good.clone();
+        change(&mut bad);
+        assert!(board.create_fix_card(&bad).is_err(), "{bad:?}");
+    }
+    board.cards().unwrap();
+    let taken = FixCardSpec {
+        pr: 8,
+        commit: sha(8),
+        ..good.clone()
+    };
+    for fix in [&taken, &good, &good] {
+        board.create_fix_card(fix).unwrap();
+    }
+    let report = board.commit();
+    let rejected: Vec<_> = report.rejected.iter().map(|(id, _)| id.clone()).collect();
+    assert_eq!(rejected, [id(8), id(9)]);
+    assert_eq!(r.fixes(), [id(8), id(9)]);
+}
+
 /// What a person saves meanwhile stays, and the card comes as well.
 #[test]
 fn should_try_once_more_when_the_board_changes_meanwhile() {
