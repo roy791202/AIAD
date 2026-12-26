@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T16:46:05+08:00",
+  "updatedAt": "2026-12-26T17:24:25+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -42099,15 +42099,17 @@
       "level": "Task",
       "title": "T01 P3 adapter 骨架＋seam（CommandRunner/HttpClient/SecretSource）＋layering/structural 基線（本張交付即 GREEN）",
       "parentId": "S-P3-06",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-25T22:43:17+08:00",
-      "updatedAt": "2026-12-25T23:01:30+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/387",
       "estimate": {
         "hours": 3
@@ -42140,6 +42142,11 @@
           "at": "2026-12-25T23:01:30+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 28 種行為，每種都有測試失敗，內容已還原。S-P3-06-2 的狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #387 已 squash 合併（57d5720b），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42156,6 +42163,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #387 已合併（57d5720b）。"
         }
       ]
     },
@@ -42164,15 +42178,17 @@
       "level": "Task",
       "title": "T02 憑證安全載入／缺→Unavailable",
       "parentId": "S-P3-02",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-25T23:49:43+08:00",
-      "updatedAt": "2026-12-26T00:14:05+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/390",
       "estimate": {
         "hours": 3
@@ -42216,6 +42232,11 @@
           "at": "2026-12-26T00:14:05+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（5 個測試因斷言失敗），再 GREEN。新增 7 個測試。故意改壞 34 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #390 已 squash 合併（9b03e415），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42232,6 +42253,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #390 已合併（9b03e415）。"
         }
       ]
     },
@@ -42240,15 +42268,17 @@
       "level": "Task",
       "title": "T03 真實狀態映射（pass/保護拒絕/pending→證據）",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T02:11:49+08:00",
-      "updatedAt": "2026-12-26T02:29:09+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/391",
       "estimate": {
         "hours": 5
@@ -42308,6 +42338,11 @@
           "at": "2026-12-26T03:00:18+08:00",
           "by": "dev-agent",
           "text": "獨立驗證退回後修正：① 同一來源改看最後開始的一次執行（舊的重跑也算），順序不清楚或時間缺漏就是 Unknown，其他執行還在跑就不算通過；② 回應任何一層有重複的欄位名稱，整份不採用。先 RED（3 個測試因斷言失敗）再 GREEN。S-P3-01-1 的審查部分要等 D-P3-5，不可只憑本張標 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #391 已 squash 合併（773d53c1），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42324,6 +42359,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #391 已合併（773d53c1）。"
         }
       ]
     },
@@ -42332,15 +42374,17 @@
       "level": "Task",
       "title": "T04 狀態降級(Unavailable)／只讀(結構)／PR 文字為資料",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T03:25:46+08:00",
-      "updatedAt": "2026-12-26T10:31:47+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/395",
       "estimate": {
         "hours": 3
@@ -42385,6 +42429,11 @@
           "at": "2026-12-26T10:31:47+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。情境狀態等獨立驗證後才改 Green；S-P3-01-1 仍要等 D-P3-5。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #395 已 squash 合併（7295b1c8），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42401,6 +42450,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #395 已合併（7295b1c8）。"
         }
       ]
     },
@@ -42409,15 +42465,17 @@
       "level": "Task",
       "title": "T04b 證據綁 head＋變更檔案清單讀不完整→fail-safe 非 ALLOWED＋改名/搬移回報新舊兩路徑給 diff_scope（含專屬測試 01-9）",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T11:02:45+08:00",
-      "updatedAt": "2026-12-26T11:26:46+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/396",
       "estimate": {
         "hours": 4
@@ -42483,6 +42541,11 @@
           "at": "2026-12-26T13:01:52+08:00",
           "by": "dev-agent",
           "text": "第二次驗證後修正，並更正上一則：刪除的檔案對應的是 merge base，不是目標分支現在的 commit。有刪除的檔案時，多讀一次兩個 commit 的比較（只讀、不含檔案內容）取得 merge base，讀不到或對不上就整份不採用；沒有刪除就不讀。另外核對每一筆的 repo 與路徑，解碼後要與檔名相同。先 RED（4 個測試失敗）再 GREEN；故意改壞 104 種，第一輪有 4 種沒被抓到，補樣本後全部抓到，內容已還原。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #396 已 squash 合併（b0cce52e），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42499,6 +42562,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #396 已合併（b0cce52e）。"
         }
       ]
     },
@@ -42507,15 +42577,17 @@
       "level": "Task",
       "title": "T05 合併執行器＋expected head＋拒盲合（用假的 CommandRunner，不含真實合併）",
       "parentId": "S-P3-03",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T14:01:53+08:00",
-      "updatedAt": "2026-12-26T14:18:51+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/399",
       "estimate": {
         "hours": 6
@@ -42581,6 +42653,11 @@
           "at": "2026-12-26T14:18:51+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 48 種，全部抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #399 已 squash 合併（7908ac68），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42597,6 +42674,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #399 已合併（7908ac68）。"
         }
       ]
     },
@@ -42605,15 +42689,17 @@
       "level": "Task",
       "title": "T05b 送出當下的核對：head 已前進→不合併；重讀 base；確定沒生效才算拒絕",
       "parentId": "S-P3-03",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T15:09:25+08:00",
-      "updatedAt": "2026-12-26T15:35:37+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/401",
       "estimate": {
         "hours": 4
@@ -42668,6 +42754,11 @@
           "at": "2026-12-26T15:35:37+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 53 種，第一輪有 2 種沒抓到，原因是同一件事檢查了兩次；刪掉多餘的檢查後重跑，都抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #401 已 squash 合併（b01006f0），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -42684,6 +42775,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #401 已合併（b01006f0）。"
         }
       ]
     },
@@ -44120,16 +44218,18 @@
       "level": "Task",
       "title": "DOC：P3 開工前的規格缺口、待決事項與補充工單",
       "parentId": "S-P3-06",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "純文件交付，PR #385 送審；無自動化測試適用。",
       "createdAt": "2026-12-25T22:44:56+08:00",
       "startedAt": "2026-12-25T22:44:56+08:00",
-      "updatedAt": "2026-12-25T23:26:25+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/385",
       "estimate": {
         "hours": 4
@@ -44155,6 +44255,11 @@
           "at": "2026-12-25T23:26:25+08:00",
           "by": "dev-agent",
           "text": "Owner 2026-12-25 決定 D-P3-6＝D、D-P3-7＝A、D-P3-14＝A，已同步 01～03、05、07～09 與相關卡片。其餘各題仍待 Owner 決定。S-DA-04.feature 沒有改，留給 T05。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #385 已 squash 合併（e998387e），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -44164,6 +44269,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Owner 2026-12-25 核准開這張文件工單；送獨立審查。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #385 已合併（e998387e）。"
         }
       ]
     },
@@ -44172,15 +44284,17 @@
       "level": "Task",
       "title": "T32 PR 含連結、子模組或執行權限的改動 → 不自動合併；比對兩棵樹並與檔案清單互相核對",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-26T14:03:59+08:00",
       "startedAt": "2026-12-26T15:54:36+08:00",
-      "updatedAt": "2026-12-26T16:21:25+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/402",
       "estimate": {
         "hours": 6
@@ -44230,6 +44344,11 @@
           "at": "2026-12-26T16:21:25+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 52 種，第一輪有 9 種沒抓到：8 種補了測試後都抓到，1 種是多餘的檢查，已刪除並另外驗證。內容已還原。情境狀態等獨立驗證後才改 Green。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #402 已 squash 合併（5a8cd398），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -44246,6 +44365,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #402 已合併（5a8cd398）。"
         }
       ]
     },
@@ -44254,16 +44380,18 @@
       "level": "Task",
       "title": "DOC：連結、子模組與執行權限的改動不自動合併（規格與工單）",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
+      "status": "Done",
+      "light": "Blue",
       "lightReason": "純文件交付，PR #398 送審；無自動化測試適用。",
       "createdAt": "2026-12-26T14:03:59+08:00",
       "startedAt": "2026-12-26T14:03:59+08:00",
-      "updatedAt": "2026-12-26T14:03:59+08:00",
+      "completedAt": "2026-12-26T17:24:25+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "updatedAt": "2026-12-26T17:24:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/398",
       "estimate": {
         "hours": 2
@@ -44274,6 +44402,11 @@
           "at": "2026-12-26T14:03:59+08:00",
           "by": "dev-agent",
           "text": "只改 docs/：P3 的 03、05～09、S-P3-01.feature 與看板；新增 T32 與情境 01-13～01-20。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。待 Owner 決定：D-P3-16、D-P3-17。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #398 已 squash 合併（96882ecc），合併時 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。In Review → Done、Green → Blue、ci Pending → Green。未啟用任何真實合併。"
         }
       ],
       "history": [
@@ -44283,6 +44416,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 決定的規則寫成規格；送獨立審查。"
+        },
+        {
+          "at": "2026-12-26T17:24:25+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #398 已合併（96882ecc）。"
         }
       ]
     },
