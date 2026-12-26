@@ -1509,11 +1509,12 @@ use eluslot_host::project_definition::{DefinitionAuthorityContext, DefinitionLoc
 use eluslot_host::project_preferences::PreferenceChoice;
 use eluslot_host::project_wizard::{
     wizard_apply_step as host_wizard_apply_step, wizard_begin as host_wizard_begin,
-    wizard_cancel as host_wizard_cancel, wizard_commit as host_wizard_commit,
+    wizard_cancel as host_wizard_cancel,
     wizard_prepare_preferences as host_wizard_prepare_preferences, WizardBeginView,
     WizardCommitReceipt, WizardDraftPatch, WizardPreferencePlanView, WizardStepDto, WizardStepView,
     WizardSessionStore, WizardToken,
 };
+use eluslot_host::project_wizard_recovery::{explain, WizardFailure};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1525,7 +1526,9 @@ pub struct WizardBeginArgs {
     pub purpose: Option<String>,
 }
 
-pub(crate) fn wizard_build_location(args: &WizardBeginArgs) -> Result<DefinitionLocation, String> {
+pub(crate) fn wizard_build_location(
+    args: &WizardBeginArgs,
+) -> Result<DefinitionLocation, WizardFailure> {
     match args.location_kind.as_str() {
         "new" => Ok(DefinitionLocation::NewProject {
             canonical_parent: args.parent.clone(),
@@ -1534,7 +1537,7 @@ pub(crate) fn wizard_build_location(args: &WizardBeginArgs) -> Result<Definition
         "existing" => Ok(DefinitionLocation::ExistingProject {
             canonical_root: args.parent.clone(),
         }),
-        other => Err(format!("UNSUPPORTED_LOCATION_KIND: {other}")),
+        _ => Err(WizardFailure::refused()),
     }
 }
 
@@ -1544,25 +1547,25 @@ pub fn wizard_begin(
     app: State<'_, AppState>,
     state: State<'_, HostState>,
     args: WizardBeginArgs,
-) -> Result<WizardBeginView, String> {
-    authorize("wizard_begin").map_err(|e| e.to_string())?;
-    let url = window.url().map_err(|e| e.to_string())?;
+) -> Result<WizardBeginView, WizardFailure> {
+    authorize("wizard_begin").map_err(|_| WizardFailure::refused())?;
+    let url = window.url().map_err(|_| WizardFailure::refused())?;
     if !guard_owner_caller_allowed(
         window.label(),
         url.scheme(),
         url.host_str().unwrap_or_default(),
         url.port(),
     ) {
-        return Err("UNAUTHORIZED_CALLER".into());
+        return Err(WizardFailure::refused());
     }
     let location = wizard_build_location(&args)?;
     let authority = {
-        let dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+        let dispatch = app.host.lock().map_err(|_| WizardFailure::refused())?;
         dispatch
             .definition_authority(window.label())
-            .map_err(|e| e.to_string())?
+            .map_err(|_| WizardFailure::refused())?
     };
-    let mut store = state.wizard.lock().map_err(|_| poison_host())?;
+    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
     begin_new_definition(&mut store, authority, location, &args)
 }
 
@@ -1573,7 +1576,7 @@ pub(crate) fn begin_new_definition(
     authority: DefinitionAuthorityContext,
     location: DefinitionLocation,
     args: &WizardBeginArgs,
-) -> Result<WizardBeginView, String> {
+) -> Result<WizardBeginView, WizardFailure> {
     host_wizard_begin(
         &crate::os_random::OsRandom,
         store,
@@ -1582,7 +1585,7 @@ pub(crate) fn begin_new_definition(
         &args.name,
         args.purpose.as_deref().unwrap_or_default(),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| explain(&e))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1598,11 +1601,11 @@ pub struct WizardApplyStepArgs {
 pub fn wizard_apply_step(
     state: State<'_, HostState>,
     args: WizardApplyStepArgs,
-) -> Result<WizardStepView, String> {
-    authorize("wizard_apply_step").map_err(|e| e.to_string())?;
+) -> Result<WizardStepView, WizardFailure> {
+    authorize("wizard_apply_step").map_err(|_| WizardFailure::refused())?;
     let token = WizardToken::from_raw(&args.token);
-    let mut store = state.wizard.lock().map_err(|_| poison_host())?;
-    host_wizard_apply_step(&mut store, &token, args.step, args.patch).map_err(|e| e.to_string())
+    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
+    host_wizard_apply_step(&mut store, &token, args.step, args.patch).map_err(|e| explain(&e))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1619,22 +1622,26 @@ pub struct WizardPreparePreferencesArgs {
 pub fn wizard_prepare_preferences(
     state: State<'_, HostState>,
     args: WizardPreparePreferencesArgs,
-) -> Result<WizardPreferencePlanView, String> {
-    authorize("wizard_prepare_preferences").map_err(|e| e.to_string())?;
+) -> Result<WizardPreferencePlanView, WizardFailure> {
+    authorize("wizard_prepare_preferences").map_err(|_| WizardFailure::refused())?;
     let token = WizardToken::from_raw(&args.token);
     let choice = match args.choice.as_str() {
         "skip" => PreferenceChoice::Skip,
-        "preset" => PreferenceChoice::Preset(args.preset_id.as_deref().ok_or("MISSING_PRESET_ID")?),
+        "preset" => PreferenceChoice::Preset(
+            args.preset_id
+                .as_deref()
+                .ok_or_else(WizardFailure::refused)?,
+        ),
         "import" => PreferenceChoice::Imported(
             args.imported_json
                 .as_deref()
-                .ok_or("MISSING_IMPORT")?
+                .ok_or_else(WizardFailure::refused)?
                 .as_bytes(),
         ),
-        other => return Err(format!("UNSUPPORTED_PREFERENCE_CHOICE: {other}")),
+        _ => return Err(WizardFailure::refused()),
     };
-    let mut store = state.wizard.lock().map_err(|_| poison_host())?;
-    host_wizard_prepare_preferences(&mut store, &token, choice).map_err(|e| e.to_string())
+    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
+    host_wizard_prepare_preferences(&mut store, &token, choice).map_err(|e| explain(&e))
 }
 
 #[derive(Debug, Deserialize)]
@@ -1644,17 +1651,21 @@ pub struct WizardTokenArgs {
 }
 
 #[cfg(windows)]
+use eluslot_host::project_wizard_recovery::commit_or_clean_up;
+
+#[cfg(windows)]
 #[tauri::command]
 pub fn wizard_commit(
     state: State<'_, HostState>,
     args: WizardTokenArgs,
-) -> Result<WizardCommitReceipt, String> {
-    authorize("wizard_commit").map_err(|e| e.to_string())?;
+) -> Result<WizardCommitReceipt, WizardFailure> {
+    authorize("wizard_commit").map_err(|_| WizardFailure::refused())?;
     let token = WizardToken::from_raw(&args.token);
-    let root = state.inner.lock().map_err(|_| poison_host())?;
-    let mut store = state.wizard.lock().map_err(|_| poison_host())?;
+    let root = state.inner.lock().map_err(|_| WizardFailure::refused())?;
+    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
     let commit = eluslot_adapters::StdFileCommit::new();
-    host_wizard_commit(root.fs(), &commit, &mut store, &token).map_err(|e| e.to_string())
+    let cleanup = eluslot_adapters::StdCreationCleanup;
+    commit_or_clean_up(root.fs(), &commit, &cleanup, &mut store, &token)
 }
 
 // StdFileCommit is the Windows-only file-commit adapter (std::os::windows::fs),
@@ -1665,17 +1676,20 @@ pub fn wizard_commit(
 pub fn wizard_commit(
     _state: State<'_, HostState>,
     _args: WizardTokenArgs,
-) -> Result<WizardCommitReceipt, String> {
-    authorize("wizard_commit").map_err(|e| e.to_string())?;
-    Err("wizard_commit requires the Windows file-commit adapter".to_string())
+) -> Result<WizardCommitReceipt, WizardFailure> {
+    authorize("wizard_commit").map_err(|_| WizardFailure::refused())?;
+    Err(WizardFailure::unsupported_system())
 }
 
 #[tauri::command]
-pub fn wizard_cancel(state: State<'_, HostState>, args: WizardTokenArgs) -> Result<(), String> {
-    authorize("wizard_cancel").map_err(|e| e.to_string())?;
+pub fn wizard_cancel(
+    state: State<'_, HostState>,
+    args: WizardTokenArgs,
+) -> Result<(), WizardFailure> {
+    authorize("wizard_cancel").map_err(|_| WizardFailure::refused())?;
     let token = WizardToken::from_raw(&args.token);
-    let mut store = state.wizard.lock().map_err(|_| poison_host())?;
-    host_wizard_cancel(&mut store, &token).map_err(|e| e.to_string())
+    let mut store = state.wizard.lock().map_err(|_| WizardFailure::refused())?;
+    host_wizard_cancel(&mut store, &token).map_err(|e| explain(&e))
 }
 
 /// PD-SET-01／PD-SET-UI-01: persist CLI／MCP via host settings.

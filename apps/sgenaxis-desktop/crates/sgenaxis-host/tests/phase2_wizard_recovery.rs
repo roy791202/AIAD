@@ -301,6 +301,9 @@ fn a_folder_that_was_there_is_not_touched() {
             .create_with(&StdFileCommit::new(), &NoCleanup)
             .expect_err("taken");
         assert_eq!(failure.code, WizardFailureCode::FolderTaken);
+        // What the UI receives.
+        let sent = serde_json::json!({ "code": "folder-taken", "message": failure.message });
+        assert_eq!(serde_json::to_value(&failure).unwrap(), sent);
         assert_plain(&failure.message);
         for part in [
             format!(r"{}\{NAME}", folder.path()),
@@ -561,6 +564,7 @@ fn an_unusable_name_is_explained_in_the_first_step() {
         // Asked to create all the same: the same words, and nothing is made.
         let failure = wizard.create(&StdFileCommit::new()).expect_err(name);
         assert_plain(&failure.message);
+        assert!(failure.message.contains(words), "{words}: {failure:?}");
         assert_eq!(folder.tree().len(), 1, "{name:?}");
         assert!(wizard.name(NAME).ok);
     }

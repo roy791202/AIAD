@@ -63,6 +63,34 @@
     { key: "preview", title: "6／6 預覽與建立", fields: [] },
   ];
 
+  // How long the host may take to create the project before its answer counts as lost.
+  const ANSWER_MS = 60000;
+
+  // The host describes its own failures for the user; anything else never came from it.
+  const hostMessage = (err) => (err && err.code && err.message ? String(err.message) : "");
+  const beforeCreation = (err) =>
+    hostMessage(err) ||
+    "程式沒有回應這個步驟，還沒有建立專案。請再試一次；若仍失敗，請重新啟動程式。";
+
+  // String(...) of it is the message alone, which is what the caller shows.
+  function lostAnswer(err, location) {
+    const detail = err && !hostMessage(err) ? "（回報問題時請附上：" + String((err && err.message) || err) + "）" : "";
+    const lost = new Error(
+      "專案可能已經建立在「" + (location || "選取的位置") + "」，但精靈沒有收到結果。" +
+        "請先到那裡查看，不要急著再建立一次。" + detail
+    );
+    lost.name = "";
+    return lost;
+  }
+
+  function inTime(answer) {
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("60 秒內沒有回應")), ANSWER_MS);
+    });
+    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+  }
+
   const trimmed = (value) => (value === undefined || value === null ? "" : String(value).trim());
 
   // Build the per-step WizardDraftPatch (camelCase; host maps by step). Empty
@@ -114,7 +142,8 @@
 
   // Present the modal and drive the lifecycle. Resolves to {status:"ok",path}
   // on commit, or null if the user aborts (host in-flight state is released).
-  function presentWizard(token, initialName) {
+  function presentWizard(firstToken, initialName) {
+    let token = firstToken;
     const collected = { name: initialName || "" };
     let index = 0;
     let busy = false;
@@ -134,6 +163,7 @@
       '<menu class="project-wizard-actions">' +
       '<button type="button" class="tool-btn" data-wiz="cancel">取消建立</button>' +
       '<button type="button" class="tool-btn" data-wiz="back">上一步</button>' +
+      '<button type="button" class="tool-btn" data-wiz="relocate" style="display:none">另選位置</button>' +
       '<button type="button" class="tool-btn primary" data-wiz="next">下一步</button>' +
       "</menu>";
     document.body.appendChild(dialog);
@@ -156,8 +186,10 @@
       q("back").disabled = busy || index === 0;
       q("cancel").disabled = busy;
       q("next").disabled = busy;
+      q("relocate").disabled = busy;
       const last = index === STEPS.length - 1;
       q("next").textContent = last ? "建立專案" : "下一步";
+      q("relocate").style.display = last ? "" : "none";
     }
 
     function render() {
@@ -202,6 +234,7 @@
       let settled = false;
       let closed = false; // the dialog went away before the wizard was settled
       let released = false;
+      let lost = null; // the project may exist although we never heard so
       const finish = (value) => {
         if (settled) return;
         settled = true;
@@ -226,7 +259,7 @@
         controls();
         await release();
         if (reason) setStatus(reason);
-        finish(null);
+        finish(lost ? Promise.reject(lost) : null);
       }
 
       async function applyCurrentStep() {
@@ -265,8 +298,51 @@
         }
         await invoke("wizard_prepare_preferences", { args: prepareArgs });
         if (closed) return null;
-        const receipt = await invoke("wizard_commit", { args: { token } });
-        return { status: "ok", path: receipt.projectRoot };
+        try {
+          const receipt = await inTime(invoke("wizard_commit", { args: { token } }));
+          return { status: "ok", path: receipt.projectRoot };
+        } catch (err) {
+          if (hostMessage(err) && err.code !== "session-ended") throw err;
+          lost = lostAnswer(err, lastView && lastView.locationPreview);
+          throw lost;
+        }
+      }
+
+      // The host ties a wizard to its place, so another place is a new wizard with the same
+      // answers. The old one stays until the new one is complete.
+      async function relocate() {
+        if (busy) return;
+        busy = true;
+        controls();
+        let fresh = null;
+        try {
+          const pick = await invoke("host_pick_project_directory");
+          const parent = trimmed(pick && pick.path);
+          if (!pick || pick.status !== "ok" || !parent) {
+            setStatus(pick && pick.status !== "cancelled" ? pick.message || "這個位置不能用。" : "");
+            return;
+          }
+          const args = { locationKind: "new", parent, name: trimmed(collected.name), purpose: "" };
+          fresh = (await invoke("wizard_begin", { args })).token;
+          let view = null;
+          for (const step of STEPS.slice(0, -1)) {
+            const patch = buildPatch(step.key, collected);
+            view = (await invoke("wizard_apply_step", { args: { token: fresh, step: step.key, patch } })).view;
+          }
+          const old = token;
+          token = fresh;
+          fresh = old;
+          lastView = view;
+          render();
+        } catch (err) {
+          setStatus("位置沒有改變。" + beforeCreation(err));
+        } finally {
+          // Whichever of the two is not in use any more.
+          if (fresh) await invoke("wizard_cancel", { args: { token: fresh } }).catch(() => {});
+          busy = false;
+          if (closed && !settled) await abort();
+          else controls();
+        }
       }
 
       async function onNext() {
@@ -280,7 +356,7 @@
           const last = index === STEPS.length - 1;
           if (!res.validation.ok) {
             const bad = res.validation.invalidField || "輸入";
-            setStatus("此步驟驗證未通過（" + bad + "）。請修正後再繼續。");
+            setStatus(res.validation.message || "此步驟驗證未通過（" + bad + "）。請修正後再繼續。");
             // Basics name is required; other steps may still advance with partial data.
             if (STEPS[index].key === "basics") {
               busy = false;
@@ -299,8 +375,8 @@
             render();
           }
         } catch (err) {
-          failure = err;
-          setStatus("步驟失敗：" + String(err));
+          failure = err === lost ? err : Object.assign(new Error(beforeCreation(err)), { name: "" });
+          setStatus(failure.message);
         } finally {
           if (closed && !settled) {
             // Nobody can see the status line any more: let the caller report a failure.
@@ -327,6 +403,7 @@
       }
 
       q("next").onclick = onNext;
+      q("relocate").onclick = relocate;
       q("back").onclick = () => {
         if (busy || index === 0) return;
         readFields();
@@ -376,7 +453,7 @@
         args: { locationKind: "new", parent, name, purpose: "" },
       });
     } catch (err) {
-      global.alert("無法開始新專案精靈：" + String(err));
+      global.alert("無法開始新專案精靈：" + beforeCreation(err));
       return null;
     }
     return presentWizard(begin.token, name);
