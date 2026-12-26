@@ -830,7 +830,7 @@
           <div id="settings-ux-root" data-theme="graphite">
             <div class="row" style="padding:10px 16px;border-bottom:1px solid var(--line, #333640);background:var(--surface, #191b22);flex-shrink:0;gap:10px;align-items:center;flex-wrap:wrap">
               <strong style="font-size:13px">EluSlot · 設定</strong>
-              <span class="muted" style="font-size:12px">離線偏好原型 · 本機儲存</span>
+              <span class="muted" style="font-size:12px">標示「尚未生效」的項目，主程式還不會使用</span>
               <span class="spacer"></span>
               <button type="button" id="settings-ux-guide" class="quiet">使用指引</button>
             </div>
@@ -883,7 +883,7 @@
             </div>
           </div>
 
-          <!-- Host 橋接欄位（假資料同步；舊 IPC 命令仍可讀寫） -->
+          <!-- Host 橋接欄位：只由 host settings 填入（舊 IPC 命令仍可讀寫） -->
           <div class="visually-hidden" aria-hidden="true">
             <div id="settings-mode-bar">
               <span id="settings-mode-badge" data-mode="dry-run">DryRun</span>
