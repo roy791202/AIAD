@@ -2850,7 +2850,9 @@
         urlEl.value = payload.url != null ? String(payload.url) : "";
         if (op === "remote-set-url") urlEl.focus();
       }
-    } else if (
+    }
+    // Separate from the branch fields above: Set Upstream uses both.
+    if (
       op === "push" ||
       op === "fetch" ||
       op === "fetch-prune" ||
@@ -2868,17 +2870,27 @@
         remote.focus();
       }
       const refEl = document.getElementById("git-approve-refspec");
-      if (refEl && op === "push" && payload.refspec != null) {
-        const pushSpan = refWrap ? refWrap.querySelector("span") : null;
-        if (pushSpan) pushSpan.textContent = "Refspec（選填；禁止 +force）";
-        refEl.value = String(payload.refspec);
-      }
-      if (refEl && (op === "fetch" || op === "pull-ff-only" || op === "set-upstream")) {
+      if (
+        refEl &&
+        (op === "push" || op === "fetch" || op === "pull-ff-only" || op === "set-upstream")
+      ) {
         const refSpan = refWrap ? refWrap.querySelector("span") : null;
         if (refSpan) {
           refSpan.textContent =
-            op === "set-upstream" ? "遠端分支" : "Refspec（選填；禁止 +force）";
+            op === "set-upstream"
+              ? "遠端分支"
+              : op === "push"
+              ? "Refspec（必填；分支或 分支:分支）"
+              : "Refspec（選填；禁止 +force）";
         }
+        refEl.setAttribute(
+          "aria-label",
+          op === "set-upstream"
+            ? "Remote branch"
+            : op === "push"
+            ? "Push refspec"
+            : "Fetch refspec"
+        );
         refEl.value =
           op === "set-upstream"
             ? payload.name != null
@@ -2886,7 +2898,7 @@
               : "main"
             : payload.refspec != null
             ? String(payload.refspec)
-            : payload.branch != null
+            : op !== "push" && payload.branch != null
             ? String(payload.branch)
             : "";
       }
@@ -2947,7 +2959,12 @@
           toast("請填寫 remote");
           return;
         }
-        // "+" forces, "-" would be read as an option, a leading ":" deletes the remote branch.
+        if (!refspec) {
+          showGitPushStatus("Refspec 不可空白：請填要推送的分支", true);
+          toast("請填寫 refspec");
+          return;
+        }
+        // Only a branch to branch push is offered here.
         if (/^[+-]/.test(remote) || (refspec && /^[+:-]/.test(refspec))) {
           showGitPushStatus("force push／刪除遠端分支／Git 選項不在範圍內；未推送", true);
           toast("禁止 force push");

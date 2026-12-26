@@ -27627,6 +27627,42 @@
       ]
     },
     {
+      "id": "PD-GIT-PUSH-GUARD-01",
+      "level": "Task",
+      "title": "GIT：核准推送的後端只接受一般分支推送",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-26T20:56:31+08:00",
+      "startedAt": "2026-12-26T20:56:31+08:00",
+      "updatedAt": "2026-12-26T20:56:31+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/418",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-26T20:56:31+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2026-12-26 同意開卡。規則：核准推送的後端只接受一般分支推送，也就是一個已設定的 remote 名稱，加上一個本機分支到一個遠端分支；其他一律拒絕並說明原因，使用者的 git 設定不能改變推送範圍。一般推送與含特殊字元的合法分支名照常可用，介面的核准流程不變。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：需登入的遠端、macOS、Linux。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:56:31+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-GIT-FETCH-NAMES-01",
       "level": "Task",
       "title": "GIT：fetch 接受 git 允許的所有分支名，並擋下舊式 remote 檔與 bundle 寫入",
