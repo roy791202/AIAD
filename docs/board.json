@@ -41366,7 +41366,11 @@
           "given": "a pr.merge whose diff touches a protected path, with or without a grant",
           "when": "the engine evaluates and would execute",
           "then": "the decision is DENIED and the real merge executor is not called",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_03_4_protected_path_not_called",
+            "tests/github_evidence.rs::s_p3_03_4_nothing_is_sent_unless_all_is_met"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-5",
@@ -41382,7 +41386,10 @@
           "given": "real branch protection rejects the merge",
           "when": "the engine executes",
           "then": "the outcome is BLOCKED, with no bypass and no force-push",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_6_platform_reject_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-7",
@@ -41390,7 +41397,10 @@
           "given": "an executed allowed real merge",
           "when": "the audit event is appended",
           "then": "it records a real operation id and contains no token",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_03_7_no_secret_in_audit"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-8",
@@ -42833,14 +42843,15 @@
       "level": "Task",
       "title": "T06 AT-G1 不呼叫＋真實平台拒絕→BLOCKED＋稽核無祕密",
       "parentId": "S-P3-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-24T12:00:00+08:00",
+      "startedAt": "2026-12-26T18:07:08+08:00",
+      "updatedAt": "2026-12-26T18:17:42+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -42859,6 +42870,36 @@
           "at": "2026-12-24T12:00:00+08:00",
           "by": "high-tier",
           "text": "修訂（PR #322 → OQ 決議＋獨立審查）：Owner 2026-12-24 採納 P3-OQ-1~8（見 01 §9），本輪補執行段落與最終複審 a~d；本卡責任/情境/相依同步更新。灰燈、未派工、未完成；OQ-4 誤報率數值 Prod 前待補。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-03-4、03-6、03-7。只用假的 CommandRunner，不連網、不啟動程式、不啟用任何真實能力；沒有改 ports、core、app 與執行端清單。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "03-4：讀取與合併兩個 adapter 接在一起測。變更碰到受保護路徑時（有或沒有 grant）判定 DENIED，合併指令送出 0 次；即使直接要求執行也一樣。另外對 31 種條件不符逐一確認合併指令送出 0 次。這部分的行為原本就有，新增的是接上真實 adapter 後的測試。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "03-6：新增兩句已知的平台拒絕（規則集不允許、缺少核准），整句相符、而且再讀一次確認 PR 仍開著、沒合併、head 沒變，才算拒絕 → BLOCKED，不重送。字句取自公開 repo 的回報紀錄。其他字句（含檢查名稱會變動的、「合併進行中」、一般的「無法合併」）仍算結果不明 → RECONCILE。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "03-7：寫進真正的稽核檔後逐字檢查：合併成功記下平台的合併編號；成功、被拒絕、結果不明三種情形都沒有憑證內容或核准編號，也不記平台回傳的原文。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "補上 T05b 留下的樣本：比對拒絕字句時不可先去掉前後空白。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN（03-6 與 03-7 的被拒絕情形先失敗）；故意改壞 62 種都抓到，內容已還原。沒有用真的 gh 與平台驗證，留給 T14b。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -42868,6 +42909,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T18:17:42+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
