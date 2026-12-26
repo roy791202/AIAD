@@ -39,7 +39,7 @@ class El {
   remove() {}
 }
 
-async function openWizard(t) {
+async function openWizard(t, view = () => VIEW) {
   const calls = [];
   let dialog;
   global.document = {
@@ -51,7 +51,7 @@ async function openWizard(t) {
       invoke: async (name, { args }) => {
         calls.push({ name, args });
         if (name === "wizard_begin") return { token: "t" };
-        if (name === "wizard_apply_step") return { validation: { ok: true }, view: VIEW };
+        if (name === "wizard_apply_step") return { validation: { ok: true }, view: view(args) };
         return {};
       },
     },
@@ -59,7 +59,7 @@ async function openWizard(t) {
   t.after(() => { delete global.document; delete global.__TAURI__; });
   const done = wizard.run({ parent: "C:/tmp", name: "Demo" });
   await new Promise(setImmediate);
-  return { calls, done, part: (name) => dialog.parts[name] };
+  return { calls, done, part: (name) => dialog.parts[name], dialog };
 }
 
 test("R-M01-01 step titles match the REQ-03 names in order", () => {
@@ -102,4 +102,32 @@ test("R-M01-01 renaming keeps the internal step keys and patch fields", () => {
     requirementIntent: "i",
     requirementAcceptance: "a",
   });
+});
+
+test("PD-P1-M01-WIZARD-RENAME-01 the confirm page shows the folder of the last name", async (t) => {
+  // Like the host: the folder is a fact of its answer, the UI does not put it together.
+  let name = "Demo";
+  const host = ({ patch }) => {
+    if (patch.name !== undefined) name = patch.name;
+    return { ...VIEW, name, locationPreview: `C:\\from-host\\${name}` };
+  };
+  const { calls, done, part, dialog } = await openWizard(t, host);
+  for (const [i, wanted] of ["Demo", "Second", "Third", "Demo"].entries()) {
+    if (i) for (let n = 0; n < 5; n += 1) part("back").onclick();
+    dialog.querySelector('[data-field="name"]').value = ` ${wanted} `;
+    for (let n = 0; n < 5; n += 1) await part("next").onclick();
+    const shown = part("preview").textContent.split("\n");
+    assert.ok(shown.includes(`名稱：${wanted}`), shown.join("|"));
+    assert.ok(shown.includes(`建立位置：C:\\from-host\\${wanted}`), shown.join("|"));
+  }
+  const names = calls.filter((c) => c.args.step === "basics").map((c) => c.args.patch.name);
+  assert.deepEqual(names, ["Demo", "Second", "Third", "Demo"]);
+  await part("cancel").onclick();
+  await done;
+});
+
+test("PD-P1-M01-WIZARD-RENAME-01 the name field says that it also names the folder", () => {
+  const field = wizard.STEPS[0].fields.find((f) => f.name === "name");
+  assert.match(field.label, /專案名稱.*必填/);
+  assert.match(field.label, /資料夾/);
 });

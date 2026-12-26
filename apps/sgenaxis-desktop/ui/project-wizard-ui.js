@@ -23,7 +23,7 @@
       key: "basics",
       title: "1／6 基本資料",
       fields: [
-        { name: "name", label: "專案名稱（必填）", type: "text" },
+        { name: "name", label: "專案名稱（必填，也是新資料夾的名稱）", type: "text" },
         { name: "purpose", label: "專案目的", type: "textarea" },
       ],
     },
@@ -101,6 +101,7 @@
       "交付環境：" + (view.deliveryCount || 0) + " 個",
       "運作方式：" + (view.topology || "（未設定）"),
       "工具需求：" + (view.requirementCount || 0) + " 項",
+      "建立位置：" + (view.locationPreview || "（未決定）"),
     ];
     const missing = view.missingGenerationRequirements || [];
     lines.push(

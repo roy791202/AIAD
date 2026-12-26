@@ -5,7 +5,10 @@ use crate::commands::{begin_new_definition, wizard_build_location, WizardBeginAr
 use crate::os_random::OsRandom;
 use eluslot_adapters::{StdFileCommit, StdFileSystem};
 use eluslot_host::project_definition::DefinitionAuthorityContext;
-use eluslot_host::project_wizard::{wizard_commit, WizardSessionStore, WizardToken};
+use eluslot_host::project_wizard::{
+    wizard_apply_step, wizard_commit, WizardDraftPatch, WizardSessionStore, WizardStepDto,
+    WizardToken,
+};
 use eluslot_ports::RandomPort;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -121,6 +124,58 @@ fn os_random_does_not_repeat() {
     assert_eq!(batch.len(), 1000);
 }
 
+/// PD-P1-M01-WIZARD-RENAME-01: folder, answer and file have the last name; a folder that is
+/// there already keeps its files.
+#[test]
+fn renamed_project_is_made_under_its_last_name() {
+    let folder = Folder::new("rename");
+    let taken = folder.0.join("Taken");
+    std::fs::create_dir(&taken).unwrap();
+    std::fs::write(taken.join("notes.txt"), "mine").unwrap();
+    let parent = canonical(&folder.0);
+    let args = WizardBeginArgs {
+        location_kind: "new".into(),
+        parent: parent.clone(),
+        name: "First".into(),
+        purpose: None,
+    };
+    let authority = DefinitionAuthorityContext {
+        selection_id: "selection".into(),
+        session_id: "session".into(),
+        owner_window: "main".into(),
+    };
+    let mut store = WizardSessionStore::new();
+    let location = wizard_build_location(&args).unwrap();
+    let begin = begin_new_definition(&mut store, authority, location, &args).unwrap();
+    let token = WizardToken::from_raw(begin.token);
+    let mut rename_and_commit = |name: &str| {
+        let patch = WizardDraftPatch {
+            name: Some(name.into()),
+            ..Default::default()
+        };
+        wizard_apply_step(&mut store, &token, WizardStepDto::Basics, patch).unwrap();
+        wizard_commit(&StdFileSystem, &StdFileCommit::new(), &mut store, &token)
+    };
+    // Windows does not tell upper and lower case apart.
+    for name in ["Taken", "TAKEN", "a/b", ""] {
+        rename_and_commit(name).expect_err(name);
+    }
+    let receipt = rename_and_commit("最後 名稱").unwrap();
+    assert_eq!(receipt.project_root, format!(r"{parent}\最後 名稱"));
+    let mut names: Vec<_> = std::fs::read_dir(&folder.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Taken", "最後 名稱"]);
+    let file = folder.0.join("最後 名稱/.sgenaxis/project-definition.json");
+    let definition: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(definition["name"], "最後 名稱");
+    assert_eq!(std::fs::read_dir(&taken).unwrap().count(), 1);
+    assert_eq!(std::fs::read(taken.join("notes.txt")).unwrap(), b"mine");
+}
+
 /// Every `.rs` file below `folder`.
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(folder).unwrap() {
@@ -144,11 +199,26 @@ fn product_has_no_other_source_of_random_numbers() {
     }
     let wanted = concat!("RandomPort", " for ");
     let mut adapters = Vec::new();
+    // Whoever implements it under another name has to import it first.
+    let mut mentions = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
+        let name = file.strip_prefix(app).unwrap().to_str().unwrap();
+        if text.contains("RandomPort") && !name.ends_with("wizard_identity_tests.rs") {
+            assert!(!text.contains("RandomPort as "), "{name}");
+            mentions.push(name.replace('\\', "/"));
+        }
         for _ in text.matches(wanted) {
             adapters.push(file.file_name().unwrap().to_str().unwrap().to_owned());
         }
     }
     assert_eq!(adapters, ["os_random.rs"]);
+    mentions.sort();
+    let known = [
+        "crates/sgenaxis-host/src/project_wizard.rs",
+        "crates/sgenaxis-ports/src/lib.rs",
+        "crates/sgenaxis-ports/src/random.rs",
+        "src-tauri/src/os_random.rs",
+    ];
+    assert_eq!(mentions, known);
 }

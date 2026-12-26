@@ -1329,7 +1329,7 @@ fn join(root: &str, name: &str) -> String {
         name.replace('/', &sep.to_string())
     )
 }
-fn location_root(location: &DefinitionLocation) -> StoreResult<String> {
+pub(crate) fn location_root(location: &DefinitionLocation) -> StoreResult<String> {
     let root = match location {
         DefinitionLocation::NewProject {
             canonical_parent,
