@@ -2580,6 +2580,51 @@ fn s_p3_04_4_only_a_clear_success_is_one() {
     }
 }
 
+/// The run is on its second attempt. That the job passed counts only if it says to be of
+/// that one; that it failed counts whichever it was.
+#[test]
+fn s_p3_04_4_job_has_to_be_of_the_attempt_that_counts() {
+    let of_attempt = |conclusion: &str, attempt: Option<Value>| {
+        checked_again("completed", json!(conclusion)).change(AFTER_JOBS, |j| {
+            let job = j["jobs"][0].as_object_mut().unwrap();
+            job.remove("run_attempt");
+            if let Some(attempt) = &attempt {
+                job.insert("run_attempt".into(), attempt.clone());
+            }
+        })
+    };
+    assert_eq!(after(&of_attempt("success", Some(json!(2)))), Passed);
+    let others = [
+        None,
+        Some(json!(null)),
+        Some(json!("2")),
+        Some(json!(-2)),
+        Some(json!(2.5)),
+        Some(json!(0)),
+        Some(json!(1)),
+        Some(json!(3)),
+    ];
+    let mut passed = Vec::new();
+    for attempt in others {
+        let case = format!("{attempt:?}");
+        if after(&of_attempt("success", attempt.clone())) != Unknown {
+            passed.push(case.clone());
+            continue;
+        }
+        let site = of_attempt("success", attempt.clone());
+        let world = World::new("attempt", ended(0, ""), site);
+        assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+        world.assert_stays(&case);
+
+        let site = of_attempt("failure", attempt);
+        let mut world = World::new("attempt_failed", ended(0, ""), site);
+        let outcome = world.run().execute().0;
+        assert_eq!(outcome, Ok(BlockDownstreamAndEscalate), "{case}");
+        assert_blocked(&mut world, &case);
+    }
+    assert_eq!(passed, [""; 0]);
+}
+
 /// It failed first and passed when it was run again. The latest attempt counts, for as long
 /// as nobody has settled it as a failure.
 #[test]
