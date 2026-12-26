@@ -40907,7 +40907,8 @@
             "tests/github_status.rs::s_p3_01_1_failed_call_is_no_answer",
             "tests/github_status.rs::s_p3_01_1_foreign_text_is_not_passed_on",
             "tests/github_status.rs::s_p3_01_1_other_requests_are_not_sent",
-            "tests/github_status.rs::s_p3_01_1_without_credential_nothing_is_asked"
+            "tests/github_status.rs::s_p3_01_1_without_credential_nothing_is_asked",
+            "tests/github_evidence.rs::s_p3_01_1_approved_and_checked_is_enough"
           ],
           "status": "Red"
         },
@@ -41026,7 +41027,10 @@
           "given": "a gate for which no trusted source is configured",
           "when": "the engine reads platform state",
           "then": "that gate is reported as unknown and the result is not ALLOWED",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_11_no_source_is_unknown"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-12",
@@ -41034,7 +41038,17 @@
           "given": "a result that carries the expected name but comes from another identity or workflow, or belongs to another head",
           "when": "the engine reads platform state",
           "then": "the result does not count as passed",
-          "status": "None"
+          "tests": [
+            "tests/github_evidence.rs::s_p3_01_12_source_identity_checked",
+            "tests/github_evidence.rs::s_p3_01_12_author_is_no_source",
+            "tests/github_evidence.rs::s_p3_01_12_latest_of_the_source_counts",
+            "tests/github_evidence.rs::s_p3_01_12_review_can_be_withdrawn",
+            "tests/github_evidence.rs::s_p3_01_12_more_than_one_source",
+            "tests/github_evidence.rs::s_p3_01_12_unclear_answer_is_unknown",
+            "tests/github_evidence.rs::s_p3_01_12_list_is_read_to_its_end",
+            "tests/github_evidence.rs::s_p3_01_12_after_the_merge_only_its_commit_counts"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-13",
@@ -41389,7 +41403,8 @@
           "tests": [
             "tests/github_merge.rs::s_p3_03_11_uncertain_is_unavailable",
             "tests/github_merge.rs::s_p3_03_11_reader_shows_the_merge_of_the_receipt",
-            "tests/github_status.rs::s_p3_03_11_reads_what_was_merged"
+            "tests/github_status.rs::s_p3_03_11_reads_what_was_merged",
+            "tests/github_evidence.rs::s_p3_03_11_merged_and_checked_is_complete"
           ],
           "status": "Red"
         }
@@ -43669,14 +43684,15 @@
       "level": "Task",
       "title": "T20 證據來源核對：未指定來源為 Unknown；身分、workflow、事件與 head 都要相符",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T17:15:31+08:00",
+      "updatedAt": "2026-12-26T17:34:09+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -43699,6 +43715,41 @@
           "at": "2026-12-26T03:00:18+08:00",
           "by": "dev-agent",
           "text": "待辦：啟用前要能確認 ci 的執行屬於被判定的目標分支。執行清單的回應不足以可靠核對，做法由本張提出並交 Owner 決定。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-01-11、01-12，補完 S-P3-01-1 的審查部分，以及 T05b 留下的 post_merge（S-P3-03-11）。不啟用任何真實能力：只用假的 CommandRunner，不連網、不啟動程式，新增的都是唯讀 GET。來源清單由建構時傳入，空清單的那一項是 Unknown；政策檔由 T17 讀。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "依 Owner 2026-12-26 的決定（D-P3-2～5）：acceptance 逐筆讀 commit status，核對建立者的機器人帳號編號與類型；security 與 ci 規則相同；post_merge 只看合併 commit 在目標分支、事件 push 的指定 workflow；review 看指定帳號最後一次表態，核准的 commit 必須等於 head。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "PR 作者與請求的 subject 都不能當來源；作者查不到也不算。同名的 status 只看指定來源的最新一筆，順序或寫入者不清楚就是 Unknown。acceptance、security 還在跑時是 WAIT。post_merge 通過後 reconcile 由 RECONCILE 走到 COMPLETE_AND_TRIGGER，檢查沒跑完仍是 RECONCILE，失敗則是 BLOCK_DOWNSTREAM_AND_ESCALATE。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "請驗證者留意的判斷：審查留言不撤銷先前的核准；要求修改在推送後仍有效；名單有多人時一個核准就夠，但有人要求修改就是失敗。設定檔要填機器人帳號編號，不是 App 編號。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "目標分支的待辦（2026-12-26 03:00 那則）沒有做，等 Owner 決定。提案：另讀 PR 的事件紀錄（唯讀），目標分支在最近一次檢查開始之後變更過，ci 與 security 就是 Unknown。啟用前要定案。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "文件：D-P3-2～5 改為已決，OQ-1 改為免費組織下的公開 repo（只放假內容），03 §12 同一句一起改；.feature 只改 S-P3-01-12 上方的註解，情境文字沒有改，PR 需要 spec-change。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 64 種，第一輪有 4 種沒抓到，補測試後都抓到，內容已還原。回應欄位的形式用公開 repo 唯讀核對過；沒有用真的 App、審查帳號或測試 repo 驗證，留給 T13。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -43708,6 +43759,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T17:34:09+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
