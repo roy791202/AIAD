@@ -28,8 +28,8 @@ use crate::app::branch_watch::{
 use crate::app::escalate::{escalate, Escalating, EscalationOutcome};
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
-    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, NotifierPort, PortError, PullPage,
-    PullRequestPort, ThresholdConfigPort,
+    BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, MainCiPort, MainRuns, MergedPull,
+    NotifierPort, PortError, PullPage, PullRequestPort, ThresholdConfigPort,
 };
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -221,6 +221,10 @@ pub trait Outside {
     fn pulls(&self, _repo: &str, _token: Option<String>) -> Box<dyn PullRequestPort> {
         Box::new(NoPulls)
     }
+    /// The CI of `main` of `repo`. Only the real machine has any.
+    fn main_ci(&self, _repo: &str, _token: Option<String>) -> Box<dyn MainCiPort> {
+        Box::new(NoPulls)
+    }
     /// Who tells a person. Only the real machine has anybody.
     fn notifier(&self) -> Result<Box<dyn NotifierPort>, PortError> {
         Err(PortError::Unavailable("there is no Telegram here".into()))
@@ -239,6 +243,15 @@ pub trait Outside {
 struct NoPulls;
 impl PullRequestPort for NoPulls {
     fn pulls(&self, _: Option<&str>, _: u32, _: Duration) -> Result<PullPage, PortError> {
+        Err(PortError::Unavailable("there is no GitHub here".into()))
+    }
+}
+
+impl MainCiPort for NoPulls {
+    fn merged_pulls(&self, _: Duration) -> Result<Vec<MergedPull>, PortError> {
+        Err(PortError::Unavailable("there is no GitHub here".into()))
+    }
+    fn main_runs(&self, _: Duration) -> Result<MainRuns, PortError> {
         Err(PortError::Unavailable("there is no GitHub here".into()))
     }
 }

@@ -5,7 +5,9 @@
 //! Any failure (no token, no `gh`, network, timeout, bad JSON) is an `Err`;
 //! `Rejected` is kept for failures that concern one pull request only.
 use crate::adapters::process_tree::{self, ProcessTree};
-use crate::ports::{CiState, GitHubStatus, GitHubStatusPort, PortError};
+use crate::ports::{
+    CiState, GitHubStatus, GitHubStatusPort, MainCiPort, MainRuns, MergedPull, PortError,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::Read;
@@ -351,6 +353,15 @@ fn rollup_item_state(item: &Value) -> CiState {
         };
     }
     conclusion_state(str_of(item, "status"), str_of(item, "conclusion"))
+}
+
+impl<R: GhRunner> MainCiPort for GhCliGitHub<R> {
+    fn merged_pulls(&self, _limit: Duration) -> Result<Vec<MergedPull>, PortError> {
+        Err(PortError::Unavailable("not implemented".into()))
+    }
+    fn main_runs(&self, _limit: Duration) -> Result<MainRuns, PortError> {
+        Err(PortError::Unavailable("not implemented".into()))
+    }
 }
 
 impl<R: GhRunner> GitHubStatusPort for GhCliGitHub<R> {
