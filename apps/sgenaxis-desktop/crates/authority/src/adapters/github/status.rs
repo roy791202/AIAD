@@ -7,6 +7,7 @@
 //! A gate passes only on a clear answer from its designated source, for the head that was
 //! read. `acceptance`, `review`, `security` and `post_merge` have no source yet (D-P3-2 to
 //! D-P3-5), so they are unknown. The changed files are told completely or not at all.
+use super::text::{is_commit, is_plain_path, is_repository, parsed};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
 use crate::core::contracts::{
     Action, AuthorityRequest, GateEvidence, GateState, PlatformStatus, RemoteState,
@@ -151,26 +152,8 @@ fn moved() -> PlatformStatus {
 /// The repository and the number, if the request is about a pull request and the
 /// repository can be part of a path.
 fn pull_request(request: &AuthorityRequest) -> Option<(&str, u64)> {
-    let (owner, name) = request.resource.split_once('/')?;
-    let is_plain = |part: &str| !part.contains('/') && is_plain_path(part);
-    let holds = request.action == Action::PrMerge && is_plain(owner) && is_plain(name);
+    let holds = request.action == Action::PrMerge && is_repository(&request.resource);
     holds.then_some((request.resource.as_str(), request.pr_number?))
-}
-
-/// Letters, digits, `.`, `_`, `-` and single `/` in between, and no part that is only dots:
-/// nothing that means anything else in an address or an argument.
-fn is_plain_path(text: &str) -> bool {
-    !text.starts_with('-')
-        && text.split('/').all(|part| {
-            part.contains(|c: char| c != '.')
-                && part
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        })
-}
-
-fn is_commit(text: &str) -> bool {
-    text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Whether the platform has rules for merging into the branch. Without any, "can be merged"
@@ -542,31 +525,6 @@ const MOST_FILES: usize = 3000;
 /// GitHub lists no more than 1000 runs, so a longer list could not be complete.
 const MOST_PAGES: usize = 10;
 
-/// Keys of all objects, at every depth.
-fn count_keys(value: &Value) -> usize {
-    match value {
-        Value::Object(fields) => fields.values().map(|v| 1 + count_keys(v)).sum(),
-        Value::Array(items) => items.iter().map(count_keys).sum(),
-        _ => 0,
-    }
-}
-
-/// Colons outside of texts, for valid JSON: one for each key that was written. A repeated
-/// key is written twice and kept once, so then there are more of them than keys.
-fn count_colons(json: &str) -> usize {
-    let (mut colons, mut in_text, mut is_escaped) = (0, false, false);
-    for byte in json.bytes() {
-        match byte {
-            _ if is_escaped => is_escaped = false,
-            b'\\' => is_escaped = true,
-            b'"' => in_text = !in_text,
-            b':' if !in_text => colons += 1,
-            _ => {}
-        }
-    }
-    colons
-}
-
 struct Api<'a> {
     runner: &'a dyn CommandRunner,
     secret: Secret,
@@ -593,8 +551,7 @@ impl Api<'_> {
         if output.exit_code != Some(0) {
             return None;
         }
-        let answer = serde_json::from_str(&output.stdout).ok()?;
-        (count_colons(&output.stdout) == count_keys(&answer)).then_some(answer)
+        parsed(&output.stdout)
     }
 
     /// Asks for every page of a list. `None` unless it is complete: as many as were

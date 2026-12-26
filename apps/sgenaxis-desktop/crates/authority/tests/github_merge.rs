@@ -326,6 +326,7 @@ fn s_p3_03_1_sends_only_for_a_plain_repository() {
         "example/repo/more",
         "github.com/example/repo",
         "-example/repo",
+        "example/-repo",
         "example/..",
         "./repo",
         "example/re po",
@@ -518,5 +519,5 @@ fn s_p3_03_3_merge_adapter_has_one_narrow_command() {
     // One merge, one read, and one place that calls the program for both.
     let names = ["gh", "pr", "merge", "api", "run"].map(count);
     assert_eq!(names, [1, 1, 1, 1, 1]);
-    assert_eq!(count("runner"), 5);
+    assert_eq!(count("runner"), 4);
 }
