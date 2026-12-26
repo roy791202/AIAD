@@ -32,6 +32,10 @@ pub struct EvidenceSources {
     pub security: Vec<RequiredCheck>,
     /// For the commit that the merge made, on the target branch.
     pub post_merge: Vec<RequiredCheck>,
+    /// Who has to confirm the runs that `ci` goes by. Without it the gate does not pass.
+    pub ci_confirmation: Option<RequiredStatus>,
+    /// The same for `security`, under a context of its own.
+    pub security_confirmation: Option<RequiredStatus>,
     pub acceptance: Vec<RequiredStatus>,
     /// Numbers of the accounts whose approval counts. One is enough, unless another one of
     /// them asks for changes.

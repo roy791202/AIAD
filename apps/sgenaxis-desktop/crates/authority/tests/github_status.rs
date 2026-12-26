@@ -6,7 +6,9 @@ use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::command_fake::{
     CommandAnswer, FakeCommandRunner, RecordedCommand,
 };
-use eluslot_authority::adapters::github::status::{EvidenceSources, GitHubStatus, RequiredCheck};
+use eluslot_authority::adapters::github::status::{
+    EvidenceSources, GitHubStatus, RequiredCheck, RequiredStatus,
+};
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
@@ -17,6 +19,7 @@ use eluslot_authority::core::contracts::*;
 use eluslot_authority::core::evaluator::authorize;
 use eluslot_authority::ports::{AuditStorePort, PlatformStatusPort, PortError, RegistryPort};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use support::source::{source_files, tokenize, Kind, Token};
 use support::{qualified_merge_snapshot, HEAD};
@@ -34,6 +37,7 @@ fn pull() -> Value {
     json!({
         "number": 7, "state": "open", "draft": false, "merged": false,
         "mergeable": true, "mergeable_state": "clean", "changed_files": 1,
+        "user": { "id": 100, "login": "builder", "type": "User" },
         "title": HOSTILE, "body": HOSTILE, "labels": [{ "name": HOSTILE }],
         "head": { "sha": HEAD, "ref": HOSTILE },
         "base": { "ref": "develop", "sha": BASE, "repo": { "full_name": "example/repo" } },
@@ -59,7 +63,7 @@ fn run(id: u64, path: &str, number: u64) -> Value {
 fn job(id: u64, run: u64, name: &str, status: &str, conclusion: Value) -> Value {
     json!({
         "id": id, "run_id": run, "head_sha": HEAD, "name": name,
-        "status": status, "conclusion": conclusion,
+        "run_attempt": 1, "status": status, "conclusion": conclusion,
     })
 }
 
@@ -128,7 +132,8 @@ fn compare_answer(base: &str, head: &str, merge_base: &str) -> Value {
 }
 
 /// The answers for a pull request that is ready, in the order in which they are asked for.
-/// `Platform` adds the two commits compared and the two trees, before the last one.
+/// `Platform` adds the statuses, and before the last one the two commits compared and the two
+/// trees.
 fn ready() -> Vec<Value> {
     vec![
         pull(),
@@ -139,10 +144,14 @@ fn ready() -> Vec<Value> {
         pull(),
     ]
 }
-/// Answers in order, but the two commits compared and the two trees by what is asked for: as
+
+/// Answers in order, but the statuses by what was asked for before: a confirmation of the
+/// runs whose jobs were read, which is tested in `tests/github_evidence.rs`. And the two commits compared and the two trees by what is asked for: as
 /// they have to be for the changed files among the answers, unless a test sets them.
 struct Platform {
     in_order: FakeCommandRunner,
+    /// Of the runs among the answers.
+    attempts: BTreeMap<u64, u64>,
     compared: Option<CommandAnswer>,
     /// Of the merge base and of the head.
     trees: [CommandAnswer; 2],
@@ -240,7 +249,12 @@ impl Platform {
             .filter(|file| file.get("filename").is_some())
             .collect();
         let [before, after] = trees_of(&files);
+        let pages = answers.iter().flatten();
+        let pages = pages.filter_map(|page| serde_json::from_str::<Value>(&page.stdout).ok());
+        let runs = pages.filter_map(|page| page["workflow_runs"].as_array().cloned());
+        let attempt = |run: Value| Some((run["id"].as_u64()?, run["run_attempt"].as_u64()?));
         Self {
+            attempts: runs.flatten().filter_map(attempt).collect(),
             in_order: FakeCommandRunner::new(answers),
             compared: None,
             // The commit is filled in when it is asked for.
@@ -260,6 +274,30 @@ impl Platform {
     fn trees(mut self, before: &Entries, after: &Entries) -> Self {
         self.trees = [before, after].map(|entries| printed(&tree(ASKED, entries)));
         self
+    }
+
+    /// The statuses, with everything that was read confirmed.
+    fn confirmation(&self) -> Value {
+        let calls = self.calls();
+        let pulls = calls.iter().find(|c| c.args[9].ends_with("/pulls/7"));
+        assert!(pulls.is_some());
+        let mut runs: Vec<u64> = calls
+            .iter()
+            .filter_map(|call| {
+                let (_, rest) = call.args[9].split_once("/actions/runs/")?;
+                rest.split_once("/jobs")?.0.parse().ok()
+            })
+            .collect();
+        runs.sort_unstable();
+        runs.dedup();
+        let runs = runs.iter().map(|id| format!("{id}.{}", self.attempts[id]));
+        let runs = runs.collect::<Vec<String>>().join(",");
+        json!([{
+            "id": 1, "context": CONFIRMED, "state": "success", "created_at": time(1),
+            "url": format!("https://api.github.com/repos/example/repo/statuses/{HEAD}"),
+            "creator": { "id": APP, "login": "verifier[bot]", "type": "Bot" },
+            "description": format!("v1 pr=7 base=develop runs={runs}"),
+        }])
     }
 
     fn calls(&self) -> Vec<RecordedCommand> {
@@ -290,9 +328,16 @@ impl CommandRunner for Platform {
             }
             return answer;
         }
+        if name.ends_with("/statuses") {
+            return printed(&self.confirmation());
+        }
         self.in_order.run(program, args, credential)
     }
 }
+
+/// Who confirms the runs, and under which name.
+const APP: u64 = 200;
+const CONFIRMED: &str = "confirmed/ci";
 
 const RUNS: usize = 1;
 const JOBS: usize = 2;
@@ -301,6 +346,7 @@ const FILES: usize = 4;
 const LAST: usize = 5;
 /// The two commits compared, and the two trees.
 const COMPARING: usize = 3;
+const STATUSES: usize = 1;
 
 fn printed(answer: &Value) -> CommandAnswer {
     Ok(CommandOutput {
@@ -317,6 +363,10 @@ fn required() -> EvidenceSources {
             workflow: CI.into(),
             job: "tests".into(),
         }],
+        ci_confirmation: Some(RequiredStatus {
+            context: CONFIRMED.into(),
+            bot: APP,
+        }),
         ..EvidenceSources::default()
     }
 }
@@ -433,6 +483,7 @@ fn s_p3_01_1_asks_only_to_read() {
         pull.to_owned(),
         format!("{runs}?event=pull_request&head_sha={HEAD}&per_page=100&page=1"),
         format!("{runs}/11/jobs?filter=latest&per_page=100&page=1"),
+        format!("repos/example/repo/commits/{HEAD}/statuses?per_page=100&page=1"),
         "repos/example/repo/rules/branches/develop?per_page=100".to_owned(),
         format!("{pull}/files?per_page=100&page=1"),
         format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2"),
@@ -471,7 +522,7 @@ fn s_p3_01_1_branch_with_a_slash_is_one_name() {
     let status = status.unwrap();
     assert_eq!(status.target.as_deref(), Some("release/1.2"));
     assert_eq!(status.protection, bound(GateState::Passed));
-    let asked = &runner.calls()[RULES].args[9];
+    let asked = &runner.calls()[RULES + STATUSES].args[9];
     assert!(asked.contains("/branches/release%2F1.2?"), "{asked}");
 }
 
@@ -1824,8 +1875,8 @@ fn s_p3_01_7_removed_file_is_of_the_merge_base() {
     assert!(matches!(decided(status), Authorization::Authorized { .. }));
     // The first page would hold the files as well, with all their text.
     let compare = format!("repos/example/repo/compare/{BASE}...{HEAD}?per_page=1&page=2");
-    assert_eq!(asked[LAST], compare);
-    assert_eq!(asked.len(), LAST + 1 + COMPARING);
+    assert_eq!(asked[LAST + STATUSES], compare);
+    assert_eq!(asked.len(), LAST + 1 + STATUSES + COMPARING);
     // Asked for once, however many are removed.
     let many = |status: &str| {
         let list: Vec<Value> = (0..150)

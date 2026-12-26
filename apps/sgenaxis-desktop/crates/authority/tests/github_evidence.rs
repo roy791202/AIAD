@@ -36,6 +36,11 @@ const CI: &str = ".github/workflows/ci.yml";
 const SCAN: &str = ".github/workflows/scan.yml";
 const AFTER: &str = ".github/workflows/after.yml";
 const CONTEXT: &str = "acceptance";
+const CI_CONFIRMED: &str = "confirmed/ci";
+const SCAN_CONFIRMED: &str = "confirmed/security";
+/// The confirmations of the two runs, as the verification App has to write them.
+const OF_CI: &str = "v1 pr=7 base=develop runs=11.1";
+const OF_SCAN: &str = "v1 pr=7 base=develop runs=12.1";
 const AUTHOR: u64 = 100;
 const BOT: u64 = 200;
 const OWNER: u64 = 300;
@@ -91,7 +96,7 @@ fn runs(items: &[Value]) -> Value {
 fn jobs(run: u64, head: &str, name: &str, status: &str, conclusion: Value) -> Value {
     let job = json!({
         "id": 1000 + run, "run_id": run, "head_sha": head, "name": name, "status": status,
-        "conclusion": conclusion, "steps": [{ "name": HOSTILE }],
+        "run_attempt": 1, "conclusion": conclusion, "steps": [{ "name": HOSTILE }],
     });
     json!({ "total_count": 1, "jobs": [job] })
 }
@@ -104,6 +109,25 @@ fn status_of(at: u64, creator: Value, state: &str) -> Value {
         "url": format!("https://api.github.com/repos/example/repo/statuses/{HEAD}"),
         "target_url": HOSTILE,
     })
+}
+
+fn confirmation(at: u64, context: &str, state: &str, text: &str) -> Value {
+    let status = changed(status_of(at, bot(), state), "context", json!(context));
+    changed(status, "description", json!(text))
+}
+
+fn ci_confirmed(text: &str) -> Value {
+    confirmation(20, CI_CONFIRMED, "success", text)
+}
+
+fn scan_confirmed(text: &str) -> Value {
+    confirmation(21, SCAN_CONFIRMED, "success", text)
+}
+
+/// These statuses, and both confirmations that belong to a site that is ready.
+fn and_confirmed(statuses: &[Value]) -> Value {
+    let confirmed = [ci_confirmed(OF_CI), scan_confirmed(OF_SCAN)];
+    json!([statuses, &confirmed].concat())
 }
 
 fn review_of(at: u64, user: Value, state: &str) -> Value {
@@ -155,7 +179,10 @@ impl Site {
                 SCAN_JOBS.to_owned(),
                 jobs(12, HEAD, "scan", "completed", json!("success")),
             ),
-            (STATUSES.to_owned(), json!([status_of(1, bot(), "success")])),
+            (
+                STATUSES.to_owned(),
+                and_confirmed(&[status_of(1, bot(), "success")]),
+            ),
             (
                 REVIEWS.to_owned(),
                 json!([review_of(1, owner(), "APPROVED")]),
@@ -213,17 +240,24 @@ impl Site {
     }
 
     fn read(&self, sources: EvidenceSources) -> PlatformStatus {
+        self.read_for(&qualified_merge_snapshot().request, sources)
+    }
+
+    fn read_for(&self, request: &AuthorityRequest, sources: EvidenceSources) -> PlatformStatus {
         let secrets = FakeSecretSource::with_secret("github_pat_FAKE_TEST");
-        let request = qualified_merge_snapshot().request;
-        let status = GitHubStatus::new(self, &secrets, sources).status(&request);
+        let status = GitHubStatus::new(self, &secrets, sources).status(request);
         status.expect("a status")
     }
 
     fn gate(&self, gate: Gate) -> GateState {
         let status = self.read(sources());
+        // An answer about the statuses that is not clear is none for the confirmations either.
+        let is_unread = gate.0 == ACCEPTANCE.0 && status.acceptance.state == Unknown;
         // The others do not depend on it.
         for (name, other) in GATES {
-            if name != gate.0 {
+            if is_unread && [CI_GATE.0, SECURITY.0].contains(&name) {
+                assert!([Passed, Unknown].contains(&other(&status)), "{name}");
+            } else if name != gate.0 {
                 assert_eq!(other(&status), Passed, "{name} beside {}", gate.0);
             }
         }
@@ -253,24 +287,31 @@ fn check(workflow: &str, job: &str) -> Vec<RequiredCheck> {
     }]
 }
 
+fn from_bot(context: &str) -> RequiredStatus {
+    RequiredStatus {
+        context: context.into(),
+        bot: BOT,
+    }
+}
+
 fn sources() -> EvidenceSources {
     EvidenceSources {
         ci: check(CI, "tests"),
         security: check(SCAN, "scan"),
         post_merge: check(AFTER, "smoke"),
-        acceptance: vec![RequiredStatus {
-            context: CONTEXT.into(),
-            bot: BOT,
-        }],
+        ci_confirmation: Some(from_bot(CI_CONFIRMED)),
+        security_confirmation: Some(from_bot(SCAN_CONFIRMED)),
+        acceptance: vec![from_bot(CONTEXT)],
         reviewers: vec![OWNER],
     }
 }
 
 type Gate = (&'static str, fn(&PlatformStatus) -> GateState);
+const CI_GATE: Gate = ("ci", |s| s.ci.state);
 const SECURITY: Gate = ("security", |s| s.security.state);
 const ACCEPTANCE: Gate = ("acceptance", |s| s.acceptance.state);
 const REVIEW: Gate = ("review", |s| s.review.state);
-const GATES: [Gate; 4] = [("ci", |s| s.ci.state), SECURITY, ACCEPTANCE, REVIEW];
+const GATES: [Gate; 4] = [CI_GATE, SECURITY, ACCEPTANCE, REVIEW];
 
 fn decided(status: PlatformStatus) -> Authorization {
     let mut snapshot = qualified_merge_snapshot();
@@ -279,7 +320,7 @@ fn decided(status: PlatformStatus) -> Authorization {
 }
 
 fn acceptance(statuses: &[Value]) -> GateState {
-    let site = Site::ready().with(STATUSES, json!(statuses));
+    let site = Site::ready().with(STATUSES, and_confirmed(statuses));
     site.gate(ACCEPTANCE)
 }
 
@@ -453,7 +494,9 @@ fn s_p3_01_12_author_is_no_source() {
     let by = |id: u64, login: &str, kind: &str| {
         Site::ready().change(PULL, |pull| pull["user"] = account(id, login, kind))
     };
-    assert_eq!(by(BOT, "verifier[bot]", "Bot").gate(ACCEPTANCE), Unknown);
+    let by_app = by(BOT, "verifier[bot]", "Bot").read(sources());
+    let found = GATES.map(|(_, state)| state(&by_app));
+    assert_eq!(found, [Unknown, Unknown, Unknown, Passed]);
     assert_eq!(by(OWNER, "the-owner", "User").gate(REVIEW), Unknown);
     // Who it was cannot be told.
     for user in [json!(null), json!({ "login": "builder" }), json!("builder")] {
@@ -461,7 +504,8 @@ fn s_p3_01_12_author_is_no_source() {
         let status = site.read(sources());
         let found = (status.acceptance.state, status.review.state);
         assert_eq!(found, (Unknown, Unknown), "{user}");
-        assert_eq!((status.ci.state, status.security.state), (Passed, Passed));
+        // Nor whether it was the App that confirmed the checks.
+        assert_eq!((status.ci.state, status.security.state), (Unknown, Unknown));
     }
     // Nor can whoever asks for the merge.
     for login in ["agent-x", "Agent-X"] {
@@ -609,7 +653,7 @@ fn s_p3_01_12_more_than_one_source() {
             context: "acceptance/ui".into(),
             bot: BOT,
         });
-        let site = Site::ready().with(STATUSES, json!(states));
+        let site = Site::ready().with(STATUSES, and_confirmed(states));
         site.read(sources).acceptance.state
     };
     let first = |state: &str| status_of(1, bot(), state);
@@ -643,7 +687,7 @@ fn s_p3_01_12_more_than_one_source() {
 #[test]
 fn s_p3_01_6_pending_source_waits() {
     let blocked = || Site::ready().change(PULL, |p| p["mergeable_state"] = json!("blocked"));
-    let accepting = blocked().with(STATUSES, json!([status_of(1, bot(), "pending")]));
+    let accepting = blocked().with(STATUSES, and_confirmed(&[status_of(1, bot(), "pending")]));
     let scanning = blocked()
         .change(RUNS, |r| {
             r["workflow_runs"][1]["status"] = json!("in_progress")
@@ -662,6 +706,501 @@ fn s_p3_01_6_pending_source_waits() {
     assert_eq!(status.protection.state, Failed);
 }
 
+// --- What the verification App has to confirm ----------------------------------------------
+
+/// All is in order, and these are the statuses beside the one for the acceptance.
+fn confirmed_by(statuses: &[Value]) -> Site {
+    let accepted = [status_of(1, bot(), "success")];
+    Site::ready().with(STATUSES, json!([&accepted, statuses].concat()))
+}
+
+/// What `ci` comes to with these statuses, while nothing else changes.
+fn ci_with(statuses: &[Value]) -> GateState {
+    let others = [scan_confirmed(OF_SCAN)];
+    confirmed_by(&[&others, statuses].concat()).gate(CI_GATE)
+}
+
+fn is_refused(status: PlatformStatus) -> bool {
+    matches!(decided(status), Authorization::Refused(_))
+}
+
+/// The run and its job, as they are when it is run again.
+fn run_again(site: Site, attempt: u64, status: &str, conclusion: &Value) -> Site {
+    site.change(RUNS, |r| {
+        let run = &mut r["workflow_runs"][0];
+        run["run_attempt"] = json!(attempt);
+        run["run_started_at"] = json!(time(30));
+        run["status"] = json!(status);
+    })
+    .change(CI_JOBS, |j| {
+        let job = &mut j["jobs"][0];
+        job["run_attempt"] = json!(attempt);
+        job["status"] = json!(status);
+        job["conclusion"] = conclusion.clone();
+    })
+}
+
+/// The texts that the tool of the verifier has to write in the same way.
+fn samples() -> Value {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/samples/confirmations.json");
+    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+}
+
+/// What `ci` comes to if each of these runs, with its attempt, has one of its checks, and
+/// this is the text of the confirmation.
+fn ci_of(number: u64, base: &str, of: &[(u64, u64)], text: &Value) -> GateState {
+    let workflow = |id: u64| format!(".github/workflows/{id}.yml");
+    let list: Vec<Value> = of
+        .iter()
+        .map(|(id, attempt)| {
+            let run = run(*id, &workflow(*id), "pull_request", HEAD);
+            changed(run, "run_attempt", json!(attempt))
+        })
+        .collect();
+    let confirmation = changed(ci_confirmed(""), "description", text.clone());
+    let mut site = Site::ready().with(RUNS, runs(&list)).with(
+        STATUSES,
+        json!([status_of(1, bot(), "success"), confirmation]),
+    );
+    for (id, attempt) in of {
+        let mut jobs = jobs(*id, HEAD, "tests", "completed", json!("success"));
+        jobs["jobs"][0]["run_attempt"] = json!(attempt);
+        let path = format!("actions/runs/{id}/jobs?filter=latest&per_page=100&page=1");
+        site = site.with(&path, jobs);
+    }
+    let mut pull = site.answers.remove(PULL).unwrap();
+    pull["number"] = json!(number);
+    pull["base"]["ref"] = json!(base);
+    let mut request = qualified_merge_snapshot().request;
+    request.pr_number = Some(number);
+    request.target = base.into();
+    let mut sources = sources();
+    // In another order than the numbers of the runs.
+    let checks = of
+        .iter()
+        .rev()
+        .flat_map(|(id, _)| check(&workflow(*id), "tests"));
+    sources.ci = checks.collect();
+    let status = site
+        .with(&format!("pulls/{number}"), pull)
+        .read_for(&request, sources);
+    status.ci.state
+}
+
+#[test]
+fn s_p3_01_21_confirmed_checks_pass() {
+    let status = Site::ready().read(sources());
+    for gate in [&status.ci, &status.security] {
+        assert_eq!((gate.state, gate.head_sha.as_deref()), (Passed, Some(HEAD)));
+    }
+    assert!(!is_refused(status));
+
+    // Two checks of one workflow, and one of another: each run is named once.
+    let extra = ".github/workflows/extra.yml";
+    let mut more = sources();
+    more.ci = [check(extra, "lint"), check(CI, "tests"), check(CI, "docs")].concat();
+    let site = |text: &str| {
+        let list = [
+            run(9, extra, "pull_request", HEAD),
+            run(11, CI, "pull_request", HEAD),
+            run(12, SCAN, "pull_request", HEAD),
+        ];
+        let jobs_of_9 = CI_JOBS.replace("11", "9");
+        confirmed_by(&[ci_confirmed(text), scan_confirmed(OF_SCAN)])
+            .with(RUNS, runs(&list))
+            .with(
+                &jobs_of_9,
+                jobs(9, HEAD, "lint", "completed", json!("success")),
+            )
+            .change(CI_JOBS, |j| {
+                let docs = changed(j["jobs"][0].clone(), "name", json!("docs"));
+                j["jobs"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(changed(docs, "id", json!(1)));
+                j["total_count"] = json!(2);
+            })
+            .read(more.clone())
+    };
+    let status = site("v1 pr=7 base=develop runs=9.1,11.1");
+    assert_eq!((status.ci.state, status.security.state), (Passed, Passed));
+    for text in [
+        "v1 pr=7 base=develop runs=11.1",
+        "v1 pr=7 base=develop runs=9.1",
+        "v1 pr=7 base=develop runs=11.1,9.1",
+        "v1 pr=7 base=develop runs=9.1,11.1,11.1",
+        "v1 pr=7 base=develop runs=9.1,11.1,12.1",
+    ] {
+        assert_eq!(site(text).ci.state, Unknown, "{text}");
+    }
+}
+
+#[test]
+fn s_p3_01_22_unconfirmed_is_not_passed() {
+    assert_eq!(ci_with(&[ci_confirmed(OF_CI)]), Passed);
+    assert_eq!(ci_with(&[]), Unknown);
+    let pending = confirmation(20, CI_CONFIRMED, "pending", OF_CI);
+    assert_eq!(ci_with(&[pending.clone()]), Pending);
+    // As long as the App has not come to a result, the request waits.
+    let blocked = |p: &mut Value| p["mergeable_state"] = json!("blocked");
+    let waiting = confirmed_by(&[pending.clone(), scan_confirmed(OF_SCAN)]).change(PULL, blocked);
+    let waits = decided(waiting.read(sources()));
+    let waits_only = matches!(waits, Authorization::Refused(Refusal::Wait(_)));
+    assert!(waits_only, "{waits:?}");
+
+    let unread = [
+        Site::ready().without(STATUSES),
+        // A full page without the next one.
+        Site::ready().change(STATUSES, |list| {
+            let list = list.as_array_mut().unwrap();
+            let other = changed(status_of(0, stranger(), "success"), "context", json!("x"));
+            list.extend((list.len()..100).map(|id| changed(other.clone(), "id", json!(id))));
+        }),
+        confirmed_by(&[scan_confirmed(OF_SCAN)]),
+        confirmed_by(&[pending, scan_confirmed(OF_SCAN)]),
+    ];
+    for site in unread {
+        let status = site.read(sources());
+        assert_ne!(status.ci.state, Passed);
+        assert!(is_refused(status));
+    }
+
+    // Nobody said who has to confirm it, whatever is written.
+    let mut without = sources();
+    without.ci_confirmation = None;
+    let status = Site::ready().read(without);
+    assert_eq!((status.ci.state, status.security.state), (Unknown, Passed));
+    assert!(is_refused(status));
+    let mut without = sources();
+    without.security_confirmation = None;
+    let status = Site::ready().read(without);
+    assert_eq!((status.ci.state, status.security.state), (Passed, Unknown));
+    // The confirmations are read even if nothing else is a commit status.
+    let mut without = sources();
+    without.acceptance.clear();
+    let status = Site::ready().read(without);
+    assert_eq!(
+        (status.ci.state, status.acceptance.state),
+        (Passed, Unknown)
+    );
+}
+
+#[test]
+fn s_p3_01_23_confirmation_source_checked() {
+    let one = || ci_confirmed(OF_CI);
+    let elsewhere = |repository: &str, commit: &str| {
+        json!(format!(
+            "https://api.github.com/repos/{repository}/statuses/{commit}"
+        ))
+    };
+    for (key, value) in [
+        ("creator", stranger()),
+        ("creator", owner()),
+        ("creator", account(STRANGER, "verifier[bot]", "Bot")),
+        ("creator", account(BOT, "verifier[bot]", "User")),
+        ("creator", json!(null)),
+        ("creator", json!({ "id": BOT, "login": "verifier[bot]" })),
+        (
+            "creator",
+            json!({ "type": "Bot", "login": "verifier[bot]" }),
+        ),
+        // Whoever asks for the merge.
+        ("creator", account(BOT, "Agent-X", "Bot")),
+        ("context", json!("Confirmed/ci")),
+        ("context", json!("confirmed/ci ")),
+        ("context", json!("tests")),
+    ] {
+        let found = ci_with(&[changed(one(), key, value.clone())]);
+        assert_eq!(found, Unknown, "{key} = {value}");
+    }
+    // One of another commit in the list of this one: then it is not that list.
+    for url in [
+        elsewhere("example/repo", OTHER),
+        elsewhere("example/x", HEAD),
+    ] {
+        let list = [changed(one(), "url", url.clone()), scan_confirmed(OF_SCAN)];
+        let status = confirmed_by(&list).read(sources());
+        assert_eq!(status.ci.state, Unknown, "{url}");
+    }
+    // Whoever made the pull request, or if that is not known.
+    for user in [bot(), json!(null)] {
+        let site = Site::ready().change(PULL, |pull| pull["user"] = user.clone());
+        let status = site.read(sources());
+        let found = (status.ci.state, status.security.state);
+        assert_eq!(found, (Unknown, Unknown), "{user}");
+    }
+    // Others change nothing with the same context, whenever they write it.
+    let by_other = |at: u64, state: &str, text: &str| {
+        let status = confirmation(at, CI_CONFIRMED, state, text);
+        changed(status, "creator", stranger())
+    };
+    for at in [2, 30] {
+        for state in ["success", "failure", "pending"] {
+            for text in [OF_CI, HOSTILE] {
+                let other = by_other(at, state, text);
+                assert_eq!(ci_with(&[one(), other]), Passed, "{at} {state} {text}");
+            }
+        }
+    }
+    // One whose writer cannot be told may be the latest one of the App.
+    let nobody = changed(by_other(30, "failure", OF_CI), "creator", json!(null));
+    assert_eq!(ci_with(&[one(), nobody]), Unknown);
+}
+
+#[test]
+fn s_p3_01_24_confirmation_matches_what_is_read() {
+    for text in [
+        "v1 pr=8 base=develop runs=11.1",
+        "v1 pr=77 base=develop runs=11.1",
+        "v1 pr=7 base=main runs=11.1",
+        "v1 pr=7 base=develop/x runs=11.1",
+        "v1 pr=7 base=develop runs=12.1",
+        "v1 pr=7 base=develop runs=11.2",
+        "v1 pr=7 base=develop runs=11.0",
+        "v1 pr=7 base=develop runs=11.1,12.1",
+        "v1 pr=7 base=develop runs=5.1,11.1",
+        "v1 pr=7 base=develop runs=",
+        // The number of the run in its workflow, and of the job, are other numbers.
+        "v1 pr=7 base=develop runs=5.1",
+        "v1 pr=7 base=develop runs=1011.1",
+    ] {
+        for state in ["success", "pending", "failure", "error"] {
+            let one = confirmation(20, CI_CONFIRMED, state, text);
+            assert_eq!(ci_with(&[one]), Unknown, "{state} {text}");
+        }
+    }
+    let list = [
+        ci_confirmed("v1 pr=8 base=develop runs=11.1"),
+        scan_confirmed(OF_SCAN),
+    ];
+    assert!(is_refused(confirmed_by(&list).read(sources())));
+    // The commit belongs to two pull requests: only the one that was confirmed last.
+    let this = |at| confirmation(at, CI_CONFIRMED, "success", OF_CI);
+    let other = |at| {
+        let text = "v1 pr=8 base=develop runs=11.1";
+        confirmation(at, CI_CONFIRMED, "success", text)
+    };
+    assert_eq!(ci_with(&[this(20), other(30)]), Unknown);
+    assert_eq!(ci_with(&[other(20), this(30)]), Passed);
+    // It has to be what was asked for as well, and not only what the platform shows.
+    let site = confirmed_by(&[ci_confirmed("v1 pr=7 base=main runs=11.1")])
+        .change(PULL, |p| p["base"]["ref"] = json!("main"));
+    assert_eq!(site.read(sources()).ci.state, Unknown);
+}
+
+#[test]
+fn s_p3_01_25_confirmation_ends_with_a_new_run() {
+    let ci = |site: Site| site.gate(CI_GATE);
+    let confirm_too = |site: Site, text: &str| {
+        let newer = confirmation(40, CI_CONFIRMED, "success", text);
+        site.change(STATUSES, |list| {
+            list.as_array_mut().unwrap().push(newer.clone())
+        })
+    };
+    let again = |status, conclusion| run_again(Site::ready(), 2, status, &conclusion);
+    assert_eq!(ci(again("in_progress", json!(null))), Pending);
+    assert_eq!(ci(again("completed", json!("failure"))), Failed);
+    let passed_again = || again("completed", json!("success"));
+    assert_eq!(ci(passed_again()), Unknown);
+    let second = "v1 pr=7 base=develop runs=11.2";
+    assert_eq!(ci(confirm_too(passed_again(), second)), Passed);
+    // Confirming the first attempt once more does not help.
+    assert_eq!(ci(confirm_too(passed_again(), OF_CI)), Unknown);
+
+    // The same with a newer run instead of another attempt.
+    let new_run = |status: &str, conclusion: Value| {
+        let mut newer = run(14, CI, "pull_request", HEAD);
+        newer["run_number"] = json!(6);
+        newer["run_started_at"] = json!(time(30));
+        newer["status"] = json!(status);
+        let jobs_of_14 = CI_JOBS.replace("11", "14");
+        Site::ready()
+            .change(RUNS, |r| {
+                r["workflow_runs"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(newer.clone());
+                r["total_count"] = json!(3);
+            })
+            .with(&jobs_of_14, jobs(14, HEAD, "tests", status, conclusion))
+    };
+    assert_eq!(ci(new_run("queued", json!(null))), Pending);
+    assert_eq!(ci(new_run("completed", json!("failure"))), Failed);
+    let passed_new = || new_run("completed", json!("success"));
+    assert_eq!(ci(passed_new()), Unknown);
+    let newer = "v1 pr=7 base=develop runs=14.1";
+    assert_eq!(ci(confirm_too(passed_new(), newer)), Passed);
+
+    // Run again between two reads: the job is of another attempt than the run.
+    for attempt in [json!(2), json!(0), json!(null), json!("1")] {
+        for text in [OF_CI, second] {
+            let site = Site::ready().change(CI_JOBS, |j| {
+                j["jobs"][0]["run_attempt"] = attempt.clone();
+            });
+            assert_eq!(ci(confirm_too(site, text)), Unknown, "{attempt} {text}");
+        }
+    }
+
+    // Another target branch by now, and asked for as such.
+    let mut request = qualified_merge_snapshot().request;
+    request.target = "main".into();
+    let moved = Site::ready().change(PULL, |p| p["base"]["ref"] = json!("main"));
+    let status = moved.read_for(&request, sources());
+    assert_eq!((status.ci.state, status.security.state), (Unknown, Unknown));
+    // Another commit by now: it has runs, but nobody confirmed anything on it.
+    let of_new = |path: &str| path.replace(HEAD, OTHER);
+    let pushed = Site::ready()
+        .change(PULL, |p| p["head"]["sha"] = json!(OTHER))
+        .with(&of_new(RUNS), runs(&[run(11, CI, "pull_request", OTHER)]))
+        .with(
+            CI_JOBS,
+            jobs(11, OTHER, "tests", "completed", json!("success")),
+        )
+        .with(&of_new(STATUSES), json!([]));
+    let status = pushed.read(sources());
+    assert_eq!(status.head_sha.as_deref(), Some(OTHER));
+    assert_eq!(status.ci.state, Unknown);
+}
+
+#[test]
+fn s_p3_01_26_confirmation_never_improves() {
+    let with_job = |status: &str, conclusion: Value, confirmed: &[Value]| {
+        let site = confirmed_by(&[confirmed, &[scan_confirmed(OF_SCAN)]].concat());
+        let site = site.with(CI_JOBS, jobs(11, HEAD, "tests", status, conclusion));
+        site.gate(CI_GATE)
+    };
+    for (status, conclusion, expected) in [
+        ("completed", json!("failure"), Failed),
+        ("completed", json!("cancelled"), Failed),
+        ("in_progress", json!(null), Pending),
+        ("queued", json!(null), Pending),
+        ("completed", json!("skipped"), Unknown),
+        ("unheard-of", json!(null), Unknown),
+    ] {
+        let found = |confirmed: &[Value]| with_job(status, conclusion.clone(), confirmed);
+        assert_eq!(found(&[]), expected, "{status} {conclusion}");
+        for state in ["success", "pending", "failure", "error", "x"] {
+            for text in [OF_CI, "", OF_SCAN] {
+                let one = confirmation(20, CI_CONFIRMED, state, text);
+                assert_eq!(found(&[one]), expected, "{status} {conclusion} {state}");
+            }
+        }
+    }
+    // A check that passed goes by what the App says, and by the last of it.
+    let says = |at, state| confirmation(at, CI_CONFIRMED, state, OF_CI);
+    for (state, expected) in [
+        ("success", Passed),
+        ("pending", Pending),
+        ("failure", Failed),
+        ("error", Failed),
+        ("x", Unknown),
+    ] {
+        assert_eq!(ci_with(&[says(20, state)]), expected, "{state}");
+        assert_eq!(ci_with(&[says(20, "success"), says(30, state)]), expected);
+        assert_eq!(ci_with(&[says(20, state), says(30, "success")]), Passed);
+    }
+    // Another run of the same workflow that still goes on is not over.
+    let site = Site::ready().change(RUNS, |r| {
+        let mut earlier = run(8, CI, "pull_request", HEAD);
+        earlier["run_number"] = json!(4);
+        earlier["run_started_at"] = json!(time(2));
+        earlier["status"] = json!("in_progress");
+        r["workflow_runs"].as_array_mut().unwrap().push(earlier);
+        r["total_count"] = json!(3);
+    });
+    assert_eq!(site.gate(CI_GATE), Pending);
+}
+
+#[test]
+fn s_p3_01_27_gates_confirmed_separately() {
+    let found = |list: &[Value]| {
+        let status = confirmed_by(list).read(sources());
+        let found = (status.ci.state, status.security.state);
+        assert_eq!(is_refused(status), found != (Passed, Passed));
+        found
+    };
+    let (ci, scan) = (ci_confirmed(OF_CI), scan_confirmed(OF_SCAN));
+    assert_eq!(found(&[ci.clone(), scan.clone()]), (Passed, Passed));
+    assert_eq!(found(std::slice::from_ref(&ci)), (Passed, Unknown));
+    assert_eq!(found(std::slice::from_ref(&scan)), (Unknown, Passed));
+    // Neither can stand in for the other one, whatever it says.
+    assert_eq!(
+        found(&[ci.clone(), ci_confirmed(OF_SCAN)]),
+        (Unknown, Unknown)
+    );
+    let both = "v1 pr=7 base=develop runs=11.1,12.1";
+    assert_eq!(found(&[ci_confirmed(both), scan]), (Unknown, Passed));
+    // Nor can the acceptance.
+    let accepted = confirmation(30, CONTEXT, "success", OF_SCAN);
+    assert_eq!(found(&[ci, accepted]), (Passed, Unknown));
+}
+
+/// The checks after the merge need none, and none is looked for.
+#[test]
+fn s_p3_01_27_after_the_merge_nothing_is_confirmed() {
+    let site = Site::merged().change(AFTER_JOBS, |j| {
+        j["jobs"][0].as_object_mut().unwrap().remove("run_attempt");
+    });
+    assert_eq!(after(&site), Passed);
+    let asked = site.asked.lock().unwrap();
+    let statuses: Vec<&String> = asked.iter().filter(|p| p.contains("/statuses")).collect();
+    assert_eq!(statuses, [STATUSES]);
+}
+
+#[test]
+fn s_p3_01_28_confirmation_form_is_exact() {
+    let samples = samples();
+    let list = |key: &str| samples[key].as_array().unwrap().clone();
+    for good in list("good") {
+        let of: Vec<(u64, u64)> = serde_json::from_value(good["runs"].clone()).unwrap();
+        let (number, base) = (good["pr"].as_u64().unwrap(), good["base"].as_str().unwrap());
+        assert_eq!(ci_of(number, base, &of, &good["text"]), Passed, "{good}");
+        let text = good["text"].as_str().unwrap();
+        let most = samples["most_characters"].as_u64().unwrap() as usize;
+        assert!(text.is_ascii() && text.len() <= most, "{good}");
+        // Cut short anywhere, and with one thing more.
+        for end in 0..text.len() {
+            let cut = json!(text[..end]);
+            assert_eq!(ci_of(number, base, &of, &cut), Unknown, "{cut}");
+        }
+        let longer = json!(format!("{text}1"));
+        assert_eq!(ci_of(number, base, &of, &longer), Unknown, "{longer}");
+    }
+    let of = [(11, 1), (12, 3)];
+    let right = json!("v1 pr=7 base=develop runs=11.1,12.3");
+    assert_eq!(ci_of(7, "develop", &of, &right), Passed);
+    let bad = list("bad");
+    assert!(bad.len() > 30);
+    let no_text = [
+        json!(null),
+        json!(7),
+        json!([right]),
+        json!({ "text": right }),
+    ];
+    for text in bad.iter().map(|bad| bad["text"].clone()).chain(no_text) {
+        assert_eq!(ci_of(7, "develop", &of, &text), Unknown, "{text}");
+    }
+    let missing = Site::ready().change(STATUSES, |list| {
+        list[1].as_object_mut().unwrap().remove("description");
+    });
+    assert_eq!(missing.gate(CI_GATE), Unknown);
+
+    // Whatever is written there is not repeated.
+    for state in ["success", "failure"] {
+        let hostile = confirmation(20, CI_CONFIRMED, state, HOSTILE);
+        let runner = Merging::new(confirmed_by(&[hostile, scan_confirmed(OF_SCAN)]));
+        let mut audit = Kept::default();
+        let (decision, outcome) = asked(&known(), &runner, &mut audit);
+        assert!(!matches!(decision, Decision::Allowed(_)), "{decision:?}");
+        assert_eq!(runner.sent(), [""; 0]);
+        let shown = format!("{decision:?} {outcome:?} {:?}", audit.0);
+        assert!(
+            !shown.contains("APPROVED") && !shown.contains("v1 "),
+            "{shown}"
+        );
+    }
+}
+
 // --- Answers that cannot be relied on ------------------------------------------------------
 
 #[test]
@@ -673,7 +1212,13 @@ fn s_p3_01_12_unclear_answer_is_unknown() {
         (STATUSES, ACCEPTANCE, status_of(1, bot(), "success"), other),
         (REVIEWS, REVIEW, review_of(1, owner(), "APPROVED"), said),
     ] {
-        let found = |answer: Value| Site::ready().with(path, answer).gate(gate);
+        let found = |mut answer: Value| {
+            // Whatever is in the list, both confirmations are in it as well.
+            if let (STATUSES, Some(list)) = (path, answer.as_array_mut()) {
+                list.extend([ci_confirmed(OF_CI), scan_confirmed(OF_SCAN)]);
+            }
+            Site::ready().with(path, answer).gate(gate)
+        };
         assert_eq!(found(json!([good, beside])), Passed, "{path}");
         assert_eq!(Site::ready().without(path).gate(gate), Unknown);
         for answer in [
@@ -747,6 +1292,10 @@ fn s_p3_01_12_list_is_read_to_its_end() {
         let first = |entry: Value| {
             let mut all = full(1);
             all[0] = entry;
+            if path == STATUSES {
+                all[1] = ci_confirmed(OF_CI);
+                all[2] = scan_confirmed(OF_SCAN);
+            }
             json!(all)
         };
         // What decides is on the second page.
@@ -782,7 +1331,10 @@ fn s_p3_01_12_list_is_read_to_its_end() {
 fn s_p3_01_5_text_is_no_evidence() {
     let none = || {
         Site::ready()
-            .with(STATUSES, json!([status_of(1, stranger(), "success")]))
+            .with(
+                STATUSES,
+                and_confirmed(&[status_of(1, stranger(), "success")]),
+            )
             .with(REVIEWS, json!([review_of(1, stranger(), "APPROVED")]))
     };
     let text = |text: &str| {
@@ -1128,7 +1680,7 @@ fn s_p3_03_4_nothing_is_sent_unless_all_is_met() {
         Site::ready().with(CI_JOBS, jobs(11, HEAD, "tests", "completed", failed())),
         Site::ready().with(CI_JOBS, jobs(11, HEAD, "tests", "queued", json!(null))),
         Site::ready().with(SCAN_JOBS, jobs(12, HEAD, "scan", "completed", failed())),
-        Site::ready().with(STATUSES, json!([status_of(1, bot(), "failure")])),
+        Site::ready().with(STATUSES, and_confirmed(&[status_of(1, bot(), "failure")])),
         Site::ready().with(REVIEWS, json!([])),
         Site::ready().with("rules/branches/develop?per_page=100", json!([])),
         // It is merged already.
