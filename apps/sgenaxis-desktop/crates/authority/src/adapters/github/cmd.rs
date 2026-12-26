@@ -74,7 +74,7 @@ fn is_known(path: &str) -> Option<bool> {
     }
     let steps: Vec<&str> = what.split('/').collect();
     Some(match steps[..] {
-        ["pulls", number, "files"] => is_number(number) && is_page(query),
+        ["pulls", number, "files" | "reviews"] => is_number(number) && is_page(query),
         ["commits", commit, "statuses"] => is_commit(commit) && is_page(query),
         ["rules", "branches", branch] => is_branch(branch) && query == "per_page=100",
         ["compare", range] => {
@@ -105,7 +105,7 @@ fn is_number(text: &str) -> bool {
         .is_ok_and(|number| number > 0 && number.to_string() == text)
 }
 
-/// The name of a branch as one part of an address: only its `/` is written in another way.
+/// The name of a branch, taken from between two `/` of an address: only its own `/` is written in another way.
 fn is_branch(text: &str) -> bool {
-    !text.contains('/') && is_plain_path(&text.replace("%2F", "/"))
+    is_plain_path(&text.replace("%2F", "/"))
 }
