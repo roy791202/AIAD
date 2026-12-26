@@ -25293,11 +25293,11 @@
       "lightReason": "獨立審查 BLOCKED：D5/G4/G5 與 lifecycle RQ 不一致（FAIL 5）；非正式採納。",
       "hours": 4,
       "createdAt": "2026-11-15T11:08:41+08:00",
-      "updatedAt": "2026-11-15T11:20:00+08:00",
+      "updatedAt": "2026-12-26T20:35:38+08:00",
       "startedAt": "2026-11-15T11:08:41+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "scenarioIds": [
         "M01-S3-B001"
@@ -25312,6 +25312,11 @@
           "at": "2026-11-15T11:20:00+08:00",
           "by": "cron-pm-20261115",
           "text": "Independent review BLOCKED. PASS_BOUNDED 8 FAIL 5 OPEN 4. Evidence s3-independent-review-20261115. 不升藍、不 Skeleton。開子卡 PD-P1-M01-S3-RECONCILE-01 對齊 D5/G4/lifecycle（新文件夾，不改原 seal）。"
+        },
+        {
+          "at": "2026-12-26T20:35:38+08:00",
+          "by": "verifier (Claude Opus 5.6, independent document check)",
+          "text": "審查文件獨立查核通過（#106 head 2555703943145686183735a090fadd57f716282e，查核者不是本卡開發者）。tdd Green 只代表審查文件查核通過；設計審查結論仍為不通過；情境 M01-S3-B001 維持 Red，維持黃燈。審查對象是原設計包；後續對齊見 PD-P1-M01-S3-RECONCILE-01（#109），不改變本結論。"
         }
       ],
       "history": [
