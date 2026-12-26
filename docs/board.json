@@ -42389,7 +42389,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "updatedAt": "2026-12-26T17:58:38+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -42455,7 +42455,7 @@
           "given": "a request whose subject, resource or target contains text shaped like a credential",
           "when": "the request is evaluated",
           "then": "the decision is DENIED and no field of the audit event, the operation key included, contains that text",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -42473,6 +42473,11 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：追加情境 02-6～02-6（只有規格，尚無測試）。部分依賴待 Owner 決定的事項，見 docs/product-plan/delegated-authority-p3/09-open-decisions.md §0。"
+        },
+        {
+          "at": "2026-12-26T17:58:38+08:00",
+          "by": "dev-agent",
+          "text": "情境 S-P3-02-6 標 Red：PD-P3-DA-AUDIT-02 的測試已存在（s_p3_02_6_*），尚未獨立驗收。其他情境未動。"
         }
       ],
       "history": [
@@ -45563,14 +45568,16 @@
       "level": "Task",
       "title": "T27 稽核不記錄疑似憑證的請求文字",
       "parentId": "S-P3-02",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T16:15:39+08:00",
+      "updatedAt": "2026-12-26T22:37:25+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/406",
       "estimate": {
         "hours": 2
       },
@@ -45582,6 +45589,26 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "相依：無。允許改檔：app/evaluate.rs、對應測試；判定若需動 core 須另經 Owner 核准。完成定義：判定 DENIED；所有欄位（含 operation key）都沒有原文；文件註明樣式比對有限制；另加 07 的共用完成定義。開工前要 Owner 決定：無。規格見 docs/product-plan/delegated-authority-p3/07-tasks.md 與 09-open-decisions.md。"
+        },
+        {
+          "at": "2026-12-26T17:58:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。請求文字疑似憑證 → DENIED，稽核所有文字欄位（含 operation key）改寫固定字句；execute 與 reconcile 同樣適用。以 decision:<id>、動作、PR 編號對回請求。樣式比對有限制，已寫在程式註解。只改 app/evaluate.rs 與測試，core、ports 未改；只用假值。見 PR #406。"
+        },
+        {
+          "at": "2026-12-26T19:22:02+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證第一次退回：(A) 正常名稱因欄位相接被誤擋；(B) 斷開的 Bearer／Basic 標頭原文仍進稽核。已修正：前綴要在字詞開頭，跨欄時不因下一欄的字母變長而算成 token；斷開處先接回再比對並記住位置。新增每種樣式逐位置斷開、逐位置切到兩欄，以及一般名稱並排的測試。限制補寫在程式註解。READY_FOR_TDD，待重新驗證。見 PR #406。"
+        },
+        {
+          "at": "2026-12-26T21:06:18+08:00",
+          "by": "dev-agent",
+          "text": "第二次退回：樣式與測試假值只含字母數字，沒有照各家憑證的實際字元集，部分含 - 或 _ 的完整值會漏。已修正：每個前綴各自定義後續字元與最短長度，加上 Slack webhook 與數種前綴；新增固定種子的產生器測試，58 種格式各 1,002 個、Basic 登入 1,000 個，零漏放。限制補寫在程式註解。READY_FOR_TDD，待重新驗證。見 PR #406。"
+        },
+        {
+          "at": "2026-12-26T22:37:25+08:00",
+          "by": "dev-agent",
+          "text": "補齊憑證前綴清單。"
         }
       ],
       "history": [
@@ -45591,6 +45618,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T17:58:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #406；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

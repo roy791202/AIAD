@@ -846,6 +846,943 @@ fn s_da_04_5_platform_fake_can_follow_something_else() {
     assert_eq!(fake.calls().len(), 6);
 }
 
+// --- S-P3-02-6 -----------------------------------------------------------------------
+
+/// What every text of the request becomes in the audit.
+const WITHHELD: &str = "(withheld: looks like a credential)";
+
+/// Made-up texts in the shapes that credentials have. Put together here, so that this file
+/// holds none in one piece.
+fn credential_shapes() -> Vec<(&'static str, String)> {
+    let body = "FAKE0Made1Up2For3The4Tests5Only6789A";
+    let hex = "0123456789abcdef".repeat(3);
+    // Words only, so that nothing but the prefix gives them away.
+    let plain = "fakemadeupfortests";
+    let mut shapes: Vec<_> = [
+        "github_pat_",
+        "ghp_",
+        "gho_",
+        "ghu_",
+        "ghs_",
+        "ghr_",
+        "glpat-",
+        "glptt-",
+        "gldt-",
+        "xoxa-",
+        "xoxb-",
+        "xoxe-",
+        "xoxp-",
+        "xoxr-",
+        "xoxs-",
+        "xapp-",
+        "sk-ant-",
+        "sk-proj-",
+        "sk_live_",
+        "sk_test_",
+        "rk_live_",
+        "rk_test_",
+        "whsec_",
+        "dckr_pat_",
+        "dop_v1_",
+        "shpat_",
+        "lin_api_",
+        "sk-",
+        "npm_",
+        "hf_",
+        "pypi-",
+        "AIza",
+        "ya29.",
+        "eyJ",
+        "xoxc-",
+        "xoxd-",
+        "sk-svcacct-",
+        "sk-or-v1-",
+        "doo_v1_",
+        "dor_v1_",
+        "shpss_",
+        "shpca_",
+        "shppa_",
+        "glrt-",
+        "glrtr-",
+        "glcbt-",
+        "glft-",
+        "glimt-",
+        "glsoat-",
+        "glffct-",
+        "glwt-",
+        "gljsrt-",
+        "glagent-",
+        "gloas-",
+        "GR1348941",
+        "GOCSPX-",
+        "xwfp-",
+        "xoxo-",
+        "sk_org_live_",
+        "sk_org_test_",
+        "AQ.Ab",
+        "1//0",
+    ]
+    .map(|prefix| (prefix, format!("{prefix}{plain}")))
+    .to_vec();
+    // The same with `-` or `_` early on, where these formats have them.
+    shapes.extend(
+        [
+            "github_pat_",
+            "gldt-",
+            "dckr_pat_",
+            "sk-ant-",
+            "sk-svcacct-",
+            "pypi-AgEIcHlwaS5vcmc",
+            "pypi-AgENdGVzdC5weXBpLm9yZ",
+        ]
+        .map(|prefix| ("- comes first", format!("{prefix}-{plain}"))),
+    );
+    shapes.extend([
+        ("long, words only", format!("ABSK{}", plain.repeat(3))),
+        (
+            "long, words only",
+            format!("pypi-{}", format!("-{plain}").repeat(5)),
+        ),
+        (
+            "workflow",
+            "https://hooks.slack.com/workflows/fake".to_owned(),
+        ),
+        (
+            "trigger",
+            "https://hooks.slack.com/triggers/fake".to_owned(),
+        ),
+        ("% comes first", format!("xoxd-%2F{plain}")),
+        ("- further in", format!("eyJfake-made_{plain}")),
+        (
+            "words only",
+            format!("sk-admin-fake_made-up-{plain}-and-{plain}"),
+        ),
+        (
+            "letters only",
+            "Bearer fakeMade-UpFor_testsOnly-withNoDigit".to_owned(),
+        ),
+        ("cut short", "ghp_FAKE".to_owned()),
+        ("cut short", "github_pat_F".to_owned()),
+        ("cut short", "xapp-1-F".to_owned()),
+        (
+            "with - and _",
+            "AIzaFake1Made-Up2For3_Tests4Only5-Abc6D".to_owned(),
+        ),
+        (
+            "with - and _",
+            "sk-proj-_fake-made-up-for-tests-only".to_owned(),
+        ),
+        ("with - and _", "glpat--_fake-made-up".to_owned()),
+        (
+            "webhook",
+            format!("https://hooks.slack.com/{}/T0FAKE/B0FAKE/fake", "services"),
+        ),
+        ("upper case", "GHP_FAKE0SECRET".to_owned()),
+        ("in a word", format!("xghp_{plain}")),
+        ("in a sentence", "please use ghp_FAKE0 for this".to_owned()),
+        ("AWS key ID", format!("AKIA{}", "FAKE".repeat(4))),
+        ("JWT", format!("eyJ{body}.eyJ{body}.{body}")),
+        (
+            "private key",
+            format!("-----BEGIN {} KEY-----\nFAKE", "RSA PRIVATE"),
+        ),
+        (
+            "address with login",
+            "https://someone:fake@example.test/x".to_owned(),
+        ),
+        (
+            "address with token",
+            "https://fake@example.test/x".to_owned(),
+        ),
+        ("password", "password=fake".to_owned()),
+        ("spaces", "Password : fake".to_owned()),
+        ("JSON", r#"{"access_token": "fake"}"#.to_owned()),
+        ("escaped JSON", r#"{\"secret\":\"fake\"}"#.to_owned()),
+        ("query", "https://example.test/?api_key=fake".to_owned()),
+        ("connection", format!("AccountName=x;Account{}=fake", "Key")),
+        ("header", format!("Authorization: Bearer {body}")),
+        ("bearer", format!("bearer {plain}")),
+        ("bearer, short", "Bearer 3f9a1c770be2d45".to_owned()),
+        ("basic", "Basic c29tZW9uZTpmYWtl".to_owned()),
+        ("bot token", format!("123456789:{}", "fake-test".repeat(4))),
+        ("no known prefix", body.to_owned()),
+        (
+            "40 mixed",
+            "wJalr/UtnF3EMI+K7MDENG/bPxRfiCYFAKEk9Ab1".to_owned(),
+        ),
+        ("hex", hex),
+    ]);
+    shapes
+}
+
+type Field = (&'static str, fn(&mut AuthorityRequest, String));
+
+/// Only a publish has a version and a digest in its key.
+fn as_publish(request: &mut AuthorityRequest) {
+    request.action = Action::AssetPublish;
+    request.pr_number = None;
+    request.head_sha = None;
+}
+
+const FIELDS: [Field; 6] = [
+    ("subject", |r, text| r.subject = text),
+    ("resource", |r, text| r.resource = text),
+    ("target", |r, text| r.target = text),
+    ("head_sha", |r, text| r.head_sha = Some(text)),
+    ("asset version", |r, text| {
+        as_publish(r);
+        r.asset = Some(AssetVersion {
+            version: text,
+            digest: "sha256:0".into(),
+        })
+    }),
+    ("asset digest", |r, text| {
+        as_publish(r);
+        r.asset = Some(AssetVersion {
+            version: "1.2.0".into(),
+            digest: text,
+        })
+    }),
+];
+
+/// Everything passes for whatever is asked for, so that only the text speaks against it.
+fn granting_all(request: AuthorityRequest) -> World {
+    let mut world = World::qualified();
+    let mut grant = qualified_grant();
+    grant.subject = request.subject.clone();
+    grant.resource = request.resource.clone();
+    grant.target = request.target.clone();
+    let target = Some(request.target.clone());
+    world.registry = Box::new(OddRegistry(grant));
+    world.set_platform(|p| p.target = target.clone());
+    world.request = request;
+    world
+}
+
+/// Denied, and the event holds nothing of the texts that were asked for.
+#[track_caller]
+fn assert_withheld(world: &World, case: &str) -> AuditEvent {
+    let mut audit = RecordingAudit::default();
+    let decision = world.evaluate_into(&mut audit);
+    assert_eq!(kind(&decision), "DENIED", "{case}");
+    assert_eq!(audit.events.len(), 1, "{case}");
+    let event = audit.events.remove(0);
+    for text in [&event.subject, &event.resource, &event.target] {
+        assert_eq!(text, WITHHELD, "{case}");
+    }
+    let head = world.request.head_sha.as_ref();
+    assert_eq!(event.head_sha.as_deref(), head.map(|_| WITHHELD), "{case}");
+    let mut fixed = qualified_merge_snapshot().request;
+    fixed.action = world.request.action;
+    fixed.pr_number = world.request.pr_number;
+    fixed.subject = WITHHELD.into();
+    fixed.resource = WITHHELD.into();
+    fixed.target = WITHHELD.into();
+    fixed.head_sha = head.map(|_| WITHHELD.into());
+    fixed.asset = world.request.asset.as_ref().map(|_| AssetVersion {
+        version: WITHHELD.into(),
+        digest: WITHHELD.into(),
+    });
+    assert_eq!(event.operation_key, OperationKey::for_request(&fixed));
+    assert_eq!((&event.grant_id, event.grant_version), (&None, None));
+    // The same for the reason and the references, and for the answer to the caller.
+    let request = &world.request;
+    let mut asked = vec![&request.subject, &request.resource, &request.target];
+    asked.extend(&request.head_sha);
+    asked.extend(request.asset.iter().flat_map(|a| [&a.version, &a.digest]));
+    let why = format!(
+        "{:?} {:?}",
+        rationale(&event.decision),
+        rationale(&decision)
+    );
+    for text in asked.into_iter().filter(|t| t.len() > 3) {
+        assert!(!why.contains(text.as_str()), "{case}: {why}");
+    }
+    event
+}
+
+#[test]
+fn s_p3_02_6_credential_like_text_withheld() {
+    for (shape, text) in credential_shapes() {
+        for (field, set) in FIELDS {
+            // Nobody can tell a key from a commit by its digits alone.
+            if shape == "hex" && !["subject", "resource", "target"].contains(&field) {
+                continue;
+            }
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.clone());
+            let event = assert_withheld(&granting_all(request), &format!("{shape} in {field}"));
+            assert!(lists(&event, &format!("withheld:{field}")), "{event:?}");
+        }
+    }
+}
+
+/// Texts that look random and are the same in every run (xorshift).
+struct Made(u64);
+
+impl Made {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from((self.0 >> 16) % end as u64).unwrap()
+    }
+
+    fn text(&mut self, letters: &str, length: usize) -> String {
+        let letters = letters.as_bytes();
+        (0..length)
+            .map(|_| char::from(letters[self.below(letters.len())]))
+            .collect()
+    }
+
+    /// `#{letters}{length}` in `format` is that many random ones of these letters:
+    /// `a` letters and digits, `u` also `-` and `_`, `b` also `+` and `/`, `l` letters only,
+    /// `h` hex, `d` digits, `k` capitals and `2` to `7`.
+    fn like(&mut self, format: &str) -> String {
+        const LETTERS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        let mut parts = format.split('#');
+        let mut made = parts.next().unwrap().to_owned();
+        for part in parts {
+            let (kind, rest) = part.split_at(1);
+            let end = rest.find(|c: char| !c.is_ascii_digit());
+            let (length, fixed) = rest.split_at(end.unwrap_or(rest.len()));
+            let letters = match kind {
+                "a" => format!("{LETTERS}0123456789"),
+                "u" => format!("{LETTERS}0123456789-_"),
+                "b" => format!("{LETTERS}0123456789+/"),
+                "l" => LETTERS.to_owned(),
+                "h" => "0123456789abcdef".to_owned(),
+                "d" => "0123456789".to_owned(),
+                "k" => format!("{}234567", &LETTERS[..26]),
+                _ => unreachable!("{format}"),
+            };
+            made += &self.text(&letters, length.parse().unwrap());
+            made += fixed;
+        }
+        made
+    }
+}
+
+/// The formats as their issuers describe them, with the letters and the length of a real one.
+const FORMATS: [&str; 74] = [
+    "ghp_#a36",
+    "gho_#a36",
+    "ghu_#a36",
+    "ghs_#a36",
+    "ghr_#a76",
+    "github_pat_#a22_#a59",
+    "glpat-#u20",
+    "glptt-#h40",
+    "gldt-#u20",
+    "xoxa-2-#d12-#d12-#h32",
+    "xoxb-#d12-#d13-#a24",
+    "xoxc-#d12-#d12-#d12-#h64",
+    "xoxd-#u80",
+    "xoxe-1-#a146",
+    "xoxe.xoxp-1-#a166",
+    "xoxp-#d12-#d12-#d12-#h32",
+    "xoxr-#d12-#d12-#d12-#h32",
+    "xoxs-#d12-#d12-#d12-#h32",
+    "xapp-1-A#k10-#d13-#h64",
+    "https://hooks.slack.com/services/T#k10/B#k10/#a24",
+    "sk-ant-api03-#u93AA",
+    "sk-proj-#u156",
+    "sk-svcacct-#u156",
+    "sk-admin-#u156",
+    "sk-or-v1-#h64",
+    "sk-#a20T3BlbkFJ#a20",
+    "sk_live_#a24",
+    "sk_live_#a99",
+    "sk_test_#a24",
+    "rk_live_#a24",
+    "rk_test_#a24",
+    "whsec_#b32",
+    "dckr_pat_#u27",
+    "dop_v1_#h64",
+    "doo_v1_#h64",
+    "dor_v1_#h64",
+    "shpat_#h32",
+    "shpss_#h32",
+    "shpca_#h32",
+    "shppa_#h32",
+    "lin_api_#a40",
+    "npm_#a36",
+    "hf_#l34",
+    "pypi-AgEIcHlwaS5vcmc#u150",
+    "pypi-AgENdGVzdC5weXBpLm9yZ#u150",
+    "AIza#u35",
+    "ya29.#u60",
+    "eyJ#u40.eyJ#u80.#u43",
+    "AKIA#k16",
+    "ASIA#k16",
+    "#d10:#u35",
+    "glrt-#u20",
+    "glrtr-#u20",
+    "glcbt-#u20",
+    "glft-#u20",
+    "glimt-#u25",
+    "glsoat-#u20",
+    "glffct-#u20",
+    "glwt-#u20",
+    "gljsrt-#u20",
+    "glagent-#u50",
+    "gloas-#u64",
+    "GR1348941#u20",
+    "GOCSPX-#u28",
+    "xwfp-#d12-#d12-#a24",
+    "xoxo-#d12-#d12-#a24",
+    "sk_org_live_#a24",
+    "sk_org_test_#a24",
+    "AQ.Ab#u50",
+    "1//0#u90",
+    "ABSK#b128",
+    "pypi-#u160",
+    "https://hooks.slack.com/workflows/T#k10/A#k10/#d18/#a24",
+    "https://hooks.slack.com/triggers/T#k10/#d13/#h32",
+];
+
+/// Formats that hold a secret of any kind.
+const CARRIERS: [&str; 7] = [
+    "Authorization: Bearer #u40",
+    "Bearer #u43",
+    "Bearer #h32",
+    "https://#a8:#u20@example.test/x",
+    "https://#u20@example.test/x",
+    "DefaultEndpointsProtocol=https;AccountKey=#b86==",
+    "password=#u12",
+];
+
+/// A thousand of each, none of which may get through. The seed is fixed, so that a failure
+/// can be repeated.
+fn assert_none_gets_through(formats: &[&str]) {
+    let mut made = Made(0x5eed_2026_1226);
+    let mut misses = Vec::new();
+    for format in formats {
+        let (mut missed, mut last) = (0, String::new());
+        for _ in 0..334 {
+            let mut request = qualified_merge_snapshot().request;
+            let values = [(); 3].map(|()| made.like(format));
+            request.subject = values[0].clone();
+            request.resource = format!("acme/{}", values[1]);
+            request.target = format!("use {} now", values[2]);
+            let decision = granting_all(request).evaluate_into(&mut RecordingAudit::default());
+            let refs = &rationale(&decision).evidence_refs;
+            for (field, value) in ["subject", "resource", "target"].iter().zip(values) {
+                if !refs.contains(&format!("withheld:{field}")) {
+                    missed += 1;
+                    last = value;
+                }
+            }
+        }
+        if missed > 0 {
+            misses.push(format!("{missed} of 1002 like {format}, such as {last}"));
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[test]
+fn s_p3_02_6_no_generated_token_gets_through() {
+    assert_none_gets_through(&FORMATS[..18]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_key_gets_through() {
+    assert_none_gets_through(&FORMATS[18..36]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_key_of_another_kind_gets_through() {
+    assert_none_gets_through(&FORMATS[36..51]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_token_of_the_longer_list_gets_through() {
+    assert_none_gets_through(&FORMATS[51..]);
+}
+
+#[test]
+fn s_p3_02_6_no_generated_login_or_setting_gets_through() {
+    assert_none_gets_through(&CARRIERS);
+}
+
+/// The login is what is made up here, and the header is made from it.
+#[test]
+fn s_p3_02_6_no_generated_basic_login_gets_through() {
+    let mut made = Made(0x5eed_2026_1227);
+    for count in 0..1000 {
+        let length = 1 + count % 24;
+        let login = made.like(&format!("#a{}:#u{length}", 4 + count % 5));
+        let mut request = qualified_merge_snapshot().request;
+        request.target = format!("Basic {}", base64(login.as_bytes()));
+        assert_withheld(&granting_all(request), &login);
+    }
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut written = String::new();
+    for group in bytes.chunks(3) {
+        let bits = (0..3).fold(0, |n, i| n << 8 | usize::from(*group.get(i).unwrap_or(&0)));
+        for i in 0..4 {
+            let letter = char::from(LETTERS[bits >> (18 - 6 * i) & 63]);
+            written.push(if i <= group.len() { letter } else { '=' });
+        }
+    }
+    written
+}
+
+/// Broken up, hidden in the text, or written in another way.
+#[test]
+fn s_p3_02_6_disguised_credential_is_withheld() {
+    let cases = [
+        ("line break", "ghp_\nFAKE0SECRET0FOR0TESTS"),
+        ("line break in the prefix", "gh\r\np_FAKE0SECRET0FOR0TESTS"),
+        ("spaces", "g h p _ F A K E"),
+        ("invisible", "gh\u{200b}p_FAKE0SECRET"),
+        (
+            "wide letters",
+            "\u{ff47}\u{ff48}\u{ff50}\u{ff3f}FAKE0SECRET",
+        ),
+        ("percent", "ghp%5FFAKE0SECRET"),
+        ("percent twice", "ghp%255FFAKE0SECRET"),
+        ("percent all", "%67%68%70%5f%46%41%4b%45"),
+        ("JSON escape", "ghp\\u005fFAKE0SECRET"),
+        ("byte escape", "\\x67hp_FAKE0SECRET"),
+        ("entity", "ghp&#95;FAKE0SECRET"),
+        ("hex entity", "ghp&#x5f;FAKE0SECRET"),
+        ("shell escape", "gh\\p_FAKE0SECRET"),
+        ("quotes", "gh''p_FAKE0SECRET"),
+        // `ghp_FAKE0SECRET`
+        ("base64", "Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 in a path", "feature/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 1", "/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 2", "a/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 after 3", "ab/Z2hwX0ZBS0UwU0VDUkVU"),
+        ("base64 over two lines", "Z2hwX0Z\nBS0UwU0VDUkVU"),
+        // `x:ghp_FAKE0SECRET`
+        ("base64 further in", "eDpnaHBfRkFLRTBTRUNSRVQ="),
+        ("base64 twice", "WjJod1gwWkJTMFV3VTBWRFVrVlU="),
+        // `password=fake`, and `ghp_FAKE` with two bytes for each letter
+        ("base64 of a setting", "cGFzc3dvcmQ9ZmFrZQ=="),
+        ("base64, wide", "ZwBoAHAAXwBGAEEASwBFAA=="),
+        ("hex", "6768705f46414b4530534543524554"),
+        ("hex after another digit", "a6768705f46414b45"),
+        // The first letter, U+200B, and the rest.
+        ("hex with an invisible letter", "67e2808b68705f46414b45"),
+        ("hex in capitals", "x6768705F46414B45"),
+        ("basic", "Basic c29tZW9uZTpmYWtl"),
+    ];
+    for (case, text) in cases {
+        for (field, set) in FIELDS {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.into());
+            assert_withheld(&granting_all(request), &format!("{case} in {field}"));
+        }
+    }
+}
+
+/// Every shape, broken at every place, in each of the ways that a text gets broken.
+fn assert_broken_is_withheld(shapes: &[(&'static str, String)]) {
+    let breaks = ["\n", "\u{200b}", "\r\n  ", "\u{feff}", "\t", "\u{ad}"];
+    for (shape, text) in shapes {
+        for (count, (at, _)) in text.char_indices().skip(1).enumerate() {
+            let broken = format!(
+                "{}{}{}",
+                &text[..at],
+                breaks[count % breaks.len()],
+                &text[at..]
+            );
+            let mut request = qualified_merge_snapshot().request;
+            request.target = broken.clone();
+            assert_withheld(&granting_all(request), &format!("{shape}: {broken:?}"));
+        }
+    }
+}
+
+#[test]
+fn s_p3_02_6_broken_token_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[..30]);
+}
+
+#[test]
+fn s_p3_02_6_broken_token_of_another_kind_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[30..66]);
+}
+
+#[test]
+fn s_p3_02_6_broken_login_or_setting_is_withheld() {
+    assert_broken_is_withheld(&credential_shapes()[66..]);
+}
+
+#[test]
+fn s_p3_02_6_broken_login_header_is_withheld() {
+    for text in [
+        "Bearer fake\nfakemadeupfortests",
+        "Bea\u{200b}rer fakemadeupfortests",
+        "Bearer 3f9a\n1c770be2d45",
+        "Bearer 3f9a\n    1c770be2d45",
+        "Bearer\nfake\nfakemadeupfortests",
+        "Bea\u{200b}rer\u{a0}fake\u{2060}fakemadeupfortests",
+        "\"Bea\"rer fakemadeupfortests",
+        "Bearer%20fake%0Afakemadeupfortests",
+        "Bea%E2%80%8Brer%20fakemadeupfortests",
+        "Ba\u{200b}sic c29tZW9uZTpmYWtl",
+        "Basic c29tZW9u\nZTpmYWtl",
+        "Ba\nsic\nc29t\nZW9uZTpmYWtl",
+        // Among plain words, which must not make it look like one of them.
+        "the longest key which anyone would ever know is FAKE0Made1Up2For\n3The4Tests5Only6789A",
+        // The same as the first two, in base64.
+        "QmVhcmVyIGZha2UKZmFrZW1hZGV1cGZvcnRlc3Rz",
+        "QmVh4oCLcmVyIGZha2VtYWRldXBmb3J0ZXN0cw==",
+        // Other things that are put together from words.
+        "use s\nk-fakemadeupfortests",
+        "the key A\nKIAFAKEFAKEFAKEFAKE",
+        "https://some\none:fa\nke@example.test/",
+    ] {
+        for (field, set) in FIELDS {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, text.into());
+            assert_withheld(&granting_all(request), &format!("{text:?} in {field}"));
+        }
+    }
+}
+
+/// Every shape, cut at every place into two fields.
+#[test]
+fn s_p3_02_6_every_shape_cut_across_fields_is_withheld() {
+    for (shape, text) in credential_shapes() {
+        // Only letters behind `sk-` could be a name, as in `sk-app` and `develop`.
+        let text = text.replace("fakemadeupfortests", "fake2made2up2for2tests");
+        for at in 1..text.len() {
+            let mut request = qualified_merge_snapshot().request;
+            let (first, second) = text.split_at(at);
+            request.resource = first.into();
+            request.target = second.into();
+            assert_withheld(
+                &granting_all(request),
+                &format!("{shape}: {first}|{second}"),
+            );
+        }
+    }
+}
+
+/// Between a name that goes on in the next field and a token that is cut, this is decisive:
+/// a prefix that is cut itself, or digits behind it.
+#[test]
+fn s_p3_02_6_letters_in_the_next_field_do_not_make_a_token() {
+    let with = |resource: &str, target: &str| {
+        let mut request = qualified_merge_snapshot().request;
+        request.resource = resource.into();
+        request.target = target.into();
+        request
+    };
+    assert_kept(with("acme/sk-app", "developmentenvironment"));
+    assert_withheld(
+        &granting_all(with("acme/s", "k-fakemadeupfortests")),
+        "cut in the prefix",
+    );
+    assert_withheld(
+        &granting_all(with("acme/sk-fake", "2made2up2for2tests")),
+        "digits",
+    );
+}
+
+/// No part stays, neither where a text ends in the middle nor in the field beside it.
+#[test]
+fn s_p3_02_6_credential_cut_across_fields_is_withheld() {
+    let whole = "github_pat_FAKE0SECRET0FOR0TESTS";
+    for cut in 1..whole.len() {
+        let (first, second) = whole.split_at(cut);
+        let mut request = qualified_merge_snapshot().request;
+        request.subject = format!("agent-{first}");
+        request.resource = format!("{second}/repo");
+        assert_withheld(&granting_all(request.clone()), &format!("cut at {cut}"));
+        request.subject = "agent-x".into();
+        request.resource = format!("example/{first}");
+        request.target = second.into();
+        assert_withheld(&granting_all(request), &format!("later, cut at {cut}"));
+    }
+}
+
+/// Where the text would travel further than into the audit, it is not handed on either.
+#[test]
+fn s_p3_02_6_nobody_is_asked_with_the_text() {
+    struct Nobody;
+    impl RegistryPort for Nobody {
+        fn grant(&self, _: &AuthorityRequest) -> Result<Option<Grant>, PortError> {
+            panic!("the registry was asked")
+        }
+        fn register_verified(&mut self, _: Grant) -> Result<(), PortError> {
+            unreachable!()
+        }
+        fn revoke(&mut self, _: &str) -> Result<(), PortError> {
+            unreachable!()
+        }
+    }
+    impl PlatformStatusPort for Nobody {
+        fn status(&self, _: &AuthorityRequest) -> Result<PlatformStatus, PortError> {
+            panic!("the platform was asked")
+        }
+    }
+    struct Watching(FakePolicy);
+    impl PolicyPort for Watching {
+        fn policy(&self, request: &AuthorityRequest) -> Result<PolicyStatus, PortError> {
+            assert!(!format!("{request:?}").contains(SECRET));
+            self.0.policy(request)
+        }
+    }
+    let mut world = World::qualified();
+    world.request.resource = format!("example/{SECRET}");
+    world.registry = Box::new(Nobody);
+    world.platform = Box::new(Nobody);
+    let policy = qualified_merge_snapshot().policy.unwrap();
+    world.policy = Box::new(Watching(FakePolicy::new(
+        policy.policy_digest.clone(),
+        policy.loop_fingerprint,
+    )));
+    let event = assert_withheld(&world, "nobody");
+    // What does not come from the request is still there.
+    assert_eq!(event.time, "2026-12-15T00:00:00Z");
+    assert_eq!(event.policy_digest, policy.policy_digest);
+}
+
+/// The caller, who knows the request, gets the ID of the event with the answer. The event
+/// names the action, the pull request and the fields that were at fault.
+#[test]
+fn s_p3_02_6_event_can_be_matched_to_its_request() {
+    let file = temp_file("withheld");
+    let mut store = FileAuditStore::open(&file).unwrap();
+    let mut answers = Vec::new();
+    for number in [7, 8, 8] {
+        let mut world = World::qualified();
+        world.request.pr_number = Some(number);
+        world.request.target = SECRET.into();
+        let decision = world.evaluate_into(&mut store);
+        let refs = &rationale(&decision).evidence_refs;
+        let id = refs.iter().find_map(|r| r.strip_prefix("decision:"));
+        answers.push((number, id.expect("no ID").to_owned()));
+    }
+    let written = lines(&file);
+    assert_eq!(written.len(), answers.len());
+    for ((number, id), line) in answers.iter().zip(&written) {
+        assert_eq!(written.iter().filter(|l| l.contains(id)).count(), 1);
+        assert!(
+            line.contains(&format!("\"decision_id\":\"{id}\"")),
+            "{line}"
+        );
+        assert!(line.contains(&format!("1:{number}")), "{line}");
+        assert!(line.contains("pr.merge") && line.contains("withheld:target"));
+        assert!(!line.contains("FAKE"), "{line}");
+    }
+    assert!(FileAuditStore::open(&file).is_ok());
+}
+
+/// An event is never left out because of the text, whatever else is missing.
+#[test]
+fn s_p3_02_6_withheld_request_is_always_recorded() {
+    for action in [
+        Action::PrMerge,
+        Action::AssetPublish,
+        Action::Forbidden(ForbiddenAction::SelfGrant),
+    ] {
+        let mut world = World::qualified();
+        world.request.action = action;
+        world.request.subject = SECRET.into();
+        world.clock = Box::new(Failing(PortError::Unavailable));
+        world.policy = Box::new(Failing(PortError::Rejected));
+        let event = assert_withheld(&world, action.as_str());
+        assert_eq!(event.action, action.as_str());
+        assert_placeholders(&event, true, true);
+    }
+    // If it cannot be recorded, it is denied all the same and says nothing more.
+    for (fail_id, fail_append) in [(true, false), (false, true)] {
+        let mut world = World::qualified();
+        world.request.subject = SECRET.into();
+        let mut audit = RecordingAudit {
+            fail_id,
+            fail_append,
+            ..Default::default()
+        };
+        let decision = world.evaluate_into(&mut audit);
+        assert_eq!(kind(&decision), "DENIED");
+        assert!(!format!("{decision:?}").contains("FAKE"));
+        let refs = &rationale(&decision).evidence_refs;
+        assert!(!refs.iter().any(|r| r.starts_with("decision:")), "{refs:?}");
+    }
+}
+
+/// A text too long to look through is not recorded unseen.
+#[test]
+fn s_p3_02_6_text_that_is_too_long_is_withheld() {
+    for (length, withheld) in [(4096, false), (4097, true), (3_000_000, true)] {
+        let mut request = qualified_merge_snapshot().request;
+        request.target = "a-".repeat(length / 2) + &"b".repeat(length % 2);
+        let world = granting_all(request);
+        if withheld {
+            assert_withheld(&world, "long");
+        } else {
+            let (_, event) = world.evaluate();
+            assert_eq!(event.target, world.request.target);
+        }
+    }
+}
+
+/// Recorded as it is, and allowed.
+#[track_caller]
+fn assert_kept(request: AuthorityRequest) {
+    let world = granting_all(request);
+    let (decision, event) = world.evaluate();
+    let request = &world.request;
+    assert_eq!(kind(&decision), "ALLOWED", "{request:?}: {decision:?}");
+    assert_eq!(event.subject, request.subject);
+    assert_eq!(event.resource, request.resource);
+    assert_eq!(event.target, request.target);
+    assert_eq!(event.head_sha, request.head_sha);
+    assert_eq!(event.operation_key, OperationKey::for_request(request));
+}
+
+/// Names as they are used every day, some of them from this repository.
+const ORDINARY: [&str; 71] = [
+    "roy791202/AIAD",
+    "acme/flask-app",
+    "acme/task-runner",
+    "acme/disk-tools",
+    "acme/helpdesk-api",
+    "acme/sk-app",
+    "acme/pnpm_workspace_configuration",
+    "acme/kotlin_api_client",
+    "acme/berlin_api_documentation",
+    "acme/linuxapp-release",
+    "acme/roughs_app",
+    "acme/token-service",
+    "acme/secrets",
+    "acme/password_reset",
+    "acme/highs_and_lows",
+    "acme/laughs_everywhere_and_always",
+    "acme/SomeRepositoryName2WithLongDescription",
+    "acme/npm_package_publishing",
+    "acme/basic-lamp",
+    "develop",
+    "main",
+    "release/task-1",
+    "feature/risk-review",
+    "merge-task-executor",
+    "agent-bearer",
+    "agent-basic",
+    "bearerauthenticationmiddleware",
+    "acme/coughp_tests",
+    "sk-learn-for-beginners-and-for-experts",
+    "acme/sk-admin-panel",
+    "acme/aiza-malik-portfolio-and-other-pages",
+    "acme/pypi-agent-release-notes-and-tests",
+    "https://hooks.slack.com/docs",
+    "PD-UIDESIGNER-ASK-01",
+    "PD-P3-DA-AUDIT-02",
+    "feature/PD-P3-DA-AUDIT-02-redact",
+    "feature/PD-P3-DA-DIFFSCOPE-02-Another-Long-Name-2026",
+    "feature/PD-GIT-STASH-PUSH-01-high-tier-review",
+    "feature/pd-alert-gatered-core-01-gate-red",
+    "feature/pd-git-fetch-harden-01-refspec",
+    "feature/PD-P1-IO-PREREQ-IMPL-01-win11-recipe",
+    "feature/cron-next-batch-bundle-notes-submodule",
+    "cursor/git-remove-remote-impl-e1f6",
+    "cursor/bc-10fee6e5-863c-4059-bb8a-8ff69059733e-a6bf",
+    "cursor/bc-5be28ad0-dc1b-40e1-ba1b-2cf98fb8657f-5167",
+    "cursor/discard-file-worktree-438f",
+    "claude/skills-index-structure-f8398d",
+    "claude/winsize-1024x720-4cfc1d",
+    "claude/story-accept-live-json-01-02",
+    "chore/downstream-dec8-cards",
+    "task-list-for-the-release-of-2026",
+    "release/asia-northeast1-rollout",
+    "apps/sgenaxis-desktop/crates/authority/src/app/evaluate.rs",
+    "docs/product-plan/delegated-authority-p3/07-tasks.md",
+    "registry/tasks/M02/s1/green/M05-focused",
+    "agent-123e4567-e89b-12d3-a456-426614174000",
+    "https://github.com/example/repo",
+    "the bearer of news",
+    "support bearer authentication for the api",
+    "the bearer\u{3000}of news and of 2026",
+    "add basic authentication and other options",
+    "basic furniture for everyone",
+    "basic ozonegenerator",
+    "basic anVzdCBzb21lIHRleHQ",
+    "ASIA PACIFIC REGION NORTH EAST",
+    "sk-learn for machine learning tasks",
+    "\u{4f7f}\u{7528}\u{8005}/\u{5c08}\u{6848}",
+    "100%",
+    "a\\b",
+    "a&#b",
+    "%5",
+];
+
+/// Heads of this repository, which stand beside those names.
+const HEADS: [&str; 4] = [
+    "2064d34b7155db560aa3da6c59fd3889ebe623e3",
+    "7f13e1fcf6201f6037bb44adac0a789250f167e2",
+    "b01006f0f76788145c9678d8daf4bdfe510eb437",
+    HEAD,
+];
+
+#[test]
+fn s_p3_02_6_ordinary_names_are_kept() {
+    for (count, name) in ORDINARY.into_iter().enumerate() {
+        for (_, set) in &FIELDS[..3] {
+            let mut request = qualified_merge_snapshot().request;
+            set(&mut request, name.into());
+            // Whitespace that is not a plain blank is refused for another reason.
+            if name.contains('\u{3000}') {
+                let (decision, event) = granting_all(request).evaluate();
+                assert!(!format!("{decision:?}{event:?}").contains("withheld"));
+                continue;
+            }
+            assert_kept(request);
+        }
+        let mut request = qualified_merge_snapshot().request;
+        let head = HEADS[count % HEADS.len()];
+        request.resource = name.into();
+        request.target = "main".into();
+        request.head_sha = Some(head.into());
+        let mut world = granting_all(request);
+        world.set_platform(|p| {
+            p.target = Some("main".into());
+            p.head_sha = Some(head.into());
+        });
+        let (_, event) = world.evaluate();
+        assert_eq!(event.resource, name);
+    }
+}
+
+/// A name is no part of a credential only because of what stands in the next field.
+#[test]
+fn s_p3_02_6_ordinary_names_side_by_side_are_kept() {
+    let names = &ORDINARY[..53];
+    for (i, resource) in names.iter().enumerate() {
+        for step in [1, 7, 20] {
+            let mut request = qualified_merge_snapshot().request;
+            request.resource = (*resource).into();
+            request.target = names[(i + step) % names.len()].into();
+            request.subject = names[(i + 2 * step) % names.len()].into();
+            assert_kept(request);
+        }
+    }
+}
+
+#[test]
+fn s_p3_02_6_ordinary_versions_are_kept() {
+    for (i, head) in HEADS.into_iter().enumerate() {
+        for version in ["1.2.0", "2026.12.26", &format!("1.2.0+{head}"), &head[..12]] {
+            let mut request = support::qualified_publish_snapshot().request;
+            request.resource = ORDINARY[1 + i].into();
+            request.asset.as_mut().unwrap().version = version.into();
+            let (_, event) = granting_all(request.clone()).evaluate();
+            assert_eq!(event.resource, request.resource, "{version}");
+            assert_eq!(event.operation_key, OperationKey::for_request(&request));
+        }
+    }
+}
+
 // --- Audit file ----------------------------------------------------------------------
 
 /// A path of its own under the target directory, with nothing there.

@@ -1292,3 +1292,24 @@ fn s_da_06_7_nothing_is_settled_without_its_record() {
         assert_eq!(world.log(), ["state", "state", "audit fails"]);
     }
 }
+
+/// Such an operation cannot have been sent by `execute`. If there is a record all the same,
+/// it stays open for a person to look at, and the text is not written down.
+#[test]
+fn s_p3_02_6_credential_like_text_is_not_recorded_when_reconciling() {
+    let mut world = World::new();
+    world.platform.set_answers(vec![Ok(merged(|_| ()))]);
+    world.request.resource = format!("example/{SECRET}");
+    let open = record(1, OperationState::InFlight);
+    world.set_record(open.clone());
+    world.forget();
+    assert_eq!(world.reconcile(), Ok(ExecutorOutcome::Reconcile));
+    assert_eq!(world.record(), Some(open));
+    let events = world.events();
+    assert_eq!(events.len(), 1);
+    let written = format!("{:?}", events[0].to_fields());
+    assert!(
+        written.contains("withheld") && !written.contains("FAKE"),
+        "{written}"
+    );
+}
