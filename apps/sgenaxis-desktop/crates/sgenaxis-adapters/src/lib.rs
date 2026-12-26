@@ -23,6 +23,10 @@ pub mod git_write;
 pub mod file_commit;
 #[cfg(all(windows, feature = "std-adapters"))]
 pub use file_commit::StdFileCommit;
+#[cfg(all(windows, feature = "std-adapters"))]
+mod std_creation_cleanup;
+#[cfg(all(windows, feature = "std-adapters"))]
+pub use std_creation_cleanup::StdCreationCleanup;
 
 #[cfg(feature = "std-adapters")]
 pub mod cli_probe;

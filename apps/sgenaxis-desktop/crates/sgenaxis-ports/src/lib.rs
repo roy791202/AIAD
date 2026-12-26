@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+mod creation_cleanup;
 mod deploy;
 mod error;
 mod fs;
@@ -19,6 +20,9 @@ mod path;
 mod process;
 mod random;
 
+pub use creation_cleanup::{
+    CreatedDirectory, CreatedFile, CreationCleanupPort, KeptItem, KeptReason,
+};
 pub use deploy::{
     unsupported_platform_reason, windows_wix_artifact_relpath, windows_wix_supported, DeployCapability,
     DeployPlatform, DeployPort, DeployStatus, DeploySupport, WINDOWS_WIX_FORMAT,
