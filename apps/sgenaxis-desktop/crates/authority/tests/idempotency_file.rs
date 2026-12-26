@@ -167,16 +167,16 @@ struct Runner<'a, 'b>(&'a Process<'b>);
 
 impl CommandRunner for Runner<'_, '_> {
     fn run(&self, _: &str, args: &[&str], _: Option<&Secret>) -> Result<CommandOutput, PortError> {
-        let process = self.0;
+        let program = self.0;
         if args.starts_with(&["pr", "merge"]) {
-            process.remote.sent.fetch_add(1, Ordering::SeqCst);
-            process.has_sent.set(true);
-            *lock(&process.remote.is_merged) = true;
-            (process.after_merge)();
+            program.remote.sent.fetch_add(1, Ordering::SeqCst);
+            program.has_sent.set(true);
+            *lock(&program.remote.is_merged) = true;
+            (program.after_merge)();
         }
         Ok(CommandOutput {
             exit_code: Some(0),
-            stdout: process.remote.pull(),
+            stdout: program.remote.pull(),
             stderr: String::new(),
         })
     }
@@ -355,15 +355,15 @@ fn s_p3_04_1_duplicate_noop() {
 fn s_p3_04_2_different_head_new_op() {
     let (remote, file) = (Remote::new(), new_file("different_head"));
     assert_ne!(key(HEAD), key(OTHER_HEAD));
-    let process = Process::start(&remote, &file);
-    assert_eq!(process.execute(&file, HEAD), Ok(COMPLETE));
+    let program = Process::start(&remote, &file);
+    assert_eq!(program.execute(&file, HEAD), Ok(COMPLETE));
     remote.push(OTHER_HEAD);
-    assert_eq!(process.state(OTHER_HEAD), None);
-    assert_eq!(process.execute(&file, OTHER_HEAD), Ok(COMPLETE));
+    assert_eq!(program.state(OTHER_HEAD), None);
+    assert_eq!(program.execute(&file, OTHER_HEAD), Ok(COMPLETE));
     assert_eq!(remote.sent(), 2);
     // Each has a record of its own.
     for head in [HEAD, OTHER_HEAD] {
-        let again = process.execute(&file, head);
+        let again = program.execute(&file, head);
         assert_eq!(again, Ok(ExecutorOutcome::NoDuplicateEffect));
     }
     assert_eq!(remote.sent(), 2);
@@ -407,11 +407,11 @@ fn s_p3_04_8_not_shown_after_restart_stays_in_flight() {
     first.after_merge = &stop_unseen;
     ends(|| first.execute(&file, HEAD));
     for _ in 0..3 {
-        let process = Process::start(&remote, &file);
-        for answer in [process.execute(&file, HEAD), process.reconcile(&file, HEAD)] {
+        let program = Process::start(&remote, &file);
+        for answer in [program.execute(&file, HEAD), program.reconcile(&file, HEAD)] {
             assert_eq!(answer, Ok(ExecutorOutcome::Reconcile));
         }
-        assert_eq!(process.state(HEAD), Some(OperationState::InFlight));
+        assert_eq!(program.state(HEAD), Some(OperationState::InFlight));
     }
     assert_eq!(remote.sent(), 1);
 }
@@ -422,13 +422,13 @@ fn s_p3_04_8_lost_or_damaged_records_send_nothing() {
     let (remote, file) = (Remote::new(), new_file("engine_damaged"));
     let mut store = open(&file);
     store.reserve(&key(HEAD), 1, NOW).unwrap();
-    let process = Process::start(&remote, &file);
+    let program = Process::start(&remote, &file);
     let text = fs::read(&file).unwrap();
     fs::write(&file, &text[..text.len() - 1]).unwrap();
-    let cut = process.execute_with(&mut store, HEAD);
+    let cut = program.execute_with(&mut store, HEAD);
     assert!(matches!(cut, Err(Refusal::Blocked(_))), "{cut:?}");
     fs::remove_file(&file).unwrap();
-    let gone = process.execute_with(&mut store, HEAD);
+    let gone = program.execute_with(&mut store, HEAD);
     assert!(matches!(gone, Err(Refusal::Blocked(_))), "{gone:?}");
     assert!(!file.exists());
     assert_eq!(remote.sent(), 0);
@@ -445,14 +445,14 @@ fn s_p3_04_9_two_processes_one_send() {
             let wait = || {
                 other_is_through.wait();
             };
-            let mut process = Process::start(&remote, &file);
-            process.preflight = Cell::new(Some(&preflight));
-            process.after_merge = &wait;
-            let outcome = process.execute(&file, HEAD);
-            if !process.has_sent.get() {
+            let mut program = Process::start(&remote, &file);
+            program.preflight = Cell::new(Some(&preflight));
+            program.after_merge = &wait;
+            let outcome = program.execute(&file, HEAD);
+            if !program.has_sent.get() {
                 other_is_through.wait();
             }
-            (process.has_sent.get(), outcome)
+            (program.has_sent.get(), outcome)
         };
         let mut answers = std::thread::scope(|scope| {
             let threads = [scope.spawn(run), scope.spawn(run)];

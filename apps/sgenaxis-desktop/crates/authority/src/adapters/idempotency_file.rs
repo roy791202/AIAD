@@ -178,9 +178,7 @@ struct Log {
 
 impl Log {
     fn records(&self) -> Result<Records, PortError> {
-        let complete = self.text.ends_with('\n').then(|| self.replay(None));
-        let (records, _) = complete.ok_or_else(|| unavailable("end in an incomplete line"))??;
-        Ok(records)
+        Ok(self.replay(None)?.0)
     }
 
     /// The records right after the entry with this ID, and whether it took effect. What
@@ -321,7 +319,7 @@ impl Entry {
         )
     }
 
-    /// Only a line exactly as [`Entry::to_line`] writes it. `serde_json` would silently keep
+    /// Only a line exactly as [`Entry::to_line`] writes it, its end included. `serde_json` would silently keep
     /// the last of two equal fields; the comparison refuses that and every other field.
     fn from_line(line: &str) -> Option<Self> {
         let Value::Object(fields) = serde_json::from_str(line).ok()? else {
