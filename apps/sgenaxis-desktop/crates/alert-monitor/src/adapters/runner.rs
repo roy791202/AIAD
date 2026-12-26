@@ -26,10 +26,11 @@ use crate::app::branch_watch::{
     notify, stalled, survey, Notified, Notifying, Sources, GITHUB_DOWN,
 };
 use crate::app::escalate::{escalate, Escalating, EscalationOutcome};
+use crate::app::fix_card::{fix_cards, FixCardOutcome, FixCards};
 use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
     BoardReadPort, BoardWritePort, ClockPort, GitHubStatusPort, MainCiPort, MainRuns, MergedPull,
-    NotifierPort, PortError, PullPage, PullRequestPort, ThresholdConfigPort,
+    MonitorStatePort, NotifierPort, PortError, PullPage, PullRequestPort, ThresholdConfigPort,
 };
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -162,13 +163,23 @@ Turned off again, the next completed check in write mode takes the field off. In
 observe mode, or with the monitor off, board restore does. A field that somebody
 changed has to be removed by hand.
 
+With alert_monitor.fix_cards.enabled in config.json, tick in write mode also opens
+a red card FIX-PR<number>-<commit> on docs/board.json when the CI of main fails
+after a pull request was merged, one for each time main turns red. It looks at
+the last 100 runs of all workflows for pushes to main. Once main passes, the card
+gets a note, nothing else: closing it is up to you. A card that you delete is not
+opened again. board restore takes the cards off, and the next check in write mode
+puts them back. To keep one, commit it with the change that repairs main: a pull
+request that changes only the board may not add a card.
+
 Environment:
   ALERT_MONITOR_TELEGRAM_TOKEN, ALERT_MONITOR_TELEGRAM_CHAT_ID
                           The Telegram bot and who gets the messages. Needed only
                           for those messages. They cannot be given as options.
   ALERT_MONITOR_GH_TOKEN  Read-only GitHub token. Needed only when a stale card
                           has a pull request, or a Task that is not Done has a
-                          branch. It cannot be given as an option.
+                          branch, or FIX cards are turned on. It cannot be given
+                          as an option.
 
 Exit codes:
   0  done, or the monitor is off
@@ -299,6 +310,9 @@ impl Outside for System {
     }
     fn pulls(&self, repo: &str, token: Option<String>) -> Box<dyn PullRequestPort> {
         Box::new(GhPulls::new(ProcessGhRunner, token, repo))
+    }
+    fn main_ci(&self, repo: &str, token: Option<String>) -> Box<dyn MainCiPort> {
+        Box::new(self.github(repo, token))
     }
     fn notifier(&self) -> Result<Box<dyn NotifierPort>, PortError> {
         let channel = TelegramSend::from_env().map_err(|e| match e {
@@ -972,8 +986,10 @@ fn check_board<O: Outside>(
 ) -> Result<Report, PortError> {
     let mut state = HeldState::new(StateFile::new(&files.state));
     let began = parse_rfc3339(&outside.clock().now_rfc3339());
+    let main_ci = outside.main_ci(config.repo(), token.clone());
     let github = outside.github(config.repo(), token);
     let checked_at = head.clone();
+    let mut fixed = FixCardOutcome::default();
     let mut escalated = EscalationOutcome::default();
     let mut tick = |read: &dyn BoardReadPort, write: &mut dyn BoardWritePort| {
         ScheduledTick::new().run(read, write, &*outside.clock(), config, &github, &mut state)
@@ -1009,6 +1025,29 @@ fn check_board<O: Outside>(
                 let now = outside.clock().now_rfc3339();
                 outcome.failure = board.review(&outcome, &baseline, &now).err();
             }
+            if outcome.failure.is_none() && config.opens_fix_cards() {
+                fixed = fix_cards(FixCards {
+                    read: &board,
+                    write: &mut write,
+                    known: &board,
+                    ci: &*main_ci,
+                    clock: &*outside.clock(),
+                    thresholds: config,
+                    repo: config.repo(),
+                    since: parse_rfc3339(baseline.enabled_at()),
+                    began,
+                    is_github_down: outcome.degraded.is_some(),
+                });
+                outcome.failure = fixed.failure.take();
+                outcome.warnings.append(&mut fixed.warnings);
+                if fixed.is_degraded && outcome.degraded.is_none() {
+                    let now = outside.clock().now_rfc3339();
+                    state.record_degraded_tick(&now, GITHUB_DOWN)?;
+                }
+                for line in &fixed.messages {
+                    let _ = writeln!(out, "{}", line.escape_debug());
+                }
+            }
             // Only once everything about the check itself is saved.
             if let (None, Some(after_red_minutes)) =
                 (&outcome.failure, config.escalate_after_red_minutes())
@@ -1026,7 +1065,7 @@ fn check_board<O: Outside>(
                     github: &github,
                     after_red_minutes,
                     began,
-                    is_github_down: outcome.degraded.is_some(),
+                    is_github_down: outcome.degraded.is_some() || fixed.is_degraded,
                 });
                 // These are printed.
                 let unsent = escalated.not_delivered.iter_mut();
@@ -1089,10 +1128,10 @@ fn check_board<O: Outside>(
     }
     if let Some(why) = &outcome.degraded {
         say(format!("degraded: {why}. {}", token_state.github_unread()));
-    } else if escalated.is_degraded {
+    } else if escalated.is_degraded || fixed.is_degraded {
         say(format!("degraded: {}", token_state.github_unread()));
     }
-    let is_degraded = outcome.degraded.is_some() || escalated.is_degraded;
+    let is_degraded = outcome.degraded.is_some() || escalated.is_degraded || fixed.is_degraded;
     let (code, reason) = if let Some(why) = stopped {
         say(why.advice.into());
         (why.code, why.reason)

@@ -7,6 +7,9 @@ use common::{git, isolate, try_git};
 use eluslot_alert_monitor::adapters::boardjson::BoardJsonFile;
 use eluslot_alert_monitor::adapters::github::{GhCliGitHub, GhRunner};
 use eluslot_alert_monitor::adapters::runner::{run, Files, Outside};
+use eluslot_alert_monitor::app::fix_card::{fix_cards, FixCardOutcome, FixCards};
+use eluslot_alert_monitor::app::run_tick::parse_rfc3339;
+use eluslot_alert_monitor::core::snapshot::{CardStatus, Thresholds};
 use eluslot_alert_monitor::ports::*;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -720,6 +723,163 @@ fn should_not_judge_an_answer_it_does_not_understand() {
     }
 }
 
+/// The same workflow ran twice for one commit: the later one counts, in any order.
+#[test]
+fn should_count_the_latest_run_of_a_workflow() {
+    for is_reversed in [false, true] {
+        let r = Repo::new();
+        r.gh.0.merged(&[(8, "failure")]);
+        let mut later = r.gh.0.runs.borrow()[0].clone();
+        later["id"] = json!(900);
+        later["conclusion"] = json!("success");
+        r.gh.0.runs.borrow_mut().push(later);
+        if is_reversed {
+            r.gh.0.runs.borrow_mut().reverse();
+        }
+        r.tick(AT_3, 0);
+        assert_eq!(r.fixes(), [""; 0]);
+    }
+}
+
+/// `fix_cards` alone, with ports that count what they are asked.
+#[derive(Default)]
+struct Ports {
+    conflicts: usize,
+    asked: Cell<usize>,
+    created: usize,
+    commits: usize,
+}
+struct Writes<'a>(&'a mut Ports);
+struct Asked<'a>(&'a Cell<usize>);
+impl MainCiPort for Asked<'_> {
+    fn merged_pulls(&self, limit: Duration) -> Result<Vec<MergedPull>, PortError> {
+        assert_eq!(limit, Duration::from_secs(5));
+        self.0.set(self.0.get() + 1);
+        Ok(vec![MergedPull {
+            number: 8,
+            author: None,
+            branch: "x".into(),
+            commit: sha(8),
+            merged_at: AT_3.into(),
+        }])
+    }
+    fn main_runs(&self, _: Duration) -> Result<MainRuns, PortError> {
+        self.0.set(self.0.get() + 1);
+        let runs = vec![MainRun {
+            id: 1,
+            commit: sha(8),
+            created_at: AT_3.into(),
+            result: RunResult::Failed,
+        }];
+        Ok(MainRuns {
+            runs,
+            is_complete: true,
+        })
+    }
+}
+struct Empty;
+impl BoardReadPort for Empty {
+    fn cards(&self) -> Result<Vec<CardView>, PortError> {
+        Ok(Vec::new())
+    }
+}
+impl FixCardPort for Empty {
+    fn fix_cards(&self) -> Vec<KnownFixCard> {
+        Vec::new()
+    }
+}
+impl ThresholdConfigPort for Empty {
+    fn thresholds(&self, _: CardStatus) -> Thresholds {
+        unreachable!()
+    }
+    fn github_budget_seconds(&self) -> u64 {
+        60
+    }
+}
+impl BoardWritePort for Writes<'_> {
+    fn set_light(&mut self, _: &str, _: WritableLight, _: &str) -> Result<(), PortError> {
+        unreachable!()
+    }
+    fn append_note(&mut self, _: &str, _: &str) -> Result<(), PortError> {
+        unreachable!()
+    }
+    fn append_history(&mut self, _: &str, _: &str) -> Result<(), PortError> {
+        unreachable!()
+    }
+    fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError> {
+        self.0.created += 1;
+        Ok(fix.id())
+    }
+    fn commit(&mut self) -> CommitReport {
+        self.0.commits += 1;
+        CommitReport {
+            conflict: self.0.commits <= self.0.conflicts,
+            ..CommitReport::default()
+        }
+    }
+}
+
+/// The check began `seconds` ago, of the 60 it has for GitHub.
+fn alone(ports: &mut Ports, seconds: i64, is_github_down: bool) -> FixCardOutcome {
+    let asked = Cell::new(0);
+    let out = fix_cards(FixCards {
+        read: &Empty,
+        write: &mut Writes(ports),
+        known: &Empty,
+        ci: &Asked(&asked),
+        clock: &Clock(AT_4),
+        thresholds: &Empty,
+        repo: "owner/name",
+        since: parse_rfc3339(BASELINE),
+        began: parse_rfc3339(AT_4).map(|t| t - seconds),
+        is_github_down,
+    });
+    ports.asked = asked;
+    out
+}
+
+#[test]
+fn should_ask_only_within_the_time_of_the_check() {
+    for (seconds, is_down, asked) in [(55, false, 2), (60, false, 0), (55, true, 0)] {
+        let mut ports = Ports::default();
+        let out = alone(&mut ports, seconds, is_down);
+        assert_eq!((ports.asked.get(), ports.created), (asked, asked / 2));
+        assert_eq!(out.is_degraded, asked == 0);
+        assert_eq!(out.failure, None);
+    }
+}
+
+#[test]
+fn should_give_up_when_the_board_changes_again() {
+    for (conflicts, commits) in [(0, 1), (1, 2), (2, 2)] {
+        let mut ports = Ports {
+            conflicts,
+            ..Ports::default()
+        };
+        let out = alone(&mut ports, 55, false);
+        assert_eq!((ports.commits, ports.asked.get()), (commits, 2));
+        assert_eq!(out.failure.is_some(), conflicts == 2);
+        assert_eq!(out.messages.len(), usize::from(conflicts < 2));
+    }
+}
+
+/// A card with no room for another note is no reason to fail the check.
+#[test]
+fn should_only_warn_when_the_recovery_cannot_be_noted() {
+    let r = Repo::new();
+    r.gh.0.merged(&[(8, "failure")]);
+    r.tick(AT_3, 0);
+    r.edit(|b| {
+        let note = b["items"][1]["notes"][0].clone();
+        b["items"][1]["notes"] = json!(vec![note; 100]);
+    });
+    let before = r.board();
+    r.gh.0.merged(&[(9, "success")]);
+    let text = r.tick(AT_4, 0);
+    assert!(text.contains(&format!("no note on {}", id(8))), "{text}");
+    assert_eq!(r.board(), before);
+}
+
 // ---- alert_monitor.fix_cards ----
 
 #[test]
@@ -917,6 +1077,8 @@ fn should_know_the_card_after_an_interruption() {
         assert_eq!(r.marks()["fixCards"][0]["state"], "written");
         assert_eq!(r.marks()["fixCards"].as_array().unwrap().len(), 1);
         // `board restore` finishes it as well.
+        let mut marks = r.marks();
+        marks["fixCards"][0]["state"] = json!("pending");
         fs::write(r.files().marks, marks.to_string()).unwrap();
         r.restore(0);
         assert_eq!(r.board(), main);

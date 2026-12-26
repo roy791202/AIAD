@@ -29,9 +29,12 @@ use std::rc::Rc;
 /// The field next to the cards that tells whether the monitor is alive.
 pub const MONITOR: &str = "monitor";
 const ACTOR: &str = "monitor";
+const FIX_STATUS: &str = "Todo";
 const MAX_NOTES: usize = 100;
 const MAX_HISTORY: usize = 200;
 const MAX_REASON: usize = 200;
+const MAX_TITLE: usize = 300;
+const MAX_OWNER: usize = 200;
 const MAX_NOTE: usize = 2000;
 const MAX_HISTORY_NOTE: usize = 1000;
 const TEMP_MARK: &str = ".monitor-";
@@ -52,6 +55,7 @@ struct State {
     /// File content as last read or written: what staged changes are based on.
     baseline: Option<String>,
     staged: Vec<Staged>,
+    new_cards: Vec<FixCardSpec>,
     /// The new content of [`MONITOR`]; `Some(None)` removes it.
     monitor: Option<Option<Value>>,
     warnings: Vec<String>,
@@ -351,11 +355,22 @@ fn set_string(text: &mut String, open: usize, key: &str, value: &str, nl: &str) 
 
 /// Append an object to the array member `key`, creating the array if needed.
 fn push_object(text: &mut String, open: usize, key: &str, fields: &[(&str, &str)], nl: &str) {
+    push_item(text, open, key, |indent| object(fields, indent, nl), nl);
+}
+
+/// [`push_object`] with whatever `item` makes for an indentation, `None` in one line.
+fn push_item(
+    text: &mut String,
+    open: usize,
+    key: &str,
+    item: impl Fn(Option<&str>) -> String,
+    nl: &str,
+) {
     let span = member(text, open, key);
     if let Some(span) = span.clone().filter(|s| text.as_bytes()[s.start] == b'[') {
         if let Some((_, last)) = children(text, span.start).pop() {
             let indent = indent_at(text, last.start).map(str::to_string);
-            let item = object(fields, indent.as_deref(), nl);
+            let item = item(indent.as_deref());
             let sep = match &indent {
                 Some(ind) => format!(",{nl}{ind}{item}"),
                 None => format!(",{item}"),
@@ -369,10 +384,10 @@ fn push_object(text: &mut String, open: usize, key: &str, fields: &[(&str, &str)
     let array = match &key_indent {
         Some(ind) => {
             let inner = format!("{ind}  ");
-            let item = object(fields, Some(&inner), nl);
+            let item = item(Some(&inner));
             format!("[{nl}{inner}{item}{nl}{ind}]")
         }
-        None => format!("[{}]", object(fields, None, nl)),
+        None => format!("[{}]", item(None)),
     };
     match span {
         Some(span) => text.replace_range(span, &array),
@@ -392,6 +407,50 @@ fn card_spans(text: &str) -> Vec<Range<usize>> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The text of a new FIX card. `now` stands for every time that is not given.
+fn fix_card_text(fix: &FixCardSpec, now: &str, indent: Option<&str>, nl: &str) -> String {
+    let opened = fix.opened_at.as_deref().unwrap_or(now);
+    let id = fix.id();
+    let mut fields = vec![
+        ("id", id.as_str()),
+        ("level", "Task"),
+        ("title", &fix.title),
+        ("status", FIX_STATUS),
+        ("light", "Red"),
+        ("lightReason", &fix.reason),
+    ];
+    if !fix.owner.is_empty() {
+        fields.push(("owner", &fix.owner));
+    }
+    fields.extend([
+        ("tdd", "None"),
+        ("ci", "None"),
+        ("createdAt", opened),
+        ("updatedAt", opened),
+    ]);
+    let mut card = object(&fields, indent, nl);
+    for note in &fix.notes {
+        let at = note.at.as_deref().unwrap_or(now);
+        let fields = [("at", at), ("by", ACTOR), ("text", &note.text)];
+        push_object(&mut card, 0, "notes", &fields, nl);
+    }
+    let history = [
+        ("at", opened),
+        ("from", "(new)"),
+        ("to", FIX_STATUS),
+        ("by", ACTOR),
+        ("note", &fix.reason),
+    ];
+    push_object(&mut card, 0, "history", &history, nl);
+    card
+}
+
+/// The FIX card as `commit` writes it, if all its times are given.
+pub(super) fn fix_card(fix: &FixCardSpec) -> Value {
+    let text = fix_card_text(fix, "", None, "\n");
+    serde_json::from_str(&text).unwrap_or_default()
 }
 
 /// The new text of one card (its opening brace at offset 0), or why it may not
@@ -500,6 +559,7 @@ impl BoardJsonFile {
     fn write_staged(
         &self,
         staged: &[Staged],
+        new_cards: &[FixCardSpec],
         monitor: Option<Option<Value>>,
         report: &mut CommitReport,
     ) -> Result<(), PortError> {
@@ -536,7 +596,24 @@ impl BoardJsonFile {
                     .push((change.card_id.clone(), e.to_string())),
             }
         }
-        if edits.is_empty() && monitor.is_none() {
+        let items = board.get("items").and_then(Value::as_array);
+        let mut taken: Vec<String> = items
+            .ok_or_else(|| rejected("board has no items array"))?
+            .iter()
+            .map(|c| str_of(c, "id").into())
+            .collect();
+        let mut added = Vec::new();
+        for fix in new_cards {
+            let id = fix.id();
+            if taken.contains(&id) {
+                let why = rejected("a card with this id is there already").to_string();
+                report.rejected.push((id, why));
+            } else {
+                taken.push(id);
+                added.push(fix);
+            }
+        }
+        if edits.is_empty() && added.is_empty() && monitor.is_none() {
             return Ok(());
         }
         // Back to front, so earlier spans stay valid.
@@ -545,9 +622,13 @@ impl BoardJsonFile {
         for (span, new) in edits {
             text.replace_range(span, &new);
         }
+        let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
+        let root = skip_ws(text.as_bytes(), bom);
+        for fix in added {
+            let card = |indent: Option<&str>| fix_card_text(fix, &now, indent, nl);
+            push_item(&mut text, root, "items", card, nl);
+        }
         if let Some(content) = monitor {
-            let bom = if text.starts_with('\u{feff}') { 3 } else { 0 };
-            let root = skip_ws(text.as_bytes(), bom);
             let content = content.map(|c| styled(&c, &text, root, nl));
             match (member(&text, root, MONITOR), content) {
                 (Some(span), Some(content)) => text.replace_range(span, &content),
@@ -592,6 +673,7 @@ impl BoardReadPort for BoardJsonFile {
         let mut state = self.state.borrow_mut();
         state.baseline = Some(text);
         state.staged.clear();
+        state.new_cards.clear();
         state.monitor = None;
         state.warnings = warnings;
         Ok(cards)
@@ -628,17 +710,36 @@ impl BoardWritePort for BoardJsonFile {
         Ok(())
     }
 
-    fn create_fix_card(&mut self, _fix: &FixCardSpec) -> Result<String, PortError> {
-        Err(rejected(
-            "FIX cards are not implemented (PD-ALERT-FIXCARD-01)",
-        ))
+    fn create_fix_card(&mut self, fix: &FixCardSpec) -> Result<String, PortError> {
+        let is_id = fix.commit.len() == 40 && fix.commit.bytes().all(|b| b.is_ascii_hexdigit());
+        if fix.pr == 0 || !is_id {
+            return Err(rejected("a FIX card needs a pull request and its commit"));
+        }
+        check_text("title", &fix.title, MAX_TITLE)?;
+        check_text("lightReason", &fix.reason, MAX_REASON)?;
+        if !fix.owner.is_empty() {
+            check_text("owner", &fix.owner, MAX_OWNER)?;
+        }
+        if fix.notes.len() > MAX_NOTES {
+            return Err(rejected(format!("more than {MAX_NOTES} notes")));
+        }
+        for note in &fix.notes {
+            check_text("note", &note.text, MAX_NOTE)?;
+        }
+        let mut times = fix.notes.iter().map(|n| &n.at).chain([&fix.opened_at]);
+        if times.any(|t| t.as_deref().is_some_and(|t| parse_rfc3339(t).is_none())) {
+            return Err(rejected("a time of the FIX card is not RFC 3339"));
+        }
+        self.state.borrow_mut().new_cards.push(fix.clone());
+        Ok(fix.id())
     }
 
     fn commit(&mut self) -> CommitReport {
-        let (staged, monitor, warnings) = {
+        let (staged, new_cards, monitor, warnings) = {
             let mut state = self.state.borrow_mut();
             (
                 std::mem::take(&mut state.staged),
+                std::mem::take(&mut state.new_cards),
                 state.monitor.take(),
                 std::mem::take(&mut state.warnings),
             )
@@ -647,8 +748,8 @@ impl BoardWritePort for BoardJsonFile {
             warnings,
             ..CommitReport::default()
         };
-        if !staged.is_empty() || monitor.is_some() {
-            if let Err(e) = self.write_staged(&staged, monitor, &mut report) {
+        if !staged.is_empty() || !new_cards.is_empty() || monitor.is_some() {
+            if let Err(e) = self.write_staged(&staged, &new_cards, monitor, &mut report) {
                 report.failure = Some(e);
             }
         }

@@ -5,8 +5,10 @@
 //! Any failure (no token, no `gh`, network, timeout, bad JSON) is an `Err`;
 //! `Rejected` is kept for failures that concern one pull request only.
 use crate::adapters::process_tree::{self, ProcessTree};
+use crate::app::run_tick::parse_rfc3339;
 use crate::ports::{
-    CiState, GitHubStatus, GitHubStatusPort, MainCiPort, MainRuns, MergedPull, PortError,
+    CiState, GitHubStatus, GitHubStatusPort, MainCiPort, MainRun, MainRuns, MergedPull, PortError,
+    RunResult,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -355,13 +357,122 @@ fn rollup_item_state(item: &Value) -> CiState {
     conclusion_state(str_of(item, "status"), str_of(item, "conclusion"))
 }
 
+impl<R: GhRunner> GhCliGitHub<R> {
+    /// Ask GitHub for `repos/<repo>/<path>`. Only GET, and nothing it says is repeated.
+    fn get(&self, path: &str, limit: Duration) -> Result<Value, PortError> {
+        let unavailable = |why: &str| PortError::Unavailable(why.into());
+        let token = self.token()?;
+        let is_name = |part: &str| !part.is_empty() && !part.starts_with('.');
+        let is_repo = self.repo.split_once('/');
+        if !is_repo.is_some_and(|(owner, name)| is_name(owner) && is_name(name)) {
+            return Err(unavailable("GitHub repository not configured"));
+        }
+        let path = format!("repos/{}/{path}", self.repo);
+        let text = self
+            .runner
+            .run_within(&["api", "--method", "GET", &path], token, limit)
+            .map_err(|_| unavailable("GitHub did not answer"))?;
+        serde_json::from_str(&text).map_err(|_| unavailable(UNEXPECTED))
+    }
+}
+
+const UNEXPECTED: &str = "GitHub returned an unexpected list";
+
+/// Only what was pushed to `main` counts: a pull request can come from a branch of the
+/// same name.
 impl<R: GhRunner> MainCiPort for GhCliGitHub<R> {
-    fn merged_pulls(&self, _limit: Duration) -> Result<Vec<MergedPull>, PortError> {
-        Err(PortError::Unavailable("not implemented".into()))
+    fn merged_pulls(&self, limit: Duration) -> Result<Vec<MergedPull>, PortError> {
+        let query = "state=closed&base=main&sort=updated&direction=desc&per_page=100";
+        let list = self.get(&format!("pulls?{query}"), limit)?;
+        // `null` if it was closed without a merge.
+        let is_merged = |p: &&Value| p.get("merged_at") != Some(&Value::Null);
+        list.as_array()
+            .and_then(|l| l.iter().filter(is_merged).map(merged_pull).collect())
+            .ok_or_else(|| PortError::Unavailable(UNEXPECTED.into()))
     }
-    fn main_runs(&self, _limit: Duration) -> Result<MainRuns, PortError> {
-        Err(PortError::Unavailable("not implemented".into()))
+
+    fn main_runs(&self, limit: Duration) -> Result<MainRuns, PortError> {
+        let query = "branch=main&event=push&per_page=100";
+        let list = self.get(&format!("actions/runs?{query}"), limit)?;
+        main_runs(&list).ok_or_else(|| PortError::Unavailable(UNEXPECTED.into()))
     }
+}
+
+/// A full commit id in lower case.
+fn commit_id(v: &Value) -> Option<String> {
+    let is_hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    let id = v
+        .as_str()
+        .filter(|t| t.len() == 40 && t.bytes().all(is_hex));
+    id.map(String::from)
+}
+
+fn time(v: &Value) -> Option<String> {
+    let time = v.as_str().filter(|t| parse_rfc3339(t).is_some());
+    time.map(String::from)
+}
+
+/// A login of the kind GitHub gives, also of an app. Anything else could be a link or a
+/// hidden character.
+fn login(v: &Value) -> Option<String> {
+    let text = v.as_str()?;
+    let name = text.strip_suffix("[bot]").unwrap_or(text);
+    let is_known = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    let is_login = (1..=39).contains(&name.len())
+        && name.bytes().all(is_known)
+        && name.as_bytes()[0].is_ascii_alphanumeric();
+    is_login.then(|| text.into())
+}
+
+fn merged_pull(item: &Value) -> Option<MergedPull> {
+    if item["base"]["ref"].as_str() != Some("main") {
+        return None;
+    }
+    Some(MergedPull {
+        number: item["number"].as_u64()?,
+        author: login(&item["user"]["login"]),
+        branch: item["head"]["ref"].as_str()?.into(),
+        commit: commit_id(&item["merge_commit_sha"])?,
+        merged_at: time(&item["merged_at"])?,
+    })
+}
+
+fn main_runs(list: &Value) -> Option<MainRuns> {
+    let items = list["workflow_runs"].as_array()?;
+    let mut latest: Vec<(u64, MainRun)> = Vec::new();
+    for item in items {
+        if item["event"].as_str() != Some("push") || item["head_branch"].as_str() != Some("main") {
+            return None;
+        }
+        let workflow = item["workflow_id"].as_u64()?;
+        let run = MainRun {
+            id: item["id"].as_u64()?,
+            commit: commit_id(&item["head_sha"])?,
+            created_at: time(&item["created_at"])?,
+            result: match (item["status"].as_str()?, item["conclusion"].as_str()) {
+                ("completed", Some("success" | "neutral")) => RunResult::Passed,
+                ("completed", Some("failure" | "timed_out" | "startup_failure")) => {
+                    RunResult::Failed
+                }
+                ("completed", Some("skipped")) => RunResult::Skipped,
+                ("completed", _) => RunResult::Unclear,
+                _ => RunResult::Running,
+            },
+        };
+        let same = latest
+            .iter_mut()
+            .find(|(of, r)| *of == workflow && r.commit == run.commit);
+        match same {
+            Some((_, known)) if known.id >= run.id => {}
+            Some((_, known)) => *known = run,
+            None => latest.push((workflow, run)),
+        }
+    }
+    let total = usize::try_from(list["total_count"].as_u64()?).ok()?;
+    Some(MainRuns {
+        runs: latest.into_iter().map(|(_, run)| run).collect(),
+        is_complete: total <= items.len(),
+    })
 }
 
 impl<R: GhRunner> GitHubStatusPort for GhCliGitHub<R> {
