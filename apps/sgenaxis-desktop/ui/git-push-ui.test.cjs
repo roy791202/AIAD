@@ -207,6 +207,7 @@ for (const [name, field, value] of [
 for (const [name, options, pattern] of [
   ["no repository", { unbound: true, dto: { status: "not_run", message: "尚未綁定專案" } }, /沒有可用的 Git 儲存庫.*尚未綁定專案/],
   ["no remote", { dto: summary({ remotes: [], upstream: null, ahead: 0 }) }, /尚未設定遠端/],
+  ["detached HEAD as the host reports it", { dto: summary({ branch: "HEAD", upstream: null, ahead: 0 }) }, /不在任何分支/],
   ["detached HEAD", { dto: summary({ branch: null, upstream: null, ahead: 0 }) }, /不在任何分支/],
   ["writes off", { dto: summary({ writes_enabled: false }) }, /寫入閘門關閉/],
 ]) {
