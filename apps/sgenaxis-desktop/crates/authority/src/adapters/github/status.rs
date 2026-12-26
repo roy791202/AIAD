@@ -6,7 +6,10 @@
 //!
 //! A gate passes only on a clear answer from its designated source, for the head that was
 //! read. `acceptance`, `review`, `security` and `post_merge` have no source yet (D-P3-2 to
-//! D-P3-5), so they are unknown. The changed files are told completely or not at all.
+//! D-P3-5), so they are unknown. The changed files are told completely or not at all,
+//! and not if one of them is a link or a submodule, or can be executed when it could not be
+//! before, or the other way round: the platform's list does not show that, so the trees of
+//! both commits are compared, and all of the pull request is left to the Owner.
 use super::pull::{merge_id, path_of, Pull};
 use super::text::{is_commit, is_repository, parsed};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
@@ -16,7 +19,7 @@ use crate::core::contracts::{
 use crate::ports::{PlatformStatusPort, PortError};
 use serde_json::Value;
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A check that has to pass. The name alone proves nothing: it counts only as a job of this
 /// workflow file, started by the pull request, for its head.
@@ -69,7 +72,7 @@ impl PlatformStatusPort for GitHubStatus<'_> {
         // The path is made of what was requested, and only if that is the real base.
         let is_ruled = before.base.as_ref() == Some(&request.target)
             && has_merge_rules(&api, repository, &request.target);
-        let files = changed_files(&api, repository, number, &before);
+        let files = diff_paths(&api, repository, number, &before);
         // Read last, as GitHub works out whether it can be merged only when asked.
         let pull = read()?;
         if (&pull.head, &pull.base) != (&before.head, &before.base) {
@@ -187,14 +190,45 @@ fn has_merge_rules(api: &Api<'_>, repository: &str, branch: &str) -> bool {
 }
 
 /// Every path that the pull request touches: the old and the new one of a rename or a copy.
-/// `None` unless the list holds as many files as were announced, each one once and of the
-/// commits that belong to the pull request, and all of them can be read.
-fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> Option<Vec<String>> {
+/// `None` unless the list is complete, both trees show the same changes and nothing about
+/// these files is left to the Owner.
+fn diff_paths(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> Option<Vec<String>> {
+    let (changes, removed_at) = changed_files(api, repository, number, pull)?;
+    let base = merge_base(api, repository, pull)?;
+    if removed_at.iter().any(|commit| *commit != base) {
+        return None;
+    }
+    let before = tree(api, repository, &base)?;
+    let after = tree(api, repository, &pull.head)?;
+    may_be_merged(&changes, &before, &after)?;
+    let paths = changes.into_iter().flat_map(|change| {
+        let source = change.source.map(|(paths, _)| paths);
+        [change.paths, source.unwrap_or_default()].concat()
+    });
+    Some(paths.collect())
+}
+
+/// One entry of the list. A name in quotes can be read in two ways, so it has two paths.
+struct Change {
+    paths: Vec<String>,
+    /// What it was made from, and whether by renaming it rather than by copying it.
+    source: Option<(Vec<String>, bool)>,
+}
+
+/// The changed files, and the commits that the removed ones are shown at. `None` unless the
+/// list holds as many files as were announced, each one once and of the commits that belong
+/// to the pull request, and all of them can be read.
+fn changed_files(
+    api: &Api<'_>,
+    repository: &str,
+    number: u64,
+    pull: &Pull,
+) -> Option<(Vec<Change>, BTreeSet<String>)> {
     let announced = usize::try_from(pull.changed_files).ok()?;
     if !(1..MOST_FILES).contains(&announced) {
         return None;
     }
-    let (mut names, mut paths) = (BTreeSet::new(), Vec::new());
+    let (mut names, mut changes) = (BTreeSet::new(), Vec::new());
     let mut removed_at = BTreeSet::new();
     // The last page is never full, which shows that nothing comes after it.
     for page in 1..=announced / PAGE + 1 {
@@ -209,7 +243,6 @@ fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> O
             if !names.insert(name.to_owned()) {
                 return None;
             }
-            paths.extend(plain_paths(name)?);
             let previous = &file["previous_filename"];
             let status = file["status"].as_str()?;
             let commit = commit_of(file["contents_url"].as_str()?, repository, name)?;
@@ -218,26 +251,128 @@ fn changed_files(api: &Api<'_>, repository: &str, number: u64, pull: &Pull) -> O
             } else if commit != pull.head {
                 return None;
             }
-            match status {
+            let source = match status {
                 "renamed" | "copied" => {
                     let previous = previous.as_str().filter(|previous| *previous != name)?;
-                    paths.extend(plain_paths(previous)?);
+                    Some((plain_paths(previous)?, status == "renamed"))
                 }
                 "added" | "modified" | "removed" | "changed" | "unchanged"
-                    if previous.is_null() => {}
+                    if previous.is_null() =>
+                {
+                    None
+                }
                 _ => return None,
-            }
+            };
+            let paths = plain_paths(name)?;
+            changes.push(Change { paths, source });
         }
     }
-    if !removed_at.is_empty() && removed_at != BTreeSet::from([merge_base(api, repository, pull)?])
-    {
-        return None;
-    }
-    Some(paths)
+    Some((changes, removed_at))
 }
 
-/// The commit where the branch left the base: files that were removed are shown as they were
-/// there. `None` unless the answer is clear and about just these two commits.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Directory,
+    File,
+    Executable,
+    /// A symbolic link or a submodule.
+    Special,
+}
+
+/// What is at a path: its mode, and the name of its content.
+type Entry = (Mode, String);
+type Tree = BTreeMap<String, Entry>;
+
+/// Everything in the repository at the commit. `None` unless it is complete and every entry
+/// is clear, whether the pull request touches it or not.
+fn tree(api: &Api<'_>, repository: &str, commit: &str) -> Option<Tree> {
+    let path = format!("repos/{repository}/git/trees/{commit}?recursive=1");
+    let mut answer = api.get(&path)?;
+    if answer["sha"].as_str()? != commit || answer["truncated"].as_bool()? {
+        return None;
+    }
+    let Value::Array(entries) = answer["tree"].take() else {
+        return None;
+    };
+    let mut tree = Tree::new();
+    for entry in &entries {
+        let path = entry["path"].as_str().filter(|path| is_path(path))?;
+        let content = entry["sha"].as_str().filter(|sha| is_commit(sha))?;
+        let mode = match (entry["mode"].as_str()?, entry["type"].as_str()?) {
+            ("040000", "tree") => Mode::Directory,
+            ("100644", "blob") => Mode::File,
+            ("100755", "blob") => Mode::Executable,
+            ("120000", "blob") | ("160000", "commit") => Mode::Special,
+            _ => return None,
+        };
+        let entry = (mode, content.to_owned());
+        if tree.insert(path.to_owned(), entry).is_some() {
+            return None;
+        }
+    }
+    Some(tree)
+}
+
+/// What is at the path, unless it is a directory: that changes with whatever is in it.
+fn entry<'t>(tree: &'t Tree, path: &str) -> Option<&'t Entry> {
+    tree.get(path).filter(|(mode, _)| *mode != Mode::Directory)
+}
+
+/// `None` unless the trees differ in just the listed paths, and all of these are files that
+/// keep their execute permission; a new one has none.
+fn may_be_merged(changes: &[Change], before: &Tree, after: &Tree) -> Option<()> {
+    let paths = before.keys().chain(after.keys()).map(String::as_str);
+    let changed: BTreeSet<&str> = paths
+        .filter(|path| entry(before, path) != entry(after, path))
+        .collect();
+    let (mut listed, mut renamed) = (BTreeSet::new(), BTreeMap::new());
+    for change in changes {
+        let path = the_one(&change.paths, |path| changed.contains(path))?;
+        listed.insert(path);
+        match &change.source {
+            Some((source, true)) => {
+                let is_moved = |path: &str| changed.contains(path) && entry(before, path).is_some();
+                let source = the_one(source, is_moved)?;
+                // Only one file can be what became of it: another one would be new.
+                if renamed.values().any(|other| *other == source) {
+                    return None;
+                }
+                listed.insert(source);
+                renamed.insert(path, source);
+            }
+            // It is only read, so it does not have to be changed, but has to be there.
+            Some((source, false)) => {
+                the_one(source, |path| entry(before, path).is_some())?;
+            }
+            None => {}
+        }
+    }
+    let is_kept = |path: &&str| {
+        let mode = |tree, path| entry(tree, path).map(|(mode, _)| *mode);
+        let (old, new) = (mode(before, path), mode(after, path));
+        let source = renamed.get(path);
+        let moved = source.and_then(|source| mode(before, source));
+        // If its old place is taken again, there is one file more than before.
+        let is_new = source.map_or(old.is_none(), |source| mode(after, source).is_some());
+        // Another file may have been where it was moved to: both count.
+        let mut expected = [old, moved, is_new.then_some(Mode::File)]
+            .into_iter()
+            .flatten();
+        ![old, new].contains(&Some(Mode::Special))
+            && (new.is_none() || expected.all(|mode| new == Some(mode)))
+    };
+    (changed == listed && changed.iter().all(is_kept)).then_some(())
+}
+
+/// The one path for which it holds. `None` if there is none, or if it is not clear which.
+fn the_one(paths: &[String], holds: impl Fn(&str) -> bool) -> Option<&str> {
+    let mut found = paths.iter().map(String::as_str).filter(|path| holds(path));
+    let one = found.next()?;
+    found.next().is_none().then_some(one)
+}
+
+/// The commit where the branch left the base: the changes are those since then, and files
+/// that were removed are shown as they were there. `None` unless the answer is clear and about just these two commits.
 fn merge_base(api: &Api<'_>, repository: &str, pull: &Pull) -> Option<String> {
     let range = format!("{}...{}", pull.base_head, pull.head);
     // Only the first page holds the files, with all their text, and they are not needed.
@@ -295,11 +430,13 @@ fn plain_paths(text: &str) -> Option<Vec<String>> {
     if text.starts_with('"') {
         paths.push(without_quotes(text)?);
     }
-    let is_path = |path: &String| {
-        let mut parts = path.split('/');
-        !path.contains('\0') && parts.all(|part| !matches!(part, "" | "." | ".."))
-    };
-    paths.iter().all(is_path).then_some(paths)
+    paths.iter().all(|path| is_path(path)).then_some(paths)
+}
+
+/// Whether git can have a file there.
+fn is_path(text: &str) -> bool {
+    let mut parts = text.split('/');
+    !text.contains('\0') && parts.all(|part| !matches!(part, "" | "." | ".."))
 }
 
 /// Undoes how git writes a path in quotes: `\"`, `\\`, one letter for some control

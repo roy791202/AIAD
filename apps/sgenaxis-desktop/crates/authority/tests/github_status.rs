@@ -183,6 +183,9 @@ fn submodule(path: &str, content: char) -> Entries {
     )]
 }
 
+/// Stands for the commit in a tree until it is known which one was asked for.
+const ASKED: &str = "the commit that was asked for";
+
 fn tree(commit: &str, entries: &Entries) -> Value {
     let entries = entries.iter().map(|(path, mode, kind, sha)| {
         json!({ "path": path, "mode": mode, "type": kind, "sha": sha, "url": HOSTILE })
@@ -241,7 +244,10 @@ impl Platform {
             in_order: FakeCommandRunner::new(answers),
             compared: None,
             // The commit is filled in when it is asked for.
-            trees: [printed(&tree("", &before)), printed(&tree("", &after))],
+            trees: [
+                printed(&tree(ASKED, &before)),
+                printed(&tree(ASKED, &after)),
+            ],
             asked: Mutex::default(),
         }
     }
@@ -252,7 +258,7 @@ impl Platform {
     }
 
     fn trees(mut self, before: &Entries, after: &Entries) -> Self {
-        self.trees = [before, after].map(|entries| printed(&tree("", entries)));
+        self.trees = [before, after].map(|entries| printed(&tree(ASKED, entries)));
         self
     }
 
@@ -280,8 +286,7 @@ impl CommandRunner for Platform {
             let is_tree = |call: &&RecordedCommand| call.args[9].contains("/git/trees/");
             let mut answer = self.trees[asked.iter().filter(is_tree).count() - 1].clone();
             if let Ok(output) = &mut answer {
-                let commit = format!("\"sha\":\"{commit}\"");
-                output.stdout = output.stdout.replace("\"sha\":\"\"", &commit);
+                output.stdout = output.stdout.replace(ASKED, commit);
             }
             return answer;
         }
@@ -2288,7 +2293,7 @@ fn s_p3_01_13_link_or_submodule_added_or_changed() {
         let one = special("docs/x", 'a');
         let other = special("docs/x", 'b');
         let added = [file("added", "docs/x")];
-        assert_never_reported(&added, &[], &[one.clone()], kind);
+        assert_never_reported(&added, &[], std::slice::from_ref(&one), kind);
         let changed = [file("modified", "docs/x")];
         assert_never_reported(&changed, &[one], &[other], kind);
         // A copy of one that is there already.
@@ -2307,11 +2312,16 @@ fn s_p3_01_13_link_or_submodule_added_or_changed() {
 fn s_p3_01_14_link_or_submodule_removed() {
     for (kind, special) in SPECIAL {
         let one = special("docs/x", 'a');
-        assert_never_reported(&[file("removed", "docs/x")], &[one.clone()], &[], kind);
+        assert_never_reported(
+            &[file("removed", "docs/x")],
+            std::slice::from_ref(&one),
+            &[],
+            kind,
+        );
         for content in ['a', 'b'] {
             let moved = [moved_file("renamed", "docs/x", "docs/y")];
             let after = [special("docs/y", content)];
-            assert_never_reported(&moved, &[one.clone()], &after, kind);
+            assert_never_reported(&moved, std::slice::from_ref(&one), &after, kind);
         }
         // Listed as two changes instead.
         let both = [file("removed", "docs/x"), file("added", "docs/y")];
@@ -2397,6 +2407,13 @@ fn s_p3_01_17_new_executable_file() {
     ];
     let after = [program("docs/y", 'a'), program("docs/x", 'a')];
     assert_never_reported(&files, &[program("docs/w", 'a')], &after, "beside");
+    // One more than before, if the old place is taken again.
+    let files = [
+        moved_file("renamed", "docs/w", "docs/x"),
+        file("added", "docs/w"),
+    ];
+    let after = [program("docs/x", 'a'), program("docs/w", 'b')];
+    assert_never_reported(&files, &[program("docs/w", 'a')], &after, "again");
 }
 
 #[test]
@@ -2415,7 +2432,7 @@ fn s_p3_01_18_incomplete_tree_failsafe() {
         })
     };
     for (at, entries) in [&before, &after].into_iter().enumerate() {
-        let whole = tree("", entries);
+        let whole = tree(ASKED, entries);
         let changed = |change: &dyn Fn(&mut Value)| {
             let mut answer = whole.clone();
             change(&mut answer);
@@ -2498,8 +2515,8 @@ fn s_p3_01_18_incomplete_tree_failsafe() {
         // The same path twice, whether the two agree or not.
         for again in [
             whole["tree"][last].clone(),
-            tree("", &link("docs/x", '9'))["tree"][0].clone(),
-            tree("", &directory("docs/x", '9'))["tree"][0].clone(),
+            tree(ASKED, &link("docs/x", '9'))["tree"][0].clone(),
+            tree(ASKED, &directory("docs/x", '9'))["tree"][0].clone(),
             whole["tree"][0].clone(),
         ] {
             for place in [0, last + 1] {
@@ -2586,6 +2603,21 @@ fn s_p3_01_19_trees_and_list_agree() {
             vec![moved_file("renamed", y, x)],
             none(),
             vec![plain(x, a)],
+        ),
+        (
+            "two files renamed from one",
+            vec![
+                moved_file("renamed", y, x),
+                moved_file("renamed", y, "docs/z"),
+            ],
+            vec![plain(y, a)],
+            vec![plain(x, a), plain("docs/z", a)],
+        ),
+        (
+            "the old name is new",
+            vec![moved_file("renamed", y, x), file("added", y)],
+            none(),
+            vec![plain(x, a), plain(y, b)],
         ),
         (
             "a copy of nothing",
