@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T14:03:59+08:00",
+  "updatedAt": "2026-12-26T15:14:38+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -34086,7 +34086,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-24T09:42:50+08:00",
+      "updatedAt": "2026-12-26T15:14:38+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -34109,7 +34109,7 @@
           "given": "a FIX card already exists for this gate-red leakage",
           "when": "a monitor tick runs again with the same red main CI",
           "then": "no second FIX card is created",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-03-3",
@@ -34125,7 +34125,7 @@
           "given": "a FIX card the monitor opened for a gate-red",
           "when": "a monitor tick runs",
           "then": "the monitor does not set the FIX card to Blue or Done",
-          "status": "None"
+          "status": "Red"
         },
         {
           "id": "S-ALERT-03-5",
@@ -34141,7 +34141,7 @@
           "given": "",
           "when": "the monitor creates a FIX card",
           "then": "its light is \"Red\"",
-          "status": "None"
+          "status": "Red"
         }
       ],
       "notes": [
@@ -34154,6 +34154,11 @@
           "at": "2026-12-24T09:42:50+08:00",
           "by": "dev-agent",
           "text": "依核准（#311 裁決）情境 03-1/03-3/03-5 標 Red：PD-ALERT-GATERED-CORE-01 的單元測試已存在，尚未獨立驗收。其他情境未動。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "by": "dev-agent",
+          "text": "情境 03-2、03-4、03-6 標 Red：PD-ALERT-FIXCARD-01 的測試已存在（tests/runtick_gatered.rs），尚未獨立驗收。"
         }
       ],
       "history": [
@@ -34898,14 +34903,16 @@
       "level": "Task",
       "title": "T10 run-tick 開 Red FIX 卡＋冪等＋不自動結案",
       "parentId": "S-ALERT-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-19T16:30:00+08:00",
+      "startedAt": "2026-12-26T15:14:38+08:00",
+      "updatedAt": "2026-12-26T15:14:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/400",
       "estimate": {
         "hours": 3
       },
@@ -34925,6 +34932,26 @@
           "at": "2026-12-19T16:30:00+08:00",
           "by": "high-tier",
           "text": "進 PR 前置：T04 guard 核對結論。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "by": "dev-agent",
+          "text": "決定（協調者裁決）：由 alert_monitor.fix_cards.enabled 控制，預設關閉；所有 workflow 都看，只有 failure／timed_out／startup_failure 算紅；卡片 ID 為 FIX-PR<n>-<sha8>；不自動結案。沒有啟用監控、沒有安裝排程。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。開關打開且為 write 模式時，PR 合併後 main 的 CI 轉紅就在本機看板開一張紅燈 FIX 卡，同一事件只開一張；重跑、中斷、重啟與 board restore 後都不重複，人刪掉的不再開。main 恢復後只加一則「CI 已恢復」備註。GitHub 讀不到就不開卡，以 exit 3 結束。既有測試沒有修改。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "by": "dev-agent",
+          "text": "T04 以程式真正開出的 FIX 卡重跑：看板檢查、pre-commit 與 CI guard 都通過（卡片與修正程式在同一個 PR），保護檔不必改。PR 標題若用 FIX 卡 ID，該卡要先依一般規則改成 In Review、TDD Green。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "by": "dev-agent",
+          "text": "規格沒寫，待決定：轉紅的 commit 找不到對應 PR 時，目前不開卡，只在輸出說明。另外只算 push 觸發的執行，並只看最近 100 筆。"
         }
       ],
       "history": [
@@ -34934,6 +34961,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T15:14:38+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
