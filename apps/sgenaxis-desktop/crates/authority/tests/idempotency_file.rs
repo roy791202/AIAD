@@ -731,6 +731,19 @@ fn s_p3_04_8_cut_records_are_refused() {
     }
 }
 
+/// What the file alone cannot show. The one who starts the engine compares it with the audit.
+#[test]
+fn s_p3_04_8_changes_that_only_the_audit_shows() {
+    let (file, good) = filled("not_shown");
+    let version = ("\"grant_version\":2", "\"grant_version\":3");
+    assert_eq!(good.matches(version.0).count(), 1);
+    fs::write(&file, good.replace(version.0, version.1)).unwrap();
+    assert_eq!(open(&file).state(&key(OTHER_HEAD)), Ok(Some(in_flight(3))));
+    let last = good.trim_end().rfind('\n').unwrap() + 1;
+    fs::write(&file, &good[..last]).unwrap();
+    assert_eq!(open(&file).state(&key(OTHER_HEAD)), Ok(None));
+}
+
 /// Records are only made anew where someone asks for that, and never over others.
 #[test]
 fn s_p3_04_8_missing_records_are_not_made_anew() {

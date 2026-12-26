@@ -33,6 +33,8 @@ pub mod cli_probe;
 #[cfg(feature = "std-adapters")]
 pub mod std_deploy;
 #[cfg(feature = "std-adapters")]
+pub mod std_file_open;
+#[cfg(feature = "std-adapters")]
 pub mod std_fs;
 #[cfg(feature = "std-adapters")]
 pub mod std_git;
@@ -61,6 +63,8 @@ pub use git_write::{
 pub use cli_probe::{probe_agent_cli, probe_named_cli, ProbedCli, AGENT_CLI_CANDIDATES};
 #[cfg(feature = "std-adapters")]
 pub use std_deploy::StdDeploy;
+#[cfg(feature = "std-adapters")]
+pub use std_file_open::StdFileOpen;
 #[cfg(feature = "std-adapters")]
 pub use std_fs::StdFileSystem;
 #[cfg(feature = "std-adapters")]

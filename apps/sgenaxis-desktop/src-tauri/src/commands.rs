@@ -29,6 +29,7 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 use serde::{Deserialize, Serialize};
 use eluslot_adapters::{
     fetch_name_out_of_scope, fetch_refspec_refusal, summarize_worktree, GitWorkbenchSummary,
+    StdFileOpen,
 };
 use eluslot_core::{TaskRecord, Zone};
 use eluslot_exec::{
@@ -75,6 +76,7 @@ use crate::dto::{
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
 };
+use crate::project_file_open::{open_design_file, preview_outcome, DesignFile};
 
 /// Shared CMD dispatch state for IPC.
 pub struct AppState {
@@ -4369,7 +4371,8 @@ pub fn uidesign_open_package(
     host: State<'_, HostState>,
     args: Option<UiDesignPackageArgs>,
 ) -> Result<UiDesignOpenDto, String> {
-    let status = uidesign_package_status(host, args)?;
+    let requested_root = args.as_ref().and_then(|a| a.project_root.clone());
+    let status = uidesign_package_status(host.clone(), args)?;
     if !status.exists {
         return Ok(UiDesignOpenDto {
             opened: false,
@@ -4382,7 +4385,23 @@ pub fn uidesign_open_package(
         });
     }
     let path = status.path.clone();
-    let open_result = open_uidesign_index_controlled(&path);
+    let open_result = {
+        let root = host.inner.lock().map_err(|_| poison_host())?;
+        let settings = root.host_settings();
+        let current = settings.bound_project_root().map(str::to_string);
+        resolve_bound_project_root(requested_root.as_deref(), settings)
+            .map(|requested| (current, requested))
+    }
+    // The host is free again before the system opens the file.
+    .and_then(|(current, requested)| {
+        open_design_file(
+            &StdFileOpen,
+            current.as_deref(),
+            &requested,
+            Path::new(&path),
+            DesignFile::Package,
+        )
+    });
     match open_result {
         Ok(()) => Ok(UiDesignOpenDto {
             opened: true,
@@ -4401,54 +4420,6 @@ pub fn uidesign_open_package(
             formal_acceptance_pass: false,
             message: Some(e),
         }),
-    }
-}
-
-fn open_uidesign_index_controlled(path: &str) -> Result<(), String> {
-    // Path must end with index.html under ui-design (defense in depth).
-    let p = Path::new(path);
-    let name_ok = p
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n.eq_ignore_ascii_case("index.html"))
-        .unwrap_or(false);
-    let parent_ok = p
-        .parent()
-        .and_then(|par| par.file_name())
-        .and_then(|n| n.to_str())
-        .map(|n| n == "ui-design")
-        .unwrap_or(false);
-    if !name_ok || !parent_ok {
-        return Err("refusing to open non-allowlisted path".into());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", path])
-            .spawn()
-            .map_err(|e| format!("open failed: {e}"))?;
-        return Ok(());
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("open failed: {e}"))?;
-        return Ok(());
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(path)
-            .spawn()
-            .map_err(|e| format!("open failed: {e}"))?;
-        return Ok(());
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
-    {
-        let _ = path;
-        Err("open not supported on this platform".into())
     }
 }
 
@@ -4592,36 +4563,24 @@ pub fn uidesign_build_preview(
     let name = args.name.as_deref().unwrap_or("main");
     let path =
         build_preview_file(root.fs(), &project_root, &args.doc, name).map_err(|e| e.to_string())?;
-    let mut opened = false;
-    if args.open_after {
-        // Preview HTML is under design/build — open via OS association (not product PASS).
-        #[cfg(target_os = "windows")]
-        {
-            opened = std::process::Command::new("cmd")
-                .args(["/C", "start", "", &path])
-                .spawn()
-                .is_ok();
-        }
-        #[cfg(target_os = "macos")]
-        {
-            opened = std::process::Command::new("open")
-                .arg(&path)
-                .spawn()
-                .is_ok();
-        }
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            opened = std::process::Command::new("xdg-open")
-                .arg(&path)
-                .spawn()
-                .is_ok();
-        }
-    }
+    let settings = root.host_settings();
+    let current = settings.bound_project_root().map(str::to_string);
+    // The host is free again before the system opens the file.
+    drop(root);
+    let (opened, message) = preview_outcome(args.open_after.then(|| {
+        open_design_file(
+            &StdFileOpen,
+            current.as_deref(),
+            &project_root,
+            Path::new(&path),
+            DesignFile::Preview,
+        )
+    }));
     Ok(UiDesignBuildDto {
         path,
         opened,
         product_pass: false,
-        message: Some("built interactive preview HTML（溝通用 · 非產品／非正式 PASS）".into()),
+        message: Some(message),
     })
 }
 

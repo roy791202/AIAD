@@ -15109,14 +15109,18 @@
         setUidesignStatus("契約違反：preview 不得 product_pass=true", true);
         return;
       }
+      const openFailed = !!dto && dto.opened === false;
       setUidesignStatus(
         ((dto && dto.message) || "已 Build") +
           (dto && dto.path ? " → " + dto.path : "") +
           "（溝通用 · 非正式 PASS）",
-        false
+        openFailed
       );
-      setUidesignStatusBadge("狀態：預覽已建（非驗收 PASS）", "ok");
-      toast("已 Build 溝通預覽");
+      setUidesignStatusBadge(
+        openFailed ? "狀態：預覽已建，未開啟" : "狀態：預覽已建（非驗收 PASS）",
+        openFailed ? "warn" : "ok"
+      );
+      toast(openFailed ? "預覽已建立，但無法開啟" : "已 Build 溝通預覽");
     } catch (err) {
       setUidesignStatus("Build 失敗：" + String(err), true);
       toast("Build 失敗");
