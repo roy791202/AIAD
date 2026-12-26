@@ -129,6 +129,16 @@
     return lines.join("\n");
   }
 
+  // Take the Esc key before the browser does: it may close more than the topmost dialog, and
+  // does not always let us say no. The cancel and close events stay as a second line.
+  function onEsc(dialog, act) {
+    dialog.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat) act();
+    });
+  }
+
   // Ask on top of the wizard whether what was filled in may go. `answer` is true for yes;
   // Esc, or `dismiss` when the question has become pointless, means no.
   function askDiscard(mayExist) {
@@ -159,6 +169,7 @@
     };
     q("discard").onclick = () => done(true);
     q("keep").onclick = () => done(false);
+    onEsc(dialog, () => done(false));
     dialog.addEventListener("close", () => {
       if (!dialog.open) done(false); // not when it was only raised
     });
@@ -522,6 +533,7 @@
         e.preventDefault();
         leave(false);
       });
+      onEsc(dialog, () => leave(false));
       dialog.addEventListener("keydown", onEnter);
       dialog.addEventListener("close", () => {
         // Closed by anything else (the browser forces it on repeated Esc). If a request is
