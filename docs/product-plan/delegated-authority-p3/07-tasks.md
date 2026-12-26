@@ -4,7 +4,7 @@
 > **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
 > Task ID：`PD-P3-DA-*`；所屬 Epic `EPIC-P3-DELAUTH`。
 > **派工前置**：P2 的 13 張 PD-DA 工單與稽核補強三張（NOTSENT-AUDIT、RECORD-AUDITID、RECORD-TIME）都已實作並合併（2026-12-25）。
-> **待 Owner 決定**：部分工單在決定前不可開工，見 [09 §0](09-open-decisions.md)。**T01～T04、T04b 已合併；目前相依已滿足的有 T05、T10、T17、T19、T20、T26、T27、T29、T32**；T19、T20、T29 仍要先等 Owner 決定。
+> **待 Owner 決定**：部分工單在決定前不可開工，見 [09 §0](09-open-decisions.md)。**T01～T04、T04b 已合併；目前相依已滿足的有 T05、T10、T17、T19、T20、T26、T27、T29、T32**；T19 仍要先等 Owner 決定；T20 的 D-P3-2～5 已決（2026-12-26）。
 > **開旗標的必要條件**：撤銷證明（T21）與卡住操作的檢查、通知、人工結案（T22、T23）沒有完成，不可開啟真實合併。任何 repo 的 `mode` 離開 `off`（含觀察）之前，T28 與 T32 必須完成。
 > **合併方式**：P3 的程式都在受保護路徑，每張 PR 由 Owner 手動合併。
 
@@ -87,7 +87,7 @@
 | T17 | 新建 `authority-runner/`（`Cargo.toml` 相依 `eluslot-authority`、`serde_json`、`sha2`）、workspace `Cargo.toml` 與 `Cargo.lock`、`settings/merge_policy.json`（沒有任何 repo）、對應測試 | 引擎 crate 的相依與 `tests/surface.rs` 不變；每一種格式錯誤各有測試並得到 DENIED；標的 repo、PR、工作目錄的版本都不採用；停止檔不能開啟任何東西 | 已決（D-P3-7、14）；本機停止檔待 Owner 確認 |
 | T18 | `authority-runner/`（請求紀錄、政策、時鐘）與對應測試 | 四項數值各有「缺少」與「正常」測試；判定得到 ALLOWED 才保存原請求，保存成功才送出；當日數量＝同一 repo 當天（UTC）保存的**其他**請求數，不含正在判定的這一筆（`execute` 重新判定時也一樣），最後沒送出的也算；讀不到或數不出來等於沒有預算；測試「上限 1：當天第一筆可過、第二筆不可過」 | D-P3-12 |
 | T19 | `app/observe.rs`、`app/mod.rs`、`tests/observe_app.rs`、`tests/surface.rs` | `evaluate`、`execute` 的簽名與結果不變；稽核沒有 ALLOWED，且留有原本的理由；接線由 T30 負責 | D-P3-1 |
-| T20 | `adapters/github/status.rs`（來源清單由建構時傳入）、錄製回應、對應測試 | 09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果 | D-P3-2、D-P3-3、D-P3-4、D-P3-5 |
+| T20 | `adapters/github/status.rs`（來源清單由建構時傳入）、錄製回應、對應測試 | 09 §2 每項證據都有「相符」與「逐項不符」測試；PR 內可寫的內容不影響結果；`post_merge` 有來源後，已合併的 PR 可由 `reconcile` 結案 | 已決（D-P3-2～5，2026-12-26） |
 | T21 | `adapters/registry/`、對應測試；改 `ports/` 須另經 Owner 核准 | 沒有證明的撤銷不生效並留紀錄；直接呼叫 `revoke` 被拒；已送出的走 RECONCILE | D-P3-8 |
 | T22 | `app/in_flight.rs`、`app/mod.rs`、`tests/surface.rs`、`authority-runner/`、對應測試 | 合併執行端從未被呼叫；時間不可靠立刻通知；通知不含請求原文 | D-P3-10 |
 | T23 | `app/in_flight.rs`、`authority-runner/`、對應測試；若需新 port 須另經 Owner 核准 | 結案後不再通知、不重送、不釋放下游；沒有證明不接受 | D-P3-8、D-P3-10 |
@@ -96,7 +96,7 @@
 | T26 | `adapters/audit_file.rs`、對應測試 | 損壞、截斷、重複編號仍然拒絕；拿不到鎖不可寫入；檔案格式不變 | — |
 | T27 | `app/evaluate.rs`、對應測試；判定若需動 core 須另經 Owner 核准 | 判定 DENIED；所有欄位（含 operation key）都沒有原文；文件註明樣式比對有限制 | — |
 | T28 | `.github/ai-dev-guard/guard.ps1` 與其測試；需 `guard-change`，由 Owner 核准並合併 | 改這兩處的 PR 沒有 `guard-change` 標籤就不通過；**任何 repo 的 `mode` 離開 `off` 之前必須完成** | 已決（D-P3-7、14） |
-| T29 | `.github/workflows/`；需 `guard-change`，由 Owner 核准並合併 | 兩種檢查都能對應到指定的 workflow、事件與 commit。**可延到 Prod**：測試 repo 用自己的 workflow | D-P3-3、D-P3-4 |
+| T29 | `.github/workflows/`；需 `guard-change`，由 Owner 核准並合併 | 兩種檢查都能對應到指定的 workflow、事件與 commit。**可延到 Prod**：測試 repo 用自己的 workflow | 已決（D-P3-3、D-P3-4，2026-12-26） |
 | T30 | `authority-runner/` 與對應測試 | 誤放與誤擋分開統計；執行前 T28、T32 必須完成 | D-P3-1、D-P3-11（D-P3-14 已決） |
 | T31 | `adapters/audit_file.rs`、對應測試 | 讀取量不隨檔案成長；損壞或外部改動仍然拒絕。**可延到 Prod** | — |
 | T32 | `adapters/github/status.rs`、對應測試（錄製形式的樹回應）；不改 `ports/`、`core/` | 09 §7 表格每一列都有測試，連結與子模組各自涵蓋新增、修改、刪除與型別互換；兩棵樹各自測讀不完整；檔案清單與樹不一致得到 DENIED；一般 PR 不受影響；只送唯讀 GET、固定 SHA；**任何 repo 的 `mode` 離開 `off` 之前必須完成** | 不卡開工；D-P3-16、17 在 T13 之前確認 |
@@ -112,7 +112,7 @@
 | T05b | 送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 `Rejected`。 |
 | T06b | 清單由 T17 的政策檔提供，檔案讀取在組裝 crate。`docs/board.json` 是否列入待 Owner 決定（D-P3-9）。 |
 | T07 | 加上兩個程序同時保留。04-1、04-2 是回歸，所以 4 個情境仍可一輪完成。稽核前置三張已合併。 |
-| T09 | `post_merge` 的來源待 Owner 決定（D-P3-4）。 |
+| T09 | `post_merge` 的來源已決（D-P3-4）：目標分支上的合併後檢查，由 T20 讀取。 |
 | T10 | repo 名稱只收正式寫法。登記入口由組裝程式呼叫，引擎 `src/` 內仍不可呼叫 `register_verified`。撤銷的證明在 T21。 |
 | T11 | 核准必須綁定 grant 全部欄位（逐欄比對，不需要雜湊）。做法待 Owner 決定（D-P3-8），決定前不可開工。 |
 | T12c | 白名單列入 T32 用的唯讀 GET（`git/trees`，固定 SHA）。 |
@@ -186,7 +186,7 @@ T13 ── T14／T14b
 ## 待決／風險（給 Owner）
 
 - **整合測試的 CI 執行**：若要在 CI 對 test repo 跑 `#[ignore]` 整合測試，可能需動 `.github/workflows`（屬強制機制）→ 需 **Owner guard-change**（guard-change 標籤＋Owner 審查；repo 無 CODEOWNERS）。建議本輪整合測試先以本機/手動對 test repo 跑，CI 僅跑 U/S（待 Owner 決定，D-P3-13）。
-- **Owner 要準備的**：測試 repo、只授權測試 repo 的 token、開發／驗證／Owner 分開的身分（09 §2），以及測試 repo 的保護規則與檢查，都要在 T13 之前備妥；T14b 要能真的被平台拒絕。private repo 能否設定保護規則取決於帳號方案，請 Owner 確認。
+- **Owner 要準備的**：測試 repo、只授權測試 repo 的 token、開發／驗證／Owner 分開的身分（09 §2），以及測試 repo 的保護規則與檢查，都要在 T13 之前備妥；T14b 要能真的被平台拒絕。測試 repo 改為免費組織下的公開 repo（OQ-1，2026-12-26 改定），只放假內容。`acceptance` 另需 Owner 建立驗證專用 GitHub App，並安裝到測試 repo。
 - **OQ 已決（Owner 2026-12-24）**：net/process＝**選 b（只經注入 seam）**（OQ-7）；grant 簽發者＝**Owner**、test 期重用平台身分（OQ-5）；冪等/登錄＝**test 期檔案式、過 port**（OQ-8）；憑證走環境變數、token 只授權 sandbox、無 admin、正式另開（OQ-2）。以上已定案，T01/T02/T07/T08/T10/T11/T12c 照此實作；**實際建立 test repo／token／改 ruleset／加 CODEOWNERS 不在本輪，執行前另請 Owner**。
 - **v0.2.0 發版（T16）＝OQ-6 已決：本輪不做**（止於「能力就緒、旗標 off」）；T16 本輪不派、發版留獨立 PR；**不建 Deployment 卡**（避免觸發 CHANGELOG 關卡，見 08 §7）。
 

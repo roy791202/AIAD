@@ -79,7 +79,7 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     When the engine reads platform state
     Then that gate is reported as unknown and the result is not ALLOWED
 
-  # Pending Owner decision: D-P3-2/3/4/5 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-2/3/4/5 (09-open-decisions.md)
   @S-P3-01-12
   Scenario: Evidence counts only from its designated source and for the head under decision (security)
     Given a result that carries the expected name but comes from another identity or workflow, or belongs to another head

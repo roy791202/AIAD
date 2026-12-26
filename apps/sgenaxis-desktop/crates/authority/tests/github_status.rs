@@ -6,7 +6,7 @@ use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::command_fake::{
     CommandAnswer, FakeCommandRunner, RecordedCommand,
 };
-use eluslot_authority::adapters::github::status::{GitHubStatus, RequiredCheck};
+use eluslot_authority::adapters::github::status::{EvidenceSources, GitHubStatus, RequiredCheck};
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
@@ -310,11 +310,15 @@ fn printed(answer: &Value) -> CommandAnswer {
     })
 }
 
-fn required() -> Vec<RequiredCheck> {
-    vec![RequiredCheck {
-        workflow: CI.into(),
-        job: "tests".into(),
-    }]
+/// Only `ci`; the others are in `tests/github_evidence.rs`.
+fn required() -> EvidenceSources {
+    EvidenceSources {
+        ci: vec![RequiredCheck {
+            workflow: CI.into(),
+            job: "tests".into(),
+        }],
+        ..EvidenceSources::default()
+    }
 }
 
 fn request() -> AuthorityRequest {
@@ -835,7 +839,7 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
         Pending => ("queued", json!(null)),
         Unknown => ("completed", json!("skipped")),
     };
-    let check = |required: Vec<RequiredCheck>, one: GateState, two: GateState| {
+    let check = |required: EvidenceSources, one: GateState, two: GateState| {
         let jobs = jobs(vec![
             job(21, 11, "tests", state(one).0, state(one).1),
             job(22, 11, "lint", state(two).0, state(two).1),
@@ -848,11 +852,12 @@ fn s_p3_01_1_every_required_check_has_to_pass() {
         status.unwrap().ci.state
     };
     let both = || {
-        let lint = RequiredCheck {
+        let mut both = required();
+        both.ci.push(RequiredCheck {
             workflow: CI.into(),
             job: "lint".into(),
-        };
-        [required(), vec![lint]].concat()
+        });
+        both
     };
     for (one, two, all) in [
         (Passed, Passed, Passed),
@@ -871,7 +876,8 @@ fn s_p3_01_1_no_required_check_is_unknown() {
     let answers = [vec![pull()], ready().split_off(RULES)].concat();
     let runner = Platform::new(answers.iter().map(printed).collect());
     let secrets = FakeSecretSource::with_secret(SECRET);
-    let status = GitHubStatus::new(&runner, &secrets, Vec::new()).status(&request());
+    let status =
+        GitHubStatus::new(&runner, &secrets, EvidenceSources::default()).status(&request());
     let status = status.unwrap();
     assert_eq!(status.ci, unknown());
     assert_eq!(status.protection, bound(GateState::Passed));

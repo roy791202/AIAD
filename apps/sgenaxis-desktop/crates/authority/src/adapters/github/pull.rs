@@ -16,6 +16,8 @@ pub(super) fn merge_id(commit: &str) -> String {
 /// A pull request as it was shown at one moment.
 pub(super) struct Pull {
     pub(super) head: String,
+    /// Number of the account that opened it. `None` when that cannot be told.
+    pub(super) author: Option<u64>,
     /// `None` when the name is one that this adapter does not pass on.
     pub(super) base: Option<String>,
     /// The commit of the base, which can have gone on since the branch left it.
@@ -49,6 +51,7 @@ impl Pull {
         let merge_commit = merge_commit.filter(|sha| is_merged && is_commit(sha));
         Some(Self {
             head: head.to_owned(),
+            author: pull["user"]["id"].as_u64(),
             base: is_plain_path(base).then(|| base.to_owned()),
             base_head: base_head.to_owned(),
             is_open: pull["state"].as_str()? == "open",
@@ -78,12 +81,12 @@ impl Pull {
         }
     }
 
-    pub(super) fn protection(&self, ci: GateState, is_ruled: bool) -> GateState {
+    pub(super) fn protection(&self, is_waiting: bool, is_ruled: bool) -> GateState {
         match self.merge_state.as_str() {
             _ if !self.is_open => GateState::Unknown,
             _ if self.is_draft => GateState::Failed,
             // A check that still runs holds the merge back as well, so this is no refusal.
-            "blocked" | "unstable" if ci == GateState::Pending => GateState::Pending,
+            "blocked" | "unstable" if is_waiting => GateState::Pending,
             "blocked" | "behind" => GateState::Failed,
             "clean" if is_ruled && self.can_merge == Some(true) => GateState::Passed,
             _ => GateState::Unknown,
