@@ -40850,7 +40850,10 @@
           "given": "the head advanced after preflight but before the merge call",
           "when": "the merge is attempted with the expected head",
           "then": "the platform's match-head check fails and no merge occurs",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_8_head_advanced_match_head_blocks"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-9",
@@ -40866,7 +40869,10 @@
           "given": "an ALLOWED decision whose PR base branch or head differs when it is read again right before the merge call",
           "when": "the engine attempts to execute",
           "then": "nothing is sent and the outcome is BLOCKED",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_10_base_reread_before_send"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-11",
@@ -40874,7 +40880,12 @@
           "given": "merge calls that end in a refusal by the platform, a timeout, a lost connection or an unrecognised answer",
           "when": "the merge adapter reports each result",
           "then": "only the certain refusal is Rejected, and every other one is Unavailable and leads to RECONCILE",
-          "status": "None"
+          "tests": [
+            "tests/github_merge.rs::s_p3_03_11_uncertain_is_unavailable",
+            "tests/github_merge.rs::s_p3_03_11_reader_shows_the_merge_of_the_receipt",
+            "tests/github_status.rs::s_p3_03_11_reads_what_was_merged"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -42088,14 +42099,15 @@
       "level": "Task",
       "title": "T05b 送出當下的核對：head 已前進→不合併；重讀 base；確定沒生效才算拒絕",
       "parentId": "S-P3-03",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-26T15:09:25+08:00",
+      "updatedAt": "2026-12-26T15:35:37+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -42119,6 +42131,36 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：送出當下的核對與錯誤分類：送出前重讀 base 與 head；只有確定沒生效才回 Rejected。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-03-8、03-10、03-11。不啟用任何真實能力：只用假的 CommandRunner，沒有真實合併、不連網、不啟動程式。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "送出前重讀 PR：head、目標分支、開啟、草稿、已合併、可合併狀態任一與核准的條件不符，或讀不到、還沒算好，都不送出，回 Rejected。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "送出後只有兩項同時成立才回 Rejected：結束碼 1 且第一行完全等於已知的拒絕字句；再讀一次 PR 仍開著、未合併，而且 head 與該字句相符（head 已變的字句要真的變了，其他拒絕要沒變）。其餘一律不明，得到 RECONCILE，不重送。gh 改了字句時會變成不明，不會誤判成拒絕。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "已知字句共 4 種：head 已變（平台），以及規則不允許、落後目標分支、有衝突（gh 送出前自行檢查）。後三種在本機 gh 2.102.0 的程式內找得到相同字句；head 已變的字句與整體格式沒有用真的 gh 驗證，留給 T14b。平台端其他拒絕（例如 T06 的情況）目前算不明。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "依指派補上：GitHubStatus 讀到已合併的 PR 時，核對 head 與目標後回報 Applied 與合併 commit，對不上則是 Unknown。post_merge 仍是 Unknown，來源由 T20 補，所以合併後目前仍是 RECONCILE。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先 RED 再 GREEN；故意改壞 53 種，第一輪有 2 種沒抓到，原因是同一件事檢查了兩次；刪掉多餘的檢查後重跑，都抓到，內容已還原。情境狀態等獨立驗證後才改 Green。"
         }
       ],
       "history": [
@@ -42128,6 +42170,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T15:35:37+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
