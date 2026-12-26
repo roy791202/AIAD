@@ -8,21 +8,28 @@
       "level": "Task",
       "title": "原生 CDP 偏好驗證：SET08–SET14 preference load/save/isolation 證據",
       "parentId": null,
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "原生 WebView2(CDP) 實測偏好 load/save/跨專案隔離/stale-digest/read-only 全綠（16 PASS）；證據 reports/native-cdp-*。SET11/12/14 的 WizardRequired 屬 PD-ELU-PROJECT 建案精靈遷移，不在本卡範圍。",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；補做獨立驗證，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "SET08～10 有效；SET11～14 改走現行精靈指令後通過（2026-12-26 獨立重跑，main 97f1e88d）。原「16 PASS」已更正；原生選檔視窗未驗證。",
       "createdAt": "2026-12-17T18:40:00+08:00",
-      "updatedAt": "2026-12-17T18:40:00+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
       "scenarioIds": [],
       "notes": [
         {
           "at": "2026-12-17T18:40:00+08:00",
           "by": "owner-authorized (Claude Opus 4.8)",
           "text": "草擬卡交 owner 審核；依 §7.1 實作者不自綠，landing 由 owner 落。證據：scripts/native_cdp_prefs_verify.cjs + reports/native-cdp-20261110-main/SUMMARY.md。PR #227。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案。更正（只追加，舊紀錄不改）：本卡 lightReason 寫的「全綠（16 PASS）」不能當成 SET08～14 全部通過；當時的結果是 16 PASS、3 FAIL、1 未涵蓋。獨立驗證者 2026-12-26 於 main 97f1e88d 重跑：SET08～10 有效。SET11、12、14 失敗，原因是腳本呼叫已停用的建案指令；SET13 在讀取匯入內容之前就被拒絕，不算驗證。改走現行精靈指令後 SET11～14 全過，native_cdp_wizard_verify.cjs 9/9。原生選檔視窗未驗證。腳本更新另開 PD-ELU-SET-NATIVE-SCRIPT-01。原 PR：#227。 結案前的燈號說明：「原生 WebView2(CDP) 實測偏好 load/save/跨專案隔離/stale-digest/read-only 全綠（16 PASS）；證據 reports/native-cdp-*。SET11/12/14 的 WizardRequired 屬 PD-ELU-PROJECT 建案精靈遷移，不在本卡範圍。」"
         }
       ],
       "history": [
@@ -32,6 +39,13 @@
           "to": "In Review",
           "by": "owner-authorized (Claude Opus 4.8)",
           "note": "User-authorized per §7.1：新增允收卡 status=In Review, tdd=Green（原生偏好驗證範圍）。證據 reports/native-cdp-*。WizardRequired FAIL 明確排除，歸 PD-ELU-PROJECT 精靈遷移。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #227 已合併，2026-12-26 補做獨立驗證，更正見 PR #415（63ad1844）。"
         }
       ]
     },
@@ -2815,20 +2829,34 @@
       "level": "Task",
       "title": "UI：審核式 commit／push（接 PD-GIT-02 閘門）",
       "parentId": null,
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "歷史綠燈；原結案證據保留，未經新制完成門檻，不升藍。",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-11-03T01:55:00.726671+08:00",
-      "updatedAt": "2026-11-14T09:23:55.607488+08:00",
+      "startedAt": "2026-12-26T19:51:33+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/414",
       "notes": [
         {
           "at": "2026-11-03T01:55:00.726671+08:00",
           "by": "Codex migration",
           "text": "遷移保留原卡完整資料於legacyTask；新制TDD/CI未重驗，不宣稱Green或Done。原報告："
+        },
+        {
+          "at": "2026-12-26T20:10:55+08:00",
+          "by": "dev-agent",
+          "text": "現況：本卡由舊看板遷移，原驗收只看後端與隱藏按鈕；Owner 2026-12-26 發現畫面上的 Push 沒有接上，決定補實作。範圍：只改 ui，把畫面上的 Push 接到現有核准框；不改後端核准規則、.feature、guard、CI；commit 沿用提交已暫存的 Index（A1），不恢復 git add -A。驗收條件：(1) 按 Push 開核准框並顯示儲存庫、分支、remote、refspec，核准前不執行；(2) 核准只推送一次；(3) 拒絕不變動；(4) force 被擋；(5) 沒有儲存庫、沒有遠端、推送失敗時訊息清楚且保留本機狀態。READY_FOR_TDD。未測：真實遠端、需登入的遠端、macOS、Linux。舊的隱藏 commit 入口列在 PR，沒有刪除。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #414 已 squash 合併（8c3538aa），合併的版本 CI 四項通過，獨立驗證通過（真滑鼠操作與暫存 bare repo；驗證者不是本卡開發者）；未在真實遠端測過。 結案前的燈號說明：「補實作完成、測試通過，等獨立驗證；舊的歷史綠燈不當作本次證據。」"
         }
       ],
       "history": [
@@ -2845,6 +2873,20 @@
           "to": "In Review",
           "by": "owner-authorized (Claude Opus 4.8)",
           "note": "User-authorized per §7.1: tdd None->Green, status In Progress->In Review. Evidence: legacy TDD_PASS reports/dispatch-pd/PD-GIT-WRITE-UI-01-TDD-REVIEW.md + in-session CDP re-verification of switch/commit/push."
+        },
+        {
+          "at": "2026-12-26T20:10:55+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 決定補實作；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #414 已合併（8c3538aa）。"
         }
       ],
       "legacyTask": {
@@ -25147,7 +25189,7 @@
           "when": "Inspect actual executable source"
         }
       ],
-      "ci": "Red",
+      "ci": "Green",
       "createdAt": "2026-11-04T18:03:07.663060+08:00",
       "estimate": {
         "storyPoints": 3
@@ -25166,12 +25208,19 @@
           "to": "In Review",
           "by": "codex/root",
           "note": "Scoped repair handed to independentreview; lightRed preserves fullmergeblock, notDone."
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：子卡同批結案，紅燈過時。"
         }
       ],
       "id": "S-CI-PR1",
       "level": "Story",
-      "light": "Red",
-      "lightReason": "Scoped repair verified locally; full merge blocked by WizardRequired semantic conflict and six additional executable test disables.",
+      "light": "Blue",
+      "lightReason": "main 97f1e88d 的 PR gate 與 Rust gate 皆綠；子卡同批結案。",
       "notes": [
         {
           "at": "2026-11-04T18:03:07.663060+08:00",
@@ -25182,19 +25231,26 @@
           "at": "2026-11-04T10:16:06.664854+00:00",
           "by": "codex/root",
           "text": "Scoped fixture verification: independent57 Python +5subtests, PRgate80, UI23 PASS; guard regression56 PASS development, final independentreview pending. FullTauri alltargets project_preferences_commands170PASS/1FAIL WizardRequired; fullPRguard six genuine disables outside five repaired files. No product adoption; no mainmerge; automationPAUSED. Evidence docs/ci/PR1-independent-verification.json and PR1-independent-review.json."
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案。更正（只追加，舊紀錄不改）：紅燈與 CI Red 已過時。子卡 CI-PR1-REPAIR-01 已更正；main 97f1e88d 的 PR gate 與 Rust gate 皆綠，Owner 2026-12-26 接受 5 處已註明理由的停用測試。兩個情境都是 Green。 結案前的燈號說明：「Scoped repair verified locally; full merge blocked by WizardRequired semantic conflict and six additional executable test disables.」"
         }
       ],
       "owner": "codex/root",
       "prUrl": "https://github.com/roy791202/AIAD/pull/1",
       "role": "dev-agent",
       "startedAt": "2026-11-04T18:03:07.663060+08:00",
-      "status": "In Review",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；原問題經獨立查證已解決，非實作者）",
+      "status": "Done",
       "tdd": "Green",
       "title": "PR #1 reproducible CI and preserved acceptance",
-      "updatedAt": "2026-11-04T10:16:06.664854+00:00"
+      "updatedAt": "2026-12-26T21:22:03+08:00"
     },
     {
-      "ci": "Red",
+      "ci": "Green",
       "createdAt": "2026-11-04T18:03:07.663060+08:00",
       "estimate": {
         "hours": 4
@@ -25227,12 +25283,19 @@
           "to": "In Review",
           "by": "codex/root",
           "note": "Append independent scoped migration evidence; full merge remains blocked."
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #1 已合併；原問題已解決，紅燈過時。"
         }
       ],
       "id": "CI-PR1-REPAIR-01",
       "level": "Task",
-      "light": "Red",
-      "lightReason": "Scoped repair verified locally; full merge blocked by WizardRequired semantic conflict and six additional executable test disables.",
+      "light": "Blue",
+      "lightReason": "main 97f1e88d 的 PR gate 與 Rust gate 皆綠；Owner 接受 5 處已註明理由的停用測試。",
       "notes": [
         {
           "at": "2026-11-04T18:03:07.663060+08:00",
@@ -25253,6 +25316,11 @@
           "at": "2026-11-04T15:10:05.032935+00:00",
           "by": "codex/root",
           "text": "Approved one-file test migration independently PASS: focused173/HOSTlegacy13; reviewer9mutants allrejected; protected4testsbodies unchanged. Defaultfullregression MCPdeadline239PASS/1FAIL twice; isolatedPASS, serialdiagnostic597PASS notCIreplacement. No product/S3/mainmerge; retain Red/CI Red. docs/ci/wizard-contract-alignment/migration-verification.json and migration-review.json."
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案。更正（只追加，舊紀錄不改）：卡上的紅燈與 CI Red 是 2026-11-04 的狀態，已過時。main 97f1e88d 的 PR gate 與 Rust gate 都是綠燈（push 執行 51940258881、51940258836）。當時列出的 6 處停用測試，1 處的檔案已不在 main，其餘 5 處都在程式內註明理由（tests/test_pd_rel_03_verify_install.py 1 處、test_pd_smoke_01.py 1 處、test_pd_wire_smoke_01.py 3 處），Owner 2026-12-26 接受。未涵蓋：project_preferences_commands 整合測試還沒納入 CI，另開 PD-CI-PREFS-COMMANDS-01。 結案前的燈號說明：「Scoped repair verified locally; full merge blocked by WizardRequired semantic conflict and six additional executable test disables.」"
         }
       ],
       "owner": "codex/root",
@@ -25264,27 +25332,31 @@
         "S-CI-PR1-2"
       ],
       "startedAt": "2026-11-04T18:03:07.663060+08:00",
-      "status": "In Review",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；原問題經獨立查證已解決，非實作者）",
+      "status": "Done",
       "tdd": "Green",
       "title": "Repair PR1 CI paths, fixtures and fail-closed test guard",
-      "updatedAt": "2026-11-04T15:10:05.032935+00:00"
+      "updatedAt": "2026-12-26T21:22:03+08:00"
     },
     {
       "id": "PD-P1-M01-S3-INDEP-REVIEW-01",
       "level": "Task",
       "title": "M01-S3 精確設計獨立審查（非產品實作）",
       "parentId": "PD-P1-M01-PREP-01",
-      "status": "In Review",
-      "light": "Yellow",
-      "lightReason": "獨立審查 BLOCKED：D5/G4/G5 與 lifecycle RQ 不一致（FAIL 5）；非正式採納。",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；審查文件經獨立查核；設計審查結論仍為不通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "審查工作完成，審查結論為不通過（FAIL 5、OPEN 4）；設計未採納，產品未驗證。",
       "hours": 4,
       "createdAt": "2026-11-15T11:08:41+08:00",
-      "updatedAt": "2026-11-15T11:20:00+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "startedAt": "2026-11-15T11:08:41+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
       "scenarioIds": [
         "M01-S3-B001"
       ],
@@ -25298,6 +25370,16 @@
           "at": "2026-11-15T11:20:00+08:00",
           "by": "cron-pm-20261115",
           "text": "Independent review BLOCKED. PASS_BOUNDED 8 FAIL 5 OPEN 4. Evidence s3-independent-review-20261115. 不升藍、不 Skeleton。開子卡 PD-P1-M01-S3-RECONCILE-01 對齊 D5/G4/lifecycle（新文件夾，不改原 seal）。"
+        },
+        {
+          "at": "2026-12-26T20:35:38+08:00",
+          "by": "verifier (Claude Opus 5.6, independent document check)",
+          "text": "審查文件獨立查核通過（#106 head 2555703943145686183735a090fadd57f716282e，查核者不是本卡開發者）。tdd Green 只代表審查文件查核通過；設計審查結論仍為不通過；情境 M01-S3-B001 維持 Red，維持黃燈。審查對象是原設計包；後續對齊見 PD-P1-M01-S3-RECONCILE-01（#109），不改變本結論。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案。補充（只追加，舊紀錄不改）：獨立審查已完成，結論仍是不通過（BLOCKED；PASS_BOUNDED 8、FAIL 5、OPEN 4），不是正式採納。這張卡交付的是審查文件，沒有執行產品測試、建置或原生驗證。情境 M01-S3-B001 維持 Red。後續：PD-P1-M01-S3-RECONCILE-01（#109）提出對齊文字；PD-P1-M01-S3-SUPERSEDE-01 確認現行精靈是否已取代原設計。 結案前的燈號說明：「獨立審查 BLOCKED：D5/G4/G5 與 lifecycle RQ 不一致（FAIL 5）；非正式採納。」"
         }
       ],
       "history": [
@@ -25314,6 +25396,13 @@
           "to": "In Review",
           "by": "cron-pm-20261115",
           "note": "BLOCKED independent review; yellow"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：審查紀錄 PR #106 已合併（956a04ee）；設計審查結論仍為不通過。"
         }
       ],
       "prUrl": "https://github.com/roy791202/AIAD/pull/106",
@@ -34064,14 +34153,16 @@
       "level": "Story",
       "title": "S-ALERT-01 M1 逾時設燈（獨立排程 ScheduledTick）",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立 Story 驗收通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
       "estimate": {
         "storyPoints": 5
       },
@@ -34190,6 +34281,26 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 9 個情境中 9 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-01-1～S-ALERT-01-9 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過。驗收時發現 01-4 的 Todo 只在核心規則有測，已由 PD-ALERT-WATCH-SCOPE-TESTS-01（#407）補上整合測試，獨立驗證時 543 過；監控的產品碼從驗收到現在沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T03 完成定義中的 U-1、U-2（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。已用真執行檔在暫存 repo 核對判讀結果，不能代替現場實測。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：01-6 與 06 仍把門檻寫成 Q2 待定；定案為 In Progress 120／240 分，In Review 與 In QA 240／720 分，含等於。01-4 沒寫 In QA 也會監看。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：獨立 Story 驗收通過（PR #416，a6faad5a），9 個情境全 Green，子卡全部 Done。真實環境測試（U-1、U-2）依 Owner 2026-12-26 決定留到啟用監控前。"
         }
       ],
       "history": [
@@ -34199,6 +34310,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：Story 驗收 PR #416 已合併（a6faad5a）。"
         }
       ]
     },
@@ -43983,15 +44108,17 @@
       "level": "Task",
       "title": "T07 冪等（同 key no-op）＋不同 head 新 operation＋跨程序重啟 in-flight（OQ-8 已決：test 期檔案式、過 port）",
       "parentId": "S-P3-04",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-26T19:49:58+08:00",
-      "updatedAt": "2026-12-26T19:49:58+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/413",
       "estimate": {
         "hours": 4
@@ -44037,6 +44164,11 @@
           "at": "2026-12-26T19:49:58+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先 RED（12 條全部失敗）再 GREEN。04-1、04-2 是回歸，改用檔案式紀錄與真實合併 adapter 測，程式回應是假的，沒有真實合併。這份紀錄還沒有接到任何正式組裝。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #413 已 squash 合併（da53b3a2），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。更正：先前寫「檔案被改過一律讀不到」不準確，格式仍合法的單一字元改動與整行移除不會被察覺；正式組裝（T25）啟動時須與稽核紀錄逐筆核對。"
         }
       ],
       "history": [
@@ -44053,6 +44185,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #413 已合併（da53b3a2）。"
         }
       ]
     },
@@ -44793,15 +44932,17 @@
       "level": "Task",
       "title": "T17 政策檔讀取與驗證（單一 JSON、每個 repo 各自的 mode、可信 commit、本機停止檔）",
       "parentId": "S-P3-08",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T23:06:18+08:00",
       "startedAt": "2026-12-26T18:55:42+08:00",
-      "updatedAt": "2026-12-26T19:53:46+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/412",
       "estimate": {
         "hours": 5
@@ -44861,6 +45002,11 @@
             "at": "2026-12-26T19:53:46+08:00",
             "by": "dev-agent",
             "text": "依 #410 補上 ci_confirmation、security_confirmation：必填，各最多一項，空的有效（啟動時的檢查屬 T25）；名稱彼此不同，也不同於 acceptance，只差大小寫也算相同；其他寫法整份無效。只解析，尚未接到證據讀取（T33）。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #412 已 squash 合併（533831cf），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。"
         }
       ],
       "history": [
@@ -44877,6 +45023,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #412 已合併（533831cf）。"
         }
       ]
     },
@@ -45783,16 +45936,18 @@
       "level": "Task",
       "title": "DOC：ci 與 security 的確認記錄（規格與工單）",
       "parentId": "S-P3-01",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "純文件交付，送獨立審查；無自動化測試適用。",
+      "completedAt": "2026-12-26T21:22:03+08:00",
+      "approvedBy": "Owner（2026-12-26 授權結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-26T18:57:25+08:00",
       "startedAt": "2026-12-26T18:57:25+08:00",
-      "updatedAt": "2026-12-26T18:57:25+08:00",
+      "updatedAt": "2026-12-26T21:22:03+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/410",
       "estimate": {
         "hours": 2
@@ -45803,6 +45958,11 @@
           "at": "2026-12-26T18:57:25+08:00",
           "by": "dev-agent",
           "text": "只改 docs/：P3 的 01、03、05～09、S-P3-01.feature 與看板；新增 T33 與情境 01-21～01-28，既有情境文字沒有改。沒有改程式與保護檔。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 加；加上之前 guard 不會通過。D-P3-19 已由 Owner 決定（2026-12-26）：各寫一筆。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #410 已 squash 合併（581ce979），合併的版本 CI 四項通過，純規格，獨立審查通過。 結案前的燈號說明：「純文件交付，送獨立審查；無自動化測試適用。」"
         }
       ],
       "history": [
@@ -45812,6 +45972,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 決定的規則寫成規格；送獨立審查。"
+        },
+        {
+          "at": "2026-12-26T21:22:03+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #410 已合併（581ce979）。"
         }
       ]
     },
@@ -45928,6 +46095,108 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #407 已合併（7f13e1fc）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-ELU-SET-NATIVE-SCRIPT-01",
+      "level": "Task",
+      "title": "原生偏好驗證腳本：SET11～14 改走現行建案精靈指令",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：scripts/native_cdp_prefs_verify.cjs 的 SET11～14 能在現行產品上得到有意義的結果。範圍：只改這支腳本；SET11、12、13、14 改用現行精靈指令 wizard_begin、wizard_apply_step、wizard_prepare_preferences、wizard_commit、wizard_cancel，可參考 apps/sgenaxis-desktop/scripts/native_cdp_wizard_verify.cjs。不改產品程式，不恢復 host_create_project_with_preferences；SET08～10 的檢查不變。完成條件：(1) 在 Windows 對最新 main 建出的程式執行，SET08～14 全過，附指令、commit 與結果檔。(2) SET13 要確認被拒絕的原因是匯入內容格式錯誤，不能只因指令停用而通過。(3) SET12 確認來源檔沒有改變。(4) 原生選檔視窗仍標示未驗證。(5) 由獨立驗證者重跑。scripts/ 是保護路徑，PR 需要 guard-change 標籤，由 Owner 授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-CI-PREFS-COMMANDS-01",
+      "level": "Task",
+      "title": "CI：納入 project_preferences_commands 整合測試",
+      "parentId": null,
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：每張 PR 與 main 都執行 apps/sgenaxis-desktop/src-tauri/tests/project_preferences_commands.rs。現況：rust-gate 的 Tauri 步驟是 cargo test --lib，不含這個整合測試檔（目前 7 個測試）。範圍：.github/workflows/rust-gate.yml 增加這個測試目標；不改測試的斷言，不略過任何測試。若測試在 CI 失敗，先查明原因並回報，不在本卡改產品行為。完成條件：(1) CI 紀錄看得到這個測試檔的全部測試都有執行並通過。(2) 既有步驟仍在、結果不變。(3) 在測試分支上確認該測試失敗時，rust-windows 也會失敗，該改動不合併。(4) 記錄增加的執行時間。修改 CI 需要 guard-change 標籤，合併由 Owner 授權。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P1-M01-S3-SUPERSEDE-01",
+      "level": "Task",
+      "title": "M01-S3：修正工單完成後，將原設計標為已由現行精靈取代",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2026-12-26T20:33:01+08:00",
+      "updatedAt": "2026-12-26T20:33:01+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "by": "dev-agent",
+          "text": "目標：現行建案精靈補齊後，把 M01-S3 原設計標為已取代。查證結果（2026-12-26，獨立代理）：原設計現在還不能標為已取代。前置（Owner 已同意，4 張修正工單，各由自己的 PR 新增卡片）：(1) PD-P1-M01-WIZARD-UUID-01：專案 UUID 改用亂數。(2) 改名同步資料夾。(3) 中途失敗的說明與重試。(4) 精靈工作階段與位置選擇的加強。Owner 決定（2026-12-26）：開啟或採用既有專案、續編草稿另開 Story，現在不做；不做「重送回放結果」，只補「專案其實已建立」的提示。範圍：只新增一份取代說明，對照 docs/requirements-confirmation/phase1-spec/tasks/M01/planning/ 的 s3-exact-design、s3-reconcile-20261115 與 PR #106 的獨立審查；原設計與審查文件保持原樣，不改產品程式。完成條件：(1) 4 張前置工單都已合併並經獨立驗證。(2) 取代說明逐項列出原設計要求、現行程式位置與測試；沒有測試的標「未驗證」，Owner 決定不做的項目照實寫明。(3) 還有差距就不標為已取代，另開修正卡。(4) 由非作者的獨立驗證者確認。獨立審查的結論（PASS_BOUNDED 8、FAIL 5、OPEN 4）不改。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-26T20:33:01+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
     }
