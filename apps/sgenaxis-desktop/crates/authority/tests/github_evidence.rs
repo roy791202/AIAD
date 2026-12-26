@@ -1866,7 +1866,9 @@ fn s_p3_03_7_no_secret_in_audit() {
 
 // --- After it was sent, and after a restart ------------------------------------------------
 
-use ExecutorOutcome::{CompleteAndTrigger, NoDuplicateEffect, Reconcile};
+use ExecutorOutcome::{
+    BlockDownstreamAndEscalate, CompleteAndTrigger, NoDuplicateEffect, Reconcile,
+};
 
 const NOW: &str = "2026-12-15T00:00:00Z";
 
@@ -2353,4 +2355,324 @@ fn s_p3_04_6_timeout_and_not_shown_stays() {
     // It arrives late.
     world.merging.after = unchecked();
     world.assert_stays("arrived late");
+}
+
+/// The check after the merge ended like this.
+fn checked(status: &str, conclusion: Value) -> Site {
+    Site::merged().with(AFTER_JOBS, jobs(13, MERGED, "smoke", status, conclusion))
+}
+
+/// It was run again, and this is how far the second attempt got.
+fn checked_again(status: &str, conclusion: Value) -> Site {
+    checked(status, conclusion)
+        .change(PUSHED, |r| {
+            let run = &mut r["workflow_runs"][0];
+            run["run_attempt"] = json!(2);
+            run["run_started_at"] = json!(time(9));
+            run["status"] = json!(status);
+        })
+        .change(AFTER_JOBS, |j| j["jobs"][0]["run_attempt"] = json!(2))
+}
+
+/// Two runs for the same commit: the first one of the workflow, and the one after it.
+fn checked_twice(first: (&str, Value), second: (&str, Value)) -> Site {
+    let mut later = run(14, AFTER, "push", MERGED);
+    later["run_number"] = json!(6);
+    later["run_started_at"] = json!(time(9));
+    later["status"] = json!(second.0);
+    let mut earlier = run(13, AFTER, "push", MERGED);
+    earlier["status"] = json!(first.0);
+    let of_later = jobs(14, MERGED, "smoke", second.0, second.1);
+    checked(first.0, first.1)
+        .with(PUSHED, runs(&[later, earlier]))
+        .with(&AFTER_JOBS.replace("13", "14"), of_later)
+}
+
+/// Settled as a failure, and nothing changes that: no restart, no later success of the
+/// check, no other grant. The merge was sent once, as an ordinary one.
+fn assert_blocked(world: &mut World, case: &str) {
+    let record = world.record().unwrap();
+    let OperationState::Completed { outcome, .. } = &record.state else {
+        panic!("{case}: {record:?}");
+    };
+    assert_eq!(*outcome, BlockDownstreamAndEscalate, "{case}");
+    world.merging.after = checked_again("completed", json!("success"));
+    for _ in 0..2 {
+        let (tries, looks) = (world.run(), world.run());
+        for (outcome, audit) in [tries.execute(), looks.reconcile()] {
+            assert_eq!(outcome, Ok(BlockDownstreamAndEscalate), "{case}");
+            assert_eq!(audit.0, [], "{case}");
+        }
+        for program in [tries, looks] {
+            assert_eq!(program.commands.into_inner(), 0, "{case}");
+        }
+        let mut registry = world.registry.lock().unwrap();
+        let version = registry.grant(&known().request).unwrap().unwrap().version;
+        let mut anew = known().grant.unwrap();
+        anew.version = version + 1;
+        registry.register_verified(anew).unwrap();
+    }
+    assert_eq!(world.record(), Some(record), "{case}");
+    let sent =
+        format!("pr merge 7 --repo github.com/example/repo --squash --match-head-commit {HEAD}");
+    assert_eq!(world.merging.sent(), [sent], "{case}");
+}
+
+fn assert_escalates(audit: &Kept, case: &str) {
+    let last = audit.0.last().unwrap();
+    let Decision::Blocked(why) = &last.decision else {
+        panic!("{case}: {last:?}");
+    };
+    let is_named = why.reason.starts_with("BLOCK_DOWNSTREAM_AND_ESCALATE");
+    assert!(is_named, "{case}: {why:?}");
+    let expected = ["remote:applied", "post_merge:failed"];
+    assert_eq!(why.evidence_refs, expected, "{case}");
+}
+
+/// Whether it is found at once, only after a restart, or after the answer was lost.
+#[test]
+fn s_p3_04_4_postmerge_fail_blocks_downstream() {
+    let failed = |conclusion: &str| checked("completed", json!(conclusion));
+    let passed = || ("completed", json!("success"));
+    let cases: [(&str, Site); 7] = [
+        ("failure", failed("failure")),
+        ("cancelled", failed("cancelled")),
+        ("timed out", failed("timed_out")),
+        ("not started", failed("startup_failure")),
+        // The latest one counts, and an earlier one that passed does not.
+        ("failed again", checked_again("completed", json!("failure"))),
+        (
+            "second run",
+            checked_twice(passed(), ("completed", json!("failure"))),
+        ),
+        // Another run that still goes on does not make it any better.
+        (
+            "first run goes on",
+            checked_twice(
+                ("in_progress", json!(null)),
+                ("completed", json!("failure")),
+            ),
+        ),
+    ];
+    for (case, site) in cases {
+        let mut world = World::new("failed", ended(0, ""), site);
+        let (outcome, audit) = world.run().execute();
+        assert_eq!(outcome, Ok(BlockDownstreamAndEscalate), "{case}");
+        assert_escalates(&audit, case);
+        assert_blocked(&mut world, case);
+    }
+    for (case, answer) in [("answered", ended(0, "")), ("no answer", no_answer())] {
+        let mut world = World::new("failed_later", answer, unchecked());
+        assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+        world.assert_stays(case);
+        world.merging.after = failed("failure");
+        // Even though the grant is gone by now.
+        world.revoke();
+        let (outcome, audit) = world.run().reconcile();
+        assert_eq!(outcome, Ok(BlockDownstreamAndEscalate), "{case}");
+        assert_escalates(&audit, case);
+        assert_blocked(&mut world, case);
+    }
+}
+
+/// Not over, not readable, or not of this merge: that is no success, and no failure either.
+#[test]
+fn s_p3_04_4_only_a_clear_success_is_one() {
+    let run_with = |key: &str, value: Value| {
+        let one = changed(run(13, AFTER, "push", MERGED), key, value);
+        Site::merged().with(PUSHED, runs(&[one]))
+    };
+    let job_with = |key: &str, value: Value| {
+        Site::merged().change(AFTER_JOBS, |j| j["jobs"][0][key] = value.clone())
+    };
+    // The run and its job, both of this commit.
+    let all_of = |commit: &str| {
+        run_with("head_sha", json!(commit))
+            .change(AFTER_JOBS, |j| j["jobs"][0]["head_sha"] = json!(commit))
+    };
+    let ended = |conclusion: &str| checked("completed", json!(conclusion));
+    let passed = || ("completed", json!("success"));
+    let going = || ("in_progress", json!(null));
+    let old_job = checked_again("completed", json!("success"))
+        .change(AFTER_JOBS, |j| j["jobs"][0]["run_attempt"] = json!(1));
+    let cut = Site::merged().change(PUSHED, |r| r["total_count"] = json!(2));
+    let twice = Site::merged().change(AFTER_JOBS, |j| {
+        let mut second = j["jobs"][0].clone();
+        second["id"] = json!(1);
+        j["jobs"].as_array_mut().unwrap().push(second);
+        j["total_count"] = json!(2);
+    });
+    let cases: [(&str, Site, &str); 24] = [
+        ("not started", unchecked(), "unknown"),
+        ("queued", checked("queued", json!(null)), "pending"),
+        ("going on", checked("in_progress", json!(null)), "pending"),
+        (
+            "run again",
+            checked_again("in_progress", json!(null)),
+            "pending",
+        ),
+        (
+            "second goes on",
+            checked_twice(passed(), going()),
+            "pending",
+        ),
+        ("first goes on", checked_twice(going(), passed()), "pending"),
+        ("skipped", ended("skipped"), "unknown"),
+        ("neutral", ended("neutral"), "unknown"),
+        ("stale", ended("stale"), "unknown"),
+        ("unheard-of", ended("fine"), "unknown"),
+        (
+            "no conclusion",
+            checked("completed", json!(null)),
+            "unknown",
+        ),
+        ("run of the head", all_of(HEAD), "unknown"),
+        ("run of another", all_of(OTHER), "unknown"),
+        (
+            "job of another",
+            job_with("head_sha", json!(OTHER)),
+            "unknown",
+        ),
+        (
+            "job of another run",
+            job_with("run_id", json!(11)),
+            "unknown",
+        ),
+        ("job of an old attempt", old_job, "unknown"),
+        (
+            "another branch",
+            run_with("head_branch", json!("main")),
+            "unknown",
+        ),
+        (
+            "another event",
+            run_with("event", json!("pull_request")),
+            "unknown",
+        ),
+        ("another workflow", run_with("path", json!(CI)), "unknown"),
+        ("another job", job_with("name", json!(HOSTILE)), "unknown"),
+        ("two such jobs", twice, "unknown"),
+        ("list cut short", cut, "unknown"),
+        ("runs unreadable", Site::merged().without(PUSHED), "unknown"),
+        (
+            "jobs unreadable",
+            Site::merged().without(AFTER_JOBS),
+            "unknown",
+        ),
+    ];
+    for (at, (case, site, state)) in cases.into_iter().enumerate() {
+        let mut world = World::new("no_success", self::ended(0, ""), site);
+        let (outcome, audit) = world.run().execute();
+        assert_eq!(outcome, Ok(Reconcile), "{case}");
+        assert!(has_ref(&audit, &format!("post_merge:{state}")), "{case}");
+        world.assert_waits(case);
+        world.assert_stays(case);
+
+        // It is settled once there is a clear result.
+        let (site, expected) = if at % 2 == 0 {
+            (Site::merged(), CompleteAndTrigger)
+        } else {
+            (ended("failure"), BlockDownstreamAndEscalate)
+        };
+        world.merging.after = site;
+        assert_eq!(world.run().reconcile().0, Ok(expected), "{case}");
+        assert_eq!(world.sends(), 1, "{case}");
+    }
+}
+
+/// It failed first and passed when it was run again. The latest attempt counts, for as long
+/// as nobody has settled it as a failure.
+#[test]
+fn s_p3_04_4_failed_then_passed() {
+    let failed = || checked("completed", json!("failure"));
+    let passed = || ("completed", json!("success"));
+    let again = checked_again("completed", json!("success"));
+    let second = checked_twice(("completed", json!("failure")), passed());
+    for (case, site) in [("run again", again), ("second run", second)] {
+        // Looked at only afterwards, or first while it was going on.
+        let mut world = World::new("passed_again", ended(0, ""), site);
+        assert_eq!(world.run().execute().0, Ok(CompleteAndTrigger), "{case}");
+        let mut later = World::new(
+            "passed_later",
+            ended(0, ""),
+            checked_again("in_progress", json!(null)),
+        );
+        assert_eq!(later.run().execute().0, Ok(Reconcile), "{case}");
+        later.assert_stays(case);
+        std::mem::swap(&mut later.merging.after, &mut world.merging.after);
+        assert_eq!(later.run().reconcile().0, Ok(CompleteAndTrigger), "{case}");
+        assert_eq!(later.sends(), 1, "{case}");
+    }
+    let mut world = World::new("passed_too_late", ended(0, ""), failed());
+    let outcome = world.run().execute().0;
+    assert_eq!(outcome, Ok(BlockDownstreamAndEscalate));
+    assert_blocked(&mut world, "failed first");
+}
+
+/// What comes after a failure is an operation of its own. For the same pull request with
+/// another head, nothing is sent: it is merged already, and not as that head.
+#[test]
+fn s_p3_04_4_another_head_after_a_failure() {
+    let failed = checked("completed", json!("failure"));
+    let mut world = World::new("next", ended(0, ""), failed);
+    let outcome = world.run().execute().0;
+    assert_eq!(outcome, Ok(BlockDownstreamAndEscalate));
+    let mut known = known();
+    known.request.head_sha = Some(OTHER.into());
+    let mut store = FileIdempotencyStore::open(&world.records).unwrap();
+    let (grants, run) = (Grants(&world.registry), world.run());
+    let mut audit = Kept::default();
+    let outcome = with_kept(
+        &known,
+        &run,
+        &mut audit,
+        (&grants, &mut store),
+        |mut ports| execute(&mut ports, &known.request, &made_up()),
+    );
+    assert!(matches!(outcome, Err(Refusal::Blocked(_))), "{outcome:?}");
+    let key = OperationKey::for_request(&known.request);
+    assert_eq!(store.state(&key), Ok(None));
+    assert_blocked(&mut world, "next");
+}
+
+/// The merge was done or not, but its answer is lost: here with the process, or because it
+/// never arrived. Whatever the platform shows then, it is only looked at.
+#[test]
+fn s_p3_04_7_lost_response_never_retried() {
+    let failed = || checked("completed", json!("failure"));
+    let cases: [(&str, Site, ExecutorOutcome); 5] = [
+        ("not merged", Site::ready(), Reconcile),
+        ("unreadable", Site::merged().without(PULL), Reconcile),
+        ("unchecked", unchecked(), Reconcile),
+        ("passed", Site::merged(), CompleteAndTrigger),
+        ("failed", failed(), BlockDownstreamAndEscalate),
+    ];
+    for (case, site, expected) in cases {
+        for is_stopped in [false, true] {
+            let mut world = World::new("lost", no_answer(), Site::ready());
+            if is_stopped {
+                let stop = |_: usize, is_merge: bool| {
+                    if is_merge {
+                        std::panic::resume_unwind(Box::new("stopped"));
+                    }
+                    true
+                };
+                let run = std::panic::AssertUnwindSafe(|| world.run_with(&stop).execute().0);
+                assert!(std::panic::catch_unwind(run).is_err(), "{case}");
+            } else {
+                assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+            }
+            world.assert_stays(case);
+            world.merging.after = Site {
+                answers: site.answers.clone(),
+                ..Site::ready()
+            };
+            assert_eq!(world.run().execute().0, Ok(Reconcile), "{case}");
+            assert_eq!(world.run().reconcile().0, Ok(expected), "{case}");
+            if expected == Reconcile {
+                world.assert_stays(case);
+            }
+            assert_eq!(world.sends(), 1, "{case}");
+        }
+    }
 }
