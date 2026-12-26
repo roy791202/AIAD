@@ -34078,13 +34078,13 @@
       "level": "Story",
       "title": "S-ALERT-01 M1 逾時設燈（獨立排程 ScheduledTick）",
       "parentId": "EPIC-ALERT-MONITOR",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-19T16:30:00+08:00",
-      "updatedAt": "2026-12-26T18:05:56+08:00",
+      "updatedAt": "2026-12-26T20:33:39+08:00",
       "owner": "AIAD",
       "role": "high-tier",
-      "tdd": "None",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "storyPoints": 5
@@ -34204,6 +34204,21 @@
           "at": "2026-12-26T18:05:56+08:00",
           "by": "dev-agent",
           "text": "情境轉 Green 的依據：獨立驗證代理（非開發者）驗收 PASS（驗證者 ac941c61，於 main 54b732aa；S-ALERT-01～05 共 34/34）。本 Story 9 個情境中 9 個為 Green；各情境的 tests 欄列出 main 上實際存在的測試。Story 狀態不變。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "Story 獨立驗收 TDD_PASS：S-ALERT-01-1～S-ALERT-01-9 全部 PASS，逐條對照 .feature 與實際斷言。main 54b732aa4f394526da5ee9e90cf04a1dc2b7291e（Windows，本機）：cargo test -p eluslot-alert-monitor --locked --no-fail-fast，542 過、0 失敗、0 略過。驗收時發現 01-4 的 Todo 只在核心規則有測，已由 PD-ALERT-WATCH-SCOPE-TESTS-01（#407）補上整合測試，獨立驗證時 543 過；監控的產品碼從驗收到現在沒變。驗收者 ac941c61 不是任何子卡的開發者。監控預設關閉，沒有啟用。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "現場實測尚未照規格做：T03 完成定義中的 U-1、U-2（06 §8）沒有用真排程執行，也沒有看板畫面與截圖。Owner 2026-12-26 決定：改為啟用監控前必做。已用真執行檔在暫存 repo 核對判讀結果，不能代替現場實測。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "text": "文字待修（不影響情境成立）：01-6 與 06 仍把門檻寫成 Q2 待定；定案為 In Progress 120／240 分，In Review 與 In QA 240／720 分，含等於。01-4 沒寫 In QA 也會監看。"
         }
       ],
       "history": [
@@ -34213,6 +34228,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-26T20:33:39+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "verifier (Claude Opus 5.6, independent Story acceptance)",
+          "note": "Story 獨立驗收 TDD_PASS（main 54b732aa），子卡全部 Done、bdd 全 Green；移到 In Review，等 Owner 結案。"
         }
       ]
     },
