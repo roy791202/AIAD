@@ -18,8 +18,8 @@
 //! platform's list does not show that, so the trees of both commits are compared, and all of
 //! the pull request is left to the Owner.
 use super::cmd::is_allowed;
-use super::pull::{merge_id, path_of, Pull};
-use super::text::{is_commit, is_repository, parsed};
+use super::pull::{merge_id, path_of, worst, Account, Pull, Review};
+use super::text::{address_part, is_commit, is_each_once, is_repository, parsed, time_of};
 use crate::adapters::seam::{CommandRunner, Secret, SecretSource};
 use crate::core::contracts::{
     Action, AuthorityRequest, GateEvidence, GateState, PlatformStatus, RemoteState,
@@ -315,44 +315,6 @@ fn checks(
     }
 }
 
-/// The worst one decides, and without any there is no evidence.
-fn worst(states: impl Iterator<Item = GateState>) -> GateState {
-    let order = [
-        GateState::Failed,
-        GateState::Unknown,
-        GateState::Pending,
-        GateState::Passed,
-    ];
-    let place = |state: &GateState| order.iter().position(|one| one == state);
-    states.min_by_key(place).unwrap_or(GateState::Unknown)
-}
-
-/// Who wrote something on the platform.
-struct Account<'a> {
-    id: u64,
-    kind: &'a str,
-    login: &'a str,
-}
-
-impl<'a> Account<'a> {
-    fn from(account: &'a Value) -> Option<Self> {
-        Some(Self {
-            id: account["id"].as_u64()?,
-            kind: account["type"].as_str()?,
-            login: account["login"].as_str()?,
-        })
-    }
-
-    /// Whether it is that account and can vouch for the pull request: neither its author,
-    /// who has to be known for that, nor whoever asks for the merge. The name is no proof
-    /// of anything, so it is only used to turn someone down.
-    fn is_source(&self, id: u64, kind: &str, pull: &Pull, request: &AuthorityRequest) -> bool {
-        (self.id, self.kind) == (id, kind)
-            && pull.author.is_some_and(|author| author != id)
-            && !self.login.eq_ignore_ascii_case(&request.subject)
-    }
-}
-
 /// One commit status.
 struct Status<'a> {
     context: &'a str,
@@ -395,7 +357,7 @@ impl<'a> Status<'a> {
         for status in statuses.iter().filter(|s| s.context == source.context) {
             // One whose writer is not known could be of the source.
             let account = status.creator.as_ref()?;
-            if account.is_source(source.bot, "Bot", pull, request) {
+            if account.is_source(source.bot, "Bot", pull.author, &request.subject) {
                 of_source.push(status);
             }
         }
@@ -419,43 +381,17 @@ fn review(
     }
     let number = request.pr_number?;
     let answer = api.get_list(&format!("{}/reviews", path_of(repository, number)))?;
-    let mut said = Vec::new();
-    for review in &answer {
-        let address = review["pull_request_url"].as_str()?;
-        if address_part(address, repository, "pulls")? != number.to_string() {
-            return None;
-        }
-        let state = match review["state"].as_str()? {
-            "APPROVED" if review["commit_id"].as_str() == Some(&pull.head) => GateState::Passed,
-            // Of another commit, or taken back.
-            "APPROVED" | "DISMISSED" => GateState::Unknown,
-            // Stays so after a push, until it is taken back.
-            "CHANGES_REQUESTED" => GateState::Failed,
-            // Leaves what was said before as it is.
-            "COMMENTED" | "PENDING" => continue,
-            _ => return None,
-        };
-        let time = time_of(&review["submitted_at"])?;
-        said.push((Account::from(&review["user"])?, time, state));
-    }
+    let said = Review::all(&answer, repository, number, &pull.head)?;
     let latest = reviewers.iter().filter_map(|id| {
-        let of_reviewer = said
-            .iter()
-            .filter(|(account, ..)| account.is_source(*id, "User", pull, request));
-        let last = of_reviewer.clone().map(|(_, time, _)| time).max()?;
-        // The number does not tell the order: it is given when a review is begun.
-        let at_last = of_reviewer.filter(|(_, time, _)| time == last);
-        Some(worst(at_last.map(|(.., state)| *state)))
+        let is_source =
+            |account: &Account<'_>| account.is_source(*id, "User", pull.author, &request.subject);
+        let latest = Review::latest(&said, is_source);
+        (!latest.is_empty()).then(|| worst(latest.iter().map(|review| review.state)))
     });
     let latest: Vec<GateState> = latest.collect();
     // One approval is enough, unless another one asks for changes.
     let order = [GateState::Failed, GateState::Passed];
     order.into_iter().find(|state| latest.contains(state))
-}
-
-/// A time in the one form in which times can be compared.
-fn time_of(value: &Value) -> Option<&str> {
-    value.as_str().filter(|time| is_utc_second(time))
 }
 
 /// Whether it was merged, and as what. Another head or target than the one that was asked
@@ -728,15 +664,6 @@ fn commit_of<'a>(address: &'a str, repository: &str, name: &str) -> Option<&'a s
     (decoded(path)? == name).then_some(commit)
 }
 
-/// What comes after the kind, in an address of that kind in the repository.
-fn address_part<'a>(address: &'a str, repository: &str, kind: &str) -> Option<&'a str> {
-    let (owner, name) = repository.split_once('/')?;
-    let parts: Vec<&str> = address.splitn(8, '/').collect();
-    let (rest, start) = parts.split_last()?;
-    let expected = ["https:", "", "api.github.com", "repos", owner, name, kind];
-    (start == expected).then_some(rest)
-}
-
 /// Undoes `%20` and the like. `None` for what does not belong in the path of an address.
 fn decoded(path: &str) -> Option<String> {
     let (mut plain, mut rest) = (Vec::new(), path.bytes());
@@ -908,29 +835,6 @@ impl Run {
     }
 }
 
-/// `2026-12-15T00:00:00Z`, the one way in which GitHub writes a time. Only texts of one
-/// form can be compared, and only a time that exists is one.
-fn is_utc_second(text: &str) -> bool {
-    let form = b"0000-00-00T00:00:00Z";
-    let has_form = text.len() == form.len()
-        && text.bytes().zip(form).all(|(byte, form)| match form {
-            b'0' => byte.is_ascii_digit(),
-            _ => byte == *form,
-        });
-    // Two digits at a time; the form is checked first, so that they are there.
-    let number = |at: usize| text[at..at + 2].parse::<u32>().unwrap_or(u32::MAX);
-    has_form && {
-        let days = match number(5) {
-            // That a year has no 29th does not matter for the order.
-            2 => 29,
-            4 | 6 | 9 | 11 => 30,
-            1..=12 => 31,
-            _ => 0,
-        };
-        (1..=days).contains(&number(8)) && number(11) < 24 && number(14) < 60 && number(17) < 60
-    }
-}
-
 fn is_still_going(status: &str) -> bool {
     matches!(
         status,
@@ -1037,10 +941,4 @@ impl Api<'_> {
         }
         None
     }
-}
-
-/// Whether each entry has a number, and no two of them the same.
-fn is_each_once(entries: &[Value]) -> bool {
-    let ids: Option<BTreeSet<u64>> = entries.iter().map(|entry| entry["id"].as_u64()).collect();
-    ids.is_some_and(|ids| ids.len() == entries.len())
 }
