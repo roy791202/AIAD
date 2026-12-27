@@ -593,6 +593,10 @@ struct FakeGitWriteState {
     remote_set_url: HashMap<String, (String, String)>,
     /// repo → last approved remote rename `(old, new)`.
     remote_rename: HashMap<String, (String, String)>,
+    /// repo → last approved remote set-head `(remote, branch)`.
+    last_remote_set_head: HashMap<String, (String, String)>,
+    /// repo → remote name → symbolic `refs/remotes/<remote>/HEAD` target.
+    remote_heads: HashMap<String, HashMap<String, String>>,
     /// repo → last approved set-upstream `(local, remote, branch)`.
     last_set_upstream: HashMap<String, (String, String, String)>,
     /// repo → last approved unset-upstream local branch.
@@ -665,6 +669,62 @@ impl FakeGitWrite {
 
     fn key(repo: &str) -> String {
         repo.replace('\\', "/")
+    }
+
+    fn require_set_head_operands(
+        remote: &str,
+        branch: &str,
+    ) -> Result<(String, String), PortError> {
+        let remote_name = remote.trim();
+        let branch_name = branch.trim();
+        if remote_name.is_empty() {
+            return Err(PortError::Other("empty remote name".into()));
+        }
+        if branch_name.is_empty() {
+            return Err(PortError::Other("empty branch name".into()));
+        }
+        if crate::git_write::remote_name_out_of_scope(remote_name)
+            || crate::git_write::branch_name_out_of_scope(branch_name)
+        {
+            return Err(PortError::Other(
+                "set-head -a/--auto/-d and option-like names are out of scope".into(),
+            ));
+        }
+        Ok((remote_name.to_string(), branch_name.to_string()))
+    }
+
+    fn set_head_on_state(
+        st: &mut FakeGitWriteState,
+        key: &str,
+        remote_name: &str,
+        branch_name: &str,
+    ) -> Result<(), PortError> {
+        let has_remote = st
+            .remotes
+            .get(key)
+            .is_some_and(|remotes| remotes.iter().any(|(n, _)| n == remote_name));
+        if !has_remote {
+            return Err(PortError::Git(format!("No such remote: '{remote_name}'")));
+        }
+        let tracking = format!("refs/remotes/{remote_name}/{branch_name}");
+        let has_tracking = st
+            .remote_tracking
+            .get(key)
+            .is_some_and(|refs| refs.iter().any(|(n, _)| n == &tracking));
+        if !has_tracking {
+            return Err(PortError::Git(format!(
+                "remote-tracking branch '{remote_name}/{branch_name}' not found"
+            )));
+        }
+        st.remote_heads
+            .entry(key.to_string())
+            .or_default()
+            .insert(remote_name.to_string(), tracking);
+        st.last_remote_set_head.insert(
+            key.to_string(),
+            (remote_name.to_string(), branch_name.to_string()),
+        );
+        Ok(())
     }
 
     pub fn local_commit_count(&self, repo: &str) -> usize {
@@ -836,6 +896,34 @@ impl FakeGitWrite {
     pub fn last_remote_rename(&self, repo: &str) -> Option<(String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.remote_rename.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved remote set-head for `repo` as `(remote, branch)`.
+    pub fn last_remote_set_head(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_remote_set_head.get(&Self::key(repo)).cloned()
+    }
+
+    /// Symbolic `refs/remotes/<remote>/HEAD` target for `repo`, if any.
+    pub fn remote_head(&self, repo: &str, remote: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.remote_heads
+            .get(&Self::key(repo))
+            .and_then(|heads| heads.get(remote).cloned())
+    }
+
+    /// Seed `refs/remotes/<remote>/HEAD` without calling set-head.
+    pub fn seed_remote_head(
+        &self,
+        repo: &str,
+        remote: impl Into<String>,
+        target: impl Into<String>,
+    ) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.remote_heads
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(remote.into(), target.into());
     }
 
     /// Last approved set-upstream for `repo` as `(local, remote, branch)`.
@@ -1742,6 +1830,27 @@ impl GitWritePort for FakeGitWrite {
         st.remote_rename
             .insert(key, (old_name.to_string(), new_name.to_string()));
         Ok(())
+    }
+
+    fn remote_set_head(
+        &self,
+        repo: &str,
+        remote: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let (remote_name, branch_name) = Self::require_set_head_operands(remote, branch)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        Self::set_head_on_state(&mut st, &key, &remote_name, &branch_name)
     }
 
     fn set_upstream(

@@ -3202,6 +3202,131 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
+    fn remote_symbolic_head(work: &Path, remote: &str) -> String {
+        git_stdout(
+            work,
+            &["symbolic-ref", &format!("refs/remotes/{remote}/HEAD")],
+        )
+    }
+
+    fn seed_origin_head_main(work: &Path) {
+        git(
+            work,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+            ],
+        );
+        assert_eq!(
+            remote_symbolic_head(work, "origin"),
+            "refs/remotes/origin/main",
+            "fixture: origin/HEAD -> origin/main"
+        );
+    }
+
+    fn seed_origin_next_tracking(work: &Path) {
+        git(work, &["branch", "next"]);
+        git(work, &["push", "-u", "origin", "next"]);
+        git(
+            work,
+            &[
+                "show-ref",
+                "--verify",
+                "--quiet",
+                "refs/remotes/origin/next",
+            ],
+        );
+    }
+
+    #[test]
+    fn pd_git_remote_set_head_01_1_denied_approval_does_not_rewrite_remote_head() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_origin_head_main(&work);
+        let w = StdGitWrite::new();
+
+        let err = w
+            .remote_set_head(repo, "origin", "main", GitWriteApproval::denied())
+            .expect_err("denied set-head must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            remote_symbolic_head(&work, "origin"),
+            "refs/remotes/origin/main",
+            "denied must not rewrite origin/HEAD"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remote_set_head_01_2_approved_points_symbolic_head_at_tracking_branch() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_origin_next_tracking(&work);
+        seed_origin_head_main(&work);
+        let w = StdGitWrite::new();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let head_before = git_stdout(&work, &["symbolic-ref", "HEAD"]);
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        let _ = fs::remove_file(work.join(".git").join("FETCH_HEAD"));
+
+        w.remote_set_head(repo, "origin", "next", GitWriteApproval::granted())
+            .expect("approved set-head");
+
+        assert_eq!(
+            remote_symbolic_head(&work, "origin"),
+            "refs/remotes/origin/next"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_refs_before);
+        assert_eq!(git_stdout(&work, &["symbolic-ref", "HEAD"]), head_before);
+        assert_eq!(head_before, "refs/heads/main", "no checkout");
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remote_set_head_01_3_missing_remote_branch_or_flags_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_origin_head_main(&work);
+        let w = StdGitWrite::new();
+        let remotes_before = remote_list(repo);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let head_before = remote_symbolic_head(&work, "origin");
+
+        for (remote, branch) in [
+            ("ghost", "main"),
+            ("origin", "nope"),
+            ("", "main"),
+            ("origin", ""),
+            ("-a", "main"),
+            ("--auto", "main"),
+            ("-d", "main"),
+            ("origin", "-a"),
+            ("origin", "--auto"),
+            ("origin", "-d"),
+        ] {
+            w.remote_set_head(repo, remote, branch, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {remote:?}/{branch:?}"));
+            assert_eq!(
+                remote_symbolic_head(&work, "origin"),
+                head_before,
+                "HEAD rewritten for {remote:?}/{branch:?}"
+            );
+            assert_eq!(remote_list(repo), remotes_before, "remotes mutated");
+            assert_eq!(
+                git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+                tracking_before,
+                "tracking mutated"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     /// main: seed → c.txt (diverged); `feature`: seed → b.txt. Returns the
     /// `feature` tip oid. HEAD stays on `main`, so a fast-forward is impossible.
     fn make_diverged_feature_commit(work: &Path) -> String {

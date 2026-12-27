@@ -1423,6 +1423,89 @@ fn gated_git_write_blocks_set_upstream_even_when_approved() {
 }
 
 #[test]
+fn fake_git_write_remote_set_head_records_when_approved() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "oid-main");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/next", "oid-next");
+    w.seed_remote_head("/r", "origin", "refs/remotes/origin/main");
+
+    let denied = w.remote_set_head("/r", "origin", "next", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_remote_set_head("/r").is_none());
+    assert_eq!(
+        w.remote_head("/r", "origin").as_deref(),
+        Some("refs/remotes/origin/main")
+    );
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.switched_branch("/r").is_none());
+
+    let empty = w.remote_set_head("/r", "  ", "next", GitWriteApproval::granted());
+    assert!(matches!(empty, Err(PortError::Other(_))));
+    let empty_branch = w.remote_set_head("/r", "origin", "  ", GitWriteApproval::granted());
+    assert!(matches!(empty_branch, Err(PortError::Other(_))));
+    let auto = w.remote_set_head("/r", "-a", "next", GitWriteApproval::granted());
+    assert!(matches!(auto, Err(PortError::Other(_))));
+    let auto_long = w.remote_set_head("/r", "--auto", "next", GitWriteApproval::granted());
+    assert!(matches!(auto_long, Err(PortError::Other(_))));
+    let delete = w.remote_set_head("/r", "-d", "next", GitWriteApproval::granted());
+    assert!(matches!(delete, Err(PortError::Other(_))));
+    let branch_auto = w.remote_set_head("/r", "origin", "-a", GitWriteApproval::granted());
+    assert!(matches!(branch_auto, Err(PortError::Other(_))));
+    let branch_delete = w.remote_set_head("/r", "origin", "-d", GitWriteApproval::granted());
+    assert!(matches!(branch_delete, Err(PortError::Other(_))));
+
+    let ghost = w.remote_set_head("/r", "ghost", "next", GitWriteApproval::granted());
+    assert!(
+        matches!(ghost, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("no such remote"))
+    );
+    assert!(w.configured_remotes("/r").iter().all(|(n, _)| n != "ghost"));
+
+    let missing = w.remote_set_head("/r", "origin", "nope", GitWriteApproval::granted());
+    assert!(
+        matches!(missing, Err(PortError::Git(ref m)) if m.to_ascii_lowercase().contains("not found"))
+    );
+    assert!(w
+        .remote_tracking_refs("/r")
+        .iter()
+        .all(|(n, _)| n != "refs/remotes/origin/nope"));
+    assert_eq!(
+        w.remote_head("/r", "origin").as_deref(),
+        Some("refs/remotes/origin/main")
+    );
+
+    w.remote_set_head("/r", "origin", "next", GitWriteApproval::granted())
+        .expect("approved set-head");
+    assert_eq!(
+        w.last_remote_set_head("/r"),
+        Some(("origin".into(), "next".into()))
+    );
+    assert_eq!(
+        w.remote_head("/r", "origin").as_deref(),
+        Some("refs/remotes/origin/next")
+    );
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert!(w.last_pull_ff_only("/r").is_none());
+    assert!(w.switched_branch("/r").is_none());
+}
+
+#[test]
+fn gated_git_write_blocks_remote_set_head_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.remote_set_head("/any", "origin", "next", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_unset_upstream_records_when_approved() {
     let w = FakeGitWrite::new();
     w.add_remote(

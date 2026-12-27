@@ -100,6 +100,8 @@ pub(crate) fn branch_name_out_of_scope(value: &str) -> bool {
                 | "-u"
                 | "--track"
                 | "-t"
+                | "-a"
+                | "--auto"
                 | "checkout"
                 | "switch"
         )
@@ -123,7 +125,12 @@ pub(crate) fn remote_name_out_of_scope(value: &str) -> bool {
                 | "--tags"
                 | "--no-tags"
                 | "--mirror"
+                | "-a"
+                | "--auto"
+                | "-d"
+                | "--delete"
                 | "set-url"
+                | "set-head"
                 | "prune"
                 | "push"
                 | "rm"
@@ -675,6 +682,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _old: &str,
         _new: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn remote_set_head(
+        &self,
+        _repo: &str,
+        _remote: &str,
+        _branch: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

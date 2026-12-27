@@ -33,6 +33,10 @@
 //!   Unknown remotes fail honestly.
 //! - Remote rename: `git remote rename -- <old> <new>`. Never fetch /
 //!   set-url / push. URL unchanged. Unknown / duplicate names fail honestly.
+//! - Remote set-head: `git remote set-head -- <remote> <branch>`. Never
+//!   `-a` / `--auto` / `-d` / `--delete`. Never fetch / pull / push /
+//!   checkout / switch. Unknown remotes and missing tracking branches fail
+//!   honestly. Distinct from set-upstream.
 //! - Set-upstream: `git branch --set-upstream-to=<remote>/<branch> -- <local>`.
 //!   Empty local → current branch. Never `--unset-upstream`. Never `-M` / `-C`
 //!   / `--force`. Never fetch / pull / push / rebase / merge / checkout /
@@ -301,6 +305,34 @@ impl StdGitWrite {
             ));
         }
         Ok(())
+    }
+
+    fn require_named_remote(&self, repo: &str, name: &str) -> Result<(), PortError> {
+        let listed = self.run(repo, &["remote"])?;
+        if listed.lines().any(|line| line.trim() == name) {
+            Ok(())
+        } else {
+            Err(PortError::Git(format!("No such remote: '{name}'")))
+        }
+    }
+
+    fn require_tracking_branch(
+        &self,
+        repo: &str,
+        remote: &str,
+        branch: &str,
+    ) -> Result<(), PortError> {
+        let tracking = format!("refs/remotes/{remote}/{branch}");
+        if self
+            .run(repo, &["show-ref", "--verify", "--quiet", &tracking])
+            .is_ok()
+        {
+            Ok(())
+        } else {
+            Err(PortError::Git(format!(
+                "remote-tracking branch '{remote}/{branch}' not found"
+            )))
+        }
     }
 
     fn require_remote_url(url: &str) -> Result<(), PortError> {
@@ -1051,6 +1083,29 @@ impl GitWritePort for StdGitWrite {
         // Local config only: `git remote rename -- <old> <new>`.
         // Never fetch / set-url / push. `--` stops option parse.
         self.run(repo, &["remote", "rename", "--", old_name, new_name])?;
+        Ok(())
+    }
+
+    fn remote_set_head(
+        &self,
+        repo: &str,
+        remote: &str,
+        branch: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let remote_name = remote.trim();
+        let branch_name = branch.trim();
+        Self::require_remote_name(remote_name)?;
+        Self::require_branch_name(branch_name)?;
+        self.require_named_remote(repo, remote_name)?;
+        self.require_tracking_branch(repo, remote_name, branch_name)?;
+        // Symbolic HEAD only: `git remote set-head -- <remote> <branch>`.
+        // Never `-a` / `--auto` / `-d`. Never fetch / pull / push / checkout.
+        self.run(
+            repo,
+            &["remote", "set-head", "--", remote_name, branch_name],
+        )?;
         Ok(())
     }
 

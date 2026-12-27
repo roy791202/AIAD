@@ -261,6 +261,12 @@ pub trait GitPort: Send + Sync {
 ///   `git remote rename -- <old> <new>`. URL unchanged (use set-url for URL).
 ///   Never fetch / set-url / push. Unknown `old`, duplicate `new`, empty names,
 ///   identical old==new, invalid names, and option-like names fail honestly.
+/// - Remote set-head requires approval (no skip default). Local symbolic ref
+///   only: `git remote set-head -- <remote> <branch>`. Never `-a` / `--auto` /
+///   `-d` / `--delete`. Never fetch / pull / push / checkout / switch. Unknown
+///   remotes, missing tracking branches, empty names, and option-like names
+///   fail honestly (no remote is created; `refs/remotes/<remote>/HEAD` is not
+///   rewritten). Distinct from set-upstream.
 /// - Fetch requires approval (no skip default). Updates remote-tracking
 ///   refs only (`refs/remotes/<remote>/`): `git fetch -- <remote>` with an
 ///   optional non-force refspec. Any other destination, in the refspec or in the
@@ -493,6 +499,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         old: &str,
         new: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Point `refs/remotes/<remote>/HEAD` at one existing tracking branch.
+    /// Requires approval. `git remote set-head -- <remote> <branch>`.
+    /// Never `-a` / `--auto` / `-d` / `--delete`. Never fetch / pull / push /
+    /// checkout / switch. Unknown remotes, missing tracking branches, and
+    /// empty / option-like names fail honestly. Distinct from set-upstream.
+    fn remote_set_head(
+        &self,
+        repo: &str,
+        remote: &str,
+        branch: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
