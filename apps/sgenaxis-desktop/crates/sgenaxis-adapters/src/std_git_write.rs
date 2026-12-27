@@ -4,8 +4,10 @@
 //!   when [`GitWriteApproval`] is granted.
 //! - Never force-pushes.
 //! - On push failure, does not reset / discard local commits.
-//! - Settings: `git config --local` for identity; direct `.gitignore` write.
-//!   Never `--global` / `--system`. Never `git rm --cached`.
+//! - Settings: `git config --local` for identity; `git config --local --`
+//!   for one-key `config_set`; direct `.gitignore` write. Never `--global` /
+//!   `--system` / `--worktree` / `--file` / `--unset` / `--remove-section`.
+//!   Never credential helpers. Never `git rm --cached`.
 //! - Stash: `git stash apply/pop/drop -- stash@{n}` and
 //!   `git stash push -m <message>` (tracked-only). Never `-q` / `--quiet`.
 //!   Never `-u` / `--all`. Never `stash clear`. Never force.
@@ -737,6 +739,24 @@ impl GitWritePort for StdGitWrite {
                 email,
             ],
         )?;
+        Ok(())
+    }
+
+    fn config_set(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let key = key.trim();
+        let value = value.trim();
+        crate::git_write::require_config_set(key, value)?;
+        // `--local` only. `--` stops option parse so a key/value like
+        // `--global` cannot widen scope. Never `--system` / `--worktree` /
+        // `--file` / `--unset` / `--remove-section`. Never credential helpers.
+        self.run(repo, &["config", "--local", "--", key, value])?;
         Ok(())
     }
 

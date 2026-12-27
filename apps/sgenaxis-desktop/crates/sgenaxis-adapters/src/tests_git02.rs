@@ -3567,6 +3567,202 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn git_config_bytes(work: &Path) -> Vec<u8> {
+        fs::read(work.join(".git").join("config")).unwrap_or_default()
+    }
+
+    fn config_origin(repo: &str, key: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "config", "--show-origin", "--local", "--get", key])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    #[test]
+    fn pd_git_config_set_01_1_denied_approval_does_not_write_local_config() {
+        let fake = FakeGitWrite::new();
+        let fake_err = fake
+            .config_set(
+                "/r",
+                "user.signingkey",
+                "DENIEDKEY",
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied fake config_set must fail");
+        assert!(
+            matches!(fake_err, PortError::PermissionDenied(_)),
+            "got {fake_err}"
+        );
+        assert!(fake.last_config_set("/r").is_none());
+
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let before = git_config_bytes(&work);
+        let w = StdGitWrite::new();
+        let err = w
+            .config_set(
+                repo,
+                "user.signingkey",
+                "DENIEDKEY",
+                GitWriteApproval::denied(),
+            )
+            .expect_err("denied config_set must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_config_bytes(&work), before, ".git/config mutated");
+        assert_ne!(local_config(repo, "user.signingkey"), "DENIEDKEY");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_config_set_01_2_approved_writes_one_local_key() {
+        let fake = FakeGitWrite::new();
+        fake.config_set(
+            "/r",
+            "user.signingkey",
+            "SIGN-FAKE",
+            GitWriteApproval::granted(),
+        )
+        .expect("approved fake config_set");
+        assert_eq!(
+            fake.last_config_set("/r"),
+            Some(("user.signingkey".into(), "SIGN-FAKE".into()))
+        );
+        assert!(fake.last_identity("/r").is_none());
+
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let unique = format!(
+            "pd-git-config-set-{}",
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        );
+        let name_before = local_config(repo, "user.name");
+        let email_before = local_config(repo, "user.email");
+        let file_before = git_config_bytes(&work);
+        let w = StdGitWrite::new();
+
+        w.config_set(
+            repo,
+            "user.signingkey",
+            &unique,
+            GitWriteApproval::granted(),
+        )
+        .expect("approved config_set");
+
+        assert_eq!(local_config(repo, "user.signingkey"), unique);
+        let origin = config_origin(repo, "user.signingkey");
+        assert!(
+            origin.contains(".git/config") || origin.contains(".git\\config"),
+            "must be local file origin, got {origin}"
+        );
+        assert!(
+            !origin.to_ascii_lowercase().contains("global"),
+            "no --global write: {origin}"
+        );
+        assert!(
+            !origin.to_ascii_lowercase().contains("system"),
+            "no --system write: {origin}"
+        );
+        let file_after = git_config_bytes(&work);
+        assert_ne!(file_after, file_before);
+        let body = String::from_utf8_lossy(&file_after);
+        assert!(body.contains(&unique), "local config missing value: {body}");
+        assert!(
+            !body.to_ascii_lowercase().contains("credential"),
+            "credential helper must not be written: {body}"
+        );
+        assert!(!body.contains("--unset"), "no --unset: {body}");
+        assert!(
+            !body.contains("--remove-section"),
+            "no --remove-section: {body}"
+        );
+        assert_eq!(local_config(repo, "user.name"), name_before);
+        assert_eq!(local_config(repo, "user.email"), email_before);
+
+        let global = Command::new("git")
+            .args(["config", "--global", "--get", "user.signingkey"])
+            .output()
+            .unwrap();
+        let global_val = String::from_utf8_lossy(&global.stdout).trim().to_string();
+        assert_ne!(global_val, unique, "config_set must never land in --global");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_config_set_01_3_forbidden_keys_empty_values_and_option_like_names_fail() {
+        let fake = FakeGitWrite::new();
+        fake.set_identity(
+            "/r",
+            "Ada",
+            "ada@example.invalid",
+            GitWriteApproval::granted(),
+        )
+        .expect("seed identity");
+        let identity_before = fake.last_identity("/r");
+
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = git_config_bytes(&work);
+        let name_before = local_config(repo, "user.name");
+        let email_before = local_config(repo, "user.email");
+
+        let cases: &[(&str, &str)] = &[
+            ("", "value"),
+            ("   ", "value"),
+            ("user.signingkey", ""),
+            ("user.signingkey", "   "),
+            ("--global", "value"),
+            ("--system", "value"),
+            ("--worktree", "value"),
+            ("--file", "value"),
+            ("--unset", "value"),
+            ("--remove-section", "value"),
+            ("credential.helper", "store"),
+            ("http.extraHeader", "X-Auth: secret"),
+            ("core.sshCommand", "ssh -A"),
+            ("url.https://evil.example/.insteadOf", "https://github.com/"),
+            ("-c", "value"),
+            ("user.name", "Hacker"),
+            ("user.email", "hacker@example.invalid"),
+            ("user.signingkey", "--global"),
+        ];
+        for (key, value) in cases {
+            w.config_set(repo, key, value, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for key={key:?} value={value:?}"));
+            fake.config_set("/r", key, value, GitWriteApproval::granted())
+                .expect_err(&format!("fake must fail for key={key:?} value={value:?}"));
+            assert_eq!(
+                git_config_bytes(&work),
+                before,
+                ".git/config mutated for {key:?}"
+            );
+            assert_eq!(
+                local_config(repo, "user.name"),
+                name_before,
+                "user.name changed for {key:?}"
+            );
+            assert_eq!(
+                local_config(repo, "user.email"),
+                email_before,
+                "user.email changed for {key:?}"
+            );
+            assert_eq!(
+                fake.last_identity("/r"),
+                identity_before,
+                "fake identity changed for {key:?}"
+            );
+            assert!(
+                fake.last_config_set("/r").is_none(),
+                "fake recorded config_set for {key:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

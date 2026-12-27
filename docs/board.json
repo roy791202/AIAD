@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T01:10:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47161,7 +47161,134 @@
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
+    },
+    {
+      "id": "S-GIT-WRITE-CONFIG-SET-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式寫入單一 local git config，以免誤改 global 或 credential helper",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "createdAt": "2026-12-28T00:30:00+08:00",
+      "updatedAt": "2026-12-28T00:30:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CONFIG-SET-01-1",
+          "title": "Denied approval does not write local config",
+          "status": "Red",
+          "given": "a repository whose local core.fileMode is unset or already recorded",
+          "when": "config_set is called with GitWriteApproval denied",
+          "then": "permission denied and .git/config unchanged",
+          "tests": [
+            "pd_git_config_set_01_1_denied_approval_does_not_write_local_config"
+          ]
+        },
+        {
+          "id": "PD-GIT-CONFIG-SET-01-2",
+          "title": "Approved config_set writes one local key",
+          "status": "Red",
+          "given": "a local repository",
+          "when": "config_set is called with granted approval, key user.signingkey, and a non-empty value",
+          "then": "git config --local -- user.signingkey <value> runs; no --global/--system/--worktree/--file/--unset/--remove-section or credential helper writes",
+          "tests": [
+            "pd_git_config_set_01_2_approved_writes_one_local_key"
+          ]
+        },
+        {
+          "id": "PD-GIT-CONFIG-SET-01-3",
+          "title": "Forbidden keys, empty values, and option-like names fail honestly",
+          "status": "Red",
+          "given": "a local repository",
+          "when": "config_set is called with empty key or value, --global, --system, credential.helper, http.extraHeader, or option-like keys",
+          "then": "fail without mutating .git/config; user.name and user.email stay unchanged",
+          "tests": [
+            "pd_git_config_set_01_3_forbidden_keys_empty_values_and_option_like_names_fail"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "by": "dev-agent (bc-f5fa368c)",
+          "text": "Preproduction card was missing from board.json on origin/main. Added Story + child Task so PD-GIT-CONFIG-SET-01 can be claimed. Story stays Todo/Gray; not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent (bc-f5fa368c)",
+          "note": "Card missing on origin/main; added so the assigned Task can be claimed. Not Done."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CONFIG-SET-01",
+      "level": "Task",
+      "title": "GIT：審核式 git config --local（不 --global／不 credential helper）",
+      "parentId": "S-GIT-WRITE-CONFIG-SET-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-28T00:30:00+08:00",
+      "startedAt": "2026-12-28T00:30:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CONFIG-SET-01-1",
+        "PD-GIT-CONFIG-SET-01-2",
+        "PD-GIT-CONFIG-SET-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "by": "dev-agent (bc-f5fa368c)",
+          "text": "Claimed. TDD-lock GitWritePort.config_set. Allowed: sgenaxis-ports git.rs (add config_set + trait docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-CONFIG-SET-01.md. Command: git config --local -- <key> <value>. Never --global/--system/--worktree/--file/--unset/--remove-section. Never credential.helper, http.extraHeader, core.sshCommand, url.*.insteadOf. Refuse user.name/user.email (set_identity). Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "dev-agent (bc-f5fa368c)",
+          "text": "READY_FOR_TDD. RED: pd_git_config_set_01_1/01_2 FAILED (config_set not implemented); 01_3 passed vacuously vs stub. GREEN: 5 passed (3 named std+fake + fake record + gated). Command git config --local -- <key> <value>. Evidence reports/dispatch-pd/PD-GIT-CONFIG-SET-01.md (local, gitignored). Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent (bc-f5fa368c)",
+          "note": "Card missing on origin/main; created at Todo then claimed."
+        },
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (bc-f5fa368c)",
+          "note": "Claimed for implementation; TDD Red first."
+        },
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (bc-f5fa368c)",
+          "note": "Tests+impl added; draft PR opened; READY_FOR_TDD for independent acceptance."
+        }
+      ]
     }
+
   ],
   "migration": {
     "source": "docs/PROJECT-BOARD.html#board-snapshot",

@@ -28,6 +28,48 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, option-like, identity, and forbidden git config keys/values.
+pub(crate) fn require_config_set(key: &str, value: &str) -> Result<(), PortError> {
+    if key.is_empty() {
+        return Err(PortError::Other("empty config key".into()));
+    }
+    if value.is_empty() {
+        return Err(PortError::Other("empty config value".into()));
+    }
+    if config_token_not_single_line(key) || config_token_not_single_line(value) {
+        return Err(PortError::Other(
+            "config key and value must be a single line".into(),
+        ));
+    }
+    if key.starts_with('-') || value.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like config key or value is out of scope".into(),
+        ));
+    }
+    if config_key_out_of_scope(key) {
+        return Err(PortError::Other(
+            "config key is reserved or forbidden; use set_identity for user.name / user.email"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
+fn config_token_not_single_line(value: &str) -> bool {
+    value.contains('\n') || value.contains('\0')
+}
+
+/// Keys that would write identity, credential helpers, or rewrite URLs.
+pub(crate) fn config_key_out_of_scope(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "user.name" | "user.email" | "credential.helper" | "http.extraheader" | "core.sshcommand"
+    ) || lower.starts_with("credential.")
+        || (lower.starts_with("url.") && lower.ends_with(".insteadof"))
+        || (lower.starts_with("http.") && lower.ends_with(".extraheader"))
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -534,6 +576,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _name: &str,
         _email: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn config_set(
+        &self,
+        _repo: &str,
+        _key: &str,
+        _value: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

@@ -445,6 +445,45 @@ fn fake_git_write_settings_record_when_approved() {
 }
 
 #[test]
+fn fake_git_write_config_set_records_when_approved() {
+    let w = FakeGitWrite::new();
+    let denied = w.config_set(
+        "/r",
+        "user.signingkey",
+        "ABC123",
+        GitWriteApproval::denied(),
+    );
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_config_set("/r").is_none());
+    assert!(w.last_identity("/r").is_none());
+
+    w.config_set(
+        "/r",
+        "user.signingkey",
+        "ABC123",
+        GitWriteApproval::granted(),
+    )
+    .expect("config_set");
+    assert_eq!(
+        w.last_config_set("/r"),
+        Some(("user.signingkey".into(), "ABC123".into()))
+    );
+    assert!(w.last_identity("/r").is_none());
+}
+
+#[test]
+fn gated_git_write_blocks_config_set_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.config_set(
+        "/any",
+        "user.signingkey",
+        "ABC123",
+        GitWriteApproval::granted(),
+    );
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stash_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied_apply = w.stash_apply("/r", "stash@{0}", GitWriteApproval::denied());

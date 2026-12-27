@@ -551,6 +551,8 @@ struct FakeGitWriteState {
     switched: HashMap<String, String>,
     /// repo → last approved local identity (`user.name`, `user.email`).
     identity: HashMap<String, (String, String)>,
+    /// repo → last approved `config_set` `(key, value)`.
+    last_config_set: HashMap<String, (String, String)>,
     /// repo → last approved root `.gitignore` contents.
     ignore: HashMap<String, String>,
     /// repo → last approved stash apply selector.
@@ -703,6 +705,12 @@ impl FakeGitWrite {
     pub fn last_identity(&self, repo: &str) -> Option<(String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.identity.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved `config_set` for `repo` as `(key, value)`.
+    pub fn last_config_set(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_config_set.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved root `.gitignore` contents for `repo`, if any.
@@ -1147,6 +1155,30 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         st.identity
             .insert(Self::key(repo), (name.to_string(), email.to_string()));
+        Ok(())
+    }
+
+    fn config_set(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let key = key.trim();
+        let value = value.trim();
+        crate::git_write::require_config_set(key, value)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_config_set
+            .insert(Self::key(repo), (key.to_string(), value.to_string()));
         Ok(())
     }
 

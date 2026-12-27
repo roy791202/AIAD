@@ -214,6 +214,12 @@ pub trait GitPort: Send + Sync {
 /// - No force push.
 /// - Settings writes are local-only: never `--global` / `--system`, never
 ///   credential helpers, never `git rm --cached` / untrack existing files.
+/// - `config_set` requires approval. `git config --local -- <key> <value>`
+///   only. Never `--global` / `--system` / `--worktree` / `--file` /
+///   `--unset` / `--remove-section`. Never write `credential.helper`,
+///   `http.extraHeader`, `core.sshCommand`, or `url.*.insteadOf`.
+///   `user.name` / `user.email` stay on `set_identity`.
+///   Empty or option-like keys/values fail honestly.
 /// - Stash apply/pop/drop/push require approval (no skip default). Never quiet.
 ///   Conflicts surface as errors; pop must not invent success or drop.
 ///   Drop of a missing stash must fail honestly. Push is tracked-only
@@ -331,6 +337,21 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         name: &str,
         email: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Persist one local git config key. Requires approval.
+    /// `git config --local -- <key> <value>`. Never `--global` / `--system` /
+    /// `--worktree` / `--file` / `--unset` / `--remove-section`. Never write
+    /// `credential.helper`, `http.extraHeader`, `core.sshCommand`, or
+    /// `url.*.insteadOf`. Distinct from [`Self::set_identity`]: `user.name`
+    /// and `user.email` are refused. Empty or option-like keys/values fail
+    /// honestly.
+    fn config_set(
+        &self,
+        repo: &str,
+        key: &str,
+        value: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
