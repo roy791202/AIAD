@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-27T18:40:00Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27896,6 +27896,130 @@
       ],
       "completedAt": "2026-12-19T12:45:00+08:00",
       "approvedBy": "roy791202 (Owner)"
+    },
+    {
+      "id": "S-GIT-WRITE-REFLOG-EXPIRE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 reflog expire 舊條目，以免 --expire=now 清掉可還原紀錄",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-1",
+          "title": "Denied approval does not expire reflogs",
+          "status": "Red",
+          "given": "HEAD reflog has entries",
+          "when": "reflog_expire denied",
+          "then": "entries remain"
+        },
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-2",
+          "title": "Approved reflog_expire uses a conservative expire window",
+          "status": "Red",
+          "given": "HEAD reflog",
+          "when": "reflog_expire granted",
+          "then": "90.days.ago; no expire=now"
+        },
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-3",
+          "title": "Missing repos and option-like paths fail honestly",
+          "status": "Red",
+          "given": "invalid path",
+          "when": "empty or --expire=now",
+          "then": "fail; commits reachable"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T18:08Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REFLOG-EXPIRE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git reflog expire（不 --expire=now／不清全部）",
+      "parentId": "S-GIT-WRITE-REFLOG-EXPIRE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-27T18:40:00Z",
+      "startedAt": "2026-12-27T18:25:00Z",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REFLOG-EXPIRE-01-1",
+        "PD-GIT-REFLOG-EXPIRE-01-2",
+        "PD-GIT-REFLOG-EXPIRE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.reflog_expire. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-REFLOG-EXPIRE-01.md. Command: git reflog expire --expire=90.days.ago --expire-unreachable=90.days.ago --all --. Never --expire=now/--expire=all/--expire=1.second.ago. Never prune --expire=now, gc --prune=now, reset --hard, fetch, push. Distinct from prune (objects) and pack_refs (refs). Missing repos fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-27T18:25:00Z",
+          "by": "dev-agent",
+          "text": "Claimed card. Writing RED tests against always-error stub for GitWritePort.reflog_expire."
+        },
+        {
+          "at": "2026-12-27T18:40:00Z",
+          "by": "dev-agent",
+          "text": "RED: cargo test -p eluslot-adapters --lib pd_git_reflog_expire_01 → 2 passed / 3 failed (stub Git not implemented; denied not PermissionDenied). GREEN: same command 5 passed. Std runs git reflog expire --expire=90.days.ago --expire-unreachable=90.days.ago --all --. Evidence: reports/dispatch-pd/PD-GIT-REFLOG-EXPIRE-01.md (local). READY_FOR_TDD. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-27T18:25:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; startedAt set; RED tests against stub."
+        },
+        {
+          "at": "2026-12-27T18:40:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "TDD self-test Green; draft PR; READY_FOR_TDD for independent acceptance."
+        }
+      ]
     },
     {
       "id": "PD-GIT-FETCH-HARDEN-01",

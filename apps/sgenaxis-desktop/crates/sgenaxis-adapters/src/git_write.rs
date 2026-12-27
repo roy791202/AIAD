@@ -28,6 +28,26 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like repo paths before `reflog expire`.
+///
+/// `--expire=now` as a path would become a git flag; refuse before spawn.
+pub(crate) fn require_reflog_expire_repo(repo: &str) -> Result<(), PortError> {
+    if repo.is_empty() {
+        return Err(PortError::InvalidPath("empty git repo path".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other(
+            "git repo path must be a single line".into(),
+        ));
+    }
+    if repo.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like git repo path is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -806,6 +826,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn reflog_expire(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }

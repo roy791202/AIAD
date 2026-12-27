@@ -1579,6 +1579,46 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_reflog_expire_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.reflog_expire("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_reflog_expire("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    for bad in [
+        "",
+        "   ",
+        "--expire=now",
+        "--expire=all",
+        "-C",
+        "--all",
+        "a\nb",
+    ] {
+        let err = w.reflog_expire(bad, GitWriteApproval::granted());
+        assert!(err.is_err(), "{bad:?}: {err:?}");
+        assert!(
+            w.last_reflog_expire(bad).is_none(),
+            "must not record invalid path {bad:?}"
+        );
+    }
+
+    w.reflog_expire("/r", GitWriteApproval::granted())
+        .expect("approved valid expire");
+    assert_eq!(w.last_reflog_expire("/r"), Some(true));
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+}
+
+#[test]
+fn pd_git_reflog_expire_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.reflog_expire("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

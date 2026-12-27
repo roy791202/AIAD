@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Reflog expire requires approval (no skip default). Conservative window
+///   only: `git reflog expire --expire=90.days.ago
+///   --expire-unreachable=90.days.ago --all --`. Never `--expire=now` /
+///   `--expire=all` / `--expire=1.second.ago`. Never prune `--expire=now`,
+///   `gc --prune=now`, `reset --hard`, fetch, or push. Empty, option-like
+///   (`-…`, including `--expire=now`), and missing repos fail honestly.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +695,11 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Expire old reflog entries. Requires approval.
+    /// `git reflog expire --expire=90.days.ago --expire-unreachable=90.days.ago --all --`.
+    /// Never `--expire=now` / `--expire=all` / `--expire=1.second.ago`.
+    /// Never prune --expire=now, gc --prune=now, reset --hard, fetch, push.
+    /// Missing repos fail honestly.
+    fn reflog_expire(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

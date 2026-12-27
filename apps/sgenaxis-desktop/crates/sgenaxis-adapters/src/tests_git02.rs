@@ -3567,6 +3567,152 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn head_reflog(repo: &Path) -> String {
+        git_stdout(repo, &["reflog", "show", "HEAD", "--format=%H %gs"])
+    }
+
+    fn extra_commit(work: &Path, body: &str, message: &str) {
+        fs::write(work.join("a.txt"), body).unwrap();
+        git(work, &["add", "a.txt"]);
+        git(work, &["commit", "-m", message]);
+    }
+
+    /// Rewrite the oldest HEAD reflog timestamp so expire=90.days.ago can drop it.
+    fn age_oldest_head_reflog_days(repo: &Path, days: u64) {
+        let path = repo.join(".git/logs/HEAD");
+        let text = fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+        assert!(
+            lines.len() >= 2,
+            "HEAD reflog must have more than one entry"
+        );
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            .saturating_sub(days.saturating_mul(86_400));
+        let line = &lines[0];
+        let tab = line.find('\t').expect("reflog meta/message tab");
+        let (meta, msg) = line.split_at(tab);
+        let email_end = meta.rfind('>').expect("reflog email");
+        let rest = meta[email_end + 1..].trim();
+        let tz = rest.split_whitespace().nth(1).expect("reflog timezone");
+        lines[0] = format!("{} {ts} {tz}{msg}", &meta[..=email_end]);
+        fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
+    }
+
+    #[test]
+    fn pd_git_reflog_expire_01_1_denied_approval_keeps_reflog() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        extra_commit(&work, "v2\n", "second");
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = head_reflog(&work);
+        assert!(
+            before.lines().count() >= 2,
+            "need multiple HEAD reflog entries: {before}"
+        );
+
+        let err = w
+            .reflog_expire(repo, GitWriteApproval::denied())
+            .expect_err("denied expire must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(head_reflog(&work), before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_reflog_expire_01_2_approved_expires_with_90_days_window_without_expire_now() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        extra_commit(&work, "v2\n", "second");
+        let seeded = head_reflog(&work);
+        assert!(
+            seeded.lines().count() >= 2,
+            "need multiple HEAD reflog entries before aging: {seeded}"
+        );
+        age_oldest_head_reflog_days(&work, 91);
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let before = head_reflog(&work);
+        let hashes: Vec<&str> = before
+            .lines()
+            .filter_map(|l| l.split_whitespace().next())
+            .collect();
+        assert!(
+            hashes.len() >= 2,
+            "need multiple HEAD reflog entries: {before}"
+        );
+        let newest = hashes[0].to_string();
+        let oldest = hashes[hashes.len() - 1].to_string();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.reflog_expire(repo, GitWriteApproval::granted())
+            .expect("approved expire");
+
+        let after = head_reflog(&work);
+        assert!(
+            after.contains(&newest),
+            "recent HEAD reflog must remain: {after}"
+        );
+        assert!(
+            !after
+                .lines()
+                .any(|l| l.split_whitespace().next() == Some(oldest.as_str())),
+            "91-day-old reflog entry must expire under 90.days.ago, not remain as with a no-op: {after}"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["cat-file", "-t", "HEAD"]), "commit");
+        assert_eq!(fs::read_to_string(work.join("a.txt")).unwrap(), "v2\n");
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_before, "no push");
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_reflog_expire_01_3_missing_repo_and_option_like_paths_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        extra_commit(&work, "v2\n", "second");
+        let w = StdGitWrite::new();
+        let before = head_reflog(&work);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let missing = work.parent().unwrap().join("missing-repo");
+        let missing_s = missing.to_str().unwrap();
+
+        for bad in [
+            "",
+            "   ",
+            "--expire=now",
+            "--expire=all",
+            "--expire=1.second.ago",
+            "-C",
+            "--all",
+            "a\nb",
+            missing_s,
+        ] {
+            w.reflog_expire(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(head_reflog(&work), before, "reflog rewritten for {bad:?}");
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(git_stdout(&work, &["cat-file", "-t", "HEAD"]), "commit");
+        }
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), "");
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

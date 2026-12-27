@@ -93,6 +93,11 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Reflog expire: `git reflog expire --expire=90.days.ago
+//!   --expire-unreachable=90.days.ago --all --`. Never `--expire=now` /
+//!   `--expire=all` / `--expire=1.second.ago`. Never prune `--expire=now`,
+//!   `gc --prune=now`, `reset --hard`, fetch, or push. Empty / option-like
+//!   / `--expire=now` paths and missing repos fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -123,6 +128,10 @@ const NO_BUNDLE_URI: &str = "fetch.bundleURI=";
 /// For `git -c`: an empty value clears the user's `push.pushOption` list for one
 /// command; those options can ask the server for more than a branch update.
 const NO_PUSH_OPTIONS: &str = "push.pushOption=";
+
+/// Conservative reflog window. Never `--expire=now` / `all` / `1.second.ago`.
+const REFLOG_EXPIRE: &str = "--expire=90.days.ago";
+const REFLOG_EXPIRE_UNREACHABLE: &str = "--expire-unreachable=90.days.ago";
 
 /// Real Git write adapter — shells `git -C <repo> …` after approval.
 #[derive(Debug, Default, Clone)]
@@ -1524,6 +1533,27 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn reflog_expire(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let path = repo.trim();
+        crate::git_write::require_reflog_expire_repo(path)?;
+        // Conservative window only. `--` stops option parse; no extra names.
+        // Never `--expire=now` / `--expire=all` / `--expire=1.second.ago`.
+        // Never prune / gc --prune=now / reset --hard / fetch / push.
+        self.run(
+            path,
+            &[
+                "reflog",
+                "expire",
+                REFLOG_EXPIRE,
+                REFLOG_EXPIRE_UNREACHABLE,
+                "--all",
+                "--",
+            ],
+        )?;
         Ok(())
     }
 }
