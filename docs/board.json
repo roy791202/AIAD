@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T23:46:00+08:00",
+  "updatedAt": "2026-12-27T23:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47243,8 +47243,9 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-27T23:09:45+08:00",
-      "updatedAt": "2026-12-27T23:45:00+08:00",
+      "updatedAt": "2026-12-27T23:50:00+08:00",
       "startedAt": "2026-12-27T23:25:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/446",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -47272,6 +47273,11 @@
           "at": "2026-12-27T23:45:00+08:00",
           "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
           "text": "READY_FOR_TDD. Self-test GREEN (pd_git_remote_set_head_01_1/2/3 + Fake/Gated). Evidence reports/dispatch-pd/PD-GIT-REMOTE-SET-HEAD-01.md (local, gitignored). Branch pushed: feature/PD-GIT-REMOTE-SET-HEAD-01-set-head. GitHub App token cannot create PRs (403). Compare: https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-REMOTE-SET-HEAD-01-set-head — coordinator must open draft PR then fill prUrl. Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-27T23:50:00+08:00",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/446 (draft). Independent TDD and high-tier review are separate agents. Do not merge. Do not set Done/blue."
         }
       ],
       "history": [
@@ -47295,6 +47301,13 @@
           "to": "In Review",
           "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
           "note": "READY_FOR_TDD; TDD self-test Green; draft PR blocked on GitHub App permissions."
+        },
+        {
+          "at": "2026-12-27T23:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "note": "Filled prUrl https://github.com/roy791202/AIAD/pull/446."
         }
       ]
     }
