@@ -354,7 +354,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn link_folder(link: &Path, target: &Path) {
+    pub(super) fn link_folder(link: &Path, target: &Path) {
         let done = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
             .args([link, target])
@@ -363,7 +363,7 @@ mod tests {
         assert!(done.status.success(), "{done:?}");
     }
     #[cfg(unix)]
-    fn link_folder(link: &Path, target: &Path) {
+    pub(super) fn link_folder(link: &Path, target: &Path) {
         std::os::unix::fs::symlink(target, link).unwrap();
     }
 

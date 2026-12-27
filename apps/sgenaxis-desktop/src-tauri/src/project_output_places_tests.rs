@@ -54,20 +54,10 @@ fn entries(folder: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     found
 }
 
-#[cfg(windows)]
+/// `mklink` takes what follows a `/` for an option.
 fn link_folder(link: &Path, target: &Path) {
-    // `mklink` takes what follows a `/` for an option.
-    let plain = |path: &Path| text(path).replace('/', "\\");
-    let done = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .args([plain(link), plain(target)])
-        .output()
-        .unwrap();
-    assert!(done.status.success(), "{done:?}");
-}
-#[cfg(unix)]
-fn link_folder(link: &Path, target: &Path) {
-    std::os::unix::fs::symlink(target, link).unwrap();
+    let native = |path: &Path| path.components().collect::<PathBuf>();
+    super::tests::link_folder(&native(link), &native(target));
 }
 
 fn text(path: &Path) -> &str {
