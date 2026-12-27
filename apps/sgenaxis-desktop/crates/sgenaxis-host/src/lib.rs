@@ -20,6 +20,7 @@
 pub mod board_live;
 pub mod composition;
 pub mod deploy;
+pub mod document_save;
 pub mod error;
 pub mod git_board_sync;
 pub mod git_remote_rename;
@@ -84,16 +85,16 @@ pub use project_new::{
     create_new_project_root, create_new_project_under, join_new_project_path,
     normalize_new_project_path, normalize_project_folder_name,
 };
+pub use document_save::{Replaces, SavedDocument, DOCUMENT_CHANGED};
 pub use scene_doc::{
-    has_scene, load_scene_text, normalize_scene_rel, replace_scene_text, save_scene_text,
-    scene_file_exists, scene_path, DEFAULT_SGML_REL,
+    has_scene, load_scene_text, normalize_scene_rel, save_scene_text, scene_file_exists, DEFAULT_SGML_REL,
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
     effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
-    ask_agent_draft, build_preview_file, build_preview_html, load_design_file, parse_design_json,
+    ask_agent_draft, build_preview_file, build_preview_html, load_design_file, load_design_text, parse_design_json,
     save_design_file, serialize_design, DesignDoc, DesignMeta, DesignNode, DEFAULT_REL_PATH,
     DESIGN_FORMAT, DESIGN_FORMAT_VERSION, PREVIEW_BANNER,
 };

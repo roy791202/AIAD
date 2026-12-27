@@ -145,3 +145,16 @@ fn fs_t06_failed_writer_cannot_delete_prepared_peer_and_peer_commits() {
     assert!(failure.is_err()); assert_eq!(peer_present.unwrap(),b"peer-committed"); assert_eq!(old,b"old"); assert!(!residue,"failed writer must clean only its own temp");
     assert!(success.is_ok(),"{success:?}"); assert_eq!(fs::read(&target).unwrap(),b"peer-committed"); d.assert_only(&["target"]);
 }
+
+#[test]
+fn fs_new_file_never_replaces_and_leaves_no_part() {
+    let d=TestDir::new("new"); let target=d.path("copy"); let adapter=StdFileSystem::new();
+    let failed=create_new_with(text_path(&target), |file| {
+        file.write_all(b"part")?;
+        Err(injected(std::io::ErrorKind::StorageFull, "full"))
+    });
+    assert!(matches!(failed, Err(PortError::Io(_)))); d.assert_only(&[]);
+    adapter.create_new(text_path(&target), &[0,255,13,10]).unwrap();
+    assert_eq!(adapter.create_new(text_path(&target), b"other"), Err(PortError::AlreadyExists(text_path(&target).into())));
+    assert_eq!(fs::read(&target).unwrap(), [0,255,13,10]); d.assert_only(&["copy"]);
+}

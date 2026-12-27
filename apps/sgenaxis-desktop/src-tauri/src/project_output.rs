@@ -7,7 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use eluslot_host::{
-    build_preview_file, replace_scene_text, save_design_file, scene_path, DesignDoc,
+    build_preview_file, save_design_file, save_scene_text, DesignDoc, Replaces, SavedDocument,
 };
 use eluslot_ports::{FileSystemPort, PortError};
 
@@ -75,16 +75,23 @@ impl FileSystemPort for ProjectOutput<'_> {
     }
 
     fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        self.confirm_file(Path::new(path))?;
         self.fs.read_to_string(path)
     }
 
     fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        self.confirm_file(Path::new(path))?;
         self.fs.read(path)
     }
 
     fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
         self.confirm_file(Path::new(path))?;
         self.fs.write_atomic(path, contents)
+    }
+
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        self.confirm_file(Path::new(path))?;
+        self.fs.create_new(path, contents)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
@@ -114,34 +121,30 @@ pub(crate) fn write_preview(
     build_preview_file(&fs, requested_root, doc, name).map_err(|e| e.to_string())
 }
 
-/// Writes the design document `rel` and gives its path.
+/// Writes the design document `rel` over what `replaces` says; also gives its text.
 pub(crate) fn write_design(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
+    replaces: Replaces,
     doc: &DesignDoc,
-) -> Result<String, String> {
+) -> Result<(SavedDocument, String), String> {
     let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_design_file(&fs, requested_root, rel, doc).map_err(|e| e.to_string())
+    save_design_file(&fs, requested_root, rel, replaces, doc).map_err(|e| e.to_string())
 }
 
-/// Writes the scene `rel` and gives its path, if the file still has the text `expected`; `None`:
-/// if there is no file.
+/// Writes the scene `rel` over what `replaces` says.
 pub(crate) fn write_scene(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
-    expected: Option<&str>,
+    replaces: Replaces,
     text: &str,
-) -> Result<String, String> {
+) -> Result<SavedDocument, String> {
     let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    // Before the file is read to compare it.
-    let path = scene_path(requested_root, rel).map_err(|e| e.to_string())?;
-    fs.confirm_file(Path::new(&path))
-        .map_err(|e| e.to_string())?;
-    replace_scene_text(&fs, requested_root, rel, expected, text).map_err(|e| e.to_string())
+    save_scene_text(&fs, requested_root, rel, replaces, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -208,6 +211,15 @@ mod tests {
         std::os::unix::fs::symlink(target, link).unwrap();
     }
 
+    fn now(root: &str, rel: &str) -> Option<String> {
+        fs::read_to_string(Path::new(root).join(rel)).ok()
+    }
+
+    fn replaces(expected: Option<&str>) -> Replaces<'_> {
+        let backup = false;
+        Replaces { expected, backup }
+    }
+
     type Write = fn(&dyn FileSystemPort, Option<&str>, &str) -> Result<String, String>;
     /// Each kind of output with its place in the project.
     const WRITES: [(&str, Write); 3] = [
@@ -215,18 +227,16 @@ mod tests {
             write_preview(fs, current, root, &DesignDoc::new_blank(), "main")
         }),
         (DESIGN, |fs, current, root| {
-            write_design(fs, current, root, DESIGN, &DesignDoc::new_blank())
+            let now = now(root, DESIGN);
+            let replaces = replaces(now.as_deref());
+            write_design(fs, current, root, DESIGN, replaces, &DesignDoc::new_blank())
+                .map(|(saved, _)| saved.path)
         }),
         (SCENE, |fs, current, root| {
-            let now = fs::read_to_string(Path::new(root).join(SCENE)).ok();
-            write_scene(
-                fs,
-                current,
-                root,
-                SCENE,
-                now.as_deref(),
-                "<eluslotScene/>\n",
-            )
+            let now = now(root, SCENE);
+            let replaces = replaces(now.as_deref());
+            write_scene(fs, current, root, SCENE, replaces, "<eluslotScene/>\n")
+                .map(|saved| saved.path)
         }),
     ];
 
@@ -266,9 +276,11 @@ mod tests {
         let temp = TempFolder::new();
         let root = temp.folder("project");
         let text = root.to_str().unwrap();
-        let save =
-            |expected, new| write_scene(&StdFileSystem, Some(text), text, SCENE, expected, new);
-        let path = save(None, "one").unwrap();
+        let save = |expected, new| {
+            let replaces = replaces(expected);
+            write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, new)
+        };
+        let path = save(None, "one").unwrap().path;
         for expected in [None, Some("other")] {
             assert!(save(expected, "two").is_err());
             assert_eq!(fs::read(&path).unwrap(), b"one");
@@ -279,6 +291,73 @@ mod tests {
             assert!(save(expected, "three").is_err());
             assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe], "not a text");
         }
+    }
+
+    /// Main asks, the editor saves, main goes on with the answer.
+    #[test]
+    fn two_windows_never_lose_a_design() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        let file = root.join("design").join("main.sgendesign");
+        let design = |title: &str| {
+            let mut doc = DesignDoc::new_blank();
+            doc.meta.title = title.into();
+            doc
+        };
+        let save = |expected: Option<&str>, backup, title: &str| {
+            let replaces = Replaces { expected, backup };
+            write_design(&StdFileSystem, Some(text), text, DESIGN, replaces, &design(title))
+        };
+        fs::create_dir(root.join("design")).unwrap();
+        // Not the form in which this program writes it.
+        let old = serde_json::to_string(&design("four")).unwrap() + "\r\n \n";
+        fs::write(&file, &old).unwrap();
+        fs::write(root.join("design/main.backup-1.sgendesign"), "earlier").unwrap();
+
+        let (editor, five) = save(Some(&old), true, "five").unwrap();
+        let error = save(Some(&old), true, "two").unwrap_err();
+        assert!(error.contains("檔案已變更"), "{error}");
+        assert!(save(None, false, "two").is_err(), "without the arguments");
+        assert_eq!(fs::read_to_string(&file).unwrap(), five);
+        let (main, two) = save(Some(&five), true, "two").unwrap();
+
+        let copies = [
+            ("design/main.backup-1.sgendesign", "earlier"),
+            (editor.backup.as_deref().unwrap(), old.as_str()),
+            (main.backup.as_deref().unwrap(), five.as_str()),
+            (DESIGN, two.as_str()),
+        ];
+        for (rel, content) in copies {
+            assert_eq!(fs::read_to_string(root.join(rel)).unwrap(), content, "{rel}");
+        }
+        assert_eq!(entries(&root).into_values().flatten().count(), copies.len());
+    }
+
+    /// Another program holds the file so that it can be read but not replaced.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_cannot_be_replaced_stays_as_it_is() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        fs::create_dir(root.join("scene")).unwrap();
+        let file = root.join("scene").join("main.sgs");
+        fs::write(&file, "one").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, "two").unwrap_err();
+        drop(held);
+        let files: Vec<_> = entries(&root).into_values().flatten().collect();
+        assert_eq!(files, [b"one", b"one"], "the file and its copy, nothing else");
     }
 
     #[test]

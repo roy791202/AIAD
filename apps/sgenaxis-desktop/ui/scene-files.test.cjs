@@ -28,12 +28,18 @@ function makeDisk(files = {}) {
     if (!(key in disk.files)) throw "settings: read scene file: not found: " + key;
     return disk.files[key];
   };
-  disk.save = (root, rel, text, expected) => {
+  disk.save = (root, rel, text, expected, backup) => {
     const key = disk.at(root, rel);
     assert.notEqual(expected, undefined, "every save says what it replaces");
-    if ((disk.files[key] ?? null) !== expected) throw "scene changed";
+    if ((disk.files[key] ?? null) !== expected) throw "settings: 檔案已變更，沒有寫入。";
+    let copy = null;
+    if (backup && key in disk.files) {
+      copy = rel.replace(/(\.[^.]+)$/, ".backup-" + (disk.log.length + 1) + "$1");
+      disk.files[disk.at(root, copy)] = disk.files[key];
+    }
     disk.files[key] = text;
     disk.log.push(rel);
+    return { backup: copy };
   };
   disk.backups = () => Object.keys(disk.files).filter((k) => /\.backup-\d+\./.test(k));
   return disk;
@@ -49,10 +55,10 @@ function module(over = {}) {
   const files = box.SceneFiles.create({
     root: () => state.root,
     read: async (rel) => { try { return disk.load(state.root, rel); } catch (e) { if (/not found/.test(e)) return null; throw e; } },
-    write: async (rel, text, expected) => { if (over.during) over.during(disk, state, rel); disk.save(state.root, rel, text, expected); },
-    confirm: async (rels) => { asked.push([...rels]); return typeof state.answer === "function" ? state.answer(disk) : state.answer; },
+    write: async (rel, text, expected, backup) => { if (over.during) over.during(disk, state, rel); return disk.save(state.root, rel, text, expected, backup); },
+    confirm: async (rels, again) => { asked.push(again ? [...rels, "again"] : [...rels]); return typeof state.answer === "function" ? state.answer(disk) : state.answer; },
   });
-  return { disk, asked, state, files };
+  return { disk, asked, state, files, box };
 }
 
 test("a file that was loaded, or did not exist, is saved without a question", async () => {
@@ -85,15 +91,59 @@ test("a file with other content is copied and replaced only after the question",
   }
 });
 
-test("without the copy nothing is replaced, and a change during the question is not lost", async () => {
-  let m = module({ files: { "A/s.ess": "theirs" }, during: (d, s, rel) => { if (/backup/.test(rel)) throw new Error("full"); } });
+test("a refused save says why", async () => {
+  const m = module({ files: { "A/s.ess": "theirs" }, during: () => { throw new Error("full"); } });
   m.files.keep("ess");
   await assert.rejects(m.files.save("ess", [{ rel: "s.ess", text: "mine" }]), /full/);
   assert.deepEqual(m.disk.files, { "A/s.ess": "theirs" });
-  m = module({ files: { "A/s.ess": "theirs" }, answer: (d) => { d.files["A/s.ess"] = "newer"; return true; } });
-  m.files.keep("ess");
-  await assert.rejects(m.files.save("ess", [{ rel: "s.ess", text: "mine" }]), /changed/);
-  assert.equal(m.disk.files["A/s.ess"], "newer");
+  assert.equal(m.asked.length, 1);
+});
+
+test("a file that changes during the question is asked about again, never replaced on its own", async () => {
+  for (const last of [true, false]) {
+    const answers = [(d) => { d.files["A/s.ess"] = "newer"; return true; }, () => last];
+    const m = module({ files: { "A/s.ess": "theirs" }, answer: (d) => answers.shift()(d) });
+    m.files.keep("ess");
+    const saved = m.files.save("ess", [{ rel: "s.ess", text: "mine" }]);
+    if (last) {
+      assert.equal((await saved).backups.length, 1);
+      assert.deepEqual(Object.values(m.disk.files).sort(), ["mine", "newer"]);
+    } else {
+      await assert.rejects(saved, /取消/);
+      assert.deepEqual(m.disk.files, { "A/s.ess": "newer" });
+    }
+    assert.deepEqual(m.asked, [["s.ess"], ["s.ess", "again"]]);
+  }
+});
+
+test("a file that changes right before the write is asked about, also if it was loaded", async () => {
+  let first = true;
+  const m = module({ files: { "A/s.ess": "one", "A/t.ess": "t" }, answer: false, during: (d, s, rel) => { if (rel === "t.ess" && first) { first = false; d.files["A/t.ess"] = "theirs"; } } });
+  m.files.loaded("ess", { "s.ess": "one", "t.ess": "t" });
+  await assert.rejects(m.files.save("ess", [{ rel: "s.ess", text: "two" }, { rel: "t.ess", text: "mine" }]), /取消/);
+  assert.deepEqual(m.disk.files, { "A/s.ess": "two", "A/t.ess": "theirs" });
+  assert.deepEqual(m.asked, [["t.ess", "again"]], "the file that is written already is not asked about");
+});
+
+test("two windows: what one saves while the other asks is in the copy", async () => {
+  const windows = [module(), module()], disk = windows[0].disk;
+  disk.files["A/s.ess"] = "old";
+  const make = (text, answer) => {
+    const asked = [];
+    const files = windows[0].box.SceneFiles.create({
+      root: () => "A", read: async (rel) => disk.load("A", rel),
+      write: async (rel, t, expected, backup) => disk.save("A", rel, t, expected, backup),
+      confirm: async () => { asked.push(1); return answer(asked.length); },
+    });
+    files.keep("ess");
+    return { asked, save: () => files.save("ess", [{ rel: "s.ess", text }]) };
+  };
+  const editor = make("five", () => true);
+  const main = make("two", async (n) => { if (n === 1) await editor.save(); return true; });
+  await main.save();
+  assert.equal(main.asked.length, 2);
+  assert.equal(disk.files["A/s.ess"], "two");
+  assert.deepEqual(disk.backups().map((k) => disk.files[k]), ["old", "five"]);
 });
 
 test("nothing is saved while the scene is not loaded, for a file that cannot be read, or twice at once", async () => {
@@ -162,7 +212,7 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
     buildWorkSgJson: () => JSON.stringify({ format: "eluslot.es", board: box.sceneBoardNow() }), buildDesignSguiJson: () => JSON.stringify(box.designDoc),
     invoke: async (name, { args } = {}) => {
       if (name === "scene_load") { const text = disk.load(args.project_root, args.rel_path); if (disk.wait) await disk.wait; return { text }; }
-      if (name === "scene_save") { disk.save(args.project_root, args.rel_path, args.text, args.expected_text); return { path: args.rel_path }; }
+      if (name === "scene_save") return { path: args.rel_path, ...disk.save(args.project_root, args.rel_path, args.text, args.expected_text, args.backup) };
       throw new Error(name);
     },
   };
@@ -436,8 +486,12 @@ function designPage(files, answer) {
   const box = {
     console, designDoc: { n: "mine" }, designDirty: true, savedDesign: null, cachedProjectRoot: "A", UIDESIGN_DESIGN_REL: "design/main.sgendesign", DESIGN_GRID_DEFAULT: 8, isUiDesignStandalone: () => true, mayReplaceDocument: async () => true,
     invoke: async (n, { args }) => {
-      if (n === "uidesign_load_design") { if (!(args.rel_path in disk)) throw "settings: read .sgendesign: not found: x"; if (disk[args.rel_path] === "broken") throw "settings: parse"; return { doc: { ...JSON.parse(disk[args.rel_path]), extra: 1 } }; }
-      disk[args.rel_path] = JSON.stringify(args.doc); return {};
+      if (n === "uidesign_load_design") { if (!(args.rel_path in disk)) throw "settings: read .sgendesign: not found: x"; if (disk[args.rel_path] === "broken") throw "settings: parse"; return { doc: { ...JSON.parse(disk[args.rel_path]), extra: 1 }, text: disk[args.rel_path] }; }
+      if (box.meanwhile) { disk[args.rel_path] = box.meanwhile; box.meanwhile = null; }
+      if ((disk[args.rel_path] ?? null) !== args.expected_text) throw "settings: 檔案已變更，沒有寫入。";
+      let backup = null;
+      if (args.backup) { backup = "design/main.backup-" + Object.keys(disk).length + ".sgendesign"; disk[backup] = disk[args.rel_path]; }
+      disk[args.rel_path] = "  " + JSON.stringify(args.doc); return { text: disk[args.rel_path], backup };
     },
     retainUiExclusiveNodes: (d) => d, normalizeDesignFormRootSize() {}, setDesignGridPx() {}, setUidesignPathDisplay() {}, setUidesignStatus() {}, setUidesignStatusBadge() {}, setUidesignMode() {}, renderDesignCanvas() {}, fillDesignProps() {}, toast() {}, setStatus() {},
     UnsavedChanges: { choose: async () => { asked.push(1); return answer; } },
@@ -459,7 +513,7 @@ test("the editor starts blank: its save does not replace a design it never opene
   assert.equal(JSON.parse(p.disk[D]).n, "mine");
   const copy = Object.keys(p.disk).find((k) => k !== D);
   assert.match(copy, /^design\/main\.backup-\d+\.sgendesign$/);
-  assert.equal(JSON.parse(p.disk[copy]).n, "old");
+  assert.equal(p.disk[copy], old, "as it was, not in another form");
   await p.box.save();
   assert.equal(p.asked.length, 1);
   p = designPage({ [D]: old }, "cancel");
@@ -467,6 +521,17 @@ test("the editor starts blank: its save does not replace a design it never opene
   p.box.designDoc.n = "changed";
   await p.box.save();
   assert.deepEqual([JSON.parse(p.disk[D]).n, p.asked.length], ["changed", 0]);
+  // Somebody else is faster than the save: a question, and nothing is lost.
+  for (const answer of ["cancel", "overwrite"]) {
+    p = designPage({ [D]: old }, answer);
+    await p.box.load();
+    p.box.meanwhile = '{"n":"theirs"}';
+    if (answer === "cancel") await assert.rejects(p.box.save(), /取消/);
+    else await p.box.save();
+    assert.equal(p.asked.length, 1);
+    assert.ok(Object.values(p.disk).includes('{"n":"theirs"}'));
+    assert.equal(JSON.parse(p.disk[D]).n, answer === "cancel" ? "theirs" : "old");
+  }
   p = designPage({}, "cancel");
   await p.box.save();
   assert.equal(JSON.parse(p.disk[D]).n, "mine");

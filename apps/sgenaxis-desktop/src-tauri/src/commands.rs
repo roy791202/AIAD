@@ -37,7 +37,7 @@ use eluslot_exec::{
     CliToolConfig, CliToolKind, McpAgentSettings, McpTransportKind,
 };
 use eluslot_host::{
-    ask_agent_draft, authorize, load_board_file, load_design_file,
+    ask_agent_draft, authorize, load_board_file, load_design_text, parse_design_json,
     has_scene, load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
@@ -48,7 +48,7 @@ use eluslot_host::{
     GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
-    HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
+    HostSettings, LifecyclePhase, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
 use eluslot_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -4338,12 +4338,22 @@ pub struct UiDesignSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
     pub doc: DesignDoc,
+    /// The text of the file that this save replaces; none if there is no file yet. With
+    /// another text in the file nothing is written.
+    pub expected_text: Option<String>,
+    /// Keep the replaced file under another name.
+    #[serde(default)]
+    pub backup: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UiDesignSaveDto {
     pub path: String,
     pub relative_path: String,
+    /// What the file has now.
+    pub text: String,
+    /// The copy of the replaced file, relative to the project.
+    pub backup: Option<String>,
     /// Always false — design ≠ product PASS.
     pub product_pass: bool,
     pub message: Option<String>,
@@ -4354,6 +4364,8 @@ pub struct UiDesignLoadDto {
     pub path: String,
     pub relative_path: String,
     pub doc: DesignDoc,
+    /// The file as it is, which a later save has to replace.
+    pub text: String,
     pub product_pass: bool,
     pub message: Option<String>,
 }
@@ -4419,10 +4431,23 @@ pub fn uidesign_save_design(
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = uidesign_rel(args.rel_path.as_deref());
     let current = root.host_settings().bound_project_root();
-    let path = write_design(root.fs(), current, &project_root, &rel, &args.doc)?;
+    let replaces = Replaces {
+        expected: args.expected_text.as_deref(),
+        backup: args.backup,
+    };
+    let (saved, text) = write_design(
+        root.fs(),
+        current,
+        &project_root,
+        &rel,
+        replaces,
+        &args.doc,
+    )?;
     Ok(UiDesignSaveDto {
-        path,
+        path: saved.path,
         relative_path: rel,
+        text,
+        backup: saved.backup,
         product_pass: false,
         message: Some("saved .sgendesign (設計意圖紀錄 ≠ 產品發行物／非正式 PASS)".into()),
     })
@@ -4440,12 +4465,14 @@ pub fn uidesign_load_design(
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = uidesign_rel(args.rel_path.as_deref());
-    let (doc, path) =
-        load_design_file(root.fs(), &project_root, &rel).map_err(|e| e.to_string())?;
+    let (text, path) =
+        load_design_text(root.fs(), &project_root, &rel).map_err(|e| e.to_string())?;
+    let doc = parse_design_json(&text).map_err(|e| e.to_string())?;
     Ok(UiDesignLoadDto {
         path,
         relative_path: rel,
         doc,
+        text,
         product_pass: false,
         message: Some("loaded .sgendesign (非產品 PASS)".into()),
     })
@@ -4539,12 +4566,17 @@ pub struct SceneSaveArgs {
     /// The text of the file that this save replaces; none if there is no file yet. With
     /// another text in the file nothing is written.
     pub expected_text: Option<String>,
+    /// Keep the replaced file under another name.
+    #[serde(default)]
+    pub backup: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SceneSaveDto {
     pub path: String,
     pub relative_path: String,
+    /// The copy of the replaced file, relative to the project.
+    pub backup: Option<String>,
     pub product_pass: bool,
     pub message: Option<String>,
 }
@@ -4581,18 +4613,22 @@ pub fn scene_save(host: State<'_, HostState>, args: SceneSaveArgs) -> Result<Sce
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = scene_rel(args.rel_path.as_deref());
     let current = root.host_settings().bound_project_root();
-    let expected = args.expected_text.as_deref();
-    let path = write_scene(
+    let replaces = Replaces {
+        expected: args.expected_text.as_deref(),
+        backup: args.backup,
+    };
+    let saved = write_scene(
         root.fs(),
         current,
         &project_root,
         &rel,
-        expected,
+        replaces,
         &args.text,
     )?;
     Ok(SceneSaveDto {
-        path,
+        path: saved.path,
         relative_path: rel,
+        backup: saved.backup,
         product_pass: false,
         message: Some("saved scene under project scene/ (project-scoped only)".into()),
     })
