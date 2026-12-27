@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T23:25:00+08:00",
+  "updatedAt": "2026-12-27T23:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47227,15 +47227,15 @@
       "level": "Task",
       "title": "GIT：審核式 git remote set-head（單一 tracking 分支，不 -a／不 -d）",
       "parentId": "S-GIT-WRITE-REMOTE-SET-HEAD-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-27T23:09:45+08:00",
-      "updatedAt": "2026-12-27T23:25:00+08:00",
+      "updatedAt": "2026-12-27T23:45:00+08:00",
       "startedAt": "2026-12-27T23:25:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -47255,6 +47255,11 @@
           "at": "2026-12-27T23:25:00+08:00",
           "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
           "text": "Claimed for implementation of GitWritePort.remote_set_head. Agent: cursor-grok-4.6-high-fast. Never Done/blue."
+        },
+        {
+          "at": "2026-12-27T23:45:00+08:00",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "text": "READY_FOR_TDD. Self-test GREEN (pd_git_remote_set_head_01_1/2/3 + Fake/Gated). Evidence reports/dispatch-pd/PD-GIT-REMOTE-SET-HEAD-01.md (local, gitignored). Branch pushed: feature/PD-GIT-REMOTE-SET-HEAD-01-set-head. GitHub App token cannot create PRs (403). Compare: https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-REMOTE-SET-HEAD-01-set-head — coordinator must open draft PR then fill prUrl. Independent TDD later. Do not set Done/blue."
         }
       ],
       "history": [
@@ -47271,6 +47276,13 @@
           "to": "In Progress",
           "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
           "note": "Claimed; started Red→Green for remote_set_head."
+        },
+        {
+          "at": "2026-12-27T23:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "note": "READY_FOR_TDD; TDD self-test Green; draft PR blocked on GitHub App permissions."
         }
       ]
     }
