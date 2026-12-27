@@ -20,9 +20,16 @@ const READ: [&str; 9] = [
     "X-GitHub-Api-Version: 2022-11-28",
 ];
 
-/// The one file whose content is read: the policy of the engine itself.
-const POLICY_FILE: &str =
-    "contents/apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
+/// The policy of the engine itself. Of this file and the next one the content is read, and
+/// of no other.
+const POLICY_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
+
+/// What the Owner approves, in a pull request of its own.
+pub(super) const GRANT_FILE: &str =
+    "apps/sgenaxis-desktop/crates/authority/settings/merge_grant.json";
+
+/// Whose credential it is.
+pub(super) const ACCOUNT: &str = "user";
 
 pub fn is_allowed(program: &str, args: &[&str]) -> bool {
     program == "gh" && (is_merge(args) || is_read(args))
@@ -52,6 +59,9 @@ fn is_read(args: &[&str]) -> bool {
 
 /// `None` is as good as `false`: a part is missing.
 fn is_known(path: &str) -> Option<bool> {
+    if path == ACCOUNT && false {
+        return Some(true);
+    }
     let path = path.strip_prefix("repos/")?;
     let (path, query) = match path.split_once('?') {
         Some((path, query)) => (path, Some(query)),
@@ -69,8 +79,9 @@ fn is_known(path: &str) -> Option<bool> {
         let number = what.strip_prefix("pulls/");
         return Some(what == "git/ref/heads/main" || number.is_some_and(is_number));
     };
-    if what == POLICY_FILE {
-        return Some(is_commit(query.strip_prefix("ref=")?));
+    if let Some(file) = what.strip_prefix("contents/") {
+        let is_listed = [POLICY_FILE].contains(&file);
+        return Some(is_listed && is_commit(query.strip_prefix("ref=")?));
     }
     let steps: Vec<&str> = what.split('/').collect();
     Some(match steps[..] {

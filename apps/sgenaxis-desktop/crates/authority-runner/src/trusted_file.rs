@@ -3,6 +3,7 @@
 //! merge into, nor a pull request, nor the files on this machine have a say.
 use crate::policy_file::{parsed, MAX_BYTES};
 use eluslot_authority::adapters::github::cmd::is_allowed;
+use eluslot_authority::adapters::github::content::content_of;
 use eluslot_authority::adapters::seam::{CommandRunner, Secret, SecretSource};
 use eluslot_authority::ports::PortError;
 use serde_json::Value;
@@ -46,15 +47,7 @@ impl<'a> TrustedFile<'a> {
     fn file_of(&self, commit: &str, secret: &Secret) -> Option<Vec<u8>> {
         let path = format!("repos/{REPOSITORY}/contents/{FILE}?ref={commit}");
         let answer = self.get(&path, secret)?;
-        let is_asked = answer["type"] == "file"
-            && answer["path"] == FILE
-            && answer["url"].as_str()? == format!("https://api.github.com/{path}")
-            && answer["encoding"] == "base64";
-        let size = usize::try_from(answer["size"].as_u64()?).ok()?;
-        if !is_asked || size > MAX_BYTES {
-            return None;
-        }
-        decoded(answer["content"].as_str()?).filter(|bytes| bytes.len() == size)
+        content_of(&answer, REPOSITORY, FILE, commit, MAX_BYTES)
     }
 
     fn get(&self, path: &str, secret: &Secret) -> Option<Value> {
@@ -83,37 +76,4 @@ impl<'a> TrustedFile<'a> {
 
 fn is_commit(text: &str) -> bool {
     text.len() == 40 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-/// Base64 in lines, as the platform sends it. `None` if a letter does not belong there.
-fn decoded(text: &str) -> Option<Vec<u8>> {
-    let letters: Vec<u8> = text.bytes().filter(|b| *b != b'\n').collect();
-    let mut bytes = Vec::new();
-    let mut groups = letters.chunks(4).peekable();
-    while let Some(group) = groups.next() {
-        // Only the last group may be filled up, with one or two signs.
-        let filling = group.iter().rev().take_while(|b| **b == b'=').count();
-        if group.len() != 4 || filling > 2 || (filling > 0 && groups.peek().is_some()) {
-            return None;
-        }
-        let mut bits = 0;
-        for letter in &group[..4 - filling] {
-            bits = bits << 6 | value_of(*letter)?;
-        }
-        bits <<= 6 * filling;
-        bytes.extend_from_slice(&bits.to_be_bytes()[1..4 - filling]);
-    }
-    Some(bytes)
-}
-
-fn value_of(letter: u8) -> Option<u32> {
-    let value = match letter {
-        b'A'..=b'Z' => letter - b'A',
-        b'a'..=b'z' => letter - b'a' + 26,
-        b'0'..=b'9' => letter - b'0' + 52,
-        b'+' => 62,
-        b'/' => 63,
-        _ => return None,
-    };
-    Some(value.into())
 }
