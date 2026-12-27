@@ -1579,6 +1579,56 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_notes_copy_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+    w.seed_note("/r", "aaa", "source-note");
+
+    let denied = w.notes_copy("/r", "aaa", "bbb", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.notes_copied("/r").is_empty());
+    assert!(w.note_text("/r", "bbb").is_none());
+
+    for (from, to) in [
+        ("", "bbb"),
+        ("   ", "bbb"),
+        ("-f", "bbb"),
+        ("--force", "bbb"),
+        ("--stdin", "bbb"),
+        ("aaa", "-f"),
+        ("aaa", ""),
+        ("a\nb", "bbb"),
+    ] {
+        let err = w.notes_copy("/r", from, to, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{from:?}/{to:?}: {err:?}");
+    }
+    assert!(w.notes_copied("/r").is_empty());
+    assert!(w.note_text("/r", "bbb").is_none());
+
+    w.seed_note("/r", "ccc", "dest-note");
+    let dest_exists = w.notes_copy("/r", "aaa", "ccc", GitWriteApproval::granted());
+    assert!(dest_exists.is_err(), "existing dest note must fail");
+    assert_eq!(w.note_text("/r", "ccc").as_deref(), Some("dest-note"));
+    assert!(w.notes_copied("/r").is_empty());
+
+    w.notes_copy("/r", "aaa", "bbb", GitWriteApproval::granted())
+        .expect("approved notes copy");
+    assert_eq!(
+        w.notes_copied("/r"),
+        vec![("aaa".to_string(), "bbb".to_string())]
+    );
+    assert_eq!(w.note_text("/r", "aaa").as_deref(), Some("source-note"));
+    assert_eq!(w.note_text("/r", "bbb").as_deref(), Some("source-note"));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_notes_copy_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.notes_copy("/any", "aaa", "bbb", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

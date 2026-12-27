@@ -12,6 +12,24 @@ pub const GIT_WRITE_GATED_MSG: &str =
 /// Returned when approval was not granted for this mutation.
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
 
+/// Reject empty, multi-line, and option-like object ids before `notes copy`.
+pub(crate) fn require_notes_copy_oid(oid: &str) -> Result<(), PortError> {
+    if oid.is_empty() {
+        return Err(PortError::Other("empty notes object id".into()));
+    }
+    if oid.contains('\n') || oid.contains('\0') {
+        return Err(PortError::Other(
+            "notes object id must be a single line".into(),
+        ));
+    }
+    if oid.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like notes object id is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like commit ids before `cherry-pick`.
 pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     if oid.is_empty() {
@@ -804,6 +822,16 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn notes_copy(
+        &self,
+        _repo: &str,
+        _from: &str,
+        _to: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

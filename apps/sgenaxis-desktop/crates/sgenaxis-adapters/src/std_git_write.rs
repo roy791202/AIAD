@@ -93,6 +93,9 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Notes copy: `git notes copy -- <from> <to>`. Never `-f` / `--force` /
+//!   `--stdin`. Never `notes add` / `remove` / `append` / `prune`. Never
+//!   fetch / push. Existing destination notes fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -176,6 +179,13 @@ impl StdGitWrite {
 
         String::from_utf8(output.stdout)
             .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+    }
+
+    /// Git notes can attach to any 40-hex name; refuse objects that are not in the repo.
+    fn require_existing_object(&self, repo: &str, oid: &str) -> Result<(), PortError> {
+        self.run(repo, &["cat-file", "-e", oid]).map(|_| ()).map_err(|_| {
+            PortError::Git(format!("unknown object '{oid}'"))
+        })
     }
 
     fn run_stdin(&self, repo: &str, args: &[&str], stdin: &str) -> Result<String, PortError> {
@@ -1524,6 +1534,27 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn notes_copy(
+        &self,
+        repo: &str,
+        from: &str,
+        to: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let from_oid = from.trim();
+        let to_oid = to.trim();
+        crate::git_write::require_notes_copy_oid(from_oid)?;
+        crate::git_write::require_notes_copy_oid(to_oid)?;
+        self.require_existing_object(repo, from_oid)?;
+        self.require_existing_object(repo, to_oid)?;
+        // One-object copy only. Never `-f` / `--force` / `--stdin`.
+        // Never `notes add` / `remove` / `append` / `prune`. Never fetch / push.
+        // `--` stops option parse so oids cannot be read as flags.
+        self.run(repo, &["notes", "copy", "--", from_oid, to_oid])?;
         Ok(())
     }
 }

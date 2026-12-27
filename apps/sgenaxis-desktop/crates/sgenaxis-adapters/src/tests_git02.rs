@@ -3569,4 +3569,165 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn notes_show(work: &Path, oid: &str) -> Option<String> {
+        let out = Command::new("git")
+            .args(["notes", "show", oid])
+            .current_dir(work)
+            .output()
+            .expect("spawn git notes show");
+        if out.status.success() {
+            Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+        } else {
+            None
+        }
+    }
+
+    fn seed_notes_copy_pair(work: &Path) -> (String, String) {
+        let from = git_stdout(work, &["rev-parse", "HEAD"]);
+        fs::write(work.join("b.txt"), "second\n").unwrap();
+        git(work, &["add", "b.txt"]);
+        git(work, &["commit", "-m", "second"]);
+        let to = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["notes", "add", "-m", "source-note", &from]);
+        (from, to)
+    }
+
+    /// Commit + note, then `reset --hard HEAD^` so the object is unreachable.
+    /// `git notes prune` would drop this note; copy must leave it.
+    fn seed_dangling_noted_commit(work: &Path) -> String {
+        fs::write(work.join("dangling.txt"), "gone\n").unwrap();
+        git(work, &["add", "dangling.txt"]);
+        git(work, &["commit", "-m", "dangling"]);
+        let dangling = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["notes", "add", "-m", "dangling-note", &dangling]);
+        git(work, &["reset", "--hard", "HEAD^"]);
+        dangling
+    }
+
+    #[test]
+    fn pd_git_notes_copy_01_1_denied_approval_does_not_copy_a_note() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (from, to) = seed_notes_copy_pair(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .notes_copy(repo, &from, &to, GitWriteApproval::denied())
+            .expect_err("denied notes_copy must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(notes_show(&work, &to).is_none(), "destination must stay empty");
+        assert_eq!(notes_show(&work, &from).as_deref(), Some("source-note"));
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_copy_01_2_approved_copies_one_note_without_force_or_prune() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (from, to) = seed_notes_copy_pair(&work);
+        let dangling = seed_dangling_noted_commit(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let notes_before = git_stdout(&work, &["notes", "list"]);
+
+        w.notes_copy(repo, &from, &to, GitWriteApproval::granted())
+            .expect("approved notes_copy");
+
+        assert_eq!(notes_show(&work, &from).as_deref(), Some("source-note"));
+        assert_eq!(notes_show(&work, &to).as_deref(), Some("source-note"));
+        assert_eq!(
+            notes_show(&work, &dangling).as_deref(),
+            Some("dangling-note"),
+            "notes prune must not run"
+        );
+        let reflog = git_stdout(&work, &["reflog", "show", "refs/notes/commits"]);
+        let latest = reflog.lines().next().unwrap_or("");
+        assert!(
+            latest.contains("git notes copy"),
+            "expected git notes copy in notes reflog, got {latest:?}"
+        );
+        assert!(
+            !latest.contains("-f")
+                && !latest.contains("--force")
+                && !latest.contains("--stdin")
+                && !latest.contains("prune"),
+            "forbidden flags in notes reflog: {latest:?}"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        let notes_after = git_stdout(&work, &["notes", "list"]);
+        assert!(
+            notes_after.lines().count() == notes_before.lines().count() + 1,
+            "copy adds exactly one note; before={notes_before:?} after={notes_after:?}"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_copy_01_3_missing_objects_existing_dest_and_option_like_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (from, to) = seed_notes_copy_pair(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let notes_before = git_stdout(&work, &["notes", "list"]);
+        let missing = "0123456789abcdef0123456789abcdef01234567";
+
+        for (src, dst) in [
+            ("", to.as_str()),
+            ("   ", to.as_str()),
+            ("-f", to.as_str()),
+            ("--force", to.as_str()),
+            ("--stdin", to.as_str()),
+            (from.as_str(), ""),
+            (from.as_str(), "-f"),
+            (from.as_str(), "--force"),
+            (missing, to.as_str()),
+            (from.as_str(), missing),
+        ] {
+            w.notes_copy(repo, src, dst, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for from={src:?} to={dst:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {src:?}/{dst:?}"
+            );
+            assert!(
+                notes_show(&work, &to).is_none(),
+                "dest rewritten for {src:?}/{dst:?}"
+            );
+            assert_eq!(notes_show(&work, &from).as_deref(), Some("source-note"));
+            assert_eq!(
+                git_stdout(&work, &["notes", "list"]),
+                notes_before,
+                "notes rewritten for {src:?}/{dst:?}"
+            );
+        }
+
+        git(&work, &["notes", "add", "-m", "dest-note", &to]);
+        let dest_before = notes_show(&work, &to);
+        w.notes_copy(repo, &from, &to, GitWriteApproval::granted())
+            .expect_err("existing dest note must fail without overwrite");
+        assert_eq!(notes_show(&work, &to), dest_before);
+        assert_eq!(notes_show(&work, &from).as_deref(), Some("source-note"));
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

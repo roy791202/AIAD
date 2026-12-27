@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Notes copy requires approval (no skip default). Copies one note onto
+///   another object: `git notes copy -- <from> <to>`. Never `-f` /
+///   `--force` / `--stdin`. Never `notes add` / `remove` / `append` /
+///   `prune`. Never fetch / push. Destination already having a note fails
+///   honestly (no overwrite). Empty, option-like, and unknown oids fail
+///   honestly. HEAD stays unchanged.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -687,6 +693,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Copy one `refs/notes/commits` note onto another object. Requires approval.
+    /// `git notes copy -- <from> <to>`. Never `-f` / `--force` / `--stdin`.
+    /// Never `notes add` / `remove` / `append` / `prune`. Never fetch / push.
+    /// Destination already having a note fails honestly. Empty, option-like,
+    /// and unknown oids fail honestly.
+    fn notes_copy(
+        &self,
+        repo: &str,
+        from: &str,
+        to: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

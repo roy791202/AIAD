@@ -539,6 +539,24 @@ pub fn status_with_modified(branch: &str, path: &str) -> GitStatus {
 
 // ── Git write (PD-GIT-02) ───────────────────────────────────────────────────
 
+fn copy_one_note(
+    notes: &mut HashMap<String, String>,
+    from_oid: &str,
+    to_oid: &str,
+) -> Result<(), PortError> {
+    if notes.contains_key(to_oid) {
+        return Err(PortError::Git(
+            "Cannot copy notes: destination already has a note".into(),
+        ));
+    }
+    let text = notes
+        .get(from_oid)
+        .cloned()
+        .ok_or_else(|| PortError::Git(format!("No note found for object {from_oid}")))?;
+    notes.insert(to_oid.to_string(), text);
+    Ok(())
+}
+
 #[derive(Debug, Default)]
 struct FakeGitWriteState {
     /// repo → commit messages (oldest first); hash is synthetic.
@@ -623,6 +641,10 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → object oid → note text (`refs/notes/commits`).
+    object_notes: HashMap<String, HashMap<String, String>>,
+    /// repo → approved notes_copy pairs `(from, to)`, in order.
+    notes_copies: HashMap<String, Vec<(String, String)>>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -863,6 +885,33 @@ impl FakeGitWrite {
     pub fn ff_merged(&self, repo: &str) -> Vec<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.ff_merges
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Seed a note on `oid` without recording a copy (fixture only).
+    pub fn seed_note(&self, repo: &str, oid: &str, text: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.object_notes
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(oid.to_string(), text.into());
+    }
+
+    /// Note text on `oid` for `repo`, if any.
+    pub fn note_text(&self, repo: &str, oid: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.object_notes
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(oid))
+            .cloned()
+    }
+
+    /// Approved notes_copy `(from, to)` pairs for `repo`, in order.
+    pub fn notes_copied(&self, repo: &str) -> Vec<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.notes_copies
             .get(&Self::key(repo))
             .cloned()
             .unwrap_or_default()
@@ -2475,6 +2524,39 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn notes_copy(
+        &self,
+        repo: &str,
+        from: &str,
+        to: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let from_oid = from.trim();
+        let to_oid = to.trim();
+        crate::git_write::require_notes_copy_oid(from_oid)?;
+        crate::git_write::require_notes_copy_oid(to_oid)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        copy_one_note(
+            st.object_notes.entry(key.clone()).or_default(),
+            from_oid,
+            to_oid,
+        )?;
+        st.notes_copies
+            .entry(key)
+            .or_default()
+            .push((from_oid.to_string(), to_oid.to_string()));
         Ok(())
     }
 }
