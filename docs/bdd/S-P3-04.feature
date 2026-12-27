@@ -113,7 +113,7 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
   Scenario: A failed or unfinished check after a merge stops its repository
     Given a merge whose check afterwards failed or has no result yet, and another PR of the same repository that would otherwise be ALLOWED
     When the other PR is evaluated, also after a restart
-    Then nothing is sent for that repository before the check has passed or the Owner has settled it with proof, and other repositories are not affected
+    Then after a failed check that repository stays stopped until the Owner has settled it with proof, even if the check is run again and passes. While there is no result yet, nothing more is sent for it until the check has passed or the Owner has settled it with proof, and other repositories are not affected
 
   # Detail for the Owner to approve with PR #440: the first creation of the records (09-open-decisions.md)
   @S-P3-04-17

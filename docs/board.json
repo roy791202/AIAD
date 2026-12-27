@@ -43146,7 +43146,7 @@
           "title": "A failed or unfinished check after a merge stops its repository",
           "given": "a merge whose check afterwards failed or has no result yet, and another PR of the same repository that would otherwise be ALLOWED",
           "when": "the other PR is evaluated, also after a restart",
-          "then": "nothing is sent for that repository before the check has passed or the Owner has settled it with proof, and other repositories are not affected",
+          "then": "after a failed check that repository stays stopped until the Owner has settled it with proof, even if the check is run again and passes. While there is no result yet, nothing more is sent for it until the check has passed or the Owner has settled it with proof, and other repositories are not affected",
           "status": "None"
         },
         {
@@ -45370,7 +45370,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-13 已決：由獨立驗證者在本機手動執行。前置加上 T34、T35、T36，以及 T15 的補做。T29、T30、T31 延到第一次測試合併之後（Owner 已同意）。開始前另要：先用唯讀指令確認真的 gh 能在引擎的精簡環境下運作；Owner 建立 token 時逐項確認權限並留紀錄（D-P3-21）；guard 能擋下改到別張卡的 PR（07 的 T06b，目前沒有負責工單，由 Owner 決定）。開啟紀錄在執行 07-1、07-2 之前填好。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-13 已決：由獨立驗證者在本機手動執行。前置加上 T34、T35、T36，以及 T15 的補做。T29、T30、T31 延到第一次測試合併之後（Owner 已同意）。開始前另要：先用唯讀指令確認真的 gh 能在引擎的精簡環境下運作；Owner 建立 token 時逐項確認權限並留紀錄（D-P3-21）；guard 對看板其他卡的核對需補強，工單待 Owner 決定。開啟紀錄在執行 07-1、07-2 之前填好。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -45580,7 +45580,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PRE-T13-SPEC-01：S-P3-08-2 由本卡補做（另一張 PR）。D-P3-23＝A：第一階段由 Owner 人工確認並留開啟紀錄；提供檢查表、紀錄格式與測試，任何 repo 的 mode 是 on 就要有相符、欄位齊全、每一項都通過的紀錄。同一張 PR 把 Owner 核准的新增受保護項目加進政策檔（D-P3-22），加上 identities 並把 version 改為 2，改寫 s_p3_08_9_delivered_file_lists_no_repository：交付的檔案仍不得啟用任何 repo，受保護項目必須含規定的全部項目。補做完成並經獨立驗證之前，S-P3-08-2 不可標 Green，本卡不可結案。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "PD-P3-PRE-T13-SPEC-01：S-P3-08-2 由本卡補做（另一張 PR）。D-P3-23＝A：第一階段由 Owner 人工確認並留開啟紀錄；提供檢查表、紀錄格式與測試，任何 repo 的 mode 是 on 就要有相符、欄位齊全、每一項都通過的紀錄。同一張 PR 把 Owner 核准的新增受保護項目加進政策檔（D-P3-22），加上 identities 並把 version 改為 2，改寫 s_p3_08_9_delivered_file_lists_no_repository：交付的檔案仍不得啟用任何 repo，受保護項目必須含規定的全部項目；version 1、version 2 缺 identities、version 1 帶 identities 都不放行。補做完成並經獨立驗證之前，S-P3-08-2 不可標 Green，本卡不可結案。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -46155,7 +46155,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-24 已決，等 T11 完成即可開工。撤銷紀錄另存一份，只能追加，含 grant_id、版本、原因、時間與 Owner 的證明；提供唯讀查詢供 T34 核對；重新啟動後仍然有效；grant 資料與撤銷紀錄不一致時以撤銷為準。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-24 已決，等 T11 完成即可開工。撤銷紀錄另存一份，只能追加，含 grant_id、版本、原因、時間與 Owner 的證明；提供唯讀查詢供 T34 核對；重新啟動後仍然有效；撤銷紀錄讀不到、損壞或格式不明就不放行；白名單只加撤銷檔一種唯讀位址（固定路徑、指定 commit）；grant 資料與撤銷紀錄不一致時以撤銷為準。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -46197,7 +46197,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-10 已決：60 分鐘；測試期寫檔並以非 0 結束碼結束。相依加上 T35。完成定義加上：先通過五份紀錄的核對，才可呼叫 reconcile 或改變紀錄；不通過時只通知；與送出共用「同時只跑一個」的限制。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-10 已決：60 分鐘；測試期寫檔並以非 0 結束碼結束。相依加上 T35。完成定義加上：先通過五份紀錄的核對，才可呼叫 reconcile 或改變紀錄；不通過時只通知；已人工結案的操作不再 reconcile、不再通知；與送出共用「同時只跑一個」的限制。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -46238,7 +46238,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-10 已決。相依加上 T35。人工結案也用來解除「合併後檢查失敗，整個 repo 停下」（D-P3-20＝A）：也用來解除 ALLOWED 之後中斷的停止。寫進第六份檔案（格式照 T34、由 T35 建立），只有本卡的程式可以寫。沒有 Owner 的證明就維持停止；解除之後不重送原操作。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-10 已決。相依加上 T35。人工結案也用來解除「合併後檢查失敗，整個 repo 停下」（D-P3-20＝A）：也用來解除 ALLOWED 之後中斷的停止。寫進第六份檔案（格式照 T34、由 T35 建立），只有本卡的程式可以寫；四種類型照 09 §9.1，一個操作最多一筆，寫入後就是最終狀態，只能在操作已停下來時寫；需要讀證明檔時，白名單只加一個固定路徑。沒有 Owner 的證明就維持停止；解除之後不重送原操作。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -47004,7 +47004,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "相依：T07、T10、T18、T21、T26。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/。完成定義：09 §9.1 的每一列各有一致與不一致的測試；先排除標為 mode:observe 的稽核紀錄；中斷留下的 InFlight、重新判定得到的 WAIT 與 RECONCILE 不算不一致，送出之後的結果一定要有冪等紀錄；定義人工結案紀錄的格式與檢查；分不清楚就交 Owner；只讀不寫，不修補、不重建、不刪除紀錄；不接組裝。另加 07 的共用完成定義。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "相依：T07、T10、T18、T21、T26。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/。完成定義：09 §9.1 的每一列各有一致與不一致的測試；先排除標為 mode:observe 的稽核紀錄；中斷留下的 InFlight、重新判定得到的 WAIT 與 RECONCILE 不算不一致，送出之後的結果一定要有冪等紀錄；定義人工結案紀錄的格式、四種類型與檢查；核對時以結案為準，只檢查不矛盾的部分；分不清楚就交 Owner；只讀不寫，不修補、不重建、不刪除紀錄；不接組裝。另加 07 的共用完成定義。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
@@ -47042,7 +47042,7 @@
         {
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
-          "text": "相依：T25、T34。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/。完成定義：啟動時、每次送出前、定期檢查前都核對，不成立就不送出、紀錄內容不變；首次建立只由 Owner 明確執行一次，建立六份檔案（含人工結案紀錄），平時缺少任何一份就不啟動；ALLOWED 之後中斷就停下等 Owner，不重建狀態紀錄；已人工結案的操作不再送出；同一個 repo 有合併後檢查失敗（D-P3-20＝A）或還沒有結果的操作時不送出新的合併，重新啟動後相同，別的 repo 不受影響。S-P3-04-15 與 T34 共用：T34 測比對，本卡測接線。解除停止由 T23 負責。另加 07 的共用完成定義。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+          "text": "相依：T25、T34。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/。完成定義：啟動時、每次送出前、定期檢查前都核對，不成立就不送出、紀錄內容不變；首次建立只由 Owner 明確執行一次，建立六份檔案（含人工結案紀錄），平時缺少任何一份就不啟動；ALLOWED 之後中斷就停下等 Owner，不重建狀態紀錄；已人工結案的操作不再送出；同一個 repo 有合併後檢查失敗（D-P3-20＝A）或還沒有結果的操作時不送出新的合併（失敗的只有結案能解除，檢查重跑變成通過也不解除），重新啟動後相同，別的 repo 不受影響。S-P3-04-15 與 T34 共用：T34 測比對，本卡測接線。解除停止由 T23 負責。另加 07 的共用完成定義。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
         }
       ],
       "history": [
