@@ -2,13 +2,14 @@
 //! Writes only relative paths inside the bound project — no arbitrary FS paths from UI.
 //! Legacy `.sgs`／`.sg`／`.sgml`／`.sgui` remain readable for migration.
 
-use eluslot_ports::FileSystemPort;
+use eluslot_ports::{FileSystemPort, PortError};
 
 use crate::error::HostError;
 use crate::uidesign_doc::join_project_rel;
 
 pub const SCENE_DIR: &str = "scene";
 pub const DEFAULT_SGS_REL: &str = "scene/default.ess";
+const LEGACY_SGS_REL: &str = "scene/default.sgs";
 pub const DEFAULT_SG_REL: &str = "scene/default.es";
 pub const DEFAULT_SGML_REL: &str = "scene/default.esml";
 pub const DEFAULT_SGUI_REL: &str = "scene/default.esui";
@@ -78,6 +79,41 @@ pub fn save_scene_text(
     Ok(path)
 }
 
+/// Like [`save_scene_text`], but only while the file still has the text `expected`; `None`: there
+/// is no file yet. What somebody else wrote is not replaced.
+pub fn replace_scene_text(
+    fs: &dyn FileSystemPort,
+    project_root: &str,
+    rel_path: &str,
+    expected: Option<&str>,
+    text: &str,
+) -> Result<String, HostError> {
+    let found = match fs.read_to_string(&scene_path(project_root, rel_path)?) {
+        Ok(found) => Some(found),
+        Err(PortError::NotFound(_)) => None,
+        Err(e) => return Err(HostError::Settings(format!("read scene file: {e}"))),
+    };
+    if found.as_deref() != expected {
+        return Err(HostError::Settings(
+            "檔案剛剛被其他程式改過，沒有覆蓋。請再存一次。".into(),
+        ));
+    }
+    save_scene_text(fs, project_root, rel_path, text)
+}
+
+/// Where the scene file `rel_path` is.
+pub fn scene_path(project_root: &str, rel_path: &str) -> Result<String, HostError> {
+    let rel = normalize_scene_rel(Some(rel_path), DEFAULT_SGS_REL)?;
+    join_project_rel(project_root, &rel)
+}
+
+/// Whether the project has a scene, also one with the earlier file name.
+pub fn has_scene(fs: &dyn FileSystemPort, project_root: &str) -> bool {
+    [DEFAULT_SGS_REL, LEGACY_SGS_REL]
+        .iter()
+        .any(|rel| matches!(scene_file_exists(fs, project_root, rel), Ok(true)))
+}
+
 pub fn load_scene_text(
     fs: &dyn FileSystemPort,
     project_root: &str,
@@ -121,6 +157,36 @@ mod tests {
         assert!(path.replace('\\', "/").ends_with("scene/default.ess"));
         let (text, _) = load_scene_text(&fs, root, DEFAULT_SGS_REL).unwrap();
         assert!(text.contains("eluslotScene"));
+    }
+
+    #[test]
+    fn a_scene_is_replaced_only_while_it_has_the_expected_text() {
+        let fs = FakeFileSystem::new();
+        let root = "/work/proj";
+        fs.create_dir_all(root).unwrap();
+        let replace =
+            |expected, text| replace_scene_text(&fs, root, DEFAULT_SGS_REL, expected, text);
+        assert!(replace(Some("a"), "b").is_err(), "the file is gone");
+        assert!(!has_scene(&fs, root));
+        let path = replace(None, "a").unwrap();
+        assert!(has_scene(&fs, root));
+        for expected in [None, Some(""), Some("b")] {
+            assert!(replace(expected, "b").is_err());
+            assert_eq!(fs.read_to_string(&path).unwrap(), "a");
+        }
+        replace(Some("a"), "b").unwrap();
+        assert_eq!(fs.read_to_string(&path).unwrap(), "b");
+    }
+
+    #[test]
+    fn a_scene_with_the_earlier_name_counts() {
+        let fs = FakeFileSystem::new();
+        let root = "/work/proj";
+        fs.create_dir_all(root).unwrap();
+        save_scene_text(&fs, root, "scene/default.esml", "x").unwrap();
+        assert!(!has_scene(&fs, root));
+        save_scene_text(&fs, root, "scene/default.sgs", "x").unwrap();
+        assert!(has_scene(&fs, root));
     }
 
     #[test]

@@ -126,7 +126,7 @@ test("a project that changed during the question is not written to", async () =>
 
 test("the origin tells after a restart whether the file is still the same", () => {
   const m = module();
-  m.files.loaded("ess", { s: "one", gone: null });
+  m.files.loaded("ess", { s: "one", lost: null });
   const from = JSON.parse(JSON.stringify(m.files.origin()));
   assert.equal(JSON.stringify(from).includes("one"), false);
   const same = (texts) => JSON.parse(JSON.stringify(m.files.same(from, texts)));
@@ -177,19 +177,19 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
   if (MODULE) vm.runInContext(MODULE, box);
   const line = (re) => (APP.match(re) || [""])[0];
   vm.runInContext(
-    line(/  const SCENE_SGS_REL[\s\S]*?const SCENE_SGUI_REL = .*;/) + line(/  let sceneDirty = false;[\s\S]*?let designDirty = false;/) + line(/  let sceneBoard = .*;/) +
+    line(/  const SCENE_SGS_REL[\s\S]*?const SCENE_SGUI_REL = .*;/) + line(/  let sceneDirty = false;[\s\S]*?let designDirty = false;/) +
       line(/  const ARCH_LS_KEY = .*;/) + line(/  const ARCH_RECORD_LS_KEY = .*;/) + "let archDoc = { nodes: [], edges: [], meta: {} };" +
       "function blankArchDoc() { return { nodes: [], edges: [], meta: {} }; }" +
       "function applyArchDoc(d, o) { archDoc = d; if (!(o && o.quiet)) renderArchDag(); }" +
       line(/  const sceneFiles = [\s\S]*?\n  \}\);\n/) +
       ["markSceneDirty", "clearSceneDirty", "updateSceneDirtyChrome", "withSceneDirtySuppressed", "invokeSceneSaveText", "invokeSceneLoadText", "readSceneFile", "confirmSceneOverwrite", "boardForScene",
-        "discardSceneChanges", "discardDesignChanges", "registerUnsavedSources", "mayReplaceDocument", "askWhichScene", "applyWorkSgJson", "applyDesignSguiJson", "applySceneBundleTexts", "saveSceneBundleToProject", "loadSceneBundleFromProject",
+        "discardSceneChanges", "discardDesignChanges", "registerUnsavedSources", "mayReplaceDocument", "askWhichScene", "applyWorkSgJson", "applyDesignSguiJson", "applySceneBundleTexts", "sceneFromBundleTexts", "backupNote", "saveSceneBundleToProject", "loadSceneBundleFromProject",
         "downloadSceneSgb", "openSceneSgbPicker", "applySceneSgsXml", "saveSceneSgsToProject", "loadSceneSgsFromProject", "downloadSceneSgs", "openSceneSgsPicker", "readProjectScene", "restoreProjectScene", "tryLoadProjectSceneQuiet", "requireBoundProjectRoot",
-        "readArchRecord", "writeArchRecord", "forgetArchDraft", "keepArchDraft", "persistArchDraft", "loadArchDraft", "sceneSaved", "bindPickedProjectRoot"].map(fn).join("\n") +
+        "readArchRecord", "writeArchRecord", "forgetArchDraft", "keepArchDraft", "persistArchDraft", "loadArchDraft", "bindPickedProjectRoot"].map(fn).join("\n") +
       ";this.sceneBoardNow = () => (typeof boardForScene === 'function' ? boardForScene() : lastBoard || { tasks: [] });" +
       "this.arch = () => archDoc.nodes; this.setArch = (n) => { archDoc.nodes = n; };" +
-      "this.edit = (n) => { archDoc.nodes = n; persistArchDraft(); };" +
-      "this.editDesign = (n) => { designDoc.nodes = n; designDirty = true; markSceneDirty(); };" +
+      "this.edit = (n) => { archDoc.nodes = n; persistArchDraft(); renderArchDag(); };" +
+      "this.editDesign = (n) => { designDoc.nodes = n; designDirty = true; markSceneDirty(); renderDesignCanvas(); };" +
       "this.dirty = () => sceneDirty; loadArchDraft(); ensureDefaultArchSeed(); registerUnsavedSources();" +
       "this.api = { button: downloadSceneSgs, bundle: downloadSceneSgb, open: openSceneSgsPicker, openBundle: openSceneSgbPicker, bind: bindPickedProjectRoot, restore: typeof restoreProjectScene === 'function' ? restoreProjectScene : async () => {} };" +
       "this.onProjectBound = async (r, o) => { await tryLoadProjectSceneQuiet(o); };",
@@ -445,7 +445,7 @@ function designPage(files, answer) {
   box.window = box;
   vm.createContext(box);
   if (MODULE) vm.runInContext(MODULE, box);
-  vm.runInContext(((APP.match(/  const designFiles = [\s\S]*?\n  \}\);\n/) || [""])[0]) + ["confirmSceneOverwrite", "requireBoundProjectRoot", "readDesignFile", "saveUidesign", "cmdUidesignLoad"].map(fn).join("\n") + ";this.save = saveUidesign; this.load = cmdUidesignLoad;", box);
+  vm.runInContext(((APP.match(/  const designFiles = [\s\S]*?\n  \}\);\n/) || [""])[0]) + ["confirmSceneOverwrite", "backupNote", "requireBoundProjectRoot", "readDesignFile", "saveUidesign", "cmdUidesignLoad"].map(fn).join("\n") + ";this.save = saveUidesign; this.load = cmdUidesignLoad;", box);
   return { box, disk, asked };
 }
 
@@ -477,7 +477,7 @@ test("the editor starts blank: its save does not replace a design it never opene
 
 test("every save and the start of the page go through the check", () => {
   assert.equal((APP.match(/invoke\("scene_save"/g) || []).length, 1);
-  assert.equal((APP.match(/invokeSceneSaveText\(/g) || []).length, 2, "its definition and the guarded write");
+  assert.equal((APP.match(/invokeSceneSaveText\b/g) || []).length, 2, "its definition and the guarded write");
   assert.equal((APP.match(/invoke\("uidesign_save_design"/g) || []).length, 1);
   assert.match(APP, /return restoreProjectScene\(\)\.then\(function \(message\) \{\n\s+return wireBootLoadProjections\(/);
   const html = read("index.html");

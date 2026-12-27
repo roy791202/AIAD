@@ -335,6 +335,8 @@
   let archDirty = false;
   /** The design as it was saved or loaded last; null = the blank one of the start. */
   let savedDesign = null;
+  /** The tasks in the project's scene. A board that could not be loaded must not erase them. */
+  let sceneBoard = null;
   /** UI 設計異動旗標（與 sceneDirty 同步；宣告提前避免 clearSceneDirty TDZ）。 */
   let designDirty = false;
 
@@ -407,11 +409,13 @@
     return map;
   }
 
+  function boardForScene() {
+    if (lastBoard && Array.isArray(lastBoard.tasks) && lastBoard.tasks.length) return lastBoard;
+    return sceneBoard || lastBoard || { tasks: [], active_run_id: null };
+  }
+
   function buildWorkSgJson() {
-    const board =
-      lastBoard && typeof lastBoard === "object"
-        ? lastBoard
-        : { tasks: [], active_run_id: null };
+    const board = boardForScene();
     return JSON.stringify(
       {
         format: "eluslot.es",
@@ -486,7 +490,8 @@
     }
   }
 
-  async function invokeSceneSaveText(relPath, text) {
+  /** `expected`: the text the file has now; null if there is none. Only sceneFiles writes. */
+  async function invokeSceneSaveText(relPath, text, expected) {
     if (!invoke) {
       throw new Error("場景存檔 NOT RUN — 需 Tauri scene_save（僅限專案）");
     }
@@ -496,6 +501,7 @@
         project_root: root,
         rel_path: relPath,
         text: String(text == null ? "" : text),
+        expected_text: expected,
       },
     });
   }
@@ -511,6 +517,45 @@
         rel_path: relPath,
       },
     });
+  }
+
+  /** The text of a scene file; null if the project has no such file. */
+  async function readSceneFile(relPath) {
+    try {
+      return (await invokeSceneLoadText(relPath)).text;
+    } catch (err) {
+      if (/read scene file: not found:/.test(String(err))) return null;
+      throw err;
+    }
+  }
+
+  /** Before a save replaces files that the content in memory did not come from. */
+  async function confirmSceneOverwrite(rels) {
+    const answer = await window.UnsavedChanges.choose({
+      title: "要覆蓋專案裡的檔案嗎？",
+      text: "目前的內容不是從下列檔案載入的，或檔案後來被改過。覆蓋前會先在同一個資料夾備份原檔。",
+      items: rels,
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "overwrite", label: "備份並覆蓋" },
+      ],
+      focus: "cancel",
+    });
+    return answer === "overwrite";
+  }
+
+  /** Every save of the scene goes through here. */
+  const sceneFiles = window.SceneFiles.create({
+    root: function () {
+      return (cachedProjectRoot || "").trim();
+    },
+    read: readSceneFile,
+    write: invokeSceneSaveText,
+    confirm: confirmSceneOverwrite,
+  });
+
+  function backupNote(backups) {
+    return backups.length ? "；原檔備份：" + backups.join("、") : "";
   }
 
   /** Puts back what was saved last. */
@@ -627,60 +672,83 @@
     return result.answer === "stay" ? "abort" : result;
   }
 
+  /** Opening a project that has a scene while a scene without a project is not saved. */
+  function askWhichScene() {
+    return window.UnsavedChanges.choose({
+      title: "這個專案已經有場景",
+      text: "目前的場景還沒有存檔。使用專案的場景會捨棄目前的內容；保留目前的內容則不載入專案的場景，存檔時會再確認，並先備份原檔。",
+      buttons: [
+        { id: "cancel", label: "取消開啟" },
+        { id: "project", label: "使用專案的場景" },
+        { id: "keep", label: "保留目前的內容" },
+      ],
+    });
+  }
+
   /** Before another document takes the place of the one in this window. */
   async function mayReplaceDocument(id) {
     const result = await window.UnsavedChanges.confirm("document", [id]);
     return result.answer !== "stay";
   }
 
-  function applyWorkSgJson(text) {
-    const doc = JSON.parse(String(text || ""));
-    if (!doc || (doc.format !== "eluslot.es" && doc.format !== "sgenaxis.sg" && !doc.board)) {
+  function sceneFromBundleTexts(workText, archText, designText) {
+    const work = JSON.parse(String(workText || ""));
+    if (!work || (work.format !== "eluslot.es" && work.format !== "sgenaxis.sg" && !work.board)) {
       throw new Error("invalid default.es");
     }
-    if (doc.meta && doc.meta.boardFilter) {
-      boardFilter = doc.meta.boardFilter;
-    }
-    renderBoard(doc.board || null);
-  }
-
-  function applyDesignSguiJson(text) {
-    const doc = JSON.parse(String(text || ""));
-    if (!doc || !Array.isArray(doc.nodes)) {
+    const arch = archDocFromXml(archText);
+    if (!arch) throw new Error("default.esml parse failed");
+    /* 內部仍走 DesignDoc；format 可為 eluslot.esui／sgenaxis.sgui／sgenaxis.design */
+    const design = JSON.parse(String(designText || ""));
+    if (!design || !Array.isArray(design.nodes)) {
       throw new Error("invalid default.esui");
     }
-    /* 內部仍走 DesignDoc；format 可為 eluslot.esui／sgenaxis.sgui／sgenaxis.design */
-    designDoc = retainUiExclusiveNodes(doc);
-    if (!designDoc.meta) designDoc.meta = {};
-    designDirty = false;
-    const g =
-      designDoc.meta.gridSize != null
-        ? Number(designDoc.meta.gridSize)
-        : DESIGN_GRID_DEFAULT;
-    setDesignGridPx(g, { quiet: true });
-    const root = formRootNode();
-    if (root && root.props) {
-      setDesignFormSize(root.props.w, root.props.h, { quiet: true });
-    }
-    renderDesignCanvas();
-    fillDesignProps();
+    return { meta: work.meta || {}, board: work.board || null, arch: arch, design: design };
   }
 
-  function applySceneBundleTexts(workText, archText, designText, opts) {
-    const quiet = opts && opts.quiet;
+  /**
+   * Puts a loaded scene, of either form, into memory and on the page. `keepArch`／`keepDesign`: that part has
+   * unsaved changes and stays; what the file has becomes what 不儲存 goes back to.
+   */
+  function applySceneSgsXml(scene, opts) {
+    const keepArch = !!(opts && opts.keepArch);
+    const keepDesign = !!(opts && opts.keepDesign);
+    const savedArch = archDocToXml(scene.arch);
+    let shown = null;
     withSceneDirtySuppressed(function () {
-      applyWorkSgJson(workText);
-      const arch = archDocFromXml(archText);
-      if (!arch) throw new Error("default.esml parse failed");
-      applyArchDoc(arch, { quiet: true });
-      persistArchDraft();
-      applyDesignSguiJson(designText);
+      if (scene.meta && scene.meta.boardFilter) {
+        boardFilter = scene.meta.boardFilter;
+      }
+      sceneBoard = scene.board || null;
+      if (!(opts && opts.keepBoard)) renderBoard(sceneBoard);
+      if (!keepArch) {
+        applyArchDoc(scene.arch);
+        persistArchDraft();
+      }
+      shown = retainUiExclusiveNodes(scene.design);
+      if (!shown.meta) shown.meta = {};
+      if (keepDesign) return;
+      designDoc = shown;
+      const g =
+        designDoc.meta.gridSize != null
+          ? Number(designDoc.meta.gridSize)
+          : DESIGN_GRID_DEFAULT;
+      setDesignGridPx(g, { quiet: true });
+      const root = formRootNode();
+      if (root && root.props) {
+        setDesignFormSize(root.props.w, root.props.h, { quiet: true });
+      }
+      renderDesignCanvas();
+      fillDesignProps();
     });
-    clearSceneDirty();
-    if (!quiet) {
-      toast("已載入專案場景套件");
-      setStatus("場景套件：已自專案 scene/ 載入");
+    if (!keepArch && !keepDesign) {
+      clearSceneDirty();
+      return;
     }
+    savedDesign = JSON.stringify(shown);
+    designDirty = keepDesign;
+    writeArchRecord(keepArch, savedArch);
+    markSceneDirty();
   }
 
   function applySceneSgbBytes(buf, fileName) {
@@ -709,7 +777,9 @@
       );
     }
     if (fileName) sgbPathHint = String(fileName);
-    applySceneBundleTexts(workText, archText, designText, { quiet: false });
+    const scene = sceneFromBundleTexts(workText, archText, designText);
+    sceneFiles.keep("bundle");
+    applySceneSgsXml(scene);
   }
 
   async function saveSceneBundleToProject(opts) {
@@ -719,9 +789,11 @@
       typeof archDocToXml === "function"
         ? archDocToXml(archDoc)
         : '<?xml version="1.0"?><eluslotArch/>';
-    await invokeSceneSaveText(SCENE_SG_REL, buildWorkSgJson());
-    await invokeSceneSaveText(SCENE_SGML_REL, archXml);
-    await invokeSceneSaveText(SCENE_SGUI_REL, buildDesignSguiJson());
+    const saved = await sceneFiles.save("bundle", [
+      { rel: SCENE_SG_REL, text: buildWorkSgJson() },
+      { rel: SCENE_SGML_REL, text: archXml },
+      { rel: SCENE_SGUI_REL, text: buildDesignSguiJson() },
+    ]);
     persistArchDraft();
     clearSceneDirty();
     if (!quiet) {
@@ -732,19 +804,22 @@
           "＋" +
           SCENE_SGML_REL +
           "＋" +
-          SCENE_SGUI_REL
+          SCENE_SGUI_REL +
+          backupNote(saved.backups)
       );
     }
   }
 
   async function loadSceneBundleFromProject(opts) {
     const quiet = opts && opts.quiet;
-    const workDto = await invokeSceneLoadText(SCENE_SG_REL);
-    const archDto = await invokeSceneLoadText(SCENE_SGML_REL);
-    const designDto = await invokeSceneLoadText(SCENE_SGUI_REL);
-    applySceneBundleTexts(workDto.text, archDto.text, designDto.text, {
-      quiet: quiet,
-    });
+    const found = await readProjectScene("bundle");
+    if (!found.scene) throw new Error("專案裡沒有場景套件。");
+    sceneFiles.loaded("bundle", found.texts);
+    applySceneSgsXml(found.scene);
+    if (!quiet) {
+      toast("已載入專案場景套件");
+      setStatus("場景套件：已自專案 scene/ 載入");
+    }
   }
 
   async function downloadSceneSgb() {
@@ -891,10 +966,7 @@
   }
 
   function sceneDocToSgsXml() {
-    const board =
-      lastBoard && typeof lastBoard === "object"
-        ? lastBoard
-        : { tasks: [], active_run_id: null };
+    const board = boardForScene();
     const design =
       designDoc && typeof designDoc === "object" ? designDoc : blankDesignDoc();
     const archXml = stripXmlDeclaration(
@@ -1154,45 +1226,11 @@
     };
   }
 
-  function applySceneSgsXml(text, fileName, opts) {
-    const quiet = opts && opts.quiet;
-    const scene = sceneDocFromSgsXml(text);
-    if (!scene) throw new Error("invalid .ess（需 eluslotScene XML）");
-    withSceneDirtySuppressed(function () {
-      if (scene.meta && scene.meta.boardFilter) {
-        boardFilter = scene.meta.boardFilter;
-      }
-      renderBoard(scene.board || null);
-      applyArchDoc(scene.arch, { quiet: true });
-      persistArchDraft();
-      designDoc = retainUiExclusiveNodes(scene.design);
-      if (!designDoc.meta) designDoc.meta = {};
-      designDirty = false;
-      const g =
-        designDoc.meta.gridSize != null
-          ? Number(designDoc.meta.gridSize)
-          : DESIGN_GRID_DEFAULT;
-      setDesignGridPx(g, { quiet: true });
-      const root = formRootNode();
-      if (root && root.props) {
-        setDesignFormSize(root.props.w, root.props.h, { quiet: true });
-      }
-      renderDesignCanvas();
-      fillDesignProps();
-    });
-    if (fileName) sgsPathHint = String(fileName);
-    clearSceneDirty();
-    if (!quiet) {
-      toast("已載入專案場景 .ess");
-      setStatus("場景 XML：已自專案 " + SCENE_SGS_REL + " 載入");
-    }
-  }
-
   async function saveSceneSgsToProject(opts) {
     const quiet = opts && opts.quiet;
     requireBoundProjectRoot();
-    const xml = sceneDocToSgsXml();
-    const dto = await invokeSceneSaveText(SCENE_SGS_REL, xml);
+    const saved = await sceneFiles.save("ess", [{ rel: SCENE_SGS_REL, text: sceneDocToSgsXml() }]);
+    const dto = saved.result;
     persistArchDraft();
     clearSceneDirty();
     sgsPathHint = SCENE_SGS_REL;
@@ -1200,7 +1238,8 @@
       toast("已儲存場景到專案 " + SCENE_SGS_REL);
       setStatus(
         "場景 XML 已寫入專案：" +
-          ((dto && dto.path) || SCENE_SGS_REL)
+          ((dto && dto.path) || SCENE_SGS_REL) +
+          backupNote(saved.backups)
       );
     }
     return dto;
@@ -1208,9 +1247,14 @@
 
   async function loadSceneSgsFromProject(opts) {
     const quiet = opts && opts.quiet;
-    const dto = await invokeSceneLoadText(SCENE_SGS_REL);
-    applySceneSgsXml(dto.text, SCENE_SGS_REL, { quiet: quiet });
-    return dto;
+    const found = await readProjectScene("ess");
+    if (!found.scene) throw new Error("專案裡沒有場景檔。");
+    sceneFiles.loaded("ess", found.texts);
+    applySceneSgsXml(found.scene);
+    if (!quiet) {
+      toast("已載入專案場景 .ess");
+      setStatus("場景 XML：已自專案 " + SCENE_SGS_REL + " 載入");
+    }
   }
 
   async function downloadSceneSgs() {
@@ -1223,8 +1267,15 @@
   }
 
   async function openSceneSgsPicker() {
-    if (!(await mayReplaceDocument("scene"))) return;
     try {
+      if (!sceneFiles.isReady()) {
+        /* 啟動或開專案時沒有載入成功：再試一次，未存檔的內容保留。 */
+        const failed = await restoreProjectScene();
+        if (failed) throw new Error(failed);
+        toast("已載入專案場景");
+        return;
+      }
+      if (!(await mayReplaceDocument("scene"))) return;
       await loadSceneSgsFromProject({ quiet: false });
     } catch (err) {
       toast("開啟專案 .ess 失敗：" + String(err));
@@ -1236,28 +1287,90 @@
     /* 專案範圍存取：不再使用任意路徑 file picker */
   }
 
-  /** 綁定專案後嘗試載入 scene/default.ess（無檔則試舊 .sgs；皆無則略過）。 */
-  async function tryLoadProjectSceneQuiet() {
+  /**
+   * The scene of the project: { texts: { file: text or null }, scene }; scene is null if
+   * there is none. "ess": without a default.ess the file of the earlier name counts.
+   */
+  async function readProjectScene(kind) {
+    const texts = {};
+    if (kind === "bundle") {
+      const rels = [SCENE_SG_REL, SCENE_SGML_REL, SCENE_SGUI_REL];
+      for (const rel of rels) texts[rel] = await readSceneFile(rel);
+      const all = rels.every(function (rel) {
+        return texts[rel] !== null;
+      });
+      return {
+        texts: texts,
+        scene: all
+          ? sceneFromBundleTexts(texts[SCENE_SG_REL], texts[SCENE_SGML_REL], texts[SCENE_SGUI_REL])
+          : null,
+      };
+    }
+    let text = (texts[SCENE_SGS_REL] = await readSceneFile(SCENE_SGS_REL));
+    if (text === null) text = await readSceneFile("scene/default.sgs");
+    if (text === null) return { texts: texts, scene: null };
+    const scene = sceneDocFromSgsXml(text);
+    if (!scene) throw new Error("場景檔的內容無法解析（需 eluslotScene XML）。");
+    return { texts: texts, scene: scene };
+  }
+
+  /**
+   * Loads the scene of the bound project. Parts with unsaved changes stay on top of it, unless
+   * `replace`. Until this has worked, nothing can be saved into the project's scene.
+   * @returns {Promise<string>} why the scene was not loaded, or ""
+   */
+  async function restoreProjectScene(opts) {
+    const root = (cachedProjectRoot || "").trim();
+    if (!invoke || !root || isUiDesignStandalone()) return "";
+    const record = readArchRecord();
+    const from = (record && record.from) || null;
+    /* 上次存的是場景套件就載入套件；場景檔可能比較舊。 */
+    let kind = from && from.root === root && from.kind === "bundle" ? "bundle" : "ess";
+    sceneFiles.begin(kind);
+    sceneBoard = null;
+    try {
+      let found = await readProjectScene(kind);
+      if (!found.scene && kind === "bundle") {
+        kind = "ess";
+        found = await readProjectScene(kind);
+      }
+      if ((cachedProjectRoot || "").trim() !== root) return "";
+      const replace = !!(opts && opts.replace);
+      const keepArch = archDirty && !replace;
+      const keepDesign = designDirty && !replace;
+      if (!found.scene) {
+        sceneFiles.loaded(kind, found.texts);
+        writeArchRecord(archDirty, record ? record.xml : null);
+        return "";
+      }
+      /* 未存檔的草稿是從這個檔案的另一個版本改來的，就要當成不同來源。 */
+      sceneFiles.loaded(kind, keepArch ? sceneFiles.same(from, found.texts) : found.texts);
+      applySceneSgsXml(found.scene, {
+        keepArch: keepArch,
+        keepDesign: keepDesign,
+        keepBoard: !(opts && opts.showBoard),
+      });
+      return "";
+    } catch (err) {
+      sceneFiles.fail(err);
+      return "專案場景沒有載入，修好之前不能存檔：" + String((err && err.message) || err);
+    }
+  }
+
+  /** 綁定專案後載入專案場景（舊副檔名 .sgs 也可）；沒有場景檔則保留目前內容。 */
+  async function tryLoadProjectSceneQuiet(opts) {
     if (!invoke || !cachedProjectRoot) return;
-    if (sceneDirty) {
+    if (sceneDirty && !(opts && opts.replace)) {
       /* 只有原本沒開專案時會這樣：場景是還沒存過的內容，不可被取代。 */
-      const msg = "目前場景未存檔，所以沒有載入專案裡的場景。";
+      sceneFiles.keep("ess");
+      const msg = "已保留目前未存檔的場景。";
       toast(msg);
       setStatus(msg);
       return;
     }
-    try {
-      await loadSceneSgsFromProject({ quiet: true });
-      setStatus("已載入專案場景 " + SCENE_SGS_REL);
-    } catch (_err) {
-      try {
-        const dto = await invokeSceneLoadText("scene/default.sgs");
-        applySceneSgsXml(dto.text, "scene/default.sgs", { quiet: true });
-        setStatus("已載入專案場景 scene/default.sgs（舊副檔名）");
-      } catch (_legacy) {
-        /* 新專案尚無 scene — 保留目前草稿，不視為錯誤 */
-      }
-    }
+    const failed = await restoreProjectScene({ replace: true, showBoard: true });
+    if (failed) toast(failed);
+    setStatus(failed || "已載入專案場景");
   }
 
   /**
@@ -1505,6 +1618,16 @@
       return;
     }
     const prevRoot = (cachedProjectRoot || "").trim();
+    let replace = false;
+    if (!prevRoot && sceneDirty && pick.has_scene) {
+      const answer = await askWhichScene();
+      if (answer === "cancel") {
+        toast("已取消" + actionLabel);
+        setStatus("已取消" + actionLabel + "，目前內容保留");
+        return;
+      }
+      replace = answer === "project";
+    }
     let leave = null;
     if (prevRoot) {
       leave = await confirmLeaveSceneIfDirty();
@@ -1532,7 +1655,7 @@
     if (window.ProjectPreferencesUI) window.ProjectPreferencesUI.refresh();
     toast("已綁定專案：" + path);
     setStatus("host_set_settings project_root ok");
-    await onProjectBound(path);
+    await onProjectBound(path, { replace: replace });
   }
 
   function applyProjectBindingFromDto(dto) {
@@ -4826,7 +4949,7 @@
   }
 
   /** Bind seam for OPEN／settings — then auto-load board＋git＋project scene. */
-  async function onProjectBound(root) {
+  async function onProjectBound(root, opts) {
     const trimmed = (root || "").trim();
     if (trimmed && !isForbiddenDemoRoot(trimmed)) {
       const previousDocumentRoot = cachedProjectRoot;
@@ -4841,7 +4964,7 @@
       updateToolbarBinding(cachedProjectRoot || "");
     }
     await wireBootLoadProjections({ reason: "bind", quiet: false });
-    await tryLoadProjectSceneQuiet();
+    await tryLoadProjectSceneQuiet(opts);
   }
 
   async function cmdGitDiff(pathspec) {
@@ -6625,8 +6748,8 @@
   }
 
   /**
-   * Beside the draft: whether it was saved, and the last saved content ({dirty, xml}; xml is
-   * null if nothing was ever saved). Belongs to the main window; the other windows run the
+   * Beside the draft: whether it was saved, the last saved content, and the files it came from
+   * ({dirty, xml, from}; xml is null if nothing was ever saved). Belongs to the main window; the other windows run the
    * same code but do not show the architecture.
    */
   function readArchRecord() {
@@ -6639,8 +6762,13 @@
 
   function writeArchRecord(dirty, xml) {
     if (isUiDesignStandalone()) return;
+    const before = readArchRecord();
+    const from = sceneFiles.origin() || (before && before.from) || null;
     try {
-      localStorage.setItem(ARCH_RECORD_LS_KEY, JSON.stringify({ dirty: dirty, xml: xml }));
+      localStorage.setItem(
+        ARCH_RECORD_LS_KEY,
+        JSON.stringify({ dirty: dirty, xml: xml, from: from })
+      );
     } catch (_e) {
       /* ignore quota */
     }
@@ -15236,19 +15364,46 @@
     }
   }
 
+  async function readDesignFile(relPath) {
+    const args = { rel_path: relPath };
+    if (cachedProjectRoot) args.project_root = cachedProjectRoot;
+    try {
+      return JSON.stringify((await invoke("uidesign_load_design", { args: args })).doc);
+    } catch (err) {
+      if (/read \.sgendesign: not found:/.test(String(err))) return null;
+      throw err;
+    }
+  }
+
+  /** The editor starts blank, so its first save may meet a design that was never opened. */
+  const designFiles = window.SceneFiles.create({
+    root: function () {
+      return (cachedProjectRoot || "").trim();
+    },
+    read: readDesignFile,
+    write: async function (relPath, text) {
+      const args = { doc: JSON.parse(text), rel_path: relPath };
+      if (cachedProjectRoot) args.project_root = cachedProjectRoot;
+      const dto = await invoke("uidesign_save_design", { args: args });
+      if (dto && dto.product_pass === true) {
+        throw new Error("契約違反：design 不得 product_pass=true");
+      }
+      return dto;
+    },
+    confirm: confirmSceneOverwrite,
+    reread: true,
+  });
+
   async function saveUidesign() {
     const saving = JSON.stringify(designDoc);
-    const args = { doc: designDoc, rel_path: UIDESIGN_DESIGN_REL };
-    if (cachedProjectRoot) args.project_root = cachedProjectRoot;
-    const dto = await invoke("uidesign_save_design", { args: args });
-    if (dto && dto.product_pass === true) {
-      throw new Error("契約違反：design 不得 product_pass=true");
-    }
+    if (!designFiles.isReady()) designFiles.keep("design");
+    const saved = await designFiles.save("design", [{ rel: UIDESIGN_DESIGN_REL, text: saving }]);
+    const dto = saved.result;
     savedDesign = saving;
     designDirty = JSON.stringify(designDoc) !== saving;
     if (dto && dto.path) setUidesignPathDisplay(dto.path);
     setUidesignStatus(
-      (dto && dto.message) || "已儲存 .sgendesign（非產品 PASS）",
+      ((dto && dto.message) || "已儲存 .sgendesign（非產品 PASS）") + backupNote(saved.backups),
       false
     );
     setUidesignStatusBadge("狀態：已存（非驗收 PASS）", "ok");
@@ -15275,6 +15430,7 @@
         setUidesignStatus("契約違反：design 不得 product_pass=true", true);
         return;
       }
+      designFiles.loaded("design", { [UIDESIGN_DESIGN_REL]: JSON.stringify(dto.doc) });
       designDoc = retainUiExclusiveNodes(dto.doc);
       designDoc.product_pass = false;
       if (!designDoc.meta) designDoc.meta = {};
@@ -16997,7 +17153,13 @@
             setStatus("就緒 — 等待綁定；綁定後自動 load_local_board＋git");
             return null;
           }
-          return wireBootLoadProjections({ reason: "boot", quiet: true });
+          return restoreProjectScene().then(function (message) {
+            return wireBootLoadProjections({ reason: "boot", quiet: true }).then(function () {
+              if (!message) return;
+              toast(message);
+              setStatus(message);
+            });
+          });
         })
         .catch(function () {
           /* splash still dismisses in finally */

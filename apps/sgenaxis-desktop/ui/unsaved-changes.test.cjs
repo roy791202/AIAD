@@ -388,6 +388,38 @@ test("wizard: unsaved changes first, no second question about them, and staying 
   assert.equal(w.open, false);
 });
 
+test("a save may ask its own question: no time limit while it is open, and both questions end properly", async () => {
+  for (const pick of ["yes", "Esc"]) {
+    const p = await started(["ui-editor"]);
+    const w = p.at["ui-editor"], given = [];
+    const s = w.source("design", { save: async () => {
+      given.push(await w.api.choose({ title: "T", text: "t", items: ["file"], buttons: [{ id: "cancel", label: "c" }, { id: "yes", label: "y" }], focus: "cancel" }));
+      if (given.at(-1) === "yes") s.dirty = false; else throw new Error("nein");
+    } });
+    await w.pressX();
+    await w.answer("save");
+    await settle(500);
+    const [below, above] = w.dialogs;
+    assert.deepEqual([below.open, above.open, above.id], [true, true, "unsaved-choice"]);
+    assert.equal(w.focused, above.parts.cancel);
+    assert.deepEqual(above.parts.items.children.map((c) => c.textContent), ["file"]);
+    if (pick === "yes") above.parts.yes.onclick(); else above.emit("keydown", { key: "Escape" });
+    await settle();
+    assert.equal(above.open, false);
+    assert.deepEqual(given, [pick === "yes" ? "yes" : "cancel"]);
+    assert.equal(w.open, pick !== "yes");
+    if (pick === "yes") continue;
+    assert.match(w.error(), /nein/);
+    await w.pressX();
+    assert.equal(w.dialogs.length, 2, "still the same question");
+    // The limit counts again afterwards.
+    s.save = () => new Promise(() => {});
+    await w.answer("save");
+    await settle(500);
+    assert.match(w.error(), /沒有回應/);
+  }
+});
+
 // ── app.js ─────────────────────────────────────────────────────────────────
 
 // The part of the page that keeps the architecture between two starts, on a fake document.
@@ -401,7 +433,7 @@ function page(storage, standalone = false) {
     isUiDesignStandalone: () => standalone, rememberArchViewport() {}, archViewportKey: () => "", ensureArchDocUuids() {},
     archDocToXml: (d) => "<" + d.nodes.join(","), archDocFromXml: (x) => ({ nodes: x.slice(1).split(",").filter(Boolean), edges: [], meta: {} }),
     ensureDefaultArchSeed() { if (!box.nodes().length) box.set(["seed"]); }, renderArchDag() {}, designDoc: { d: 1 }, archXmlPathHint: "",
-    ARCH_XML_DEFAULT_NAME: "x",
+    ARCH_XML_DEFAULT_NAME: "x", sceneFiles: { origin: () => null },
   };
   vm.createContext(box);
   const key = (name) => (APP.match(new RegExp("  const " + name + " = .*;")) || [""])[0];
@@ -539,7 +571,7 @@ async function switchPage({ answer = "clean", prev = "C:/a", fail } = {}) {
     },
   };
   vm.createContext(box);
-  vm.runInContext(slice("  async function confirmLeaveSceneIfDirty(", "  function applyWorkSgJson(") +
+  vm.runInContext(slice("  async function confirmLeaveSceneIfDirty(", "  function sceneFromBundleTexts(") +
     slice("  async function bindPickedProjectRoot(", "  function applyProjectBindingFromDto(") + ";this.run = bindPickedProjectRoot;", box);
   await box.run({ status: "ok", path: "C:/b" }, "開啟專案").catch(() => log.push("failed"));
   return log;
@@ -558,7 +590,7 @@ test("switching: one question, and the old content goes only after the new proje
 test("opening a project for the first time does not replace a scene that was never saved", async () => {
   for (const dirty of [true, false]) {
     const log = [];
-    const box = { invoke() {}, cachedProjectRoot: "C:/a", sceneDirty: dirty, SCENE_SGS_REL: "s", toast: (m) => log.push(m), setStatus() {}, loadSceneSgsFromProject: async () => { log.push("load"); } };
+    const box = { invoke() {}, cachedProjectRoot: "C:/a", sceneDirty: dirty, SCENE_SGS_REL: "s", toast: (m) => log.push(m), setStatus() {}, sceneFiles: { keep() {} }, restoreProjectScene: async () => { log.push("load"); } };
     vm.createContext(box);
     vm.runInContext(slice("  async function tryLoadProjectSceneQuiet(", "  /**\n   * PD-REMAIN-FILE-SAVE-01") + ";this.run = tryLoadProjectSceneQuiet;", box);
     await box.run();
@@ -576,7 +608,7 @@ test("opening another document asks before it replaces the present one", async (
     const start = APP.indexOf(from), body = APP.slice(start, APP.indexOf("\n  }\n", start) + 5);
     const loads = [];
     const box = {
-      designDirty: true, cachedProjectRoot: "", UIDESIGN_DESIGN_REL: "d", isUiDesignStandalone: () => true, mayReplaceDocument: async (id) => { loads.push("ask " + id); return false; },
+      designDirty: true, cachedProjectRoot: "", UIDESIGN_DESIGN_REL: "d", isUiDesignStandalone: () => true, sceneFiles: { isReady: () => true }, mayReplaceDocument: async (id) => { loads.push("ask " + id); return false; },
       invoke: async (n) => { loads.push(n); throw new Error("x"); }, loadSceneBundleFromProject: async () => loads.push("load"), loadSceneSgsFromProject: async () => loads.push("load"),
       toast() {}, setStatus() {}, setUidesignStatus() {},
     };
@@ -591,11 +623,13 @@ test("opening another document asks before it replaces the present one", async (
 test("saving the design: a failure is a failure, and only what was written counts as saved", async () => {
   const run = async (invoke) => {
     const box = {
-      designDoc: { a: 1 }, designDirty: true, savedDesign: null, cachedProjectRoot: "C:/a", UIDESIGN_DESIGN_REL: "d", invoke: async (n, a) => invoke(box, a),
+      designDoc: { a: 1 }, designDirty: true, savedDesign: null, cachedProjectRoot: "C:/a", UIDESIGN_DESIGN_REL: "d", invoke: async (n, a) => { if (n === "uidesign_load_design") throw "read .sgendesign: not found: x"; return invoke(box, a); },
       setUidesignPathDisplay() {}, setUidesignStatus() {}, setUidesignStatusBadge() {}, renderDesignCanvas() {}, toast() {},
     };
     vm.createContext(box);
-    vm.runInContext(slice("  async function saveUidesign(", "  async function cmdUidesignLoad(") + ";this.run = saveUidesign;", box);
+    box.window = box;
+    box.confirmSceneOverwrite = async () => false;
+    vm.runInContext(read("scene-files-ui.js") + slice("  async function readDesignFile(", "  async function cmdUidesignLoad(") + slice("  function backupNote(", "  /** Puts back") + ";this.run = saveUidesign;", box);
     const error = await box.run().then(() => null, (e) => String(e));
     return [box.designDirty, !!error];
   };

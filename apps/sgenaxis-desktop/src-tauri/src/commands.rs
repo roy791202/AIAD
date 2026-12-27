@@ -38,7 +38,7 @@ use eluslot_exec::{
 };
 use eluslot_host::{
     ask_agent_draft, authorize, load_board_file, load_design_file,
-    load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
+    has_scene, load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
     perform_git_unset_upstream, CompositionRoot,
@@ -1335,6 +1335,8 @@ pub struct PickProjectDirectoryResult {
     pub message: Option<String>,
     /// For `wizard_begin`: stands for `path`, once.
     pub selection: Option<String>,
+    /// The folder is a project with a scene.
+    pub has_scene: bool,
 }
 
 #[tauri::command]
@@ -1350,6 +1352,7 @@ pub fn host_pick_project_directory(
             path: String::new(),
             message: Some("已取消開啟專案".into()),
             selection: None,
+            has_scene: false,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1359,6 +1362,7 @@ pub fn host_pick_project_directory(
             path: String::new(),
             message: Some("不可綁定 /demo/root — 請選擇真實本機專案目錄".into()),
             selection: None,
+            has_scene: false,
         });
     }
     if !path.is_dir() {
@@ -1367,6 +1371,7 @@ pub fn host_pick_project_directory(
             path: path_str,
             message: Some("選取路徑不是有效目錄".into()),
             selection: None,
+            has_scene: false,
         });
     }
     let selection = Caller::of(&window)
@@ -1374,6 +1379,10 @@ pub fn host_pick_project_directory(
         .and_then(|caller| wizard_calls::offer_place(&caller, &state, &path_str));
     Ok(PickProjectDirectoryResult {
         status: "ok".into(),
+        has_scene: state
+            .inner
+            .lock()
+            .is_ok_and(|host| has_scene(host.fs(), &path_str)),
         path: path_str,
         message: Some("已選取目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
         selection,
@@ -1397,6 +1406,7 @@ pub fn host_new_project_directory(
             path: String::new(),
             message: Some("已取消新增專案".into()),
             selection: None,
+            has_scene: false,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1407,12 +1417,14 @@ pub fn host_new_project_directory(
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
             selection: None,
+            has_scene: false,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
             selection: None,
+            has_scene: false,
         }),
     }
 }
@@ -1439,12 +1451,14 @@ pub fn host_create_project_directory(
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
             selection: None,
+            has_scene: false,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
             selection: None,
+            has_scene: false,
         }),
     }
 }
@@ -4522,6 +4536,9 @@ pub struct SceneSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
     pub text: String,
+    /// The text of the file that this save replaces; none if there is no file yet. With
+    /// another text in the file nothing is written.
+    pub expected_text: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -4564,7 +4581,15 @@ pub fn scene_save(host: State<'_, HostState>, args: SceneSaveArgs) -> Result<Sce
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = scene_rel(args.rel_path.as_deref());
     let current = root.host_settings().bound_project_root();
-    let path = write_scene(root.fs(), current, &project_root, &rel, &args.text)?;
+    let expected = args.expected_text.as_deref();
+    let path = write_scene(
+        root.fs(),
+        current,
+        &project_root,
+        &rel,
+        expected,
+        &args.text,
+    )?;
     Ok(SceneSaveDto {
         path,
         relative_path: rel,

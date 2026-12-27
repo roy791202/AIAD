@@ -24,6 +24,7 @@
   const waiting = new Map(); // answers of other windows, by id
   let number = 0;
   let dialog = null; // the open question
+  let asking = 0; // how many questions of choose() are open
   let ready = null; // the answer that lets this window go
   let closing = false;
   let stopListening = null;
@@ -50,7 +51,9 @@
   function inTime(promise, ms) {
     let timer;
     const late = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("沒有回應")), ms);
+      // The time that somebody takes to answer does not count.
+      const wait = () => { timer = setTimeout(() => (asking ? wait() : reject(new Error("沒有回應"))), ms); };
+      wait();
     });
     return Promise.race([promise, late]).finally(() => clearTimeout(timer));
   }
@@ -156,24 +159,38 @@
 
   // ── The question ─────────────────────────────────────────────────────────
 
-  function openQuestion() {
+  const SAVE_QUESTION = {
+    id: "unsaved-ask",
+    title: "要儲存變更嗎？",
+    text: "不儲存的話，上次存檔後的修改會消失。",
+    buttons: [
+      { id: "cancel", label: "取消" },
+      { id: "discard", label: "不儲存" },
+      { id: "save", label: "儲存" },
+    ],
+  };
+
+  // The last button is the main one; "cancel" is also what Esc means.
+  function openQuestion(spec) {
+    const main = spec.buttons[spec.buttons.length - 1].id;
+    const first = spec.focus || main;
     const el = global.document.createElement("dialog");
-    el.id = "unsaved-ask";
-    el.setAttribute("aria-label", "儲存變更");
+    el.id = spec.id;
+    el.setAttribute("aria-label", spec.title);
     el.className = "arch-import-preview-dialog";
     el.innerHTML =
-      "<h2>要儲存變更嗎？</h2>" +
-      "<p>不儲存的話，上次存檔後的修改會消失。</p>" +
+      "<h2>" + spec.title + "</h2>" +
+      "<p>" + spec.text + "</p>" +
       '<ul data-unsaved="items"></ul>' +
       '<p role="alert" data-unsaved="error"></p>' +
       '<menu class="unsaved-actions">' +
-      '<button type="button" class="tool-btn" data-unsaved="cancel">取消</button>' +
-      '<button type="button" class="tool-btn" data-unsaved="discard">不儲存</button>' +
-      '<button type="button" class="tool-btn primary" data-unsaved="save" autofocus>儲存</button>' +
+      spec.buttons.map((b) =>
+        '<button type="button" class="tool-btn' + (b.id === main ? " primary" : "") + '" data-unsaved="' + b.id + '"' +
+        (b.id === first ? " autofocus" : "") + ">" + b.label + "</button>").join("") +
       "</menu>";
     global.document.body.appendChild(el);
     const q = (name) => el.querySelector('[data-unsaved="' + name + '"]');
-    const BUTTONS = ["cancel", "discard", "save"];
+    const BUTTONS = spec.buttons.map((b) => b.id);
     let answer = null;
     let gone = false;
     const give = (value) => {
@@ -213,17 +230,37 @@
         }
         q("error").textContent = problems.length ? "還沒有存好，內容都保留著。\n" + problems.join("\n") : "";
         for (const name of BUTTONS) q(name).disabled = false;
-        q("save").focus();
+        q(first).focus();
         return new Promise((resolve) => { answer = resolve; });
       },
       busy: () => { q("error").textContent = "正在儲存…"; },
-      focus: () => q("save").focus(),
+      focus: () => q(first).focus(),
       close() {
         gone = true;
         el.close();
         el.remove();
       },
     };
+  }
+
+  /**
+   * Another question, also while the one about saving is open: { title, text, items, buttons,
+   * focus }. Gives the id of the button; "cancel" also for Esc. The texts are fixed ones of the
+   * program; what comes from outside belongs into `items`.
+   */
+  async function choose(spec) {
+    const below = dialog;
+    const mine = openQuestion({ ...spec, id: "unsaved-choice" });
+    dialog = mine;
+    asking += 1;
+    try {
+      const items = (spec.items || []).map((label) => ({ label }));
+      return await mine.ask([{ own: true, items }], []);
+    } finally {
+      asking -= 1;
+      mine.close();
+      dialog = below;
+    }
   }
 
   function withLock(work) {
@@ -253,7 +290,7 @@
       }
       let found = await collect(action, only);
       if (!found.length) return NOTHING;
-      dialog = openQuestion();
+      dialog = openQuestion(SAVE_QUESTION);
       try {
         for (let problems = []; ;) {
           const answer = await dialog.ask(found, problems);
@@ -349,7 +386,7 @@
     await listenForClose();
   }
 
-  const api = { register, confirm, mayClose, stay, start, notify: null };
+  const api = { register, confirm, choose, mayClose, stay, start, notify: null };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.UnsavedChanges = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -85,7 +85,8 @@ pub use project_new::{
     normalize_new_project_path, normalize_project_folder_name,
 };
 pub use scene_doc::{
-    load_scene_text, normalize_scene_rel, save_scene_text, scene_file_exists, DEFAULT_SGML_REL,
+    has_scene, load_scene_text, normalize_scene_rel, replace_scene_text, save_scene_text,
+    scene_file_exists, scene_path, DEFAULT_SGML_REL,
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{

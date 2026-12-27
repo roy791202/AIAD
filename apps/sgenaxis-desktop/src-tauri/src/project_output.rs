@@ -6,7 +6,9 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use eluslot_host::{build_preview_file, save_design_file, save_scene_text, DesignDoc};
+use eluslot_host::{
+    build_preview_file, replace_scene_text, save_design_file, scene_path, DesignDoc,
+};
 use eluslot_ports::{FileSystemPort, PortError};
 
 use crate::project_file_open::current_project;
@@ -124,16 +126,22 @@ pub(crate) fn write_design(
     save_design_file(&fs, requested_root, rel, doc).map_err(|e| e.to_string())
 }
 
-/// Writes the scene `rel` and gives its path.
+/// Writes the scene `rel` and gives its path, if the file still has the text `expected`; `None`:
+/// if there is no file.
 pub(crate) fn write_scene(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
+    expected: Option<&str>,
     text: &str,
 ) -> Result<String, String> {
     let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_scene_text(&fs, requested_root, rel, text).map_err(|e| e.to_string())
+    // Before the file is read to compare it.
+    let path = scene_path(requested_root, rel).map_err(|e| e.to_string())?;
+    fs.confirm_file(Path::new(&path))
+        .map_err(|e| e.to_string())?;
+    replace_scene_text(&fs, requested_root, rel, expected, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -210,7 +218,15 @@ mod tests {
             write_design(fs, current, root, DESIGN, &DesignDoc::new_blank())
         }),
         (SCENE, |fs, current, root| {
-            write_scene(fs, current, root, SCENE, "<eluslotScene/>\n")
+            let now = fs::read_to_string(Path::new(root).join(SCENE)).ok();
+            write_scene(
+                fs,
+                current,
+                root,
+                SCENE,
+                now.as_deref(),
+                "<eluslotScene/>\n",
+            )
         }),
     ];
 
@@ -242,6 +258,26 @@ mod tests {
             }
             let files = entries(&root).into_values().flatten().count();
             assert_eq!(files, WRITES.len(), "{name}: no other file is left");
+        }
+    }
+
+    #[test]
+    fn a_scene_that_somebody_else_wrote_stays() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        let save =
+            |expected, new| write_scene(&StdFileSystem, Some(text), text, SCENE, expected, new);
+        let path = save(None, "one").unwrap();
+        for expected in [None, Some("other")] {
+            assert!(save(expected, "two").is_err());
+            assert_eq!(fs::read(&path).unwrap(), b"one");
+        }
+        save(Some("one"), "two").unwrap();
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+        for expected in [None, Some("two")] {
+            assert!(save(expected, "three").is_err());
+            assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe], "not a text");
         }
     }
 
