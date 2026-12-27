@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 需求與規劃（預製期步驟 1）
 
 > **層級：[L0 範圍／需求]**。本步只談需求、情境、非功能需求、不變量、範圍外、里程碑、待決。不含 L1 架構、L2 介面、L3 實作。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-27）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；後續各題的決定見 [09](09-open-decisions.md)，只剩 OQ-4 的誤擋上限數值待填。
 > **既定前提**：承接 P2.0 的 ports 與不變量設計；L0 決策 Q1–Q5（Owner 2026-12-24 核准，見 §9）。**P2 的 13 張 PD-DA 實作工單與稽核補強都已完成並合併（2026-12-25），P3 的實作前置已滿足；各工單自己的前置見 07。**
 
 ## 1. 背景與目標
@@ -41,7 +41,7 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **FR-P3-3**：真實授權來源 adapter（registry／identity／certification），取代空 registry／mock；真實 grant 登錄與撤銷。
 - **FR-P3-4**：能力開關（`pr_merge_policy.enabled`）之真實開啟，受關卡（Owner＋健康指標）約束；預設仍 off。
 - **FR-P3-5**：憑證載入機制——執行時從安全來源（環境變數／祕密管理）讀取，絕不落地明文；token 最小權限、測試／正式分開。
-- **FR-P3-6**：真實整合測試對 **test/staging repo**（Q1），含真實失敗情境與降級；預設 `#[ignore]`；在本機或 CI 啟用待 Owner 決定（D-P3-13）。
+- **FR-P3-6**：真實整合測試對 **test/staging repo**（Q1），含真實失敗情境與降級；預設 `#[ignore]`；由獨立驗證者在本機明確啟用（D-P3-13，Owner 已決（2026-12-26））。
 - **FR-P3-7**：發版產物——CHANGELOG、升版（`v0.2.0`）、真實能力的 Prod Deployment 卡（含真實 `approvedBy`）。
 - **FR-P3-8**：**標的 repo 白名單機制**——執行時檢查合併標的是否在允許清單，預設只含 test/staging repo；不在清單即拒絕。**白名單設定檔與受保護路徑清單檔本身受保護，且一律從可信 base 讀取（不採 PR 自帶版本）。**
 - **FR-P3-9**：**真實 CLI 指令白名單**——GitHub adapter 僅能組出白名單內的合併／只讀指令；源碼掃描阻擋 `--admin`、`gh api` 寫入、force；token 權限過大（含 admin）即拒絕。
@@ -109,8 +109,8 @@ P2.0 規劃的是惰性核心引擎（`eluslot-authority`，fake-only，結構�
 - **OQ-1**：test repo＝**免費組織下專用的拋棄式公開 repo**，白名單預設只含它（Owner 2026-12-26 改定，原為 private repo）。因為公開，**只放假內容**，不放任何祕密或正式程式。
 - **OQ-2**：**環境變數注入**；fine-grained token 只授權 sandbox（OQ-1 的測試 repo）、**無 admin**；正式 token 另開、另命名。
 - **OQ-3**：**Prod 關卡前**收緊 main ruleset 並加 CODEOWNERS，權威核准者＝**Owner**。
-- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限待 Owner 決定（D-P3-11，提議進入正式 repo 前，並同步改 08 的關卡）。
-- **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。如何證明尚待 Owner 決定（D-P3-8，[09 §5](09-open-decisions.md)）。
+- **OQ-4**：硬閘＝**0 未授權副作用**；放量 test→canary→5/50/100%。**具體誤報率數值待 Owner 填，本輪不自填**。原寫「Prod 前」，但階段 0.5、1 的關卡就要用；期限是進入正式 repo 前（D-P3-11，Owner 已決（2026-12-26）），08 的關卡已同步。
+- **OQ-5**：正式 grant 簽發者＝**Owner**；test 期先重用平台身分＋certification 驗 actor。測試期用 Owner 的 GitHub 帳號以 PR 審查證明（D-P3-8、D-P3-24，[09 §5、§9.2](09-open-decisions.md)）。
 - **OQ-6**：本輪止於「能力就緒、旗標 off」，**不發 v0.2.0**；發版留獨立 PR（T16）。
 - **OQ-7**：net/process 窄放寬＝**選 b**，只經注入的 `CommandRunner`／`HttpClient` seam。採 `gh` 時 `HttpClient` 只有介面與 fake，不做真的；真正啟動 `gh` 的程式放在組裝 crate 再注入（D-P3-6，Owner 已決（2026-12-25））。
 - **OQ-8**：test 期冪等/登錄＝**檔案式持久化、過 port**（跨重啟成立）；DB 後換。

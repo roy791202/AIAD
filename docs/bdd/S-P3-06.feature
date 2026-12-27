@@ -66,3 +66,17 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
     Given an allowed operation about to be sent
     When the original request cannot be stored, or the process restarts after sending
     Then in the first case nothing is sent, in the second the stored request is used to reconcile
+
+  # Decided by the Owner 2026-12-27: D-P3-21 = A (09-open-decisions.md)
+  @S-P3-06-10
+  Scenario: The assembly starts only with checked credentials and separate identities (security)
+    Given a listed repository whose credential fails its check, one credential used for test and production, or one account that holds two roles
+    When the assembly is started
+    Then it refuses to start and sends nothing
+
+  # Decided by the Owner 2026-12-27: one running assembly (09-open-decisions.md)
+  @S-P3-06-11
+  Scenario: Only one assembly runs at a time
+    Given an assembly that is running
+    When a second one, or a separate periodic check, is started
+    Then the second one sends nothing and ends with a failing exit code

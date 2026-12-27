@@ -111,7 +111,7 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     When the read adapter compares the merge base with the head
     Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
 
-  # Pending Owner decision: D-P3-16 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-27: D-P3-16 = A (09-open-decisions.md)
   @S-P3-01-17
   Scenario: A new file that is executable from the start is left to the Owner
     Given a real PR that adds a file with execute permission
@@ -185,3 +185,10 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given a confirmation of the designated App whose text has another form or version, is cut short, or has a missing, additional or repeated part
     When the engine reads platform state
     Then the gate is reported as unknown and none of the text is repeated anywhere
+
+  # Decided by the Owner 2026-12-27: D-P3-25 = A (09-open-decisions.md)
+  @S-P3-01-29
+  Scenario: The confirmation tool writes a success only when every rule holds (security)
+    Given a PR for which any rule of the confirmation cannot be shown to hold, or whose target branch was ever changed
+    When the verifier runs the tool
+    Then no success is written, and the reason is told without any credential

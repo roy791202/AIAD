@@ -1,14 +1,14 @@
 # AIAD P3.0 Delegated Authority — TDD（預製期步驟 6）
 
 > **層級：[L2 介面→L3 測試]**。每情境列測試（名稱帶情境 ID、層級）、fixtures/seams、valid-RED、追溯。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-27）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；後續各題的決定見 [09](09-open-decisions.md)，只剩 OQ-4 的誤擋上限數值待填。
 
 ## 1. 測試策略（P3 和 P2 不同）
 
 - **不重測純判定邏輯**：default-deny/exact/no_implicit_grant/AT-G1/forbidden 的核心判定已由 **P2 單元測試**覆蓋。P3 測三類：
   - **U 單元（離線、可決定性）**：真實 adapter 的**請求建構**與**回應映射**，透過注入的「命令/HTTP 執行器 seam」餵**錄製回應**，不連網；app 用假 Port 測（延續 P2）。
   - **S 結構（型別＋源碼掃描，非執行期斷言）**：治理不變量（無繞過面、分層、窄埠、祕密不外漏）。
-  - **I 整合（對 test/staging repo、`#[ignore]`，執行地點待決 D-P3-13）**：真實端到端 evaluate→merge→audit 與真實失敗/降級。
+  - **I 整合（對 test/staging repo、`#[ignore]`，由獨立驗證者在本機執行，D-P3-13）**：真實端到端 evaluate→merge→audit 與真實失敗/降級。
 - **降級與平台情境**：U 以 seam 模擬 `Unavailable`/逾時/不明；I 以 test repo 真實驗證。
 
 ## 2. Fixtures / Seams（讓真實 adapter 可離線單元測試）
@@ -52,6 +52,7 @@
 | 01-26 | `s_p3_01_26_confirmation_never_improves` | U | 失敗、執行中、不明三種各配成功的確認 → 維持原結果；通過配 `failure`、`error` → 失敗 |
 | 01-27 | `s_p3_01_27_gates_confirmed_separately` | U | 只有 `ci` 的、只有 `security` 的各測一次 |
 | 01-28 | `s_p3_01_28_confirmation_form_is_exact` | U | 版本、順序、空白、大小寫、前導零、重複、截短、空白或缺少的 description → `Unknown`；錯誤與稽核都沒有原文 |
+| 01-29 | `s_p3_01_29_confirmation_tool` | U | 09 §2 的每一條操作規則各有「成立」與「不成立」；目標分支曾變更、清單或事件紀錄讀不完整 → 不寫 `success`；寫法與 `samples/confirmations.json` 一致 |
 | 01-1/02/03 | `s_p3_01_real_status_it` | I | 對 test repo 真讀狀態一致 |
 
 > 01-13～01-20（T32）全部用錄製形式的樹回應，不連網。01-13～01-19 先各寫一個會被現行程式放過的樣本，看到 RED 再實作；01-20 是回歸，防止規則擋得太寬。測試要確認最後的判定是 DENIED，也要確認送出的只有唯讀的 GET，而且兩個 SHA 都是固定值。
@@ -94,6 +95,9 @@
 | 04-12 | `s_p3_04_12_manual_settlement` | U | 結案另存一筆；沒有證明 → 不接受 |
 | 04-13 | `s_p3_04_13_audit_single_writer` | U | 鎖被占用 → 錯誤；檔案每行完整 |
 | 04-14 | `s_p3_04_14_audit_incremental` | U | 追加讀取量不隨檔案成長；外部改動 → 完整檢查 |
+| 04-15 | `s_p3_04_15_records_agree` | U | 09 §9.1 每一列各有一致與不一致；啟動時、送出前、定期檢查前；觀察紀錄先排除；中斷留下的 `InFlight` 可繼續 |
+| 04-16 | `s_p3_04_16_failed_check_stops_repository` | U | 同 repo 不送出、重啟後相同、別的 repo 不受影響；有證明的結案之後恢復（與 T23 一起） |
+| 04-17 | `s_p3_04_17_created_once` | U | 五份檔案各自缺少、各自已存在 |
 
 **S-P3-05 真實授權來源**
 | 05-1 | `s_p3_05_1_verified_grant_allows` | U＋I | 真驗證通過 grant → ALLOWED（端到端） |
@@ -117,21 +121,23 @@
 | 06-7 | `s_p3_06_7_designated_executors` | S | 完整清單比對，多一個或少一個都失敗 |
 | 06-8 | `s_p3_06_8_no_fakes_with_real_executor` | U＋S | 逐一換成 fake 或缺少 → 不啟動 |
 | 06-9 | `s_p3_06_9_request_stored_first` | U | 判定不是 ALLOWED → 不保存；寫不進去 → 不送出；重啟後可對帳 |
+| 06-10 | `s_p3_06_10_credentials_and_identities` | U | 逐一不符；每個 repo 都檢查；格式不符 → 不啟動 `gh` |
+| 06-11 | `s_p3_06_11_only_one_runs` | U | 第二個不送出、非 0 結束碼；前一個結束後可再啟動 |
 
-**S-P3-07 整合驗證（全 I：test repo、CI gated、`#[ignore]`）**
+**S-P3-07 整合驗證（全 I：test repo、`#[ignore]`、明確啟用才跑）**
 | 07-1 | `s_p3_07_1_merge_audit_ok_it` | I | 真合併＋稽核完整、無祕密 |
 | 07-2 | `s_p3_07_2_denied_no_merge_it` | I | 拒絕 → test repo 無合併 |
 | 07-3 | `s_p3_07_3_unavailable_not_allowed_it` | I | 強制不可用 → 非 ALLOWED |
 | 07-4 | `s_p3_07_4_ambiguous_reconcile_it` | I | 強制不明 → 對帳 test repo 真實狀態 |
 | 07-5 | `s_p3_07_5_target_is_test_repo` | U | 設定守門：標的為 test/staging、非正式 |
-| 07-6 | `s_p3_07_6_ignored_unless_ci` | U/S | 整合測試預設 `#[ignore]`、CI 才跑 |
+| 07-6 | `s_p3_07_6_ignored_unless_enabled` | U/S | 整合測試預設 `#[ignore]`；沒有明確啟用就略過（D-P3-13） |
 | 07-7 | `s_p3_07_7_real_protection_blocks_it` | I | **真實** ruleset/branch protection 拒絕 → BLOCKED、不 force-push |
 | 07-8 | `s_p3_07_8_real_match_head_fail_it` | I | merge 當下 head **真的**前進 → 真實 match-head 失敗、不合併 |
 | 07-9 | `s_p3_07_9_real_postmerge_fail_it` | I | **真合併後** post-merge 驗證失敗 → BLOCK_DOWNSTREAM、不 force-push |
 
 **S-P3-08 解鎖/發版**
 | 08-1 | `s_p3_08_1_flag_off_no_merge` | U | flag off → 即使 ALLOWED 也不真合併 |
-| 08-2 | `s_p3_08_2_enable_requires_green_and_owner` | U | 開啟需健康綠＋Owner 核准（gating 邏輯） |
+| 08-2 | `s_p3_08_2_enable_requires_green_and_owner` | U | 任何 repo 的 `mode` 是 `on`，就要有相符、欄位齊全、每一項都通過的開啟紀錄（逐欄缺少、repo 不符、有一項沒通過各測一次）；程式沒有開啟的入口。Owner 的核准看平台，不只看紀錄（D-P3-23）。開啟要由人合併、要有新的 grant 已由 T15 測過 |
 | 08-3 | `s_p3_08_3_flag_off_stops_now` | U | 關 flag 即停、免改碼 |
 | 08-4 | `s_p3_08_4_prod_card_real_approver` | S/U | Deployment 卡 approvedBy 非開發代理、有 rollbackPlan（validate-board 規則） |
 | 08-5 | `s_p3_08_5_unauthorized_sideeffect_rolls_back` | U | 偵測未授權副作用 → 觸發回滾 |
@@ -148,7 +154,7 @@
 
 - **S 結構/型別**：先寫測試斷言「真實 adapter 存在且窄／掃描零違規」→ adapter 尚未存在時**編譯失敗＝RED**；空殼建立後掃描/型別為 GREEN。
 - **U 單元**：adapter 空殼 `unimplemented!`／回 `Unavailable` → 測試期望「正確請求/映射」**失敗＝RED**；實作後 GREEN。
-- **I 整合**：空殼不真合併 → 期望 test repo 真合併的整合測試**失敗＝RED**（CI gated）；實作後對 test repo GREEN。
+- **I 整合**：空殼不真合併 → 期望 test repo 真合併的整合測試**失敗＝RED**（明確啟用才跑）；實作後對 test repo GREEN。
 - 皆為 greenfield，先看到有效失敗再寫實作。
 - **T07/T09 的 valid-RED 確認**：
   - **T07（冪等 04-1/04-2）**：P2 的 app 已具同 key no-op 冪等，所以 04-1/04-2 在 P3 **屬回歸測試（維持 GREEN）**，驗證接上真實 adapter 後仍成立；不勉強製造 RED。冪等後端＝**OQ-8 已決：test 期檔案式、過 port**（跨重啟保證見 04-8）。
@@ -173,12 +179,12 @@
 
 | Story | 情境→測試 | Task（步驟 7） |
 |---|---|---|
-| S-P3-01 | 01-1..28 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20、T32、T33 |
+| S-P3-01 | 01-1..29 → `s_p3_01_*`＋`s_p3_01_real_status_it` | T03、T04、T04b、T20、T32、T33、T36 |
 | S-P3-02 | 02-1..6 → `s_p3_02_*` | T02、T12、T12c、T27 |
 | S-P3-03 | 03-1..11 → `s_p3_03_*` | T05、T05b、T06、T06b、T12 |
-| S-P3-04 | 04-1..14 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31 |
+| S-P3-04 | 04-1..17 → `s_p3_04_*` | T07、T08、T09、T22、T23、T26、T31、T34、T35 |
 | S-P3-05 | 05-1..10 → `s_p3_05_*` | T10、T11、T21 |
-| S-P3-06 | 06-1..9 → `s_p3_06_*`（S） | T01、T05、T12、T12c、T18、T24、T25 |
+| S-P3-06 | 06-1..11 → `s_p3_06_*`（S；06-10、06-11 是 U） | T01、T05、T12、T12c、T18、T24、T25 |
 | S-P3-07 | 07-1..9 → `s_p3_07_*`（I/U） | T13、T14、T14b |
 | S-P3-08 | 08-1..13 → `s_p3_08_*` | T15、T16、T17、T18、T19、T30 |
 

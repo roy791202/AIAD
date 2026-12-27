@@ -1,7 +1,7 @@
 # AIAD P3.0 Delegated Authority — 架構骨架（預製期步驟 3）
 
 > **層級：[L1 架構]**（模組邊界、分層、Ports↔Adapters、依賴圖、跨層資料流、目錄；不含 L2 完整方法簽名與 L3 實作）。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-27）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；後續各題的決定見 [09](09-open-decisions.md)，只剩 OQ-4 的誤擋上限數值待填。
 > 承接 [01-requirements.md](01-requirements.md)／[02-ui-ux.md](02-ui-ux.md)，並**沿用 P2 的 ports 與不變量設計**（詳見 `docs/product-plan/delegated-authority/03-architecture.md`）。**前置**：P2 已實作並合併（2026-12-25），P3 的真實 adapter 替換 P2 的 fake adapter。
 
 ## 1. 架構選型：沿用 P2 的六角（Ports & Adapters）＋洋蔥，P3 只加 adapter
@@ -54,7 +54,7 @@ crates/authority/
 > 關鍵：所有對應都是「**換實作、不換契約**」。Port 介面一個字不改（INV-P3-6）。
 
 **P2 契約在 P3 的用法**（簽名與結果見 P2 的 03 §3.1.1、§3.1.2、§3.4）
-- **政策讀不到、旗標 off、標的不在白名單、清單讀不到** → 都得到 DENIED。旗標 off 時，即使手上有先前的 ALLOWED，`execute` 重跑判定也會擋下（S-P3-08-1）。旗標關閉時要量誤報率，用另外的觀察入口（待 Owner 決定，D-P3-1）。
+- **政策讀不到、旗標 off、標的不在白名單、清單讀不到** → 都得到 DENIED。旗標 off 時，即使手上有先前的 ALLOWED，`execute` 重跑判定也會擋下（S-P3-08-1）。旗標關閉時要量誤報率，用另外的觀察入口（D-P3-1，Owner 已決（2026-12-26）；T19）。
 - **合併 adapter 的錯誤**：只有確定請求沒有送出或被平台明確拒絕時才回 `Rejected`（→ BLOCKED）；逾時、斷線、不確定時一律回 `Unavailable`（→ RECONCILE），不重試。不認得的錯誤也算不確定。
 - **合併 adapter 只收 `AuthorizedMerge` 憑證**，它由 core 判定後簽發，只從 `execute` 傳入；repository、PR number、head、target 都用唯讀方法取得，不可從 operation key 反解。測試也要經 `authorize` 取得憑證。
 - **PR 實際的目標分支**：`gh pr merge` 沒有 target 參數，會合進 PR 當時的 base。所以狀態讀取 adapter 必須回報 base（`PlatformStatus.target`），合併 adapter 在送出前要再讀一次 base 與 head，任一不符 → `Rejected`、不送出。
@@ -75,7 +75,7 @@ crates/authority/
 - **標的白名單**：每次判定檢查合併標的 repo 在允許清單（預設 test-only）；不在即拒絕（INV-P3-11）。由 `PolicyPort` 併入 `dispatch_enabled`（§3），`execute` 重新判定時就會擋下，不必在 app 另加檢查。
 - **證據綁 head**：PlatformStatus 回報的 review/CI/保護狀態綁定 head；app 在 preflight 與 merge 皆核對 expected head（INV-P3-14）。
 - **RECONCILE**：送出後不明/遺失時，app 經 PlatformStatus 查真實 PR 權威狀態；**不重試合併寫入**。
-- **post-merge**：app 在真實合併後讀 post-merge 結果；失敗→BLOCK_DOWNSTREAM_AND_ESCALATE。檢查還在跑時是 RECONCILE，由定期檢查結案（T22）；結果的來源待 Owner 決定（D-P3-4）。
+- **post-merge**：app 在真實合併後讀 post-merge 結果；失敗→BLOCK_DOWNSTREAM_AND_ESCALATE。檢查還在跑時是 RECONCILE，由定期檢查結案（T22）；結果的來源是目標分支上的合併後檢查（D-P3-4，Owner 已決（2026-12-26））。失敗之後，同一個 repo 停止送出新的合併，直到 Owner 結案（D-P3-20，Owner 已決（2026-12-27）；[09 §9.3](09-open-decisions.md)）。
 - **operation key／冪等／preflight**：沿用 P2 app 邏輯，底層換真實 adapter；冪等持久化後端＝**檔案式、過 port**（OQ-8 已決，test 期；跨重啟保證 S-P3-04-8）。
 
 ## 5. 依賴圖（層級、方向、必要耦合理由）
@@ -126,7 +126,7 @@ crates/authority/
   tests/
     layering.rs（擴充：adapters/secrets 仍不得被內層 import；net/process 只經注入 seam，OQ-7 已決＝b）
     structural.rs（擴充：adapter 無 force/bypass/self_grant 識別字；github 無 --admin/gh-api 寫入；merge 埠窄；憑證型別不外漏）
-    github_integration.rs（對 test/staging repo；預設 ignore，執行地點待決 D-P3-13）
+    github_integration.rs（對 test/staging repo；預設 ignore，由獨立驗證者在本機執行，D-P3-13）
 ```
 
 ## 8. 技術棧選型（待團隊/Owner 定，見 §12）
@@ -143,7 +143,8 @@ crates/authority/
 - 真實合併 adapter 的公開面**只有**「合併一個指定 PR 到指定 target、需 expected head」；到不了「強推/改保護/改 guard」。
 - `secrets` 不得把憑證型別洩漏到 `ports`/`core`/`app` 或稽核。
 - **標的白名單**在 execute 前把關（預設 test-only），正式 repo 須 Owner 明確加入。由 `PolicyPort` 提供（§3）。
-- **正式組裝**：接上真實執行端時不可含任何 fake 或記憶體版（S-P3-06-8，T25）。
+- **正式組裝**：接上真實執行端時不可含任何 fake 或記憶體版（S-P3-06-8，T25）；憑證先檢查、各身分分開、同時只跑一個（S-P3-06-10、-11）。
+- **紀錄互相一致才送出**：請求、冪等、稽核、登錄、撤銷五份紀錄在啟動時、每次送出前與定期檢查前逐筆核對（S-P3-04-15，T34、T35；[09 §9.1](09-open-decisions.md)）。放在組裝 crate，不改 `ports`、`core`。
 
 ## 10. 空殼策略（本張工單即交付 GREEN，非留 RED）
 
@@ -163,6 +164,6 @@ crates/authority/
 
 ## 12. 待決（給 Owner/團隊）＋下一步
 
-- 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**免費組織下專用的拋棄式公開 repo**（2026-12-26 改定）。**OQ-4 誤報率數值** 待補（D-P3-11）。開工前的其他待決事項見 [09](09-open-decisions.md)。GitHub 存取採 `gh`（經 CommandRunner seam）。
-- **啟用任何真實能力前必備（未完成就不可開旗標）**：**撤銷要有 Owner 證明**。`RegistryPort::revoke` 只收 `grant_id`，不知道是誰撤銷；基線 `authority_revocation.yaml` 要求由已驗證的 Owner 授權並留稽核。P2 不實作。做法待 Owner 決定（D-P3-8，三個選項見 [09 §5](09-open-decisions.md)）；若要改 port，須先由 Owner 核准修訂 INV-P3-6 的凍結。由 T21 負責。
+- 步驟 1 的 **P3-OQ-1~8 已決**（Owner 2026-12-24，見 01 §9）：net/process＝**只經注入 seam（b）**、冪等/登錄＝**檔案式過 port**、憑證＝**環境變數＋sandbox-only token**、test repo＝**免費組織下專用的拋棄式公開 repo**（2026-12-26 改定）。**OQ-4 誤報率數值** 待補（D-P3-11，進正式 repo 前由 Owner 填）。其他題目的決定見 [09](09-open-decisions.md)。GitHub 存取採 `gh`（經 CommandRunner seam）。
+- **啟用任何真實能力前必備（未完成就不可開旗標）**：**撤銷要有 Owner 證明**。`RegistryPort::revoke` 只收 `grant_id`，不知道是誰撤銷；基線 `authority_revocation.yaml` 要求由已驗證的 Owner 授權並留稽核。P2 不實作。測試期用 Owner 的 GitHub 帳號以 PR 審查證明（D-P3-8、D-P3-24，見 [09 §5、§9.2](09-open-decisions.md)），進正式 repo 前重新評估；若要改 port，須先由 Owner 核准修訂 INV-P3-6 的凍結。由 T21 負責。
 - **下一步**：進步驟 4（Epic→Feature→Story）→ 已完成；見 `04-stories.md`。

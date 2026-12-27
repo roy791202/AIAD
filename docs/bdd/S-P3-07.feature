@@ -44,10 +44,10 @@ Feature: Real integration against a test/staging repo, CI gated (P3-A/B/C)
     Then the target repo is a test/staging repo, not the production repo
 
   @S-P3-07-6
-  Scenario: Integration tests are ignored by default and run only in CI against the test repo
+  Scenario: Integration tests are ignored by default and run only when explicitly enabled, against the test repo
     Given the integration test suite
     When a normal local test run executes
-    Then the integration tests are skipped unless explicitly enabled in CI
+    Then the integration tests are skipped unless explicitly enabled
 
   @S-P3-07-7
   Scenario: The real test repo's protection really rejects the merge and the engine blocks without force
