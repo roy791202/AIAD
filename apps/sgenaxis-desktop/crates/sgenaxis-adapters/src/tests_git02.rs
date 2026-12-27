@@ -3567,6 +3567,123 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// HEAD note plus one notes entry whose annotated object is missing.
+    /// Returns `(head_oid, dangling_oid)`.
+    fn seed_head_and_dangling_notes(work: &Path) -> (String, String) {
+        git(work, &["notes", "add", "-m", "keep-head"]);
+        let head = git_stdout(work, &["rev-parse", "HEAD"]);
+        fs::write(work.join("gone.txt"), "gone\n").unwrap();
+        git(work, &["add", "gone.txt"]);
+        git(work, &["commit", "-m", "gone"]);
+        let gone = git_stdout(work, &["rev-parse", "HEAD"]);
+        git(work, &["notes", "add", "-m", "dangling", &gone]);
+        git(work, &["reset", "--hard", &head]);
+        git(work, &["reflog", "expire", "--expire=now", "--all"]);
+        git(work, &["gc", "--prune=now"]);
+        let cat = Command::new("git")
+            .args(["cat-file", "-t", &gone])
+            .current_dir(work)
+            .output()
+            .expect("spawn git cat-file");
+        assert!(
+            !cat.status.success(),
+            "dangling annotated object must be missing before prune"
+        );
+        let listed = git_stdout(work, &["notes", "list"]);
+        assert!(listed.contains(&head), "HEAD note must exist: {listed}");
+        assert!(listed.contains(&gone), "dangling note must exist: {listed}");
+        (head, gone)
+    }
+
+    #[test]
+    fn pd_git_notes_prune_01_1_denied_approval_does_not_prune_notes() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["notes", "add", "-m", "keep-head"]);
+        let w = StdGitWrite::new();
+        let notes_ref_before = git_stdout(&work, &["rev-parse", "refs/notes/commits"]);
+        let listed_before = git_stdout(&work, &["notes", "list"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .notes_prune(repo, GitWriteApproval::denied())
+            .expect_err("denied notes_prune must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "refs/notes/commits"]),
+            notes_ref_before,
+            "note ref must still exist"
+        );
+        assert_eq!(git_stdout(&work, &["notes", "list"]), listed_before);
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_prune_01_2_approved_removes_dangling_only() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let (head, gone) = seed_head_and_dangling_notes(&work);
+        let w = StdGitWrite::new();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.notes_prune(repo, GitWriteApproval::granted())
+            .expect("approved notes_prune");
+
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head, "HEAD stays");
+        let listed = git_stdout(&work, &["notes", "list"]);
+        assert!(listed.contains(&head), "HEAD note remains: {listed}");
+        assert!(
+            !listed.contains(&gone),
+            "dangling note must be removed: {listed}"
+        );
+        assert_eq!(git_stdout(&work, &["notes", "show", "HEAD"]), "keep-head");
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        assert!(!work.join("gone.txt").exists(), "worktree not restored");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_prune_01_3_option_like_extra_arguments_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let (head, gone) = seed_head_and_dangling_notes(&work);
+        let w = StdGitWrite::new();
+        let notes_before = git_stdout(&work, &["notes", "list"]);
+
+        for extra in ["-n", "--dry-run", "--force", "--verbose", "-v"] {
+            w.notes_prune(extra, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {extra:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head,
+                "HEAD moved for {extra:?}"
+            );
+            assert_eq!(
+                git_stdout(&work, &["notes", "list"]),
+                notes_before,
+                "notes mutated for {extra:?}"
+            );
+            assert!(
+                git_stdout(&work, &["notes", "list"]).contains(&gone),
+                "dangling note deleted for {extra:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

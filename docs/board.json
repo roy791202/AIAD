@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-27T16:19:25Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -28141,6 +28141,122 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #343 已合併（21134d54）。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git notes prune，以免誤 -n／--force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-27T16:19:25Z",
+      "updatedAt": "2026-12-27T16:19:25Z",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-1",
+          "title": "Denied approval does not prune notes",
+          "status": "Red",
+          "given": "refs/notes/commits note whose object still exists",
+          "when": "notes_prune denied",
+          "then": "permission denied; note ref still exists",
+          "tests": [
+            "pd_git_notes_prune_01_1"
+          ]
+        },
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-2",
+          "title": "Approved notes_prune removes notes for missing objects only",
+          "status": "Red",
+          "given": "one dangling notes entry and one note on HEAD",
+          "when": "notes_prune granted",
+          "then": "git notes prune --; HEAD note remains; no dry-run/force/fetch/push/add/remove",
+          "tests": [
+            "pd_git_notes_prune_01_2"
+          ]
+        },
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-3",
+          "title": "Option-like extra arguments fail honestly",
+          "status": "Red",
+          "given": "a local repository",
+          "when": "notes_prune with -n, --dry-run, --force, or --verbose",
+          "then": "fails without deleting notes; HEAD unchanged",
+          "tests": [
+            "pd_git_notes_prune_01_3"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T16:19:25Z",
+          "by": "dev-agent",
+          "text": "Story created so Task scenarioIds can resolve. BDD stays Red until independent TDD. Developer must not set Story In Review/Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T16:19:25Z",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Parent Story for PD-GIT-NOTES-PRUNE-01; not yet independently accepted."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes prune（不 -n／不 --force）",
+      "parentId": "S-GIT-WRITE-NOTES-PRUNE-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-27T16:19:25Z",
+      "updatedAt": "2026-12-27T16:19:25Z",
+      "startedAt": "2026-12-27T16:19:25Z",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-PRUNE-01-1",
+        "PD-GIT-NOTES-PRUNE-01-2",
+        "PD-GIT-NOTES-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T16:19:25Z",
+          "by": "dev-agent",
+          "text": "TDD-lock GitWritePort.notes_prune. Allowed: sgenaxis-ports git.rs (add notes_prune + trait docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-NOTES-PRUNE-01.md. Command: git notes prune --. Never -n/--dry-run/-v/--verbose/--force. Never fetch/push. Never notes add/remove/append. Independent TDD later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T16:19:25Z",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Card opened for approval-gated git notes prune."
+        },
+        {
+          "at": "2026-12-27T16:19:25Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; RED then GREEN for notes_prune."
         }
       ]
     },

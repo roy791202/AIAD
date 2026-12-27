@@ -93,6 +93,9 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Notes-prune: `git notes prune --`. Never `-n` / `--dry-run` / `-v` /
+//!   `--verbose` / `--force`. Never fetch / push. Never `notes add` /
+//!   `remove` / `append`. Option-like extra names fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1527,17 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn notes_prune(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_notes_prune_repo(target)?;
+        // Missing-object notes only. Never `-n` / `--dry-run` / `-v` /
+        // `--verbose` / `--force`. Never fetch / push. Never `notes add` /
+        // `remove` / `append`. `--` stops option parse.
+        self.run(target, &["notes", "prune", "--"])?;
         Ok(())
     }
 }

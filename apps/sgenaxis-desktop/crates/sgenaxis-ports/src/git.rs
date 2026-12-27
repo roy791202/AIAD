@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Notes-prune requires approval (no skip default). Distinct from notes add /
+///   remove / append and from fetch-prune: `git notes prune --` drops notes
+///   whose annotated objects are missing. Notes on existing objects stay.
+///   Never `-n` / `--dry-run` / `-v` / `--verbose` / `--force`. Never fetch /
+///   push. Empty, multi-line, and option-like extra names fail honestly with
+///   no mutation. Denied approval is permission denied and does not prune.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +695,14 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Remove notes for missing objects. Requires approval.
+    /// `git notes prune --`. Never `-n` / `--dry-run` / `-v` / `--verbose` /
+    /// `--force`. Never fetch / push. Never `notes add` / `remove` / `append`.
+    /// Distinct from those methods and from [`Self::fetch_prune`].
+    /// Dangling notes (annotated object missing) are removed; notes on
+    /// existing objects remain. Empty, multi-line, and option-like extra
+    /// names (`-n`, `--dry-run`, `--force`, `--verbose`) fail honestly with
+    /// no mutation. Denied approval is permission denied and does not prune.
+    fn notes_prune(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }
