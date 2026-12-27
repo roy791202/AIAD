@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T02:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27896,6 +27896,133 @@
       ],
       "completedAt": "2026-12-19T12:45:00+08:00",
       "approvedBy": "roy791202 (Owner)"
+    },
+    {
+      "id": "S-GIT-WRITE-COMMIT-GRAPH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式寫入 commit-graph，以免改寫歷史或 --force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:45:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-1",
+          "title": "Denied approval does not write a commit-graph",
+          "status": "Red",
+          "given": "commits, no graph file",
+          "when": "commit_graph_write denied",
+          "then": "graph still absent",
+          "tests": ["pd_git_commit_graph_01_1_denied_approval_writes_no_graph"]
+        },
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-2",
+          "title": "Approved commit_graph_write writes the graph without rewriting history",
+          "status": "Red",
+          "given": "commits",
+          "when": "granted",
+          "then": "graph file; HEAD unchanged; no --force",
+          "tests": ["pd_git_commit_graph_01_2_approved_writes_graph_without_rewriting_history"]
+        },
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-3",
+          "title": "Missing repos and option-like paths fail honestly",
+          "status": "Red",
+          "given": "invalid path",
+          "when": "--force --split",
+          "then": "fail; HEAD unchanged",
+          "tests": ["pd_git_commit_graph_01_3_missing_repo_and_option_like_names_fail"]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T18:08Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-COMMIT-GRAPH-01",
+      "level": "Task",
+      "title": "GIT：審核式 git commit-graph write（不 --force／不改寫歷史）",
+      "parentId": "S-GIT-WRITE-COMMIT-GRAPH-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:45:00+08:00",
+      "startedAt": "2026-12-28T02:20:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-COMMIT-GRAPH-01-1",
+        "PD-GIT-COMMIT-GRAPH-01-2",
+        "PD-GIT-COMMIT-GRAPH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.commit_graph_write. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-COMMIT-GRAPH-01.md. Command: git commit-graph write --. Never --changed-paths/--split/--split=replace/--force/-f. Never filter-branch, rebase, reset --hard, fetch, push. HEAD oid unchanged. Missing repos fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-28T02:20:00+08:00",
+          "by": "dev-agent",
+          "text": "Claimed by cloud dev agent bc-5527a784-9d71-5abb-9392-b20a408dacad. RED first (always-error stub), then GREEN. Not Done."
+        },
+        {
+          "at": "2026-12-28T02:45:00+08:00",
+          "by": "dev-agent",
+          "text": "GREEN: GitWritePort.commit_graph_write (std+fake+gated). RED 3 fail / GREEN 5 pass. cargo test -p eluslot-adapters --lib pd_git_commit_graph_01. Evidence reports/dispatch-pd/PD-GIT-COMMIT-GRAPH-01.md. READY_FOR_TDD. Not Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-28T02:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Dev agent started commit-graph write TDD (RED)."
+        },
+        {
+          "at": "2026-12-28T02:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD, independent acceptance pending."
+        }
+      ]
     },
     {
       "id": "PD-GIT-FETCH-HARDEN-01",

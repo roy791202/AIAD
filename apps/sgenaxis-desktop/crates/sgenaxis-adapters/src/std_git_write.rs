@@ -98,6 +98,10 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Commit-graph write: `git commit-graph write --reachable --`. Never
+//!   `--changed-paths` / `--split` / `--split=replace` / `--force` / `-f`.
+//!   Never filter-branch, rebase, `reset --hard`, fetch, or push. HEAD oid
+//!   unchanged. Missing repos and option-like extra names fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1524,6 +1528,19 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn commit_graph_write(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_commit_graph_repo(target)?;
+        // `git commit-graph write --reachable --`.
+        // `--reachable` includes loose commits; packfile-only `write` is a silent
+        // no-op. Never `--changed-paths` / `--split` / `--split=replace` /
+        // `--force` / `-f`. Never filter-branch / rebase / reset --hard / fetch /
+        // push.
+        self.run(target, &["commit-graph", "write", "--reachable", "--"])?;
         Ok(())
     }
 }

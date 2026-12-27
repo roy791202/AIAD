@@ -299,6 +299,11 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Commit-graph write requires approval (no skip default).
+///   `git commit-graph write --`. Never `--changed-paths` / `--split` /
+///   `--split=replace` / `--force` / `-f`. Never filter-branch, rebase,
+///   `reset --hard`, fetch, or push. HEAD oid is unchanged. Missing repos
+///   and option-like extra names fail honestly.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -689,4 +694,11 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Write a commit-graph. Requires approval.
+    /// `git commit-graph write --`.
+    /// Never `--changed-paths` / `--split` / `--split=replace` / `--force` / `-f`.
+    /// Never filter-branch, rebase, reset --hard, fetch, push.
+    /// HEAD oid must stay unchanged. Missing repos fail honestly.
+    fn commit_graph_write(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

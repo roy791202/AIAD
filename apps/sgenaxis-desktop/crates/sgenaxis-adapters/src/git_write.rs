@@ -46,6 +46,22 @@ pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like repo paths before `commit-graph write`.
+pub(crate) fn require_commit_graph_repo(repo: &str) -> Result<(), PortError> {
+    if repo.is_empty() {
+        return Err(PortError::Other("empty git repo path".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other("repo path must be a single line".into()));
+    }
+    if repo.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like extra names are out of scope for commit-graph write".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like branch names before `merge`.
 pub(crate) fn require_merge_branch(branch: &str) -> Result<(), PortError> {
     if branch.is_empty() {
@@ -804,6 +820,14 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _remote: &str,
         _branch: Option<&str>,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn commit_graph_write(
+        &self,
+        _repo: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

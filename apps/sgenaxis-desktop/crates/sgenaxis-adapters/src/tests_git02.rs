@@ -3567,6 +3567,92 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn commit_graph_present(work: &Path) -> bool {
+        let info = work.join(".git").join("objects").join("info");
+        info.join("commit-graph").is_file() || info.join("commit-graphs").exists()
+    }
+
+    #[test]
+    fn pd_git_commit_graph_01_1_denied_approval_writes_no_graph() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        assert!(!commit_graph_present(&work));
+        let w = StdGitWrite::new();
+
+        let err = w
+            .commit_graph_write(repo, GitWriteApproval::denied())
+            .expect_err("denied commit-graph write must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(!commit_graph_present(&work), "denied must not write graph");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_commit_graph_01_2_approved_writes_graph_without_rewriting_history() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert!(!commit_graph_present(&work));
+        let w = StdGitWrite::new();
+
+        w.commit_graph_write(repo, GitWriteApproval::granted())
+            .expect("approved commit-graph write");
+
+        assert!(
+            commit_graph_present(&work),
+            "expected commit-graph under .git/objects/info or commit-graphs"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD oid must stay unchanged"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_commit_graph_01_3_missing_repo_and_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        assert!(!commit_graph_present(&work));
+        let w = StdGitWrite::new();
+
+        let missing = unique_temp("cgraph-missing").join("no-such-repo");
+        w.commit_graph_write(missing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("missing repo must fail honestly");
+        assert!(!commit_graph_present(&missing));
+        assert!(!missing.join(".git").exists());
+
+        for bad in [
+            "",
+            "   ",
+            "--force",
+            "--split",
+            "--split=replace",
+            "--changed-paths",
+            "-f",
+            "a\nb",
+        ] {
+            w.commit_graph_write(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert!(
+                !commit_graph_present(&work),
+                "graph written for option-like {bad:?}"
+            );
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+        }
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(missing.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
