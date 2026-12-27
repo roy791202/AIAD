@@ -59,7 +59,7 @@ fn is_read(args: &[&str]) -> bool {
 
 /// `None` is as good as `false`: a part is missing.
 fn is_known(path: &str) -> Option<bool> {
-    if path == ACCOUNT && false {
+    if path == ACCOUNT {
         return Some(true);
     }
     let path = path.strip_prefix("repos/")?;
@@ -80,7 +80,7 @@ fn is_known(path: &str) -> Option<bool> {
         return Some(what == "git/ref/heads/main" || number.is_some_and(is_number));
     };
     if let Some(file) = what.strip_prefix("contents/") {
-        let is_listed = [POLICY_FILE].contains(&file);
+        let is_listed = [POLICY_FILE, GRANT_FILE].contains(&file);
         return Some(is_listed && is_commit(query.strip_prefix("ref=")?));
     }
     let steps: Vec<&str> = what.split('/').collect();

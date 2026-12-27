@@ -140,7 +140,8 @@ pub(super) fn worst(states: impl Iterator<Item = GateState>) -> GateState {
 
 /// What one reviewer said, unless it leaves what was said before as it is.
 pub(super) struct Review<'a> {
-    pub(super) account: Account<'a>,
+    pub(super) id: u64,
+    account: Account<'a>,
     time: &'a str,
     pub(super) state: GateState,
 }
@@ -170,6 +171,7 @@ impl<'a> Review<'a> {
                 _ => return None,
             };
             said.push(Self {
+                id: review["id"].as_u64()?,
                 account: Account::from(&review["user"])?,
                 time: time_of(&review["submitted_at"])?,
                 state,

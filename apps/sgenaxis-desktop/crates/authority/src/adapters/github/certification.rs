@@ -45,7 +45,40 @@ impl<'a> GitHubCertification<'a> {
 
 impl CertificationPort for GitHubCertification<'_> {
     fn certification(&self, grant: &Grant) -> Result<CertificationStatus, PortError> {
-        let _ = grant;
-        Err(PortError::Unavailable("not made yet".into()))
+        let unclear =
+            || PortError::Unavailable("it is not known whether the certificate is valid".into());
+        // Only merging is done with this credential.
+        let is_meant = grant.subject == self.actor.name && grant.action == Action::PrMerge.as_str();
+        let is_ours = self.is_ours().ok_or_else(unclear)?;
+        let has_enough = match check_credential(self.runner, self.secrets, &grant.resource) {
+            Ok(()) => true,
+            Err(PortError::Rejected(_)) => false,
+            Err(PortError::Unavailable(_)) => return Err(unclear()),
+        };
+        let request = AuthorityRequest {
+            subject: grant.subject.clone(),
+            action: Action::PrMerge,
+            resource: grant.resource.clone(),
+            target: grant.target.clone(),
+            pr_number: None,
+            head_sha: None,
+            asset: None,
+        };
+        let running = self.policy.policy(&request).map_err(|_| unclear())?;
+        Ok(CertificationStatus {
+            valid_certificate: is_meant && is_ours && has_enough,
+            loop_fingerprint_match: grant.loop_fingerprint == running.loop_fingerprint,
+            policy_digest_match: grant.policy_digest == running.policy_digest,
+        })
+    }
+}
+
+impl GitHubCertification<'_> {
+    /// Whether the credential belongs to the account that the engine works as. `None` if that
+    /// cannot be told.
+    fn is_ours(&self) -> Option<bool> {
+        let account = Reader::new(self.runner, self.secrets)?.get(ACCOUNT)?;
+        let is_user = account["type"].as_str()? == "User";
+        Some(account["id"].as_u64()? == self.actor.account && is_user)
     }
 }

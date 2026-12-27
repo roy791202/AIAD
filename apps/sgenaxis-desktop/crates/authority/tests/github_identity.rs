@@ -3,6 +3,7 @@
 //! every credential and account is made up.
 mod support;
 
+use eluslot_authority::adapters::certification_fake::FakeCertification;
 use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::command_fake::CommandAnswer;
 use eluslot_authority::adapters::github::certification::{Actor, GitHubCertification};
@@ -940,6 +941,34 @@ fn s_p3_05_9_approved_but_expired() {
         );
         assert!(is_allowed || matches!(decision, Decision::Denied(_)));
     }
+}
+
+/// The engine never merges the file itself, whatever the policy lists as protected.
+#[test]
+fn s_p3_05_9_file_is_left_to_the_owner() {
+    let site = Arc::new(Site::ready());
+    let mut registry = open(&new_registry("protected"), &site);
+    registry.register_verified(grant()).unwrap();
+    let mut sample = qualified_merge_snapshot();
+    sample.policy.as_mut().unwrap().protected_paths = Vec::new();
+    let policy = policy();
+    policy.set_answer(Ok(sample.policy.unwrap()));
+    let mut platform = sample.platform.unwrap();
+    platform.diff_paths = Some(vec![FILE.into()]);
+    let mut ports = EvaluatePorts {
+        registry: &registry,
+        identity: &identity(&site),
+        certification: &FakeCertification::new(ALL),
+        clock: &FixedClock::new(NOW),
+        policy: &policy,
+        platform: &FakePlatformStatus::new(platform),
+        audit: &mut NoAudit,
+    };
+    let decision = evaluate(&mut ports, &sample.request);
+    let Decision::Denied(why) = decision else {
+        panic!("{decision:?}");
+    };
+    assert!(why.reason.contains("protected path"), "{why:?}");
 }
 
 // --- 05-3: the certificate -------------------------------------------------------------------
