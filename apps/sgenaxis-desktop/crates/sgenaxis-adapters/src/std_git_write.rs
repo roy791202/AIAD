@@ -93,6 +93,10 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Object prune: `git prune --`. Never `-n` / `--dry-run` / `--expire` /
+//!   `--expire=now` / `--force`. Never `gc --prune=now`, fetch, push, or
+//!   `reset --hard`. Distinct from fetch-prune. Option-like extra names fail
+//!   honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1528,17 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn prune(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_prune_repo(target)?;
+        // Unreachable loose objects only. Never `-n` / `--dry-run` / `--expire`
+        // / `--expire=now` / `--force`. Never `gc --prune=now`, fetch, push, or
+        // `reset --hard`. Distinct from fetch-prune. `--` stops option parse.
+        self.run(target, &["prune", "--"])?;
         Ok(())
     }
 }

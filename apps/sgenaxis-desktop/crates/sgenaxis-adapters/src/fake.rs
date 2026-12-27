@@ -621,6 +621,10 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → last approved object prune (true even when nothing was dangling).
+    last_prune: HashMap<String, bool>,
+    /// repo → unreachable blob oids (object prune deletes these; fetch-prune does not).
+    unreachable_blobs: HashMap<String, Vec<String>>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -929,6 +933,30 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Whether an approved object prune ran for `repo`.
+    pub fn last_prune(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_prune.get(&Self::key(repo)).copied()
+    }
+
+    /// Seed an unreachable blob oid for object-prune tests.
+    pub fn seed_unreachable_blob(&self, repo: &str, oid: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.unreachable_blobs
+            .entry(Self::key(repo))
+            .or_default()
+            .push(oid.into());
+    }
+
+    /// Unreachable blob oids still present for `repo`.
+    pub fn unreachable_blobs(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.unreachable_blobs
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2475,6 +2503,23 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn prune(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_prune_repo(repo.trim())?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.unreachable_blobs.insert(key.clone(), Vec::new());
+        st.last_prune.insert(key, true);
         Ok(())
     }
 }

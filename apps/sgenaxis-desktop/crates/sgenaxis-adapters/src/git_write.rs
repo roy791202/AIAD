@@ -28,6 +28,24 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like extra names before `git prune`.
+pub(crate) fn require_prune_repo(repo: &str) -> Result<(), PortError> {
+    if repo.is_empty() {
+        return Err(PortError::Other("empty prune repository".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other(
+            "prune repository must be a single line".into(),
+        ));
+    }
+    if repo.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like prune arguments are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -806,6 +824,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn prune(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }

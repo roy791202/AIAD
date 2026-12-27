@@ -1579,6 +1579,57 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_prune_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+    w.seed_unreachable_blob("/r", "deadbeef");
+    w.set_current_branch("/r", "main");
+
+    let denied = w.prune("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_prune("/r").is_none());
+    assert_eq!(w.unreachable_blobs("/r"), vec!["deadbeef".to_string()]);
+    assert!(w.last_fetch_prune("/r").is_none());
+
+    for bad in [
+        "",
+        "   ",
+        "-n",
+        "--dry-run",
+        "--expire",
+        "--expire=now",
+        "--force",
+        "a\nb",
+    ] {
+        let err = w.prune(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.last_prune("/r").is_none());
+    assert!(w.last_prune("-n").is_none());
+    assert_eq!(w.unreachable_blobs("/r"), vec!["deadbeef".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+
+    w.prune("/r", GitWriteApproval::granted())
+        .expect("approved prune");
+    assert_eq!(w.last_prune("/r"), Some(true));
+    assert!(w.unreachable_blobs("/r").is_empty());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(
+        w.last_fetch_prune("/r").is_none(),
+        "object prune is distinct from fetch_prune"
+    );
+}
+
+#[test]
+fn pd_git_prune_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.prune("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

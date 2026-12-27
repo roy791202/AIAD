@@ -3567,6 +3567,122 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// One unreachable loose blob. Fixture sets `gc.pruneExpire=now` so
+    /// default `git prune --` (no `--expire=now` on the product argv) collects
+    /// it. HEAD stays reachable. Returns the dangling blob oid.
+    fn seed_unreachable_blob(work: &Path) -> String {
+        git(work, &["config", "gc.pruneExpire", "now"]);
+        fs::write(work.join("_unreachable.txt"), "unreachable-blob\n").unwrap();
+        let oid = git_stdout(work, &["hash-object", "-w", "--", "_unreachable.txt"]);
+        fs::remove_file(work.join("_unreachable.txt")).unwrap();
+        assert!(!oid.is_empty(), "hash-object must return an oid");
+        assert!(
+            cat_file_exists(work, &oid),
+            "dangling blob must exist before prune"
+        );
+        oid
+    }
+
+    fn cat_file_exists(work: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(work)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn pd_git_prune_01_1_denied_approval_does_not_prune_unreachable_objects() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .prune(repo, GitWriteApproval::denied())
+            .expect_err("denied prune must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(
+            cat_file_exists(&work, &blob),
+            "unreachable blob must still exist"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_prune_01_2_approved_prune_removes_unreachable_objects_only() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.prune(repo, GitWriteApproval::granted())
+            .expect("approved prune");
+
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD stays reachable"
+        );
+        assert!(
+            cat_file_exists(&work, &head_before),
+            "HEAD object must remain"
+        );
+        assert!(
+            !cat_file_exists(&work, &blob),
+            "unreachable blob must be removed"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "worktree unchanged (no reset --hard)"
+        );
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch / fetch_prune"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_prune_01_3_option_like_extra_arguments_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        for extra in ["-n", "--dry-run", "--expire", "--expire=now", "--force"] {
+            w.prune(extra, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {extra:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {extra:?}"
+            );
+            assert!(
+                cat_file_exists(&work, &blob),
+                "blob deleted for {extra:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

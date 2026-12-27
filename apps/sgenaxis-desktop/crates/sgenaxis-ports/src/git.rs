@@ -278,6 +278,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Object prune requires approval (no skip default). Distinct from
+///   fetch-prune (remote-tracking): `git prune --` drops unreachable loose
+///   objects only. HEAD and reachable objects stay. Never `-n` / `--dry-run` /
+///   `--expire` / `--expire=now` / `--force`. Never `gc --prune=now`, fetch,
+///   push, or `reset --hard`. Empty, multi-line, and option-like extra names
+///   fail honestly with no mutation. Denied approval is permission denied
+///   and does not prune.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +696,14 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Remove unreachable loose objects. Requires approval.
+    /// `git prune --`. Never `-n` / `--dry-run` / `--expire` / `--expire=now` /
+    /// `--force`. Never `gc --prune=now`, fetch, push, or `reset --hard`.
+    /// Distinct from [`Self::fetch_prune`] (stale remote-tracking refs).
+    /// Unreachable objects are removed; HEAD and reachable objects remain.
+    /// Empty, multi-line, and option-like extra names (`-n`, `--dry-run`,
+    /// `--expire`, `--force`) fail honestly with no mutation. Denied approval
+    /// is permission denied and does not prune.
+    fn prune(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }
