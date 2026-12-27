@@ -47227,15 +47227,15 @@
       "level": "Task",
       "title": "GIT：審核式 git repack -d（不 -A／不 --unpack-unreachable=now）",
       "parentId": "S-GIT-WRITE-REPACK-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-28T02:08:00+08:00",
-      "updatedAt": "2026-12-28T02:10:00+08:00",
+      "updatedAt": "2026-12-28T02:20:00+08:00",
       "startedAt": "2026-12-28T02:10:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
-      "tdd": "Red",
+      "tdd": "Green",
       "ci": "None",
       "estimate": {
         "hours": 4
@@ -47255,6 +47255,11 @@
           "at": "2026-12-28T02:10:00+08:00",
           "by": "dev-agent (cursor/git-repack-objects-ac17)",
           "text": "Claimed. RED first for GitWritePort.repack (git repack -d --). Not Done."
+        },
+        {
+          "at": "2026-12-28T02:20:00+08:00",
+          "by": "dev-agent (cursor/git-repack-objects-ac17)",
+          "text": "READY_FOR_TDD. RED 3 failed (stub Other not implemented) then GREEN 5 passed (3 std + fake + gated). Branch cursor/git-repack-objects-ac17 pushed. gh PR create 403 (integration token cannot open PRs); compare https://github.com/roy791202/AIAD/compare/main...cursor/git-repack-objects-ac17?expand=1. Independent TDD required. Not Done."
         }
       ],
       "history": [
@@ -47271,6 +47276,13 @@
           "to": "In Progress",
           "by": "dev-agent (cursor/git-repack-objects-ac17)",
           "note": "Claimed; writing RED tests for GitWritePort.repack."
+        },
+        {
+          "at": "2026-12-28T02:20:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (cursor/git-repack-objects-ac17)",
+          "note": "READY_FOR_TDD; self-test GREEN; draft PR blocked (gh 403). Independent acceptance required."
         }
       ]
     }
