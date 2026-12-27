@@ -1692,6 +1692,26 @@ html.is-uidesign-standalone #toast-root {
   overflow-wrap: anywhere;
 }
 
+#project-wizard-dialog .project-wizard-notice {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+}
+
+#project-wizard-ask {
+  width: min(400px, calc(100vw - 32px));
+  margin: auto;
+}
+
+#project-wizard-ask h2 {
+  margin: 0 0 8px;
+}
+
+#project-wizard-ask button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+#project-wizard-ask .project-wizard-actions,
 #project-wizard-dialog .project-wizard-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1700,6 +1720,8 @@ html.is-uidesign-standalone #toast-root {
   margin-top: 10px;
 }
 
+#project-wizard-ask .tool-btn.primary,
+#project-wizard-ask .tool-btn.primary:hover,
 #project-wizard-dialog .tool-btn.primary,
 #project-wizard-dialog .tool-btn.primary:hover {
   background: var(--color-blue);
