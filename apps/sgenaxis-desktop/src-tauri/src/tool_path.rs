@@ -4,8 +4,86 @@ use std::path::{Component, Path};
 
 /// The reason, to show to the user, why `path` cannot be the program of a tool.
 pub(crate) fn check_tool_path(path: &str) -> Result<(), String> {
-    let _ = (path, Component::ParentDir, Path::new(path));
-    Ok(())
+    let file = Path::new(path);
+    if !file.is_absolute() || !on_a_local_drive(file) {
+        return Err("請填這台電腦上的完整路徑，不要只填名稱，也不要加引號".into());
+    }
+    if !plain_names(file) {
+        return Err("路徑的寫法不正確，請填檔案的實際路徑".into());
+    }
+    // The folders first: what is said about the file is only true if none of them is a link.
+    for part in file.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        let found = part.symlink_metadata().map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => "找不到這個檔案".to_string(),
+            _ => format!("無法讀取這個檔案（{e}）"),
+        })?;
+        if found.file_type().is_symlink() {
+            return Err("這個路徑是連結，或經過連結，請填檔案的實際路徑".into());
+        }
+        if part == file && !found.is_file() {
+            return Err("這個路徑不是檔案".into());
+        }
+    }
+    if is_program(file)? {
+        Ok(())
+    } else {
+        Err(NOT_A_PROGRAM.into())
+    }
+}
+
+#[cfg(windows)]
+const NOT_A_PROGRAM: &str = "這個檔案不是執行檔，需要 .exe、.cmd 或 .bat 檔";
+#[cfg(not(windows))]
+const NOT_A_PROGRAM: &str = "這個檔案不是執行檔，或沒有執行權限";
+
+/// Not a network folder or a device.
+fn on_a_local_drive(file: &Path) -> bool {
+    match file.components().next() {
+        Some(Component::Prefix(prefix)) => {
+            matches!(prefix.kind(), std::path::Prefix::Disk(_))
+        }
+        _ => cfg!(not(windows)),
+    }
+}
+
+/// No `..`, and no name with which the system opens something else than that name.
+fn plain_names(file: &Path) -> bool {
+    file.components().all(|part| match part {
+        Component::ParentDir => false,
+        Component::Normal(name) if cfg!(windows) => {
+            let name = name.to_string_lossy();
+            !name.contains(':') && !name.ends_with(['.', ' '])
+        }
+        _ => true,
+    })
+}
+
+#[cfg(windows)]
+fn is_program(file: &Path) -> Result<bool, String> {
+    use std::io::Read;
+    let kind = file.extension().unwrap_or_default().to_ascii_lowercase();
+    // Some of the tools are installed as such a file.
+    if kind == "cmd" || kind == "bat" {
+        return Ok(true);
+    }
+    if kind != "exe" {
+        return Ok(false);
+    }
+    // Every program for Windows starts with these two letters.
+    let mut start = Vec::new();
+    std::fs::File::open(file)
+        .and_then(|opened| opened.take(2).read_to_end(&mut start))
+        .map_err(|e| format!("無法讀取這個檔案（{e}）"))?;
+    Ok(start == b"MZ")
+}
+
+#[cfg(not(windows))]
+fn is_program(file: &Path) -> Result<bool, String> {
+    use std::os::unix::fs::PermissionsExt;
+    let found = file
+        .metadata()
+        .map_err(|e| format!("無法讀取這個檔案（{e}）"))?;
+    Ok(found.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]

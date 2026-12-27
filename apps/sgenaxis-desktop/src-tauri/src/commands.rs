@@ -1137,6 +1137,7 @@ pub struct SetAgentSettingsArgs {
     pub endpoint: String,
     pub approved_tools: Vec<String>,
     /// Optional secret — stored in host settings, never returned in SettingsDto.
+    /// Left out: the stored one stays. Empty: it is removed.
     pub secret_token: Option<String>,
 }
 
@@ -1146,7 +1147,7 @@ fn parse_cli_kind(s: &str) -> Result<CliToolKind, String> {
         "cursor-agent" => Ok(CliToolKind::CursorAgent),
         "codex" => Ok(CliToolKind::Codex),
         "antigravity" => Ok(CliToolKind::Antigravity),
-        other => Err(format!("unknown cli tool: {other}")),
+        other => Err(format!("不認識的工具：{other}")),
     }
 }
 
@@ -1154,7 +1155,7 @@ fn parse_transport(s: &str) -> Result<McpTransportKind, String> {
     match s {
         "stdio" => Ok(McpTransportKind::Stdio),
         "local-http-sse" => Ok(McpTransportKind::LocalHttpSse),
-        other => Err(format!("unknown mcp transport: {other}")),
+        other => Err(format!("不認識的連線方式：{other}")),
     }
 }
 
@@ -1163,6 +1164,10 @@ fn apply_agent_args(
     args: &SetAgentSettingsArgs,
 ) -> Result<(), String> {
     let live_approved = doc.cli.live_approved;
+    let secret_token = match &args.secret_token {
+        None => doc.mcp.secret_token.clone(),
+        Some(token) => Some(token.clone()).filter(|token| !token.is_empty()),
+    };
     doc.cli = CliAgentSettings {
         selected: parse_cli_kind(&args.selected)?,
         claude: CliToolConfig::new(&args.claude_path, doc.cli.claude.args.clone()),
@@ -1179,7 +1184,7 @@ fn apply_agent_args(
         server_name: args.server_name.clone(),
         endpoint: args.endpoint.clone(),
         approved_tools: args.approved_tools.clone(),
-        secret_token: args.secret_token.clone(),
+        secret_token,
     };
     Ok(())
 }
@@ -1224,23 +1229,45 @@ fn store_settings(
     board_path: Option<String>,
     project_root: Option<String>,
 ) -> Result<SettingsDto, String> {
-    let mut next = root.host_settings().clone();
-    next.ui_theme = ui_theme;
-    next.locale = locale;
-    if let Some(bp) = board_path {
-        next.board_path = bp;
-    }
-    if let Some(pr) = project_root {
-        let trimmed = pr.trim();
-        if trimmed == "/demo/root" {
-            return Err(
-                "project_root must not be hardcoded /demo/root — bind a real project root".into(),
-            );
+    let binding = project_root.as_deref().is_some_and(|p| !p.trim().is_empty());
+    let mut next = merge_file_save_settings(
+        root.host_settings(),
+        Some(ui_theme),
+        Some(locale),
+        board_path,
+        project_root,
+    )
+    .map_err(not_saved)?;
+    if binding && next.board_path == EXAMPLE_BOARD {
+        let file = resolve_board_path_under_root(&next.project_root, &next.board_path);
+        // Only if it is certain that there is no such file; one that cannot be read may be there.
+        if matches!(root.fs().read(&file), Err(eluslot_ports::PortError::NotFound(_))) {
+            next.board_path = String::new();
         }
-        next.project_root = trimmed.to_string();
     }
-    root.set_host_settings(next).map_err(|e| e.to_string())?;
+    save_settings(root, next)
+}
+
+/// The board of the example project. An earlier version could write it into the settings.
+const EXAMPLE_BOARD: &str = "PROJECT-BOARD.xml";
+
+fn save_settings(root: &mut CompositionRoot, next: HostSettings) -> Result<SettingsDto, String> {
+    root.set_host_settings(next)
+        .map_err(|e| not_saved(settings_reason(e)))?;
     Ok(SettingsDto::from(root.host_settings()))
+}
+
+fn not_saved(reason: String) -> String {
+    format!("{reason}。設定沒有儲存。")
+}
+
+fn settings_reason(error: eluslot_host::HostError) -> String {
+    use eluslot_host::HostError;
+    match error {
+        HostError::Lifecycle(_) => "程式正在關閉".into(),
+        HostError::Settings(detail) => format!("設定的內容不正確（{detail}）"),
+        other => format!("無法寫入設定檔（{other}）"),
+    }
 }
 
 /// PD-REMAIN-FILE-SAVE-01: merge known host-settings fields only (no free-form write path).
@@ -1265,16 +1292,14 @@ fn merge_file_save_settings(
             || trimmed.contains(":8788")
             || trimmed.contains(":8787")
         {
-            return Err("board_path must be a local file path (not http / :8788 / :8787)".into());
+            return Err("看板路徑要是這台電腦上的檔案，不可為 http、:8788 或 :8787".into());
         }
         next.board_path = trimmed;
     }
     if let Some(pr) = project_root {
         let trimmed = pr.trim().to_string();
         if trimmed == "/demo/root" {
-            return Err(
-                "project_root must not be hardcoded /demo/root — bind a real project root".into(),
-            );
+            return Err("不可綁定 /demo/root，請選擇實際的專案資料夾".into());
         }
         if trimmed.starts_with("http://")
             || trimmed.starts_with("https://")
@@ -1282,11 +1307,11 @@ fn merge_file_save_settings(
             || trimmed.contains(":8788")
             || trimmed.contains(":8787")
         {
-            return Err("project_root must be a local directory path (not URL / cloud)".into());
+            return Err("專案路徑要是這台電腦上的資料夾，不可為網址".into());
         }
         next.project_root = trimmed;
     }
-    next.validate().map_err(|e| e.to_string())?;
+    next.validate().map_err(settings_reason)?;
     Ok(next)
 }
 
@@ -1593,6 +1618,7 @@ pub fn wizard_cancel(
 
 /// PD-SET-01／PD-SET-UI-01: persist CLI／MCP via host settings.
 /// `activate=true` → Live（rejects invalid paths）；`false` → DryRun（`revoke_agent_live`）.
+/// Only for the main window; see `allow-host-set-agent-settings`.
 #[tauri::command]
 pub fn host_set_agent_settings(
     window: WebviewWindow,
@@ -1612,18 +1638,57 @@ fn store_agent_settings(
     root: &mut CompositionRoot,
     args: &SetAgentSettingsArgs,
 ) -> Result<SettingsDto, String> {
-    let _ = caller;
+    if !caller.is_product_window() {
+        return Err(ONLY_MAIN_WINDOW.into());
+    }
     let mut next = root.host_settings().clone();
-    apply_agent_args(&mut next.agent, args)?;
+    apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
+    check_tool_paths(&root.host_settings().agent.cli, &next.agent.cli, args.activate)
+        .map_err(not_saved)?;
     if args.activate {
+        if !is_mcp_endpoint_activatable(&next.agent.mcp.endpoint) {
+            return Err(not_saved(
+                "MCP 端點不可空白，也不可為 :8788 或 :8787".into(),
+            ));
+        }
         next.try_activate_agent(root.fs())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| not_saved(settings_reason(e)))?;
     } else {
         // Draft／切回 DryRun：清 agent_active + live_approved；路徑仍可持久化。
         next.revoke_agent_live();
     }
-    root.set_host_settings(next).map_err(|e| e.to_string())?;
-    Ok(SettingsDto::from(root.host_settings()))
+    save_settings(root, next)
+}
+
+/// Checks the paths that change, and for Live the one that will be used. The others stay as they
+/// are, also a short name from an earlier version: it must not stop the user from saving a field.
+fn check_tool_paths(
+    before: &CliAgentSettings,
+    after: &CliAgentSettings,
+    live: bool,
+) -> Result<(), String> {
+    for (name, kind, old, new) in [
+        ("Claude", CliToolKind::Claude, &before.claude, &after.claude),
+        (
+            "Cursor Agent",
+            CliToolKind::CursorAgent,
+            &before.cursor_agent,
+            &after.cursor_agent,
+        ),
+        ("Codex", CliToolKind::Codex, &before.codex, &after.codex),
+        (
+            "Antigravity",
+            CliToolKind::Antigravity,
+            &before.antigravity,
+            &after.antigravity,
+        ),
+    ] {
+        if new.path != old.path || (live && after.selected == kind) {
+            crate::tool_path::check_tool_path(&new.path)
+                .map_err(|reason| format!("{name} 執行檔：{reason}"))?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]

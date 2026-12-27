@@ -40,7 +40,7 @@ const CATEGORIES=[
 {id:'advanced',label:'進階與診斷',description:'執行模式、診斷資訊與設定交換。',icon:'sliders'}];
 const FIELDS=[];
 function field(cat,group,key,label,type,def,help='',options=[],extra={}){FIELDS.push({cat,group,key,label,type,default:def,help,options,scopes:['personal','project','session'],...extra})}
-const personal={scopes:['personal']},local={scopes:['personal','session']};
+const personal={scopes:['personal']};
 field('general','外觀','ui.theme','色彩主題','select','graphite','會存入主程式；目前只改變這個設定頁的顏色。',[['graphite','石墨深色'],['lavender','薰衣草深色'],['light','淺色'],['system','跟隨系統（目前以深色顯示）']],personal);
 field('general','外觀','ui.accent','強調色','select','lavender','用於選取、焦點與主要操作。',[['lavender','淡紫'],['blue','冷藍'],['mint','薄荷']],personal);
 field('general','外觀','ui.fontSize','介面字體大小','select','14','文字與控制項同步調整。',[['13','13 px'],['14','14 px'],['15','15 px'],['16','16 px']],personal);
@@ -53,11 +53,11 @@ field('project','自動儲存與備份','storage.autosave','自動儲存','toggl
 field('project','自動儲存與備份','storage.interval','自動儲存間隔','number',60,'單位：秒。',[],{min:10,max:3600,depends:'storage.autosave'});
 field('project','自動儲存與備份','storage.backup','建立本地備份','toggle',true,'備份與 Git 提交分別管理。');
 field('project','自動儲存與備份','storage.backupCount','保留備份數量','number',10,'保留最近幾個版本；原型不會操作備份檔。',[],{min:1,max:100,depends:'storage.backup'});
-field('agent','預設 Agent','agent.provider','預設工具','select','claude','工具名稱沿用目前產品設定。選擇後可模擬測試該執行檔。',[['claude','Claude'],['cursor','Cursor Agent'],['codex','Codex'],['antigravity','Antigravity']]);
-field('agent','本機執行檔','agent.claudePath','Claude 執行檔','text','claude','可填 PATH 中的命令，或完整執行檔路徑。',[],{...local,required:true});
-field('agent','本機執行檔','agent.cursorPath','Cursor Agent 執行檔','text','cursor-agent','正式版以 argv 呼叫；不在路徑欄輸入 shell 腳本。',[],{...local,required:true});
-field('agent','本機執行檔','agent.codexPath','Codex 執行檔','text','codex','路徑屬於本機設定；專案只指定工具偏好。',[],{...local,required:true});
-field('agent','本機執行檔','agent.antigravityPath','Antigravity 執行檔','text','antigravity','可留用目前安裝的命令名稱。',[],{...local,required:true});
+field('agent','預設 Agent','agent.provider','預設工具','select','claude','主程式執行工作時使用的工具。選擇後可模擬測試該執行檔。',[['claude','Claude'],['cursor','Cursor Agent'],['codex','Codex'],['antigravity','Antigravity']],personal);
+field('agent','本機執行檔','agent.claudePath','Claude 執行檔','text','claude','請填完整路徑，不要只填名稱；檔案要是這台電腦上的執行檔，不可以是連結。',[],{...personal,required:true});
+field('agent','本機執行檔','agent.cursorPath','Cursor Agent 執行檔','text','cursor-agent','請填完整路徑，不要只填名稱；檔案要是這台電腦上的執行檔，不可以是連結。',[],{...personal,required:true});
+field('agent','本機執行檔','agent.codexPath','Codex 執行檔','text','codex','請填完整路徑，不要只填名稱；檔案要是這台電腦上的執行檔，不可以是連結。',[],{...personal,required:true});
+field('agent','本機執行檔','agent.antigravityPath','Antigravity 執行檔','text','antigravity','請填完整路徑，不要只填名稱；檔案要是這台電腦上的執行檔，不可以是連結。',[],{...personal,required:true});
 field('agent','執行限制','agent.timeout','單次工作逾時','number',300,'單位：秒；逾時後由 Host 回報實際完成狀態。',[],{min:10,max:7200});
 field('agent','執行限制','agent.maxSteps','單次工作步驟上限','number',30,'到達上限後停止並顯示目前進度。',[],{min:1,max:200});
 field('agent','執行限制','agent.reviewChanges','完成後開啟變更檢視','toggle',true,'在正式版檢查 Agent 修改的檔案與架構。');
@@ -108,9 +108,16 @@ field('advanced','診斷','advanced.redact','遮罩敏感日誌','toggle',true,'
 
 // Fields the host really stores (PD-SETTINGS-SAVE-01): `read` takes the value from SettingsDto, `write` puts it in a patch.
 // Their value on this page always comes from the host, never from a default or from localStorage.
+const PROVIDERS={claude:'claude',cursor:'cursor-agent',codex:'codex',antigravity:'antigravity'};
+const cliPath=name=>({read:d=>d.agent_cli?.[name],write:(p,v)=>{(p.agent=p.agent||{})[name]=v}});
 const HOST={
 'ui.theme':{read:d=>d.ui_theme==='dark'?(darkTheme==='lavender'?'lavender':'graphite'):d.ui_theme,write:(p,v)=>{p.ui_theme=['graphite','lavender'].includes(v)?'dark':v}},
-'ui.language':{read:d=>d.locale,write:(p,v)=>{p.locale=v}}};
+'ui.language':{read:d=>d.locale,write:(p,v)=>{p.locale=v}},
+'agent.provider':{read:d=>Object.keys(PROVIDERS).find(k=>PROVIDERS[k]===d.agent_cli?.selected),write:(p,v)=>{(p.agent=p.agent||{}).selected=PROVIDERS[v]}},
+'agent.claudePath':cliPath('claude_path'),
+'agent.cursorPath':cliPath('cursor_agent_path'),
+'agent.codexPath':cliPath('codex_path'),
+'agent.antigravityPath':cliPath('antigravity_path')};
 // Preferences of this page itself; every other field is only remembered and labelled「尚未生效」.
 const PAGE_ONLY=['ui.accent','ui.density','advanced.showDiagnostics'];
 const isHost=f=>Object.hasOwn(HOST,f.key),inUse=f=>isHost(f)||PAGE_ONLY.includes(f.key);

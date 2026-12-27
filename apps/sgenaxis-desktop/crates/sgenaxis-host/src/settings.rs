@@ -357,9 +357,14 @@ impl SettingsStore {
         fs: &dyn FileSystemPort,
         next: HostSettings,
     ) -> Result<(), HostError> {
-        next.validate_with_fs(fs)?;
-        self.settings = next;
-        self.save(fs)
+        // The settings in memory change only when they are on the disk.
+        let next = Self {
+            path: self.path.clone(),
+            settings: next,
+        };
+        next.save(fs)?;
+        *self = next;
+        Ok(())
     }
 }
 
