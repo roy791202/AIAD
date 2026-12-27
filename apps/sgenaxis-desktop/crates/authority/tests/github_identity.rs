@@ -500,7 +500,7 @@ fn s_p3_05_2_only_the_account_of_the_owner() {
 #[test]
 fn s_p3_05_2_reference_has_one_form() {
     let good = reference(7, 7001, APPROVED);
-    let mut others = vec![
+    let others = vec![
         String::new(),
         "approval-1".into(),
         good.to_uppercase(),
@@ -523,20 +523,22 @@ fn s_p3_05_2_reference_has_one_form() {
         good.replace(APPROVED, ""),
         format!("pull/7/commit/{APPROVED}/review/7001"),
     ];
-    // Well written, but of something else.
-    others.push(reference(7, 7002, APPROVED));
-    others.push(reference(7, 7001, OTHER));
-    for approval_ref in others {
-        let grant = Grant {
-            approval_ref: approval_ref.clone(),
-            ..grant()
-        };
-        assert_refused(Site::ready(), &grant, &approval_ref);
-    }
-    let elsewhere = Grant {
-        approval_ref: reference(8, 7001, APPROVED),
+    let with = |approval_ref: &str| Grant {
+        approval_ref: approval_ref.into(),
         ..grant()
     };
+    for other in others {
+        // Nothing of it gets into an address.
+        let site = Arc::new(Site::ready());
+        let status = identity(&site).verify(&with(&other)).unwrap();
+        assert!(!status.verified_approval, "{other}");
+        assert!(site.asked().is_empty(), "{other}");
+    }
+    // Well written, but of something else.
+    for other in [reference(7, 7002, APPROVED), reference(7, 7001, OTHER)] {
+        assert_refused(Site::ready(), &with(&other), &other);
+    }
+    let elsewhere = with(&reference(8, 7001, APPROVED));
     assert_unknown(Site::ready(), &elsewhere, "another pull request");
 }
 
@@ -864,6 +866,13 @@ fn s_p3_05_9_another_file_is_none() {
         ("content", json!("*")),
         ("content", Value::Null),
         ("url", json!("https://api.github.com/x")),
+        (
+            "url",
+            json!(format!(
+                "https://api.github.com/{}",
+                contents(APPROVED).replace(GRANTS, "example/repo")
+            )),
+        ),
         (
             "url",
             json!(format!("https://api.github.com/{}", contents(OTHER))),

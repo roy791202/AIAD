@@ -1,4 +1,5 @@
 //! A file of the repository, as the platform sends it. No access to anything.
+use super::text::address_part;
 use serde_json::Value;
 
 /// The bytes. `None` unless the answer is this file, of this commit, and all of it.
@@ -9,10 +10,10 @@ pub fn content_of(
     commit: &str,
     most: usize,
 ) -> Option<Vec<u8>> {
-    let address = format!("https://api.github.com/repos/{repository}/contents/{file}?ref={commit}");
+    let address = address_part(answer["url"].as_str()?, repository, "contents")?;
     let is_asked = answer["type"] == "file"
         && answer["path"] == file
-        && answer["url"] == address
+        && address == format!("{file}?ref={commit}")
         && answer["encoding"] == "base64";
     let size = usize::try_from(answer["size"].as_u64()?).ok()?;
     if !is_asked || size > most {

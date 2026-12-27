@@ -43149,7 +43149,12 @@
           "given": "a grant whose issuer and approval the real IdentityPort verifies, with a valid certificate",
           "when": "an exactly-matching pr.merge is evaluated",
           "then": "the decision is ALLOWED, subject to the execution gates",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_1_verified_grant_allows",
+            "authority/tests/github_identity.rs::s_p3_05_1_reads_what_was_approved",
+            "authority/tests/github_identity.rs::s_p3_05_1_merged_pull_request_still_counts"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-2",
@@ -43157,7 +43162,17 @@
           "given": "an approval the real IdentityPort does not verify",
           "when": "registration is attempted and a matching request is evaluated",
           "then": "the registry does not accept it and the request is DENIED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_2_forged_approval_denied",
+            "authority/tests/github_identity.rs::s_p3_05_2_approval_taken_back_denies",
+            "authority/tests/github_identity.rs::s_p3_05_2_only_the_account_of_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_2_reference_has_one_form",
+            "authority/tests/github_identity.rs::s_p3_05_2_pull_request_has_to_stay_as_it_was",
+            "authority/tests/github_identity.rs::s_p3_05_2_pull_request_changes_only_the_grant",
+            "authority/tests/github_identity.rs::s_p3_05_2_unreadable_is_not_approved",
+            "authority/tests/github_identity.rs::s_p3_05_2_later_pages_count"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-3",
@@ -43165,7 +43180,13 @@
           "given": "an otherwise valid grant but real certification fails",
           "when": "the request is evaluated",
           "then": "the decision is BLOCKED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_3_cert_fail_blocks",
+            "authority/tests/github_identity.rs::s_p3_05_3_another_program_or_policy",
+            "authority/tests/github_identity.rs::s_p3_05_3_certificate_is_for_its_subject",
+            "authority/tests/github_identity.rs::s_p3_05_3_unknown_certificate_denies"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-4",
@@ -43213,7 +43234,16 @@
           "given": "an approved grant of which any field was changed afterwards",
           "when": "it is registered or evaluated",
           "then": "the approval is not verified and the request is DENIED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_9_approval_bound_to_content",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_says_something_else",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_has_one_form",
+            "authority/tests/github_identity.rs::s_p3_05_9_another_file_is_none",
+            "authority/tests/github_identity.rs::s_p3_05_9_new_version_needs_its_own_approval",
+            "authority/tests/github_identity.rs::s_p3_05_9_approved_but_expired",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_is_left_to_the_owner"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-10",
@@ -43977,7 +44007,7 @@
         {
           "at": "2026-12-26T02:29:09+08:00",
           "by": "dev-agent",
-          "text": "READY_FOR_TDD。先 RED（22 個測試因斷言失敗），再 GREEN。新增 22 個測試。故意改壞 67 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
+          "text": "READY_FOR_TDD。先 RED（22 個測試因斷言失敗），再 GREEN。新增 22 個測試。故意改壞 68 種行為，每種都有測試失敗，內容已還原。情境狀態等獨立驗證後才改 Green。"
         },
         {
           "at": "2026-12-26T03:00:18+08:00",
@@ -44965,14 +44995,15 @@
       "level": "Task",
       "title": "T11 真實 identity＋certification（驗證通過/偽造拒/憑證失敗）",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-25T23:06:18+08:00",
+      "startedAt": "2026-12-27T11:26:38+08:00",
+      "updatedAt": "2026-12-27T11:46:19+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 6
       },
@@ -44997,6 +45028,31 @@
           "at": "2026-12-25T23:06:18+08:00",
           "by": "dev-agent",
           "text": "PD-P3-SPEC-GAPS-01：核准必須綁定 grant 全部欄位（逐欄比對，不需要雜湊）。做法待 Owner 決定（D-P3-8），決定前不可開工。規格見 07 與 09。仍是 Backlog、未派工。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-05-1、-2、-3、-9。新增 adapters/github 的 identity（Owner 是否核准這份 grant）與 certification（引擎的憑證與執行中的程式、政策是否相符）。沒有改 ports/、core/、.feature、政策檔；沒有開 mode、沒有填 repo，目前沒有任何程式使用它們，測試只用替身。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "有效憑證（D-P3-24 之外的補充決定 1）：憑證的帳號編號必須是 grant 的 subject 對應的帳號，並通過 T12c 的權限檢查；明確不符是 BLOCKED，讀不到是 DENIED。指令白名單只多一個固定的唯讀位址 user。錯誤訊息不含 token 或帳號資料。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "授權檔（補充決定 2）：固定為 settings/merge_grant.json（本張不建立），只以核准的 commit 讀取，已在引擎內建的受保護清單內。那張 PR 要在指定的 repo、只改這一個檔，審查的 commit＝PR 目前的 head＝讀取的 commit；關閉而未合併不算核准。重複、多餘、大小寫不同的欄位與過大的檔案一律拒絕。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "approval_ref（補充決定 3）：只有一種寫法 pull/<編號>/review/<編號>/commit/<commit>，三者都核對，而且該筆必須仍是 Owner 最新的一筆有效審查。編號在審查後才有，所以檔案內是其餘 13 欄；連同 approval_ref 共 14 欄逐欄比對。登記時與每次判定時都重新讀取。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試再實作；之後故意改壞 68 種行為確認測試有效，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
         }
       ],
       "history": [
@@ -45006,6 +45062,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
