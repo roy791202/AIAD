@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T16:19:25Z",
+  "updatedAt": "2026-12-27T16:22:00Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -28218,16 +28218,16 @@
       "level": "Task",
       "title": "GIT：審核式 git notes prune（不 -n／不 --force）",
       "parentId": "S-GIT-WRITE-NOTES-PRUNE-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
-      "lightReason": "",
+      "lightReason": "開發者自測通過，等獨立驗證。",
       "createdAt": "2026-12-27T16:19:25Z",
-      "updatedAt": "2026-12-27T16:19:25Z",
+      "updatedAt": "2026-12-27T16:22:00Z",
       "startedAt": "2026-12-27T16:19:25Z",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "None",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -28241,6 +28241,11 @@
           "at": "2026-12-27T16:19:25Z",
           "by": "dev-agent",
           "text": "TDD-lock GitWritePort.notes_prune. Allowed: sgenaxis-ports git.rs (add notes_prune + trait docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-NOTES-PRUNE-01.md. Command: git notes prune --. Never -n/--dry-run/-v/--verbose/--force. Never fetch/push. Never notes add/remove/append. Independent TDD later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-27T16:22:00Z",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Developer self-test Green (5 pd_git_notes_prune_01 tests). Branch pushed: feature/PD-GIT-NOTES-PRUNE-01-notes-prune. Draft PR could not be created: GitHub App token returns 403 createPullRequest. Open from https://github.com/roy791202/AIAD/compare/main...feature/PD-GIT-NOTES-PRUNE-01-notes-prune then fill prUrl. Evidence: reports/dispatch-pd/PD-GIT-NOTES-PRUNE-01.md (local)."
         }
       ],
       "history": [
@@ -28257,6 +28262,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Claimed; RED then GREEN for notes_prune."
+        },
+        {
+          "at": "2026-12-27T16:22:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD. Branch pushed; draft PR blocked by GitHub App 403 on createPullRequest."
         }
       ]
     },
