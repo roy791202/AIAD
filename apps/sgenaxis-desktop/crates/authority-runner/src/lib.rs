@@ -6,9 +6,11 @@
 //! repository that is not listed, a value that is not known and the local stop all end in a
 //! denied request.
 //!
-//! Nothing here starts a program or connects anywhere; what does is handed in.
+//! Only `gh_runner` starts a program, and nothing here uses it yet.
+#![deny(unsafe_code)]
 pub mod clock;
 pub mod fingerprint;
+pub mod gh_runner;
 pub mod local_stop;
 pub mod policy;
 pub mod policy_file;
