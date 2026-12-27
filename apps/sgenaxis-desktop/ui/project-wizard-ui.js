@@ -93,30 +93,14 @@
 
   const trimmed = (value) => (value === undefined || value === null ? "" : String(value).trim());
 
-  // Build the per-step WizardDraftPatch (camelCase; host maps by step). Empty
-  // text fields are omitted so a blank step is a no-op; `name` is always sent so
-  // the host validator runs on the real value.
+  // Build the per-step WizardDraftPatch (camelCase; host maps by step). Every
+  // field of the step is sent, because the host keeps what it is not sent: a blank text
+  // takes the answer back, and so does null for the checkbox (not decided).
   function buildPatch(stepKey, collected) {
     const patch = {};
-    const put = (key) => {
-      const v = trimmed(collected[key]);
-      if (v) patch[key] = v;
-    };
-    if (stepKey === "basics") {
-      patch.name = trimmed(collected.name);
-      put("purpose");
-    } else if (stepKey === "delivery") {
-      ["deliveryForm", "deliveryPlatform", "deliveryLanguage", "deliveryFramework"].forEach(put);
-      if (collected.deliveryHasUi) patch.deliveryHasUi = true;
-    } else if (stepKey === "topology") {
-      put("topology");
-    } else if (stepKey === "requirements") {
-      if (trimmed(collected.requirementIntent)) {
-        put("requirementIntent");
-        put("requirementAcceptance");
-      }
-    } else if (stepKey === "technology-ui") {
-      ["deliveryHost", "deliveryHostVersion", "deliveryToolchain"].forEach(put);
+    const step = STEPS.find((candidate) => candidate.key === stepKey);
+    for (const f of step ? step.fields : []) {
+      patch[f.name] = f.type === "checkbox" ? (collected[f.name] ? true : null) : trimmed(collected[f.name]);
     }
     return patch;
   }
@@ -358,8 +342,8 @@
           if (!res.validation.ok) {
             const bad = res.validation.invalidField || "輸入";
             setStatus(res.validation.message || "此步驟驗證未通過（" + bad + "）。請修正後再繼續。");
-            // Basics name is required; other steps may still advance with partial data.
-            if (STEPS[index].key === "basics") {
+            // These two would lose something; other steps may still advance with partial data.
+            if (STEPS[index].key === "basics" || STEPS[index].key === "requirements") {
               busy = false;
               controls();
               return;
