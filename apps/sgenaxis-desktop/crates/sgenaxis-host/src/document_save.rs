@@ -88,7 +88,12 @@ fn write_backup(
     let (stem, extension) = rel_path.rsplit_once('.').unwrap_or((rel_path, "bak"));
     for number in 1..10_000 {
         let rel = format!("{stem}.backup-{number}.{extension}");
-        match fs.create_new(&join_project_rel(project_root, &rel)?, original) {
+        let path = join_project_rel(project_root, &rel)?;
+        // Also a folder; a file that appears after this is refused below.
+        if matches!(fs.exists(&path), Ok(true)) {
+            continue;
+        }
+        match fs.create_new(&path, original) {
             Ok(()) => return Ok(rel),
             Err(PortError::AlreadyExists(_)) => {}
             Err(e) => return Err(HostError::Settings(format!("無法備份原檔，沒有覆蓋：{e}"))),
