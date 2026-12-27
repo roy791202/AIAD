@@ -92,7 +92,7 @@
 | 04-9 | `s_p3_04_9_two_processes_one_send` | U | 兩個 store 開同一檔案 → 只有一個保留成功 |
 | 04-10 | `s_p3_04_10_stuck_is_reported` | U | 先 `reconcile`；超過期限 → 一筆通知；executor 未呼叫 |
 | 04-11 | `s_p3_04_11_no_reliable_time_reported` | U | 時間不可靠 → 立刻通知 |
-| 04-12 | `s_p3_04_12_manual_settlement` | U | 結案另存一筆；沒有證明、類型與紀錄或平台狀態不符 → 不接受；逐格對照（09 §9.1） |
+| 04-12 | `s_p3_04_12_manual_settlement` | U | 結案另存一筆；沒有證明、類型與紀錄或平台狀態不符 → 不接受；整個平台讀不到、證明無法核對 → 不接受；只有該 repo 或 PR 讀不到 → 嘗試 `reconcile` 後可結案；逐格對照（09 §9.1） |
 | 04-13 | `s_p3_04_13_audit_single_writer` | U | 鎖被占用 → 錯誤；檔案每行完整 |
 | 04-14 | `s_p3_04_14_audit_incremental` | U | 追加讀取量不隨檔案成長；外部改動 → 完整檢查 |
 | 04-15 | `s_p3_04_15_records_agree` | U | 09 §9.1 每一列各有一致與不一致；啟動時、送出前、定期檢查前；觀察紀錄先排除；中斷留下的 `InFlight` 可繼續；重新判定的 WAIT、RECONCILE 可繼續；ALLOWED 後中斷會停下，人工結案後恢復 |
