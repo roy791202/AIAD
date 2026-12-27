@@ -95,9 +95,9 @@
 | 04-12 | `s_p3_04_12_manual_settlement` | U | 結案另存一筆；沒有證明 → 不接受 |
 | 04-13 | `s_p3_04_13_audit_single_writer` | U | 鎖被占用 → 錯誤；檔案每行完整 |
 | 04-14 | `s_p3_04_14_audit_incremental` | U | 追加讀取量不隨檔案成長；外部改動 → 完整檢查 |
-| 04-15 | `s_p3_04_15_records_agree` | U | 09 §9.1 每一列各有一致與不一致；啟動時、送出前、定期檢查前；觀察紀錄先排除；中斷留下的 `InFlight` 可繼續 |
-| 04-16 | `s_p3_04_16_failed_check_stops_repository` | U | 同 repo 不送出、重啟後相同、別的 repo 不受影響；有證明的結案之後恢復（與 T23 一起） |
-| 04-17 | `s_p3_04_17_created_once` | U | 五份檔案各自缺少、各自已存在 |
+| 04-15 | `s_p3_04_15_records_agree` | U | 09 §9.1 每一列各有一致與不一致；啟動時、送出前、定期檢查前；觀察紀錄先排除；中斷留下的 `InFlight` 可繼續；重新判定的 WAIT、RECONCILE 可繼續；ALLOWED 後中斷會停下，人工結案後恢復 |
+| 04-16 | `s_p3_04_16_failed_check_stops_repository` | U | 檢查失敗、還在跑、結果不明都不送出；重啟後相同、別的 repo 不受影響；有證明的結案之後恢復（與 T23 一起） |
+| 04-17 | `s_p3_04_17_created_once` | U | 六份檔案（含人工結案紀錄）各自缺少、各自已存在 |
 
 **S-P3-05 真實授權來源**
 | 05-1 | `s_p3_05_1_verified_grant_allows` | U＋I | 真驗證通過 grant → ALLOWED（端到端） |
@@ -121,7 +121,7 @@
 | 06-7 | `s_p3_06_7_designated_executors` | S | 完整清單比對，多一個或少一個都失敗 |
 | 06-8 | `s_p3_06_8_no_fakes_with_real_executor` | U＋S | 逐一換成 fake 或缺少 → 不啟動 |
 | 06-9 | `s_p3_06_9_request_stored_first` | U | 判定不是 ALLOWED → 不保存；寫不進去 → 不送出；重啟後可對帳 |
-| 06-10 | `s_p3_06_10_credentials_and_identities` | U | 逐一不符；每個 repo 都檢查；格式不符 → 不啟動 `gh` |
+| 06-10 | `s_p3_06_10_credentials_and_identities` | U | 逐一不符；每個 repo 都檢查；設定內的身分兩兩相同（審查者可以是 Owner）；格式不符 → 不啟動 `gh` |
 | 06-11 | `s_p3_06_11_only_one_runs` | U | 第二個不送出、非 0 結束碼；前一個結束後可再啟動 |
 
 **S-P3-07 整合驗證（全 I：test repo、`#[ignore]`、明確啟用才跑）**

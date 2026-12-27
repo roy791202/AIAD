@@ -101,21 +101,21 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
     When an event is appended
     Then the healthy file is not read as a whole for each event, and the damaged or changed one is refused
 
-  # Decided by the Owner 2026-12-27: the comparison of the records (09-open-decisions.md)
+  # Detail for the Owner to approve with PR #440: the comparison of the records (09-open-decisions.md)
   @S-P3-04-15
   Scenario: Records that do not agree stop everything
     Given stored requests, operation records, audit events, grants and revocations of which one is missing, older or does not match the others
     When the assembly starts, or is about to send or to reconcile
     Then nothing is sent, no record is changed and the Owner is told which comparison failed
 
-  # Decided by the Owner 2026-12-27: D-P3-20 = A (09-open-decisions.md)
+  # Decided by the Owner 2026-12-27: D-P3-20 = A for a failed check; the unfinished one is a detail for the Owner to approve with PR #440 (09-open-decisions.md)
   @S-P3-04-16
-  Scenario: A failed check after a merge stops its repository until the Owner has settled it
-    Given a completed merge whose check afterwards failed, and another PR of the same repository that would otherwise be ALLOWED
+  Scenario: A failed or unfinished check after a merge stops its repository
+    Given a merge whose check afterwards failed or has no result yet, and another PR of the same repository that would otherwise be ALLOWED
     When the other PR is evaluated, also after a restart
-    Then nothing is sent for that repository until a proven settlement, and other repositories are not affected
+    Then nothing is sent for that repository before the check has passed or the Owner has settled it with proof, and other repositories are not affected
 
-  # Decided by the Owner 2026-12-27: the first creation of the records (09-open-decisions.md)
+  # Detail for the Owner to approve with PR #440: the first creation of the records (09-open-decisions.md)
   @S-P3-04-17
   Scenario: Record files are created only once and only by an explicit act of the Owner
     Given a normal start with a record file missing, or an act of creation where any record file exists
