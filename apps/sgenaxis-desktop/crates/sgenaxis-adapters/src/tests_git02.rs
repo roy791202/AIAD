@@ -3724,6 +3724,22 @@ mod std_write_temp {
             ("http.extraHeader", "X-Auth: secret"),
             ("core.sshCommand", "ssh -A"),
             ("url.https://evil.example/.insteadOf", "https://github.com/"),
+            (
+                "url.https://evil.example/.pushInsteadOf",
+                "https://github.com/",
+            ),
+            (
+                "URL.https://evil.example/.PUSHINSTEADOF",
+                "https://github.com/",
+            ),
+            ("include.path", "/tmp/evil.gitconfig"),
+            ("INCLUDE.PATH", "/tmp/evil.gitconfig"),
+            ("includeIf.gitdir:/tmp/evil.git.path", "/tmp/evil.gitconfig"),
+            ("includeIf.onbranch:main.path", "/tmp/evil.gitconfig"),
+            (
+                "IncludeIf.hasconfig:remote.*.url:https://evil.example/**.path",
+                "/tmp/evil.gitconfig",
+            ),
             ("-c", "value"),
             ("user.name", "Hacker"),
             ("user.email", "hacker@example.invalid"),

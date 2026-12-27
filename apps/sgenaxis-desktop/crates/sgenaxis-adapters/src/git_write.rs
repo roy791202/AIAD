@@ -59,15 +59,29 @@ fn config_token_not_single_line(value: &str) -> bool {
     value.contains('\n') || value.contains('\0')
 }
 
-/// Keys that would write identity, credential helpers, or rewrite URLs.
+/// Keys that would write identity, credential helpers, rewrite URLs,
+/// or include extra config that could inject those later.
 pub(crate) fn config_key_out_of_scope(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     matches!(
         lower.as_str(),
         "user.name" | "user.email" | "credential.helper" | "http.extraheader" | "core.sshcommand"
     ) || lower.starts_with("credential.")
-        || (lower.starts_with("url.") && lower.ends_with(".insteadof"))
+        || lower.starts_with("include.")
+        || lower.starts_with("includeif.")
         || (lower.starts_with("http.") && lower.ends_with(".extraheader"))
+        || url_rewrite_config_key(&lower)
+}
+
+/// `url.*` whose last segment is `insteadOf` or `pushInsteadOf` (any case).
+fn url_rewrite_config_key(lower: &str) -> bool {
+    if !lower.starts_with("url.") {
+        return false;
+    }
+    matches!(
+        lower.rsplit('.').next(),
+        Some("insteadof") | Some("pushinsteadof")
+    )
 }
 
 /// Reject empty, multi-line, and option-like directories before `init`.

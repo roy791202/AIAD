@@ -7,7 +7,8 @@
 //! - Settings: `git config --local` for identity; `git config --local --`
 //!   for one-key `config_set`; direct `.gitignore` write. Never `--global` /
 //!   `--system` / `--worktree` / `--file` / `--unset` / `--remove-section`.
-//!   Never credential helpers. Never `git rm --cached`.
+//!   Never credential helpers, URL rewrites, or `include` / `includeIf`.
+//!   Never `git rm --cached`.
 //! - Stash: `git stash apply/pop/drop -- stash@{n}` and
 //!   `git stash push -m <message>` (tracked-only). Never `-q` / `--quiet`.
 //!   Never `-u` / `--all`. Never `stash clear`. Never force.
@@ -755,7 +756,8 @@ impl GitWritePort for StdGitWrite {
         crate::git_write::require_config_set(key, value)?;
         // `--local` only. `--` stops option parse so a key/value like
         // `--global` cannot widen scope. Never `--system` / `--worktree` /
-        // `--file` / `--unset` / `--remove-section`. Never credential helpers.
+        // `--file` / `--unset` / `--remove-section`. Never credential helpers,
+        // URL rewrites, or `include` / `includeIf`.
         self.run(repo, &["config", "--local", "--", key, value])?;
         Ok(())
     }
