@@ -1214,6 +1214,16 @@ pub fn host_set_settings(
 ) -> Result<SettingsDto, String> {
     authorize("host_set_settings").map_err(|e| e.to_string())?;
     let mut root = state.inner.lock().map_err(|_| poison_host())?;
+    store_settings(&mut root, ui_theme, locale, board_path, project_root)
+}
+
+fn store_settings(
+    root: &mut CompositionRoot,
+    ui_theme: String,
+    locale: String,
+    board_path: Option<String>,
+    project_root: Option<String>,
+) -> Result<SettingsDto, String> {
     let mut next = root.host_settings().clone();
     next.ui_theme = ui_theme;
     next.locale = locale;
@@ -1585,13 +1595,26 @@ pub fn wizard_cancel(
 /// `activate=true` → Live（rejects invalid paths）；`false` → DryRun（`revoke_agent_live`）.
 #[tauri::command]
 pub fn host_set_agent_settings(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: SetAgentSettingsArgs,
 ) -> Result<SettingsDto, String> {
     authorize("host_set_agent_settings").map_err(|e| e.to_string())?;
+    let caller = Caller::of(&window).map_err(|_| ONLY_MAIN_WINDOW.to_string())?;
     let mut root = state.inner.lock().map_err(|_| poison_host())?;
+    store_agent_settings(&caller, &mut root, &args)
+}
+
+const ONLY_MAIN_WINDOW: &str = "只有主視窗可以變更工具設定。設定沒有儲存。";
+
+fn store_agent_settings(
+    caller: &Caller,
+    root: &mut CompositionRoot,
+    args: &SetAgentSettingsArgs,
+) -> Result<SettingsDto, String> {
+    let _ = caller;
     let mut next = root.host_settings().clone();
-    apply_agent_args(&mut next.agent, &args)?;
+    apply_agent_args(&mut next.agent, args)?;
     if args.activate {
         next.try_activate_agent(root.fs())
             .map_err(|e| e.to_string())?;
@@ -7387,6 +7410,281 @@ mod board_live_json_ipc_tests {
                 norm(expected),
                 "{proj:?}／{saved:?} 存回的路徑"
             );
+        }
+    }
+}
+
+/// PD-SETTINGS-AGENT-PATHS-01: who may save the paths of the tools, and which paths.
+#[cfg(test)]
+mod agent_paths_tests {
+    use super::*;
+    use crate::tool_path::tests::TempFolder;
+    use serde_json::json;
+
+    const COMMAND: &str = "host_set_agent_settings";
+
+    fn main_window() -> Caller {
+        Caller {
+            label: "main".into(),
+            scheme: "http".into(),
+            host: "tauri.localhost".into(),
+            port: None,
+        }
+    }
+
+    /// What the settings page sends: everything as it is, except `change`.
+    fn args(root: &CompositionRoot, change: serde_json::Value) -> SetAgentSettingsArgs {
+        let now = serde_json::to_value(SettingsDto::from(root.host_settings())).unwrap();
+        let mut args = now["agent_cli"].as_object().unwrap().clone();
+        args.insert("activate".into(), now["agent_active"].clone());
+        for key in ["transport", "server_name", "endpoint", "approved_tools"] {
+            args.insert(key.into(), now["agent_mcp"][key].clone());
+        }
+        args.extend(change.as_object().unwrap().clone());
+        serde_json::from_value(args.into()).unwrap()
+    }
+
+    fn save(root: &mut CompositionRoot, change: serde_json::Value) -> Result<SettingsDto, String> {
+        let args = args(root, change);
+        store_agent_settings(&main_window(), root, &args)
+    }
+
+    fn on_disk(root: &CompositionRoot) -> Vec<u8> {
+        let dir = root.ports.path.config_dir(eluslot_host::APP_NAME).unwrap();
+        let file = root.ports.path.join(&dir, &[eluslot_host::HOST_SETTINGS_FILE]);
+        root.fs().read(&file).unwrap()
+    }
+
+    #[test]
+    fn a_path_is_saved_alone() {
+        let temp = TempFolder::new();
+        for key in ["claude_path", "cursor_agent_path", "codex_path", "antigravity_path"] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut expected = serde_json::to_value(root.host_settings()).unwrap();
+            let program = temp.program(key);
+            save(&mut root, json!({ key: program })).unwrap();
+            let tool = key.trim_end_matches("_path");
+            expected["agent"]["cli"][tool]["path"] = json!(program);
+            assert_eq!(serde_json::to_value(root.host_settings()).unwrap(), expected);
+            let disk: serde_json::Value = serde_json::from_slice(&on_disk(&root)).unwrap();
+            assert_eq!(disk, expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_refused_path_changes_nothing_and_says_why() {
+        let temp = TempFolder::new();
+        let missing = temp.0.join("missing.exe").to_str().unwrap().to_owned();
+        let folder = temp.0.to_str().unwrap().to_owned();
+        for (key, name) in [
+            ("claude_path", "Claude"),
+            ("cursor_agent_path", "Cursor Agent"),
+            ("codex_path", "Codex"),
+            ("antigravity_path", "Antigravity"),
+        ] {
+            for (path, reason) in [
+                ("", "完整路徑"),
+                ("other-tool", "完整路徑"),
+                (missing.as_str(), "找不到"),
+                (folder.as_str(), "不是檔案"),
+            ] {
+                let mut root = CompositionRoot::boot_fake().unwrap();
+                let (memory, disk) = (root.host_settings().clone(), on_disk(&root));
+                // Together with a change that would be accepted.
+                let error =
+                    save(&mut root, json!({ key: path, "server_name": "other" })).unwrap_err();
+                assert!(error.starts_with(name), "{error}");
+                assert!(error.contains(reason), "{error}");
+                assert!(error.contains("沒有儲存"), "{error}");
+                assert_eq!(root.host_settings(), &memory);
+                assert_eq!(on_disk(&root), disk);
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_main_window_may_save() {
+        let temp = TempFolder::new();
+        let program = temp.program("claude");
+        let window = |label: &str, host: &str, port| Caller {
+            label: label.into(),
+            host: host.into(),
+            port,
+            ..main_window()
+        };
+        for caller in [
+            window("ui-editor", "tauri.localhost", None),
+            window("ui-viewer", "tauri.localhost", None),
+            window("", "tauri.localhost", None),
+            window("main", "example.com", None),
+            window("main", "tauri.localhost", Some(8080)),
+        ] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let before = root.host_settings().clone();
+            let args = args(&root, json!({ "claude_path": program }));
+            let error = store_agent_settings(&caller, &mut root, &args).unwrap_err();
+            assert!(error.contains("只有主視窗"), "{error}");
+            assert_eq!(root.host_settings(), &before);
+        }
+    }
+
+    /// One permission with this command alone, given to the main window alone.
+    #[test]
+    fn the_command_is_permitted_to_the_main_window_only() {
+        let permissions = [
+            include_str!("../permissions/host.toml"),
+            include_str!("../permissions/dispatch.toml"),
+        ]
+        .join("\n");
+        let with_command: Vec<&str> = permissions
+            .split("[[")
+            .filter(|part| part.contains(&format!("\"{COMMAND}\"")))
+            .collect();
+        assert_eq!(with_command.len(), 1, "{with_command:?}");
+        assert!(with_command[0].contains(&format!("commands.allow = [\"{COMMAND}\"]")));
+        let id = "allow-host-set-agent-settings";
+        assert!(with_command[0].contains(&format!("identifier = \"{id}\"")));
+        assert_eq!(permissions.matches(id).count(), 1, "in no shared set");
+
+        let mut windows = Vec::new();
+        for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities")).unwrap()
+        {
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            let capability: serde_json::Value = serde_json::from_str(&text).unwrap();
+            if text.contains(id) {
+                windows.push(capability["windows"].clone());
+            }
+        }
+        assert_eq!(windows, [json!(["main"])]);
+    }
+
+    #[test]
+    fn a_page_save_leaves_live_as_it_is() {
+        let temp = TempFolder::new();
+        let (one, two) = (temp.program("one"), temp.program("two"));
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        for program in [&one, &two] {
+            root.fs().write_atomic(program, b"").unwrap();
+        }
+        assert!(!save(&mut root, json!({ "claude_path": one })).unwrap().agent_active);
+        assert!(save(&mut root, json!({ "activate": true })).unwrap().agent_active);
+        assert!(save(&mut root, json!({ "claude_path": two })).unwrap().agent_active);
+        assert!(!save(&mut root, json!({ "activate": false })).unwrap().agent_active);
+    }
+
+    #[test]
+    fn live_needs_a_program_also_if_its_path_is_not_new() {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        // The name that is there from the beginning, and something with this name.
+        root.fs().write_atomic("claude", b"").unwrap();
+        let before = root.host_settings().clone();
+        let error = save(&mut root, json!({ "activate": true })).unwrap_err();
+        assert!(error.contains("完整路徑"), "{error}");
+        assert_eq!(root.host_settings(), &before);
+    }
+
+    #[test]
+    fn a_page_save_keeps_the_secret() {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let secret = |root: &CompositionRoot| root.host_settings().agent.mcp.secret_token.clone();
+        for (change, expected) in [
+            (json!({ "secret_token": "fake-value" }), Some("fake-value")),
+            (json!({}), Some("fake-value")),
+            (json!({ "secret_token": null }), Some("fake-value")),
+            (json!({ "secret_token": "other-fake" }), Some("other-fake")),
+            (json!({ "secret_token": "" }), None),
+        ] {
+            save(&mut root, change).unwrap();
+            assert!(secret(&root).as_deref() == expected, "another secret");
+        }
+    }
+
+    const EXAMPLE: &str = "PROJECT-BOARD.xml";
+
+    fn bind(root: &mut CompositionRoot, project: Option<&str>) -> SettingsDto {
+        let board = Some(root.host_settings().board_path.clone());
+        store_settings(root, "dark".into(), "en".into(), board, project.map(Into::into)).unwrap()
+    }
+
+    #[test]
+    fn the_example_board_is_cleared_only_if_there_is_no_such_file() {
+        let project = if cfg!(windows) { r"C:\work\one" } else { "/work/one" };
+        for (saved, exists, bound, expected) in [
+            (EXAMPLE, false, Some(project), ""),
+            (EXAMPLE, true, Some(project), EXAMPLE),
+            (EXAMPLE, false, None, EXAMPLE),
+            (EXAMPLE, false, Some(""), EXAMPLE),
+            ("boards/mine.json", false, Some(project), "boards/mine.json"),
+        ] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut settings = root.host_settings().clone();
+            settings.board_path = saved.into();
+            root.set_host_settings(settings).unwrap();
+            if exists {
+                let file = resolve_board_path_under_root(project, EXAMPLE);
+                root.fs().write_atomic(&file, b"mine").unwrap();
+            }
+            let dto = bind(&mut root, bound);
+            assert_eq!(dto.board_path, expected, "{saved} {exists} {bound:?}");
+            assert_eq!(root.host_settings().board_path, expected);
+        }
+    }
+
+    #[test]
+    fn a_board_that_cannot_be_read_is_not_cleared() {
+        struct Locked(eluslot_adapters::FakeFileSystem);
+        impl FileSystemPort for Locked {
+            fn exists(&self, _: &str) -> Result<bool, eluslot_ports::PortError> {
+                Ok(false)
+            }
+            fn read_to_string(&self, path: &str) -> Result<String, eluslot_ports::PortError> {
+                self.0.read_to_string(path)
+            }
+            fn read(&self, path: &str) -> Result<Vec<u8>, eluslot_ports::PortError> {
+                Err(eluslot_ports::PortError::PermissionDenied(path.into()))
+            }
+            fn write_atomic(&self, path: &str, b: &[u8]) -> Result<(), eluslot_ports::PortError> {
+                self.0.write_atomic(path, b)
+            }
+            fn create_dir_all(&self, path: &str) -> Result<(), eluslot_ports::PortError> {
+                self.0.create_dir_all(path)
+            }
+            fn is_file(&self, _: &str) -> Result<bool, eluslot_ports::PortError> {
+                Ok(false)
+            }
+            fn remove_file(&self, path: &str) -> Result<(), eluslot_ports::PortError> {
+                self.0.remove_file(path)
+            }
+        }
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut settings = root.host_settings().clone();
+        settings.board_path = EXAMPLE.into();
+        root.set_host_settings(settings).unwrap();
+        root.ports.fs = Box::new(Locked(eluslot_adapters::FakeFileSystem::new()));
+        assert_eq!(bind(&mut root, Some("/work/one")).board_path, EXAMPLE);
+    }
+
+    #[test]
+    fn reasons_are_in_the_language_of_the_page() {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut errors = Vec::new();
+        for (board, project) in [
+            (None, Some("/demo/root")),
+            (None, Some("https://example.com/p")),
+            (Some("http://example.com/b"), None),
+        ] {
+            let (board, project) = (board.map(String::from), project.map(String::from));
+            let saved = store_settings(&mut root, "dark".into(), "en".into(), board, project);
+            errors.push(saved.unwrap_err());
+        }
+        errors.push(save(&mut root, json!({ "selected": "other" })).unwrap_err());
+        root.shutdown().unwrap();
+        errors.push(save(&mut root, json!({ "server_name": "x" })).unwrap_err());
+        for error in errors {
+            assert!(error.contains("沒有儲存"), "{error}");
+            for word in ["must", "unknown", "settings", "requires"] {
+                assert!(!error.contains(word), "{error}");
+            }
         }
     }
 }

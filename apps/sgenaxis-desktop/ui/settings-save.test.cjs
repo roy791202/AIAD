@@ -110,9 +110,20 @@ function start(disk, options) {
       if (args.locale != null) s.locale = args.locale;
       if (args.boardPath != null) s.board_path = args.boardPath;
       if (args.projectRoot != null) s.project_root = args.projectRoot;
+      if (args.projectRoot && s.board_path === EXAMPLE_BOARD && !opts.exampleExists) s.board_path = "";
       return command === "file_save"
         ? { status: "ok", board_write_back: false, persisted_kind: "host-settings", settings: plain(s) }
         : plain(s);
+    }
+    if (command === "host_set_agent_settings") {
+      const a = args.args;
+      s.agent_cli = { selected: a.selected, claude_path: a.claude_path, cursor_agent_path: a.cursor_agent_path,
+        codex_path: a.codex_path, antigravity_path: a.antigravity_path };
+      s.agent_mcp = { transport: a.transport, server_name: a.server_name, endpoint: a.endpoint,
+        approved_tools: plain(a.approved_tools), has_secret: a.secret_token == null ? s.agent_mcp.has_secret : !!a.secret_token };
+      s.agent_active = a.activate;
+      s.run_mode = a.activate ? "live" : "dry-run";
+      return plain(s);
     }
     throw new Error("unexpected command " + command);
   };
@@ -165,7 +176,7 @@ const newDisk = (extra, local) => ({ host: hostSettings(extra), local: local || 
 const writes = (h) => h.calls.filter((c) => c.command !== "host_get_settings");
 
 test("the permission files are understood", () => {
-  for (const c of ["host_get_settings", "host_set_settings", "file_save"]) assert.ok(PERMITTED.has(c), c);
+  for (const c of ["host_get_settings", "host_set_settings", "host_set_agent_settings", "file_save"]) assert.ok(PERMITTED.has(c), c);
   assert.ok(!PERMITTED.has("no_such_command"));
 });
 
@@ -215,6 +226,76 @@ test("a changed language is in the host settings and is there after a restart", 
   await again.openPage();
   assert.equal(again.draft().personal["ui.language"], "zh-TW");
   assert.deepEqual(again.disk.host, hostSettings({ locale: "zh-TW" }));
+});
+
+test("a changed Claude path is in the host settings and is there after a restart", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  h.category("agent");
+  assert.ok(h.content().includes("C:/tools/claude.exe"), "the page shows the path of the host");
+  h.type("agent.claudePath", "C:/new/claude.exe");
+  assert.deepEqual(writes(h), [], "nothing is written before the user saves");
+  await h.save();
+  const expected = hostSettings();
+  expected.agent_cli.claude_path = "C:/new/claude.exe";
+  assert.deepEqual(h.disk.host, expected, "only this field changes");
+  assert.match(h.messages(), /已儲存/);
+
+  const again = start(h.disk);
+  await again.openPage();
+  again.category("agent");
+  assert.ok(again.content().includes("C:/new/claude.exe"));
+  assert.deepEqual(again.disk.host, expected);
+});
+
+test("each agent field is saved alone", async () => {
+  for (const [category, key, value, change] of [
+    ["agent", "agent.cursorPath", "C:/new/x.exe", (s) => { s.agent_cli.cursor_agent_path = "C:/new/x.exe"; }],
+    ["agent", "agent.codexPath", "C:/new/x.exe", (s) => { s.agent_cli.codex_path = "C:/new/x.exe"; }],
+    ["agent", "agent.antigravityPath", "C:/new/x.exe", (s) => { s.agent_cli.antigravity_path = "C:/new/x.exe"; }],
+    ["agent", "agent.provider", "cursor", (s) => { s.agent_cli.selected = "cursor-agent"; }],
+  ]) {
+    const h = start(newDisk({ agent_active: true, run_mode: "live" }));
+    await h.openPage();
+    h.category(category);
+    if (key.endsWith("Path")) h.type(key, value);
+    else h.choose(key, value);
+    await h.save();
+    const expected = hostSettings({ agent_active: true, run_mode: "live" });
+    change(expected);
+    assert.deepEqual(h.disk.host, expected, key);
+    const again = start(h.disk);
+    await again.openPage();
+    assert.equal(again.draft().personal[key], value, key + " after a restart");
+  }
+});
+
+test("a refused path says why, keeps the draft and does not say saved", async () => {
+  const why = "Claude 執行檔：找不到這個檔案。設定沒有儲存。";
+  const h = start(newDisk(), { fail: (command) => command === "host_set_agent_settings" && why });
+  await h.openPage();
+  h.category("agent");
+  h.type("agent.claudePath", "C:/nope.exe");
+  for (const save of [h.save, h.menuSave]) {
+    await save();
+    assert.ok(h.messages().includes(why), h.messages());
+    assert.doesNotMatch(h.messages(), /已儲存/);
+    assert.deepEqual(h.disk.host, hostSettings());
+    assert.equal(h.draft().personal["agent.claudePath"], "C:/nope.exe");
+    assert.match(h.node("settings-ux-save-status").textContent, /1 項未儲存/);
+  }
+});
+
+test("a save that stops half way says why and shows what the host has", async () => {
+  const h = start(newDisk({ ui_theme: "dark" }), { fail: (command) => command === "host_set_settings" && "disk is full" });
+  await h.openPage();
+  h.type("agent.claudePath", "C:/new/claude.exe");
+  h.choose("ui.theme", "lavender");
+  await h.save();
+  assert.match(h.messages(), /disk is full/);
+  assert.doesNotMatch(h.messages(), /已儲存/);
+  assert.equal(h.disk.host.agent_cli.claude_path, "C:/new/claude.exe");
+  assert.match(h.node("settings-ux-save-status").textContent, /1 項未儲存/);
 });
 
 test("each theme is saved alone and is there after a restart", async () => {
@@ -328,7 +409,7 @@ test("without the host nothing is called saved", async () => {
 test("fields the program does not use yet are marked and not called saved", async () => {
   const h = start(newDisk());
   await h.openPage();
-  for (const id of ["agent", "permissions", "mcp", "git", "runtime", "editor"]) {
+  for (const id of ["permissions", "mcp", "git", "runtime", "editor"]) {
     h.category(id);
     const rows = h.content().split("data-setting=").slice(1);
     assert.ok(rows.length > 0 && rows.every((row) => row.includes("尚未生效")), id);
@@ -337,8 +418,11 @@ test("fields the program does not use yet are marked and not called saved", asyn
   const row = (key) => h.content().split('data-setting="').find((part) => part.startsWith(key + '"'));
   assert.ok(row("ui.startPage").includes("尚未生效"));
   for (const key of ["ui.theme", "ui.language"]) assert.ok(!row(key).includes("尚未生效"), key);
-  h.type("agent.claudePath", "C:/new/claude.exe");
-  h.choose("agent.provider", "cursor");
+  h.category("agent");
+  assert.ok(row("agent.timeout").includes("尚未生效"));
+  for (const key of ["provider", "claudePath", "cursorPath", "codexPath", "antigravityPath"])
+    assert.ok(!row("agent." + key).includes("尚未生效"), key);
+  h.type("agent.timeout", 120);
   await h.save();
   assert.match(h.messages(), /尚未生效/);
   assert.doesNotMatch(h.messages(), /已儲存/);
@@ -350,7 +434,7 @@ test("a mixed save tells both parts", async () => {
   const h = start(newDisk());
   await h.openPage();
   h.choose("ui.theme", "light");
-  h.type("agent.claudePath", "C:/new/claude.exe");
+  h.type("agent.timeout", 120);
   await h.save();
   assert.match(h.messages(), /已儲存 1 項/);
   assert.match(h.messages(), /1 項尚未生效/);
@@ -391,14 +475,23 @@ test("an example project is reported and not repaired by itself", async () => {
   await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/real" }, "開啟專案");
   assert.equal(h.disk.host.project_root, "C:/work/real");
   assert.equal(h.disk.host.board_path, "");
+  assert.match(h.toasts.at(-1), /PROJECT-BOARD\.xml.*清空/, "the user is told");
   h.scope("project");
   assert.doesNotMatch(h.content(), /重新綁定/);
+});
+
+test("an example board that is there is kept, and nothing is said about it", async () => {
+  const h = start(newDisk({ board_path: EXAMPLE_BOARD }), { exampleExists: true });
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
+  assert.deepEqual(h.disk.host, hostSettings({ project_root: "C:/work/other", board_path: EXAMPLE_BOARD }));
+  assert.doesNotMatch(h.messages(), /清空/);
 });
 
 test("picking a project keeps a board path of the user", async () => {
   const h = start(newDisk());
   await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
   assert.deepEqual(h.disk.host, hostSettings({ project_root: "C:/work/other" }));
+  assert.doesNotMatch(h.messages(), /清空/);
 });
 
 test("saving the agent form does not change project and board", async () => {
@@ -407,7 +500,8 @@ test("saving the agent form does not change project and board", async () => {
   h.node("settings-project-root").value = "C:/typed";
   h.node("settings-board-path").value = "typed.json";
   await h.sandbox.cmdSaveAgentSettings(false);
-  assert.deepEqual(h.disk.host, hostSettings());
+  assert.equal(h.disk.host.project_root, "C:/work/real");
+  assert.equal(h.disk.host.board_path, "docs/my-board.json");
 });
 
 test("a value typed while the page loads the host settings is kept", async () => {

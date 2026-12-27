@@ -761,4 +761,44 @@ mod board_path_tests {
             );
         }
     }
+
+    /// PD-SETTINGS-AGENT-PATHS-01: what could not be written is not used either.
+    #[test]
+    fn a_failed_write_keeps_the_settings_in_memory_as_they_are_on_disk() {
+        use eluslot_adapters::FakeFileSystem;
+        use eluslot_ports::PortError;
+        struct FullDisk<'a>(&'a FakeFileSystem);
+        impl FileSystemPort for FullDisk<'_> {
+            fn exists(&self, path: &str) -> Result<bool, PortError> {
+                self.0.exists(path)
+            }
+            fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+                self.0.read_to_string(path)
+            }
+            fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+                self.0.read(path)
+            }
+            fn write_atomic(&self, _: &str, _: &[u8]) -> Result<(), PortError> {
+                Err(PortError::Io("disk full".into()))
+            }
+            fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+                self.0.create_dir_all(path)
+            }
+            fn is_file(&self, path: &str) -> Result<bool, PortError> {
+                self.0.is_file(path)
+            }
+            fn remove_file(&self, path: &str) -> Result<(), PortError> {
+                self.0.remove_file(path)
+            }
+        }
+        let fs = FakeFileSystem::new();
+        let mut store = SettingsStore::load_or_default(&fs, "/cfg/host-settings.json").unwrap();
+        let before = store.settings().clone();
+        let mut next = before.clone();
+        next.agent.cli.codex.path = "C:/new/codex.exe".into();
+        assert!(store.update_and_save(&FullDisk(&fs), next.clone()).is_err());
+        assert_eq!(store.settings(), &before);
+        store.update_and_save(&fs, next.clone()).unwrap();
+        assert_eq!(store.settings(), &next);
+    }
 }
