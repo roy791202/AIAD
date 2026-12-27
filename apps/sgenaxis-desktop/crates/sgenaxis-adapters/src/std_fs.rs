@@ -85,9 +85,13 @@ where C: FnMut() -> PathBuf, H: FnMut(WriteCheckpoint, &Path) -> std::io::Result
 }
 
 fn create_new_with<W>(path: &str, write: W) -> Result<(), PortError>
-where W: FnOnce(&mut fs::File) -> std::io::Result<()>,
+where
+    W: FnOnce(&mut fs::File) -> std::io::Result<()>,
 {
-    let created = fs::OpenOptions::new().write(true).create_new(true).open(path);
+    let created = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
     let mut file = created.map_err(|e| map_io(e, path))?;
     let result = write(&mut file).and_then(|()| file.sync_all());
     drop(file);

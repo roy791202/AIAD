@@ -490,8 +490,8 @@
     }
   }
 
-  /** `expected`: the text the file has now; null if there is none. Only sceneFiles writes. */
-  async function invokeSceneSaveText(relPath, text, expected) {
+  /** `expected`: the text that is replaced; null if there is no file. Only sceneFiles writes. */
+  async function invokeSceneSaveText(relPath, text, expected, backup) {
     if (!invoke) {
       throw new Error("場景存檔 NOT RUN — 需 Tauri scene_save（僅限專案）");
     }
@@ -502,6 +502,7 @@
         rel_path: relPath,
         text: String(text == null ? "" : text),
         expected_text: expected,
+        backup: backup,
       },
     });
   }
@@ -530,10 +531,12 @@
   }
 
   /** Before a save replaces files that the content in memory did not come from. */
-  async function confirmSceneOverwrite(rels) {
+  async function confirmSceneOverwrite(rels, again) {
     const answer = await window.UnsavedChanges.choose({
-      title: "要覆蓋專案裡的檔案嗎？",
-      text: "目前的內容不是從下列檔案載入的，或檔案後來被改過。覆蓋前會先在同一個資料夾備份原檔。",
+      title: again ? "檔案剛剛又變更了，要覆蓋嗎？" : "要覆蓋專案裡的檔案嗎？",
+      text: again
+        ? "存檔時發現下列檔案已有新的內容，所以沒有覆蓋。繼續的話，會先在同一個資料夾備份新的內容。"
+        : "目前的內容不是從下列檔案載入的，或檔案後來被改過。覆蓋前會先在同一個資料夾備份原檔。",
       items: rels,
       buttons: [
         { id: "cancel", label: "取消" },
@@ -15368,7 +15371,7 @@
     const args = { rel_path: relPath };
     if (cachedProjectRoot) args.project_root = cachedProjectRoot;
     try {
-      return JSON.stringify((await invoke("uidesign_load_design", { args: args })).doc);
+      return (await invoke("uidesign_load_design", { args: args })).text;
     } catch (err) {
       if (/read \.sgendesign: not found:/.test(String(err))) return null;
       throw err;
@@ -15381,8 +15384,13 @@
       return (cachedProjectRoot || "").trim();
     },
     read: readDesignFile,
-    write: async function (relPath, text) {
-      const args = { doc: JSON.parse(text), rel_path: relPath };
+    write: async function (relPath, text, expected, backup) {
+      const args = {
+        doc: JSON.parse(text),
+        rel_path: relPath,
+        expected_text: expected,
+        backup: backup,
+      };
       if (cachedProjectRoot) args.project_root = cachedProjectRoot;
       const dto = await invoke("uidesign_save_design", { args: args });
       if (dto && dto.product_pass === true) {
@@ -15391,7 +15399,6 @@
       return dto;
     },
     confirm: confirmSceneOverwrite,
-    reread: true,
   });
 
   async function saveUidesign() {
@@ -15430,7 +15437,7 @@
         setUidesignStatus("契約違反：design 不得 product_pass=true", true);
         return;
       }
-      designFiles.loaded("design", { [UIDESIGN_DESIGN_REL]: JSON.stringify(dto.doc) });
+      designFiles.loaded("design", { [UIDESIGN_DESIGN_REL]: dto.text });
       designDoc = retainUiExclusiveNodes(dto.doc);
       designDoc.product_pass = false;
       if (!designDoc.meta) designDoc.meta = {};

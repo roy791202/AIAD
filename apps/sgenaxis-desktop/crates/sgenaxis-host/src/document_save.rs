@@ -34,18 +34,69 @@ pub struct SavedDocument {
     pub backup: Option<String>,
 }
 
+/// Writes `contents` to `rel_path` if the file is still what `replaces` says; else nothing
+/// is written.
 pub fn save_document(
     fs: &dyn FileSystemPort,
     project_root: &str,
     rel_path: &str,
-    _replaces: Replaces,
+    replaces: Replaces,
     contents: &str,
 ) -> Result<SavedDocument, HostError> {
-    let _ = (&SAVING, PoisonError::<()>::into_inner, PortError::Other);
     let path = join_project_rel(project_root, rel_path)?;
+    let _saving = SAVING.lock().unwrap_or_else(PoisonError::into_inner);
+
+    let found = read_now(fs, &path)?;
+    if found.as_deref() != replaces.expected.map(str::as_bytes) {
+        return Err(changed());
+    }
+    if let Some(folder) = std::path::Path::new(&path).parent() {
+        fs.create_dir_all(&folder.to_string_lossy())
+            .map_err(|e| HostError::Settings(format!("mkdir for save: {e}")))?;
+    }
+    let mut backup = None;
+    if let (true, Some(original)) = (replaces.backup, &found) {
+        backup = Some(write_backup(fs, project_root, rel_path, original)?);
+        if read_now(fs, &path)? != found {
+            return Err(changed());
+        }
+    }
     fs.write_atomic(&path, contents.as_bytes())
         .map_err(|e| HostError::Settings(format!("write file: {e}")))?;
-    Ok(SavedDocument { path, backup: None })
+    Ok(SavedDocument { path, backup })
+}
+
+fn changed() -> HostError {
+    HostError::Settings(format!("{DOCUMENT_CHANGED}，沒有寫入。"))
+}
+
+fn read_now(fs: &dyn FileSystemPort, path: &str) -> Result<Option<Vec<u8>>, HostError> {
+    match fs.read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(PortError::NotFound(_)) => Ok(None),
+        Err(e) => Err(HostError::Settings(format!("read before save: {e}"))),
+    }
+}
+
+/// Copies `original` next to `rel_path` under a name that no file has yet.
+fn write_backup(
+    fs: &dyn FileSystemPort,
+    project_root: &str,
+    rel_path: &str,
+    original: &[u8],
+) -> Result<String, HostError> {
+    let (stem, extension) = rel_path.rsplit_once('.').unwrap_or((rel_path, "bak"));
+    for number in 1..10_000 {
+        let rel = format!("{stem}.backup-{number}.{extension}");
+        match fs.create_new(&join_project_rel(project_root, &rel)?, original) {
+            Ok(()) => return Ok(rel),
+            Err(PortError::AlreadyExists(_)) => {}
+            Err(e) => return Err(HostError::Settings(format!("無法備份原檔，沒有覆蓋：{e}"))),
+        }
+    }
+    Err(HostError::Settings(
+        "備份檔太多，沒有覆蓋。請先整理備份檔。".into(),
+    ))
 }
 
 #[cfg(test)]
@@ -126,7 +177,9 @@ mod tests {
     #[test]
     fn only_the_expected_content_is_replaced() {
         let fs = FakeFileSystem::new();
-        assert!(save(&fs, Some("a"), true, "b").unwrap_err().contains(DOCUMENT_CHANGED));
+        assert!(save(&fs, Some("a"), true, "b")
+            .unwrap_err()
+            .contains(DOCUMENT_CHANGED));
         assert!(!fs.exists(&at("scene")).unwrap(), "nothing is written");
         assert_eq!(save(&fs, None, true, "a").unwrap(), None, "nothing to copy");
         for expected in [None, Some(""), Some("b"), Some("a\n")] {
@@ -168,7 +221,9 @@ mod tests {
             ..Hooked::default()
         };
         fs.files.seed(&at(REL), "a");
-        assert!(save(&fs, Some("a"), true, "b").unwrap_err().contains("full"));
+        assert!(save(&fs, Some("a"), true, "b")
+            .unwrap_err()
+            .contains("full"));
         assert_eq!(fs.files.read(&at(REL)).unwrap(), b"a");
     }
 
@@ -194,7 +249,9 @@ mod tests {
             ..Hooked::default()
         };
         fs.files.seed(&at(REL), "a");
-        assert!(save(&fs, Some("a"), true, "b").unwrap_err().contains("full"));
+        assert!(save(&fs, Some("a"), true, "b")
+            .unwrap_err()
+            .contains("full"));
         for rel in [REL, "scene/default.backup-1.ess"] {
             assert_eq!(fs.files.read(&at(rel)).unwrap(), b"a", "{rel}");
         }
@@ -231,7 +288,10 @@ mod tests {
                             tell.send(save(&files, Some("old"), false, "second"))
                         });
                         // Without the queue the second one is done long before this ends.
-                        let early = told_first.lock().unwrap().recv_timeout(Duration::from_millis(500));
+                        let early = told_first
+                            .lock()
+                            .unwrap()
+                            .recv_timeout(Duration::from_millis(500));
                         assert!(early.is_err(), "the second save did not wait: {early:?}");
                     }
                     Ok(())
@@ -240,7 +300,12 @@ mod tests {
             };
             save(&first, Some("old"), backup, "first").unwrap();
             // Now the second one runs, and what it expected is gone.
-            let error = told.lock().unwrap().recv_timeout(Duration::from_secs(30)).unwrap().unwrap_err();
+            let error = told
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(30))
+                .unwrap()
+                .unwrap_err();
             assert!(error.contains(DOCUMENT_CHANGED), "{error}");
             assert_eq!(files.read(&at(REL)).unwrap(), b"first");
         }

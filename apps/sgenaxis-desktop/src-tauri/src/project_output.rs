@@ -307,7 +307,14 @@ mod tests {
         };
         let save = |expected: Option<&str>, backup, title: &str| {
             let replaces = Replaces { expected, backup };
-            write_design(&StdFileSystem, Some(text), text, DESIGN, replaces, &design(title))
+            write_design(
+                &StdFileSystem,
+                Some(text),
+                text,
+                DESIGN,
+                replaces,
+                &design(title),
+            )
         };
         fs::create_dir(root.join("design")).unwrap();
         // Not the form in which this program writes it.
@@ -329,7 +336,11 @@ mod tests {
             (DESIGN, two.as_str()),
         ];
         for (rel, content) in copies {
-            assert_eq!(fs::read_to_string(root.join(rel)).unwrap(), content, "{rel}");
+            assert_eq!(
+                fs::read_to_string(root.join(rel)).unwrap(),
+                content,
+                "{rel}"
+            );
         }
         assert_eq!(entries(&root).into_values().flatten().count(), copies.len());
     }
@@ -357,7 +368,11 @@ mod tests {
         write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, "two").unwrap_err();
         drop(held);
         let files: Vec<_> = entries(&root).into_values().flatten().collect();
-        assert_eq!(files, [b"one", b"one"], "the file and its copy, nothing else");
+        assert_eq!(
+            files,
+            [b"one", b"one"],
+            "the file and its copy, nothing else"
+        );
     }
 
     #[test]
@@ -463,9 +478,12 @@ mod tests {
         fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
             StdFileSystem.write_atomic(path, contents)
         }
+        fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+            StdFileSystem.create_new(path, contents)
+        }
         fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
             StdFileSystem.create_dir_all(path)?;
-            fs::remove_dir(path).unwrap();
+            fs::rename(path, format!("{path}-before")).unwrap();
             link_folder(Path::new(path), &self.other);
             self.done.lock().unwrap().set(true);
             Ok(())
@@ -493,5 +511,25 @@ mod tests {
             assert!(error.contains("不在目前專案內"), "{error}");
             assert!(entries(&other).is_empty(), "nothing is written: {error}");
         }
+    }
+
+    #[test]
+    fn the_place_is_confirmed_again_right_before_the_copy_is_made() {
+        let temp = TempFolder::new();
+        let (root, other) = (temp.folder("project"), temp.folder("other"));
+        fs::create_dir(root.join("scene")).unwrap();
+        fs::write(root.join("scene").join("main.sgs"), "one").unwrap();
+        let system = FolderReplaced {
+            other: other.clone(),
+            done: Mutex::default(),
+        };
+        let text = root.to_str().unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        let error = write_scene(&system, Some(text), text, SCENE, replaces, "two").unwrap_err();
+        assert!(error.contains("不在目前專案內"), "{error}");
+        assert!(entries(&other).is_empty(), "nothing is written: {error}");
     }
 }

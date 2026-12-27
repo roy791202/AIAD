@@ -4,6 +4,7 @@
   // PD-UNSAVED-CLOSE-01: a save may only replace what the content in memory came from.
   // Remembers which files the content was loaded from or saved to, and with which text. A
   // file with another text, whoever wrote it, is replaced only after a question and a copy.
+  // The host compares again and makes the copy when it writes; here are only the questions.
 
   // Only tells whether a file is still the same after a restart, so it need not be secure.
   function hash(text) {
@@ -19,19 +20,19 @@
     return text.length + "-" + (b >>> 0).toString(16) + "-" + (a >>> 0).toString(16);
   }
 
-  function backupName(rel) {
-    const stamp = new Date().toISOString().replace(/\D/g, "");
-    return rel.replace(/(\.[^./]+)$/, ".backup-" + stamp + "$1");
-  }
+  /** The host refuses to replace a file that does not have the expected text. */
+  const changed = (err) => /檔案已變更/.test(String((err && err.message) || err));
 
   /**
    * `disk`:
    *   root()                       the project that is open now
    *   read(rel)                    the text; null if there is no such file; rejects otherwise
-   *   write(rel, text, expected)   replaces a file that still has the text `expected`
-   *                                (null: there is no file)
-   *   confirm(rels)                whether these files may be replaced after a copy was made
-   *   reread                       what is read back is not the text that was written
+   *   write(rel, text, expected, backup)
+   *                                replaces a file that still has the text `expected` (null:
+   *                                there is no file), with a copy of it if `backup`; gives
+   *                                { backup: its name, text: what was written if not `text` }
+   *   confirm(rels, again)         whether these files may be replaced after a copy was made;
+   *                                again: they were changed while the user was asked
    */
   function create(disk) {
     let project = null; // { root, kind, ready, reason, texts: { rel: text or null } }
@@ -73,20 +74,34 @@
         const foreign = files
           .map((f) => f.rel)
           .filter((rel) => found[rel] !== null && found[rel] !== target.texts[rel]);
-        const backups = [];
-        if (foreign.length) {
-          if (!(await disk.confirm(foreign))) throw new Error("已取消，檔案沒有變更。");
-          for (const rel of foreign) {
-            const name = backupName(rel);
-            await disk.write(name, found[rel], null);
-            backups.push(name);
-          }
+        if (foreign.length && !(await disk.confirm(foreign, false))) {
+          throw new Error("已取消，檔案沒有變更。");
         }
+        const backups = [];
+        const done = [];
         let result = null;
         for (const f of files) {
-          if (target !== project || !isReady()) throw new Error("專案已變更，沒有存檔。");
-          result = await disk.write(f.rel, f.text, found[f.rel]);
-          target.texts[f.rel] = disk.reread ? await disk.read(f.rel) : f.text;
+          let backup = foreign.includes(f.rel);
+          for (let written = false; !written; ) {
+            if (target !== project || !isReady()) throw new Error("專案已變更，沒有存檔。");
+            try {
+              result = await disk.write(f.rel, f.text, found[f.rel], backup);
+              written = true;
+            } catch (err) {
+              if (!changed(err)) throw err;
+              // The answer was about another content, so it does not count for this one.
+              found[f.rel] = await disk.read(f.rel);
+              if (!(await disk.confirm([f.rel], true))) {
+                throw new Error(
+                  "已取消，沒有覆蓋 " + f.rel + "。" + (done.length ? "已經存檔：" + done.join("、") + "。" : "")
+                );
+              }
+              backup = true;
+            }
+          }
+          target.texts[f.rel] = result && typeof result.text === "string" ? result.text : f.text;
+          if (result && result.backup) backups.push(result.backup);
+          done.push(f.rel);
         }
         target.kind = kind;
         return { result: result, backups: backups };

@@ -107,7 +107,12 @@ mod tests {
     use eluslot_adapters::fake::FakeFileSystem;
 
     /// Saves a scene that does not exist yet.
-    fn save_new(fs: &FakeFileSystem, root: &str, rel: &str, text: &str) -> Result<String, HostError> {
+    fn save_new(
+        fs: &FakeFileSystem,
+        root: &str,
+        rel: &str,
+        text: &str,
+    ) -> Result<String, HostError> {
         save_scene_text(fs, root, rel, Replaces::default(), text).map(|saved| saved.path)
     }
 
@@ -135,8 +140,14 @@ mod tests {
         fs.create_dir_all(root).unwrap();
         let replace = |expected, text| {
             let backup = false;
-            save_scene_text(&fs, root, DEFAULT_SGS_REL, Replaces { expected, backup }, text)
-                .map(|saved| saved.path)
+            save_scene_text(
+                &fs,
+                root,
+                DEFAULT_SGS_REL,
+                Replaces { expected, backup },
+                text,
+            )
+            .map(|saved| saved.path)
         };
         assert!(replace(Some("a"), "b").is_err(), "the file is gone");
         assert!(!has_scene(&fs, root));
