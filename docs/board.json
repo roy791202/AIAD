@@ -25571,6 +25571,48 @@
       ]
     },
     {
+      "id": "PD-P1-M01-WIZARD-CLOSE-01",
+      "level": "Task",
+      "title": "精靈關閉前確認，一次只開一個",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-27T12:00:02+08:00",
+      "startedAt": "2026-12-27T05:19:56+08:00",
+      "updatedAt": "2026-12-27T12:00:02+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/441",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #441。已填內容時按 Esc、「取消建立」或關閉視窗會先問「放棄內容／繼續填寫」，沒填就直接關。一次只開一個精靈，精靈開著時不能切換專案。建立進行中不可關閉或重複送出，結束程式只問一次。沒有新增 IPC、權限或相依。未測：建立進行中與多視窗的實際 App 操作、Windows 以外的平台。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立；本機實作自 2026-12-27T05:19:56+08:00 開始，核准後補登看板卡。"
+        },
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #441；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-P1-M01-WIZARD-SESSION-01",
       "level": "Task",
       "title": "精靈工作階段與位置選擇的一致性",

@@ -3,6 +3,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const wizard = require("./project-wizard-ui.js");
+// A page loads the wizard once and has one at a time; every test is a new page.
+function newPage() {
+  delete require.cache[require.resolve("./project-wizard-ui.js")];
+  return require("./project-wizard-ui.js");
+}
 
 const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(setImmediate); };
 
@@ -59,7 +64,7 @@ async function open(t, reply = {}) {
   } } };
   t.after(() => { delete global.document; delete global.__TAURI__; delete global.alert; });
   const outcome = { state: "pending" };
-  wizard.run({ selection: "first", name: "Demo" }).then(
+  newPage().run({ selection: "first", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
     (error) => Object.assign(outcome, { state: "rejected", error })
   );
@@ -258,6 +263,7 @@ test("session: the hint about a possible project stays until the host clearly sa
     assert.equal(/C:\\first\\Demo/.test(w.status()), !/磁碟/.test(w.status()));
     assert.equal(sent, 1);
     await w.click("cancel");
+    await w.click("discard"); // the changed name is something filled in
     assert.equal(String(w.outcome.error), hint);
   }
 });
