@@ -155,11 +155,16 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<SourceFile>) {
     }
 }
 
+/// Every Rust file in there, relative to it.
+pub fn files_under(dir: &Path) -> Vec<SourceFile> {
+    let mut out = Vec::new();
+    collect(dir, "", &mut out);
+    out
+}
+
 /// Every Rust file of the package, relative to its root.
 pub fn package_files() -> Vec<SourceFile> {
-    let mut out = Vec::new();
-    collect(Path::new(env!("CARGO_MANIFEST_DIR")), "", &mut out);
-    out
+    files_under(Path::new(env!("CARGO_MANIFEST_DIR")))
 }
 
 /// Every Rust file under `src/`, relative to `src/`.
@@ -298,9 +303,10 @@ fn is_checked(tokens: &[Token], run: usize) -> bool {
         .take(9)
         .collect();
     let expected = [")", "args", ",", "program", "(", "is_allowed", "!", "if"];
-    // Nor may it be one of two ways: an `else if` is asked only sometimes.
+    // It is a statement of its own: not an `else if`, which is asked only sometimes, and
+    // without an attribute, which can leave it out of a build.
     is_turned_back
         && check.len() == 9
         && (0..8).all(|i| check[i].is(expected[i]))
-        && !check[8].is("else")
+        && ["{", "}", ";"].iter().any(|end| check[8].is(end))
 }

@@ -24,7 +24,9 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use support::source::{checked_runs, source_files, starts_with, tokenize, Kind};
+use support::source::{
+    checked_runs, files_under, source_files, starts_with, tokenize, Kind, SourceFile, Token,
+};
 use support::{qualified_merge_snapshot, qualified_publish_snapshot, HEAD};
 
 const COMMIT: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -976,7 +978,7 @@ fn s_p3_06_5_policy_command_is_checked() {
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 8);
+    assert_eq!(files.len(), 9);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -984,26 +986,31 @@ fn s_p3_08_10_reads_no_other_file() {
         ("build.rs", "CARGO_MANIFEST_DIR"),
     ];
     for (file, tokens) in &files {
+        // It starts the program; how it does so is checked below.
+        let is_runner = file == "gh_runner.rs";
         let names = tokens.iter().filter(|t| t.kind == Kind::Ident);
         for token in names {
             let name = token.text.as_str();
-            let reaches_out = [
-                "process",
-                "net",
-                "Command",
-                "extern",
-                "option_env",
-                "macro_rules",
-                "unsafe",
-            ];
+            let reaches_out = ["net", "extern", "option_env", "macro_rules"];
             assert!(!reaches_out.contains(&name), "{file}: {name}");
+            let of_the_runner = ["process", "Command", "unsafe", "unsafe_code", "windows_sys"];
+            let is_known = is_runner || (file == "lib.rs" && name == "unsafe_code");
+            assert!(is_known || !of_the_runner.contains(&name), "{file}: {name}");
             assert!(!name.starts_with("include"), "{file}: {name}");
             assert!(!name.contains("Fake") && !name.contains("InMemory"));
-            let with_files = ["local_stop.rs", "request_log.rs", "build.rs"];
+            let with_files = [
+                "gh_runner.rs",
+                "local_stop.rs",
+                "request_log.rs",
+                "build.rs",
+            ];
             assert!(name != "fs" || with_files.contains(&&**file), "{file}");
         }
+        // The runner sets some for the program, and reads none.
+        let is_set = |i: usize| is_runner && tokens[i - 1].is(".") && tokens[i + 1].is("(");
         let values: Vec<usize> = (0..tokens.len())
             .filter(|i| tokens[*i].kind == Kind::Ident && tokens[*i].text == "env")
+            .filter(|i| !is_set(*i))
             .collect();
         let known = of_the_build.iter().find(|(name, _)| name == file);
         assert_eq!(values.len(), usize::from(known.is_some()), "{file}");
@@ -1096,4 +1103,138 @@ fn s_p3_08_12_values_of_the_running_program() {
     let site = Site::holding(good().to_string().as_bytes());
     let decision = decided(&site, no_stop(), &running, "example/repo");
     assert!(is_denied(&decision), "{decision:?}");
+}
+
+/// Which type implements the runner, in which file.
+fn runners(files: &[SourceFile]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (file, tokens) in files {
+        for at in 0..tokens.len() {
+            if starts_with(&tokens[at..], &["CommandRunner", "for"]) {
+                found.push(format!("{file}: {}", tokens[at + 2].text));
+            }
+        }
+    }
+    found
+}
+
+fn count(tokens: &[Token], expected: &[&str]) -> usize {
+    let at = |i: &usize| starts_with(&tokens[*i..], expected);
+    (0..tokens.len()).filter(at).count()
+}
+
+#[test]
+fn s_p3_06_6_engine_has_no_process() {
+    let engine = files_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/src"));
+    assert!(engine.len() > 20);
+    for (file, tokens) in &engine {
+        for token in tokens.iter().filter(|t| t.kind == Kind::Ident) {
+            let name = &*token.text;
+            let reaches_out = [
+                "process",
+                "net",
+                "Command",
+                "unsafe",
+                "extern",
+                "windows_sys",
+            ];
+            assert!(!reaches_out.contains(&name), "{file}: {name}");
+        }
+    }
+    let fake = ["adapters/command_fake.rs: FakeCommandRunner"];
+    assert_eq!(runners(&engine), fake);
+    // No other file here can start a program: see `s_p3_08_10_reads_no_other_file`.
+    assert_eq!(runners(&source_files()), ["gh_runner.rs: GhRunner"]);
+}
+
+/// The one file that starts a program asks the list first, in every build, and has one place
+/// where it does so.
+#[test]
+fn s_p3_06_6_the_list_is_asked_before_the_start() {
+    let files = source_files();
+    let runner = files.iter().find(|(file, _)| file == "gh_runner.rs");
+    let (_, tokens) = runner.unwrap();
+    let body = (0..tokens.len())
+        .find(|i| starts_with(&tokens[*i..], &["CommandRunner", "for", "GhRunner"]))
+        .unwrap();
+    let whole = tokenize(
+        "CommandRunner for GhRunner {
+            fn run(
+                &self,
+                program: &str,
+                args: &[&str],
+                credential: Option<&Secret>,
+            ) -> Result<CommandOutput, PortError> {
+                if !is_allowed(program, args) {
+                    return Err(rejected(\"\"));
+                }
+                start(self, args, credential)
+            }
+        }",
+    );
+    for (is, expected) in tokens[body..].iter().zip(&whole) {
+        let is_text = expected.kind == Kind::Literal;
+        let is_same = is.kind == expected.kind && (is_text || is.text == expected.text);
+        assert!(is_same, "line {}: {}", is.line, is.text);
+    }
+    let once: [&[&str]; 9] = [
+        &[
+            "use",
+            "eluslot_authority",
+            ":",
+            ":",
+            "adapters",
+            ":",
+            ":",
+            "github",
+            ":",
+            ":",
+            "cmd",
+            ":",
+            ":",
+            "is_allowed",
+            ";",
+        ],
+        &["use", "on_windows", ":", ":", "start", ";"],
+        // The program is the one that the runner was made with.
+        &[
+            "Command", ":", ":", "new", "(", "&", "runner", ".", "program", ")",
+        ],
+        &["Command", ":", ":"],
+        &["command", ".", "spawn", "("],
+        &["Started", ":", ":", "new", "("],
+        // Not before it is in the job.
+        &[
+            "creation_flags",
+            "(",
+            "CREATE_SUSPENDED",
+            "|",
+            "CREATE_NO_WINDOW",
+            ")",
+        ],
+        &["creation_flags"],
+        &["env_clear", "(", ")"],
+    ];
+    for expected in once {
+        assert_eq!(count(tokens, expected), 1, "{expected:?}");
+    }
+    // One for each kind of system, and the one call.
+    assert_eq!(count(tokens, &["start", "("]), 3);
+    assert_eq!(count(tokens, &["fn", "start", "("]), 2);
+    assert_eq!(count(tokens, &["is_allowed"]), 2);
+    // Other ways to start one, or to give it what this process has.
+    for other in ["output", "status", "raw_arg", "exec"] {
+        assert_eq!(count(tokens, &[".", other, "("]), 0, "{other}");
+    }
+    for other in [
+        "env_remove",
+        "vars",
+        "vars_os",
+        "var",
+        "var_os",
+        "transmute",
+        "asm",
+    ] {
+        assert_eq!(count(tokens, &[other]), 0, "{other}");
+    }
 }
