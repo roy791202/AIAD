@@ -278,6 +278,13 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Repack requires approval (no skip default). Distinct from prune (delete
+///   unreachable loose objects) and pack_refs. Packs loose objects and deletes
+///   redundant packs: `git repack -d --`. Never `-a` / `-A` / `-f` / `-F` /
+///   `--window` / `--depth` / `--unpack-unreachable` /
+///   `--unpack-unreachable=now` / `--keep-unreachable`. Never prune
+///   `--expire=now`, gc `--prune=now`, fetch, push, `reset --hard`.
+///   Option-like extra names fail honestly. HEAD stays reachable.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +696,13 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Pack loose objects and delete redundant packs. Requires approval.
+    /// `git repack -d --`.
+    /// Never `-a` / `-A` / `-f` / `-F` / `--window` / `--depth` /
+    /// `--unpack-unreachable` / `--unpack-unreachable=now` / `--keep-unreachable`.
+    /// Never prune --expire=now, gc --prune=now, fetch, push, reset --hard.
+    /// Distinct from prune (delete unreachable loose objects) and pack_refs.
+    /// Option-like extra names fail honestly. HEAD stays reachable.
+    fn repack(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

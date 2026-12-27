@@ -98,6 +98,10 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Repack: `git repack -d --`. Never `-a` / `-A` / `-f` / `-F` / `--window` /
+//!   `--depth` / `--unpack-unreachable` / `--keep-unreachable`. Never prune
+//!   `--expire=now`, gc `--prune=now`, fetch, push, `reset --hard`. Distinct
+//!   from prune and pack_refs. Option-like extra names fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1524,6 +1528,17 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn repack(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        crate::git_write::require_repack_repo(repo)?;
+        // Incremental pack of loose objects + delete redundant packs.
+        // Never `-a` / `-A` / `-f` / `-F` / `--window` / `--depth` /
+        // `--unpack-unreachable` / `--keep-unreachable`. Never prune / gc now,
+        // fetch, push, `reset --hard`. `--` stops option parse.
+        self.run(repo, &["repack", "-d", "--"])?;
         Ok(())
     }
 }

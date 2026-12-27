@@ -3567,6 +3567,156 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    struct RepackFixture {
+        work: PathBuf,
+        head: String,
+        packed_unreachable: String,
+        loose_unreachable: String,
+        loose_before: usize,
+    }
+
+    fn object_exists(repo: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(repo)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    fn loose_object_path(repo: &Path, oid: &str) -> PathBuf {
+        repo.join(".git/objects").join(&oid[..2]).join(&oid[2..])
+    }
+
+    fn loose_count(repo: &Path) -> usize {
+        let verbose = git_stdout(repo, &["count-objects", "-v"]);
+        for line in verbose.lines() {
+            if let Some(rest) = line.strip_prefix("count: ") {
+                return rest.trim().parse().unwrap_or(0);
+            }
+        }
+        0
+    }
+
+    fn pack_names(repo: &Path) -> Vec<String> {
+        let dir = repo.join(".git/objects/pack");
+        let mut names = Vec::new();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".pack") {
+                    names.push(name);
+                }
+            }
+        }
+        names.sort();
+        names
+    }
+
+    fn make_repack_fixture() -> RepackFixture {
+        let root = unique_temp("repack");
+        let work = root.join("work");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("f.txt"), "one\n").unwrap();
+        git(&work, &["add", "f.txt"]);
+        git(&work, &["commit", "-m", "one"]);
+        let oid_a = git_stdout(&work, &["rev-parse", "HEAD"]);
+        fs::write(work.join("f.txt"), "two\n").unwrap();
+        git(&work, &["add", "f.txt"]);
+        git(&work, &["commit", "-m", "two"]);
+        let packed_unreachable = git_stdout(&work, &["rev-parse", "HEAD"]);
+        git(&work, &["repack", "-a", "-d"]);
+        git(&work, &["reset", "--hard", &oid_a]);
+        fs::write(work.join("f.txt"), "three\n").unwrap();
+        git(&work, &["add", "f.txt"]);
+        git(&work, &["commit", "-m", "three"]);
+        let head = git_stdout(&work, &["rev-parse", "HEAD"]);
+        fs::write(work.join("orphan.bin"), "orphan-blob\n").unwrap();
+        let loose_unreachable = git_stdout(&work, &["hash-object", "-w", "orphan.bin"]);
+        fs::remove_file(work.join("orphan.bin")).unwrap();
+        assert!(
+            loose_object_path(&work, &loose_unreachable).exists(),
+            "fixture must start with a loose unreachable object"
+        );
+        assert!(
+            loose_count(&work) > 0,
+            "fixture must start with loose objects"
+        );
+        RepackFixture {
+            loose_before: loose_count(&work),
+            work,
+            head,
+            packed_unreachable,
+            loose_unreachable,
+        }
+    }
+
+    #[test]
+    fn pd_git_repack_01_1_denied_approval_keeps_loose_objects() {
+        let fx = make_repack_fixture();
+        let repo = fx.work.to_str().unwrap();
+        let packs_before = pack_names(&fx.work);
+        let w = StdGitWrite::new();
+        let err = w
+            .repack(repo, GitWriteApproval::denied())
+            .expect_err("denied repack must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+        assert_eq!(loose_count(&fx.work), fx.loose_before);
+        assert!(loose_object_path(&fx.work, &fx.loose_unreachable).exists());
+        assert!(object_exists(&fx.work, &fx.packed_unreachable));
+        assert_eq!(pack_names(&fx.work), packs_before);
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repack_01_2_approved_repacks_without_unpack_unreachable_now() {
+        let fx = make_repack_fixture();
+        let repo = fx.work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        w.repack(repo, GitWriteApproval::granted())
+            .expect("approved repack");
+        assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+        assert!(
+            object_exists(&fx.work, &fx.head),
+            "HEAD must stay reachable after repack -d"
+        );
+        assert!(
+            loose_count(&fx.work) < fx.loose_before,
+            "repack -d must pack loose objects; before={} after={}",
+            fx.loose_before,
+            loose_count(&fx.work)
+        );
+        assert!(
+            object_exists(&fx.work, &fx.packed_unreachable),
+            "unreachable packed objects must remain (no -A / --unpack-unreachable=now)"
+        );
+        assert!(
+            loose_object_path(&fx.work, &fx.loose_unreachable).exists(),
+            "unreachable loose objects must remain (no prune --expire=now / gc --prune=now)"
+        );
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_repack_01_3_option_like_extra_names_fail_without_mutation() {
+        let fx = make_repack_fixture();
+        let packs_before = pack_names(&fx.work);
+        let w = StdGitWrite::new();
+        for extra in ["-A", "-f", "--unpack-unreachable", "--force"] {
+            w.repack(extra, GitWriteApproval::granted())
+                .expect_err(&format!("option-like extra {extra} must fail honestly"));
+            assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+            assert_eq!(loose_count(&fx.work), fx.loose_before);
+            assert_eq!(pack_names(&fx.work), packs_before);
+            assert!(loose_object_path(&fx.work, &fx.loose_unreachable).exists());
+            assert!(object_exists(&fx.work, &fx.packed_unreachable));
+        }
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

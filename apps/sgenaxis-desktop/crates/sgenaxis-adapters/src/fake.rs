@@ -649,6 +649,8 @@ struct FakeGitWriteState {
     conflict_abort: HashMap<String, String>,
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
+    /// repo → last approved repack recorded (true even when already packed).
+    last_repack: HashMap<String, bool>,
     next_hash: u64,
 }
 
@@ -872,6 +874,12 @@ impl FakeGitWrite {
     pub fn initialized(&self, dir: &str) -> usize {
         let st = self.inner.lock().expect("fake git write lock");
         st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
+    }
+
+    /// Whether an approved `repack` ran for `repo`.
+    pub fn last_repack(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_repack.get(&Self::key(repo)).copied()
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -2475,6 +2483,21 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn repack(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_repack_repo(repo)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_repack.insert(Self::key(repo), true);
         Ok(())
     }
 }

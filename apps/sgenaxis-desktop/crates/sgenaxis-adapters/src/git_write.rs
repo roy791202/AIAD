@@ -46,6 +46,34 @@ pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like extra names before `repack`.
+pub(crate) fn require_repack_repo(repo: &str) -> Result<(), PortError> {
+    if repo.trim().is_empty() {
+        return Err(PortError::Other("empty repack repository".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other(
+            "repack repository must be a single line".into(),
+        ));
+    }
+    if repack_extra_out_of_scope(repo) {
+        return Err(PortError::Other(
+            "option-like extra names are out of scope for repack".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Flags that would widen `git repack -d --` into object deletion or rewrite.
+pub(crate) fn repack_extra_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.starts_with('-')
+        || t.starts_with('+')
+        || lower.contains("prune=now")
+        || matches!(lower.as_str(), "prune" | "gc" | "fetch" | "push" | "reset")
+}
+
 /// Reject empty, multi-line, and option-like branch names before `merge`.
 pub(crate) fn require_merge_branch(branch: &str) -> Result<(), PortError> {
     if branch.is_empty() {
@@ -806,6 +834,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn repack(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }
