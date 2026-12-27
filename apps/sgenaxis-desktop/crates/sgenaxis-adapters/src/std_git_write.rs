@@ -91,10 +91,13 @@
 //!   Never `--force` / `+refspec` / `--update-head-ok` / `--add` / `--delete` /
 //!   `--push` / `--mirror`. Never pull / merge / rebase. HEAD unchanged.
 //! - Remote prune: `git remote prune -- <remote>` (empty remote → origin).
-//!   Never `--dry-run` / `-n` / `--force` / `--prune-tags`. Never fetch /
-//!   `fetch --prune` / pull / merge / rebase / checkout / push. Distinct from
-//!   fetch-prune. HEAD and the worktree stay unchanged. Unknown remotes fail
-//!   honestly (do not create remotes).
+//!   After empty→origin, the same fetchable-remote check as fetch: hostile
+//!   `remote.<name>.fetch`, remote groups, and remotes with no URL fail
+//!   honestly so prune cannot delete local branches. Never `--dry-run` /
+//!   `-n` / `--force` / `--prune-tags`. Never fetch / `fetch --prune` /
+//!   pull / merge / rebase / checkout / push. Distinct from fetch-prune.
+//!   HEAD and the worktree stay unchanged. Unknown remotes fail honestly
+//!   (do not create remotes).
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
@@ -1508,10 +1511,9 @@ impl GitWritePort for StdGitWrite {
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
         let name = crate::git_write::prune_remote_name(remote)?;
-        let listed = self.run(repo, &["remote"])?;
-        if !listed.lines().any(|line| line.trim() == name) {
-            return Err(PortError::Git(format!("No such remote: '{name}'")));
-        }
+        // Empty→origin first, then refuse hostile fetch mappings / groups /
+        // missing URLs before `git remote prune` can delete local branches.
+        self.require_fetchable_remote(repo, name)?;
         // Tracking refs only: `git remote prune -- <remote>`.
         // `--` stops option parse. Never `--dry-run` / `-n` / `--force`.
         // Never `--prune-tags`. Never fetch / pull / merge / rebase /

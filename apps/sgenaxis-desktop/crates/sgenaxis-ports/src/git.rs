@@ -684,7 +684,9 @@ pub trait GitWritePort: Send + Sync {
     /// Never fetch (including `fetch --prune`) / pull / merge / rebase /
     /// checkout / push. Distinct from [`Self::fetch_prune`].
     /// HEAD and the worktree stay unchanged. Unknown remotes fail honestly
-    /// (do not create remotes).
+    /// (do not create remotes). Remotes whose fetch mapping would write
+    /// outside `refs/remotes/<name>/`, remote groups, and remotes with no
+    /// URL fail honestly (local branches stay).
     fn remote_prune(
         &self,
         repo: &str,

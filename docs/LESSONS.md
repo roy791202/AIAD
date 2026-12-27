@@ -2,6 +2,16 @@
 
 > 卡關、退回、流程失誤的根因與防範。新紀錄加在最上面。格式：日期、卡片／PR、發生什麼、根因、防範。
 
+## 2026-12-27：`git remote prune` 在 hostile fetch mapping 下會刪本機分支（PR #447 審查 B-1）
+
+- **卡片／PR**：PD-GIT-REMOTE-PRUNE-01，roy791202/AIAD#447（draft，未合併）。審查者 bc-f0e670e9-ff5b-57ac-8f1e-82dc4f4ceeee ≠ 實作者。
+- **發生什麼**：`StdGitWrite.remote_prune` 只確認 remote 名稱存在就跑 `git remote prune -- <name>`。git 2.43.0 在 `remote.origin.fetch=+refs/heads/*:refs/heads/*` 時，prune 會刪本機分支（含從未存在於 remote 的 keep-local），違反 Port「只動 tracking refs；HEAD／worktree 不變」。
+- **根因**：fetch／fetch_prune／pull 已用 `require_fetchable_remote` 擋 hostile fetch mapping、remote group、無 URL；remote prune 以為「不是 fetch」就只做 listed-remote 檢查。Git 的 prune 仍讀同一份 `remote.<name>.fetch`。
+- **防範**：
+  1. 凡會讓 git 依 `remote.<name>.fetch` 改 refs 的路徑（fetch、fetch --prune、remote prune、pull），empty→origin 之後、跑 git 之前都呼叫 `require_fetchable_remote`。
+  2. Std 測試固定覆蓋：hostile `+refs/heads/*:refs/heads/*`、`remotes.<name>` group、unset URL；斷言失敗且 keep-local／HEAD 不變。
+  3. 審查「只刪 tracking」時，不要只看指令名稱，要問 git 在使用者設定下實際會寫哪些 ref。
+
 ## 2026-12-05：「在根目錄底下」只看字串，專案底下寫法不同的自訂路徑被換掉（PR #156 審查 N-1）
 
 - **卡片／PR**：PD-BOARD-LIVE-JSON-FIX-02，roy791202/AIAD#156（已合併）；修正規格 PD-BOARD-LIVE-JSON-PREPROD-06，新 Story S-BOARD-LIVE-JSON-03，實作卡 FIX-04。

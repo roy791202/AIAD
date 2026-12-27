@@ -3721,6 +3721,96 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&empty_root);
     }
 
+    fn local_heads(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "for-each-ref", "--format=%(refname)", "refs/heads"])
+            .output()
+            .expect("git for-each-ref refs/heads");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
+    fn seed_keep_local(work: &Path) {
+        git(work, &["branch", "--no-track", "keep-local"]);
+    }
+
+    /// Hostile fetch mapping / remote group / missing URL must fail before prune
+    /// can delete local branches (B-1: git 2.43 `git remote prune` honors
+    /// `remote.origin.fetch=+refs/heads/*:refs/heads/*`).
+    #[test]
+    fn pd_git_remote_prune_01_hostile_config_fails_without_deleting_local_branches() {
+        let w = StdGitWrite::new();
+
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        seed_keep_local(&work);
+        git(
+            &work,
+            &[
+                "config",
+                "--add",
+                "remote.origin.fetch",
+                "+refs/heads/*:refs/heads/*",
+            ],
+        );
+        let heads_before = local_heads(repo);
+        let head_before = rev_parse(repo, "HEAD");
+        let err = w
+            .remote_prune(repo, "", GitWriteApproval::granted())
+            .expect_err("hostile fetch refspec must fail after empty→origin");
+        assert!(matches!(err, PortError::Git(_)), "{err:?}");
+        assert!(
+            err.to_string().contains("remote.origin.fetch"),
+            "must name the fetch mapping: {err}"
+        );
+        assert_eq!(local_heads(repo), heads_before, "hostile fetch deleted branches");
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert!(
+            local_branch_list(repo).contains("keep-local"),
+            "keep-local must survive hostile fetch mapping"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        seed_keep_local(&work);
+        let bare = work.parent().unwrap().join("remote.git");
+        git(
+            &work,
+            &["remote", "add", "other", bare.to_str().unwrap()],
+        );
+        git(
+            &work,
+            &[
+                "config",
+                "remote.other.fetch",
+                "+refs/heads/*:refs/heads/*",
+            ],
+        );
+        git(&work, &["config", "remotes.origin", "origin other"]);
+        let heads_before = local_heads(repo);
+        w.remote_prune(repo, "origin", GitWriteApproval::granted())
+            .expect_err("remote group must fail honestly");
+        assert_eq!(local_heads(repo), heads_before, "group prune deleted branches");
+        assert!(local_branch_list(repo).contains("keep-local"));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        seed_keep_local(&work);
+        git(&work, &["config", "--unset-all", "remote.origin.url"]);
+        let heads_before = local_heads(repo);
+        let err = w
+            .remote_prune(repo, "origin", GitWriteApproval::granted())
+            .expect_err("missing url must fail honestly");
+        assert!(
+            err.to_string().contains("has no url"),
+            "must name missing url: {err}"
+        );
+        assert_eq!(local_heads(repo), heads_before, "no-url prune deleted branches");
+        assert!(local_branch_list(repo).contains("keep-local"));
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }
