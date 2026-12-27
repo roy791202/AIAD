@@ -7483,7 +7483,7 @@ mod board_live_json_ipc_tests {
 #[cfg(test)]
 mod agent_paths_tests {
     use super::*;
-    use crate::tool_path::tests::TempFolder;
+    use crate::tool_path::test_folder::TempFolder;
     use serde_json::json;
 
     const COMMAND: &str = "host_set_agent_settings";
@@ -7646,6 +7646,19 @@ mod agent_paths_tests {
         let error = save(&mut root, json!({ "activate": true })).unwrap_err();
         assert!(error.contains("完整路徑"), "{error}");
         assert_eq!(root.host_settings(), &before);
+    }
+
+    #[test]
+    fn live_with_a_wrong_endpoint_says_so() {
+        let temp = TempFolder::new();
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let program = temp.program("claude");
+        root.fs().write_atomic(&program, b"").unwrap();
+        for endpoint in ["", "http://localhost:8788"] {
+            let change = json!({ "claude_path": program, "endpoint": endpoint, "activate": true });
+            let error = save(&mut root, change).unwrap_err();
+            assert!(error.starts_with("MCP 端點"), "{error}");
+        }
     }
 
     #[test]

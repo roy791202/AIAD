@@ -263,6 +263,7 @@ test("each agent field is saved alone", async () => {
     await h.save();
     const expected = hostSettings({ agent_active: true, run_mode: "live" });
     change(expected);
+    assert.deepEqual(writes(h).map((c) => c.command), ["host_set_agent_settings"]);
     assert.deepEqual(h.disk.host, expected, key);
     const again = start(h.disk);
     await again.openPage();
@@ -488,6 +489,12 @@ test("an example board that is there is kept, and nothing is said about it", asy
   await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
   assert.deepEqual(h.disk.host, hostSettings({ project_root: "C:/work/other", board_path: EXAMPLE_BOARD }));
   assert.equal(h.node("board-path-input").value, EXAMPLE_BOARD);
+  assert.doesNotMatch(h.messages(), /清空/);
+});
+
+test("without a board path nothing is cleared", async () => {
+  const h = start(newDisk({ board_path: "" }));
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
   assert.doesNotMatch(h.messages(), /清空/);
 });
 

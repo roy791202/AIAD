@@ -11,8 +11,8 @@ pub(crate) fn check_tool_path(path: &str) -> Result<(), String> {
     if !plain_names(file) {
         return Err("路徑的寫法不正確，請填檔案的實際路徑".into());
     }
-    // The folders first: what is said about the file is only true if none of them is a link.
-    for part in file.ancestors().collect::<Vec<_>>().into_iter().rev() {
+    // The file and every folder on the way to it.
+    for part in file.ancestors() {
         let found = part.symlink_metadata().map_err(|e| match e.kind() {
             std::io::ErrorKind::NotFound => "找不到這個檔案".to_string(),
             _ => format!("無法讀取這個檔案（{e}）"),
@@ -87,11 +87,9 @@ fn is_program(file: &Path) -> Result<bool, String> {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+pub(crate) mod test_folder {
     use std::fs;
     use std::path::PathBuf;
-
-    use super::*;
 
     pub(crate) struct TempFolder(pub PathBuf);
     impl TempFolder {
@@ -128,6 +126,14 @@ pub(crate) mod tests {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::test_folder::TempFolder;
+    use super::*;
 
     fn refused(path: &str, reason: &str) {
         let error = check_tool_path(path).unwrap_err();
@@ -194,8 +200,11 @@ pub(crate) mod tests {
     fn a_missing_file_or_a_folder_is_refused() {
         let temp = TempFolder::new();
         let missing = temp.0.join("claude.exe");
-        refused(missing.to_str().unwrap(), "找不到");
-        refused(missing.join("claude.exe").to_str().unwrap(), "找不到");
+        refused(missing.to_str().unwrap(), "找不到這個檔案");
+        refused(
+            missing.join("claude.exe").to_str().unwrap(),
+            "找不到這個檔案",
+        );
         fs::create_dir(&missing).unwrap();
         refused(missing.to_str().unwrap(), "不是檔案");
     }
