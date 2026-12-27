@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.91s
+     Running unittests src/lib.rs (target/debug/deps/eluslot_adapters-fb76a6fc289cb2a2)
+
+running 6 tests
+test tests_git::pd_git_remote_prune_01_1 ... ok
+test tests_git::pd_git_remote_prune_01_2 ... ok
+test tests_git::pd_git_remote_prune_01_3 ... ok
+test tests_git02::std_write_temp::pd_git_remote_prune_01_1 ... ok
+test tests_git02::std_write_temp::pd_git_remote_prune_01_2 ... ok
+test tests_git02::std_write_temp::pd_git_remote_prune_01_3 ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 274 filtered out; finished in 0.66s
+
+Command: cargo test -p eluslot-adapters --lib pd_git_remote_prune_01 -- --nocapture
+Cwd: apps/sgenaxis-desktop
+HEAD: 23c38686d674c39a52f2d8e3a92907c706c13eff (cursor/git-remote-prune-48ce)
+rustc 1.83.0 (90b35a623 2024-11-26)
+Reviewed at: 2026-12-27T15:22:53Z
+Verifier: bc-4c9f78d2-ed50-5b8e-bd72-51f68398a20f
