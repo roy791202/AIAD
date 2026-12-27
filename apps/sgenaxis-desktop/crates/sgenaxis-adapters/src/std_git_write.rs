@@ -93,6 +93,9 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Pack-refs: `git pack-refs --all --`. Never `--prune` / `--delete` / `-d` /
+//!   `--force`. Never fetch / push / `update-ref` of HEAD. Distinct from
+//!   fetch-prune and object prune.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1527,15 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn pack_refs(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        // Pack all refs: `git pack-refs --all --`. `--` stops option parse.
+        // Never `--prune` / `--delete` / `-d` / `--force`.
+        // Never fetch / push / `update-ref` of HEAD.
+        self.run(repo, &["pack-refs", "--all", "--"])?;
         Ok(())
     }
 }

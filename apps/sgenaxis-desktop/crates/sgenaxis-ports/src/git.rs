@@ -278,6 +278,10 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Pack-refs requires approval (no skip default). Distinct from fetch-prune
+///   and from object prune: `git pack-refs --all --`. Never `--prune` /
+///   `--delete` / `-d` / `--force`. Never fetch / push / `update-ref` of HEAD.
+///   No extra names; option-like flags are not accepted.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +693,10 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Pack all refs into `.git/packed-refs`. Requires approval.
+    /// `git pack-refs --all --`. Distinct from [`Self::fetch_prune`] and from
+    /// object `prune`. Never `--prune` / `--delete` / `-d` / `--force`.
+    /// Never fetch / push / `update-ref` rewrite of HEAD. No extra names.
+    fn pack_refs(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

@@ -3567,6 +3567,149 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn make_repo_with_loose_topic() -> PathBuf {
+        let work = unique_temp("pack-refs").join("work");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("a.txt"), "v1\n").unwrap();
+        git(&work, &["add", "a.txt"]);
+        git(&work, &["commit", "-m", "seed"]);
+        git(&work, &["branch", "topic"]);
+        assert!(
+            work.join(".git/refs/heads/topic").is_file(),
+            "fixture needs a loose topic ref"
+        );
+        work
+    }
+
+    fn git_spy(dir: &Path) -> (PathBuf, PathBuf) {
+        let log = dir.join("git-argv.log");
+        #[cfg(windows)]
+        {
+            let spy = dir.join("git-spy.cmd");
+            let log_s = log.display().to_string().replace('/', "\\");
+            fs::write(
+                &spy,
+                format!("@echo off\r\n>>\"{log_s}\" echo %*\r\ngit %*\r\n"),
+            )
+            .unwrap();
+            (spy, log)
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let spy = dir.join("git-spy");
+            fs::write(
+                &spy,
+                format!(
+                    "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\nexec git \"$@\"\n",
+                    log.display()
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&spy, fs::Permissions::from_mode(0o755)).unwrap();
+            (spy, log)
+        }
+    }
+
+    fn argv_tokens(log: &Path) -> Vec<String> {
+        let raw = fs::read_to_string(log).unwrap_or_default();
+        raw.split_whitespace().map(str::to_string).collect()
+    }
+
+    fn assert_pack_refs_argv_only(log: &Path) {
+        let tokens = argv_tokens(log);
+        assert!(
+            tokens.windows(3).any(|w| w == ["pack-refs", "--all", "--"]),
+            "expected git pack-refs --all --, got {tokens:?}"
+        );
+        for bad in ["--prune", "--delete", "-d", "--force"] {
+            assert!(
+                !tokens.iter().any(|t| t == bad),
+                "forbidden flag {bad} in argv {tokens:?}"
+            );
+        }
+        for cmd in ["fetch", "push", "update-ref", "pull"] {
+            assert!(
+                !tokens.iter().any(|t| t == cmd),
+                "forbidden command {cmd} in argv {tokens:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn pd_git_pack_refs_01_1_denied_approval_does_not_pack_refs() {
+        let work = make_repo_with_loose_topic();
+        let repo = work.to_str().unwrap();
+        let packed_before = fs::read_to_string(work.join(".git/packed-refs")).ok();
+        let w = StdGitWrite::new();
+        let err = w
+            .pack_refs(repo, GitWriteApproval::denied())
+            .expect_err("denied pack_refs must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(
+            work.join(".git/refs/heads/topic").is_file(),
+            "loose topic ref must still exist"
+        );
+        let packed_after = fs::read_to_string(work.join(".git/packed-refs")).ok();
+        assert_eq!(
+            packed_before, packed_after,
+            "denied must not rewrite packed-refs"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_pack_refs_01_2_approved_pack_refs_packs_all_refs() {
+        let work = make_repo_with_loose_topic();
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let (spy, log) = git_spy(work.parent().unwrap());
+        let w = StdGitWrite::with_program(spy.to_str().unwrap());
+        w.pack_refs(repo, GitWriteApproval::granted())
+            .expect("approved pack_refs");
+        assert_pack_refs_argv_only(&log);
+        let packed = fs::read_to_string(work.join(".git/packed-refs")).unwrap_or_default();
+        assert!(
+            packed.contains("refs/heads/topic"),
+            "packed-refs must contain topic: {packed}"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD must stay unchanged"
+        );
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_pack_refs_01_3_option_like_flags_never_invoked() {
+        let work = make_repo_with_loose_topic();
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let packed_before = fs::read_to_string(work.join(".git/packed-refs")).ok();
+        let (spy, log) = git_spy(work.parent().unwrap());
+        let w = StdGitWrite::with_program(spy.to_str().unwrap());
+        w.pack_refs(repo, GitWriteApproval::granted())
+            .expect("pack_refs has no extra-name/flags argument");
+        assert_pack_refs_argv_only(&log);
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD must stay unchanged"
+        );
+        let packed_after = fs::read_to_string(work.join(".git/packed-refs")).ok();
+        if packed_before.is_none() {
+            let packed = packed_after.unwrap_or_default();
+            assert!(
+                packed.contains("refs/heads/topic"),
+                "pack-refs --all -- rewrites packed-refs; never --prune/--delete/--force"
+            );
+        }
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

@@ -621,6 +621,8 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → last approved pack-refs (true; no flags — never prune/delete/force).
+    last_pack_refs: HashMap<String, bool>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -929,6 +931,12 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Whether an approved `pack_refs` ran for `repo` (no flags recorded).
+    pub fn last_pack_refs(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_pack_refs.get(&Self::key(repo)).copied()
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2475,6 +2483,20 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn pack_refs(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.last_pack_refs.insert(Self::key(repo), true);
         Ok(())
     }
 }

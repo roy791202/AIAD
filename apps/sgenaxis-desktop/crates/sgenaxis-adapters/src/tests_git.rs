@@ -1198,6 +1198,8 @@ fn gated_git_write_blocks_fetch_even_when_approved() {
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let packed = w.pack_refs("/any", GitWriteApproval::granted());
+    assert!(matches!(packed, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
 #[test]
@@ -1885,6 +1887,47 @@ fn gated_git_write_blocks_conflict_even_when_approved() {
     assert!(matches!(abort, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let skip = w.conflict_skip("/any", GitWriteApproval::granted());
     assert!(matches!(skip, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_pack_refs_01_1_fake_denied_does_not_record() {
+    let w = FakeGitWrite::new();
+    let err = w.pack_refs("/r", GitWriteApproval::denied());
+    assert!(matches!(err, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_pack_refs("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+}
+
+#[test]
+fn pd_git_pack_refs_01_2_fake_approved_records_pack_without_flags() {
+    let w = FakeGitWrite::new();
+    w.pack_refs("/r", GitWriteApproval::granted())
+        .expect("approved pack_refs");
+    assert_eq!(w.last_pack_refs("/r"), Some(true));
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+}
+
+#[test]
+fn pd_git_pack_refs_01_3_fake_has_no_option_like_flag_parameter() {
+    let w = FakeGitWrite::new();
+    w.pack_refs("/r", GitWriteApproval::granted())
+        .expect("pack_refs takes only repo + approval");
+    assert_eq!(
+        w.last_pack_refs("/r"),
+        Some(true),
+        "Fake records a boolean, never --prune/--delete/--force"
+    );
+}
+
+#[test]
+fn pd_git_pack_refs_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.pack_refs("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 
 #[test]

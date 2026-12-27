@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T01:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47161,7 +47161,138 @@
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
-    }
+    },
+  {
+    "id": "S-GIT-WRITE-PACK-REFS-01",
+    "level": "Story",
+    "title": "GIT：審核式 pack-refs --all（不 --prune／不刪 ref）",
+    "parentId": "PRODUCT-DEV-20261023",
+    "status": "Todo",
+    "light": "Gray",
+    "lightReason": "",
+    "createdAt": "2026-12-28T01:20:00+08:00",
+    "updatedAt": "2026-12-28T01:30:00+08:00",
+    "owner": "cursor-grok-4.6",
+    "role": "dev-agent",
+    "tdd": "Red",
+    "ci": "None",
+    "estimate": {
+      "storyPoints": 2
+    },
+    "bdd": [
+      {
+        "id": "PD-GIT-PACK-REFS-01-1",
+        "title": "Denied approval does not pack refs",
+        "status": "Red",
+        "given": "repo with loose refs/heads/topic",
+        "when": "pack_refs denied",
+        "then": "permission denied; loose topic file still exists",
+        "tests": [
+          "pd_git_pack_refs_01_1_denied_approval_does_not_pack_refs",
+          "pd_git_pack_refs_01_1_fake_denied_does_not_record"
+        ]
+      },
+      {
+        "id": "PD-GIT-PACK-REFS-01-2",
+        "title": "Approved pack_refs packs all refs",
+        "status": "Red",
+        "given": "local repo with a loose branch ref",
+        "when": "pack_refs granted",
+        "then": "git pack-refs --all --; packed-refs contains the branch; no prune/delete/fetch/push/update-ref of HEAD",
+        "tests": [
+          "pd_git_pack_refs_01_2_approved_pack_refs_packs_all_refs",
+          "pd_git_pack_refs_01_2_fake_approved_records_pack_without_flags"
+        ]
+      },
+      {
+        "id": "PD-GIT-PACK-REFS-01-3",
+        "title": "Option-like extra names fail honestly",
+        "status": "Red",
+        "given": "a local repository",
+        "when": "pack_refs is called (no extra-name argument; argv must not pass --prune/--delete/--force)",
+        "then": "StdGitWrite never invokes git with --prune/--delete/-d/--force; HEAD unchanged",
+        "tests": [
+          "pd_git_pack_refs_01_3_option_like_flags_never_invoked",
+          "pd_git_pack_refs_01_3_fake_has_no_option_like_flag_parameter"
+        ]
+      }
+    ],
+    "notes": [
+      {
+        "at": "2026-12-28T01:20:00+08:00",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "text": "Parent Story for PD-GIT-PACK-REFS-01. Card was assigned but missing from board; added so scenarioIds validate. BDD stays Red until independent TDD."
+      }
+    ],
+    "history": [
+      {
+        "at": "2026-12-28T01:20:00+08:00",
+        "from": "(new)",
+        "to": "Todo",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "note": "Created as parent of PD-GIT-PACK-REFS-01 (missing from board at dispatch)."
+      }
+    ]
+  },
+  {
+    "id": "PD-GIT-PACK-REFS-01",
+    "level": "Task",
+    "title": "GIT：審核式 git pack-refs --all（不 --prune／不刪 ref）",
+    "parentId": "S-GIT-WRITE-PACK-REFS-01",
+    "status": "In Review",
+    "light": "Green",
+    "lightReason": "",
+    "createdAt": "2026-12-28T01:20:00+08:00",
+    "updatedAt": "2026-12-28T01:30:00+08:00",
+    "startedAt": "2026-12-28T01:22:00+08:00",
+    "owner": "cursor-grok-4.6",
+    "role": "dev-agent",
+    "tdd": "Green",
+    "ci": "Pending",
+    "estimate": {
+      "hours": 4
+    },
+    "scenarioIds": [
+      "PD-GIT-PACK-REFS-01-1",
+      "PD-GIT-PACK-REFS-01-2",
+      "PD-GIT-PACK-REFS-01-3"
+    ],
+    "notes": [
+      {
+        "at": "2026-12-28T01:22:00+08:00",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "text": "Claimed. Implement GitWritePort.pack_refs (repo, approval) only. git pack-refs --all --. Never --prune/--delete/-d/--force. Never fetch/push/update-ref of HEAD."
+      },
+      {
+        "at": "2026-12-28T01:30:00+08:00",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "text": "READY_FOR_TDD. RED 4 failed (stub) -> GREEN 7 passed. cargo test -p eluslot-adapters pd_git_pack_refs_01. Evidence reports/dispatch-pd/PD-GIT-PACK-REFS-01.md. Agent cursor-grok-4.6 bc-d018e942. Not Done."
+      }
+    ],
+    "history": [
+      {
+        "at": "2026-12-28T01:20:00+08:00",
+        "from": "(new)",
+        "to": "Todo",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "note": "Queued (was missing from board at dispatch)."
+      },
+      {
+        "at": "2026-12-28T01:22:00+08:00",
+        "from": "Todo",
+        "to": "In Progress",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "note": "Claimed; RED tests then implement pack_refs."
+      },
+      {
+        "at": "2026-12-28T01:30:00+08:00",
+        "from": "In Progress",
+        "to": "In Review",
+        "by": "dev-agent (cursor-grok-4.6)",
+        "note": "READY_FOR_TDD; self-test Green; draft PR to follow. Independent TDD required."
+      }
+    ]
+  }
   ],
   "migration": {
     "source": "docs/PROJECT-BOARD.html#board-snapshot",
