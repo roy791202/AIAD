@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T23:42:00+08:00",
+  "updatedAt": "2026-12-28T00:30:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -27969,7 +27969,7 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-27T23:09:45+08:00",
-      "updatedAt": "2026-12-27T23:42:00+08:00",
+      "updatedAt": "2026-12-28T00:30:00+08:00",
       "startedAt": "2026-12-27T23:20:00+08:00",
       "prUrl": "https://github.com/roy791202/AIAD/pull/447",
       "owner": "cursor-grok-4.6 (dev-agent)",
@@ -28004,6 +28004,16 @@
           "at": "2026-12-27T23:42:00+08:00",
           "by": "cursor-grok-4.6 (dev-agent)",
           "text": "prUrl set to https://github.com/roy791202/AIAD/pull/447 (draft). Independent TDD and high-tier review are other agents. Not Done/blue."
+        },
+        {
+          "at": "2026-12-27T23:55:00+08:00",
+          "by": "cursor-grok-4.6 (dev-agent)",
+          "text": "High-tier RETURN B-1 (reviewer bc-f0e670e9-ff5b-57ac-8f1e-82dc4f4ceeee ≠ developer). StdGitWrite.remote_prune must call require_fetchable_remote after empty→origin and before git remote prune: hostile remote.origin.fetch=+refs/heads/*:refs/heads/* can delete local branches. Fixing on the same draft PR #447. Not Done/blue."
+        },
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "by": "cursor-grok-4.6 (dev-agent)",
+          "text": "READY_FOR_TDD after B-1. StdGitWrite.remote_prune calls require_fetchable_remote after empty→origin and before git remote prune. Hostile fetch refspec / remote group / no-url fail honestly; keep-local and HEAD unchanged. 01-1/2/3 asserts unchanged. Self-test GREEN 7/7 pd_git_remote_prune_01_*. Same draft PR #447. Developer is not the verifier. Not Done/blue."
         }
       ],
       "history": [
@@ -28027,6 +28037,20 @@
           "to": "In Review",
           "by": "cursor-grok-4.6 (dev-agent)",
           "note": "READY_FOR_TDD. Self-test Green. Draft PR blocked by GitHub App 403; branch pushed."
+        },
+        {
+          "at": "2026-12-27T23:55:00+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "cursor-grok-4.6 (dev-agent)",
+          "note": "High-tier RETURN B-1. require_fetchable_remote before prune."
+        },
+        {
+          "at": "2026-12-28T00:30:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "cursor-grok-4.6 (dev-agent)",
+          "note": "READY_FOR_TDD after B-1. Same draft PR #447."
         }
       ]
     },
