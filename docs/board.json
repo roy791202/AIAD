@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T01:10:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,303 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-CONFIG-UNSET-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式移除 repo 本地 config 鍵，以免 --global 或 --unset-all 誤刪",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-1",
+          "title": "Denied approval does not unset local config",
+          "status": "None",
+          "given": "local repo with a local key",
+          "when": "config_unset denied",
+          "then": ".git/config still has that key"
+        },
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-2",
+          "title": "Approved config_unset removes one local key",
+          "status": "None",
+          "given": "local user.signingkey",
+          "when": "config_unset granted",
+          "then": "local get missing; no --global"
+        },
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-3",
+          "title": "Missing keys, forbidden names, and option-like keys fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "empty --global credential.helper user.name",
+          "then": "fail; identity keys unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T17:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-PACK-REFS-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 pack-refs --all，以免 --prune 或刪除 refs",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-PACK-REFS-01-1",
+          "title": "Denied approval does not pack refs",
+          "status": "None",
+          "given": "loose topic ref",
+          "when": "pack_refs denied",
+          "then": "loose file remains"
+        },
+        {
+          "id": "PD-GIT-PACK-REFS-01-2",
+          "title": "Approved pack_refs packs all refs",
+          "status": "None",
+          "given": "loose branch",
+          "when": "pack_refs granted",
+          "then": "packed-refs contains branch; no --prune"
+        },
+        {
+          "id": "PD-GIT-PACK-REFS-01-3",
+          "title": "Option-like extra names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "--prune --delete --force",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T17:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git prune 無法連到的物件，以免 -n 假裝成功或 --expire=now 誤刪",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-PRUNE-01-1",
+          "title": "Denied approval does not prune unreachable objects",
+          "status": "None",
+          "given": "unreachable blob",
+          "when": "prune denied",
+          "then": "blob still exists"
+        },
+        {
+          "id": "PD-GIT-PRUNE-01-2",
+          "title": "Approved prune removes unreachable objects only",
+          "status": "None",
+          "given": "unreachable blob + reachable HEAD",
+          "when": "prune granted",
+          "then": "git prune --; HEAD remains; no --expire=now"
+        },
+        {
+          "id": "PD-GIT-PRUNE-01-3",
+          "title": "Option-like extra arguments fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "-n --dry-run --expire --force",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T17:10Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CONFIG-UNSET-01",
+      "level": "Task",
+      "title": "GIT：審核式 git config --local --unset（不 --global／不 --unset-all）",
+      "parentId": "S-GIT-WRITE-CONFIG-UNSET-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CONFIG-UNSET-01-1",
+        "PD-GIT-CONFIG-UNSET-01-2",
+        "PD-GIT-CONFIG-UNSET-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.config_unset. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-CONFIG-UNSET-01.md. Command: git config --local --unset -- <key>. Never --global/--system/--worktree/--file/--unset-all/--remove-section/--rename-section. Never credential.helper, http.extraHeader, core.sshCommand, url.*.insteadOf. Distinct from set_identity (user.name/user.email stay on set_identity). Missing keys fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-PACK-REFS-01",
+      "level": "Task",
+      "title": "GIT：審核式 git pack-refs --all（不 --prune／不刪 ref）",
+      "parentId": "S-GIT-WRITE-PACK-REFS-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-PACK-REFS-01-1",
+        "PD-GIT-PACK-REFS-01-2",
+        "PD-GIT-PACK-REFS-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.pack_refs. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-PACK-REFS-01.md. Command: git pack-refs --all --. Never --prune/--delete/-d/--force. Never fetch/push/update-ref of HEAD. Option-like extra names fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git prune（不 -n／不 --expire=now）",
+      "parentId": "S-GIT-WRITE-PRUNE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T01:10:00+08:00",
+      "updatedAt": "2026-12-28T01:10:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-PRUNE-01-1",
+        "PD-GIT-PRUNE-01-2",
+        "PD-GIT-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.prune. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-PRUNE-01.md. Command: git prune --. Never -n/--dry-run/--expire/--expire=now/--force. Never gc --prune=now, fetch, push, reset --hard. Unreachable objects only; HEAD stays reachable. Distinct from fetch_prune (remote-tracking). Option-like extra names fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T01:10:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
