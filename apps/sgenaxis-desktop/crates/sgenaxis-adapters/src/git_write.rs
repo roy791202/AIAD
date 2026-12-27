@@ -133,6 +133,21 @@ pub(crate) fn remote_name_out_of_scope(value: &str) -> bool {
         )
 }
 
+/// Remote name for `git remote prune`. Empty → `origin`. Option-like names fail.
+pub(crate) fn prune_remote_name(remote: &str) -> Result<&str, PortError> {
+    let name = if remote.trim().is_empty() {
+        "origin"
+    } else {
+        remote.trim()
+    };
+    if remote_name_out_of_scope(name) {
+        return Err(PortError::Other(
+            "fetch/force/set-url/push remote writes are out of scope".into(),
+        ));
+    }
+    Ok(name)
+}
+
 /// Tag names that would become flags, bulk push, force, or branch refspecs.
 pub(crate) fn tag_name_out_of_scope(value: &str) -> bool {
     let t = value.trim();
@@ -791,6 +806,15 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn fetch_prune(
+        &self,
+        _repo: &str,
+        _remote: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn remote_prune(
         &self,
         _repo: &str,
         _remote: &str,

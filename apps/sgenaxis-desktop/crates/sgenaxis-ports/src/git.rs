@@ -677,6 +677,21 @@ pub trait GitWritePort: Send + Sync {
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
+    /// Delete stale remote-tracking refs without fetching new ones.
+    /// Requires approval.
+    /// `git remote prune -- <remote>` (empty remote → `origin`).
+    /// Never `--dry-run` / `-n` / `--force` / `--prune-tags`.
+    /// Never fetch (including `fetch --prune`) / pull / merge / rebase /
+    /// checkout / push. Distinct from [`Self::fetch_prune`].
+    /// HEAD and the worktree stay unchanged. Unknown remotes fail honestly
+    /// (do not create remotes).
+    fn remote_prune(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
     /// Fast-forward pull only. Requires approval.
     /// `git pull --ff-only -- <remote> [<branch>]`. Never `--rebase` / `--no-ff`
     /// / `--force` / `+refspec` / `--update-head-ok`. Never merge commits.

@@ -3567,6 +3567,160 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    /// Worktree with stale `origin/gone`, an unfetched remote branch `fresh`,
+    /// and a local tag that `--prune-tags` would drop.
+    fn make_stale_gone_worktree() -> PathBuf {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let root = work.parent().unwrap().to_path_buf();
+        let other = root.join("other");
+        git(
+            &root,
+            &[
+                "clone",
+                bare.to_str().unwrap(),
+                other.to_str().unwrap(),
+            ],
+        );
+        init_identity(&other);
+        git(&other, &["checkout", "-b", "gone"]);
+        fs::write(other.join("g.txt"), "gone\n").unwrap();
+        git(&other, &["add", "g.txt"]);
+        git(&other, &["commit", "-m", "gone"]);
+        git(&other, &["push", "origin", "gone"]);
+        git(&work, &["fetch", "origin"]);
+        git(&other, &["checkout", "main"]);
+        git(&other, &["checkout", "-b", "fresh"]);
+        fs::write(other.join("f.txt"), "fresh\n").unwrap();
+        git(&other, &["add", "f.txt"]);
+        git(&other, &["commit", "-m", "fresh"]);
+        git(&other, &["push", "origin", "fresh"]);
+        git(&other, &["push", "origin", "--delete", "gone"]);
+        git(&work, &["tag", "keep-tag"]);
+        work
+    }
+
+    fn tag_exists(repo: &str, name: &str) -> bool {
+        Command::new("git")
+            .args(["-C", repo, "show-ref", "--verify", "--quiet", &format!("refs/tags/{name}")])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn pd_git_remote_prune_01_1() {
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        assert!(ref_exists(repo, "refs/remotes/origin/gone"));
+
+        let err = w
+            .remote_prune(repo, "origin", GitWriteApproval::denied())
+            .expect_err("denied remote_prune must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/gone"),
+            "denied prune must leave origin/gone"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remote_prune_01_2() {
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let head_before = rev_parse(repo, "HEAD");
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let branches_before = local_branch_list(repo);
+        let remotes_before = remote_names(repo);
+        assert!(ref_exists(repo, "refs/remotes/origin/gone"));
+        assert!(!ref_exists(repo, "refs/remotes/origin/fresh"));
+
+        w.remote_prune(repo, "", GitWriteApproval::granted())
+            .expect("empty remote defaults to origin");
+
+        assert!(
+            !ref_exists(repo, "refs/remotes/origin/gone"),
+            "remote prune must delete stale origin/gone"
+        );
+        assert!(
+            !ref_exists(repo, "refs/remotes/origin/fresh"),
+            "remote prune must not fetch new refs"
+        );
+        assert!(ref_exists(repo, "refs/remotes/origin/main"));
+        assert_eq!(rev_parse(repo, "HEAD"), head_before);
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "worktree must stay unchanged"
+        );
+        assert_eq!(local_branch_list(repo), branches_before);
+        assert_eq!(remote_names(repo), remotes_before);
+        assert!(tag_exists(repo, "keep-tag"), "must not prune-tags");
+        assert_eq!(
+            Command::new("git")
+                .args(["-C", repo, "rev-parse", "--abbrev-ref", "HEAD"])
+                .output()
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+                .unwrap(),
+            "main"
+        );
+        assert!(!work.join(".git").join("MERGE_HEAD").exists(), "no merge");
+        assert!(!work.join(".git").join("rebase-merge").exists(), "no rebase");
+        assert!(!work.join(".git").join("REBASE_HEAD").exists(), "no rebase");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_remote_prune_01_3() {
+        let work = make_stale_gone_worktree();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let remotes_before = remote_names(repo);
+
+        let missing = w
+            .remote_prune(repo, "ghost", GitWriteApproval::granted())
+            .expect_err("unknown remote must fail honestly");
+        assert!(matches!(missing, PortError::Git(_)), "{missing:?}");
+        for name in ["--dry-run", "-n", "--force"] {
+            w.remote_prune(repo, name, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {name:?}"));
+            assert!(
+                ref_exists(repo, "refs/remotes/origin/gone"),
+                "tracking refs deleted for {name:?}"
+            );
+            assert_eq!(
+                remote_names(repo),
+                remotes_before,
+                "remotes mutated for {name:?}"
+            );
+        }
+        assert!(
+            ref_exists(repo, "refs/remotes/origin/gone"),
+            "ghost must not delete tracking refs"
+        );
+        assert_eq!(remote_names(repo), remotes_before);
+
+        let empty_root = unique_temp("prune-empty");
+        fs::create_dir_all(&empty_root).unwrap();
+        git(&empty_root, &["init", "-b", "main"]);
+        init_identity(&empty_root);
+        fs::write(empty_root.join("a.txt"), "v1\n").unwrap();
+        git(&empty_root, &["add", "a.txt"]);
+        git(&empty_root, &["commit", "-m", "seed"]);
+        let empty_err = w
+            .remote_prune(empty_root.to_str().unwrap(), "", GitWriteApproval::granted())
+            .expect_err("empty defaults to missing origin");
+        assert!(matches!(empty_err, PortError::Git(_)), "{empty_err:?}");
+        assert_eq!(remote_names(empty_root.to_str().unwrap()).trim(), "");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&empty_root);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

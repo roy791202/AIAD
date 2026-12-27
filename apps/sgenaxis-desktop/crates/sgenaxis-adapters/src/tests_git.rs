@@ -1190,12 +1190,138 @@ fn fake_git_write_fetch_prune_deletes_stale_remote_tracking_without_moving_head(
 }
 
 #[test]
+fn pd_git_remote_prune_01_1() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/gone", "bbb");
+    w.mark_stale_remote_tracking("/r", "refs/remotes/origin/gone");
+
+    let err = w
+        .remote_prune("/r", "origin", GitWriteApproval::denied())
+        .expect_err("denied remote_prune must fail");
+    assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+    assert!(w.last_remote_prune("/r").is_none());
+    assert!(w
+        .remote_tracking_refs("/r")
+        .iter()
+        .any(|(r, _)| r == "refs/remotes/origin/gone"));
+
+    let gated = GatedGitWrite::new();
+    let blocked = gated.remote_prune("/any", "origin", GitWriteApproval::granted());
+    assert!(
+        matches!(blocked, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG)
+    );
+}
+
+#[test]
+fn pd_git_remote_prune_01_2() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.create_branch("/r", "keep-local", GitWriteApproval::granted())
+        .expect("seed local branch");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/main", "aaa");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/gone", "bbb");
+    w.mark_stale_remote_tracking("/r", "refs/remotes/origin/gone");
+    let head_before = w.local_head("/r");
+    let branches_before = w.created_branches("/r");
+
+    w.remote_prune("/r", "", GitWriteApproval::granted())
+        .expect("empty remote defaults to origin");
+    assert_eq!(w.last_remote_prune("/r"), Some("origin".to_string()));
+    assert!(w.last_fetch("/r").is_none(), "must not fetch");
+    assert!(w.last_fetch_prune("/r").is_none(), "distinct from fetch_prune");
+    assert!(w.last_pull_ff_only("/r").is_none(), "must not pull");
+    let refs = w.remote_tracking_refs("/r");
+    assert!(refs.iter().any(|(r, _)| r == "refs/remotes/origin/main"));
+    assert!(!refs.iter().any(|(r, _)| r == "refs/remotes/origin/gone"));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.created_branches("/r"), branches_before);
+    assert!(w.switched_branch("/r").is_none(), "must not checkout");
+    assert_eq!(w.push_count("/r"), 0, "must not push");
+}
+
+#[test]
+fn pd_git_remote_prune_01_3() {
+    let w = FakeGitWrite::new();
+    w.add_remote(
+        "/r",
+        "origin",
+        "https://example.invalid/r.git",
+        GitWriteApproval::granted(),
+    )
+    .expect("seed remote");
+    w.seed_remote_tracking("/r", "refs/remotes/origin/gone", "bbb");
+    w.mark_stale_remote_tracking("/r", "refs/remotes/origin/gone");
+    let remotes_before = w.configured_remotes("/r");
+
+    let missing = w
+        .remote_prune("/r", "ghost", GitWriteApproval::granted())
+        .expect_err("unknown remote must fail honestly");
+    assert!(
+        matches!(missing, PortError::Git(ref m) if m.to_ascii_lowercase().contains("no such remote")),
+        "{missing:?}"
+    );
+    for name in ["--dry-run", "-n", "--force"] {
+        let err = w
+            .remote_prune("/r", name, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for {name:?}"));
+        assert!(matches!(err, PortError::Other(_)), "{name:?} {err:?}");
+        assert!(
+            w.remote_tracking_refs("/r")
+                .iter()
+                .any(|(r, _)| r == "refs/remotes/origin/gone"),
+            "tracking refs deleted for {name:?}"
+        );
+        assert_eq!(
+            w.configured_remotes("/r"),
+            remotes_before,
+            "remotes mutated for {name:?}"
+        );
+        assert!(w.last_remote_prune("/r").is_none());
+    }
+    assert!(
+        w.remote_tracking_refs("/r")
+            .iter()
+            .any(|(r, _)| r == "refs/remotes/origin/gone"),
+        "ghost must not delete tracking refs"
+    );
+    assert_eq!(w.configured_remotes("/r"), remotes_before);
+
+    let empty = FakeGitWrite::new();
+    let empty_err = empty
+        .remote_prune("/none", "", GitWriteApproval::granted())
+        .expect_err("empty defaults to missing origin");
+    assert!(
+        matches!(empty_err, PortError::Git(ref m) if m.to_ascii_lowercase().contains("no such remote")),
+        "{empty_err:?}"
+    );
+    assert!(empty.configured_remotes("/none").is_empty());
+    assert!(empty.last_remote_prune("/none").is_none());
+}
+
+#[test]
 fn gated_git_write_blocks_fetch_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.fetch("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
     let prune = w.fetch_prune("/any", "origin", GitWriteApproval::granted());
     assert!(matches!(prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+    let remote_prune = w.remote_prune("/any", "origin", GitWriteApproval::granted());
+    assert!(
+        matches!(remote_prune, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG)
+    );
     let pull = w.pull_ff_only("/any", "origin", None, GitWriteApproval::granted());
     assert!(matches!(pull, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }

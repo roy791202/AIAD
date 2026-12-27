@@ -621,6 +621,8 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → last approved `git remote prune` remote (distinct from fetch-prune).
+    last_remote_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -650,6 +652,19 @@ struct FakeGitWriteState {
     /// repo → last approved skip kind.
     conflict_skip: HashMap<String, String>,
     next_hash: u64,
+}
+
+impl FakeGitWriteState {
+    fn drop_stale_tracking(&mut self, key: &str) {
+        let stale = self
+            .stale_remote_tracking
+            .get(key)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(refs) = self.remote_tracking.get_mut(key) {
+            refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
+        }
+    }
 }
 
 /// In-memory approving [`GitWritePort`] for unit tests (no OS / no user repos).
@@ -929,6 +944,12 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Last approved `git remote prune` remote for `repo`, if any.
+    pub fn last_remote_prune(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_remote_prune.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2389,6 +2410,38 @@ impl GitWritePort for FakeGitWrite {
             refs.retain(|(r, _)| !stale.iter().any(|s| s == r));
         }
         st.last_fetch_prune.insert(key, name.to_string());
+        Ok(())
+    }
+
+    fn remote_prune(
+        &self,
+        repo: &str,
+        remote: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let name = crate::git_write::prune_remote_name(remote)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        let has_remote = {
+            let remotes = st.remotes.entry(key.clone()).or_default();
+            remotes.iter().any(|(n, _)| n == name)
+        };
+        if !has_remote {
+            return Err(PortError::Git(format!("No such remote: '{name}'")));
+        }
+        st.drop_stale_tracking(&key);
+        st.last_remote_prune.insert(key, name.to_string());
         Ok(())
     }
 
