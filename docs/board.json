@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T23:45:00+08:00",
+  "updatedAt": "2026-12-27T23:46:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47171,7 +47171,7 @@
       "light": "Gray",
       "lightReason": "",
       "createdAt": "2026-12-27T23:09:45+08:00",
-      "updatedAt": "2026-12-27T23:09:45+08:00",
+      "updatedAt": "2026-12-27T23:46:00+08:00",
       "owner": "cron-pipeline-high-tier",
       "role": "high-tier",
       "tdd": "None",
@@ -47183,7 +47183,7 @@
         {
           "id": "PD-GIT-REMOTE-SET-HEAD-01-1",
           "title": "Denied approval does not rewrite refs/remotes/<remote>/HEAD",
-          "status": "None",
+          "status": "Red",
           "given": "origin/HEAD at main",
           "when": "remote_set_head denied",
           "then": "symbolic ref unchanged"
@@ -47191,7 +47191,7 @@
         {
           "id": "PD-GIT-REMOTE-SET-HEAD-01-2",
           "title": "Approved remote_set_head points symbolic HEAD at one existing tracking branch",
-          "status": "None",
+          "status": "Red",
           "given": "origin/main and origin/next",
           "when": "set-head origin next granted",
           "then": "HEAD -> origin/next; no -a"
@@ -47199,7 +47199,7 @@
         {
           "id": "PD-GIT-REMOTE-SET-HEAD-01-3",
           "title": "Missing remotes, missing tracking branches, and option-like names fail honestly",
-          "status": "None",
+          "status": "Red",
           "given": "origin exists",
           "when": "missing -a --auto or -d",
           "then": "fail without rewrite"
@@ -47210,6 +47210,11 @@
           "at": "2026-12-27T23:09:45+08:00",
           "by": "cron-pipeline-high-tier",
           "text": "Next-batch dispatch 2026-12-27T15:09Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-27T23:46:00+08:00",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "text": "Child Task PD-GIT-REMOTE-SET-HEAD-01 wrote tests; bdd status Red until independent TDD. Story stays Todo. Do not set Done/blue."
         }
       ],
       "history": [
@@ -47219,6 +47224,13 @@
           "to": "Todo",
           "by": "cron-pipeline-high-tier",
           "note": "Queued next batch for direct subagent dispatch."
+        },
+        {
+          "at": "2026-12-27T23:46:00+08:00",
+          "from": "Todo",
+          "to": "Todo",
+          "by": "dev-agent (bc-81a59c6d-3a55-5c9d-97dc-1377f3d47d24)",
+          "note": "bdd 01-1/01-2/01-3 set Red (tests exist; Green is independent TDD)."
         }
       ]
     },
