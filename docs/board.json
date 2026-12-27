@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T00:12:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,303 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-PRUNE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 prune 無效 notes，以免 -n 假裝成功",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-1",
+          "title": "Denied approval does not prune notes",
+          "status": "None",
+          "given": "HEAD note exists",
+          "when": "notes_prune denied",
+          "then": "note ref remains"
+        },
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-2",
+          "title": "Approved notes_prune removes notes for missing objects only",
+          "status": "None",
+          "given": "dangling note plus HEAD note",
+          "when": "notes_prune granted",
+          "then": "dangling gone; HEAD note remains"
+        },
+        {
+          "id": "PD-GIT-NOTES-PRUNE-01-3",
+          "title": "Option-like extra arguments fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "-n --dry-run --force",
+          "then": "fail without deleting notes"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T16:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-COPY-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式複製 git notes，以免 -f 覆寫目的註記",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-COPY-01-1",
+          "title": "Denied approval does not copy a note",
+          "status": "None",
+          "given": "source has note dest none",
+          "when": "notes_copy denied",
+          "then": "destination still empty"
+        },
+        {
+          "id": "PD-GIT-NOTES-COPY-01-2",
+          "title": "Approved notes_copy copies one note onto another object",
+          "status": "None",
+          "given": "source note dest empty",
+          "when": "notes_copy granted",
+          "then": "copy; source unchanged; no -f"
+        },
+        {
+          "id": "PD-GIT-NOTES-COPY-01-3",
+          "title": "Missing objects, existing destination notes, and option-like oids fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "empty -f unknown or dest occupied",
+          "then": "fail without notes rewrite"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T16:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-CONFIG-SET-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式寫入 repo 本地 config，以免 --global 污染使用者設定",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CONFIG-SET-01-1",
+          "title": "Denied approval does not write local config",
+          "status": "None",
+          "given": "local repo",
+          "when": "config_set denied",
+          "then": ".git/config unchanged"
+        },
+        {
+          "id": "PD-GIT-CONFIG-SET-01-2",
+          "title": "Approved config_set writes one local key",
+          "status": "None",
+          "given": "local repo",
+          "when": "config_set user.signingkey granted",
+          "then": "local get matches; no --global"
+        },
+        {
+          "id": "PD-GIT-CONFIG-SET-01-3",
+          "title": "Forbidden keys, empty values, and option-like names fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "empty --global credential.helper",
+          "then": "fail; identity keys unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T16:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-PRUNE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes prune（不 -n／不 --force）",
+      "parentId": "S-GIT-WRITE-NOTES-PRUNE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-PRUNE-01-1",
+        "PD-GIT-NOTES-PRUNE-01-2",
+        "PD-GIT-NOTES-PRUNE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.notes_prune. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-NOTES-PRUNE-01.md. Command: git notes prune --. Never -n, --dry-run, -v, --verbose, --force, fetch, push, notes add/remove/append. Distinct from notes add/remove/append. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-COPY-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes copy（不 -f／不 prune）",
+      "parentId": "S-GIT-WRITE-NOTES-COPY-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-COPY-01-1",
+        "PD-GIT-NOTES-COPY-01-2",
+        "PD-GIT-NOTES-COPY-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.notes_copy. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-NOTES-COPY-01.md. Command: git notes copy -- <from> <to>. Never -f, --force, --stdin, prune, fetch, push. Distinct from notes add/remove/append. Destination already having a note fails honestly (no overwrite). Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CONFIG-SET-01",
+      "level": "Task",
+      "title": "GIT：審核式 git config --local（不 --global／不 credential helper）",
+      "parentId": "S-GIT-WRITE-CONFIG-SET-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T00:12:00+08:00",
+      "updatedAt": "2026-12-28T00:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CONFIG-SET-01-1",
+        "PD-GIT-CONFIG-SET-01-2",
+        "PD-GIT-CONFIG-SET-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.config_set. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-CONFIG-SET-01.md. Command: git config --local -- <key> <value>. Never --global/--system/--worktree/--file/--unset/--remove-section. Never credential.helper, http.extraHeader, core.sshCommand, url.*.insteadOf. Distinct from set_identity (user.name/user.email stay on set_identity). Empty or option-like keys fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T00:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
