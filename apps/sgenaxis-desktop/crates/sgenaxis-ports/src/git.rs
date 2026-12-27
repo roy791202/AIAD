@@ -299,6 +299,11 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Notes append requires approval (no skip default). Distinct from
+///   notes add/remove: `git notes append -m <message> -- <oid>`. Never
+///   `-f` / `--force` / `--ref` rewrite. Never fetch / push /
+///   `notes prune`. Empty messages, option-like oids, and missing
+///   objects fail honestly with no notes rewrite and HEAD unchanged.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -687,6 +692,19 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Append a note on one object. Requires approval.
+    /// `git notes append -m <message> -- <oid>`. Never `-f` / `--force` /
+    /// `--ref` rewrite. Never fetch / push / `notes prune`. Distinct from
+    /// notes add/remove. Empty messages, option-like oids, and missing
+    /// objects fail honestly with no notes rewrite and HEAD unchanged.
+    fn notes_append(
+        &self,
+        repo: &str,
+        message: &str,
+        oid: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }

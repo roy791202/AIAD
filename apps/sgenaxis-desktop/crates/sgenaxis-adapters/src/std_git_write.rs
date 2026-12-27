@@ -93,6 +93,10 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Notes append: `git notes append -m <message> -- <oid>`. Never `-f` /
+//!   `--force` / `--ref`. Never fetch / push / `notes prune`. Distinct from
+//!   notes add/remove. Empty messages, option-like oids, and missing objects
+//!   fail honestly. HEAD unchanged.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1528,28 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn notes_append(
+        &self,
+        repo: &str,
+        message: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        crate::git_write::require_notes_append_message(message)?;
+        let object = oid.trim();
+        crate::git_write::require_notes_append_oid(object)?;
+        // Git notes can name objects that are not in the repo; refuse those
+        // before rewriting refs/notes. `cat-file -e` does not mutate.
+        if self.run(repo, &["cat-file", "-e", object]).is_err() {
+            return Err(PortError::Git(format!("notes object '{object}' not found")));
+        }
+        // Append only. Never `-f` / `--force` / `--ref`. Never fetch / push /
+        // `notes prune`. `--` stops option parse so an oid cannot be a flag.
+        self.run(repo, &["notes", "append", "-m", message, "--", object])?;
         Ok(())
     }
 }

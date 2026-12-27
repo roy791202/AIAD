@@ -3567,6 +3567,137 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn seed_head_note(work: &Path, text: &str) {
+        git(work, &["notes", "add", "-m", text, "HEAD"]);
+    }
+
+    #[test]
+    fn pd_git_notes_append_01_1() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_head_note(&work, "original-note");
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let note_before = git_stdout(&work, &["notes", "show", &oid]);
+        let blob_before = git_stdout(&work, &["rev-parse", "refs/notes/commits"]);
+        let head_before = oid.clone();
+        let w = StdGitWrite::new();
+
+        let err = w
+            .notes_append(repo, "should-not-land", &oid, GitWriteApproval::denied())
+            .expect_err("denied notes_append must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(
+            git_stdout(&work, &["notes", "show", &oid]),
+            note_before,
+            "existing note blob must be unchanged"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "refs/notes/commits"]),
+            blob_before
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_append_01_2() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_head_note(&work, "original-note");
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let head_before = oid.clone();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let notes_refs_before = git_stdout(&work, &["for-each-ref", "refs/notes"]);
+        let w = StdGitWrite::new();
+
+        w.notes_append(repo, "appended-note", &oid, GitWriteApproval::granted())
+            .expect("approved notes_append");
+
+        let shown = git_stdout(&work, &["notes", "show", &oid]);
+        assert!(
+            shown.contains("original-note"),
+            "previous note text still present: {shown}"
+        );
+        assert!(
+            shown.contains("appended-note"),
+            "appended message missing: {shown}"
+        );
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        let notes_refs_after = git_stdout(&work, &["for-each-ref", "refs/notes"]);
+        assert!(
+            notes_refs_after.contains("refs/notes/commits"),
+            "notes must not be pruned: {notes_refs_after}"
+        );
+        assert_eq!(
+            notes_refs_after.lines().count(),
+            notes_refs_before.lines().count(),
+            "no --ref rewrite; before={notes_refs_before} after={notes_refs_after}"
+        );
+        assert_eq!(
+            git_stdout(&work, &["symbolic-ref", "HEAD"]),
+            "refs/heads/main"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_notes_append_01_3() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        seed_head_note(&work, "original-note");
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let note_before = git_stdout(&work, &["notes", "show", &oid]);
+        let blob_before = git_stdout(&work, &["rev-parse", "refs/notes/commits"]);
+        let head_before = oid.clone();
+        let w = StdGitWrite::new();
+        let missing = "0123456789abcdef0123456789abcdef01234567";
+
+        for (msg, object) in [
+            ("", oid.as_str()),
+            ("   ", oid.as_str()),
+            ("ok", ""),
+            ("ok", "   "),
+            ("ok", "-f"),
+            ("ok", "--force"),
+            ("ok", "--ref"),
+            ("ok", "--ref=refs/notes/other"),
+            ("ok", missing),
+        ] {
+            w.notes_append(repo, msg, object, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for msg={msg:?} oid={object:?}"));
+            assert_eq!(
+                git_stdout(&work, &["notes", "show", &oid]),
+                note_before,
+                "notes rewritten for {msg:?} {object:?}"
+            );
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "refs/notes/commits"]),
+                blob_before,
+                "notes ref moved for {msg:?} {object:?}"
+            );
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {msg:?} {object:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

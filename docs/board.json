@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-27T23:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,128 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-NOTES-APPEND-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git notes append，以免誤 -f／prune",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-27T23:40:00+08:00",
+      "updatedAt": "2026-12-27T23:40:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-NOTES-APPEND-01-1",
+          "title": "Denied approval does not append a note",
+          "status": "Red",
+          "given": "HEAD already has refs/notes/commits",
+          "when": "notes_append denied",
+          "then": "permission denied; existing note blob unchanged",
+          "tests": ["pd_git_notes_append_01_1"]
+        },
+        {
+          "id": "PD-GIT-NOTES-APPEND-01-2",
+          "title": "Approved notes_append appends a message on one object",
+          "status": "Red",
+          "given": "HEAD already has a note",
+          "when": "notes_append granted",
+          "then": "previous note text still present; no -f/--force/--ref/fetch/push/prune",
+          "tests": ["pd_git_notes_append_01_2"]
+        },
+        {
+          "id": "PD-GIT-NOTES-APPEND-01-3",
+          "title": "Empty messages, option-like oids, missing objects fail honestly",
+          "status": "Red",
+          "given": "local repo with an existing note",
+          "when": "empty message, option-like oid, or missing object",
+          "then": "fail with no notes rewrite and HEAD unchanged",
+          "tests": ["pd_git_notes_append_01_3"]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T23:40:00+08:00",
+          "by": "dev-agent",
+          "text": "Queued with Task PD-GIT-NOTES-APPEND-01. Story stays Todo; independent TDD later. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T23:40:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Added so Task scenarioIds resolve; parent PRODUCT-DEV-20261023."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-NOTES-APPEND-01",
+      "level": "Task",
+      "title": "GIT：審核式 git notes append（不 -f／不 prune）",
+      "parentId": "S-GIT-WRITE-NOTES-APPEND-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-27T23:40:00+08:00",
+      "updatedAt": "2026-12-27T23:45:00+08:00",
+      "startedAt": "2026-12-27T23:40:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-NOTES-APPEND-01-1",
+        "PD-GIT-NOTES-APPEND-01-2",
+        "PD-GIT-NOTES-APPEND-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T23:40:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.notes_append. Allowed: sgenaxis-ports git.rs (add GitWritePort.notes_append if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-NOTES-APPEND-01.md. Command: git notes append -m <message> -- <oid>. Never -f, --force, --ref rewrite, fetch, push, notes prune. Distinct from notes add/remove. Independent TDD/review later. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-27T23:45:00+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Agent bc-27725ba2-4fa9-54fc-90d1-1f6ec7afac8a. RED: stub always Other, 01_1/01_2/fake FAILED (denied not PermissionDenied; approved did not append); 01_3 vacuously ok. GREEN: 5 passed (3 std + fake + gated). Impl: git notes append -m -- <oid> after approval, empty/option-like guards, cat-file -e for missing objects (git otherwise appends). Never -f/--force/--ref/fetch/push/notes prune. UI/host not done. Evidence: reports/dispatch-pd/PD-GIT-NOTES-APPEND-01.md (local)."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T23:40:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Card created for PD-GIT-NOTES-APPEND-01 dispatch."
+        },
+        {
+          "at": "2026-12-27T23:40:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; TDD RED then GREEN on GitWritePort.notes_append."
+        },
+        {
+          "at": "2026-12-27T23:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl added; draft PR; READY_FOR_TDD for independent acceptance."
         }
       ]
     }

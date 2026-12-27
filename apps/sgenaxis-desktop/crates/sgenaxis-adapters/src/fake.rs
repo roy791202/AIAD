@@ -623,6 +623,10 @@ struct FakeGitWriteState {
     last_fetch_prune: HashMap<String, String>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
+    /// repo → object id → note text (`notes append` concatenates).
+    notes: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved notes append `(oid, message)`.
+    last_notes_append: HashMap<String, (String, String)>,
     /// repo → local has commits not reachable by ff-only pull.
     pull_local_ahead: HashMap<String, bool>,
     /// repo → dirty worktree would be overwritten by pull.
@@ -848,6 +852,49 @@ impl FakeGitWrite {
     pub fn last_unset_upstream(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed an existing note for `repo`/`oid` (does not count as append).
+    pub fn seed_note(&self, repo: &str, oid: &str, text: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.notes
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(oid.trim().to_string(), text.into());
+    }
+
+    /// Current note text for `repo`/`oid`, if any.
+    pub fn note_text(&self, repo: &str, oid: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.notes
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(oid.trim()).cloned())
+    }
+
+    /// Last approved notes append for `repo` as `(oid, message)`.
+    pub fn last_notes_append(&self, repo: &str) -> Option<(String, String)> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_notes_append.get(&Self::key(repo)).cloned()
+    }
+
+    fn record_notes_append(st: &mut FakeGitWriteState, repo_key: String, oid: &str, message: &str) {
+        let existing = st
+            .notes
+            .get(&repo_key)
+            .and_then(|m| m.get(oid))
+            .cloned()
+            .unwrap_or_default();
+        let combined = if existing.is_empty() {
+            message.to_string()
+        } else {
+            format!("{existing}\n\n{message}")
+        };
+        st.notes
+            .entry(repo_key.clone())
+            .or_default()
+            .insert(oid.to_string(), combined);
+        st.last_notes_append
+            .insert(repo_key, (oid.to_string(), message.to_string()));
     }
 
     /// Approved cherry-picked oids for `repo`, in order.
@@ -2475,6 +2522,29 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn notes_append(
+        &self,
+        repo: &str,
+        message: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_notes_append_message(message)?;
+        let object = oid.trim();
+        crate::git_write::require_notes_append_oid(object)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        Self::record_notes_append(&mut st, Self::key(repo), object, message);
         Ok(())
     }
 }
