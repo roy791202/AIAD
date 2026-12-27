@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-27T23:45:00+08:00",
+  "updatedAt": "2026-12-27T23:50:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47234,8 +47234,9 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-27T23:40:00+08:00",
-      "updatedAt": "2026-12-27T23:45:00+08:00",
+      "updatedAt": "2026-12-27T23:50:00+08:00",
       "startedAt": "2026-12-27T23:40:00+08:00",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/445",
       "owner": "cron-pipeline-high-tier",
       "role": "dev-agent",
       "tdd": "Green",
@@ -47258,6 +47259,11 @@
           "at": "2026-12-27T23:45:00+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD. Agent bc-27725ba2-4fa9-54fc-90d1-1f6ec7afac8a. RED: stub always Other, 01_1/01_2/fake FAILED (denied not PermissionDenied; approved did not append); 01_3 vacuously ok. GREEN: 5 passed (3 std + fake + gated). Impl: git notes append -m -- <oid> after approval, empty/option-like guards, cat-file -e for missing objects (git otherwise appends). Never -f/--force/--ref/fetch/push/notes prune. UI/host not done. Evidence: reports/dispatch-pd/PD-GIT-NOTES-APPEND-01.md (local)."
+        },
+        {
+          "at": "2026-12-27T23:50:00+08:00",
+          "by": "dev-agent",
+          "text": "prUrl set to https://github.com/roy791202/AIAD/pull/445 (draft). READY_FOR_TDD. Independent TDD later. Do not merge. Do not set Done/blue."
         }
       ],
       "history": [
@@ -47281,6 +47287,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "Tests+impl added; draft PR; READY_FOR_TDD for independent acceptance."
+        },
+        {
+          "at": "2026-12-27T23:50:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "prUrl set to https://github.com/roy791202/AIAD/pull/445."
         }
       ]
     }
