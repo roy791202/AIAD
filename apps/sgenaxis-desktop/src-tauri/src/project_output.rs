@@ -345,6 +345,26 @@ mod tests {
         assert_eq!(entries(&root).into_values().flatten().count(), copies.len());
     }
 
+    #[test]
+    fn a_folder_with_the_name_of_the_copy_is_passed_over() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        fs::create_dir_all(root.join("scene/main.backup-1.sgs/mine")).unwrap();
+        fs::write(root.join(SCENE), "one").unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        let saved = write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, "two").unwrap();
+        assert_eq!(saved.backup.as_deref(), Some("scene/main.backup-2.sgs"));
+        assert_eq!(
+            fs::read(root.join("scene/main.backup-2.sgs")).unwrap(),
+            b"one"
+        );
+        assert!(root.join("scene/main.backup-1.sgs/mine").is_dir());
+    }
+
     /// Another program holds the file so that it can be read but not replaced.
     #[cfg(windows)]
     #[test]

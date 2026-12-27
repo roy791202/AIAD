@@ -4427,16 +4427,23 @@ pub fn uidesign_save_design(
 ) -> Result<UiDesignSaveDto, String> {
     authorize("uidesign_save_design").map_err(|e| e.to_string())?;
     let root = host.inner.lock().map_err(|_| poison_host())?;
-    let project_root =
-        resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
+    save_design(root.fs(), root.host_settings(), &args)
+}
+
+fn save_design(
+    fs: &dyn FileSystemPort,
+    settings: &HostSettings,
+    args: &UiDesignSaveArgs,
+) -> Result<UiDesignSaveDto, String> {
+    let project_root = resolve_bound_project_root(args.project_root.as_deref(), settings)?;
     let rel = uidesign_rel(args.rel_path.as_deref());
-    let current = root.host_settings().bound_project_root();
+    let current = settings.bound_project_root();
     let replaces = Replaces {
         expected: args.expected_text.as_deref(),
         backup: args.backup,
     };
     let (saved, text) = write_design(
-        root.fs(),
+        fs,
         current,
         &project_root,
         &rel,
@@ -4609,16 +4616,23 @@ fn scene_rel(args_rel: Option<&str>) -> String {
 pub fn scene_save(host: State<'_, HostState>, args: SceneSaveArgs) -> Result<SceneSaveDto, String> {
     authorize("scene_save").map_err(|e| e.to_string())?;
     let root = host.inner.lock().map_err(|_| poison_host())?;
-    let project_root =
-        resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
+    save_scene(root.fs(), root.host_settings(), &args)
+}
+
+fn save_scene(
+    fs: &dyn FileSystemPort,
+    settings: &HostSettings,
+    args: &SceneSaveArgs,
+) -> Result<SceneSaveDto, String> {
+    let project_root = resolve_bound_project_root(args.project_root.as_deref(), settings)?;
     let rel = scene_rel(args.rel_path.as_deref());
-    let current = root.host_settings().bound_project_root();
+    let current = settings.bound_project_root();
     let replaces = Replaces {
         expected: args.expected_text.as_deref(),
         backup: args.backup,
     };
     let saved = write_scene(
-        root.fs(),
+        fs,
         current,
         &project_root,
         &rel,
@@ -7449,5 +7463,56 @@ mod board_live_json_ipc_tests {
                 "{proj:?}／{saved:?} 存回的路徑"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod document_save_command_tests {
+    use super::*;
+    use eluslot_adapters::StdFileSystem;
+    use serde_json::json;
+
+    /// What the UI sends arrives: the expected text, and whether to keep a copy.
+    #[test]
+    fn a_save_command_keeps_a_copy_only_if_it_is_asked_to() {
+        let root = std::env::temp_dir().join(format!("eluslot-save-{}", uuid::Uuid::new_v4()));
+        let settings = HostSettings {
+            project_root: root.to_string_lossy().into_owned(),
+            ..HostSettings::default()
+        };
+        let doc = serde_json::to_value(DesignDoc::new_blank()).unwrap();
+        for (rel, copy) in [
+            ("scene/default.ess", "scene/default.backup-1.ess"),
+            ("design/main.sgendesign", "design/main.backup-1.sgendesign"),
+        ] {
+            let save = |expected: Option<&str>, backup: Option<bool>| {
+                let mut args = json!({ "rel_path": rel, "text": "new", "doc": doc });
+                if let Some(expected) = expected {
+                    args["expected_text"] = json!(expected);
+                }
+                if let Some(backup) = backup {
+                    args["backup"] = json!(backup);
+                }
+                if rel.starts_with("scene") {
+                    let args = serde_json::from_value(args).unwrap();
+                    save_scene(&StdFileSystem, &settings, &args).map(|saved| saved.backup)
+                } else {
+                    let args = serde_json::from_value(args).unwrap();
+                    save_design(&StdFileSystem, &settings, &args).map(|saved| saved.backup)
+                }
+            };
+            let file = root.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            for backup in [None, Some(false)] {
+                std::fs::write(&file, "old").unwrap();
+                assert!(save(None, backup).is_err());
+                assert_eq!(save(Some("old"), backup).unwrap(), None);
+                assert!(!root.join(copy).exists());
+            }
+            std::fs::write(&file, "old").unwrap();
+            assert_eq!(save(Some("old"), Some(true)).unwrap().as_deref(), Some(copy));
+            assert_eq!(std::fs::read(root.join(copy)).unwrap(), b"old");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
