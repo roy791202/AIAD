@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use eluslot_ports::FileSystemPort;
 use serde::{Deserialize, Serialize};
+
+use crate::project_output::{report_folder, write_report};
 
 /// Args from Vanilla UI → `project_pd_report`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -15,7 +18,8 @@ pub struct ProjectPdReportArgs {
     pub spec_path: Option<String>,
     /// Absolute／relative EVID JSON. Omit with [`Self::fixture`].
     pub evid_path: Option<String>,
-    /// Optional out dir; default: a reserved per-call directory under system temp.
+    /// Optional out dir inside the current project, absolute or relative to it; default: a
+    /// reserved per-call directory under system temp.
     pub out_dir: Option<String>,
     /// Built-in fixture under `tools/pd_report/fixtures/{name}` (`not_run`｜`happy`｜`xss`).
     pub fixture: Option<String>,
@@ -87,8 +91,19 @@ fn resolve_spec_evid(args: &ProjectPdReportArgs) -> Result<(PathBuf, PathBuf), S
     Ok(default_fixture_paths(kind))
 }
 
+/// The report as `pd_report` names its files.
+const HTML: &str = "report.html";
+const MARKDOWN: &str = "report.md";
+
+/// With `out_dir` the report goes into that folder of the current project; `pd_report`
+/// itself always writes into a folder of its own.
+///
 /// Invoke `python -m pd_report --spec … --evid … --out … --json` (call boundary).
-pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDto, String> {
+pub(crate) fn project_pd_report(
+    fs: &dyn FileSystemPort,
+    current_root: Option<&str>,
+    args: &ProjectPdReportArgs,
+) -> Result<ProjectPdReportDto, String> {
     let (spec, evid) = resolve_spec_evid(args)?;
     if !spec.is_file() {
         return Err(format!("spec not found: {}", spec.display()));
@@ -97,14 +112,32 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
         return Err(format!("evid not found: {}", evid.display()));
     }
 
-    let spec_before = std::fs::read(&spec).map_err(|e| e.to_string())?;
-    let evid_before = std::fs::read(&evid).map_err(|e| e.to_string())?;
+    let wanted = args.out_dir.as_deref().map(str::trim);
+    let wanted = wanted
+        .filter(|out| !out.is_empty())
+        .map(|out| report_folder(fs, current_root, out, &[HTML, MARKDOWN]))
+        .transpose()?;
+    let made = reserve_default_output_dir()?;
+    let result = run_pd_report(&spec, &evid, &made).and_then(|mut dto| {
+        if let Some(folder) = &wanted {
+            let read = |name: &str| std::fs::read(made.join(name)).map_err(|e| e.to_string());
+            let (html, markdown) = (read(HTML)?, read(MARKDOWN)?);
+            let files = [(HTML, html.as_slice()), (MARKDOWN, markdown.as_slice())];
+            write_report(fs, current_root, folder, &files)?;
+            dto.html_path = folder.join(HTML).to_string_lossy().into_owned();
+            dto.md_path = folder.join(MARKDOWN).to_string_lossy().into_owned();
+        }
+        Ok(dto)
+    });
+    if wanted.is_some() || result.is_err() {
+        let _ = std::fs::remove_dir_all(&made);
+    }
+    result
+}
 
-    let out_dir = match &args.out_dir {
-        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
-        _ => reserve_default_output_dir()?,
-    };
-    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+fn run_pd_report(spec: &Path, evid: &Path, out_dir: &Path) -> Result<ProjectPdReportDto, String> {
+    let spec_before = std::fs::read(spec).map_err(|e| e.to_string())?;
+    let evid_before = std::fs::read(evid).map_err(|e| e.to_string())?;
 
     let tools = tools_dir();
     if !tools.join("pd_report").is_dir() {
@@ -167,8 +200,8 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
         return Err("contract violation: write_back must be false".into());
     }
 
-    let spec_after = std::fs::read(&spec).map_err(|e| e.to_string())?;
-    let evid_after = std::fs::read(&evid).map_err(|e| e.to_string())?;
+    let spec_after = std::fs::read(spec).map_err(|e| e.to_string())?;
+    let evid_after = std::fs::read(evid).map_err(|e| e.to_string())?;
     if spec_after != spec_before || evid_after != evid_before {
         return Err("pd_report mutated SPEC/EVID (forbidden)".into());
     }
@@ -188,8 +221,7 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
 }
 
 // Reserve with create_dir (not an exists check) so concurrent processes and
-// PID reuse cannot select an existing report directory. Explicit out_dir keeps
-// its existing caller-controlled destination semantics.
+// PID reuse cannot select an existing report directory.
 fn reserve_default_output_dir() -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_REPORT: AtomicU64 = AtomicU64::new(0);
@@ -213,12 +245,13 @@ fn read_optional(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eluslot_adapters::StdFileSystem;
 
     #[test]
     fn empty_fixture_projects_not_run_via_pd_report() {
         let (spec, evid) = default_fixture_paths("not_run");
         assert!(spec.is_file(), "required not_run fixture missing");
-        let dto = project_pd_report(&ProjectPdReportArgs {
+        let dto = project_pd_report(&StdFileSystem, None, &ProjectPdReportArgs {
             spec_path: None,
             evid_path: None,
             out_dir: None,
@@ -234,7 +267,7 @@ mod tests {
 
     #[test]
     fn happy_fixture_projects_pass() {
-        let dto = project_pd_report(&ProjectPdReportArgs {
+        let dto = project_pd_report(&StdFileSystem, None, &ProjectPdReportArgs {
             spec_path: None,
             evid_path: None,
             out_dir: None,
@@ -251,7 +284,7 @@ mod tests {
             let barrier = barrier.clone();
             std::thread::spawn(move || {
                 barrier.wait();
-                project_pd_report(&ProjectPdReportArgs {
+                project_pd_report(&StdFileSystem, None, &ProjectPdReportArgs {
                     spec_path: None, evid_path: None, out_dir: None,
                     fixture: Some(fixture.into()),
                 }).expect("required concurrent report invocation failed")

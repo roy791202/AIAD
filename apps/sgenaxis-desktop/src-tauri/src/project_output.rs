@@ -1,14 +1,18 @@
-//! Writes the design files of the current project.
+//! Writes the files that the user makes in the current project.
 //!
 //! The place of the output is confirmed first, and once more right before the file is
-//! written. The confirmation and the write stay two operations of the system.
+//! written. The confirmation and the write stay two operations of the system. When nothing
+//! is written, the folders that were made for it are taken away again.
 
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use eluslot_host::{build_preview_file, save_design_file, save_scene_text, DesignDoc};
 use eluslot_ports::{FileSystemPort, PortError};
+use eluslot_spec::project_preferences::PREFERENCES_PATH;
 
+use crate::dispatch::DispatchHost;
 use crate::project_file_open::current_project;
 
 /// A file system that makes folders and files only inside the current project.
@@ -16,6 +20,10 @@ struct ProjectOutput<'a> {
     fs: &'a dyn FileSystemPort,
     /// The resolved project folder.
     root: PathBuf,
+    /// The folder of the project that the output may not leave, if it is not the project.
+    area: Option<PathBuf>,
+    /// The folders that did not exist before.
+    made: Mutex<Vec<PathBuf>>,
 }
 
 impl<'a> ProjectOutput<'a> {
@@ -26,12 +34,64 @@ impl<'a> ProjectOutput<'a> {
     ) -> Result<Self, String> {
         let root = current_project(current_root, requested_root)
             .map_err(|reason| format!("無法寫入檔案：{reason}"))?;
-        Ok(Self { fs, root })
+        Ok(Self {
+            fs,
+            root,
+            area: None,
+            made: Mutex::default(),
+        })
+    }
+
+    /// Runs `write`, and takes its new folders away when it fails.
+    fn run<T>(self, write: impl FnOnce(&Self) -> Result<T, String>) -> Result<T, String> {
+        let result = write(&self);
+        if result.is_err() {
+            let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+            // The deepest first. A folder that is not empty is not removed.
+            made.sort();
+            for folder in made.iter().rev() {
+                let is_folder = folder.symlink_metadata().is_ok_and(|found| found.is_dir());
+                if is_folder && self.confirm_folder(folder).is_ok() {
+                    let _ = std::fs::remove_dir(folder);
+                }
+            }
+        }
+        result
+    }
+
+    /// `place` is resolved and exists; `below` it does not.
+    fn confirm_place(&self, place: &Path, below: &Path) -> Result<(), PortError> {
+        let Ok(inside) = place.strip_prefix(&self.root) else {
+            return refuse("輸出位置不在目前專案內。");
+        };
+        if inside.iter().chain(below).any(is_version_control) {
+            return refuse("輸出位置在版本控制的資料夾內。");
+        }
+        if below.components().any(|part| part == Component::ParentDir) {
+            return refuse("輸出位置含有「..」。");
+        }
+        if let Some(area) = &self.area {
+            // While it does not exist, nothing below it does, so there is no link either.
+            let leaves = area
+                .canonicalize()
+                .is_ok_and(|area| !place.starts_with(area));
+            if leaves {
+                let name = area.file_name().unwrap_or_default().to_string_lossy();
+                return refuse(&format!("輸出位置不在專案的 {name} 資料夾內。"));
+            }
+        }
+        Ok(())
     }
 
     /// The nearest folder that exists on the way to `folder` is inside the project. The
     /// folders below it do not exist yet, so none of them is a link.
     fn confirm_folder(&self, folder: &Path) -> Result<(), PortError> {
+        let is_name = |part: &Component| matches!(part, Component::Normal(_));
+        let mut names = folder.components().filter(is_name);
+        // Windows takes what follows a `:` for a part of the folder, not of its name.
+        if cfg!(windows) && names.any(|name| name.as_os_str().to_string_lossy().contains(':')) {
+            return refuse("輸出位置含有「:」。");
+        }
         for existing in folder.ancestors() {
             match existing.symlink_metadata() {
                 Err(e) if e.kind() == ErrorKind::NotFound => continue,
@@ -40,9 +100,14 @@ impl<'a> ProjectOutput<'a> {
             }
             return match existing.canonicalize() {
                 Err(e) => refuse(&format!("無法讀取輸出資料夾（{e}）。")),
-                Ok(place) if !place.starts_with(&self.root) => refuse("輸出位置不在目前專案內。"),
-                Ok(place) if !place.is_dir() => refuse("輸出位置不是資料夾。"),
-                Ok(_) => Ok(()),
+                Ok(place) => {
+                    let below = folder.strip_prefix(existing).unwrap_or(Path::new(""));
+                    self.confirm_place(&place, below)?;
+                    if !place.is_dir() {
+                        return refuse("輸出位置不是資料夾。");
+                    }
+                    Ok(())
+                }
             };
         }
         refuse("找不到輸出資料夾。")
@@ -53,6 +118,9 @@ impl<'a> ProjectOutput<'a> {
             return refuse("輸出位置不是檔案。");
         };
         self.confirm_folder(folder)?;
+        if file.file_name().is_some_and(is_version_control) {
+            return refuse("輸出位置在版本控制的資料夾內。");
+        }
         match file.symlink_metadata() {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
             Err(e) => refuse(&format!("無法讀取輸出檔（{e}）。")),
@@ -61,6 +129,13 @@ impl<'a> ProjectOutput<'a> {
             Ok(_) => Ok(()),
         }
     }
+}
+
+/// Windows leaves out dots and spaces at the end of a new name.
+fn is_version_control(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.trim_end_matches(['.', ' '])
+        .eq_ignore_ascii_case(".git")
 }
 
 fn refuse(reason: &str) -> Result<(), PortError> {
@@ -86,7 +161,17 @@ impl FileSystemPort for ProjectOutput<'_> {
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
-        self.confirm_folder(Path::new(path))?;
+        let folder = Path::new(path);
+        self.confirm_folder(folder)?;
+        let is_missing = |folder: &&Path| {
+            let found = folder.symlink_metadata();
+            found.is_err_and(|e| e.kind() == ErrorKind::NotFound)
+        };
+        let missing = folder.ancestors().take_while(is_missing);
+        self.made
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(missing.map(Path::to_path_buf));
         self.fs.create_dir_all(path)
     }
 
@@ -108,8 +193,21 @@ pub(crate) fn write_preview(
     doc: &DesignDoc,
     name: &str,
 ) -> Result<String, String> {
-    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    build_preview_file(&fs, requested_root, doc, name).map_err(|e| e.to_string())
+    ProjectOutput::new(fs, current_root, requested_root)?
+        .run(|fs| build_preview_file(fs, requested_root, doc, name).map_err(|e| e.to_string()))
+}
+
+/// The folder of the project for design documents.
+const DESIGN_FOLDER: &str = "design";
+
+/// `rel` names something below the design folder. A `..` in it is refused later.
+fn is_below_design(rel: &str) -> bool {
+    let rel = rel.trim().replace('\\', "/");
+    let mut parts = rel.split('/').filter(|part| !matches!(*part, "" | "."));
+    let is_design = parts.next().is_some_and(|first| {
+        first == DESIGN_FOLDER || (cfg!(windows) && first.eq_ignore_ascii_case(DESIGN_FOLDER))
+    });
+    is_design && parts.next().is_some()
 }
 
 /// Writes the design document `rel` and gives its path.
@@ -120,8 +218,12 @@ pub(crate) fn write_design(
     rel: &str,
     doc: &DesignDoc,
 ) -> Result<String, String> {
-    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_design_file(&fs, requested_root, rel, doc).map_err(|e| e.to_string())
+    let mut output = ProjectOutput::new(fs, current_root, requested_root)?;
+    if !is_below_design(rel) {
+        return Err("無法寫入檔案：設計檔只能放在專案的 design 資料夾內。".into());
+    }
+    output.area = Some(output.root.join(DESIGN_FOLDER));
+    output.run(|fs| save_design_file(fs, requested_root, rel, doc).map_err(|e| e.to_string()))
 }
 
 /// Writes the scene `rel` and gives its path.
@@ -132,9 +234,74 @@ pub(crate) fn write_scene(
     rel: &str,
     text: &str,
 ) -> Result<String, String> {
-    let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_scene_text(&fs, requested_root, rel, text).map_err(|e| e.to_string())
+    ProjectOutput::new(fs, current_root, requested_root)?
+        .run(|fs| save_scene_text(fs, requested_root, rel, text).map_err(|e| e.to_string()))
 }
+
+/// Writes the preferences of the project.
+pub(crate) fn write_preferences(
+    fs: &dyn FileSystemPort,
+    current_root: Option<&str>,
+    requested_root: &str,
+    digest: Option<&str>,
+    draft: &[u8],
+) -> Result<serde_json::Value, String> {
+    let current = current_root.unwrap_or_default();
+    // The window knows this answer; the place would be refused in other words.
+    if current != requested_root {
+        return DispatchHost::project_policy_save(fs, current, requested_root, digest, draft);
+    }
+    ProjectOutput::new(fs, current_root, requested_root)?.run(|fs| {
+        fs.confirm_file(&Path::new(requested_root).join(PREFERENCES_PATH))
+            .map_err(|e| e.to_string())?;
+        DispatchHost::project_policy_save(fs, current, requested_root, digest, draft)
+    })
+}
+
+/// The folder for a report, `out` in the current project, when `files` can be written there.
+pub(crate) fn report_folder(
+    fs: &dyn FileSystemPort,
+    current_root: Option<&str>,
+    out: &str,
+    files: &[&str],
+) -> Result<PathBuf, String> {
+    let root = current_root.unwrap_or_default();
+    let output = ProjectOutput::new(fs, current_root, root)?;
+    let folder = Path::new(root).join(out);
+    for file in files {
+        output
+            .confirm_file(&folder.join(file))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(folder)
+}
+
+/// Writes the files of a report into the `folder` of [`report_folder`].
+pub(crate) fn write_report(
+    fs: &dyn FileSystemPort,
+    current_root: Option<&str>,
+    folder: &Path,
+    files: &[(&str, &[u8])],
+) -> Result<(), String> {
+    ProjectOutput::new(fs, current_root, current_root.unwrap_or_default())?.run(|fs| {
+        let path = |path: &Path| {
+            path.to_str()
+                .map(str::to_owned)
+                .ok_or("路徑含有無法辨識的字元。")
+        };
+        fs.create_dir_all(&path(folder)?)
+            .map_err(|e| e.to_string())?;
+        for (name, content) in files {
+            fs.write_atomic(&path(&folder.join(name))?, content)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+#[path = "project_output_places_tests.rs"]
+mod places_tests;
 
 #[cfg(test)]
 mod tests {

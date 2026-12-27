@@ -50,7 +50,7 @@ use eluslot_host::{
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
-use eluslot_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
+use eluslot_ports::{FileOpenPort, FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::code_import::{preview_selected, ImportPreview, ImportPreviewRequest};
@@ -77,7 +77,7 @@ use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
 };
 use crate::project_file_open::{open_design_file, preview_outcome, DesignFile};
-use crate::project_output::{write_design, write_preview, write_scene};
+use crate::project_output::{write_design, write_preferences, write_preview, write_scene};
 
 /// Shared CMD dispatch state for IPC.
 pub struct AppState {
@@ -1044,9 +1044,16 @@ pub fn spec_revise(
 /// Project SPEC+EVID via `tools/pd_report` (read-only; empty evid → NOT RUN).
 #[tauri::command]
 pub fn project_pd_report(
+    host: State<'_, HostState>,
     args: crate::pd_report_call::ProjectPdReportArgs,
 ) -> Result<crate::pd_report_call::ProjectPdReportDto, String> {
-    crate::pd_report_call::project_pd_report(&args)
+    // The other commands do not wait for the report.
+    let current = {
+        let root = host.inner.lock().map_err(|_| poison_host())?;
+        root.host_settings().bound_project_root().map(str::to_owned)
+    };
+    let fs = eluslot_adapters::StdFileSystem;
+    crate::pd_report_call::project_pd_report(&fs, current.as_deref(), &args)
 }
 
 // ── PD-HOST-01 ──────────────────────────────────────────────────────────────
@@ -1472,9 +1479,9 @@ pub fn host_project_preferences_save(
 ) -> Result<serde_json::Value, String> {
     authorize("host_project_preferences_save").map_err(|e| e.to_string())?;
     let root = state.inner.lock().map_err(|_| poison_host())?;
-    DispatchHost::project_policy_save(
+    write_preferences(
         root.fs(),
-        &root.host_settings().project_root,
+        root.host_settings().bound_project_root(),
         &expected_project_root,
         expected_digest.as_deref(),
         draft_json.as_bytes(),
@@ -4444,6 +4451,14 @@ pub fn uidesign_build_preview(
     args: UiDesignBuildArgs,
 ) -> Result<UiDesignBuildDto, String> {
     authorize("uidesign_build_preview").map_err(|e| e.to_string())?;
+    build_preview(&host, &StdFileOpen, args)
+}
+
+pub(crate) fn build_preview(
+    host: &HostState,
+    opener: &dyn FileOpenPort,
+    args: UiDesignBuildArgs,
+) -> Result<UiDesignBuildDto, String> {
     let root = host.inner.lock().map_err(|_| poison_host())?;
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
@@ -4461,7 +4476,7 @@ pub fn uidesign_build_preview(
     drop(root);
     let (opened, message) = preview_outcome(args.open_after.then(|| {
         open_design_file(
-            &StdFileOpen,
+            opener,
             current.as_deref(),
             &project_root,
             Path::new(&path),
