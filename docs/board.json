@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T02:08:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47161,7 +47161,305 @@
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
+    },
+    {
+      "id": "S-GIT-WRITE-REFLOG-EXPIRE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 reflog expire 舊條目，以免 --expire=now 清掉可還原紀錄",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-1",
+          "title": "Denied approval does not expire reflogs",
+          "status": "None",
+          "given": "HEAD reflog has entries",
+          "when": "reflog_expire denied",
+          "then": "entries remain"
+        },
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-2",
+          "title": "Approved reflog_expire uses a conservative expire window",
+          "status": "None",
+          "given": "HEAD reflog",
+          "when": "reflog_expire granted",
+          "then": "90.days.ago; no expire=now"
+        },
+        {
+          "id": "PD-GIT-REFLOG-EXPIRE-01-3",
+          "title": "Missing repos and option-like paths fail honestly",
+          "status": "None",
+          "given": "invalid path",
+          "when": "empty or --expire=now",
+          "then": "fail; commits reachable"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T18:08Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-COMMIT-GRAPH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式寫入 commit-graph，以免改寫歷史或 --force",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-1",
+          "title": "Denied approval does not write a commit-graph",
+          "status": "None",
+          "given": "commits, no graph file",
+          "when": "commit_graph_write denied",
+          "then": "graph still absent"
+        },
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-2",
+          "title": "Approved commit_graph_write writes the graph without rewriting history",
+          "status": "None",
+          "given": "commits",
+          "when": "granted",
+          "then": "graph file; HEAD unchanged; no --force"
+        },
+        {
+          "id": "PD-GIT-COMMIT-GRAPH-01-3",
+          "title": "Missing repos and option-like paths fail honestly",
+          "status": "None",
+          "given": "invalid path",
+          "when": "--force --split",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T18:08Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-REPACK-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git repack -d，以免 -A 或 --unpack-unreachable=now 丟掉物件",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-REPACK-01-1",
+          "title": "Denied approval does not repack objects",
+          "status": "None",
+          "given": "loose objects",
+          "when": "repack denied",
+          "then": "loose objects remain"
+        },
+        {
+          "id": "PD-GIT-REPACK-01-2",
+          "title": "Approved repack packs loose objects and deletes redundant packs",
+          "status": "None",
+          "given": "loose object + HEAD",
+          "when": "repack granted",
+          "then": "git repack -d --; HEAD reachable; no -A"
+        },
+        {
+          "id": "PD-GIT-REPACK-01-3",
+          "title": "Option-like extra arguments fail honestly",
+          "status": "None",
+          "given": "local repo",
+          "when": "-A -f --unpack-unreachable --force",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-27T18:08Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REFLOG-EXPIRE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git reflog expire（不 --expire=now／不清全部）",
+      "parentId": "S-GIT-WRITE-REFLOG-EXPIRE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REFLOG-EXPIRE-01-1",
+        "PD-GIT-REFLOG-EXPIRE-01-2",
+        "PD-GIT-REFLOG-EXPIRE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.reflog_expire. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-REFLOG-EXPIRE-01.md. Command: git reflog expire --expire=90.days.ago --expire-unreachable=90.days.ago --all --. Never --expire=now/--expire=all/--expire=1.second.ago. Never prune --expire=now, gc --prune=now, reset --hard, fetch, push. Distinct from prune (objects) and pack_refs (refs). Missing repos fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-COMMIT-GRAPH-01",
+      "level": "Task",
+      "title": "GIT：審核式 git commit-graph write（不 --force／不改寫歷史）",
+      "parentId": "S-GIT-WRITE-COMMIT-GRAPH-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-COMMIT-GRAPH-01-1",
+        "PD-GIT-COMMIT-GRAPH-01-2",
+        "PD-GIT-COMMIT-GRAPH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.commit_graph_write. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-COMMIT-GRAPH-01.md. Command: git commit-graph write --. Never --changed-paths/--split/--split=replace/--force/-f. Never filter-branch, rebase, reset --hard, fetch, push. HEAD oid unchanged. Missing repos fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-REPACK-01",
+      "level": "Task",
+      "title": "GIT：審核式 git repack -d（不 -A／不 --unpack-unreachable=now）",
+      "parentId": "S-GIT-WRITE-REPACK-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T02:08:00+08:00",
+      "updatedAt": "2026-12-28T02:08:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-REPACK-01-1",
+        "PD-GIT-REPACK-01-2",
+        "PD-GIT-REPACK-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.repack. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-REPACK-01.md. Command: git repack -d --. Never -a/-A/-f/-F/--window/--depth/--unpack-unreachable/--unpack-unreachable=now/--keep-unreachable. Never prune --expire=now, gc --prune=now, fetch, push, reset --hard. Distinct from prune (loose unreachable delete) and pack_refs. Option-like extra names fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T02:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
     }
+
   ],
   "migration": {
     "source": "docs/PROJECT-BOARD.html#board-snapshot",
