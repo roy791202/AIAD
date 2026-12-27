@@ -1371,6 +1371,8 @@
     if (window.ProjectPreferencesUI) window.ProjectPreferencesUI.refresh();
     // The host clears the board of the example project if there is no such file in this project.
     const cleared = cur.board_path && !dto.board_path;
+    const boardInput = document.getElementById("board-path-input");
+    if (cleared && boardInput) boardInput.value = "";
     toast(
       "已綁定專案：" + path +
         (cleared ? "。專案裡沒有範例看板 " + cur.board_path + "，已清空看板路徑。" : "")

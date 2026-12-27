@@ -472,18 +472,22 @@ test("an example project is reported and not repaired by itself", async () => {
   assert.match(h.content(), /重新綁定/);
   assert.deepEqual(h.disk.host, hostSettings(damaged));
   // The user picks the project again; the example board goes with it.
+  h.node("board-path-input").value = EXAMPLE_BOARD; // filled in at the start
   await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/real" }, "開啟專案");
   assert.equal(h.disk.host.project_root, "C:/work/real");
   assert.equal(h.disk.host.board_path, "");
   assert.match(h.toasts.at(-1), /PROJECT-BOARD\.xml.*清空/, "the user is told");
+  assert.equal(h.node("board-path-input").value, "", "the default board is loaded next");
   h.scope("project");
   assert.doesNotMatch(h.content(), /重新綁定/);
 });
 
 test("an example board that is there is kept, and nothing is said about it", async () => {
   const h = start(newDisk({ board_path: EXAMPLE_BOARD }), { exampleExists: true });
+  h.node("board-path-input").value = EXAMPLE_BOARD;
   await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
   assert.deepEqual(h.disk.host, hostSettings({ project_root: "C:/work/other", board_path: EXAMPLE_BOARD }));
+  assert.equal(h.node("board-path-input").value, EXAMPLE_BOARD);
   assert.doesNotMatch(h.messages(), /清空/);
 });
 
