@@ -551,6 +551,10 @@ struct FakeGitWriteState {
     switched: HashMap<String, String>,
     /// repo → last approved local identity (`user.name`, `user.email`).
     identity: HashMap<String, (String, String)>,
+    /// repo → seeded / remaining local config keys (in-memory only).
+    local_config: HashMap<String, HashMap<String, String>>,
+    /// repo → last approved `config_unset` key.
+    last_config_unset: HashMap<String, String>,
     /// repo → last approved root `.gitignore` contents.
     ignore: HashMap<String, String>,
     /// repo → last approved stash apply selector.
@@ -703,6 +707,30 @@ impl FakeGitWrite {
     pub fn last_identity(&self, repo: &str) -> Option<(String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.identity.get(&Self::key(repo)).cloned()
+    }
+
+    /// Seed a local config key for `repo` (does not count as an approved write).
+    pub fn seed_local_config(&self, repo: &str, key: impl Into<String>, value: impl Into<String>) {
+        let mut st = self.inner.lock().expect("fake git write lock");
+        st.local_config
+            .entry(Self::key(repo))
+            .or_default()
+            .insert(key.into(), value.into());
+    }
+
+    /// Current in-memory local config value for `repo` / `key`, if any.
+    pub fn local_config_value(&self, repo: &str, key: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.local_config
+            .get(&Self::key(repo))
+            .and_then(|m| m.get(key))
+            .cloned()
+    }
+
+    /// Last approved `config_unset` key for `repo`, if any.
+    pub fn last_config_unset(&self, repo: &str) -> Option<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_config_unset.get(&Self::key(repo)).cloned()
     }
 
     /// Last approved root `.gitignore` contents for `repo`, if any.
@@ -1148,6 +1176,39 @@ impl GitWritePort for FakeGitWrite {
         st.identity
             .insert(Self::key(repo), (name.to_string(), email.to_string()));
         Ok(())
+    }
+
+    fn config_unset(
+        &self,
+        repo: &str,
+        key: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let key = key.trim();
+        crate::git_write::require_config_unset_key(key)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let repo_key = Self::key(repo);
+        match st
+            .local_config
+            .get_mut(&repo_key)
+            .and_then(|m| m.remove(key))
+        {
+            Some(_) => {
+                st.last_config_unset.insert(repo_key, key.to_string());
+                Ok(())
+            }
+            None => Err(PortError::Git(format!(
+                "git [\"config\", \"--local\", \"--unset\", \"--\", \"{key}\"] exit 5"
+            ))),
+        }
     }
 
     fn set_ignore(

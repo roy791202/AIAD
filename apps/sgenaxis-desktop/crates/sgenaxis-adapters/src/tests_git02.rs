@@ -118,6 +118,8 @@ fn fake_approved_push_clears_fail_flag() {
 mod std_write_temp {
     use super::*;
     use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -3569,4 +3571,198 @@ mod std_write_temp {
 
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
+
+    fn git_dir_config(work: &Path) -> String {
+        fs::read_to_string(work.join(".git").join("config")).unwrap_or_default()
+    }
+
+    fn local_get_ok(repo: &str, key: &str) -> bool {
+        Command::new("git")
+            .args(["-C", repo, "config", "--local", "--get", key])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    }
+
+    fn write_git_spy(dir: &Path, log: &Path) -> PathBuf {
+        let log_lit = log.to_str().expect("utf8 spy log path").replace('\\', "/");
+        let py_body = format!(
+            "#!/usr/bin/env python3\nimport subprocess, sys\nlog = {log_lit:?}\nwith open(log, 'a', encoding='utf-8') as f:\n    f.write('\\t'.join(sys.argv[1:]) + '\\n')\nraise SystemExit(subprocess.call(['git'] + sys.argv[1:]))\n"
+        );
+        #[cfg(unix)]
+        {
+            let spy = dir.join("git-spy");
+            fs::write(&spy, py_body).unwrap();
+            fs::set_permissions(&spy, fs::Permissions::from_mode(0o755)).unwrap();
+            spy
+        }
+        #[cfg(windows)]
+        {
+            let py = dir.join("git_spy.py");
+            fs::write(&py, py_body).unwrap();
+            let cmd = dir.join("git-spy.cmd");
+            fs::write(
+                &cmd,
+                format!("@echo off\r\npython \"{}\" %*\r\n", py.display()),
+            )
+            .unwrap();
+            cmd
+        }
+    }
+
+    fn spy_log_has_exact_unset(log: &str, key: &str) -> bool {
+        log.lines().any(|line| {
+            let parts: Vec<&str> = line.split('\t').collect();
+            parts
+                .windows(5)
+                .any(|w| w == ["config", "--local", "--unset", "--", key])
+        })
+    }
+
+    fn spy_log_has_banned(log: &str) -> Option<&'static str> {
+        const BANNED: &[&str] = &[
+            "--global",
+            "--system",
+            "--worktree",
+            "--file",
+            "--unset-all",
+            "--remove-section",
+            "--rename-section",
+            "credential.helper",
+            "http.extraHeader",
+            "core.sshCommand",
+        ];
+        for token in BANNED {
+            for line in log.lines() {
+                if line
+                    .split('\t')
+                    .any(|p| p == *token || p.starts_with(&format!("{token}=")))
+                {
+                    return Some(*token);
+                }
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn pd_git_config_unset_01_1_denied_approval_does_not_unset_local_config() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["config", "--local", "core.fileMode", "true"]);
+        assert!(local_get_ok(repo, "core.fileMode"));
+        let before = git_dir_config(&work);
+
+        let w = StdGitWrite::new();
+        let err = w
+            .config_unset(repo, "core.fileMode", GitWriteApproval::denied())
+            .expect_err("denied config_unset must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert!(
+            local_get_ok(repo, "core.fileMode"),
+            ".git/config lost core.fileMode"
+        );
+        assert_eq!(git_dir_config(&work), before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_config_unset_01_2_approved_unsets_one_local_key() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["config", "--local", "user.signingkey", "TESTKEY"]);
+        assert!(local_get_ok(repo, "user.signingkey"));
+
+        let spy_dir = unique_temp("config-unset-spy");
+        fs::create_dir_all(&spy_dir).unwrap();
+        let log_path = spy_dir.join("git-spy.log");
+        let spy = write_git_spy(&spy_dir, &log_path);
+        let w = StdGitWrite::with_program(spy.to_str().unwrap());
+        w.config_unset(repo, "user.signingkey", GitWriteApproval::granted())
+            .expect("approved config_unset");
+
+        assert!(
+            !local_get_ok(repo, "user.signingkey"),
+            "git config --local --get user.signingkey must fail as missing"
+        );
+        let cfg = git_dir_config(&work);
+        assert!(
+            !cfg.to_ascii_lowercase().contains("signingkey"),
+            "signingkey still in .git/config: {cfg}"
+        );
+
+        let log = fs::read_to_string(&log_path).unwrap_or_default();
+        assert!(
+            spy_log_has_exact_unset(&log, "user.signingkey"),
+            "expected git config --local --unset -- user.signingkey, got:\n{log}"
+        );
+        if let Some(banned) = spy_log_has_banned(&log) {
+            panic!("banned token {banned} appeared in git argv:\n{log}");
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&spy_dir);
+    }
+
+    #[test]
+    fn pd_git_config_unset_01_3_missing_forbidden_and_option_like_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let name_before = local_config(repo, "user.name");
+        let email_before = local_config(repo, "user.email");
+        let before = git_dir_config(&work);
+        assert!(!name_before.is_empty(), "fixture must set user.name");
+        assert!(!email_before.is_empty(), "fixture must set user.email");
+
+        let w = StdGitWrite::new();
+        for bad in [
+            "",
+            "   ",
+            "--global",
+            "--system",
+            "--worktree",
+            "--file",
+            "--unset-all",
+            "--remove-section",
+            "--rename-section",
+            "-f",
+            "credential.helper",
+            "http.extraHeader",
+            "core.sshCommand",
+            "url.https://example.com/.insteadOf",
+            "user.name",
+            "user.email",
+        ] {
+            let err = w
+                .config_unset(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert!(
+                matches!(err, PortError::Other(_)),
+                "{bad:?} must fail before git: {err:?}"
+            );
+            if bad.trim() == "user.name" || bad.trim() == "user.email" {
+                assert!(
+                    err.to_string().contains("set_identity"),
+                    "{bad:?}: {err}"
+                );
+            }
+            assert_eq!(git_dir_config(&work), before, "mutated for {bad:?}");
+            assert_eq!(local_config(repo, "user.name"), name_before);
+            assert_eq!(local_config(repo, "user.email"), email_before);
+        }
+        let missing = w
+            .config_unset(repo, "user.signingkey", GitWriteApproval::granted())
+            .expect_err("missing key must fail honestly");
+        assert!(
+            matches!(missing, PortError::Git(_)),
+            "missing key must be a Git error: {missing:?}"
+        );
+        assert_eq!(git_dir_config(&work), before);
+        assert_eq!(local_config(repo, "user.name"), name_before);
+        assert_eq!(local_config(repo, "user.email"), email_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
 }

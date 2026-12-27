@@ -6,6 +6,9 @@
 //! - On push failure, does not reset / discard local commits.
 //! - Settings: `git config --local` for identity; direct `.gitignore` write.
 //!   Never `--global` / `--system`. Never `git rm --cached`.
+//! - Config unset: `git config --local --unset -- <key>`. Never `--global` /
+//!   `--system` / `--worktree` / `--file` / `--unset-all` / `--remove-section`.
+//!   Never `user.name` / `user.email`. Never credential helper writes.
 //! - Stash: `git stash apply/pop/drop -- stash@{n}` and
 //!   `git stash push -m <message>` (tracked-only). Never `-q` / `--quiet`.
 //!   Never `-u` / `--all`. Never `stash clear`. Never force.
@@ -737,6 +740,22 @@ impl GitWritePort for StdGitWrite {
                 email,
             ],
         )?;
+        Ok(())
+    }
+
+    fn config_unset(
+        &self,
+        repo: &str,
+        key: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let key = key.trim();
+        crate::git_write::require_config_unset_key(key)?;
+        // `--local` only. `--` stops option parse so a key like `--global`
+        // cannot widen the file. Never `--unset-all` / `--remove-section`.
+        let args = crate::git_write::config_unset_git_args(key);
+        self.run(repo, &args)?;
         Ok(())
     }
 

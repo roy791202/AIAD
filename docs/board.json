@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-27T17:40:00Z",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,134 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-CONFIG-UNSET-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式取消一筆本地 git config，以免誤 --global／--unset-all",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-27T17:12:00Z",
+      "updatedAt": "2026-12-27T17:30:00Z",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-1",
+          "title": "Denied approval does not unset local config",
+          "status": "Red",
+          "given": "a repository whose local core.fileMode is set",
+          "when": "config_unset is called with GitWriteApproval denied",
+          "then": "the call fails as permission denied and .git/config still has that key",
+          "tests": [
+            "pd_git_config_unset_01_1_*"
+          ]
+        },
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-2",
+          "title": "Approved config_unset removes one local key",
+          "status": "Red",
+          "given": "a local repository with user.signingkey set locally",
+          "when": "config_unset is called with granted approval and key user.signingkey",
+          "then": "git config --local --unset -- user.signingkey runs; key missing; no global/system/worktree/file/remove-section/credential writes",
+          "tests": [
+            "pd_git_config_unset_01_2_*"
+          ]
+        },
+        {
+          "id": "PD-GIT-CONFIG-UNSET-01-3",
+          "title": "Missing keys, forbidden names, and option-like keys fail honestly",
+          "status": "Red",
+          "given": "a local repository",
+          "when": "config_unset is called with an empty key, --global, --system, credential.helper, user.name, user.email, or option-like keys",
+          "then": "the call fails without mutating .git/config; user.name and user.email stay unchanged",
+          "tests": [
+            "pd_git_config_unset_01_3_*"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T17:12:00Z",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "text": "Parent Story for PD-GIT-CONFIG-UNSET-01. Card was missing from board.json on origin/main; added so scenarioIds validate. Developer does not accept this Story."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T17:12:00Z",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "note": "Added so Task PD-GIT-CONFIG-UNSET-01 has a parent and BDD scenario IDs. Not independently accepted."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CONFIG-UNSET-01",
+      "level": "Task",
+      "title": "GIT：審核式 git config --local --unset（不 --global／不 --unset-all）",
+      "parentId": "S-GIT-WRITE-CONFIG-UNSET-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-27T17:12:00Z",
+      "updatedAt": "2026-12-27T17:40:00Z",
+      "startedAt": "2026-12-27T17:15:00Z",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CONFIG-UNSET-01-1",
+        "PD-GIT-CONFIG-UNSET-01-2",
+        "PD-GIT-CONFIG-UNSET-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-27T17:15:00Z",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "text": "Claimed. Implementing GitWritePort::config_unset on StdGitWrite / FakeGitWrite / GatedGitWrite. RED evidence: reports/dispatch-pd/PD-GIT-CONFIG-UNSET-01.md"
+        },
+        {
+          "at": "2026-12-27T17:40:00Z",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "text": "READY_FOR_TDD. Self-test Green: cargo test -p eluslot-adapters pd_git_config_unset_01 (crate dir sgenaxis-adapters). Evidence reports/dispatch-pd/PD-GIT-CONFIG-UNSET-01.md. Independent TDD verifier must re-run; developer does not accept this card. prUrl pending draft PR."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T17:12:00Z",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "note": "Card missing from origin/main; created for this Task PR."
+        },
+        {
+          "at": "2026-12-27T17:15:00Z",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "note": "Developer claimed card; startedAt set; green light."
+        },
+        {
+          "at": "2026-12-27T17:40:00Z",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (bc-345e2902-f640-51c4-b647-17c48c33261c)",
+          "note": "TDD self-test Green; draft PR; READY_FOR_TDD. Not Done/blue."
         }
       ]
     }

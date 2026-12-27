@@ -28,6 +28,57 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Exact argv after `git -C <repo>` for an approved local unset.
+pub(crate) fn config_unset_git_args(key: &str) -> [&str; 5] {
+    ["config", "--local", "--unset", "--", key]
+}
+
+/// Reject empty, identity, option-like, and dangerous keys before `config --unset`.
+pub(crate) fn require_config_unset_key(key: &str) -> Result<(), PortError> {
+    if key.is_empty() {
+        return Err(PortError::Other("empty config key".into()));
+    }
+    if key.contains('\n') || key.contains('\0') || key.contains(' ') {
+        return Err(PortError::Other("config key must be a single token".into()));
+    }
+    if key.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like config key is out of scope".into(),
+        ));
+    }
+    let lower = key.to_ascii_lowercase();
+    if lower == "user.name" || lower == "user.email" {
+        return Err(PortError::Other(
+            "user.name / user.email go through set_identity".into(),
+        ));
+    }
+    if config_unset_key_out_of_scope(&lower) {
+        return Err(PortError::Other(
+            "global/system/credential config writes are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn config_unset_key_out_of_scope(lower: &str) -> bool {
+    matches!(
+        lower,
+        "credential.helper"
+            | "http.extraheader"
+            | "core.sshcommand"
+            | "--global"
+            | "--system"
+            | "--worktree"
+            | "--file"
+            | "--unset-all"
+            | "--remove-section"
+            | "--rename-section"
+    ) || lower.starts_with("credential.")
+        || lower.starts_with("--file=")
+        || (lower.starts_with("url.") && lower.ends_with(".insteadof"))
+        || lower.ends_with(".extraheader")
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -534,6 +585,15 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _name: &str,
         _email: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn config_unset(
+        &self,
+        _repo: &str,
+        _key: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

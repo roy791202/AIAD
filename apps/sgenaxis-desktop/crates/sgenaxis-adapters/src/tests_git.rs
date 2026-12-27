@@ -9,7 +9,9 @@ use eluslot_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{
+    config_unset_git_args, GatedGitWrite, GIT_WRITE_GATED_MSG, GIT_WRITE_NOT_APPROVED_MSG,
+};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1575,6 +1577,132 @@ fn pd_git_repo_init_01_fake_records_only_when_approved_and_valid() {
 fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.init_repo("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_config_unset_01_2_argv_is_local_unset_only() {
+    let args = config_unset_git_args("user.signingkey");
+    assert_eq!(
+        args,
+        ["config", "--local", "--unset", "--", "user.signingkey"]
+    );
+    let tokens: Vec<&str> = args.into_iter().collect();
+    for banned in [
+        "--global",
+        "--system",
+        "--worktree",
+        "--file",
+        "--unset-all",
+        "--remove-section",
+        "--rename-section",
+    ] {
+        assert!(
+            !tokens
+                .iter()
+                .any(|t| *t == banned || t.starts_with(&format!("{banned}="))),
+            "argv must not contain {banned}: {tokens:?}"
+        );
+    }
+}
+
+#[test]
+fn pd_git_config_unset_01_1_fake_denied_does_not_unset() {
+    let w = FakeGitWrite::new();
+    w.seed_local_config("/r", "core.fileMode", "true");
+    let err = w.config_unset("/r", "core.fileMode", GitWriteApproval::denied());
+    assert!(
+        matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_NOT_APPROVED_MSG),
+        "{err:?}"
+    );
+    assert_eq!(
+        w.local_config_value("/r", "core.fileMode").as_deref(),
+        Some("true")
+    );
+    assert!(w.last_config_unset("/r").is_none());
+}
+
+#[test]
+fn pd_git_config_unset_01_2_fake_approved_unsets_one_key() {
+    let w = FakeGitWrite::new();
+    w.seed_local_config("/r", "user.signingkey", "ABC");
+    w.seed_local_config("/r", "core.fileMode", "true");
+    w.config_unset("/r", "user.signingkey", GitWriteApproval::granted())
+        .expect("approved config_unset");
+    assert!(w.local_config_value("/r", "user.signingkey").is_none());
+    assert_eq!(
+        w.local_config_value("/r", "core.fileMode").as_deref(),
+        Some("true")
+    );
+    assert_eq!(
+        w.last_config_unset("/r").as_deref(),
+        Some("user.signingkey")
+    );
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_config_unset_01_3_fake_missing_forbidden_and_option_like_fail() {
+    let w = FakeGitWrite::new();
+    w.seed_local_config("/r", "user.name", "Ada");
+    w.seed_local_config("/r", "user.email", "ada@example.invalid");
+    w.seed_local_config("/r", "core.fileMode", "true");
+
+    for bad in [
+        "",
+        "   ",
+        "--global",
+        "--system",
+        "--worktree",
+        "--file",
+        "--unset-all",
+        "--remove-section",
+        "--rename-section",
+        "-f",
+        "credential.helper",
+        "http.extraHeader",
+        "core.sshCommand",
+        "url.https://example.com/.insteadOf",
+        "user.name",
+        "user.email",
+    ] {
+        let err = w
+            .config_unset("/r", bad, GitWriteApproval::granted())
+            .expect_err(&format!("must fail for {bad:?}"));
+        assert!(
+            matches!(err, PortError::Other(_)),
+            "{bad:?} must fail before git: {err:?}"
+        );
+        if bad.trim() == "user.name" || bad.trim() == "user.email" {
+            assert!(err.to_string().contains("set_identity"), "{bad:?}: {err}");
+        }
+    }
+    let missing = w
+        .config_unset("/r", "user.signingkey", GitWriteApproval::granted())
+        .expect_err("missing key must fail honestly");
+    assert!(
+        matches!(missing, PortError::Git(_)),
+        "missing key must be a Git error: {missing:?}"
+    );
+    assert_eq!(
+        w.local_config_value("/r", "user.name").as_deref(),
+        Some("Ada")
+    );
+    assert_eq!(
+        w.local_config_value("/r", "user.email").as_deref(),
+        Some("ada@example.invalid")
+    );
+    assert_eq!(
+        w.local_config_value("/r", "core.fileMode").as_deref(),
+        Some("true")
+    );
+    assert!(w.last_config_unset("/r").is_none());
+}
+
+#[test]
+fn pd_git_config_unset_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.config_unset("/any", "user.signingkey", GitWriteApproval::granted());
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
 }
 

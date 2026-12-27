@@ -214,6 +214,12 @@ pub trait GitPort: Send + Sync {
 /// - No force push.
 /// - Settings writes are local-only: never `--global` / `--system`, never
 ///   credential helpers, never `git rm --cached` / untrack existing files.
+/// - Config unset requires approval (no skip default). Local only:
+///   `git config --local --unset -- <key>`. Never `--global` / `--system` /
+///   `--worktree` / `--file` / `--unset-all` / `--remove-section` /
+///   `--rename-section`. Never write `credential.helper`, `http.extraHeader`,
+///   `core.sshCommand`, `url.*.insteadOf`. Never unset `user.name` /
+///   `user.email` (those go through `set_identity`). Missing keys fail honestly.
 /// - Stash apply/pop/drop/push require approval (no skip default). Never quiet.
 ///   Conflicts surface as errors; pop must not invent success or drop.
 ///   Drop of a missing stash must fail honestly. Push is tracked-only
@@ -331,6 +337,20 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         name: &str,
         email: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Unset one local config key. Requires approval.
+    /// `git config --local --unset -- <key>`. Never `--global` / `--system` /
+    /// `--worktree` / `--file` / `--unset-all` / `--remove-section` /
+    /// `--rename-section`. Never writes `credential.helper`, `http.extraHeader`,
+    /// `core.sshCommand`, or `url.*.insteadOf`. Never unsets `user.name` /
+    /// `user.email` (those go through [`Self::set_identity`]). Missing keys and
+    /// option-like names fail honestly with no mutation.
+    fn config_unset(
+        &self,
+        repo: &str,
+        key: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
