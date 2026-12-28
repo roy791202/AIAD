@@ -3567,6 +3567,156 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn midx_path(work: &Path) -> PathBuf {
+        work.join(".git")
+            .join("objects")
+            .join("pack")
+            .join("multi-pack-index")
+    }
+
+    fn midx_present(work: &Path) -> bool {
+        midx_path(work).is_file()
+    }
+
+    fn pack_bitmaps(work: &Path) -> Vec<PathBuf> {
+        let pack = work.join(".git").join("objects").join("pack");
+        let Ok(entries) = fs::read_dir(&pack) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("bitmap"))
+            .collect()
+    }
+
+    fn pack_pack_names(work: &Path) -> Vec<String> {
+        let pack = work.join(".git").join("objects").join("pack");
+        let Ok(entries) = fs::read_dir(&pack) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = entries
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("pack"))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn commit_graph_present(work: &Path) -> bool {
+        let info = work.join(".git").join("objects").join("info");
+        info.join("commit-graph").is_file() || info.join("commit-graphs").exists()
+    }
+
+    fn ensure_packed_without_midx(work: &Path) {
+        git(work, &["repack", "-d"]);
+        assert!(
+            !pack_pack_names(work).is_empty(),
+            "fixture must have at least one pack"
+        );
+        assert!(!midx_present(work), "fixture must start without midx");
+    }
+
+    #[test]
+    fn pd_git_multi_pack_index_01_1_denied_approval_writes_no_midx() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        ensure_packed_without_midx(&work);
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+
+        let err = w
+            .multi_pack_index_write(repo, GitWriteApproval::denied())
+            .expect_err("denied multi-pack-index write must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert!(!midx_present(&work), "denied must not write midx");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_multi_pack_index_01_2_approved_writes_midx_without_bitmap_or_force() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        ensure_packed_without_midx(&work);
+        let repo = work.to_str().unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let packs_before = pack_pack_names(&work);
+        let a_txt = fs::read_to_string(work.join("a.txt")).unwrap();
+        let w = StdGitWrite::new();
+
+        w.multi_pack_index_write(repo, GitWriteApproval::granted())
+            .expect("approved multi-pack-index write");
+
+        assert!(
+            midx_present(&work),
+            "expected .git/objects/pack/multi-pack-index"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD oid must stay unchanged"
+        );
+        assert!(
+            pack_bitmaps(&work).is_empty(),
+            "must not write --bitmap files: {:?}",
+            pack_bitmaps(&work)
+        );
+        assert_eq!(
+            pack_pack_names(&work),
+            packs_before,
+            "must not repack (pack names must stay)"
+        );
+        assert!(
+            !commit_graph_present(&work),
+            "must not write a commit-graph"
+        );
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            a_txt,
+            "reset --hard must not rewrite the worktree"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_multi_pack_index_01_3_missing_repo_and_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        ensure_packed_without_midx(&work);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let w = StdGitWrite::new();
+
+        let missing = unique_temp("midx-missing").join("no-such-repo");
+        w.multi_pack_index_write(missing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("missing repo must fail honestly");
+        assert!(!midx_present(&missing));
+        assert!(!missing.join(".git").exists());
+
+        for bad in [
+            "",
+            "   ",
+            "--bitmap",
+            "--preferred-pack",
+            "--preferred-pack=foo",
+            "--force",
+            "-f",
+            "a\nb",
+        ] {
+            w.multi_pack_index_write(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert!(!midx_present(&work), "midx written for option-like {bad:?}");
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+        }
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(missing.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

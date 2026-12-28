@@ -1579,6 +1579,44 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_multi_pack_index_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.multi_pack_index_write("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_multi_pack_index_write("/r").is_none());
+
+    for bad in [
+        "",
+        "   ",
+        "--bitmap",
+        "--preferred-pack",
+        "--preferred-pack=foo",
+        "--force",
+        "-f",
+        "a\nb",
+    ] {
+        let err = w.multi_pack_index_write(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+        assert!(w.last_multi_pack_index_write(bad).is_none());
+    }
+    assert!(w.last_multi_pack_index_write("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    w.multi_pack_index_write("/r", GitWriteApproval::granted())
+        .expect("approved multi-pack-index write");
+    assert_eq!(w.last_multi_pack_index_write("/r"), Some(true));
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_multi_pack_index_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.multi_pack_index_write("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

@@ -98,6 +98,11 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Multi-pack-index write: `git multi-pack-index write --`. Never
+//!   `--bitmap` / `--preferred-pack` / `--force` / `-f`. Never
+//!   `gc --prune=now`, `reset --hard`, fetch, or push. Distinct from
+//!   repack and commit-graph write. HEAD oid unchanged. Missing repos
+//!   and option-like extra names fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1524,6 +1529,21 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn multi_pack_index_write(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_multi_pack_index_repo(target)?;
+        // `git multi-pack-index write --`. Never `--bitmap` / `--preferred-pack` /
+        // `--force` / `-f`. Never `gc --prune=now` / reset --hard / fetch / push.
+        // Distinct from `git repack` and `git commit-graph write`.
+        self.run(target, &["multi-pack-index", "write", "--"])?;
         Ok(())
     }
 }

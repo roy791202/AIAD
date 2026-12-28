@@ -299,6 +299,11 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Multi-pack-index write requires approval (no skip default).
+///   `git multi-pack-index write --`. Never `--bitmap` / `--preferred-pack` /
+///   `--force` / `-f`. Never `gc --prune=now`, `reset --hard`, fetch, or push.
+///   Distinct from repack and commit-graph write. HEAD oid is unchanged.
+///   Missing repos and option-like extra names fail honestly.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -687,6 +692,18 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         remote: &str,
         branch: Option<&str>,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
+
+    /// Write a multi-pack-index. Requires approval.
+    /// `git multi-pack-index write --`.
+    /// Never `--bitmap` / `--preferred-pack` / `--force` / `-f`.
+    /// Never `gc --prune=now`, reset --hard, fetch, push.
+    /// Distinct from repack and commit-graph write.
+    /// HEAD oid must stay unchanged. Missing repos fail honestly.
+    fn multi_pack_index_write(
+        &self,
+        repo: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 }
