@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-28T15:20:00+08:00",
+  "updatedAt": "2026-12-28T15:35:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47227,16 +47227,16 @@
       "level": "Task",
       "title": "GIT：審核式 git write-tree（不 --missing-ok／不 --prefix）",
       "parentId": "S-GIT-WRITE-WRITE-TREE-01",
-      "status": "In Progress",
+      "status": "In Review",
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-28T15:20:00+08:00",
-      "updatedAt": "2026-12-28T15:20:00+08:00",
+      "updatedAt": "2026-12-28T15:35:00+08:00",
       "startedAt": "2026-12-28T15:20:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "Red",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
       "estimate": {
         "hours": 4
       },
@@ -47250,6 +47250,11 @@
           "at": "2026-12-28T15:20:00+08:00",
           "by": "dev-agent",
           "text": "TDD-lock GitWritePort.write_tree. Allowed: sgenaxis-ports git.rs (add method + docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-WRITE-TREE-01.md. Never --missing-ok/--prefix/commit/reset --hard/fetch/push. Distinct from commit and init_repo. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-28T15:35:00+08:00",
+          "by": "dev-agent",
+          "text": "GREEN 5/5 pd_git_write_tree_01; RED compile-fail write_tree missing. READY_FOR_TDD. Do not merge/Done/blue."
         }
       ],
       "history": [
@@ -47259,6 +47264,13 @@
           "to": "In Progress",
           "by": "dev-agent",
           "note": "Claimed. RED tests next (method/argv missing)."
+        },
+        {
+          "at": "2026-12-28T15:35:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Tests+impl Green; READY_FOR_TDD for independent acceptance."
         }
       ]
     }
