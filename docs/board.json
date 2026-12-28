@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-28T16:45:00+08:00",
+  "updatedAt": "2026-12-28T16:55:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47236,12 +47236,13 @@
       "light": "Green",
       "lightReason": "",
       "createdAt": "2026-12-28T16:08:00+08:00",
-      "updatedAt": "2026-12-28T16:45:00+08:00",
+      "updatedAt": "2026-12-28T16:55:00+08:00",
       "startedAt": "2026-12-28T16:20:00+08:00",
       "owner": "dev-agent (Cursor Grok 4.6)",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "None",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/470",
       "estimate": {
         "hours": 4
       },
@@ -47265,6 +47266,11 @@
           "at": "2026-12-28T16:45:00+08:00",
           "by": "dev-agent (Cursor Grok 4.6)",
           "text": "READY_FOR_TDD. RED: 2 failed (stub cat_file not implemented) / 3 passed (deny gate). GREEN: cargo test -p eluslot-adapters --lib pd_git_cat_file_01 → 5 passed. StdGitWrite runs git cat-file -t -- <oid> only. Evidence reports/dispatch-pd/PD-GIT-CAT-FILE-01.md (gitignored). Not acceptance; do not set Done/Blue."
+        },
+        {
+          "at": "2026-12-28T16:55:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Filled prUrl https://github.com/roy791202/AIAD/pull/470 (draft). READY_FOR_TDD. Do not merge. Do not set Done/Blue."
         }
       ],
       "history": [
@@ -47288,6 +47294,13 @@
           "to": "In Review",
           "by": "dev-agent (Cursor Grok 4.6)",
           "note": "READY_FOR_TDD. Self-test Green. Draft PR next. Developer ≠ verifier."
+        },
+        {
+          "at": "2026-12-28T16:55:00+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Filled prUrl with draft PR #470. Status stays In Review."
         }
       ]
     }
