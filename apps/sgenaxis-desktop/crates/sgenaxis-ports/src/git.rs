@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Auto gc requires approval (no skip default). Distinct from prune,
+///   prune-packed, and repack: `git gc --auto --` only. Never `--prune=now` /
+///   `--aggressive` / `--force` / `--quiet`. Never expire=now, fetch, push, or
+///   `reset --hard`. Empty, multi-line, option-like extra names, and missing
+///   repos fail honestly. Denied approval is permission denied and does not
+///   run auto gc. HEAD stays unchanged.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +695,12 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Conservative auto housekeeping. Requires approval.
+    /// `git gc --auto --`. Never `--prune=now` / `--aggressive` / `--force` /
+    /// `--quiet`. Never expire=now, fetch, push, or `reset --hard`.
+    /// Distinct from prune, prune-packed, and repack. Empty, multi-line,
+    /// option-like extra names, and missing repos fail honestly. Denied
+    /// approval is permission denied; HEAD is unchanged.
+    fn gc_auto(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

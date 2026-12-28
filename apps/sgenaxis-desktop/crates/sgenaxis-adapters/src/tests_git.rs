@@ -9,7 +9,7 @@ use eluslot_ports::{
 use crate::compose::{BoxedPorts, HostPorts};
 use crate::fake::{status_with_modified, FakeGit, FakeGitWrite};
 use crate::git_summary::summarize_worktree;
-use crate::git_write::{GatedGitWrite, GIT_WRITE_GATED_MSG};
+use crate::git_write::{GatedGitWrite, GC_AUTO_ARGV, GIT_WRITE_GATED_MSG};
 
 #[cfg(feature = "std-adapters")]
 use crate::StdGit;
@@ -1576,6 +1576,86 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
     let w = GatedGitWrite::new();
     let err = w.init_repo("/any", GitWriteApproval::granted());
     assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_gc_auto_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+    w.set_current_branch("/r", "main");
+    let head_before = w.local_head("/r");
+
+    let denied = w.gc_auto("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_gc_auto("/r").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert!(w.last_fetch_prune("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+
+    for bad in [
+        "",
+        "   ",
+        "--prune=now",
+        "--aggressive",
+        "--force",
+        "--quiet",
+        "-q",
+        "a\nb",
+    ] {
+        let err = w.gc_auto(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.last_gc_auto("/r").is_none());
+    assert!(w.last_gc_auto("--prune=now").is_none());
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(w.last_fetch_prune("/r").is_none());
+
+    w.gc_auto("/r", GitWriteApproval::granted())
+        .expect("approved gc_auto");
+    assert_eq!(w.last_gc_auto("/r"), Some(true));
+    assert_eq!(w.local_head("/r"), head_before);
+    assert_eq!(w.push_count("/r"), 0);
+    assert!(w.last_fetch("/r").is_none());
+    assert!(
+        w.last_fetch_prune("/r").is_none(),
+        "gc_auto is distinct from fetch_prune / prune / prune-packed / repack"
+    );
+}
+
+#[test]
+fn pd_git_gc_auto_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.gc_auto("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
+fn pd_git_gc_auto_01_2_argv_is_git_gc_auto_without_forbidden_flags() {
+    assert_eq!(GC_AUTO_ARGV, ["gc", "--auto", "--"]);
+    for forbidden in [
+        "--prune=now",
+        "--prune=all",
+        "--aggressive",
+        "--force",
+        "-f",
+        "-q",
+        "--quiet",
+        "expire=now",
+        "--expire=now",
+        "reset",
+        "--hard",
+        "fetch",
+        "push",
+        "prune",
+        "prune-packed",
+        "repack",
+    ] {
+        assert!(
+            !GC_AUTO_ARGV.contains(&forbidden),
+            "gc_auto argv must not contain {forbidden}"
+        );
+    }
 }
 
 #[test]

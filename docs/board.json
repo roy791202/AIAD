@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T14:40:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,145 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-GC-AUTO-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git gc --auto，以免 --prune=now 或 --aggressive 丟掉物件",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T14:09:00+08:00",
+      "updatedAt": "2026-12-28T14:09:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-GC-AUTO-01-1",
+          "title": "Denied approval does not run auto gc",
+          "status": "Red",
+          "given": "a local repository with reachable HEAD",
+          "when": "gc_auto is called with GitWriteApproval denied",
+          "then": "permission denied; HEAD oid unchanged; no gc lock or prune of reachable objects",
+          "tests": [
+            "pd_git_gc_auto_01_1_denied_approval_does_not_run_auto_gc",
+            "pd_git_gc_auto_01_fake_records_only_when_approved_and_valid"
+          ]
+        },
+        {
+          "id": "PD-GIT-GC-AUTO-01-2",
+          "title": "Approved gc_auto runs conservative auto housekeeping",
+          "status": "Red",
+          "given": "a local repository with reachable HEAD",
+          "when": "gc_auto is called with granted approval",
+          "then": "git gc --auto --; HEAD remains reachable; no --prune=now/--aggressive/--force/--quiet/expire=now/fetch/push/reset --hard",
+          "tests": [
+            "pd_git_gc_auto_01_2_approved_runs_conservative_auto_housekeeping"
+          ]
+        },
+        {
+          "id": "PD-GIT-GC-AUTO-01-3",
+          "title": "Missing repos and option-like extra names fail honestly",
+          "status": "Red",
+          "given": "no valid git repository at the given path",
+          "when": "gc_auto is called with an empty path or option-like extra names such as --prune=now or --aggressive",
+          "then": "fails without deleting objects; reachable commits stay reachable",
+          "tests": [
+            "pd_git_gc_auto_01_3_missing_repos_and_option_like_names_fail"
+          ]
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T14:09:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-28T06:09Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-28T14:15:00+08:00",
+          "by": "dev-agent",
+          "text": "Story created so Task scenarioIds can resolve (card not yet on origin/main). BDD stays Red until independent TDD. Developer must not set Story In Review/Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T14:09:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-GC-AUTO-01",
+      "level": "Task",
+      "title": "GIT：審核式 git gc --auto（不 --prune=now／不 --aggressive）",
+      "parentId": "S-GIT-WRITE-GC-AUTO-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-28T14:09:00+08:00",
+      "updatedAt": "2026-12-28T14:40:00+08:00",
+      "startedAt": "2026-12-28T14:15:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-GC-AUTO-01-1",
+        "PD-GIT-GC-AUTO-01-2",
+        "PD-GIT-GC-AUTO-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T14:09:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.gc_auto. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-GC-AUTO-01.md. Command: git gc --auto --. Never --prune=now/--aggressive/--force/--quiet. Never expire=now, reset --hard, fetch, push. Distinct from prune, prune-packed, and repack. Missing repos fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-28T14:15:00+08:00",
+          "by": "dev-agent",
+          "text": "Claimed by developer bc-67d3b094-ad6a-5a30-8e6d-8caa00b7c83b. Branch feature/PD-GIT-GC-AUTO-01-gc-auto from origin/main. Not the TDD verifier."
+        },
+        {
+          "at": "2026-12-28T14:40:00+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD. Developer self-test Green: cargo test -p eluslot-adapters --lib pd_git_gc_auto_01 (6 tests). Evidence reports/dispatch-pd/PD-GIT-GC-AUTO-01.md (local, gitignored). Draft PR URL to be filled after open. Not Done/blue. Independent TDD verifier is not this agent."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T14:09:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-28T14:15:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed; RED then GREEN for GitWritePort.gc_auto."
+        },
+        {
+          "at": "2026-12-28T14:40:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD. Developer self-test Green; independent TDD next. Not Done/blue."
         }
       ]
     }

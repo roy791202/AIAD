@@ -118,6 +118,7 @@ fn fake_approved_push_clears_fail_flag() {
 mod std_write_temp {
     use super::*;
     use std::fs;
+    use std::io::Write;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -3565,6 +3566,169 @@ mod std_write_temp {
         }
         assert!(!root.join("--bare").exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    fn seed_unreachable_blob(work: &Path) -> String {
+        let mut child = Command::new("git")
+            .args(["hash-object", "-w", "--stdin"])
+            .current_dir(work)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .expect("hash-object spawn");
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"orphan-gc-auto-blob\n")
+            .unwrap();
+        let out = child.wait_with_output().expect("hash-object wait");
+        assert!(out.status.success(), "hash-object failed");
+        let oid = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        assert!(!oid.is_empty(), "hash-object must return an oid");
+        assert!(
+            cat_file_exists(work, &oid),
+            "dangling blob must exist before gc_auto"
+        );
+        oid
+    }
+
+    fn cat_file_exists(work: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(work)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn pd_git_gc_auto_01_1_denied_approval_does_not_run_auto_gc() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .gc_auto(repo, GitWriteApproval::denied())
+            .expect_err("denied gc_auto must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(
+            cat_file_exists(&work, &head_before),
+            "reachable HEAD must not be pruned"
+        );
+        assert!(
+            cat_file_exists(&work, &blob),
+            "unreachable blob must still exist"
+        );
+        assert!(
+            !work.join(".git/gc.pid").exists(),
+            "denied gc_auto must not take a gc lock"
+        );
+        assert!(
+            !work.join(".git/gc.log").exists(),
+            "denied gc_auto must not write gc.log"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_gc_auto_01_2_approved_runs_conservative_auto_housekeeping() {
+        assert_eq!(
+            crate::git_write::GC_AUTO_ARGV,
+            ["gc", "--auto", "--"],
+            "std adapter must run git gc --auto --"
+        );
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.gc_auto(repo, GitWriteApproval::granted())
+            .expect("approved gc_auto");
+
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD stays reachable"
+        );
+        assert!(
+            cat_file_exists(&work, &head_before),
+            "HEAD object must remain"
+        );
+        assert!(
+            cat_file_exists(&work, &blob),
+            "gc --auto must not prune recent unreachable objects (--prune=now forbidden)"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "worktree unchanged (no reset --hard)"
+        );
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+        let fsck = Command::new("git")
+            .args(["fsck", "--connectivity-only"])
+            .current_dir(&work)
+            .status()
+            .unwrap();
+        assert!(fsck.success(), "reachable objects must stay connected");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_gc_auto_01_3_missing_repos_and_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let missing = unique_temp("gc-auto-missing");
+        fs::create_dir_all(&missing).unwrap();
+
+        for extra in [
+            "",
+            "   ",
+            "--prune=now",
+            "--aggressive",
+            "--force",
+            "--quiet",
+            missing.to_str().unwrap(),
+        ] {
+            w.gc_auto(extra, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {extra:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {extra:?}"
+            );
+            assert!(
+                cat_file_exists(&work, &blob),
+                "blob deleted for {extra:?}"
+            );
+            assert!(
+                cat_file_exists(&work, &head_before),
+                "reachable commit deleted for {extra:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&missing);
     }
 
     const TEXT_HUNK_FALLBACK: &str =

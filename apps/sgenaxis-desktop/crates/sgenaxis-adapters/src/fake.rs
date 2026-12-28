@@ -621,6 +621,8 @@ struct FakeGitWriteState {
     last_fetch: HashMap<String, (String, Option<String>)>,
     /// repo → last approved fetch-prune remote.
     last_fetch_prune: HashMap<String, String>,
+    /// repo → last approved auto gc (true even when git gc --auto is a no-op).
+    last_gc_auto: HashMap<String, bool>,
     /// repo → last approved ff-only pull `(remote, optional branch)`.
     last_pull_ff_only: HashMap<String, (String, Option<String>)>,
     /// repo → local has commits not reachable by ff-only pull.
@@ -929,6 +931,12 @@ impl FakeGitWrite {
     pub fn last_fetch_prune(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_fetch_prune.get(&Self::key(repo)).cloned()
+    }
+
+    /// Whether an approved `gc_auto` ran for `repo`.
+    pub fn last_gc_auto(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_gc_auto.get(&Self::key(repo)).copied()
     }
 
     /// Last approved ff-only pull for `repo` as `(remote, optional branch)`.
@@ -2475,6 +2483,25 @@ impl GitWritePort for FakeGitWrite {
         st.local_head.insert(key.clone(), remote_oid);
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
+        Ok(())
+    }
+
+    fn gc_auto(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_gc_auto_repo(repo.trim())?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.local_head
+            .entry(key.clone())
+            .or_insert_with(|| "local-head".into());
+        st.last_gc_auto.insert(key, true);
         Ok(())
     }
 }

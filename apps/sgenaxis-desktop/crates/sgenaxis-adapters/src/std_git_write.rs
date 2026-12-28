@@ -93,6 +93,10 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Auto gc: `git gc --auto --`. Never `--prune=now` / `--aggressive` /
+//!   `--force` / `--quiet`. Never expire=now, fetch, push, or `reset --hard`.
+//!   Distinct from prune, prune-packed, and repack. Option-like extra names
+//!   and missing repos fail honestly.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1528,18 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn gc_auto(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_gc_auto_repo(target)?;
+        // Conservative auto housekeeping only. Never `--prune=now` /
+        // `--aggressive` / `--force` / `--quiet`. Never expire=now, fetch,
+        // push, or `reset --hard`. Distinct from prune / prune-packed / repack.
+        // `--` stops option parse.
+        self.run(target, &crate::git_write::GC_AUTO_ARGV)?;
         Ok(())
     }
 }
