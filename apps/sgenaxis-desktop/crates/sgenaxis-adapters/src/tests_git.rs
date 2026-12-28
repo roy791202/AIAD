@@ -1579,6 +1579,46 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_write_tree_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.write_tree("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert_eq!(w.trees_written("/r"), 0);
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.initialized("/r"), 0);
+
+    for bad in [
+        "",
+        "   ",
+        "--missing-ok",
+        "--prefix",
+        "--prefix=foo/",
+        "a\nb",
+    ] {
+        let err = w.write_tree(bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert_eq!(w.trees_written("/r"), 0);
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.initialized("/r"), 0);
+
+    w.write_tree("/r", GitWriteApproval::granted())
+        .expect("approved write-tree");
+    assert_eq!(w.trees_written("/r"), 1);
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.initialized("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_write_tree_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.write_tree("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

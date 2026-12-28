@@ -3567,6 +3567,209 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn loose_object_oids(repo: &Path) -> std::collections::BTreeSet<String> {
+        let mut oids = std::collections::BTreeSet::new();
+        let objects = repo.join(".git").join("objects");
+        let Ok(dirs) = fs::read_dir(&objects) else {
+            return oids;
+        };
+        for dir in dirs.flatten() {
+            let prefix = dir.file_name();
+            let prefix = prefix.to_string_lossy();
+            if prefix.len() != 2 {
+                continue;
+            }
+            let Ok(files) = fs::read_dir(dir.path()) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let rest = file.file_name().to_string_lossy().into_owned();
+                if rest.len() >= 38 {
+                    oids.insert(format!("{prefix}{rest}"));
+                }
+            }
+        }
+        oids
+    }
+
+    fn object_type(repo: &Path, oid: &str) -> String {
+        git_stdout(repo, &["cat-file", "-t", oid])
+    }
+
+    fn tree_names(repo: &Path, oid: &str) -> Vec<String> {
+        git_stdout(repo, &["ls-tree", "--name-only", oid])
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+
+    #[test]
+    fn pd_git_write_tree_01_1_denied_approval_writes_no_tree() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("staged.txt"), "tree-1\n").unwrap();
+        git(&work, &["add", "staged.txt"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let objects_before = loose_object_oids(&work);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let log_before = git_stdout(&work, &["rev-list", "--count", "HEAD"]);
+
+        let w = StdGitWrite::new();
+        let err = w
+            .write_tree(repo, GitWriteApproval::denied())
+            .expect_err("denied write-tree must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(loose_object_oids(&work), objects_before, "this call writes no tree");
+        assert_eq!(git_stdout(&work, &["rev-list", "--count", "HEAD"]), log_before);
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch/push"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_write_tree_01_2_approved_writes_index_tree_without_commit() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("staged.txt"), "tree-2\n").unwrap();
+        git(&work, &["add", "staged.txt"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let objects_before = loose_object_oids(&work);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let bare_before = git_stdout(&bare, &["for-each-ref"]);
+        let count_before = git_stdout(&work, &["rev-list", "--count", "HEAD"]);
+
+        let w = StdGitWrite::new();
+        w.write_tree(repo, GitWriteApproval::granted())
+            .expect("approved write-tree");
+
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD oid unchanged"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--count", "HEAD"]),
+            count_before,
+            "write-tree must not commit"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch"
+        );
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_before, "no push");
+        assert!(work.join(".git").is_dir());
+        assert_ne!(
+            git_stdout(&work, &["rev-parse", "--is-bare-repository"]),
+            "",
+            "must not re-init"
+        );
+
+        let created: Vec<String> = loose_object_oids(&work)
+            .difference(&objects_before)
+            .cloned()
+            .collect();
+        let trees: Vec<_> = created
+            .iter()
+            .filter(|oid| object_type(&work, oid) == "tree")
+            .cloned()
+            .collect();
+        assert_eq!(
+            trees.len(),
+            1,
+            "exactly one new tree for the current index, got {created:?}"
+        );
+        let names = tree_names(&work, &trees[0]);
+        assert!(
+            names.iter().any(|n| n == "staged.txt"),
+            "index tree must contain staged.txt at repo root, not under a --prefix: {names:?}"
+        );
+        assert!(
+            names.iter().all(|n| n != "foo" && !n.starts_with("foo/")),
+            "must not use --prefix: {names:?}"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_write_tree_01_3_empty_missing_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("staged.txt"), "tree-3\n").unwrap();
+        git(&work, &["add", "staged.txt"]);
+        fs::write(work.join("dirty.txt"), "keep-dirty\n").unwrap();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let objects_before = loose_object_oids(&work);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let w = StdGitWrite::new();
+
+        for bad in [
+            "",
+            "   ",
+            "--missing-ok",
+            "--prefix",
+            "--prefix=foo/",
+            "a\nb",
+        ] {
+            w.write_tree(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(
+                loose_object_oids(&work),
+                objects_before,
+                "mutation for {bad:?}"
+            );
+        }
+
+        let missing = work.join("no-such-repo");
+        w.write_tree(missing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("missing repo must fail honestly");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(loose_object_oids(&work), objects_before);
+        assert!(!missing.join(".git").exists(), "must not init a missing path");
+
+        // A dangling index blob must fail: never `--missing-ok`.
+        git(
+            &work,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                "100644,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,ghost.txt",
+            ],
+        );
+        w.write_tree(repo, GitWriteApproval::granted())
+            .expect_err("missing blob must fail without --missing-ok");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch/push"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("dirty.txt")).unwrap(),
+            "keep-dirty\n",
+            "reset --hard must not run"
+        );
+        assert!(
+            git_stdout(&work, &["status", "--porcelain"]).contains("dirty.txt"),
+            "untracked dirty.txt must remain"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

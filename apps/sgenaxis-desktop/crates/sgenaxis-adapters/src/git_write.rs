@@ -28,6 +28,24 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like extra names before `write-tree`.
+pub(crate) fn require_write_tree_repo(repo: &str) -> Result<(), PortError> {
+    if repo.is_empty() {
+        return Err(PortError::Other("empty write-tree repo".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other(
+            "write-tree repo must be a single line".into(),
+        ));
+    }
+    if repo.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like write-tree name is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -719,6 +737,10 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn init_repo(&self, _dir: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn write_tree(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 

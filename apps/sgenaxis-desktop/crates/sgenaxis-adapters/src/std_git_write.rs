@@ -98,6 +98,9 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Write-tree: `git write-tree --`. Never `--missing-ok` / `--prefix`.
+//!   Never commit / `reset --hard` / fetch / push. Distinct from `commit`
+//!   and `init`. Empty / missing / option-like extra names fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1203,6 +1206,16 @@ impl GitWritePort for StdGitWrite {
             let code = output.status.code().unwrap_or(-1);
             return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
         }
+        Ok(())
+    }
+
+    fn write_tree(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_write_tree_repo(target)?;
+        // Exactly `git write-tree --`. Never `--missing-ok` / `--prefix`.
+        // Never commit / reset --hard / fetch / push. `--` stops option parse.
+        self.run(target, &["write-tree", "--"])?;
         Ok(())
     }
 

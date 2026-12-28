@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T15:20:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,106 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WRITE-TREE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git write-tree，以免誤用 --missing-ok／--prefix",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:20:00+08:00",
+      "updatedAt": "2026-12-28T15:20:00+08:00",
+      "owner": "AIAD",
+      "role": "high-tier",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WRITE-TREE-01-1",
+          "title": "Denied approval writes no tree",
+          "status": "Red",
+          "given": "a git repo with a staged index",
+          "when": "write_tree is called with GitWriteApproval denied",
+          "then": "PermissionDenied; HEAD unchanged; this call writes no tree"
+        },
+        {
+          "id": "PD-GIT-WRITE-TREE-01-2",
+          "title": "Approved write-tree creates the index tree without committing",
+          "status": "Red",
+          "given": "a git repo with a current index",
+          "when": "write_tree is called with granted approval",
+          "then": "git write-tree -- runs; a tree object exists for the current index; HEAD oid unchanged; no commit/init"
+        },
+        {
+          "id": "PD-GIT-WRITE-TREE-01-3",
+          "title": "Empty, missing, and option-like extra names fail honestly",
+          "status": "Red",
+          "given": "empty/missing/--missing-ok/--prefix names",
+          "when": "write_tree is called",
+          "then": "the call fails with no mutation; never --missing-ok/--prefix/commit/reset --hard/fetch/push"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:20:00+08:00",
+          "by": "dev-agent",
+          "text": "Preprod artifacts were missing on origin/main; Story added so Task PD-GIT-WRITE-TREE-01 can claim. TDD-lock: GitWritePort.write_tree. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:20:00+08:00",
+          "from": "(new)",
+          "to": "Todo",
+          "by": "dev-agent",
+          "note": "Opened so child Task PD-GIT-WRITE-TREE-01 can be claimed. BDD stays Red until independent TDD."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WRITE-TREE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git write-tree（不 --missing-ok／不 --prefix）",
+      "parentId": "S-GIT-WRITE-WRITE-TREE-01",
+      "status": "In Progress",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:20:00+08:00",
+      "updatedAt": "2026-12-28T15:20:00+08:00",
+      "startedAt": "2026-12-28T15:20:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Red",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WRITE-TREE-01-1",
+        "PD-GIT-WRITE-TREE-01-2",
+        "PD-GIT-WRITE-TREE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:20:00+08:00",
+          "by": "dev-agent",
+          "text": "TDD-lock GitWritePort.write_tree. Allowed: sgenaxis-ports git.rs (add method + docs only), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-WRITE-TREE-01.md. Never --missing-ok/--prefix/commit/reset --hard/fetch/push. Distinct from commit and init_repo. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:20:00+08:00",
+          "from": "(new)",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "Claimed. RED tests next (method/argv missing)."
         }
       ]
     }

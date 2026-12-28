@@ -299,6 +299,11 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Write-tree requires approval (no skip default). Distinct from commit
+///   and from init: `git write-tree --` from the repo. Never `--missing-ok` /
+///   `--prefix`. Never commit / `reset --hard` / fetch / push. Empty, missing,
+///   and option-like extra names fail honestly with no mutation. HEAD oid
+///   unchanged. A tree object exists for the current index when granted.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -556,6 +561,14 @@ pub trait GitWritePort: Send + Sync {
     /// name) / clone / fetch / remote add. Empty, multi-line, or option-like
     /// paths and directories that are already repositories fail honestly.
     fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
+    /// Write a tree object for the current index. Requires approval.
+    /// `git write-tree --`. Never `--missing-ok` / `--prefix`. Never commit /
+    /// `reset --hard` / fetch / push. Distinct from [`Self::commit`] and
+    /// [`Self::init_repo`]. Empty, missing, and option-like extra names
+    /// (`--missing-ok`, `--prefix`) fail honestly with no mutation. HEAD oid
+    /// is unchanged. Returns `()`; callers may inspect git objects after.
+    fn write_tree(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.
