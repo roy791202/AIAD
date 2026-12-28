@@ -1524,6 +1524,47 @@ fn pd_git_cherry_pick_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_cat_file_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.cat_file("/r", "abc123", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.cat_filed("/r").is_empty());
+
+    for bad in [
+        "",
+        "   ",
+        "--batch-all-objects",
+        "--batch-check",
+        "-p",
+        "--textconv",
+        "abc --batch-all-objects",
+        "a\nb",
+    ] {
+        let err = w.cat_file("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.cat_filed("/r").is_empty());
+
+    let kind = w
+        .cat_file("/r", "abc123", GitWriteApproval::granted())
+        .expect("approved cat_file");
+    assert!(
+        matches!(kind.as_str(), "blob" | "tree" | "commit" | "tag"),
+        "got {kind}"
+    );
+    assert_eq!(w.cat_filed("/r"), vec!["abc123".to_string()]);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_cat_file_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.cat_file("/any", "abc123", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn pd_git_merge_ff_01_fake_records_only_when_approved_and_valid() {
     let w = FakeGitWrite::new();
 

@@ -12,6 +12,31 @@ pub const GIT_WRITE_GATED_MSG: &str =
 /// Returned when approval was not granted for this mutation.
 pub const GIT_WRITE_NOT_APPROVED_MSG: &str = "git write requires approval";
 
+/// Reject empty, multi-line, option-like, and extra-name object ids before `cat-file`.
+pub(crate) fn require_cat_file_oid(oid: &str) -> Result<(), PortError> {
+    if oid.is_empty() {
+        return Err(PortError::Other("empty object oid".into()));
+    }
+    if oid.contains('\n') || oid.contains('\0') {
+        return Err(PortError::Other("object oid must be a single line".into()));
+    }
+    if oid.starts_with('-') || oid.contains(' ') {
+        return Err(PortError::Other(
+            "option-like object oid is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// `git cat-file -t` stdout must be one of blob / tree / commit / tag.
+pub(crate) fn parse_cat_file_type(raw: &str) -> Result<String, PortError> {
+    let kind = raw.trim();
+    match kind {
+        "blob" | "tree" | "commit" | "tag" => Ok(kind.to_string()),
+        _ => Err(PortError::Git(format!("unexpected object type '{kind}'"))),
+    }
+}
+
 /// Reject empty, multi-line, and option-like commit ids before `cherry-pick`.
 pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     if oid.is_empty() {
@@ -806,6 +831,15 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn cat_file(
+        &self,
+        _repo: &str,
+        _oid: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<String, PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T16:45:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,135 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-CAT-FILE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 cat-file 查物件類型，以免 --batch-all-objects 傾印或寫入工作樹",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T16:08:00+08:00",
+      "updatedAt": "2026-12-28T16:45:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-CAT-FILE-01-1",
+          "title": "Denied approval does not run cat-file",
+          "status": "Red",
+          "given": "reachable HEAD",
+          "when": "cat_file denied",
+          "then": "HEAD unchanged; no worktree unpack"
+        },
+        {
+          "id": "PD-GIT-CAT-FILE-01-2",
+          "title": "Approved cat_file reports object type without dumping all objects",
+          "status": "Red",
+          "given": "reachable HEAD oid",
+          "when": "granted",
+          "then": "git cat-file -t -- <oid>; no --batch-all-objects"
+        },
+        {
+          "id": "PD-GIT-CAT-FILE-01-3",
+          "title": "Missing repos and option-like extra names fail honestly",
+          "status": "Red",
+          "given": "invalid path",
+          "when": "--batch-all-objects or --textconv",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T16:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-28T08:08Z: queued for independent subagents. Do not treat as Done."
+        },
+        {
+          "at": "2026-12-28T16:45:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Task PD-GIT-CAT-FILE-01 wrote tests; bdd status Red until independent TDD. Story stays Todo. Not Green/Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T16:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CAT-FILE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git cat-file -t（不 --batch-all-objects／不寫入工作樹）",
+      "parentId": "S-GIT-WRITE-CAT-FILE-01",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "",
+      "createdAt": "2026-12-28T16:08:00+08:00",
+      "updatedAt": "2026-12-28T16:45:00+08:00",
+      "startedAt": "2026-12-28T16:20:00+08:00",
+      "owner": "dev-agent (Cursor Grok 4.6)",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-CAT-FILE-01-1",
+        "PD-GIT-CAT-FILE-01-2",
+        "PD-GIT-CAT-FILE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T16:08:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.cat_file. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-CAT-FILE-01.md. Command: git cat-file -t -- <oid>. Never --batch-all-objects/--batch-check/-p worktree write/--textconv. Never reset --hard, fetch, push. Distinct from fsck. Missing repos fail honestly. Do not set Done/blue."
+        },
+        {
+          "at": "2026-12-28T16:20:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "Claimed. Developer ≠ verifier. Branch cursor/git-cat-file-impl-bdba. RED then GREEN. Will not set Done/Blue."
+        },
+        {
+          "at": "2026-12-28T16:45:00+08:00",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "text": "READY_FOR_TDD. RED: 2 failed (stub cat_file not implemented) / 3 passed (deny gate). GREEN: cargo test -p eluslot-adapters --lib pd_git_cat_file_01 → 5 passed. StdGitWrite runs git cat-file -t -- <oid> only. Evidence reports/dispatch-pd/PD-GIT-CAT-FILE-01.md (gitignored). Not acceptance; do not set Done/Blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T16:08:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        },
+        {
+          "at": "2026-12-28T16:20:00+08:00",
+          "from": "Todo",
+          "to": "In Progress",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "Claimed for implementation. startedAt set. Green light. tdd=Red until GREEN."
+        },
+        {
+          "at": "2026-12-28T16:45:00+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent (Cursor Grok 4.6)",
+          "note": "READY_FOR_TDD. Self-test Green. Draft PR next. Developer ≠ verifier."
         }
       ]
     }

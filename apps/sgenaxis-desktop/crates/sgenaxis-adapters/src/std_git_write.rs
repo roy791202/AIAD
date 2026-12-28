@@ -93,6 +93,9 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Cat-file type: `git cat-file -t -- <oid>`. Never `--batch-all-objects` /
+//!   `--batch-check` / `-p` / `--textconv`. Never `reset --hard` / fetch / push.
+//!   Empty / option-like oids fail honestly. HEAD and the worktree stay unchanged.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1525,6 +1528,21 @@ impl GitWritePort for StdGitWrite {
         }
         self.run(repo, &args)?;
         Ok(())
+    }
+
+    fn cat_file(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<String, PortError> {
+        Self::require_approval(approval)?;
+        let object = oid.trim();
+        crate::git_write::require_cat_file_oid(object)?;
+        // Type only: never `--batch-all-objects` / `--batch-check` / `-p` /
+        // `--textconv`. `--` stops option parse. Never reset --hard / fetch / push.
+        let raw = self.run(repo, &["cat-file", "-t", "--", object])?;
+        crate::git_write::parse_cat_file_type(&raw)
     }
 }
 

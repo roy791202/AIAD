@@ -597,6 +597,8 @@ struct FakeGitWriteState {
     last_set_upstream: HashMap<String, (String, String, String)>,
     /// repo → last approved unset-upstream local branch.
     last_unset_upstream: HashMap<String, String>,
+    /// repo → approved cat-file oids, in order.
+    cat_files: HashMap<String, Vec<String>>,
     /// repo → approved cherry-picked oids, in order.
     cherry_picks: HashMap<String, Vec<String>>,
     /// repo → approved ff-only merged branches, in order.
@@ -848,6 +850,15 @@ impl FakeGitWrite {
     pub fn last_unset_upstream(&self, repo: &str) -> Option<String> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unset_upstream.get(&Self::key(repo)).cloned()
+    }
+
+    /// Approved cat-file oids for `repo`, in order.
+    pub fn cat_filed(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.cat_files
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Approved cherry-picked oids for `repo`, in order.
@@ -2476,6 +2487,30 @@ impl GitWritePort for FakeGitWrite {
         st.last_pull_ff_only
             .insert(key, (name.to_string(), branch_record));
         Ok(())
+    }
+
+    fn cat_file(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<String, PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let object = oid.trim();
+        crate::git_write::require_cat_file_oid(object)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.cat_files
+            .entry(Self::key(repo))
+            .or_default()
+            .push(object.to_string());
+        Ok("commit".into())
     }
 }
 

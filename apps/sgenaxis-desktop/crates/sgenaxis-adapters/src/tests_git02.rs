@@ -3567,6 +3567,148 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn list_worktree_files(root: &Path) -> Vec<String> {
+        fn walk(dir: &Path, root: &Path, acc: &mut Vec<String>) {
+            let Ok(entries) = fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.file_name().is_some_and(|n| n == ".git") {
+                    continue;
+                }
+                if path.is_dir() {
+                    walk(&path, root, acc);
+                } else if let Ok(rel) = path.strip_prefix(root) {
+                    acc.push(rel.to_string_lossy().into_owned());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(root, root, &mut files);
+        files.sort();
+        files
+    }
+
+    #[test]
+    fn pd_git_cat_file_01_1_denied_approval_keeps_head_and_worktree() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let oid = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let w = StdGitWrite::new();
+        let head_before = oid.clone();
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        let files_before = list_worktree_files(&work);
+
+        let err = w
+            .cat_file(repo, &oid, GitWriteApproval::denied())
+            .expect_err("denied cat-file must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert_eq!(list_worktree_files(&work), files_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cat_file_01_2_approved_reports_type_without_batch_or_write() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        git(&work, &["tag", "-a", "v1", "-m", "annotated"]);
+        let commit = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let tree = git_stdout(&work, &["rev-parse", "HEAD^{tree}"]);
+        let blob = git_stdout(&work, &["rev-parse", "HEAD:a.txt"]);
+        let tag = git_stdout(&work, &["rev-parse", "v1"]);
+        let w = StdGitWrite::new();
+        let head_before = commit.clone();
+        let status_before = git_stdout(&work, &["status", "--porcelain"]);
+        let files_before = list_worktree_files(&work);
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        let commit_kind = w
+            .cat_file(repo, &commit, GitWriteApproval::granted())
+            .expect("approved cat_file commit");
+        let tree_kind = w
+            .cat_file(repo, &tree, GitWriteApproval::granted())
+            .expect("approved cat_file tree");
+        let blob_kind = w
+            .cat_file(repo, &blob, GitWriteApproval::granted())
+            .expect("approved cat_file blob");
+        let tag_kind = w
+            .cat_file(repo, &tag, GitWriteApproval::granted())
+            .expect("approved cat_file tag");
+
+        assert_eq!(commit_kind, "commit");
+        assert_eq!(tree_kind, "tree");
+        assert_eq!(blob_kind, "blob");
+        assert_eq!(tag_kind, "tag");
+        for kind in [&commit_kind, &tree_kind, &blob_kind, &tag_kind] {
+            assert!(
+                matches!(kind.as_str(), "blob" | "tree" | "commit" | "tag"),
+                "got {kind}"
+            );
+        }
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(git_stdout(&work, &["status", "--porcelain"]), status_before);
+        assert_eq!(list_worktree_files(&work), files_before);
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_cat_file_01_3_empty_oid_option_like_and_missing_repo_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let files_before = list_worktree_files(&work);
+
+        for bad in [
+            "",
+            "   ",
+            "--batch-all-objects",
+            "--batch-check",
+            "-p",
+            "--textconv",
+            "abc --batch-all-objects",
+        ] {
+            w.cat_file(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert_eq!(list_worktree_files(&work), files_before);
+        }
+
+        let missing = unique_temp("cat-file-missing");
+        fs::create_dir_all(&missing).unwrap();
+        w.cat_file(
+            missing.to_str().unwrap(),
+            &head_before,
+            GitWriteApproval::granted(),
+        )
+        .expect_err("missing repo must fail");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert_eq!(list_worktree_files(&work), files_before);
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&missing);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

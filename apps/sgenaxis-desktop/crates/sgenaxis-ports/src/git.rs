@@ -278,6 +278,11 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Cat-file type requires approval (no skip default). Distinct from fsck:
+///   `git cat-file -t -- <oid>`. Returns `blob` / `tree` / `commit` / `tag`.
+///   Never `--batch-all-objects` / `--batch-check` / `-p` (worktree write) /
+///   `--textconv`. Never `reset --hard` / fetch / push. Empty, option-like, and
+///   extra names fail honestly. HEAD and the worktree stay unchanged.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +694,16 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Report one object's type. Requires approval.
+    /// `git cat-file -t -- <oid>`. Returns `blob` / `tree` / `commit` / `tag`.
+    /// Never `--batch-all-objects` / `--batch-check` / `-p` / `--textconv`.
+    /// Never `reset --hard` / fetch / push. Empty / option-like oids fail
+    /// honestly. HEAD and the worktree stay unchanged.
+    fn cat_file(
+        &self,
+        repo: &str,
+        oid: &str,
+        approval: GitWriteApproval,
+    ) -> Result<String, PortError>;
 }
