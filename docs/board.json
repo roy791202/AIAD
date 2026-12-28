@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "AIAD / SGenAxis",
-  "updatedAt": "2026-12-26T20:30:00+08:00",
+  "updatedAt": "2026-12-28T15:12:00+08:00",
   "items": [
     {
       "id": "PD-ELU-SET-PREFERENCES-NATIVE-VERIFY-01",
@@ -47159,6 +47159,303 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-UPDATE-INDEX-REFRESH-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 refresh index 統計快取，以免 --add／--remove 被當成成功",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-UPDATE-INDEX-REFRESH-01-1",
+          "title": "Denied approval does not refresh the index",
+          "status": "None",
+          "given": "stale index stat",
+          "when": "update_index_refresh denied",
+          "then": "index not rewritten"
+        },
+        {
+          "id": "PD-GIT-UPDATE-INDEX-REFRESH-01-2",
+          "title": "Approved update_index_refresh refreshes stat cache only",
+          "status": "None",
+          "given": "reachable HEAD",
+          "when": "granted",
+          "then": "git update-index --refresh --; no --add/--remove"
+        },
+        {
+          "id": "PD-GIT-UPDATE-INDEX-REFRESH-01-3",
+          "title": "Missing repos and option-like extra names fail honestly",
+          "status": "None",
+          "given": "invalid path",
+          "when": "--add or --remove",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-28T07:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-WRITE-TREE-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式從 index 寫出 tree，以免 --missing-ok 隱瞞缺 blob",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-WRITE-TREE-01-1",
+          "title": "Denied approval does not write a tree object",
+          "status": "None",
+          "given": "index with blobs",
+          "when": "write_tree denied",
+          "then": "no new tree; HEAD unchanged"
+        },
+        {
+          "id": "PD-GIT-WRITE-TREE-01-2",
+          "title": "Approved write_tree writes a tree from the index",
+          "status": "None",
+          "given": "staged files",
+          "when": "granted",
+          "then": "git write-tree --; HEAD unchanged; no --missing-ok"
+        },
+        {
+          "id": "PD-GIT-WRITE-TREE-01-3",
+          "title": "Missing repos and option-like extra names fail honestly",
+          "status": "None",
+          "given": "invalid path",
+          "when": "--missing-ok or --prefix",
+          "then": "fail; HEAD unchanged"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-28T07:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "S-GIT-WRITE-FSCK-01",
+      "level": "Story",
+      "title": "作為開發者，我想要審核式 git fsck，以免 --lost-found 寫入或 --unreachable 被當成成功",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "high-tier",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "storyPoints": 3
+      },
+      "bdd": [
+        {
+          "id": "PD-GIT-FSCK-01-1",
+          "title": "Denied approval does not run fsck",
+          "status": "None",
+          "given": "reachable HEAD",
+          "when": "fsck denied",
+          "then": "HEAD unchanged; no lost-found"
+        },
+        {
+          "id": "PD-GIT-FSCK-01-2",
+          "title": "Approved fsck verifies objects without writing lost-found",
+          "status": "None",
+          "given": "reachable HEAD",
+          "when": "granted",
+          "then": "git fsck --; no --lost-found/--unreachable"
+        },
+        {
+          "id": "PD-GIT-FSCK-01-3",
+          "title": "Missing repos and option-like extra names fail honestly",
+          "status": "None",
+          "given": "invalid path",
+          "when": "--lost-found or --unreachable",
+          "then": "fail; no lost-found"
+        }
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "Next-batch dispatch 2026-12-28T07:12Z: queued for independent subagents. Do not treat as Done."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued next batch for direct subagent dispatch."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-UPDATE-INDEX-REFRESH-01",
+      "level": "Task",
+      "title": "GIT：審核式 git update-index --refresh（不 --add／不 --remove）",
+      "parentId": "S-GIT-WRITE-UPDATE-INDEX-REFRESH-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-UPDATE-INDEX-REFRESH-01-1",
+        "PD-GIT-UPDATE-INDEX-REFRESH-01-2",
+        "PD-GIT-UPDATE-INDEX-REFRESH-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.update_index_refresh. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-UPDATE-INDEX-REFRESH-01.md. Command: git update-index --refresh --. Never --add/--remove/--force-remove/--replace/--chmod/--cacheinfo. Never reset --hard, fetch, push. Distinct from stage_all/unstage_all. Missing repos fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-WRITE-TREE-01",
+      "level": "Task",
+      "title": "GIT：審核式 git write-tree（不 --missing-ok／不 --prefix）",
+      "parentId": "S-GIT-WRITE-WRITE-TREE-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-WRITE-TREE-01-1",
+        "PD-GIT-WRITE-TREE-01-2",
+        "PD-GIT-WRITE-TREE-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.write_tree. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-WRITE-TREE-01.md. Command: git write-tree --. Never --missing-ok/--prefix. Never commit, reset --hard, fetch, push. Distinct from commit and init_repo. HEAD oid unchanged. Missing repos fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-FSCK-01",
+      "level": "Task",
+      "title": "GIT：審核式 git fsck（不 --lost-found／不 --unreachable）",
+      "parentId": "S-GIT-WRITE-FSCK-01",
+      "status": "Todo",
+      "light": "Gray",
+      "lightReason": "",
+      "createdAt": "2026-12-28T15:12:00+08:00",
+      "updatedAt": "2026-12-28T15:12:00+08:00",
+      "owner": "cron-pipeline-high-tier",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 4
+      },
+      "scenarioIds": [
+        "PD-GIT-FSCK-01-1",
+        "PD-GIT-FSCK-01-2",
+        "PD-GIT-FSCK-01-3"
+      ],
+      "notes": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "by": "cron-pipeline-high-tier",
+          "text": "TDD-lock GitWritePort.fsck. Allowed: sgenaxis-ports git.rs (add method only if needed), sgenaxis-adapters std_git_write.rs/fake.rs/git_write.rs/tests_git.rs/tests_git02.rs, reports/dispatch-pd/PD-GIT-FSCK-01.md. Command: git fsck --. Never --lost-found/--unreachable. Never prune --expire=now, gc --prune=now, reset --hard, fetch, push. Distinct from prune and gc_auto. Missing repos fail honestly. Do not set Done/blue."
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-28T15:12:00+08:00",
+          "from": "Backlog",
+          "to": "Todo",
+          "by": "cron-pipeline-high-tier",
+          "note": "Queued for one dedicated cloud subagent."
         }
       ]
     }
