@@ -28,6 +28,38 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like extra names before `prune-packed`.
+pub(crate) fn require_prune_packed_repo(repo: &str) -> Result<(), PortError> {
+    if repo.trim().is_empty() {
+        return Err(PortError::Other("empty prune-packed repository".into()));
+    }
+    if repo.contains('\n') || repo.contains('\0') {
+        return Err(PortError::Other(
+            "prune-packed repository must be a single line".into(),
+        ));
+    }
+    if prune_packed_extra_out_of_scope(repo) {
+        return Err(PortError::Other(
+            "option-like extra names are out of scope for prune-packed".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Flags that would turn `git prune-packed --` into dry-run or object deletion.
+pub(crate) fn prune_packed_extra_out_of_scope(value: &str) -> bool {
+    let t = value.trim();
+    let lower = t.to_ascii_lowercase();
+    t.starts_with('-')
+        || t.starts_with('+')
+        || lower.contains("expire=now")
+        || lower.contains("prune=now")
+        || matches!(
+            lower.as_str(),
+            "prune" | "gc" | "unpack-objects" | "fetch" | "push" | "reset" | "repack"
+        )
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -806,6 +838,10 @@ impl GitWritePort for GatedGitWrite {
         _branch: Option<&str>,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn prune_packed(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 }

@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Prune-packed requires approval (no skip default). Distinct from prune
+///   (delete unreachable loose objects) and from `repack -d`. Removes loose
+///   objects that already have a packed copy: `git prune-packed --`.
+///   Never `-n` / `--dry-run`. Never `prune --expire=now`, `gc --prune=now`,
+///   `unpack-objects`, `reset --hard`, fetch, push. Option-like extra names
+///   and missing repos fail honestly. HEAD stays reachable.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +695,13 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Remove loose objects that already exist in a pack. Requires approval.
+    /// `git prune-packed --`.
+    /// Never `-n` / `--dry-run`. Never `prune --expire=now`, `gc --prune=now`,
+    /// `unpack-objects`, `reset --hard`, fetch, push.
+    /// Distinct from prune (unreachable loose) and `repack -d`.
+    /// Option-like extra names and missing repos fail honestly.
+    /// HEAD stays reachable.
+    fn prune_packed(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

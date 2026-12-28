@@ -1579,6 +1579,35 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_prune_packed_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.prune_packed("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_prune_packed("/r").is_none());
+
+    for bad in ["", "   ", "-n", "--dry-run", "--expire=now", "a\nb"] {
+        let err = w.prune_packed(bad, GitWriteApproval::granted());
+        assert!(err.is_err(), "{bad:?}: {err:?}");
+        assert!(w.last_prune_packed("/r").is_none());
+        assert!(w.last_prune_packed(bad).is_none());
+    }
+
+    w.prune_packed("/r", GitWriteApproval::granted())
+        .expect("approved prune-packed");
+    assert_eq!(w.last_prune_packed("/r"), Some(true));
+    assert_eq!(w.push_count("/r"), 0);
+    assert_eq!(w.local_commit_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_prune_packed_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.prune_packed("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());

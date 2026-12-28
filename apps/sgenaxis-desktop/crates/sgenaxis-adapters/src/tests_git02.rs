@@ -3567,6 +3567,170 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    struct PrunePackedFixture {
+        work: PathBuf,
+        head: String,
+        packed_loose: String,
+        unpacked_unreachable: String,
+        loose_before: usize,
+    }
+
+    fn object_exists(repo: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(repo)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    }
+
+    fn loose_object_path(repo: &Path, oid: &str) -> PathBuf {
+        repo.join(".git/objects").join(&oid[..2]).join(&oid[2..])
+    }
+
+    fn loose_count(repo: &Path) -> usize {
+        let verbose = git_stdout(repo, &["count-objects", "-v"]);
+        for line in verbose.lines() {
+            if let Some(rest) = line.strip_prefix("count: ") {
+                return rest.trim().parse().unwrap_or(0);
+            }
+        }
+        0
+    }
+
+    fn pack_names(repo: &Path) -> Vec<String> {
+        let dir = repo.join(".git/objects/pack");
+        let mut names = Vec::new();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".pack") {
+                    names.push(name);
+                }
+            }
+        }
+        names.sort();
+        names
+    }
+
+    fn make_prune_packed_fixture() -> PrunePackedFixture {
+        let root = unique_temp("prune-packed");
+        let work = root.join("work");
+        fs::create_dir_all(&work).unwrap();
+        git(&work, &["init", "-b", "main"]);
+        init_identity(&work);
+        fs::write(work.join("f.txt"), "one\n").unwrap();
+        git(&work, &["add", "f.txt"]);
+        git(&work, &["commit", "-m", "one"]);
+        let head = git_stdout(&work, &["rev-parse", "HEAD"]);
+        git(&work, &["repack", "-a"]);
+        assert!(
+            loose_object_path(&work, &head).exists(),
+            "fixture must keep a packed object as loose (repack -a without -d)"
+        );
+        assert!(
+            !pack_names(&work).is_empty(),
+            "fixture must have a pack file"
+        );
+        fs::write(work.join("orphan.bin"), "orphan-blob\n").unwrap();
+        let unpacked_unreachable = git_stdout(&work, &["hash-object", "-w", "orphan.bin"]);
+        fs::remove_file(work.join("orphan.bin")).unwrap();
+        assert!(
+            loose_object_path(&work, &unpacked_unreachable).exists(),
+            "fixture must start with an unpacked unreachable loose object"
+        );
+        let loose_before = loose_count(&work);
+        assert!(
+            loose_before > 0,
+            "fixture must start with packed loose objects"
+        );
+        PrunePackedFixture {
+            work,
+            packed_loose: head.clone(),
+            head,
+            unpacked_unreachable,
+            loose_before,
+        }
+    }
+
+    #[test]
+    fn pd_git_prune_packed_01_1_denied_approval_keeps_packed_loose_objects() {
+        let fx = make_prune_packed_fixture();
+        let repo = fx.work.to_str().unwrap();
+        let packs_before = pack_names(&fx.work);
+        let w = StdGitWrite::new();
+        let err = w
+            .prune_packed(repo, GitWriteApproval::denied())
+            .expect_err("denied prune-packed must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+        assert_eq!(loose_count(&fx.work), fx.loose_before);
+        assert!(loose_object_path(&fx.work, &fx.packed_loose).exists());
+        assert!(loose_object_path(&fx.work, &fx.unpacked_unreachable).exists());
+        assert_eq!(pack_names(&fx.work), packs_before);
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_prune_packed_01_2_approved_removes_only_packed_loose_objects() {
+        let fx = make_prune_packed_fixture();
+        let repo = fx.work.to_str().unwrap();
+        let packs_before = pack_names(&fx.work);
+        let w = StdGitWrite::new();
+        w.prune_packed(repo, GitWriteApproval::granted())
+            .expect("approved prune-packed");
+        assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+        assert!(
+            object_exists(&fx.work, &fx.head),
+            "HEAD must stay reachable after prune-packed"
+        );
+        assert!(
+            !loose_object_path(&fx.work, &fx.packed_loose).exists(),
+            "packed loose copies must be removed (not -n/--dry-run)"
+        );
+        assert!(
+            loose_object_path(&fx.work, &fx.unpacked_unreachable).exists(),
+            "unpacked unreachable loose objects must remain (no prune --expire=now / gc --prune=now)"
+        );
+        assert_eq!(
+            pack_names(&fx.work),
+            packs_before,
+            "packs must remain (no unpack-objects / repack -d)"
+        );
+        assert!(
+            loose_count(&fx.work) < fx.loose_before,
+            "prune-packed must drop packed loose objects; before={} after={}",
+            fx.loose_before,
+            loose_count(&fx.work)
+        );
+        assert_eq!(git_stdout(&fx.work, &["remote"]), "");
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_prune_packed_01_3_missing_repos_and_option_like_paths_fail() {
+        let fx = make_prune_packed_fixture();
+        let packs_before = pack_names(&fx.work);
+        let w = StdGitWrite::new();
+        let missing = unique_temp("prune-packed-missing").join("no-repo");
+        for extra in ["", "   ", "-n", "--dry-run", "--expire=now", "a\nb"] {
+            w.prune_packed(extra, GitWriteApproval::granted())
+                .expect_err(&format!("option-like extra {extra:?} must fail honestly"));
+            assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+            assert_eq!(loose_count(&fx.work), fx.loose_before);
+            assert_eq!(pack_names(&fx.work), packs_before);
+            assert!(loose_object_path(&fx.work, &fx.packed_loose).exists());
+            assert!(object_exists(&fx.work, &fx.head));
+        }
+        w.prune_packed(missing.to_str().unwrap(), GitWriteApproval::granted())
+            .expect_err("missing repo must fail honestly");
+        assert_eq!(git_stdout(&fx.work, &["rev-parse", "HEAD"]), fx.head);
+        assert_eq!(loose_count(&fx.work), fx.loose_before);
+        assert!(loose_object_path(&fx.work, &fx.packed_loose).exists());
+        assert!(object_exists(&fx.work, &fx.head));
+        let _ = fs::remove_dir_all(fx.work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

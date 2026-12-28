@@ -98,6 +98,10 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Prune-packed: `git prune-packed --`. Never `-n` / `--dry-run`. Never
+//!   prune `--expire=now`, gc `--prune=now`, `unpack-objects`, fetch, push,
+//!   `reset --hard`. Distinct from prune (unreachable loose) and `repack -d`.
+//!   Option-like extra names and missing repos fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1524,6 +1528,16 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn prune_packed(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        crate::git_write::require_prune_packed_repo(repo)?;
+        // Remove loose objects that already have a packed copy.
+        // Never `-n` / `--dry-run`. Never prune / gc now, unpack-objects,
+        // fetch, push, `reset --hard`. `--` stops option parse.
+        self.run(repo, &["prune-packed", "--"])?;
         Ok(())
     }
 }
