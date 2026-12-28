@@ -3567,6 +3567,119 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn head_oid(repo: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "rev-parse", "HEAD"])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn index_bytes(work: &Path) -> Vec<u8> {
+        fs::read(work.join(".git/index")).expect("read index")
+    }
+
+    #[test]
+    fn pd_git_update_index_refresh_01_1_denied_approval_does_not_rewrite_index() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_oid(repo);
+        fs::write(work.join("a.txt"), "dirty\n").unwrap();
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+        let index_before = index_bytes(&work);
+        let w = StdGitWrite::new();
+        let err = w
+            .update_index_refresh(repo, GitWriteApproval::denied())
+            .expect_err("denied refresh must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "{err:?}");
+        assert_eq!(head_oid(repo), head_before, "HEAD must not move");
+        assert_eq!(
+            index_bytes(&work),
+            index_before,
+            "denied must not rewrite the index"
+        );
+        let st = porcelain(repo);
+        assert!(st.contains("?? new.txt"), "must not --add: {st}");
+        assert!(
+            !st.contains("A  new.txt"),
+            "denied must not stage untracked: {st}"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_update_index_refresh_01_2_approved_refresh_keeps_head_without_add_or_remove() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_oid(repo);
+        fs::write(work.join("new.txt"), "untracked\n").unwrap();
+        let w = StdGitWrite::new();
+        w.update_index_refresh(repo, GitWriteApproval::granted())
+            .expect("approved git update-index --refresh --");
+        assert_eq!(head_oid(repo), head_before, "HEAD oid must not move");
+        let st = porcelain(repo);
+        assert!(st.contains("?? new.txt"), "must not --add: {st}");
+        assert!(
+            !st.contains("A  new.txt"),
+            "refresh must be distinct from stage_all: {st}"
+        );
+        let files = git_stdout(&work, &["ls-files"]);
+        assert!(files.contains("a.txt"), "must not --remove tracked files");
+        assert!(!work.join(".git").join("FETCH_HEAD").exists(), "no fetch");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_update_index_refresh_01_3_empty_missing_and_option_like_names_fail_without_mutation() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let head_before = head_oid(repo);
+        let index_before = index_bytes(&work);
+        let w = StdGitWrite::new();
+
+        for bad in [
+            "",
+            "   ",
+            "--add",
+            "--remove",
+            "--force-remove",
+            "--replace",
+            "--chmod",
+            "--cacheinfo",
+        ] {
+            w.update_index_refresh(bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(head_oid(repo), head_before, "HEAD moved for {bad:?}");
+            assert_eq!(
+                index_bytes(&work),
+                index_before,
+                "index rewritten for {bad:?}"
+            );
+        }
+
+        // Missing tracked file: --refresh without --remove fails honestly.
+        fs::remove_file(work.join("a.txt")).unwrap();
+        let ls_before = git_stdout(&work, &["ls-files"]);
+        let err = w
+            .update_index_refresh(repo, GitWriteApproval::granted())
+            .expect_err("missing path must fail without --remove");
+        assert!(
+            !matches!(err, PortError::PermissionDenied(_)),
+            "missing path is not a deny: {err:?}"
+        );
+        assert_eq!(head_oid(repo), head_before);
+        assert_eq!(
+            git_stdout(&work, &["ls-files"]),
+            ls_before,
+            "must not --remove the missing path"
+        );
+        assert!(!work.join("a.txt").exists(), "must not reset --hard");
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

@@ -356,6 +356,30 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// Exact argv after `git -C <repo>` for approval-gated index refresh.
+/// No extra names: never `--add` / `--remove` / `--force-remove` / `--replace` /
+/// `--chmod` / `--cacheinfo`.
+pub(crate) const UPDATE_INDEX_REFRESH_ARGV: &[&str] = &["update-index", "--refresh", "--"];
+
+/// Reject empty and option-like extra names before `git update-index --refresh`.
+pub(crate) fn require_update_index_refresh_repo(repo: &str) -> Result<(), PortError> {
+    let t = repo.trim();
+    if t.is_empty() {
+        return Err(PortError::InvalidPath("empty git repo path".into()));
+    }
+    if t.contains('\n') || t.contains('\0') {
+        return Err(PortError::Other(
+            "git repo path must be a single line".into(),
+        ));
+    }
+    if t.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like extra names (--add/--remove) are out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
     let t = patch.trim();
@@ -727,6 +751,14 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn unstage_all(&self, _repo: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn update_index_refresh(
+        &self,
+        _repo: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 

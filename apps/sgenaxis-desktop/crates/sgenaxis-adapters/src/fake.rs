@@ -607,6 +607,10 @@ struct FakeGitWriteState {
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
     last_unstage_all: HashMap<String, bool>,
+    /// repo → last approved update-index --refresh recorded (true even on no-op).
+    last_update_index_refresh: HashMap<String, bool>,
+    /// repo → last approved refresh argv (`update-index --refresh --` only).
+    last_update_index_refresh_argv: HashMap<String, Vec<String>>,
     /// repo → last approved stage-file path (already-staged still records).
     last_stage_file: HashMap<String, String>,
     /// repo → last approved unstage-file path (already-unstaged still records).
@@ -884,6 +888,20 @@ impl FakeGitWrite {
     pub fn last_unstage_all(&self, repo: &str) -> Option<bool> {
         let st = self.inner.lock().expect("fake git write lock");
         st.last_unstage_all.get(&Self::key(repo)).copied()
+    }
+
+    /// Whether an approved `update-index --refresh` ran for `repo`.
+    pub fn last_update_index_refresh(&self, repo: &str) -> Option<bool> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_update_index_refresh.get(&Self::key(repo)).copied()
+    }
+
+    /// Last approved refresh argv for `repo` (`update-index --refresh --` only).
+    pub fn last_update_index_refresh_argv(&self, repo: &str) -> Option<Vec<String>> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.last_update_index_refresh_argv
+            .get(&Self::key(repo))
+            .cloned()
     }
 
     /// Last approved stage-file path for `repo`, if any.
@@ -1950,7 +1968,9 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         let count = st.inits.entry(Self::key(target)).or_default();
         if *count > 0 {
-            return Err(PortError::Git(format!("'{target}' is already a repository")));
+            return Err(PortError::Git(format!(
+                "'{target}' is already a repository"
+            )));
         }
         *count += 1;
         Ok(())
@@ -2015,6 +2035,33 @@ impl GitWritePort for FakeGitWrite {
             ));
         }
         st.last_unstage_all.insert(key, true);
+        Ok(())
+    }
+
+    fn update_index_refresh(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        crate::git_write::require_update_index_refresh_repo(repo)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(repo);
+        st.last_update_index_refresh.insert(key.clone(), true);
+        st.last_update_index_refresh_argv.insert(
+            key,
+            crate::git_write::UPDATE_INDEX_REFRESH_ARGV
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+        );
         Ok(())
     }
 

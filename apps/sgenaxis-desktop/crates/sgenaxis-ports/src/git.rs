@@ -286,6 +286,11 @@ pub trait GitPort: Send + Sync {
 ///   honestly (`OPERATION_IN_PROGRESS`); do not use stage-all to mark
 ///   conflicts resolved. A clean worktree is a success no-op (`git add`
 ///   on an empty dirty tree succeeds).
+/// - Update-index refresh requires approval (no skip default). Distinct from
+///   stage-all and unstage-all: `git update-index --refresh --` only.
+///   Never `--add` / `--remove` / `--force-remove` / `--replace` / `--chmod` /
+///   `--cacheinfo`. Never `reset --hard` / fetch / push. Empty, missing, and
+///   option-like extra names fail honestly. HEAD oid is unchanged.
 /// - Conflict save/continue/abort require approval (no skip default).
 ///   Save stages one resolved path: `git add -- <path>` after the UI (or host)
 ///   wrote the worktree file. Never `git add -A` / `.`. Remaining conflict
@@ -573,6 +578,16 @@ pub trait GitWritePort: Send + Sync {
     /// (`OPERATION_IN_PROGRESS`). A clean index relative to HEAD succeeds as
     /// a no-op. Untracked files remain untracked.
     fn unstage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
+    /// Refresh index stat cache without adding or removing paths. Requires approval.
+    /// Exactly `git update-index --refresh --`. Never `--add` / `--remove` /
+    /// `--force-remove` / `--replace` / `--chmod` / `--cacheinfo`. Never
+    /// `reset --hard` / fetch / push. Distinct from [`Self::stage_all`]
+    /// (`git add -- .`) and [`Self::unstage_all`] (`git reset -- .`).
+    /// Empty, missing, and option-like extra names (`--add`, `--remove`) fail
+    /// honestly with no mutation. HEAD oid is unchanged.
+    fn update_index_refresh(&self, repo: &str, approval: GitWriteApproval)
+        -> Result<(), PortError>;
 
     /// Stage one selected dirty/untracked path without committing. Requires approval.
     /// `git add -- <path>` from the repo root. Exactly one pathspec.

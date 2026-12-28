@@ -51,6 +51,10 @@
 //!   In-progress merge/rebase/cherry-pick/revert fails with
 //!   `OPERATION_IN_PROGRESS`. Clean index → success no-op. Untracked files
 //!   remain `??`.
+//! - Update-index refresh: `git update-index --refresh --` only. Never `--add` /
+//!   `--remove` / `--force-remove` / `--replace` / `--chmod` / `--cacheinfo`.
+//!   Never `reset --hard` / fetch / push. Distinct from stage-all and
+//!   unstage-all. Empty / option-like extra names fail honestly. HEAD unchanged.
 //! - Stage-file: `git add -- <path>` from the repo root (exactly one pathspec).
 //!   Never `.` / `-A` / commit / push / `reset --hard` / `--force`. Distinct
 //!   from conflict-save. In-progress merge/rebase/cherry-pick/revert fails
@@ -1223,6 +1227,20 @@ impl GitWritePort for StdGitWrite {
         // Worktree-only: `git add -- .` from repo root (`git -C <repo>`).
         // Never `-A`. Never commit / push / reset --hard / --force.
         self.run(repo, &["add", "--", "."])?;
+        Ok(())
+    }
+
+    fn update_index_refresh(
+        &self,
+        repo: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        crate::git_write::require_update_index_refresh_repo(repo)?;
+        // Exactly `git update-index --refresh --`. Never `--add` / `--remove` /
+        // `--force-remove` / `--replace` / `--chmod` / `--cacheinfo`.
+        // Never `reset --hard` / fetch / push. `--` stops extra names.
+        self.run(repo, crate::git_write::UPDATE_INDEX_REFRESH_ARGV)?;
         Ok(())
     }
 

@@ -1630,6 +1630,66 @@ fn gated_git_write_blocks_unstage_all_even_when_approved() {
 }
 
 #[test]
+fn pd_git_update_index_refresh_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.update_index_refresh("/r", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.last_update_index_refresh("/r").is_none());
+    assert!(w.last_stage_all("/r").is_none());
+    assert!(w.last_unstage_all("/r").is_none());
+
+    for bad in [
+        "",
+        "   ",
+        "--add",
+        "--remove",
+        "--force-remove",
+        "--replace",
+        "--chmod",
+        "--cacheinfo",
+    ] {
+        let err = w.update_index_refresh(bad, GitWriteApproval::granted());
+        assert!(err.is_err(), "{bad:?}: {err:?}");
+        assert!(
+            w.last_update_index_refresh(bad.trim()).is_none(),
+            "{bad:?} must not record"
+        );
+    }
+
+    w.update_index_refresh("/r", GitWriteApproval::granted())
+        .expect("approved refresh");
+    assert_eq!(w.last_update_index_refresh("/r"), Some(true));
+    assert_eq!(
+        w.last_update_index_refresh_argv("/r").as_deref(),
+        Some(
+            &[
+                "update-index".to_string(),
+                "--refresh".to_string(),
+                "--".to_string()
+            ][..]
+        )
+    );
+    assert!(
+        w.last_stage_all("/r").is_none(),
+        "refresh must be distinct from stage_all"
+    );
+    assert!(
+        w.last_unstage_all("/r").is_none(),
+        "refresh must be distinct from unstage_all"
+    );
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_update_index_refresh_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.update_index_refresh("/any", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_file_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_file("/r", "a.txt", GitWriteApproval::denied());
