@@ -1,0 +1,33 @@
+   Compiling eluslot-host v0.1.0 (/agent/repos/AIAD/apps/sgenaxis-desktop/crates/sgenaxis-host)
+error[E0432]: unresolved imports `eluslot_adapters::StdCreationCleanup`, `eluslot_adapters::StdFileCommit`
+  --> crates/sgenaxis-host/tests/phase2_wizard_clear.rs:5:24
+   |
+5  | use eluslot_adapters::{StdCreationCleanup, StdFileCommit, StdFileSystem};
+   |                        ^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^ no `StdFileCommit` in the root
+   |                        |
+   |                        no `StdCreationCleanup` in the root
+   |
+note: found an item that was configured out
+  --> /agent/repos/AIAD/apps/sgenaxis-desktop/crates/sgenaxis-adapters/src/lib.rs:29:31
+   |
+29 | pub use std_creation_cleanup::StdCreationCleanup;
+   |                               ^^^^^^^^^^^^^^^^^^
+note: the item is gated here
+  --> /agent/repos/AIAD/apps/sgenaxis-desktop/crates/sgenaxis-adapters/src/lib.rs:28:1
+   |
+28 | #[cfg(all(windows, feature = "std-adapters"))]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: found an item that was configured out
+  --> /agent/repos/AIAD/apps/sgenaxis-desktop/crates/sgenaxis-adapters/src/lib.rs:25:22
+   |
+25 | pub use file_commit::StdFileCommit;
+   |                      ^^^^^^^^^^^^^
+note: the item is gated here
+  --> /agent/repos/AIAD/apps/sgenaxis-desktop/crates/sgenaxis-adapters/src/lib.rs:24:1
+   |
+24 | #[cfg(all(windows, feature = "std-adapters"))]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `eluslot-host` (test "phase2_wizard_clear") due to 1 previous error
+EXIT:101

@@ -1,0 +1,313 @@
+TAP version 13
+# Subtest: close: Esc ends an untouched wizard without a question
+ok 1 - close: Esc ends an untouched wizard without a question
+  ---
+  duration_ms: 10.548681
+  type: 'test'
+  ...
+# Subtest: close: Esc asks before anything filled in is lost
+ok 2 - close: Esc asks before anything filled in is lost
+  ---
+  duration_ms: 1.761486
+  type: 'test'
+  ...
+# Subtest: close: the cancel button ends an untouched wizard without a question
+ok 3 - close: the cancel button ends an untouched wizard without a question
+  ---
+  duration_ms: 0.894981
+  type: 'test'
+  ...
+# Subtest: close: the cancel button asks before anything filled in is lost
+ok 4 - close: the cancel button asks before anything filled in is lost
+  ---
+  duration_ms: 1.185691
+  type: 'test'
+  ...
+# Subtest: close: a close forced by the browser ends an untouched wizard without a question
+ok 5 - close: a close forced by the browser ends an untouched wizard without a question
+  ---
+  duration_ms: 1.19771
+  type: 'test'
+  ...
+# Subtest: close: a close forced by the browser asks before anything filled in is lost
+ok 6 - close: a close forced by the browser asks before anything filled in is lost
+  ---
+  duration_ms: 1.409031
+  type: 'test'
+  ...
+# Subtest: close: the window ends an untouched wizard without a question
+ok 7 - close: the window ends an untouched wizard without a question
+  ---
+  duration_ms: 1.171501
+  type: 'test'
+  ...
+# Subtest: close: the window asks before anything filled in is lost
+ok 8 - close: the window asks before anything filled in is lost
+  ---
+  duration_ms: 4.264735
+  type: 'test'
+  ...
+# Subtest: close: Esc in the question goes on with the wizard
+ok 9 - close: Esc in the question goes on with the wizard
+  ---
+  duration_ms: 1.262366
+  type: 'test'
+  ...
+# Subtest: close: every field counts, on every step; the given name and cleared fields do not
+ok 10 - close: every field counts, on every step; the given name and cleared fields do not
+  ---
+  duration_ms: 24.364017
+  type: 'test'
+  ...
+# Subtest: close: a creation is neither closed nor sent twice
+ok 11 - close: a creation is neither closed nor sent twice
+  ---
+  duration_ms: 5.51326
+  type: 'test'
+  ...
+# Subtest: close: a creation that begins or ends while it asks is respected
+ok 12 - close: a creation that begins or ends while it asks is respected
+  ---
+  duration_ms: 5.757997
+  type: 'test'
+  ...
+# Subtest: close: the window goes although a step is being checked, and nothing is created
+ok 13 - close: the window goes although a step is being checked, and nothing is created
+  ---
+  duration_ms: 0.951955
+  type: 'test'
+  ...
+# Subtest: close: the question is on top although the browser closed the wizard after Esc
+ok 14 - close: the question is on top although the browser closed the wizard after Esc
+  ---
+  duration_ms: 0.878987
+  type: 'test'
+  ...
+# Subtest: close: the Esc key itself is handled, so the browser cannot close both dialogs with it
+ok 15 - close: the Esc key itself is handled, so the browser cannot close both dialogs with it
+  ---
+  duration_ms: 1.242882
+  type: 'test'
+  ...
+# Subtest: close: two ways at once share one question, and the window closes once
+ok 16 - close: two ways at once share one question, and the window closes once
+  ---
+  duration_ms: 1.592887
+  type: 'test'
+  ...
+# Subtest: close: Esc does nothing while a step is being checked
+ok 17 - close: Esc does nothing while a step is being checked
+  ---
+  duration_ms: 0.835941
+  type: 'test'
+  ...
+# Subtest: close: a creation stays on screen however often the browser closes it
+ok 18 - close: a creation stays on screen however often the browser closes it
+  ---
+  duration_ms: 0.867717
+  type: 'test'
+  ...
+# Subtest: quit: the wizard says whether there is something to ask about
+ok 19 - quit: the wizard says whether there is something to ask about
+  ---
+  duration_ms: 1.02786
+  type: 'test'
+  ...
+# Subtest: close: the question does not say there is no project when nobody knows
+ok 20 - close: the question does not say there is no project when nobody knows
+  ---
+  duration_ms: 1.19628
+  type: 'test'
+  ...
+# Subtest: one wizard: a second run comes back to the first
+ok 21 - one wizard: a second run comes back to the first
+  ---
+  duration_ms: 1.329413
+  type: 'test'
+  ...
+# Subtest: one wizard: a wizard that could not begin does not stay in the way
+ok 22 - one wizard: a wizard that could not begin does not stay in the way
+  ---
+  duration_ms: 0.704131
+  type: 'test'
+  ...
+# Subtest: one wizard: every way to a new project comes back to the open one
+ok 23 - one wizard: every way to a new project comes back to the open one
+  ---
+  duration_ms: 3.009967
+  type: 'test'
+  ...
+# Subtest: switching: every way is stopped with a hint while there is a wizard, and works after it
+ok 24 - switching: every way is stopped with a hint while there is a wizard, and works after it
+  ---
+  duration_ms: 1.751293
+  type: 'test'
+  ...
+# Subtest: switching: also while the folder of either is being picked
+ok 25 - switching: also while the folder of either is being picked
+  ---
+  duration_ms: 2.457426
+  type: 'test'
+  ...
+# Subtest: switching: a failure or a cancelled choice does not block the next try
+ok 26 - switching: a failure or a cancelled choice does not block the next try
+  ---
+  duration_ms: 2.408817
+  type: 'test'
+  ...
+# Subtest: switching: another window of the app counts too
+ok 27 - switching: another window of the app counts too
+  ---
+  duration_ms: 2.748896
+  type: 'test'
+  ...
+# Subtest: quit: one question, not two
+ok 28 - quit: one question, not two
+  ---
+  duration_ms: 4.116834
+  type: 'test'
+  ...
+# Subtest: recover: a failure of the host is shown as it is, and creating again works
+ok 29 - recover: a failure of the host is shown as it is, and creating again works
+  ---
+  duration_ms: 10.563234
+  type: 'test'
+  ...
+# Subtest: recover: an unusable name shows what is wrong with it
+ok 30 - recover: an unusable name shows what is wrong with it
+  ---
+  duration_ms: 2.957899
+  type: 'test'
+  ...
+# Subtest: recover: the connection fails: the project may exist, and nothing is sent again
+ok 31 - recover: the connection fails: the project may exist, and nothing is sent again
+  ---
+  duration_ms: 3.124358
+  type: 'test'
+  ...
+# Subtest: recover: the connection fails with a text: the project may exist, and nothing is sent again
+ok 32 - recover: the connection fails with a text: the project may exist, and nothing is sent again
+  ---
+  duration_ms: 1.737455
+  type: 'test'
+  ...
+# (node:2051) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: recover: the host has finished with this wizard: the project may exist, and nothing is sent again
+ok 33 - recover: the host has finished with this wizard: the project may exist, and nothing is sent again
+  ---
+  duration_ms: 2.186041
+  type: 'test'
+  ...
+# Subtest: recover: no answer for a minute counts as a lost answer
+ok 34 - recover: no answer for a minute counts as a lost answer
+  ---
+  duration_ms: 3.052861
+  type: 'test'
+  ...
+# Subtest: recover: an answer in time leaves no timer behind
+ok 35 - recover: an answer in time leaves no timer behind
+  ---
+  duration_ms: 3.389977
+  type: 'test'
+  ...
+# Subtest: recover: before anything can be created, no answer means there is no project
+ok 36 - recover: before anything can be created, no answer means there is no project
+  ---
+  duration_ms: 2.634778
+  type: 'test'
+  ...
+# Subtest: recover: a wizard that cannot start says why
+ok 37 - recover: a wizard that cannot start says why
+  ---
+  duration_ms: 1.438406
+  type: 'test'
+  ...
+# Subtest: recover: another place can be chosen on the last step, everything filled in stays
+ok 38 - recover: another place can be chosen on the last step, everything filled in stays
+  ---
+  duration_ms: 3.763334
+  type: 'test'
+  ...
+# Subtest: recover: a place that was not chosen or does not work leaves the wizard as it was
+ok 39 - recover: a place that was not chosen or does not work leaves the wizard as it was
+  ---
+  duration_ms: 9.869256
+  type: 'test'
+  ...
+# Subtest: recover: a second click while the project is being created does nothing
+ok 40 - recover: a second click while the project is being created does nothing
+  ---
+  duration_ms: 1.472328
+  type: 'test'
+  ...
+# Subtest: session: the hint about a possible project stays until the host clearly says something else
+ok 41 - session: the hint about a possible project stays until the host clearly says something else
+  ---
+  duration_ms: 6.063137
+  type: 'test'
+  ...
+# Subtest: session: a hint also survives a place that could not be changed
+ok 42 - session: a hint also survives a place that could not be changed
+  ---
+  duration_ms: 1.403873
+  type: 'test'
+  ...
+# Subtest: session: a creation that answers late keeps the first hint
+ok 43 - session: a creation that answers late keeps the first hint
+  ---
+  duration_ms: 2.263226
+  type: 'test'
+  ...
+# Subtest: session: without a selection there is no wizard
+ok 44 - session: without a selection there is no wizard
+  ---
+  duration_ms: 1.826236
+  type: 'test'
+  ...
+# Subtest: R-M01-01 step titles match the REQ-03 names in order
+ok 45 - R-M01-01 step titles match the REQ-03 names in order
+  ---
+  duration_ms: 1.092266
+  type: 'test'
+  ...
+# Subtest: R-M01-01 the dialog heading shows the REQ-03 name on every step, forward and back
+ok 46 - R-M01-01 the dialog heading shows the REQ-03 name on every step, forward and back
+  ---
+  duration_ms: 6.575234
+  type: 'test'
+  ...
+# Subtest: R-M01-01 the preview summary labels steps 2 to 4 with the REQ-03 names
+ok 47 - R-M01-01 the preview summary labels steps 2 to 4 with the REQ-03 names
+  ---
+  duration_ms: 0.193229
+  type: 'test'
+  ...
+# Subtest: R-M01-01 renaming keeps the internal step keys and patch fields
+ok 48 - R-M01-01 renaming keeps the internal step keys and patch fields
+  ---
+  duration_ms: 0.162459
+  type: 'test'
+  ...
+# Subtest: PD-P1-M01-WIZARD-RENAME-01 the confirm page shows the folder of the last name
+ok 49 - PD-P1-M01-WIZARD-RENAME-01 the confirm page shows the folder of the last name
+  ---
+  duration_ms: 3.75139
+  type: 'test'
+  ...
+# Subtest: PD-P1-M01-WIZARD-RENAME-01 the name field says that it also names the folder
+ok 50 - PD-P1-M01-WIZARD-RENAME-01 the name field says that it also names the folder
+  ---
+  duration_ms: 0.277316
+  type: 'test'
+  ...
+1..50
+# tests 50
+# suites 0
+# pass 50
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 142.143968
+EXIT:0

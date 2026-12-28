@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>WIZARD-CLEAR harness (mocked IPC, not native Tauri)</title>
+  <link rel="stylesheet" href="/apps/sgenaxis-desktop/ui/styles.css">
+  <style>
+    body { font-family: sans-serif; background: #1b1d22; color: #eee; padding: 24px; }
+    dialog { min-width: 420px; background: #2a2d35; color: #eee; border: 1px solid #555; padding: 16px; }
+    .project-wizard-field { display: block; margin: 8px 0; }
+    .project-wizard-field input, .project-wizard-field textarea { width: 100%; }
+    .project-wizard-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    .project-wizard-status { color: #f6c177; min-height: 1.2em; }
+    .project-wizard-preview { white-space: pre-wrap; background: #111; padding: 8px; }
+    #log { font-family: monospace; font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <p>Independent TDD harness for PD-P1-M01-WIZARD-CLEAR-01. IPC is mocked. Not the Windows desktop app.</p>
+  <div id="log"></div>
+  <script src="/apps/sgenaxis-desktop/ui/project-wizard-ui.js"></script>
+  <script>
+    const logEl = document.getElementById("log");
+    const log = (m) => { logEl.textContent += m + "\n"; };
+    const drafts = {};
+    const calls = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (name, payload) => {
+          const args = payload && payload.args;
+          calls.push({ name, args });
+          if (name === "wizard_begin") {
+            const token = "t" + (Object.keys(drafts).length + 1);
+            drafts[token] = { name: (args && args.name) || "Demo" };
+            return { token };
+          }
+          if (name === "wizard_apply_step") {
+            Object.assign(drafts[args.token], args.patch);
+            const draft = drafts[args.token];
+            const lost = args.step === "requirements" && draft.requirementAcceptance && !draft.requirementIntent;
+            const validation = lost
+              ? { ok: false, invalidField: "requirementIntent", message: "已填驗收標準，但沒有填需求意圖。" }
+              : { ok: true };
+            const view = {
+              name: draft.name || "Demo",
+              purpose: draft.purpose || "",
+              deliveryCount: ["deliveryForm", "deliveryPlatform", "deliveryLanguage", "deliveryFramework"].some((k) => draft[k]) || draft.deliveryHasUi != null ? 1 : 0,
+              topology: draft.topology || "",
+              requirementCount: draft.requirementIntent || draft.requirementAcceptance ? 1 : 0,
+              locationPreview: "C:\\x\\Demo",
+              missingGenerationRequirements: []
+            };
+            return { validation, view };
+          }
+          if (name === "wizard_prepare_preferences") return {};
+          if (name === "wizard_commit") return { projectRoot: "C:\\x\\Demo" };
+          if (name === "wizard_cancel") return {};
+          return {};
+        }
+      }
+    };
+    window.__CLEAR_HARNESS__ = { drafts, calls, log };
+  </script>
+</body>
+</html>
