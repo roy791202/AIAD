@@ -1,0 +1,14 @@
+cwd: apps/sgenaxis-desktop/src-tauri
+command: cargo test --lib project_output --locked -- --nocapture
+rustc 1.101.0 (4fe83d837 2026-12-22)
+date: 2026-12-28T08:14:51+00:00
+
+running 6 tests
+test project_output::tests::output_for_another_folder_is_refused ... ok
+test project_output::tests::output_file_that_is_a_link_or_a_folder_is_refused ... ok
+test project_output::tests::output_through_a_link_inside_the_project_is_written ... ok
+test project_output::tests::the_place_is_confirmed_again_right_before_the_file_is_written ... ok
+test project_output::tests::output_through_a_linked_folder_stays_in_the_project ... ok
+test project_output::tests::output_goes_into_the_current_project ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 301 filtered out; finished in 0.07s
