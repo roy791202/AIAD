@@ -3567,6 +3567,157 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn seed_unreachable_blob(work: &Path) -> String {
+        fs::write(work.join("orphan-fsck.txt"), "orphan-fsck-blob\n").unwrap();
+        let oid = git_stdout(work, &["hash-object", "-w", "orphan-fsck.txt"]);
+        fs::remove_file(work.join("orphan-fsck.txt")).unwrap();
+        assert!(!oid.is_empty(), "hash-object must return an oid");
+        assert!(
+            cat_file_exists(work, &oid),
+            "dangling blob must exist before fsck"
+        );
+        oid
+    }
+
+    fn cat_file_exists(work: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(work)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    fn lost_found_exists(work: &Path) -> bool {
+        work.join(".git/lost-found").exists()
+    }
+
+    #[test]
+    fn pd_git_fsck_01_1_denied_approval_does_not_run_fsck() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+
+        let err = w
+            .fsck(repo, GitWriteApproval::denied())
+            .expect_err("denied fsck must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(
+            cat_file_exists(&work, &head_before),
+            "reachable HEAD must stay reachable"
+        );
+        assert!(
+            cat_file_exists(&work, &blob),
+            "unreachable blob must still exist"
+        );
+        assert!(
+            !lost_found_exists(&work),
+            "denied fsck must not create .git/lost-found"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_fsck_01_2_approved_verifies_without_writing_lost_found() {
+        assert_eq!(
+            crate::git_write::FSCK_ARGV,
+            ["fsck", "--"],
+            "std adapter must run git fsck --"
+        );
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let worktree_before = fs::read_to_string(work.join("a.txt")).unwrap();
+        let bare_refs_before = git_stdout(&bare, &["for-each-ref"]);
+        let tracking_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+
+        w.fsck(repo, GitWriteApproval::granted())
+            .expect("approved fsck");
+
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD stays reachable"
+        );
+        assert!(
+            cat_file_exists(&work, &head_before),
+            "HEAD object must remain"
+        );
+        assert!(
+            cat_file_exists(&work, &blob),
+            "fsck must not prune unreachable objects (no --unreachable / prune --expire=now)"
+        );
+        assert!(
+            !lost_found_exists(&work),
+            "git fsck -- must not create .git/lost-found"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("a.txt")).unwrap(),
+            worktree_before,
+            "worktree unchanged (no reset --hard)"
+        );
+        assert_eq!(
+            git_stdout(&bare, &["for-each-ref"]),
+            bare_refs_before,
+            "no push"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            tracking_before,
+            "no fetch"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_fsck_01_3_missing_repos_and_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let blob = seed_unreachable_blob(&work);
+        let w = StdGitWrite::new();
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let missing = unique_temp("fsck-missing");
+        fs::create_dir_all(&missing).unwrap();
+
+        for extra in [
+            "",
+            "   ",
+            "--lost-found",
+            "--unreachable",
+            missing.to_str().unwrap(),
+        ] {
+            w.fsck(extra, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {extra:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {extra:?}"
+            );
+            assert!(cat_file_exists(&work, &blob), "blob deleted for {extra:?}");
+            assert!(
+                cat_file_exists(&work, &head_before),
+                "reachable commit deleted for {extra:?}"
+            );
+            assert!(
+                !lost_found_exists(&work),
+                "lost-found created for {extra:?}"
+            );
+            assert!(
+                !missing.join(".git/lost-found").exists(),
+                "lost-found created under missing path for {extra:?}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+        let _ = fs::remove_dir_all(&missing);
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

@@ -278,6 +278,12 @@ pub trait GitPort: Send + Sync {
 ///   `--force` / `+refspec` / `--update-head-ok`. Never merge commits. Diverged
 ///   branches and dirty overwrites fail honestly; local commits and files stay
 ///   intact. Unknown remotes fail honestly.
+/// - Fsck requires approval (no skip default). Distinct from prune and
+///   gc_auto: `git fsck --` only. Never `--lost-found` / `--unreachable`.
+///   Never prune `--expire=now`, gc `--prune=now`, `reset --hard`, fetch, or
+///   push. Empty, multi-line, option-like extra names, and missing repos fail
+///   honestly. Denied approval is permission denied and does not run fsck.
+///   HEAD stays reachable; `.git/lost-found` is not created.
 /// - Stage-all requires approval (no skip default). Distinct from conflict
 ///   save and from commit: `git add -- .` from the repo root only. Never
 ///   `git add -A` as a bulk conflict resolve. Never commit / push /
@@ -689,4 +695,12 @@ pub trait GitWritePort: Send + Sync {
         branch: Option<&str>,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
+
+    /// Verify reachable objects. Requires approval.
+    /// `git fsck --`. Never `--lost-found` / `--unreachable`. Never prune
+    /// `--expire=now`, gc `--prune=now`, `reset --hard`, fetch, or push.
+    /// Distinct from prune and gc_auto. Empty, multi-line, option-like extra
+    /// names, and missing repos fail honestly. Denied approval is permission
+    /// denied; HEAD stays reachable; `.git/lost-found` is not created.
+    fn fsck(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError>;
 }

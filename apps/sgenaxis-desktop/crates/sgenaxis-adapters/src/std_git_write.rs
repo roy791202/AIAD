@@ -93,6 +93,10 @@
 //! - Pull (ff-only): `git pull --ff-only --no-autostash --no-prune -- <remote>
 //!   [<branch>]` after the same config check. Never `--rebase` / `--no-ff` /
 //!   `--force` / `+refspec` / `--update-head-ok`.
+//! - Fsck: `git fsck --`. Never `--lost-found` / `--unreachable`. Never prune
+//!   `--expire=now`, gc `--prune=now`, fetch, push, or `reset --hard`.
+//!   Distinct from prune and gc_auto. Option-like extra names and missing
+//!   repos fail honestly. Does not create `.git/lost-found`.
 //! - Conflict save: `git add -- <path>` after markers are gone. Never `-A` / `.`.
 //!   Continue: `git rebase|merge|cherry-pick|revert --continue` for detected
 //!   state. Never `--skip`. Never `-X theirs/ours`.
@@ -1524,6 +1528,18 @@ impl GitWritePort for StdGitWrite {
             args.push(b);
         }
         self.run(repo, &args)?;
+        Ok(())
+    }
+
+    fn fsck(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let target = repo.trim();
+        crate::git_write::require_fsck_repo(target)?;
+        // Connectivity check only. Never `--lost-found` / `--unreachable`.
+        // Never prune `--expire=now`, gc `--prune=now`, fetch, push, or
+        // `reset --hard`. Distinct from prune / gc_auto. `--` stops option
+        // parse so extra names cannot become flags.
+        self.run(target, &crate::git_write::FSCK_ARGV)?;
         Ok(())
     }
 }
