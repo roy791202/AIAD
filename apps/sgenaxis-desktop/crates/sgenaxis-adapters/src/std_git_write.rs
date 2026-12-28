@@ -98,6 +98,10 @@
 //!   state. Never `--skip`. Never `-X theirs/ours`.
 //!   Abort: matching `--abort` family. Never `reset --hard`.
 //!   Missing in-progress state fails honestly.
+//! - Hash-object: `git hash-object -w -- <path>`. Never `--literally` /
+//!   `--stdin-paths` / `--no-filters`. Never `reset --hard` / fetch / push.
+//!   Distinct from `stage_file` and `commit`. Empty / missing / option-like
+//!   extra names fail honestly.
 //! - Error text is credential-redacted.
 
 use std::fs;
@@ -1203,6 +1207,22 @@ impl GitWritePort for StdGitWrite {
             let code = output.status.code().unwrap_or(-1);
             return Err(git_error_redacted(&format!("git init exit {code}"), &stderr));
         }
+        Ok(())
+    }
+
+    fn hash_object(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        Self::require_approval(approval)?;
+        let rel = path.trim();
+        crate::git_write::require_hash_object_path(rel)?;
+        // Exactly `git hash-object -w -- <path>`. Never `--literally` /
+        // `--stdin-paths` / `--no-filters`. Never reset --hard / fetch / push.
+        // `--` stops option parse so extra names cannot become flags.
+        self.run(repo, &["hash-object", "-w", "--", rel])?;
         Ok(())
     }
 

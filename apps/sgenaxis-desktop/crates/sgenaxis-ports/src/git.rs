@@ -299,6 +299,12 @@ pub trait GitPort: Send + Sync {
 ///   deleting files or `git add` + continue.
 ///   Abort uses the matching `--abort` family. Never `reset --hard`.
 ///   Missing conflict state fails honestly.
+/// - Hash-object requires approval (no skip default). Distinct from
+///   stage_file and commit: `git hash-object -w -- <path>`. Never
+///   `--literally` / `--stdin-paths` / `--no-filters`. Never `reset --hard` /
+///   fetch / push. Empty, missing, and option-like extra names fail honestly
+///   with no blob. HEAD oid unchanged. A blob exists for that file content
+///   when granted.
 pub trait GitWritePort: Send + Sync {
     fn commit(
         &self,
@@ -556,6 +562,20 @@ pub trait GitWritePort: Send + Sync {
     /// name) / clone / fetch / remote add. Empty, multi-line, or option-like
     /// paths and directories that are already repositories fail honestly.
     fn init_repo(&self, dir: &str, approval: GitWriteApproval) -> Result<(), PortError>;
+
+    /// Write a blob from a worktree path. Requires approval.
+    /// `git hash-object -w -- <path>`. Never `--literally` / `--stdin-paths` /
+    /// `--no-filters`. Never `reset --hard` / fetch / push. Distinct from
+    /// [`Self::stage_file`] and [`Self::commit`]. Empty, missing, and
+    /// option-like extra names (`--literally`, `--stdin-paths`, `--no-filters`)
+    /// fail honestly with no blob. HEAD oid is unchanged. Returns `()`;
+    /// callers may inspect git objects after.
+    fn hash_object(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError>;
 
     /// Stage current worktree changes without committing. Requires approval.
     /// `git add -- .` from the repo root. Never `-A` as conflict-resolve.

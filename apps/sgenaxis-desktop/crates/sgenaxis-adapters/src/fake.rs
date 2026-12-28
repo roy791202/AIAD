@@ -603,6 +603,8 @@ struct FakeGitWriteState {
     ff_merges: HashMap<String, Vec<String>>,
     /// dir → count of approved `init_repo` calls.
     inits: HashMap<String, usize>,
+    /// repo → approved `hash_object` paths, in order.
+    hash_objects: HashMap<String, Vec<String>>,
     /// repo → last approved stage-all recorded (true even on clean no-op).
     last_stage_all: HashMap<String, bool>,
     /// repo → last approved unstage-all recorded (true even on clean no-op).
@@ -872,6 +874,15 @@ impl FakeGitWrite {
     pub fn initialized(&self, dir: &str) -> usize {
         let st = self.inner.lock().expect("fake git write lock");
         st.inits.get(&Self::key(dir)).copied().unwrap_or(0)
+    }
+
+    /// Approved `hash_object` paths for `repo`, in order.
+    pub fn hashed_objects(&self, repo: &str) -> Vec<String> {
+        let st = self.inner.lock().expect("fake git write lock");
+        st.hash_objects
+            .get(&Self::key(repo))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Whether an approved stage-all ran for `repo` (clean tree still records).
@@ -1953,6 +1964,30 @@ impl GitWritePort for FakeGitWrite {
             return Err(PortError::Git(format!("'{target}' is already a repository")));
         }
         *count += 1;
+        Ok(())
+    }
+
+    fn hash_object(
+        &self,
+        repo: &str,
+        path: &str,
+        approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
+        if !approval.is_granted() {
+            return Err(PortError::PermissionDenied(
+                GIT_WRITE_NOT_APPROVED_MSG.into(),
+            ));
+        }
+        let rel = path.trim();
+        crate::git_write::require_hash_object_path(rel)?;
+        let mut st = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        st.hash_objects
+            .entry(Self::key(repo))
+            .or_default()
+            .push(rel.to_string());
         Ok(())
     }
 

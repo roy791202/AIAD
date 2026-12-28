@@ -28,6 +28,24 @@ pub(crate) fn require_cherry_pick_oid(oid: &str) -> Result<(), PortError> {
     Ok(())
 }
 
+/// Reject empty, multi-line, and option-like extra names before `hash-object`.
+pub(crate) fn require_hash_object_path(path: &str) -> Result<(), PortError> {
+    if path.is_empty() {
+        return Err(PortError::Other("empty hash-object path".into()));
+    }
+    if path.contains('\n') || path.contains('\0') {
+        return Err(PortError::Other(
+            "hash-object path must be a single line".into(),
+        ));
+    }
+    if path.starts_with('-') {
+        return Err(PortError::Other(
+            "option-like hash-object name is out of scope".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Reject empty, multi-line, and option-like directories before `init`.
 pub(crate) fn require_init_dir(dir: &str) -> Result<(), PortError> {
     if dir.is_empty() {
@@ -719,6 +737,15 @@ impl GitWritePort for GatedGitWrite {
     }
 
     fn init_repo(&self, _dir: &str, _approval: GitWriteApproval) -> Result<(), PortError> {
+        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
+    }
+
+    fn hash_object(
+        &self,
+        _repo: &str,
+        _path: &str,
+        _approval: GitWriteApproval,
+    ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
     }
 

@@ -3567,6 +3567,178 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&root);
     }
 
+    fn object_exists(repo: &Path, oid: &str) -> bool {
+        Command::new("git")
+            .args(["cat-file", "-e", oid])
+            .current_dir(repo)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn pd_git_hash_object_01_1_denied_approval_writes_no_blob() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("blob.txt"), "hash-object-denied\n").unwrap();
+        fs::write(work.join("dirty.txt"), "keep-dirty\n").unwrap();
+        let expected = git_stdout(&work, &["hash-object", "--", "blob.txt"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let cached_before = git_stdout(&work, &["diff", "--cached"]);
+        assert!(!object_exists(&work, &expected), "fixture blob must be new");
+
+        let w = StdGitWrite::new();
+        let err = w
+            .hash_object(repo, "blob.txt", GitWriteApproval::denied())
+            .expect_err("denied hash-object must fail");
+        assert!(matches!(err, PortError::PermissionDenied(_)), "got {err}");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(
+            !object_exists(&work, &expected),
+            "denied must not write a blob"
+        );
+        assert_eq!(git_stdout(&work, &["diff", "--cached"]), cached_before);
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch/push"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("dirty.txt")).unwrap(),
+            "keep-dirty\n"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hash_object_01_2_approved_writes_blob_without_moving_head() {
+        let (work, bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("blob.txt"), "hash-object-granted\n").unwrap();
+        fs::write(work.join("dirty.txt"), "keep-dirty\n").unwrap();
+        let expected = git_stdout(&work, &["hash-object", "--", "blob.txt"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let bare_before = git_stdout(&bare, &["for-each-ref"]);
+        let cached_before = git_stdout(&work, &["diff", "--cached"]);
+        let count_before = git_stdout(&work, &["rev-list", "--count", "HEAD"]);
+        assert!(!object_exists(&work, &expected), "fixture blob must be new");
+
+        let w = StdGitWrite::new();
+        w.hash_object(repo, "blob.txt", GitWriteApproval::granted())
+            .expect("approved hash-object");
+
+        assert_eq!(
+            git_stdout(&work, &["rev-parse", "HEAD"]),
+            head_before,
+            "HEAD oid unchanged"
+        );
+        assert_eq!(
+            git_stdout(&work, &["rev-list", "--count", "HEAD"]),
+            count_before,
+            "hash-object must not commit"
+        );
+        assert!(
+            object_exists(&work, &expected),
+            "blob for file content must exist after git hash-object -w -- path"
+        );
+        assert_eq!(
+            git_stdout(&work, &["cat-file", "-t", &expected]),
+            "blob"
+        );
+        assert_eq!(
+            git_stdout(&work, &["diff", "--cached"]),
+            cached_before,
+            "must not stage (distinct from stage_file)"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch"
+        );
+        assert_eq!(git_stdout(&bare, &["for-each-ref"]), bare_before, "no push");
+        assert_eq!(
+            fs::read_to_string(work.join("dirty.txt")).unwrap(),
+            "keep-dirty\n",
+            "reset --hard must not run"
+        );
+        assert!(
+            git_stdout(&work, &["status", "--porcelain"]).contains("dirty.txt"),
+            "untracked dirty.txt must remain"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
+    #[test]
+    fn pd_git_hash_object_01_3_empty_missing_option_like_names_fail() {
+        let (work, _bare) = make_worktree_with_bare_remote();
+        let repo = work.to_str().unwrap();
+        fs::write(work.join("blob.txt"), "hash-object-boundary\n").unwrap();
+        fs::write(work.join("dirty.txt"), "keep-dirty\n").unwrap();
+        let expected = git_stdout(&work, &["hash-object", "--", "blob.txt"]);
+        let head_before = git_stdout(&work, &["rev-parse", "HEAD"]);
+        let remotes_before = git_stdout(&work, &["for-each-ref", "refs/remotes"]);
+        let cached_before = git_stdout(&work, &["diff", "--cached"]);
+        assert!(!object_exists(&work, &expected), "fixture blob must be new");
+        let w = StdGitWrite::new();
+
+        for bad in [
+            "",
+            "   ",
+            "--literally",
+            "--stdin-paths",
+            "--no-filters",
+            "-w",
+            "a\nb",
+        ] {
+            w.hash_object(repo, bad, GitWriteApproval::granted())
+                .expect_err(&format!("must fail for {bad:?}"));
+            assert_eq!(
+                git_stdout(&work, &["rev-parse", "HEAD"]),
+                head_before,
+                "HEAD moved for {bad:?}"
+            );
+            assert!(
+                !object_exists(&work, &expected),
+                "blob written for extra name {bad:?}"
+            );
+            assert_eq!(
+                git_stdout(&work, &["diff", "--cached"]),
+                cached_before,
+                "index mutated for {bad:?}"
+            );
+        }
+
+        let missing = work.join("no-such-repo");
+        w.hash_object(
+            missing.to_str().unwrap(),
+            "blob.txt",
+            GitWriteApproval::granted(),
+        )
+        .expect_err("missing repo must fail honestly");
+        assert_eq!(git_stdout(&work, &["rev-parse", "HEAD"]), head_before);
+        assert!(!object_exists(&work, &expected));
+        assert!(
+            !missing.join(".git").exists(),
+            "must not init a missing path"
+        );
+        assert_eq!(
+            git_stdout(&work, &["for-each-ref", "refs/remotes"]),
+            remotes_before,
+            "no fetch/push"
+        );
+        assert_eq!(
+            fs::read_to_string(work.join("dirty.txt")).unwrap(),
+            "keep-dirty\n",
+            "reset --hard must not run"
+        );
+
+        let _ = fs::remove_dir_all(work.parent().unwrap());
+    }
+
     const TEXT_HUNK_FALLBACK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 }

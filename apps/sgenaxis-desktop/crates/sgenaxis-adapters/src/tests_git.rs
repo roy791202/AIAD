@@ -1579,6 +1579,47 @@ fn pd_git_repo_init_01_gated_blocks_even_when_approved() {
 }
 
 #[test]
+fn pd_git_hash_object_01_fake_records_only_when_approved_and_valid() {
+    let w = FakeGitWrite::new();
+
+    let denied = w.hash_object("/r", "blob.txt", GitWriteApproval::denied());
+    assert!(matches!(denied, Err(PortError::PermissionDenied(_))));
+    assert!(w.hashed_objects("/r").is_empty());
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert!(w.last_stage_file("/r").is_none());
+
+    for bad in [
+        "",
+        "   ",
+        "--literally",
+        "--stdin-paths",
+        "--no-filters",
+        "-w",
+        "a\nb",
+    ] {
+        let err = w.hash_object("/r", bad, GitWriteApproval::granted());
+        assert!(matches!(err, Err(PortError::Other(_))), "{bad:?}: {err:?}");
+    }
+    assert!(w.hashed_objects("/r").is_empty());
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert_eq!(w.push_count("/r"), 0);
+
+    w.hash_object("/r", "blob.txt", GitWriteApproval::granted())
+        .expect("approved hash-object");
+    assert_eq!(w.hashed_objects("/r"), vec!["blob.txt".to_string()]);
+    assert_eq!(w.local_commit_count("/r"), 0);
+    assert!(w.last_stage_file("/r").is_none());
+    assert_eq!(w.push_count("/r"), 0);
+}
+
+#[test]
+fn pd_git_hash_object_01_gated_blocks_even_when_approved() {
+    let w = GatedGitWrite::new();
+    let err = w.hash_object("/any", "blob.txt", GitWriteApproval::granted());
+    assert!(matches!(err, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
+}
+
+#[test]
 fn fake_git_write_stage_all_records_when_approved() {
     let w = FakeGitWrite::new();
     let denied = w.stage_all("/r", GitWriteApproval::denied());
