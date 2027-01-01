@@ -22,16 +22,19 @@ $labels = @("$env:PR_LABELS" -split ',' | ForEach-Object { $_.Trim() } | Where-O
 function G([string[]]$a) { $o = & git @a 2>$null; if ($LASTEXITCODE -ne 0) { return $null }; return ($o -join "`n") }
 function Note($m) { Write-Host "::error::$m"; $errs.Add($m) }
 
-# 1) board.json
-$d = $null
-if (-not (Test-Path -LiteralPath $board)) { Note "找不到 $board（可用 BOARD_PATH 指定）" }
-else {
-  $read = Read-BoardFile (Resolve-Path -LiteralPath $board).ProviderPath; $d = $read.board
-  if ($null -eq $d) { Note "$board 無法解析：$($read.unreadable)" }
-  foreach ($x in $read.errors) { Note "${board}：$x" }
-  if ($null -ne $d) { foreach ($x in @(Test-Board $d)) { Note "${board}：$x" }
-    if ($base) { $ot = G @('show', "${base}:$board"); if ($ot) { try { foreach ($x in @(Test-BoardBookkeeping (Read-BoardJson $ot) $d)) { Note "${board}：$x" } } catch {} } } }
+function Stop-Guard { Write-Host "AI Dev Guard 未通過：$($errs.Count) 項"; exit 1 }
+
+# 1) board.json：先確認整個看板符合格式。有錯誤時後面的規則都不能相信，直接結束
+if (-not (Test-Path -LiteralPath $board)) { Note "找不到 $board（可用 BOARD_PATH 指定）"; Stop-Guard }
+$read = Read-BoardFile (Resolve-Path -LiteralPath $board).ProviderPath; $d = $read.board; $atBase = $null
+$wrong = @($read.errors)
+if (-not $wrong.Count -and $base) {
+  $ot = G @('show', "${base}:$board")
+  if ($ot) { try { $atBase = Read-BoardJson $ot; $wrong = @(Test-BoardIds $atBase $d) } catch {} }
 }
+if ($wrong.Count) { foreach ($x in $wrong) { Note "$board $x" }; Write-Host '看板格式不符，其他檢查沒有執行'; Stop-Guard }
+foreach ($x in @(Test-Board $d)) { Note "${board}：$x" }
+if ($atBase) { try { foreach ($x in @(Test-BoardBookkeeping $atBase $d)) { Note "${board}：$x" } } catch {} }
 # 檔名照原樣（-z）；搬移的檔案新舊位置都算。算不出來就不通過。
 $changed = @()
 if ($base) {
@@ -41,16 +44,16 @@ if ($base) {
 }
 
 # 模式判斷：board-closeout 標籤（由 Owner 加上）＝結案 PR。標籤在但改了看板以外的檔案 → 失敗，不退回一般模式。
-$closeout = 'board-closeout' -cin $labels
+$closeout = Test-In 'board-closeout' $labels
 if ($closeout) {
   $boardRel = $board -replace '\\', '/'
-  $other = @($changed | Where-Object { $_ -cne $boardRel })
+  $other = @($changed | Where-Object { -not (Test-Equal $_ $boardRel) })
   if ($other.Count) { Note ("board-closeout PR 只能修改 ${boardRel}（另改了：" + ($other -join ', ') + '）') }
   elseif (-not $base) { Note 'board-closeout 需要 BASE_SHA 才能比對 base 的看板' }
-  elseif ($d) {
+  else {
     $ot = G @('show', "${base}:$board")
     if (-not $ot) { Note "board-closeout 讀不到 base 的 $board" }
-    else { try { foreach ($x in @(Test-BoardCloseout (Read-BoardJson $ot) $d)) { Note $x } } catch { Note "board-closeout 無法比對看板：$($_.Exception.Message)" } }
+    else { try { foreach ($x in @(Test-BoardCloseout (Read-BoardJson $ot) $d) + @(Test-BoardExact (Read-BoardJson $ot) $d)) { Note $x } } catch { Note "board-closeout 無法比對看板：$($_.Exception.Message)" } }
   }
 }
 
@@ -76,59 +79,56 @@ function Test-Scope([string]$what, [scriptblock]$check) {
 }
 
 # 2) PR 對應的 Task 卡片；沒有 Task 時才對應標題裡的 Story（Story 驗收 PR）。結案模式不做卡片對應
-$isRelease = $ref -match '^(release|hotfix)/'
-if ($d -and $isRelease -and -not $closeout) { Test-Scope '發版 PR' { param($old) Test-BoardReleaseScope $old $d } }
-if ($d -and -not $isRelease -and -not $closeout) {
-  $tasks = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Task' })
-  # 標題中的卡片 ID：前後可接空白、[ ] ( ) , / :；大小寫須相符（Task 與 Story 共用）
-  $idRe = { param($id) '(^|[\s\[(,/:])' + [regex]::Escape($id) + '([\s\]),/:]|$)' }
-  $found = Find-PrTask $tasks $title $ref; $card = $found.card
+$isRelease = $ref -cmatch '^(release|hotfix)/'
+if ($isRelease -and -not $closeout) { Test-Scope '發版 PR' { param($old) Test-BoardReleaseScope $old $d } }
+if (-not $isRelease -and -not $closeout) {
+  $found = Find-PrTask $d['items'] $title $ref; $card = $found.card
   foreach ($x in $found.errors) { Note $x }
   # Story 驗收 PR：沒有 Task 對應時才看標題裡的 Story ID（可列多個）；條件看 base 看板，由 Test-StoryAcceptance 檢查
   $stories = @()
-  if (-not $card) { $stories = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Story' -and $title -cmatch (& $idRe $_['id']) }) }
+  if (-not $card) { $stories = @(Find-TitleCard $d['items'] $title 'Story') }
   if (-not $card -and $stories.Count) {
     $boardRel = $board -replace '\\', '/'
-    $other = @($changed | Where-Object { $_ -cne $boardRel })
+    $other = @($changed | Where-Object { -not (Test-Equal $_ $boardRel) })
     if ($other.Count) { Note ("Story 驗收 PR 只能修改 ${boardRel}（另改了：" + ($other -join ', ') + '）') }
     if (-not $base) { Note 'Story 驗收 PR 需要 BASE_SHA 才能比對 base 的看板' }
     else {
       $ot = G @('show', "${base}:$board")
       if (-not $ot) { Note "Story 驗收 PR 讀不到 base 的 $board" }
-      else { try { foreach ($x in @(Test-StoryAcceptance (Read-BoardJson $ot) $d @($stories | ForEach-Object { [string]$_['id'] }))) { Note $x } } catch { Note "Story 驗收 PR 無法比對看板：$($_.Exception.Message)" } }
+      else { try { foreach ($x in @(Test-StoryAcceptance (Read-BoardJson $ot) $d @($stories | ForEach-Object { [string]$_['id'] })) + @(Test-BoardExact (Read-BoardJson $ot) $d)) { Note $x } } catch { Note "Story 驗收 PR 無法比對看板：$($_.Exception.Message)" } }
     }
     foreach ($st in $stories) { Write-Host "對應 Story 卡片：$($st['id']) $($st['title'])" }
   }
   elseif (-not $card) { Note "PR 沒有對應的 Task 卡片：分支要叫 feature/<task-id>-<slug>，或 PR 標題要包含 Task ID（Story 驗收 PR 則標題要包含 Story ID；目前分支 $ref）" }
   else {
     $id = $card['id']
-    if ($card['status'] -cne 'In Review') { Note "$id 的狀態是 $($card['status'])，PR 送審時必須是 In Review（結案 PR 需由 Owner 加 board-closeout 標籤）" }
-    if ($card['tdd'] -cne 'Green') { Note "$id 的 TDD 不是 Green" }
-    $sc = @{}; foreach ($it in $d['items']) { if ((IsObj $it) -and (IsArr $it['bdd'])) { foreach ($s in $it['bdd']) { $sc[[string]$s['id']] = $s['status'] } } }
-    foreach ($s in @($card['scenarioIds'])) { if ($s -and $sc[[string]$s] -cnotin 'Red','Green') { Note "$id 涵蓋的 BDD 情境 $s 尚未寫測試（需 Red 或 Green）；情境 Green 由獨立驗收／Story 驗收 PR 確認" } }
-    if (-not @($card['scenarioIds']).Count) { $warns.Add("$id 沒有列出 scenarioIds") }
+    if (-not (Test-Equal $card['status'] 'In Review')) { Note "$id 的狀態是 $($card['status'])，PR 送審時必須是 In Review（結案 PR 需由 Owner 加 board-closeout 標籤）" }
+    if (-not (Test-Equal $card['tdd'] 'Green')) { Note "$id 的 TDD 不是 Green" }
+    $sc = New-NameMap; foreach ($it in $d['items']) { if ((IsObj $it) -and (IsArr $it['bdd'])) { foreach ($s in $it['bdd']) { $sc[[string]$s['id']] = $s['status'] } } }
+    foreach ($s in $card['scenarioIds']) { if (-not $sc.ContainsKey($s) -or -not (Test-In $sc[$s] 'Red', 'Green')) { Note "$id 涵蓋的 BDD 情境 $s 尚未寫測試（需 Red 或 Green）；情境 Green 由獨立驗收／Story 驗收 PR 確認" } }
+    if (-not ($card['scenarioIds']).Count) { $warns.Add("$id 沒有列出 scenarioIds") }
     # 只改看板（變更檔案剛好只有 docs/board.json，決策 B）時，加做 base 比對（D2、D3）；其他 PR 改用 Test-BoardTaskScope。
     # 缺 BASE_SHA 就無法算出變更檔案，也就無法排除「只改看板」的攻擊 → fail-closed（比照 closeout／Story 路徑），
     # 不可退回只看 status/tdd 的舊檢查。$boardOnly 一律從已填好的 $changed 判斷（$base 存在時才非空）。
     $boardRel = $board -replace '\\', '/'
     if (-not $base) { Note '只改看板的 PR 需要 BASE_SHA 才能比對 base 的看板' }
     else {
-      $boardOnly = $changed.Count -and -not @($changed | Where-Object { $_ -cne $boardRel }).Count
+      $boardOnly = $changed.Count -and -not @($changed | Where-Object { -not (Test-Equal $_ $boardRel) }).Count
       if ($boardOnly) {
         $ot = G @('show', "${base}:$board")
         if (-not $ot) { Note "只改看板的 PR 讀不到 base 的 $board" }
-        else { try { foreach ($x in @(Test-BoardTaskUpdate (Read-BoardJson $ot) $d $id)) { Note $x } } catch { Note "只改看板的 PR 無法比對看板：$($_.Exception.Message)" } }
+        else { try { foreach ($x in @(Test-BoardTaskUpdate (Read-BoardJson $ot) $d $id) + @(Test-BoardExact (Read-BoardJson $ot) $d)) { Note $x } } catch { Note "只改看板的 PR 無法比對看板：$($_.Exception.Message)" } }
       }
-      else { Test-Scope 'Task PR' { param($old) Test-BoardTaskScope $old $d $id ('spec-change' -in $labels) ('story-evidence' -in $labels) } }
+      else { Test-Scope 'Task PR' { param($old) Test-BoardTaskScope $old $d $id (Test-In 'spec-change' $labels) (Test-In 'story-evidence' $labels) } }
     }
     Write-Host "對應卡片：$id $($card['title'])"
   }
 }
 # 3) 變更檔案
 $feat = @($changed | Where-Object { $_ -match '\.feature$' })
-if ($feat.Count -and 'spec-change' -notin $labels) { Note ("修改了 BDD 情境（" + ($feat -join ', ') + "），需要核准者加上 spec-change 標籤，並經 CODEOWNERS 審查") }
+if ($feat.Count -and -not (Test-In 'spec-change' $labels)) { Note ("修改了 BDD 情境（" + ($feat -join ', ') + "），需要核准者加上 spec-change 標籤，並經 CODEOWNERS 審查") }
 $prot = @($changed | Where-Object { $_ -match '^(\.ai-hooks/|\.githooks/|\.github/workflows/|\.github/ai-dev-guard/|\.cursor/hooks\.json$|\.claude/settings|scripts/|tools/skills/)|(^|/)(\.gitattributes|conftest\.py|\.?pytest\.(ini|toml)|tox\.ini|setup\.cfg|pyproject\.toml)$' })
-if ($prot.Count -and 'guard-change' -notin $labels) { Note ("修改了強制機制檔案（" + ($prot -join ', ') + "），需要 guard-change 標籤與 CODEOWNERS 審查") }
+if ($prot.Count -and -not (Test-In 'guard-change' $labels)) { Note ("修改了強制機制檔案（" + ($prot -join ', ') + "），需要 guard-change 標籤與 CODEOWNERS 審查") }
 # 4) 不可新增略過的測試；共用詞法檢查不把引號中的審查證據當可執行程式。
 if ($base) {
   $disableOutput = & python -I scripts/check_added_test_disables.py --base $base 2>&1
@@ -137,15 +137,15 @@ if ($base) {
 # 5) 版本與 CHANGELOG
 $verFiles = @($changed | Where-Object { $_ -match '(^|/)(Cargo\.toml|package\.json|tauri\.conf\.json)$' })
 $deployChanged = $false
-if ($d -and $base) { $ot = G @('show', "${base}:$board"); $oldIds = @{}
-  if ($ot) { try { $od = Read-BoardJson $ot; foreach ($it in $od['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment') { $oldIds[[string]$it['id']] = $it } } } catch {} }
-  foreach ($it in $d['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment' -and -not (Test-Same $oldIds[[string]$it['id']] $it)) { $deployChanged = $true } } }
+if ($base) { $ot = G @('show', "${base}:$board"); $oldIds = New-NameMap
+  if ($ot) { try { $od = Read-BoardJson $ot; foreach ($it in $od['items']) { if ((IsObj $it) -and (Test-Equal $it['level'] 'Deployment')) { $oldIds[[string]$it['id']] = $it } } } catch {} }
+  foreach ($it in $d['items']) { if ((IsObj $it) -and (Test-Equal $it['level'] 'Deployment') -and (-not $oldIds.ContainsKey($it['id']) -or -not (Test-Same $oldIds[$it['id']] $it))) { $deployChanged = $true } } }
 function Get-Versions([string]$rev) {
-  $v = [ordered]@{}
+  $v = New-NameMap
   foreach ($c in 'src-tauri/Cargo.toml', 'Cargo.toml') { $t = if ($rev) { G @('show', "${rev}:$c") } elseif (Test-Path $c) { Get-Content $c -Raw } else { $null }; if ($t -and $t -match '(?ms)^\[package\][^\[]*?^version\s*=\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
   $t = if ($rev) { G @('show', "${rev}:package.json") } elseif (Test-Path 'package.json') { Get-Content 'package.json' -Raw } else { $null }; if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v['package.json'] = $Matches[1] }
   foreach ($c in 'src-tauri/tauri.conf.json', 'tauri.conf.json') { $t = if ($rev) { G @('show', "${rev}:$c") } elseif (Test-Path $c) { Get-Content $c -Raw } else { $null }; if ($t -and $t -match '"version"\s*:\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }
-  $v
+  , $v
 }
 $now = Get-Versions ''
 if (@($now.Values | Select-Object -Unique).Count -gt 1) { Note ('版本號不一致：' + (($now.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '、')) }
@@ -155,5 +155,5 @@ if ($isRelease -or $deployChanged) {
     if ($a -and $b -and $a -eq $b) { Note "發版 PR 必須升版號（目前仍是 $b）" } }
 }
 foreach ($w in $warns) { Write-Host "::warning::$w" }
-if ($errs.Count) { Write-Host "AI Dev Guard 未通過：$($errs.Count) 項"; exit 1 }
+if ($errs.Count) { Stop-Guard }
 Write-Host 'AI Dev Guard 通過'; exit 0

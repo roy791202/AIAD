@@ -1,120 +1,191 @@
 ﻿<#
- 看板的讀取與變更範圍（PD-GUARD-BOARD-SCOPE-01；Owner 2027-01-01 定案）。只有 guard.ps1 載入，要先載入 validate-board.ps1。
-   Read-BoardFile          每一種 PR：檔案是 UTF-8（沒有 BOM）、最外層是物件、欄位名稱與固定選項的寫法和格式定義相同
+ 看板的格式與變更範圍（PD-GUARD-BOARD-SCOPE-01；Owner 2027-01-01 定案）。只有 guard.ps1 載入，要先載入 validate-board.ps1。
+   Read-BoardFile          每一種 PR 的第一步：整個看板要符合下面的表，表上沒有的一律是錯誤；有錯誤時不做其他檢查
+   Test-BoardIds           ID 的大小寫要和 base 相同
    Find-PrTask             標題與分支對應到哪一張 Task
    Test-BoardTaskScope     對應到 Task 的 PR：只可改自己的卡與自己涵蓋的情境
    Test-BoardReleaseScope  release/、hotfix/ 分支：只可改 Deployment 卡
+   Test-BoardExact         只改看板的 PR：沒有列出的變更也要逐字相同
  不讀 git 與環境變數；錯誤以字串清單回傳，空＝通過。規則說明見 roles-and-gates.md。
- 名稱與值一律逐字比對（Test-Equal、Test-In、Ordinal 的集合），不用 -ceq、-cin。
+ 看板的值只用 Test-Equal、Test-In 與 Ordinal 的集合比對，不用 PowerShell 的比較運算子（測試會檢查）。
 #>
 
-function Test-Equal($a, $b) { [string]::Equals([string]$a, [string]$b, [StringComparison]::Ordinal) }
-function Test-In($value, $list) { [Array]::IndexOf([string[]]@($list), [string]$value) -ge 0 }
+# 兩個都是字串而且逐字相同；清單、數字等一律不相同
+function Test-Equal($a, $b) { ($a -is [string]) -and ($b -is [string]) -and [string]::Equals($a, $b, [StringComparison]::Ordinal) }
+function Test-In($value, $list) { ($value -is [string]) -and [Array]::IndexOf([string[]]@($list), $value) -ge 0 }
 function New-NameSet($list) {
   $set = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
   foreach ($x in $list) { [void]$set.Add([string]$x) }
   , $set
 }
+function New-NameMap([switch]$AnyCase) { , [Collections.Generic.Dictionary[string, object]]::new($(if ($AnyCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal })) }
 
-# --- 讀取與格式 ---
-$script:FIELDS = @{
-  board    = 'version', 'project', 'updatedAt', 'items', 'migration'
-  item     = 'id', 'level', 'title', 'parentId', 'status', 'light', 'lightReason', 'createdAt', 'updatedAt', 'startedAt', 'completedAt', 'approvedBy', 'owner', 'role', 'sprint',
-             'tdd', 'ci', 'prUrl', 'estimate', 'hours', 'scenarioIds', 'bdd', 'notes', 'history', 'remark', 'acceptance', 'legacyTask',
-             'version', 'releaseType', 'environment', 'strategy', 'rolloutPercent', 'healthChecks', 'rollbackPlan', 'rollbackRef', 'gitRef', 'commitSha', 'changelogUrl', 'buildUrl', 'featureFlags', 'includes', 'deployedAt'
-  estimate = 'storyPoints', 'hours'
-  bdd      = 'id', 'title', 'given', 'when', 'then', 'tests', 'status'
-  notes    = 'at', 'by', 'text'
-  history  = 'at', 'from', 'to', 'by', 'note'
+# --- 看板的格式 ---
+# 每一列：名稱，後面是「欄位=種類」，! 必填，? 可以是 null。種類：text、number、free（物件，內容不限）；
+# id 自己的 ID；card、scenario 要是已有的 ID；大寫是固定選項；[x] 是 x 的清單；其他名稱是這張表的另一列。
+# 新增欄位時改這裡（測試會和 validate-board.ps1 與真實看板比對）。
+$script:SHAPES = New-NameMap; $script:MUST = New-NameMap
+foreach ($row in @'
+board version=number! project=text! updatedAt=text! items=[item]! migration=free
+item id=id! level=LEVEL! title=text! parentId=card? status=STATUS! light=LIGHT! lightReason=text
+item createdAt=text updatedAt=text startedAt=text completedAt=text approvedBy=text owner=text role=text sprint=text
+item tdd=TDD ci=CI prUrl=text estimate=estimate hours=number scenarioIds=[scenario] bdd=[bdd]
+item notes=[notes] history=[history] remark=text acceptance=[text] legacyTask=free
+item version=text releaseType=RELEASE environment=ENVIRONMENT strategy=STRATEGY rolloutPercent=number healthChecks=HEALTH
+item rollbackPlan=text rollbackRef=text gitRef=text commitSha=text changelogUrl=text buildUrl=text
+item featureFlags=[text] includes=[card] deployedAt=text
+estimate storyPoints=number hours=number
+bdd id=id! title=text! given=text when=text then=text test=text tests=[text] status=TDD!
+notes at=text by=text text=text!
+history at=text! from=text to=text by=text note=text text=text
+'@ -split '\r?\n') {
+  $name, $fields = $row.Split(' ')
+  if (-not $script:SHAPES.ContainsKey($name)) { $script:SHAPES[$name] = [hashtable]::new([StringComparer]::Ordinal); $script:MUST[$name] = [Collections.Generic.List[string]]::new() }
+  foreach ($f in $fields) {
+    $field, $kind = $f.Split('=')
+    $word = $kind.Trim([char[]]'!?[]'); $list = $kind.StartsWith('[')
+    # text、ref、shape、names、own 是常用的判斷，先算好
+    $script:SHAPES[$name][$field] = @{
+      kind = $word; list = $list; null = $kind.EndsWith('?'); text = (Test-Equal $word 'text') -and -not $list; ref = Test-In $word 'card', 'scenario'
+      shape = Test-In $word 'item', 'bdd', 'notes', 'history', 'estimate'; names = Test-In $field 'id', 'level'; own = Test-In $field 'id', 'bdd'
+    }
+    if ($kind.EndsWith('!')) { $script:MUST[$name].Add($field) }
+  }
 }
-# 固定選項的欄位；清單來自 validate-board.ps1
-$script:CHOICES = @{
-  item = @{ level = $script:LEVELS; status = $script:COLS + $script:DSTAT; light = $script:LIGHTS; tdd = $script:TDD; ci = $script:CI
-            releaseType = $script:RTYPES; environment = $script:ENVS; strategy = $script:STRATS; healthChecks = $script:HEALTH }
-  bdd  = @{ status = $script:TDD }
-}
-foreach ($kind in @($script:FIELDS.Keys)) { $script:FIELDS[$kind] = New-NameSet $script:FIELDS[$kind] }
-foreach ($kind in $script:CHOICES.Keys) { foreach ($k in @($script:CHOICES[$kind].Keys)) { $script:CHOICES[$kind][$k] = New-NameSet $script:CHOICES[$kind][$k] } }
-$script:NEST = New-NameSet 'estimate', 'bdd', 'notes', 'history'
+# 固定選項來自 validate-board.ps1；STATUS 依 level 選用
+$script:OPTIONS = New-NameMap
+$script:OPTIONS['LEVEL'] = $script:LEVELS; $script:OPTIONS['STATUS'] = $script:COLS; $script:OPTIONS['STATUS Deployment'] = $script:DSTAT
+$script:OPTIONS['LIGHT'] = $script:LIGHTS; $script:OPTIONS['TDD'] = $script:TDD; $script:OPTIONS['CI'] = $script:CI
+$script:OPTIONS['RELEASE'] = $script:RTYPES; $script:OPTIONS['ENVIRONMENT'] = $script:ENVS; $script:OPTIONS['STRATEGY'] = $script:STRATS; $script:OPTIONS['HEALTH'] = $script:HEALTH
+foreach ($name in @($script:OPTIONS.Keys)) { $script:OPTIONS[$name] = New-NameSet $script:OPTIONS[$name] }
+
 $script:OBJECT = [System.Text.Json.JsonValueKind]::Object; $script:ARRAY = [System.Text.Json.JsonValueKind]::Array; $script:STRING = [System.Text.Json.JsonValueKind]::String
-# $kind 是 $script:FIELDS 的鍵；空字串＝內容沒有格式定義（例如 legacyTask），只查重複
-function Add-FormatError($el, [string]$kind, [string]$where, $e) {
-  if ($el.ValueKind -eq $script:ARRAY) { foreach ($x in $el.EnumerateArray()) { if ($x.ValueKind -ne $script:STRING) { Add-FormatError $x $kind $where $e } }; return }
-  if ($el.ValueKind -ne $script:OBJECT) { return }
-  $props = @($el.EnumerateObject()); $names = $null; $choices = $null
-  if ($kind) {
-    $names = $script:FIELDS[$kind]; $choices = $script:CHOICES[$kind]
-    if ($choices) {
-      foreach ($p in $props) {
-        if (-not (Test-Equal $p.Name 'id') -or $p.Value.ValueKind -ne $script:STRING) { continue }
-        $id = $p.Value.GetString()
-        $where = if (Test-Equal $kind 'bdd') { "$where 的 bdd[$id]" } else { $id }
-        if ($id -cnotmatch '\A[A-Za-z0-9._-]+\z') { $e.Add("${where}: id 格式錯誤") }
-        break
-      }
+$script:NUMBER = [System.Text.Json.JsonValueKind]::Number; $script:NOTHING = [System.Text.Json.JsonValueKind]::Null
+
+# $ctx：errors；ids（card、scenario 各一份，不分大小寫）；refs 最後才查，因為被參照的可能在後面
+function Add-ShapeError($el, [string]$shape, [string]$where, $ctx) {
+  if (-not $script:OBJECT.Equals($el.ValueKind)) { $ctx.errors.Add("${where}: 必須是物件"); return }
+  $fields = $script:SHAPES[$shape]; $level = ''; $rest = [Collections.Generic.List[object]]::new()
+  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase); $twice = $null
+  foreach ($p in $el.EnumerateObject()) {
+    $name = $p.Name; $value = $p.Value; $field = $fields[$name]
+    if (-not $seen.Add($name)) { $twice = $name }
+    if ($field.text -and $script:STRING.Equals($value.ValueKind)) { continue }
+    if ($field.names -and $script:STRING.Equals($value.ValueKind)) {
+      if ($field.own) { $where = if (Test-Equal $shape 'bdd') { "$where 的 bdd[$($value.GetString())]" } else { $value.GetString() } } else { $level = $value.GetString() }
     }
+    $rest.Add(@{ name = $name; value = $value; field = $field })
   }
-  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-  foreach ($p in $props) {
-    $name = $p.Name; $value = $p.Value
-    if (-not $seen.Add($name)) { $e.Add("${where}: 欄位名稱重複：$name") }
-    elseif ($names -and -not $names.Contains($name)) {
-      $known = @($names | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
-      if ($known.Count) { $e.Add("${where}: 欄位名稱 $name 要寫成 $($known[0])") }
-      elseif ($name -cnotmatch '\A[A-Za-z][A-Za-z0-9_]*\z') { $e.Add("${where}: 欄位名稱只能用英文字母、數字與底線：$name") }
+  if ($null -ne $twice) { $ctx.errors.Add("${where}: 欄位名稱重複：$twice") }
+  foreach ($name in $script:MUST[$shape]) { if (-not $seen.Contains($name)) { $ctx.errors.Add("${where}: 缺少欄位 $name") } }
+  foreach ($p in $rest) {
+    $name = $p.name; $value = $p.value; $field = $p.field; $at = "${where}.${name}"
+    if (-not $field) {
+      $known = @($fields.Keys | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
+      $ctx.errors.Add($(if ($known.Count) { "${where}: 欄位名稱 $name 要寫成 $($known[0])" } else { "${where}: 沒有這個欄位：$name（新增欄位要先改 board-scope.ps1 的表）" })); continue
     }
-    if ($value.ValueKind -eq $script:STRING) {
-      if ($choices -and $choices[$name] -and -not $choices[$name].Contains($value.GetString())) { $e.Add("${where}.${name}: 必須完全等於 " + ($choices[$name] -join '/') + ' 其中之一') }
-    }
-    elseif ($value.ValueKind -eq $script:ARRAY -or $value.ValueKind -eq $script:OBJECT) {
-      $next = if ((Test-Equal $kind 'board') -and (Test-Equal $name 'items')) { 'item' } elseif ((Test-Equal $kind 'item') -and $script:NEST.Contains($name)) { $name } else { '' }
-      Add-FormatError $value $next $where $e
+    if (-not $field.list) { Add-ValueError $value $field $at $shape $level $where $ctx; continue }
+    if (-not $script:ARRAY.Equals($value.ValueKind)) { $ctx.errors.Add("${at}: 必須是清單"); continue }
+    $once = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($x in $value.EnumerateArray()) {
+      if ($field.shape) { Add-ShapeError $x $field.kind $(if ($field.own) { $where } else { $at }) $ctx; continue }
+      Add-ValueError $x $field $at $shape $level $where $ctx
+      if ($field.ref -and $script:STRING.Equals($x.ValueKind) -and -not $once.Add($x.GetString())) { $ctx.errors.Add("${at}: $($x.GetString()) 列了兩次") }
     }
   }
 }
-# 回傳 @{ board; unreadable; errors }；讀不了時 board 是 $null，unreadable 是原因
+function Add-ValueError($value, $field, [string]$at, [string]$shape, [string]$level, [string]$where, $ctx) {
+  $type = $value.ValueKind; $kind = $field.kind
+  if ($field.null -and $script:NOTHING.Equals($type)) { return }
+  if ($field.shape) { Add-ShapeError $value $kind $at $ctx; return }
+  if (Test-Equal $kind 'number') { if (-not $script:NUMBER.Equals($type)) { $ctx.errors.Add("${at}: 必須是數字") }; return }
+  if (Test-Equal $kind 'free') { if ($script:OBJECT.Equals($type)) { Add-RepeatedName $value $at $ctx } else { $ctx.errors.Add("${at}: 必須是物件") }; return }
+  if (-not $script:STRING.Equals($type)) { $ctx.errors.Add("${at}: 必須是文字"); return }
+  if (Test-Equal $kind 'text') { return }
+  $text = $value.GetString()
+  if ($field.ref) { $ctx.refs.Add(@{ kind = $kind; id = $text; at = $at }); return }
+  if (Test-Equal $kind 'id') {
+    if (-not [regex]::IsMatch($text, '\A[A-Za-z0-9._-]+\z')) { $ctx.errors.Add("${at}: id 格式錯誤"); return }
+    $all = $ctx.ids[$(if (Test-Equal $shape 'bdd') { 'scenario' } else { 'card' })]
+    if ($all.ContainsKey($text)) { $ctx.errors.Add("${at}: ID 重複（不分大小寫）：$($all[$text])、$text") } else { $all[$text] = $text }
+    return
+  }
+  $options = $script:OPTIONS[$(if ((Test-Equal $kind 'STATUS') -and (Test-Equal $level 'Deployment')) { 'STATUS Deployment' } else { $kind })]
+  if (-not $options.Contains($text)) { $ctx.errors.Add("${at}: 必須完全等於 " + ($options -join '/') + ' 其中之一') }
+}
+# 內容不限的物件：只查欄位名稱重複
+function Add-RepeatedName($el, [string]$where, $ctx) {
+  if ($script:ARRAY.Equals($el.ValueKind)) { foreach ($x in $el.EnumerateArray()) { Add-RepeatedName $x $where $ctx }; return }
+  if (-not ($script:OBJECT.Equals($el.ValueKind))) { return }
+  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+  foreach ($p in $el.EnumerateObject()) {
+    if (-not $seen.Add($p.Name)) { $ctx.errors.Add("${where}: 欄位名稱重複：$($p.Name)") }
+    Add-RepeatedName $p.Value $where $ctx
+  }
+}
+# 回傳 @{ board; errors }；有錯誤時 board 是 $null
 function Read-BoardFile([string]$path) {
-  $e = [Collections.Generic.List[string]]::new(); $board = $null; $unreadable = $null
+  $ids = New-NameMap; $ids['card'] = New-NameMap -AnyCase; $ids['scenario'] = New-NameMap -AnyCase
+  $ctx = [pscustomobject]@{ errors = [Collections.Generic.List[string]]::new(); ids = $ids; refs = [Collections.Generic.List[object]]::new() }
+  $board = $null
   try {
     $bytes = [IO.File]::ReadAllBytes($path)
     if ($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { throw '必須是 UTF-8，而且沒有 BOM' }
     try { $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes) } catch { throw '必須是 UTF-8，而且沒有 BOM' }
     $doc = [System.Text.Json.JsonDocument]::Parse($text)
     try {
-      if ($doc.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { throw '最外層必須是物件' }
-      Add-FormatError $doc.RootElement 'board' '看板' $e
+      if (-not ($script:OBJECT.Equals($doc.RootElement.ValueKind))) { throw '最外層必須是物件' }
+      Add-ShapeError $doc.RootElement 'board' '看板' $ctx
     } finally { $doc.Dispose() }
-    $board = Read-BoardJson $text
-  } catch { $unreadable = $_.Exception.Message }
-  return @{ board = $board; unreadable = $unreadable; errors = @($e | Select-Object -First 30) }
+    foreach ($r in $ctx.refs) {
+      $same = $null
+      if (-not $ids[$r.kind].TryGetValue($r.id, [ref]$same)) { $ctx.errors.Add("$($r.at): $($r.id) 不存在") }
+      elseif (-not (Test-Equal $same $r.id)) { $ctx.errors.Add("$($r.at): $($r.id) 要寫成 $same") }
+    }
+    if (-not $ctx.errors.Count) { $board = Read-BoardJson $text }
+  } catch { $ctx.errors.Insert(0, "無法解析：$($_.Exception.Message)"); $board = $null }
+  return [pscustomobject]@{ board = $board; errors = @($ctx.errors | Select-Object -First 30) }
+}
+# 卡片與情境的 ID 和 base 只差大小寫時是錯誤：那不是改名，是另一張卡
+function Get-BoardId($board) {
+  foreach ($it in $board['items']) { if (IsObj $it) { [string]$it['id']; if (IsArr $it['bdd']) { foreach ($s in $it['bdd']) { if (IsObj $s) { [string]$s['id'] } } } } }
+}
+function Test-BoardIds($old, $new) {
+  $all = New-NameMap -AnyCase
+  foreach ($id in (Get-BoardId $old)) { if ($id) { $all[$id] = $id } }
+  $same = $null
+  @(foreach ($id in (Get-BoardId $new)) { if ($all.TryGetValue($id, [ref]$same) -and -not (Test-Equal $same $id)) { "${id}: base 的 ID 是 $same，只差大小寫" } })
 }
 
 # --- 對應的 Task ---
-# 一個 PR 只對應一張 Task。標題優先；標題沒有時，看 feature/<Task ID>-<slug>（符合多張時取最長的 ID）。
-# 分支（不論前綴、有沒有 slug）寫了已有的 Task 時，必須和標題是同一張。回傳 @{ card; errors }
-function Find-PrTask($tasks, [string]$title, [string]$ref) {
-  $e = [Collections.Generic.List[string]]::new(); $card = $null
-  $options = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
-  $byTitle = @(); $named = @(); $byRef = $null
-  foreach ($t in $tasks) {
-    $id = [string]$t['id']; $word = [regex]::Escape($id)
-    if (-not $id) { continue }
-    if ([regex]::IsMatch($title, '(^|[\s\[(,/:])' + $word + '([\s\]),/:]|$)')) { $byTitle += $t }
-    foreach ($m in [regex]::Matches($ref, '(?<![A-Za-z0-9])' + $word + '(?![A-Za-z0-9])', $options)) { $named += @{ id = $id; from = $m.Index; to = $m.Index + $m.Length } }
-    if ([regex]::IsMatch($ref, '\Afeature/' + $word + '-', $options) -and (-not $byRef -or $id.Length -gt ([string]$byRef['id']).Length)) { $byRef = $t }
-  }
-  if ($byTitle.Count) { $card = $byTitle[0] } else { $card = $byRef }
-  if ($byTitle.Count -gt 1) { $e.Add('PR 標題對應到多張 Task，只能有一張：' + (@($byTitle | ForEach-Object { $_['id'] }) -join ', ')) }
-  elseif ($byTitle.Count) {
-    # 一張的 ID 是另一張的一部分時，只算較長的那張；只差大小寫的 ID 位置相同，有標題那張就可以
-    $own = @($named | Where-Object { Test-Equal $_.id $card['id'] })
-    foreach ($x in $named) {
-      $inside = @($named | Where-Object { $_.from -le $x.from -and $_.to -ge $x.to -and ($_.to - $_.from) -gt ($x.to - $x.from) }).Count
-      $same = @($own | Where-Object { $_.from -eq $x.from -and $_.to -eq $x.to }).Count
-      if (-not $inside -and -not $same) { $e.Add("PR 標題對應 $($card['id'])，分支對應 $($x.id)，必須是同一張 Task"); break }
+# 文字裡寫到的卡片（不分大小寫，前後是什麼符號都算；看不見的格式字元先拿掉）。
+# 一張的 ID 是另一張的一部分時，只算較長的那張。
+function Find-NamedCard($cards, [string]$text) {
+  $text = [regex]::Replace($text, '\p{Cf}', ''); $hits = [Collections.Generic.List[object]]::new()
+  foreach ($c in $cards) {
+    foreach ($m in [regex]::Matches($text, '(?<![A-Za-z0-9])' + [regex]::Escape($c['id']) + '(?![A-Za-z0-9])', [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) {
+      $hits.Add([pscustomobject]@{ card = $c; from = $m.Index; to = $m.Index + $m.Length })
     }
   }
-  return @{ card = $card; errors = @($e) }
+  @($hits | Where-Object { $h = $_; -not @($hits | Where-Object { $_.from -le $h.from -and $_.to -ge $h.to -and ($_.to - $_.from) -gt ($h.to - $h.from) }).Count } | ForEach-Object { $_.card })
+}
+# 標題中的卡片：ID 前後可接空白、[ ] ( ) , / :；大小寫須相符（Task 與 Story 共用）
+function Find-TitleCard($cards, [string]$title, [string]$level) {
+  @($cards | Where-Object { (Test-Equal $_['level'] $level) -and [regex]::IsMatch($title, '(^|[\s\[(,/:])' + [regex]::Escape($_['id']) + '([\s\]),/:]|$)') })
+}
+# 一個 PR 只對應一張 Task：標題優先，其次 feature/<Task ID>-<slug>（符合多張時取最長的 ID）。
+# 標題和分支（不論前綴）合起來寫到兩張以上已有的 Task 就拒絕。回傳 @{ card; errors }
+function Find-PrTask($cards, [string]$title, [string]$ref) {
+  $card = @(Find-TitleCard $cards $title 'Task')[0]
+  if (-not $card) {
+    foreach ($t in $cards) {
+      if (-not (Test-Equal $t['level'] 'Task') -or -not $ref.StartsWith("feature/$($t['id'])-", [StringComparison]::OrdinalIgnoreCase)) { continue }
+      if (-not $card -or $t['id'].Length -gt $card['id'].Length) { $card = $t }
+    }
+  }
+  $named = New-NameSet @(@(Find-NamedCard $cards $title) + @(Find-NamedCard $cards $ref) | Where-Object { Test-Equal $_['level'] 'Task' } | ForEach-Object { $_['id'] })
+  $errors = @(if ($named.Count -gt 1) { 'PR 的標題和分支只能寫同一張 Task，現在寫了：' + ($named -join ', ') })
+  return [pscustomobject]@{ card = $card; errors = $errors }
 }
 
 # --- 共用比對 ---
@@ -133,7 +204,7 @@ function Test-Same($a, $b) {
   Test-Equal (ConvertTo-Json -InputObject (ConvertTo-Ordered $a) -Depth 64 -Compress) (ConvertTo-Json -InputObject (ConvertTo-Ordered $b) -Depth 64 -Compress)
 }
 function Get-ChangedField($o, $n) {
-  @((New-NameSet (@($o.Keys) + @($n.Keys))) | Where-Object { $o.Contains($_) -ne $n.Contains($_) -or -not (Test-Same $o[$_] $n[$_]) })
+  @((New-NameSet (@($o.Keys) + @($n.Keys))) | Where-Object { ($o.Contains($_) -xor $n.Contains($_)) -or -not (Test-Same $o[$_] $n[$_]) })
 }
 function Get-CardMap($list) {
   $m = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
@@ -268,6 +339,26 @@ function Test-BoardReleaseScope($old, $new) {
     if ($o -and -not $diff.Count) { $e.Add("${cid}: 內容不同，但找不到改了哪個欄位"); continue }
     if (-not (Test-Equal $n['level'] 'Deployment') -or ($o -and -not (Test-Equal $o['level'] 'Deployment'))) { $e.Add("${cid}: 發版 PR 只可新增或修改 Deployment 卡" + $(if ($diff.Count) { '（改了：' + ($diff -join ', ') + '）' })); continue }
     foreach ($k in $diff) { if ((Test-In $k 'notes', 'history') -and -not (Test-Appended $o[$k] $n[$k])) { $e.Add("${cid}.${k}: 只能接在最後面，不可修改、刪除或插入舊紀錄之間") } }
+  }
+  return @($e | Select-Object -First 30)
+}
+
+# --- 只改看板的 PR（結案、Story 驗收、一般） ---
+# 這些 PR 的規則在 validate-board.ps1，它的比較不分辨某些字元，所以在這裡補上：
+# 舊紀錄要原封不動；欄位只差這種字元時也是變更，一律拒絕。
+function Test-BoardExact($old, $new) {
+  $e = [Collections.Generic.List[string]]::new()
+  if (-not (Test-Readable $old $new)) { return @() }
+  $alike = { param($a, $b) -not [string]::Compare((ConvertTo-Json -InputObject $a -Depth 64 -Compress), (ConvertTo-Json -InputObject $b -Depth 64 -Compress), [StringComparison]::InvariantCultureIgnoreCase) }
+  foreach ($k in (Get-ChangedField $old $new)) { if (-not (Test-Equal $k 'items') -and (& $alike $old[$k] $new[$k])) { $e.Add("看板.${k}: 有看不出來的變更") } }
+  $om = Get-CardMap $old['items']; $nm = Get-CardMap $new['items']
+  foreach ($cid in $nm.Keys) {
+    if (-not $om.Contains($cid) -or (Test-Same $om[$cid] $nm[$cid])) { continue }
+    $o = $om[$cid]; $n = $nm[$cid]
+    foreach ($k in (Get-ChangedField $o $n)) {
+      if (Test-In $k 'notes', 'history') { if (-not (Test-Appended $o[$k] $n[$k])) { $e.Add("${cid}.${k}: 只能接在最後面，不可修改、刪除或插入舊紀錄之間") } }
+      elseif (& $alike $o[$k] $n[$k]) { $e.Add("${cid}.${k}: 有看不出來的變更") }
+    }
   }
   return @($e | Select-Object -First 30)
 }

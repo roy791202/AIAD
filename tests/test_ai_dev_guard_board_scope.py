@@ -299,7 +299,7 @@ def test_should_pass_when_two_tasks_shared_a_scenario_before(repo: Path) -> None
     (_edit(PARENT, "A-1", title="other"), f"{PARENT} 的 bdd[A-1].title: 修改情境內容需要 spec-change 標籤"),
     (_edit(PARENT, "A-1", then="other"), f"{PARENT} 的 bdd[A-1].then: 修改情境內容需要 spec-change 標籤"),
     (_add_scenario(PARENT, _scenario("A-9")), f"{PARENT} 的 bdd[A-9]: 新增情境需要 spec-change 標籤"),
-    (_add_scenario(PARENT, _scenario("A-3")), f"{PARENT}: bdd 的情境 ID 重複或缺少"),
+    (_add_scenario(PARENT, _scenario("A-3")), f"{PARENT} 的 bdd[A-3].id: ID 重複（不分大小寫）"),
     (lambda board: closeout._card(board, PARENT)["bdd"].pop(), f"{PARENT} 的 bdd[A-3]: 不可刪除情境"),
 ])
 def test_should_fail_when_a_scenario_changes_otherwise(repo: Path, change: Change, message: str) -> None:
@@ -344,7 +344,6 @@ def test_should_fail_when_a_task_adds_or_removes_another_card(repo: Path) -> Non
 @pytest.mark.parametrize("change,field", [
     (lambda board: board.update(project="x"), "project"),
     (lambda board: board.pop("migration"), "migration"),
-    (lambda board: board.update(extra=None), "extra"),
 ])
 def test_should_fail_when_a_top_level_field_changes(repo: Path, change: Change, field: str) -> None:
     _refuses(_guard(repo, change), f"Task PR 不可修改看板最上層欄位：{field}")
@@ -435,18 +434,18 @@ def test_should_fail_when_evidence_changes_something_else(repo: Path, change: Ch
 # --- one Task for one PR --------------------------------------------------------------------------
 
 def test_should_fail_when_the_title_names_two_tasks(repo: Path) -> None:
-    _refuses(_guard(repo, title=f"feat: work [{TASK}] [{OTHER}]"), f"PR 標題對應到多張 Task，只能有一張：{TASK}, {OTHER}")
+    _refuses(_guard(repo, title=f"feat: work [{TASK}] [{OTHER}]"), f"PR 的標題和分支只能寫同一張 Task，現在寫了：{TASK}, {OTHER}")
 
 
 def test_should_fail_when_branch_and_title_name_different_tasks(repo: Path) -> None:
-    _refuses(_guard(repo, ref=f"feature/{OTHER}-work"), f"PR 標題對應 {TASK}，分支對應 {OTHER}，必須是同一張 Task")
+    _refuses(_guard(repo, ref=f"feature/{OTHER}-work"), f"PR 的標題和分支只能寫同一張 Task，現在寫了：{TASK}, {OTHER}")
 
 
 @pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "chore/{}", "{}", "{}-work", "dev/me/{}/work", "fix/again-{}"])
 @pytest.mark.parametrize("lower", [False, True])
 def test_should_fail_when_any_branch_names_another_task(repo: Path, branch: str, lower: bool) -> None:
     said = _guard(repo, ref=branch.format(OTHER.lower() if lower else OTHER))
-    _refuses(said, f"PR 標題對應 {TASK}，分支對應 {OTHER}，必須是同一張 Task")
+    _refuses(said, f"PR 的標題和分支只能寫同一張 Task，現在寫了：{TASK}, {OTHER}")
 
 
 @pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "fix/{}", "fix/PD-T-99-work", "fix/{}1", f"fix/{OTHER}1-work", f"fix/x{OTHER}", "work"])
@@ -489,8 +488,8 @@ def test_should_pass_when_a_release_changes_its_deployment(repo: Path, branch: s
 @pytest.mark.parametrize("branch", ["release/v1", "hotfix/v1"])
 @pytest.mark.parametrize("change,message", [
     (_set(OTHER, status="Done", light="Blue"), f"{OTHER}: 發版 PR 只可新增或修改 Deployment 卡（改了：status, light）"),
-    (_set(RELEASE, level="Task"), f"{RELEASE}: 發版 PR 只可新增或修改 Deployment 卡"),
-    (_set(OTHER, level="Deployment"), f"{OTHER}: 發版 PR 只可新增或修改 Deployment 卡"),
+    (_set(RELEASE, level="Task", status="Todo"), f"{RELEASE}: 發版 PR 只可新增或修改 Deployment 卡"),
+    (_set(OTHER, level="Deployment", status="Planned"), f"{OTHER}: 發版 PR 只可新增或修改 Deployment 卡"),
     (_add(_todo(NEW)), f"{NEW}: 發版 PR 只可新增或修改 Deployment 卡"),
     (_drop(TODO), f"{TODO}: 發版 PR 不可刪除卡片"),
     (_set(RELEASE, notes=[]), f"{RELEASE}.notes: 只能接在最後面"),
@@ -633,7 +632,7 @@ def test_should_fail_when_the_board_is_not_an_object(repo: Path, mode: str, cont
 
 
 @pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("content,message", [("{}", "items 必須是陣列"), ('{"version": 1, "items": {}}', "project 必須是字串")])
+@pytest.mark.parametrize("content,message", [("{}", "看板: 缺少欄位 items"), ('{"version": 1, "items": {}}', "看板.items: 必須是清單")])
 def test_should_fail_when_the_top_level_is_incomplete(repo: Path, mode: str, content: str, message: str) -> None:
     _refuses(_with_file(repo, mode, content.encode()), message)
 
@@ -689,7 +688,7 @@ def test_should_fail_when_a_field_name_has_other_characters(repo: Path, mode: st
     target = {"board": board, "card": closeout._card(board, TASK), "scenario": _bdd(board, PARENT, "A-1"),
               "note": closeout._card(board, TASK)["notes"][0]}[where]
     target["status\u00ad"] = "x"
-    _refuses(_with_file(repo, mode, json.dumps(board).encode()), "欄位名稱只能用英文字母、數字與底線")
+    _refuses(_with_file(repo, mode, json.dumps(board).encode()), "沒有這個欄位：status\u00ad")
 
 
 def test_should_say_the_same_in_a_process_with_another_encoding(repo: Path) -> None:
@@ -735,9 +734,9 @@ def test_should_fail_when_field_names_are_not_as_in_the_schema(
 @pytest.mark.parametrize("old,new,message", [
     ('"project": ', '"Project": ', "看板: 欄位名稱 Project 要寫成 project"),
     ('"id": "C-1", ', '"id": "C-1", "Status": "Green", ', f"{ALIEN} 的 bdd[C-1]: 欄位名稱重複：status"),
-    ('"text": "only here"', '"Text": "only here"', f"{OTHER}: 欄位名稱 Text 要寫成 text"),
-    ('"hours": 7', '"Hours": 7', f"{OTHER}: 欄位名稱 Hours 要寫成 hours"),
-    ('"Any": 1', '"Any": 1, "any": 2', f"{OTHER}: 欄位名稱重複：any"),
+    ('"text": "only here"', '"Text": "only here"', f"{OTHER}.notes: 欄位名稱 Text 要寫成 text"),
+    ('"hours": 7', '"Hours": 7', f"{OTHER}.estimate: 欄位名稱 Hours 要寫成 hours"),
+    ('"Any": 1', '"Any": 1, "any": 2', f"{OTHER}.legacyTask: 欄位名稱重複：any"),
 ])
 def test_should_check_field_names_everywhere(repo: Path, old: str, new: str, message: str) -> None:
     board = _in_review(_base())
