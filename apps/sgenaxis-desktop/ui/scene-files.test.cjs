@@ -109,7 +109,7 @@ test("a file that changes during the question is asked about again, never replac
       assert.equal((await saved).backups.length, 1);
       assert.deepEqual(Object.values(m.disk.files).sort(), ["mine", "newer"]);
     } else {
-      await assert.rejects(saved, /取消/);
+      await assert.rejects(saved, { message: "已取消，沒有覆蓋 s.ess。" });
       assert.deepEqual(m.disk.files, { "A/s.ess": "newer" });
     }
     assert.deepEqual(m.asked, [["s.ess"], ["s.ess", "again"]]);
@@ -120,7 +120,10 @@ test("a file that changes right before the write is asked about, also if it was 
   let first = true;
   const m = module({ files: { "A/s.ess": "one", "A/t.ess": "t" }, answer: false, during: (d, s, rel) => { if (rel === "t.ess" && first) { first = false; d.files["A/t.ess"] = "theirs"; } } });
   m.files.loaded("ess", { "s.ess": "one", "t.ess": "t" });
-  await assert.rejects(m.files.save("ess", [{ rel: "s.ess", text: "two" }, { rel: "t.ess", text: "mine" }]), /取消/);
+  await assert.rejects(
+    m.files.save("ess", [{ rel: "s.ess", text: "two" }, { rel: "t.ess", text: "mine" }]),
+    { message: "已取消，沒有覆蓋 t.ess。已經存檔：s.ess。" }
+  );
   assert.deepEqual(m.disk.files, { "A/s.ess": "two", "A/t.ess": "theirs" });
   assert.deepEqual(m.asked, [["t.ess", "again"]], "the file that is written already is not asked about");
 });

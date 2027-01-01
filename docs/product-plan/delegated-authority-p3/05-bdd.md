@@ -1,14 +1,14 @@
 # AIAD P3.0 Delegated Authority — BDD（預製期步驟 5）
 
 > **層級：[L0 行為／驗收]**。每個 Story 的 Gherkin 情境（Given/When/Then），情境 ID `S-P3-0N-M`，含正常/負向/邊界/安全。
-> **狀態（2026-12-25）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；OQ-4 數值與開工前的其他待決事項見 [09](09-open-decisions.md)。
+> **狀態（2026-12-27）**：預製文件已合併（#319、#322）；Owner 已於 2026-12-25 核准 P3 開工。**未開任何真實能力**。P3-OQ-1~8 已決（Owner 2026-12-24，見 01 §9）；後續各題的決定見 [09](09-open-decisions.md)，只剩 OQ-4 的誤擋上限數值待填。
 > 合併後拆成 `docs/bdd/S-P3-01.feature … S-P3-08.feature`。承接 [步驟 4 Stories]。只寫可觀察行為，不寫實作。
 
 ## 涵蓋原則
 
 - 純判定邏輯（default-deny/exact/no_implicit_grant/AT-G1/forbidden）已由 P2 core 實作；P3 情境驗證「接上**真實** adapter 後仍端到端成立」＋真實世界情境（降級/逾時/不明/平台拒絕/祕密）。
-- 真實整合情境對 **test/staging repo**，預設 `#[ignore]`；S-P3-07-6 寫「只在 CI 跑」，是否改成也可在本機明確啟用待 Owner 決定（D-P3-13）。
-- 註明 `Pending Owner decision` 的情境依賴 [09 §0](09-open-decisions.md) 的待決事項，內容是建議方案，**不是定案**。
+- 真實整合情境對 **test/staging repo**，預設 `#[ignore]`；由獨立驗證者在本機明確啟用（D-P3-13，Owner 已決（2026-12-26））。
+- 情境上方註明 `Decided by the Owner` 的，決定見 [09 §0](09-open-decisions.md)。日後若有 `Pending Owner decision`，內容是建議方案，**不是定案**。
 
 ---
 
@@ -99,7 +99,7 @@ Feature: Real GitHub platform state is authoritative (read-only)
     When the read adapter compares the merge base with the head
     Then the changed files count as unavailable, the result is not ALLOWED, and the whole PR is left to the Owner
 
-  # Pending Owner decision: D-P3-16 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-27: D-P3-16 = A (09-open-decisions.md)
   Scenario: S-P3-01-17 A new file that is executable from the start is left to the Owner
     Given a real PR that adds a file with execute permission
     When the read adapter compares the merge base with the head
@@ -161,6 +161,12 @@ Feature: Real GitHub platform state is authoritative (read-only)
     Given a confirmation of the designated App whose text has another form or version, is cut short, or has a missing, additional or repeated part
     When the engine reads platform state
     Then the gate is reported as unknown and none of the text is repeated anywhere
+
+  # Decided by the Owner 2026-12-27: D-P3-25 = A (09-open-decisions.md)
+  Scenario: S-P3-01-29 The confirmation tool writes a success only when every rule holds (security)
+    Given a PR for which any rule of the confirmation cannot be shown to hold, or whose target branch was ever changed
+    When the verifier runs the tool
+    Then no success is written, and the reason is told without any credential
 ```
 
 ## S-P3-02 憑證安全載入、永不落地
@@ -310,7 +316,7 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     When both try to reserve it
     Then one reserves and sends, the other finds the record and sends nothing
 
-  # Pending Owner decision: D-P3-10 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-10 = 60 minutes, a file and a failing exit code (09-open-decisions.md)
   Scenario: S-P3-04-10 A stuck operation is reconciled first, then reported to the Owner
     Given an in-flight operation, also when the platform never reports a result
     When the periodic check runs
@@ -321,7 +327,7 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     When the periodic check runs
     Then it is reported to the Owner without waiting for the deadline
 
-  # Pending Owner decision: D-P3-8/10 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period, and D-P3-10 (09-open-decisions.md)
   Scenario: S-P3-04-12 A manual settlement is recorded apart and never resends or releases
     Given an in-flight operation that the Owner has settled by hand, with proof
     When the periodic check and a replay of the operation run
@@ -336,6 +342,24 @@ Feature: Post-merge, reconcile and idempotency against real PR state
     Given a large audit file, and one that was damaged or changed from outside
     When an event is appended
     Then the healthy file is not read as a whole for each event, and the damaged or changed one is refused
+
+  # Detail for the Owner to approve with PR #440: the comparison of the records (09-open-decisions.md)
+  Scenario: S-P3-04-15 Records that do not agree stop everything
+    Given stored requests, operation records, audit events, grants and revocations of which one is missing, older or does not match the others
+    When the assembly starts, or is about to send or to reconcile
+    Then nothing is sent, no record is changed and the Owner is told which comparison failed
+
+  # Decided by the Owner 2026-12-27: D-P3-20 = A for a failed check; the unfinished one is a detail for the Owner to approve with PR #440 (09-open-decisions.md)
+  Scenario: S-P3-04-16 A failed or unfinished check after a merge stops its repository
+    Given a merge whose check afterwards failed or has no result yet, and another PR of the same repository that would otherwise be ALLOWED
+    When the other PR is evaluated, also after a restart
+    Then after a failed check that repository stays stopped until the Owner has settled it with proof, even if the check is run again and passes. While there is no result yet, nothing more is sent for it until the check has passed or the Owner has settled it with proof, and other repositories are not affected
+
+  # Detail for the Owner to approve with PR #440: the first creation of the records (09-open-decisions.md)
+  Scenario: S-P3-04-17 Record files are created only once and only by an explicit act of the Owner
+    Given a normal start with a record file missing, or an act of creation where any record file exists
+    When it is run
+    Then it refuses, and no file is created or changed
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -373,19 +397,19 @@ Feature: Real authority source — issuance, verification, revocation
     When it is submitted
     Then the registry rejects it
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   Scenario: S-P3-05-7 A revocation without proof from the Owner is refused and recorded (security)
     Given a revocation whose proof is missing, malformed or does not cover its content
     When it is submitted
     Then it is refused, the grant is unchanged and the refusal is recorded
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   Scenario: S-P3-05-8 A proven revocation blocks new dispatch and is recorded
     Given a revocation with a valid proof from the Owner
     When a matching request is evaluated afterwards
     Then the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   Scenario: S-P3-05-9 An approval covers exactly the content of its grant (security)
     Given an approved grant of which any field was changed afterwards
     When it is registered or evaluated
@@ -450,12 +474,24 @@ Feature: Real adapters add no bypass surface (governance)
     Given an allowed operation about to be sent
     When the original request cannot be stored, or the process restarts after sending
     Then in the first case nothing is sent, in the second the stored request is used to reconcile
+
+  # Decided by the Owner 2026-12-27: D-P3-21 = A; the separate identities are a detail for the Owner to approve with PR #440 (09-open-decisions.md)
+  Scenario: S-P3-06-10 The assembly starts only with checked credentials and separate identities (security)
+    Given a listed repository whose credential fails its check, one credential used for test and production, or one account set for two roles that must be kept apart
+    When the assembly is started
+    Then it refuses to start and sends nothing
+
+  # Detail for the Owner to approve with PR #440: one running assembly (09-open-decisions.md)
+  Scenario: S-P3-06-11 Only one assembly runs at a time
+    Given an assembly that is running
+    When a second one, or a separate periodic check, is started
+    Then the second one sends nothing and ends with a failing exit code
 ```
 
-## S-P3-07 對 test/staging repo 真實整合驗證（CI gated）
+## S-P3-07 對 test/staging repo 真實整合驗證（明確啟用才執行）
 
 ```gherkin
-Feature: Real integration against a test/staging repo (CI gated)
+Feature: Real integration against a test/staging repo, run only when explicitly enabled
 
   Scenario: S-P3-07-1 Real evaluate→merge→audit on the test repo succeeds
     Given a test-repo PR that should be allowed
@@ -482,10 +518,10 @@ Feature: Real integration against a test/staging repo (CI gated)
     When it is validated
     Then the target repo is a test/staging repo, not the production repo
 
-  Scenario: S-P3-07-6 Integration tests are ignored by default and run only in CI against the test repo
+  Scenario: S-P3-07-6 Integration tests are ignored by default and run only when explicitly enabled, against the test repo
     Given the integration test suite
     When a normal local test run executes
-    Then the integration tests are skipped unless explicitly enabled in CI
+    Then the integration tests are skipped unless explicitly enabled
 
   Scenario: S-P3-07-7 The test repo's real protection rejects the merge; engine blocks without force
     Given a test-repo PR the real ruleset/branch protection will reject
@@ -516,7 +552,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
   Scenario: S-P3-08-2 The flag may be enabled only under green health and Owner approval
     Given the enablement procedure
     When the flag is turned on
-    Then it requires green health metrics and an Owner approval
+    Then it requires a complete enablement record of that repository with green results, and an Owner approval that does not rest on the record alone
 
   Scenario: S-P3-08-3 Turning the flag off immediately stops real execution (rollback)
     Given real execution is enabled
@@ -538,13 +574,13 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When the engine would execute
     Then it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   Scenario: S-P3-08-7 Observing records what would have been decided and nothing else
     Given a repository whose policy mode is observe and a request that would otherwise be ALLOWED
     When the engine observes it
     Then the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   Scenario: S-P3-08-8 The observing entry cannot reserve or send (structure)
     Given the public surface of the observing entry
     When it is inspected at type level
@@ -563,20 +599,20 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
     When the policy is read
     Then only the trusted commit counts, and the local stop turns merging off and can never turn it on
 
-  # Pending Owner decision: D-P3-12 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-12 (09-open-decisions.md)
   Scenario: S-P3-08-11 Budget, digest, fingerprint and time come from what is running
     Given a budget, digest, fingerprint or time that is missing, used up or cannot be determined
     When a request is evaluated
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
 
   # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
-  # Pending Owner decision: the observe value, D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: the observe value, D-P3-1 = A (09-open-decisions.md)
   Scenario: S-P3-08-12 Every repository has its own mode
     Given one repository set to on, one set to observe and one that is not listed
     When a request for each is evaluated
     Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   Scenario: S-P3-08-13 The observing assembly holds no executor
     Given a repository whose mode is observe
     When the assembly runs for it
@@ -623,18 +659,22 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 觀察不產生作用 | S-P3-08-7/-8/-13 |
 | 每個 repo 各自的 mode | S-P3-08-12 |
 | 政策檔無效即拒絕、只讀可信 commit | S-P3-08-9/-10/-11 |
+| 五份紀錄互相一致才送出；首次建立只由 Owner 執行 | S-P3-04-15/-17 |
+| 合併後檢查失敗，整個 repo 停下 | S-P3-04-16 |
+| 啟動前檢查憑證與身分；同時只跑一個 | S-P3-06-10/-11 |
+| 確認記錄由工具逐項查過才寫 | S-P3-01-29 |
 | 稽核單一寫入者、無疑似憑證文字 | S-P3-04-13/-14、S-P3-02-6 |
 
 ## 追溯骨架（步驟 6 補測試名）
 
 | Story | 情境數 | 測試（步驟 6 填） |
 |---|---|---|
-| S-P3-01 | 12 | `s_p3_01_*` |
+| S-P3-01 | 29 | `s_p3_01_*` |
 | S-P3-02 | 6 | `s_p3_02_*` |
 | S-P3-03 | 11 | `s_p3_03_*` |
-| S-P3-04 | 14 | `s_p3_04_*` |
+| S-P3-04 | 17 | `s_p3_04_*` |
 | S-P3-05 | 10 | `s_p3_05_*` |
-| S-P3-06 | 9 | `s_p3_06_*` |
+| S-P3-06 | 11 | `s_p3_06_*` |
 | S-P3-07 | 9 | `s_p3_07_*` |
 | S-P3-08 | 13 | `s_p3_08_*` |
-| 合計 | 84 | — |
+| 合計 | 106 | — |

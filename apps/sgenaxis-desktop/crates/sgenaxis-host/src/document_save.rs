@@ -162,6 +162,10 @@ fn first_free<'a>(
 ) -> Result<String, HostError> {
     for number in 1..10_000 {
         let (fs, path, name) = place(number)?;
+        // Also a folder; a file that appears after this is refused below.
+        if matches!(fs.exists(&path), Ok(true)) {
+            continue;
+        }
         match fs.create_new(&path, original) {
             Ok(()) => return Ok(name),
             Err(PortError::AlreadyExists(_)) => {}

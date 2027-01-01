@@ -49,21 +49,21 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     When it is submitted
     Then the registry rejects it
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   @S-P3-05-7
   Scenario: A revocation without proof from the Owner is refused and recorded (security)
     Given a revocation whose proof is missing, malformed or does not cover its content
     When it is submitted
     Then it is refused, the grant is unchanged and the refusal is recorded
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   @S-P3-05-8
   Scenario: A proven revocation blocks new dispatch and is recorded
     Given a revocation with a valid proof from the Owner
     When a matching request is evaluated afterwards
     Then the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled
 
-  # Pending Owner decision: D-P3-8 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-8 for the test period (09-open-decisions.md)
   @S-P3-05-9
   Scenario: An approval covers exactly the content of its grant (security)
     Given an approved grant of which any field was changed afterwards
