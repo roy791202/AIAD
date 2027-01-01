@@ -310,6 +310,8 @@ pub struct SettingsStore {
     differs_from_file: bool,
     /// Keep a copy of the file before it is replaced.
     copy_first: bool,
+    /// The file could not be read, so nothing may replace it until the next start.
+    unread: bool,
     file_notice: Option<String>,
     live_notice: Option<String>,
 }
@@ -335,6 +337,7 @@ impl SettingsStore {
             settings: HostSettings::defaults(),
             differs_from_file: false,
             copy_first: false,
+            unread: false,
             file_notice: None,
             live_notice: None,
         };
@@ -352,6 +355,11 @@ impl SettingsStore {
                 store.settings = settings;
                 store.differs_from_file = true;
                 store.copy_first = true;
+                store.file_notice = Some(notice);
+            }
+            StoredSettings::Unreadable(notice) => {
+                store.differs_from_file = true;
+                store.unread = true;
                 store.file_notice = Some(notice);
             }
         }
@@ -447,6 +455,9 @@ impl SettingsStore {
         fs: &dyn FileSystemPort,
         mut next: HostSettings,
     ) -> Result<(), HostError> {
+        if self.unread {
+            return Err(HostError::SettingsUnread);
+        }
         let live_ended = self.end_live_with_its_target(&mut next);
         // The settings in memory change only when they are on the disk.
         next.validate_with_fs(fs)?;

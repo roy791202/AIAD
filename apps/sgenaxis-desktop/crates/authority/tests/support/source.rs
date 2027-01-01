@@ -310,3 +310,251 @@ fn is_checked(tokens: &[Token], run: usize) -> bool {
         && (0..8).all(|i| check[i].is(expected[i]))
         && ["{", "}", ";"].iter().any(|end| check[8].is(end))
 }
+
+/// Without `#[cfg(test)] mod … { … }`: that is not part of the program.
+pub fn without_tests(tokens: &[Token]) -> Vec<Token> {
+    let marker = ["#", "[", "cfg", "(", "test", ")", "]", "mod"];
+    let (mut kept, mut i) = (Vec::new(), 0);
+    while i < tokens.len() {
+        let open = i + marker.len() + 1;
+        if starts_with(&tokens[i..], &marker) && tokens.get(open).is_some_and(|t| t.is("{")) {
+            i = closing(tokens, open) + 1;
+        } else {
+            kept.push(tokens[i].clone());
+            i += 1;
+        }
+    }
+    kept
+}
+
+/// Code that is there in some builds only, or is taken from another file, unless it is one
+/// of these forms. Tests do not count.
+pub fn conditional_code(tokens: &[Token], expected: &[&str]) -> Vec<String> {
+    let tokens = without_tests(tokens);
+    let expected: Vec<Vec<Token>> = expected.iter().map(|code| tokenize(code)).collect();
+    let is_same = |at: usize, code: &[Token]| {
+        let here = tokens[at..].iter().zip(code);
+        tokens.len() >= at + code.len()
+            && here
+                .into_iter()
+                .all(|(a, b)| a.kind == b.kind && a.text == b.text)
+    };
+    let mut is_known = vec![false; tokens.len()];
+    for code in &expected {
+        for at in (0..tokens.len()).filter(|at| is_same(*at, code)) {
+            is_known[at..at + code.len()].fill(true);
+        }
+    }
+    let is_conditional = |i: usize| {
+        let (token, next) = (&tokens[i], tokens.get(i + 1));
+        let name = token.text.as_str();
+        token.kind == Kind::Ident
+            && (name.starts_with("cfg")
+                || name.starts_with("debug_assert")
+                || (name == "path"
+                    && i > 0
+                    && tokens[i - 1].is("[")
+                    && next.is_some_and(|t| t.is("="))))
+    };
+    let found = (0..tokens.len()).filter(|i| is_conditional(*i) && !is_known[*i]);
+    found
+        .map(|i| format!("{}: {}", tokens[i].line, tokens[i].text))
+        .collect()
+}
+
+/// What writes to the screen or to a log.
+pub fn prints(tokens: &[Token]) -> Vec<String> {
+    const MACROS: [&str; 12] = [
+        "print", "println", "eprint", "eprintln", "dbg", "log", "trace", "debug", "info", "warn",
+        "error", "event",
+    ];
+    let next = |i: usize, text: &str| tokens.get(i + 1).is_some_and(|t| t.is(text));
+    let is_print = |i: &usize| {
+        let (i, token) = (*i, &tokens[*i]);
+        let is_of_std = token.is("stdout") || token.is("stderr");
+        (MACROS.iter().any(|name| token.is(name)) && next(i, "!"))
+            || (is_of_std && next(i, "(") && tokens.get(i + 2).is_some_and(|t| t.is(")")))
+            || (is_of_std && i > 0 && tokens[i - 1].is(":"))
+            || ["tracing", "log", "syslog"]
+                .iter()
+                .any(|name| starts_with(&tokens[i..], &[name, ":", ":"]))
+    };
+    let found = (0..tokens.len()).filter(is_print);
+    found
+        .map(|i| format!("{}: {}", tokens[i].line, tokens[i].text))
+        .collect()
+}
+
+/// Names of functions and closures that make an error or a reason out of a text.
+fn makers(tokens: &[Token]) -> Vec<String> {
+    const MADE: [&str; 3] = ["PortError", "Rationale", "InvalidPolicy"];
+    let is_made = |t: &Token| MADE.iter().any(|name| t.is(name));
+    let mut found = vec!["Unavailable".to_owned(), "Rejected".to_owned()];
+    for i in 0..tokens.len() {
+        let end = |stop: &str| {
+            let end = (i..tokens.len()).find(|k| tokens[*k].is(stop));
+            end.unwrap_or(tokens.len())
+        };
+        let is_maker = if tokens[i].is("fn") {
+            // `-> PortError {`
+            let body = end("{").min(end(";"));
+            body > i + 3 && is_made(&tokens[body - 1]) && tokens[body - 2].is(">")
+        } else if tokens[i].is("let") && tokens.get(i + 2).is_some_and(|t| t.is("=")) {
+            tokens.get(i + 3).is_some_and(|t| t.is("|") || t.is("move"))
+                && tokens[i..end(";")].iter().any(is_made)
+        } else {
+            false
+        };
+        if is_maker {
+            found.push(tokens[i + 1].text.clone());
+        }
+    }
+    found
+}
+
+/// Names that a text takes in by itself: `{name}`, `{name:?}`.
+fn captured(text: &str) -> Vec<String> {
+    let text = text.replace("{{", "");
+    let parts = text.split('{').skip(1);
+    parts
+        .map(|part| part.chars().take_while(|c| is_word(*c)).collect())
+        .collect()
+}
+
+/// A credential, a reference to an approval, or what a program printed, going into a text, an
+/// error, a reason or an audit event. Goes by the names, and by a plain second name for one
+/// of them; it does not follow a value any further.
+pub fn told_secrets(tokens: &[Token]) -> Vec<String> {
+    const SECRET: [&str; 11] = [
+        "secret",
+        "secrets",
+        "credential",
+        "credentials",
+        "token",
+        "tokens",
+        "password",
+        "reveal",
+        "stdout",
+        "stderr",
+        "output",
+    ];
+    let tokens = without_tests(tokens);
+    let is_secret = |name: &str| {
+        let words = words(name);
+        words.concat().contains("approvalref") || words.iter().any(|w| SECRET.contains(&&**w))
+    };
+    // `let why = &grant.approval_ref;`, also with `.clone()` and the like.
+    let mut others: Vec<String> = Vec::new();
+    for i in (0..tokens.len()).filter(|i| tokens[*i].is("let")) {
+        let name = i + 1 + usize::from(tokens.get(i + 1).is_some_and(|t| t.is("mut")));
+        let end = (i..tokens.len()).find(|k| tokens[*k].is(";"));
+        let Some(value) = end.and_then(|end| tokens.get(name + 2..end)) else {
+            continue;
+        };
+        let is_plain = (0..value.len()).all(|k| {
+            value[k].kind == Kind::Ident
+                || ["&", "*", ".", ":", "?", ")"]
+                    .iter()
+                    .any(|t| value[k].is(t))
+                || (value[k].is("(") && value.get(k + 1).is_some_and(|t| t.is(")")))
+        });
+        let is_told = |t: &Token| is_secret(&t.text) || others.contains(&t.text);
+        if tokens[name + 1].is("=") && is_plain && value.iter().any(is_told) {
+            others.push(tokens[name].text.clone());
+        }
+    }
+    let makers = makers(&tokens);
+    let opens_text = |i: usize| {
+        let (name, next) = (&tokens[i], &tokens[i + 1]);
+        if name.kind != Kind::Ident || (i > 0 && tokens[i - 1].is("fn")) {
+            return false;
+        }
+        let is_filled_in = ["Rationale", "AuditEvent", "MergeReceipt"].contains(&&*name.text)
+            && !(i > 0
+                && ["struct", "for", "impl", ">"]
+                    .iter()
+                    .any(|t| tokens[i - 1].is(t)));
+        (next.is("!") && !["matches", "vec"].contains(&&*name.text))
+            || (next.is("(") && (makers.contains(&name.text) || name.is("expect")))
+            || (next.is("{") && is_filled_in)
+    };
+    let mut hits = Vec::new();
+    for i in (0..tokens.len().saturating_sub(1)).filter(|i| opens_text(*i)) {
+        let open = i + 1 + usize::from(tokens[i + 1].is("!"));
+        if !["(", "[", "{"]
+            .iter()
+            .any(|b| tokens.get(open).is_some_and(|t| t.is(b)))
+        {
+            continue;
+        }
+        for token in &tokens[open..closing(&tokens, open)] {
+            let is_told = |name: &String| is_secret(name) || others.contains(name);
+            let is_hit = match token.kind {
+                Kind::Ident => is_told(&token.text),
+                Kind::Literal => captured(&token.text).iter().any(is_told),
+                Kind::Punct => false,
+            };
+            if is_hit {
+                hits.push(format!("{}: {}", token.line, token.text));
+            }
+        }
+    }
+    hits
+}
+
+/// Where a program is asked, its answer must not come back in an error: each error there has
+/// a fixed text. Nothing else can be given to one, and one cannot be made in another way.
+pub fn free_errors(tokens: &[Token]) -> Vec<String> {
+    let tokens = without_tests(tokens);
+    let asks = ["CommandRunner", "CommandOutput"];
+    if !tokens.iter().any(|t| asks.iter().any(|name| t.is(name))) {
+        return Vec::new();
+    }
+    let makers = makers(&tokens);
+    let mut hits = Vec::new();
+    for i in (0..tokens.len()).filter(|i| makers.iter().any(|name| tokens[*i].is(name))) {
+        if i > 0 && ["fn", "let"].iter().any(|t| tokens[i - 1].is(t)) {
+            continue;
+        }
+        let is_kind = ["Unavailable", "Rejected"].iter().any(|t| tokens[i].is(t));
+        let is_call = tokens.get(i + 1).is_some_and(|t| t.is("("));
+        let is_named =
+            !is_kind || (i >= 3 && starts_with(&tokens[i - 3..], &["PortError", ":", ":"]));
+        // The text that a helper is given: `|why: &str| PortError::…`, `fn x(why: &str) -> …`.
+        let given = is_kind && is_named;
+        let given = given.then(|| given_text(&tokens, i - 3)).flatten();
+        let is_fixed = |t: &Token| match t.kind {
+            Kind::Literal => true,
+            Kind::Punct => !t.is("!"),
+            Kind::Ident => {
+                ["into", "to_owned", "to_string", "_"].contains(&&*t.text)
+                    || Some(&t.text) == given.as_ref()
+                    || t.text.chars().all(|c| c.is_ascii_uppercase() || c == '_')
+            }
+        };
+        // A helper without a text may be handed on by its name.
+        let is_without = !is_kind && !is_call;
+        let is_fine = is_without
+            || (is_call && is_named && {
+                let open = i + 1;
+                tokens[open..closing(&tokens, open)].iter().all(is_fixed)
+            });
+        if !is_fine {
+            hits.push(format!("{}: {}", tokens[i].line, tokens[i].text));
+        }
+    }
+    hits
+}
+
+/// The name of the one text that the function or closure takes whose body starts at `body`.
+fn given_text(tokens: &[Token], body: usize) -> Option<String> {
+    let before = |ends: &[&str]| {
+        let start = body.checked_sub(ends.len())?;
+        starts_with(&tokens[start..], ends).then_some(start)
+    };
+    let end = before(&["|"]).or_else(|| before(&[")", "-", ">", "PortError", "{"]))?;
+    let start = end.checked_sub(5)?;
+    let is_one = ["(", "|"].iter().any(|t| tokens[start].is(t))
+        && starts_with(&tokens[start + 2..], &[":", "&", "str"]);
+    is_one.then(|| tokens[start + 1].text.clone())
+}

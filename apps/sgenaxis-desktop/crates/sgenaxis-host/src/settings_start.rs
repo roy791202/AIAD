@@ -5,7 +5,7 @@ use eluslot_exec::{is_cli_path_activatable, is_mcp_endpoint_activatable, AgentSe
 use eluslot_ports::{FileSystemPort, PortError};
 use serde_json::{Map, Value};
 
-use crate::settings::HostSettings;
+use crate::settings::{HostSettings, HOST_SETTINGS_VERSION};
 
 pub(crate) enum StoredSettings {
     Missing,
@@ -13,6 +13,8 @@ pub(crate) enum StoredSettings {
     Good(HostSettings),
     /// Not all of the file could be used.
     Partly(HostSettings, String),
+    /// It is there, but what is in it is not known.
+    Unreadable(String),
 }
 
 pub(crate) fn read_settings(fs: &dyn FileSystemPort, path: &str) -> StoredSettings {
@@ -25,21 +27,26 @@ pub(crate) fn read_settings(fs: &dyn FileSystemPort, path: &str) -> StoredSettin
             ),
         )
     };
-    let unreadable = format!(
-        "設定檔無法讀取，這次先用預設的設定。設定檔沒有被更動，位置：{path}。\
-         在它可以讀取之前，設定無法儲存。"
-    );
     let bytes = match fs.read(path) {
         Ok(bytes) => bytes,
         Err(PortError::NotFound(_)) => return StoredSettings::Missing,
-        Err(_) => return StoredSettings::Partly(HostSettings::defaults(), unreadable),
+        Err(_) => {
+            return StoredSettings::Unreadable(format!(
+                "設定檔無法讀取，這次先用預設的設定，也不能儲存設定。請在它可以讀取後\
+                 重新啟動程式。設定檔沒有被更動，位置：{path}。"
+            ))
+        }
     };
     // Some editors put this mark at the start of a file.
     let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let file = serde_json::from_slice(text);
     if let Some(settings) = serde_json::from_slice(text).ok().filter(is_usable) {
-        return StoredSettings::Good(settings);
+        return match file {
+            Ok(file) if has_more(&file, &settings) => partly(settings, HAS_MORE),
+            _ => StoredSettings::Good(settings),
+        };
     }
-    match serde_json::from_slice(text) {
+    match file {
         Ok(Value::Object(file)) => {
             let (mut settings, wrong) = usable_part(&file);
             let was_live = settings.agent_active;
@@ -65,6 +72,25 @@ pub(crate) fn read_settings(fs: &dyn FileSystemPort, path: &str) -> StoredSettin
             "設定檔的內容已損壞，這次先用預設的設定。",
         ),
     }
+}
+
+const HAS_MORE: &str = "設定檔來自較新的版本，或有這個版本不認識的項目；\
+    從這個版本儲存後，新的設定檔不會有那些項目。";
+
+/// A save by this version would lose something of `file`, or mix two versions.
+fn has_more(file: &Value, settings: &HostSettings) -> bool {
+    settings.version > HOST_SETTINGS_VERSION
+        || serde_json::to_value(settings).is_ok_and(|known| has_unknown(file, &known))
+}
+
+fn has_unknown(file: &Value, known: &Value) -> bool {
+    let (Value::Object(file), Value::Object(known)) = (file, known) else {
+        return false;
+    };
+    file.iter().any(|(key, value)| match known.get(key) {
+        Some(part) => has_unknown(value, part),
+        None => true,
+    })
 }
 
 fn is_usable(settings: &HostSettings) -> bool {

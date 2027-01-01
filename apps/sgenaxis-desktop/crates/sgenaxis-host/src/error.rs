@@ -13,6 +13,9 @@ pub enum HostError {
     /// PD-BOARD-LIVE-JSON-HOST-01: classified `docs/board.json` load failure.
     /// Display is the user-facing message (02-ui-ux §3 S4–S6), with no prefix.
     BoardLoad(BoardLoadError),
+    /// PD-START-INVALID-TOOL-01: the settings file could not be read at the start, so a save
+    /// would replace settings that the app does not know. Display is the user-facing message.
+    SettingsUnread,
     Port(PortError),
 }
 
@@ -24,6 +27,9 @@ impl std::fmt::Display for HostError {
             HostError::Ipc(m) => write!(f, "ipc: {m}"),
             HostError::Board(m) => write!(f, "board: {m}"),
             HostError::BoardLoad(e) => write!(f, "{e}"),
+            HostError::SettingsUnread => f.write_str(
+                "啟動時讀不到設定檔。為了不蓋掉原本的設定，請重新啟動程式再儲存",
+            ),
             HostError::Port(e) => write!(f, "port: {e}"),
         }
     }

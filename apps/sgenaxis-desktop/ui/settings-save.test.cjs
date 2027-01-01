@@ -23,8 +23,11 @@ const APP_PART = [
   slice("  async function bindPickedProjectRoot(", "  /** Require bound settings.project_root"),
   slice("  function bootSettingsUxMockIfPresent()", "  async function cmdGitRefresh()"),
   slice("  function setSettingsStatus(", "  function cmdProjectSettings()"),
+  slice("  function runCommand(", '  document.querySelectorAll(".menu-wrap")'),
+  "function wireCommands() {\n" + slice('  document.querySelectorAll("[data-cmd]")', "  // Empty-state / cross-panel buttons") + "\n}",
 ].join("\n");
 
+const NOTICE = /<div id="start-notice"[^>]*>[\s\S]*?<\/div>/.exec(read("index.html"))[0];
 const ROOT = "#settings-ux-root";
 const KEY = "EluSlot.Settings.DesktopMock.v1";
 const EXAMPLE_ROOT = "D:/Projects/EluSlot";
@@ -79,6 +82,7 @@ function start(disk, options) {
   const listeners = {};
   const calls = [];
   const bound = [];
+  const panels = [];
   const node = (id) => {
     if (!nodes.has(id)) {
       const attrs = {};
@@ -95,11 +99,17 @@ function start(disk, options) {
   const root = node("settings-ux-root");
   root.querySelector = (sel) => (sel.startsWith("#") ? node(sel.slice(1)) : null);
   root.querySelectorAll = () => [];
+  // The buttons of the notice, as they are in the page.
+  const buttons = [...NOTICE.matchAll(/data-cmd="([^"]+)"/g)].map(([, cmd]) => {
+    const on = [];
+    return { cmd, getAttribute: (k) => (k === "data-cmd" ? cmd : null), addEventListener: (type, fn) => on.push([type, fn]),
+      click: () => on.forEach(([type, fn]) => type === "click" && fn({ stopPropagation() {} })) };
+  });
   const document = {
     documentElement: node("html"), activeElement: null,
     getElementById: node,
     querySelector: (sel) => (sel.startsWith("#") ? node(sel.slice(1)) : null),
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => (sel === "[data-cmd]" ? buttons : []),
     addEventListener: (type, fn) => (listeners[type] = listeners[type] || []).push(fn),
   };
   const invoke = async (command, args) => {
@@ -149,6 +159,7 @@ function start(disk, options) {
     confirmLeaveSceneIfDirty: async () => "ok", wireBootLoadProjections: async () => {},
     onProjectBound: async (r) => { bound.push(r); },
     documentIdentityController: { invalidate() {} }, unboundProjectMessage: () => "",
+    closeMenus() {}, showPanel: (id) => panels.push(id),
     cachedProjectRoot: "", cachedBoardPath: "", cachedAgentActive: false,
   };
   sandbox.window = sandbox;
@@ -157,6 +168,7 @@ function start(disk, options) {
   vm.runInContext(APP_PART, sandbox, { filename: "app.js#settings" });
   // As app.js does: the page is prepared when the program starts.
   sandbox.bootSettingsUxMockIfPresent();
+  sandbox.wireCommands();
 
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
   const target = (dataset, extra) => {
@@ -166,7 +178,8 @@ function start(disk, options) {
   };
   const fire = (type, el) => (listeners[type] || []).forEach((fn) => fn({ target: el }));
   return {
-    disk, calls, bound, toasts, node, settle, sandbox,
+    press: (cmd) => buttons.find((b) => b.cmd === cmd).click(),
+    panels, disk, calls, bound, toasts, node, settle, sandbox,
     content: () => node("settings-ux-content").innerHTML,
     messages: () => [...toasts, node("settings-ux-toast").textContent, node("settings-ux-dialog-title").textContent,
       node("settings-ux-dialog-body").innerHTML].join("\n"),
@@ -179,7 +192,7 @@ function start(disk, options) {
     toggle: (key) => fire("click", target({ key })),
     /** The Live switch of the page, and the buttons of its question. */
     liveSwitch: async () => { fire("click", target({ action: "live" })); await settle(); },
-    press: async (name) => { fire("click", target({}, { [name]: "" })); await settle(); },
+    pressIn: async (name) => { fire("click", target({}, { [name]: "" })); await settle(); },
     live: () => ({ on: node("settings-ux-live").getAttribute("aria-checked"), disabled: node("settings-ux-live").disabled,
       says: node("settings-ux-live-state").textContent }),
     dialog: () => (node("settings-ux-dialog").open ? node("settings-ux-dialog-title").textContent + "\n" +
@@ -553,7 +566,10 @@ test("the notice of the start is shown until the host has none or the user close
   assert.equal(said.textContent, text);
   assert.equal(said.innerHTML, "", "the text is never read as markup");
 
-  h.sandbox.closeStartNotice();
+  h.press("start-notice.settings");
+  assert.deepEqual(h.panels, ["settings"]);
+  assert.equal(box.hidden, false);
+  h.press("start-notice.close");
   assert.equal(box.hidden, true);
   await h.openPage();
   assert.equal(box.hidden, true, "the same text does not come back");
@@ -571,14 +587,8 @@ test("without a notice nothing is shown, and the page has the place for one", as
   h.node("start-notice").hidden = true;
   await h.openPage();
   assert.equal(h.node("start-notice").hidden, true);
-  const html = read("index.html");
-  const box = /<div id="start-notice"[^>]*>[\s\S]*?<\/div>/.exec(html)[0];
-  assert.match(box, /role="alert"/);
-  assert.match(box, / hidden>/);
-  for (const command of ["start-notice.settings", "start-notice.close"]) {
-    assert.ok(box.includes('data-cmd="' + command + '"'), command);
-    assert.ok(APP.includes('cmd === "' + command + '"'), command);
-  }
+  assert.match(NOTICE, /role="alert"/);
+  assert.match(NOTICE, / hidden>/);
 });
 
 // PD-SETTINGS-LIVE-SWITCH-01: the switch shows the mode of the host and changes only that.
@@ -619,9 +629,9 @@ test("turning Live on asks first, and Cancel is the default and changes nothing"
   assert.match(asked, /<button[^>]*data-close[^>]* autofocus[^>]*>取消<\/button>/);
   assert.doesNotMatch(/<button[^>]*data-confirm[^>]*>/.exec(asked)[0], /autofocus|primary/);
   shows(h, false, "while the question is open");
-  await h.press("data-close");
+  await h.pressIn("data-close");
   assert.equal(h.dialog(), "");
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   assert.deepEqual(writes(h), []);
   shows(h, false);
 });
@@ -630,7 +640,7 @@ test("a confirmed switch turns Live on, changes only that, and is there after a 
   const h = start(newDisk());
   await h.openPage();
   await h.liveSwitch();
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   assert.deepEqual(h.disk.host, hostSettings(LIVE));
   assert.equal(agentWrites(h).length, 1);
   assert.equal(agentWrites(h)[0].args.args.secret_token, null);
@@ -673,7 +683,7 @@ test("a tool that the host refuses stays off, with the reason", async () => {
   const h = start(newDisk(), { fail: (command) => command === "host_set_agent_settings" && why });
   await h.openPage();
   await h.liveSwitch();
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   assert.ok(h.dialog().includes("Live 沒有開啟") && h.dialog().includes(why), h.dialog());
   assert.doesNotMatch(h.dialog(), /data-confirm/);
   assert.deepEqual(h.disk.host, hostSettings());
@@ -713,7 +723,7 @@ test("the switch follows the answer of the host and not the click", async () => 
     return plain(disk.host); // the host says: not on
   };
   await h.liveSwitch();
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   shows(h, false, "while the host has not answered");
   const before = h.dialog();
   await h.liveSwitch();
@@ -738,7 +748,7 @@ test("changes that are not saved are neither lost nor saved by the switch", asyn
     if (!live) {
       assert.ok(h.dialog().includes("C:/tools/codex.exe") && !h.dialog().includes("C:/typed"), "the saved path is the one that runs");
       assert.match(h.dialog(), /還沒儲存/);
-      await h.press("data-confirm");
+      await h.pressIn("data-confirm");
     }
     shows(h, !live);
     assert.deepEqual(h.disk.host, hostSettings(live ? {} : LIVE));
@@ -782,12 +792,12 @@ test("Live is not turned on for something else than the question said", async ()
     await h.openPage();
     await h.liveSwitch();
     change(h.disk.host);
-    await h.press("data-confirm");
+    await h.pressIn("data-confirm");
     assert.deepEqual(agentWrites(h), []);
     assert.match(h.dialog(), /Live 沒有開啟[\s\S]*再確認一次/);
-    await h.press("data-close");
+    await h.pressIn("data-close");
     await h.liveSwitch();
-    await h.press("data-confirm");
+    await h.pressIn("data-confirm");
     shows(h, true, "the second question names the new values");
   }
 });
@@ -821,7 +831,7 @@ test("the older commands go through the same question, and nothing hidden can be
   await h.settle();
   assert.match(h.dialog(), /開啟 Live/);
   assert.deepEqual(writes(h), []);
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   shows(h, true);
   h.sandbox.cmdAskLive();
   await h.settle();
@@ -868,7 +878,7 @@ test("no other row of the page is about the mode", async () => {
 test("the page shows at once that Live ended with its project or tool, and says it every time", async () => {
   const h = start(newDisk(LIVE));
   await h.openPage();
-  const turnOn = async () => { await h.liveSwitch(); await h.press("data-confirm"); shows(h, true); assert.equal(noticeShown(h), ""); };
+  const turnOn = async () => { await h.liveSwitch(); await h.pressIn("data-confirm"); shows(h, true); assert.equal(noticeShown(h), ""); };
   const ended = (label) => { shows(h, false, label); assert.match(noticeShown(h), /Live 已關閉/, label); h.sandbox.closeStartNotice(); assert.equal(noticeShown(h), ""); };
   for (const path of ["C:/work/two", "C:/work/three"]) {
     await h.sandbox.bindPickedProjectRoot({ status: "ok", path }, "開啟專案");
@@ -913,7 +923,7 @@ test("a project switch and the switch for Live do not run into each other", asyn
     return real(command, args);
   };
   await h.liveSwitch();
-  await h.press("data-confirm");
+  await h.pressIn("data-confirm");
   const bound = h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
   await h.settle();
   assert.equal(h.disk.host.project_root, "C:/work/real", "waits");
