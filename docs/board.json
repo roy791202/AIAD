@@ -28312,7 +28312,7 @@
       "lightReason": "開發者自測通過，等獨立驗證。",
       "createdAt": "2026-12-27T11:50:40+08:00",
       "startedAt": "2026-12-27T11:33:02+08:00",
-      "updatedAt": "2027-01-02T07:03:33+08:00",
+      "updatedAt": "2027-01-02T07:17:02+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -28331,6 +28331,11 @@
           "at": "2027-01-02T07:02:03+08:00",
           "by": "dev-agent",
           "text": "已合併 main（f205a8b5，含 #474、#476、#478）。衝突結果儲存失敗時，也會拿掉為它新建的空資料夾（先寫測試看到失敗再修正）。合併後重跑：src-tauri、Rust workspace、UI 測試都通過，clippy 沒有新的警告；實際程式 21/21、原生精靈驗證腳本 13/13。"
+        },
+        {
+          "at": "2027-01-02T07:17:02+08:00",
+          "by": "dev-agent",
+          "text": "再合併 main（31a72341，含 #479；只有看板衝突，兩張卡都保留）。合併後重跑：src-tauri、eluslot-host、eluslot-adapters、UI 測試都通過，clippy 沒有新的警告，實際程式 21/21；整個 workspace 是在前一次合併後跑的，這次由 CI 執行。"
         }
       ],
       "history": [
