@@ -405,6 +405,12 @@ pub struct GitConflictFileDto {
     pub ours: String,
     #[serde(default)]
     pub theirs: String,
+    /// SHA-256 of the file on the disk; goes back as `expected_digest`. `None`: no file.
+    #[serde(default)]
+    pub digest: Option<String>,
+    /// Why this file cannot be edited here; empty when it can.
+    #[serde(default)]
+    pub note: String,
 }
 
 /// Conflict snapshot for the conflicts view. Inactive when none / unavailable.
@@ -430,6 +436,11 @@ pub struct GitSettingsDto {
     pub email: String,
     #[serde(default)]
     pub ignore: String,
+    /// As for a conflicted file.
+    #[serde(default)]
+    pub ignore_digest: Option<String>,
+    #[serde(default)]
+    pub ignore_note: String,
 }
 
 /// Recent commit line for the branch／log strip.
@@ -548,6 +559,9 @@ pub struct GitWriteIdentityArgs {
 pub struct GitWriteIgnoreArgs {
     pub repo: Option<String>,
     pub ignore: String,
+    /// The `ignore_digest` that the edit began with. Another version is never replaced.
+    #[serde(default)]
+    pub expected_digest: Option<String>,
     /// Must be `true` after UI confirm; `false` → no mutation.
     pub approved: bool,
 }
@@ -810,9 +824,12 @@ pub struct GitWriteConflictSaveArgs {
     pub repo: Option<String>,
     /// Conflicted relative path. Never `.` / `-A` / flags.
     pub path: String,
-    /// Optional resolution body. Host writes this path then the port stages it.
+    /// The resolution, also an empty one. `None`: the file is staged as it is.
     #[serde(default)]
-    pub contents: String,
+    pub contents: Option<String>,
+    /// The `digest` that the edit began with. Another version is never replaced.
+    #[serde(default)]
+    pub expected_digest: Option<String>,
     /// Must be `true` after UI confirm; `false` → no mutation.
     pub approved: bool,
 }

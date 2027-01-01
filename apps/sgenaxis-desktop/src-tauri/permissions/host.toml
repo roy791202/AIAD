@@ -197,6 +197,12 @@ commands.allow = [
   "wizard_cancel",
 ]
 
+# Not in a set: only the main window may save the tools and their paths.
+[[permission]]
+identifier = "allow-host-set-agent-settings"
+description = "Save the CLI and MCP settings"
+commands.allow = ["host_set_agent_settings"]
+
 [[set]]
 identifier = "host-default"
 description = "PD-HOST-01 + PD-DEPLOY-CMD-01 allowlisted commands (no shell／elevated install)"
@@ -211,6 +217,18 @@ permissions = [
   "allow-host-request-shutdown",
   "allow-import-preview",
   "allow-git-workbench",
+  "allow-deploy-status",
+  "allow-deploy-check",
+  "allow-list-artifacts",
+  "allow-project-preferences",
+  "allow-project-wizard",
+]
+
+[[set]]
+identifier = "git-write"
+description = "PD-GIT-MAIN-WINDOW-01: every command that changes a Git repository (main window only)"
+permissions = [
+  "allow-git-index-commit",
   "allow-git-switch",
   "allow-git-commit",
   "allow-git-push",
@@ -230,9 +248,4 @@ permissions = [
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
   "allow-git-conflict",
-  "allow-deploy-status",
-  "allow-deploy-check",
-  "allow-list-artifacts",
-  "allow-project-preferences",
-  "allow-project-wizard",
 ]

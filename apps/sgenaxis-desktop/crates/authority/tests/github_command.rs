@@ -16,6 +16,9 @@ use support::HEAD;
 const BASE: &str = "3333333333333333333333333333333333333333";
 const SECRET: &str = "github_pat_FAKE_TEST";
 const POLICY_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
+const GRANT_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_grant.json";
+const REVOCATION_FILE: &str =
+    "apps/sgenaxis-desktop/crates/authority/settings/merge_revocation.json";
 
 fn read(path: &str) -> Vec<String> {
     let args = [
@@ -70,6 +73,8 @@ fn paths() -> Vec<String> {
         format!("{repo}/actions/runs?event=push&head_sha={HEAD}&{page}"),
         format!("{repo}/actions/runs/12/jobs?filter=latest&{page}"),
         format!("{repo}/contents/{POLICY_FILE}?ref={HEAD}"),
+        format!("{repo}/contents/{GRANT_FILE}?ref={HEAD}"),
+        format!("{repo}/contents/{REVOCATION_FILE}?ref={HEAD}"),
     ]
 }
 
@@ -329,6 +334,8 @@ fn s_p3_06_5_reads_only_the_known_addresses() {
         "repos/Example/My_repo-1.x".into(),
         "repos/example/repo/rules/branches/develop?per_page=100".into(),
         "repos/example/repo/pulls/7/files?per_page=100&page=30".into(),
+        // Whose credential it is.
+        "user".into(),
     ] {
         assert!(allows(&read(&path)), "{path}");
     }
@@ -336,7 +343,17 @@ fn s_p3_06_5_reads_only_the_known_addresses() {
         "",
         "/",
         "graphql",
-        "user",
+        "user/",
+        "/user",
+        "USER",
+        "User",
+        "user ",
+        "user?x=1",
+        "user#x",
+        "user/1",
+        "user/keys",
+        "user/emails",
+        "https://api.github.com/user",
         "user/repos",
         "users/example",
         "orgs/example/repos",
@@ -426,6 +443,24 @@ fn s_p3_06_5_reads_only_the_known_addresses() {
         format!("repos/example/repo/contents/{POLICY_FILE}?ref=main"),
         format!("repos/example/repo/contents/{POLICY_FILE}?ref={HEAD}&ref=main"),
         format!("repos/example/repo/contents/other.json?ref={HEAD}"),
+        format!("repos/example/repo/contents/{GRANT_FILE}"),
+        format!("repos/example/repo/contents/{GRANT_FILE}?ref=main"),
+        format!("repos/example/repo/contents/{GRANT_FILE}?ref={short}"),
+        format!("repos/example/repo/contents/{GRANT_FILE}?ref={upper}"),
+        format!("repos/example/repo/contents/{GRANT_FILE}?ref={HEAD}&ref=main"),
+        format!("repos/example/repo/contents//{GRANT_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/{GRANT_FILE}/x?ref={HEAD}"),
+        format!("repos/example/repo/{GRANT_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref=main"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={short}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={upper}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={HEAD}&ref=main"),
+        format!("repos/example/repo/contents//{REVOCATION_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}/x?ref={HEAD}"),
+        format!("repos/example/repo/{REVOCATION_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/merge_revocation.json?ref={HEAD}"),
+        format!("repos/example/repo/contents/?ref={HEAD}"),
     ]);
     for path in paths() {
         refused.push(format!("/{path}"));
@@ -476,7 +511,7 @@ fn s_p3_06_5_every_command_is_checked_by_source() {
         .iter()
         .filter(|(file, _)| file.starts_with("adapters/github/"))
         .collect();
-    assert_eq!(github.len(), 7);
+    assert_eq!(github.len(), 11);
     for (file, tokens) in &github {
         // `token` names the right that it refuses.
         let is_named = |hit: &String| file.ends_with("token.rs") && hit.ends_with(": admin");
@@ -492,6 +527,7 @@ fn s_p3_06_5_every_command_is_checked_by_source() {
         .collect();
     let expected = [
         ("adapters/github/merge.rs", (1, 1)),
+        ("adapters/github/read.rs", (1, 1)),
         ("adapters/github/status.rs", (1, 1)),
         ("adapters/github/token.rs", (1, 1)),
     ];

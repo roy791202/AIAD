@@ -269,13 +269,13 @@ fn summarize_worktree_surfaces_conflicts() {
                     kind: "雙方皆修改".into(),
                     ours: "ours".into(),
                     theirs: "theirs".into(),
+                    ..Default::default()
                 },
                 GitConflictFile {
                     path: "src/components/GitPanel.tsx".into(),
                     code: "AA".into(),
                     kind: "雙方皆新增".into(),
-                    ours: String::new(),
-                    theirs: String::new(),
+                    ..Default::default()
                 },
             ],
         },
@@ -350,6 +350,7 @@ fn summarize_worktree_surfaces_settings() {
             author: "Example Developer".into(),
             email: "dev@example.invalid".into(),
             ignore: "node_modules/\ndist/\n".into(),
+            ..Default::default()
         },
     );
     let summary = summarize_worktree(&git, "/proj", 1).expect("summary");
@@ -412,7 +413,7 @@ fn fake_git_write_switch_records_when_approved() {
     assert_eq!(w.switched_branch("/r").as_deref(), Some("feature"));
 }
 
-// Settings writes: FakeGitWrite records approved identity / ignore; denies without.
+// Settings writes: FakeGitWrite records approved identity; denies without.
 #[test]
 fn fake_git_write_settings_record_when_approved() {
     let w = FakeGitWrite::new();
@@ -424,9 +425,6 @@ fn fake_git_write_settings_record_when_approved() {
     );
     assert!(matches!(denied_id, Err(PortError::PermissionDenied(_))));
     assert!(w.last_identity("/r").is_none());
-    let denied_ig = w.set_ignore("/r", "target/\n", GitWriteApproval::denied());
-    assert!(matches!(denied_ig, Err(PortError::PermissionDenied(_))));
-    assert!(w.last_ignore("/r").is_none());
 
     w.set_identity(
         "/r",
@@ -439,9 +437,6 @@ fn fake_git_write_settings_record_when_approved() {
         w.last_identity("/r"),
         Some(("Ada".into(), "ada@example.invalid".into()))
     );
-    w.set_ignore("/r", "target/\n", GitWriteApproval::granted())
-        .expect("ignore");
-    assert_eq!(w.last_ignore("/r").as_deref(), Some("target/\n"));
 }
 
 #[test]
@@ -658,8 +653,6 @@ fn gated_git_write_blocks_settings_even_when_approved() {
         GitWriteApproval::granted(),
     );
     assert!(matches!(id, Err(PortError::PermissionDenied(ref m)) if m == GIT_WRITE_GATED_MSG));
-    let ig = w.set_ignore("/any", "target/\n", GitWriteApproval::granted());
-    assert!(matches!(ig, Err(PortError::PermissionDenied(_))));
 }
 
 #[test]

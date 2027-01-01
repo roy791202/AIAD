@@ -14,6 +14,7 @@
 - **ai-dev-product-tests**（`.agents/skills/ai-dev-product-tests/SKILL.md`）：產品測試索引：要為 Phase 1 業務邏輯（M01–M08）或 UI/UX 參數調整寫測試（RED）、或以獨立驗證代理重跑驗收時使用。 列出共用規則與 9 份測試參考的對照，只讀當下那一份。
 - **ai-dev-factory-landscape**（`.agents/skills/ai-dev-factory-landscape/SKILL.md`）：軟體工廠外部參考：要設計或檢討本產品的派工、看板、關卡、驗證、隔離、skills 封裝等機制，想知道 GitHub 上同類專案怎麼做、 踩過哪些坑時使用。列出共通機制與失敗模式，並指出三份分類參考；只讀當下需要的那一份。
 - **ai-dev-genmedia-landscape**（`.agents/skills/ai-dev-genmedia-landscape/SKILL.md`）：圖片／影片生成工具外部參考：要規劃或檢討生成功能、生成介面的 UI/UX、或從 Hugging Face 下載模型的流程， 想知道線上服務與本機離線工具怎麼做、踩過哪些坑時使用。列出共通做法與失敗模式，並指出三份分類參考；只讀當下需要的那一份。
+- **ai-dev-ui-editor-tests**（`.agents/skills/ai-dev-ui-editor-tests/SKILL.md`）：UI 編輯器測試參考：要為 UI 編輯器（`#panel-uidesign` 與編輯、預覽視窗）寫測試、開發或驗收時使用。 依功能列出該測什麼、市面工具怎麼做；一次只讀一份。
 
 開工前先載入 `ai-dev-pipeline`（主索引）；它的路由表會指出何時讀 `.agents/skills/ai-dev-pipeline/references/` 底下哪一份技術參考。不要一次讀完全部。
 

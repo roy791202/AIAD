@@ -73,6 +73,7 @@ use crate::dto::{
     SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
     StartRunResult, UpsertTaskArgs, WorkItemGateArgs,
 };
+use crate::git_file_save::GitFiles;
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
 };
@@ -1140,6 +1141,7 @@ pub struct SetAgentSettingsArgs {
     pub endpoint: String,
     pub approved_tools: Vec<String>,
     /// Optional secret — stored in host settings, never returned in SettingsDto.
+    /// Left out: the stored one stays. Empty: it is removed.
     pub secret_token: Option<String>,
 }
 
@@ -1149,7 +1151,7 @@ fn parse_cli_kind(s: &str) -> Result<CliToolKind, String> {
         "cursor-agent" => Ok(CliToolKind::CursorAgent),
         "codex" => Ok(CliToolKind::Codex),
         "antigravity" => Ok(CliToolKind::Antigravity),
-        other => Err(format!("unknown cli tool: {other}")),
+        other => Err(format!("不認識的工具：{other}")),
     }
 }
 
@@ -1157,7 +1159,7 @@ fn parse_transport(s: &str) -> Result<McpTransportKind, String> {
     match s {
         "stdio" => Ok(McpTransportKind::Stdio),
         "local-http-sse" => Ok(McpTransportKind::LocalHttpSse),
-        other => Err(format!("unknown mcp transport: {other}")),
+        other => Err(format!("不認識的連線方式：{other}")),
     }
 }
 
@@ -1166,6 +1168,10 @@ fn apply_agent_args(
     args: &SetAgentSettingsArgs,
 ) -> Result<(), String> {
     let live_approved = doc.cli.live_approved;
+    let secret_token = match &args.secret_token {
+        None => doc.mcp.secret_token.clone(),
+        Some(token) => Some(token.clone()).filter(|token| !token.is_empty()),
+    };
     doc.cli = CliAgentSettings {
         selected: parse_cli_kind(&args.selected)?,
         claude: CliToolConfig::new(&args.claude_path, doc.cli.claude.args.clone()),
@@ -1182,7 +1188,7 @@ fn apply_agent_args(
         server_name: args.server_name.clone(),
         endpoint: args.endpoint.clone(),
         approved_tools: args.approved_tools.clone(),
-        secret_token: args.secret_token.clone(),
+        secret_token,
     };
     Ok(())
 }
@@ -1217,23 +1223,60 @@ pub fn host_set_settings(
 ) -> Result<SettingsDto, String> {
     authorize("host_set_settings").map_err(|e| e.to_string())?;
     let mut root = state.inner.lock().map_err(|_| poison_host())?;
-    let mut next = root.host_settings().clone();
-    next.ui_theme = ui_theme;
-    next.locale = locale;
-    if let Some(bp) = board_path {
-        next.board_path = bp;
-    }
-    if let Some(pr) = project_root {
-        let trimmed = pr.trim();
-        if trimmed == "/demo/root" {
-            return Err(
-                "project_root must not be hardcoded /demo/root — bind a real project root".into(),
-            );
+    store_settings(&mut root, ui_theme, locale, board_path, project_root)
+}
+
+fn store_settings(
+    root: &mut CompositionRoot,
+    ui_theme: String,
+    locale: String,
+    board_path: Option<String>,
+    project_root: Option<String>,
+) -> Result<SettingsDto, String> {
+    let binding = project_root
+        .as_deref()
+        .is_some_and(|p| !p.trim().is_empty());
+    let mut next = merge_file_save_settings(
+        root.host_settings(),
+        Some(ui_theme),
+        Some(locale),
+        board_path,
+        project_root,
+    )
+    .map_err(not_saved)?;
+    if binding && next.board_path == EXAMPLE_BOARD {
+        let file = resolve_board_path_under_root(&next.project_root, &next.board_path);
+        // Only if it is certain that there is no such file; one that cannot be read may be there.
+        if matches!(
+            root.fs().read(&file),
+            Err(eluslot_ports::PortError::NotFound(_))
+        ) {
+            next.board_path = String::new();
         }
-        next.project_root = trimmed.to_string();
     }
-    root.set_host_settings(next).map_err(|e| e.to_string())?;
+    save_settings(root, next)
+}
+
+/// The board of the example project. An earlier version could write it into the settings.
+const EXAMPLE_BOARD: &str = "PROJECT-BOARD.xml";
+
+fn save_settings(root: &mut CompositionRoot, next: HostSettings) -> Result<SettingsDto, String> {
+    root.set_host_settings(next)
+        .map_err(|e| not_saved(settings_reason(e)))?;
     Ok(SettingsDto::from(root.host_settings()))
+}
+
+fn not_saved(reason: String) -> String {
+    format!("{reason}。設定沒有儲存。")
+}
+
+fn settings_reason(error: eluslot_host::HostError) -> String {
+    use eluslot_host::HostError;
+    match error {
+        HostError::Lifecycle(_) => "程式正在關閉".into(),
+        HostError::Settings(detail) => format!("設定的內容不正確（{detail}）"),
+        other => format!("無法寫入設定檔（{other}）"),
+    }
 }
 
 /// PD-REMAIN-FILE-SAVE-01: merge known host-settings fields only (no free-form write path).
@@ -1258,16 +1301,14 @@ fn merge_file_save_settings(
             || trimmed.contains(":8788")
             || trimmed.contains(":8787")
         {
-            return Err("board_path must be a local file path (not http / :8788 / :8787)".into());
+            return Err("看板路徑要是這台電腦上的檔案，不可為 http、:8788 或 :8787".into());
         }
         next.board_path = trimmed;
     }
     if let Some(pr) = project_root {
         let trimmed = pr.trim().to_string();
         if trimmed == "/demo/root" {
-            return Err(
-                "project_root must not be hardcoded /demo/root — bind a real project root".into(),
-            );
+            return Err("不可綁定 /demo/root，請選擇實際的專案資料夾".into());
         }
         if trimmed.starts_with("http://")
             || trimmed.starts_with("https://")
@@ -1275,11 +1316,11 @@ fn merge_file_save_settings(
             || trimmed.contains(":8788")
             || trimmed.contains(":8787")
         {
-            return Err("project_root must be a local directory path (not URL / cloud)".into());
+            return Err("專案路徑要是這台電腦上的資料夾，不可為網址".into());
         }
         next.project_root = trimmed;
     }
-    next.validate().map_err(|e| e.to_string())?;
+    next.validate().map_err(settings_reason)?;
     Ok(next)
 }
 
@@ -1600,24 +1641,81 @@ pub fn wizard_cancel(
 
 /// PD-SET-01／PD-SET-UI-01: persist CLI／MCP via host settings.
 /// `activate=true` → Live（rejects invalid paths）；`false` → DryRun（`revoke_agent_live`）.
+/// Only for the main window; see `allow-host-set-agent-settings`.
 #[tauri::command]
 pub fn host_set_agent_settings(
+    window: WebviewWindow,
     state: State<'_, HostState>,
     args: SetAgentSettingsArgs,
 ) -> Result<SettingsDto, String> {
     authorize("host_set_agent_settings").map_err(|e| e.to_string())?;
+    let caller = Caller::of(&window).map_err(|_| ONLY_MAIN_WINDOW.to_string())?;
     let mut root = state.inner.lock().map_err(|_| poison_host())?;
+    store_agent_settings(&caller, &mut root, &args)
+}
+
+const ONLY_MAIN_WINDOW: &str = "只有主視窗可以變更工具設定。設定沒有儲存。";
+
+fn store_agent_settings(
+    caller: &Caller,
+    root: &mut CompositionRoot,
+    args: &SetAgentSettingsArgs,
+) -> Result<SettingsDto, String> {
+    if !caller.is_product_window() {
+        return Err(ONLY_MAIN_WINDOW.into());
+    }
     let mut next = root.host_settings().clone();
-    apply_agent_args(&mut next.agent, &args)?;
+    apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
+    check_tool_paths(
+        &root.host_settings().agent.cli,
+        &next.agent.cli,
+        args.activate,
+    )
+    .map_err(not_saved)?;
     if args.activate {
+        if !is_mcp_endpoint_activatable(&next.agent.mcp.endpoint) {
+            return Err(not_saved(
+                "MCP 端點不可空白，也不可為 :8788 或 :8787".into(),
+            ));
+        }
         next.try_activate_agent(root.fs())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| not_saved(settings_reason(e)))?;
     } else {
         // Draft／切回 DryRun：清 agent_active + live_approved；路徑仍可持久化。
         next.revoke_agent_live();
     }
-    root.set_host_settings(next).map_err(|e| e.to_string())?;
-    Ok(SettingsDto::from(root.host_settings()))
+    save_settings(root, next)
+}
+
+/// Checks the paths that change, and for Live the one that will be used. The others stay as they
+/// are, also a short name from an earlier version: it must not stop the user from saving a field.
+fn check_tool_paths(
+    before: &CliAgentSettings,
+    after: &CliAgentSettings,
+    live: bool,
+) -> Result<(), String> {
+    for (name, kind, old, new) in [
+        ("Claude", CliToolKind::Claude, &before.claude, &after.claude),
+        (
+            "Cursor Agent",
+            CliToolKind::CursorAgent,
+            &before.cursor_agent,
+            &after.cursor_agent,
+        ),
+        ("Codex", CliToolKind::Codex, &before.codex, &after.codex),
+        (
+            "Antigravity",
+            CliToolKind::Antigravity,
+            &before.antigravity,
+            &after.antigravity,
+        ),
+    ] {
+        if new.path != old.path || (live && after.selected == kind) {
+            crate::tool_path::check_tool_path(&new.path)
+                .map_err(|reason| format!("{name} 執行檔：{reason}"))?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1723,6 +1821,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
                     kind: f.kind.clone(),
                     ours: f.ours.clone(),
                     theirs: f.theirs.clone(),
+                    digest: f.digest.clone(),
+                    note: f.note.clone(),
                 })
                 .collect(),
         },
@@ -1730,6 +1830,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
             author: summary.settings.author.clone(),
             email: summary.settings.email.clone(),
             ignore: summary.settings.ignore.clone(),
+            ignore_digest: summary.settings.ignore_digest.clone(),
+            ignore_note: summary.settings.ignore_note.clone(),
         },
         // Host sets true only with approving GitWritePort; each write still needs approval.
         writes_enabled,
@@ -2158,11 +2260,15 @@ fn perform_git_write_identity(
     }
 }
 
-/// Soft-gated ignore: unapproved never mutates; approved writes via port.
+/// "；原檔備份：…" when a file was replaced.
+fn backup_note(backup: Option<String>) -> String {
+    backup.map_or_else(String::new, |path| format!("；原檔備份：{path}"))
+}
+
+/// Soft-gated ignore: unapproved never mutates; approved runs `save`, which gives the path
+/// of the backup.
 fn perform_git_write_ignore(
-    write: &dyn GitWritePort,
-    repo: &str,
-    ignore: &str,
+    save: impl FnOnce() -> Result<Option<String>, String>,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if !approved {
@@ -2173,17 +2279,17 @@ fn perform_git_write_ignore(
             local_preserved: true,
         });
     }
-    match write.set_ignore(repo, ignore, GitWriteApproval::granted()) {
-        Ok(()) => Ok(GitWriteResultDto {
+    match save() {
+        Ok(backup) => Ok(GitWriteResultDto {
             ok: true,
             op: "ignore".into(),
-            message: "ignore ok".into(),
+            message: format!(".gitignore 已儲存{}", backup_note(backup)),
             local_preserved: true,
         }),
-        Err(e) => Ok(GitWriteResultDto {
+        Err(message) => Ok(GitWriteResultDto {
             ok: false,
             op: "ignore".into(),
-            message: e.to_string(),
+            message,
             local_preserved: true,
         }),
     }
@@ -2232,7 +2338,9 @@ pub fn git_write_ignore(
             local_preserved: true,
         });
     }
-    perform_git_write_ignore(root.git_write(), &repo, &args.ignore, args.approved)
+    let save =
+        || git_files(&root, &repo).save_ignore(args.expected_digest.as_deref(), &args.ignore);
+    perform_git_write_ignore(save, args.approved)
 }
 
 /// `stash@{N}` only — never flags (`-q`, `--index`) or other stash verbs.
@@ -3764,28 +3872,21 @@ fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
-fn write_conflict_resolution(repo: &str, rel: &str, contents: &str) -> Result<(), String> {
-    if contents.is_empty() {
-        return Ok(());
+fn git_files<'a>(root: &'a CompositionRoot, repo: &'a str) -> GitFiles<'a> {
+    GitFiles {
+        git: root.git(),
+        fs: root.fs(),
+        current_root: root.host_settings().bound_project_root(),
+        repo,
     }
-    if contents.contains('\0') {
-        return Err("conflict file must be text".into());
-    }
-    if contents.len() > 1_048_576 {
-        return Err("conflict file too large".into());
-    }
-    let path = Path::new(repo).join(rel);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
+/// `save` writes the result and gives the path of the backup; then the file is staged.
 fn perform_git_write_conflict_save(
     write: &dyn GitWritePort,
     repo: &str,
     path: &str,
-    contents: &str,
+    save: impl FnOnce() -> Result<Option<String>, String>,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if conflict_path_out_of_scope(path) {
@@ -3807,21 +3908,24 @@ fn perform_git_write_conflict_save(
             local_preserved: true,
         });
     }
-    write_conflict_resolution(repo, path.trim(), contents)?;
-    match write.conflict_save(repo, path.trim(), GitWriteApproval::granted()) {
-        Ok(()) => Ok(GitWriteResultDto {
-            ok: true,
-            op: "conflict-save".into(),
-            message: "conflict-save ok".into(),
-            local_preserved: true,
-        }),
-        Err(e) => Ok(GitWriteResultDto {
-            ok: false,
-            op: "conflict-save".into(),
-            message: e.to_string(),
-            local_preserved: true,
-        }),
-    }
+    let (ok, message) = match save() {
+        Err(message) => (false, message),
+        Ok(backup) => {
+            let written = backup.is_some();
+            let note = backup_note(backup);
+            match write.conflict_save(repo, path, GitWriteApproval::granted()) {
+                Ok(()) => (true, format!("已儲存並暫存 {path}{note}")),
+                Err(e) if written => (false, format!("{path} 已寫入，但沒有暫存：{e}{note}")),
+                Err(e) => (false, format!("{path} 沒有暫存：{e}")),
+            }
+        }
+    };
+    Ok(GitWriteResultDto {
+        ok,
+        op: "conflict-save".into(),
+        message,
+        local_preserved: true,
+    })
 }
 
 fn perform_git_write_conflict_continue(
@@ -3932,7 +4036,10 @@ pub fn git_write_conflict_save(
         root.git_write(),
         &repo,
         &args.path,
-        &args.contents,
+        || {
+            let seen = args.expected_digest.as_deref();
+            git_files(&root, &repo).save_conflict(&args.path, seen, args.contents.as_deref())
+        },
         args.approved,
     )
 }
@@ -4946,6 +5053,8 @@ mod git_ui_tests {
                     kind: "雙方皆修改".into(),
                     ours: "status: ready".into(),
                     theirs: "status: idle".into(),
+                    digest: Some("d1".into()),
+                    note: "n1".into(),
                 }],
             },
         );
@@ -4960,6 +5069,8 @@ mod git_ui_tests {
         assert_eq!(dto.conflict.files[0].code, "UU");
         assert_eq!(dto.conflict.files[0].ours, "status: ready");
         assert_eq!(dto.conflict.files[0].theirs, "status: idle");
+        assert_eq!(dto.conflict.files[0].digest.as_deref(), Some("d1"));
+        assert_eq!(dto.conflict.files[0].note, "n1");
     }
 
     // PD-GIT-SETTINGS-01 RED: DTO must flatten local identity + .gitignore.
@@ -4982,6 +5093,8 @@ mod git_ui_tests {
                 author: "Example Developer".into(),
                 email: "dev@example.invalid".into(),
                 ignore: "node_modules/\ndist/\n".into(),
+                ignore_digest: Some("d2".into()),
+                ignore_note: "n2".into(),
             },
         );
         let summary = summarize_worktree(&git, "/r", 5).unwrap();
@@ -4989,6 +5102,8 @@ mod git_ui_tests {
         assert_eq!(dto.settings.author, "Example Developer");
         assert_eq!(dto.settings.email, "dev@example.invalid");
         assert_eq!(dto.settings.ignore, "node_modules/\ndist/\n");
+        assert_eq!(dto.settings.ignore_digest.as_deref(), Some("d2"));
+        assert_eq!(dto.settings.ignore_note, "n2");
     }
 
     // PD-GIT-HISTORY-01 RED: DTO must flatten commit author + date from the summary.
@@ -5117,13 +5232,15 @@ mod git_ui_tests {
             Some(("Ada".into(), "ada@example.invalid".into()))
         );
 
-        let denied_ig = perform_git_write_ignore(&w, "/r", "target/\n", false).unwrap();
+        let denied_ig = perform_git_write_ignore(|| panic!("not approved"), false).unwrap();
         assert!(!denied_ig.ok);
-        assert!(w.last_ignore("/r").is_none());
-        let ok_ig = perform_git_write_ignore(&w, "/r", "target/\n", true).unwrap();
+        let ok_ig = perform_git_write_ignore(|| Ok(Some("copy.1".into())), true).unwrap();
         assert!(ok_ig.ok);
         assert_eq!(ok_ig.op, "ignore");
-        assert_eq!(w.last_ignore("/r").as_deref(), Some("target/\n"));
+        assert!(ok_ig.message.contains("copy.1"));
+        let failed = perform_git_write_ignore(|| Err("reason".into()), true).unwrap();
+        assert!(!failed.ok);
+        assert_eq!(failed.message, "reason");
     }
 
     #[test]
@@ -6449,24 +6566,36 @@ mod git_ui_tests {
         assert!(!is_allowed("git_reset_hard"));
 
         let w = FakeGitWrite::new();
-        let denied = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "ok\n", false).unwrap();
+        let never = || panic!("nothing is written");
+        let denied = perform_git_write_conflict_save(&w, "/r", "src/a.rs", never, false).unwrap();
         assert!(!denied.ok);
         assert!(denied.local_preserved);
         assert!(w.last_conflict_save("/r").is_none());
 
-        let empty = perform_git_write_conflict_save(&w, "/r", "  ", "ok\n", true).unwrap();
+        let empty = perform_git_write_conflict_save(&w, "/r", "  ", never, true).unwrap();
         assert!(!empty.ok);
-        let widen = perform_git_write_conflict_save(&w, "/r", ".", "ok\n", true).unwrap_err();
+        let widen = perform_git_write_conflict_save(&w, "/r", ".", never, true).unwrap_err();
         assert!(widen.contains("out of scope"));
-        let all = perform_git_write_conflict_save(&w, "/r", "-A", "ok\n", true).unwrap_err();
+        let all = perform_git_write_conflict_save(&w, "/r", "-A", never, true).unwrap_err();
         assert!(all.contains("out of scope"));
 
-        let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "ok\n", true).unwrap();
+        let kept = || Ok(None);
+        let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", kept, true).unwrap();
         assert!(!missing.ok);
         assert!(missing.message.contains("no in-progress"));
+        assert!(!missing.message.contains("已寫入"));
+        let copied = || Ok(Some("copy.1".into()));
+        let half = perform_git_write_conflict_save(&w, "/r", "src/a.rs", copied, true).unwrap();
+        assert!(!half.ok, "written, but not staged");
+        assert!(half.message.contains("已寫入") && half.message.contains("copy.1"));
 
         w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
-        let saved = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "", true).unwrap();
+        let refused = || Err("reason".into());
+        let failed = perform_git_write_conflict_save(&w, "/r", "src/a.rs", refused, true).unwrap();
+        assert_eq!((failed.ok, failed.message.as_str()), (false, "reason"));
+        assert!(w.last_conflict_save("/r").is_none(), "not staged");
+        let saved = perform_git_write_conflict_save(&w, "/r", "src/a.rs", copied, true).unwrap();
+        assert!(saved.message.contains("copy.1"));
         assert!(saved.ok);
         assert_eq!(saved.op, "conflict-save");
         assert_eq!(w.last_conflict_save("/r").as_deref(), Some("src/a.rs"));
@@ -7473,6 +7602,381 @@ mod board_live_json_ipc_tests {
                 norm(expected),
                 "{proj:?}／{saved:?} 存回的路徑"
             );
+        }
+    }
+}
+
+/// PD-SETTINGS-AGENT-PATHS-01: who may save the paths of the tools, and which paths.
+#[cfg(test)]
+mod agent_paths_tests {
+    use super::*;
+    use crate::tool_path::test_folder::TempFolder;
+    use serde_json::json;
+
+    const COMMAND: &str = "host_set_agent_settings";
+    const TOOLS: [(&str, &str); 4] = [
+        ("claude", "Claude"),
+        ("cursor-agent", "Cursor Agent"),
+        ("codex", "Codex"),
+        ("antigravity", "Antigravity"),
+    ];
+
+    fn main_window() -> Caller {
+        Caller {
+            label: "main".into(),
+            scheme: "http".into(),
+            host: "tauri.localhost".into(),
+            port: None,
+        }
+    }
+
+    /// What the settings page sends: everything as it is, except `change`.
+    fn args(root: &CompositionRoot, change: serde_json::Value) -> SetAgentSettingsArgs {
+        let now = serde_json::to_value(SettingsDto::from(root.host_settings())).unwrap();
+        let mut args = now["agent_cli"].as_object().unwrap().clone();
+        args.insert("activate".into(), now["agent_active"].clone());
+        for key in ["transport", "server_name", "endpoint", "approved_tools"] {
+            args.insert(key.into(), now["agent_mcp"][key].clone());
+        }
+        args.extend(change.as_object().unwrap().clone());
+        serde_json::from_value(args.into()).unwrap()
+    }
+
+    fn save(root: &mut CompositionRoot, change: serde_json::Value) -> Result<SettingsDto, String> {
+        let args = args(root, change);
+        store_agent_settings(&main_window(), root, &args)
+    }
+
+    fn on_disk(root: &CompositionRoot) -> Vec<u8> {
+        let dir = root.ports.path.config_dir(eluslot_host::APP_NAME).unwrap();
+        let file = root
+            .ports
+            .path
+            .join(&dir, &[eluslot_host::HOST_SETTINGS_FILE]);
+        root.fs().read(&file).unwrap()
+    }
+
+    #[test]
+    fn a_path_is_saved_alone() {
+        let temp = TempFolder::new();
+        for key in [
+            "claude_path",
+            "cursor_agent_path",
+            "codex_path",
+            "antigravity_path",
+        ] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut expected = serde_json::to_value(root.host_settings()).unwrap();
+            let program = temp.program(key);
+            save(&mut root, json!({ key: program })).unwrap();
+            let tool = key.trim_end_matches("_path");
+            expected["agent"]["cli"][tool]["path"] = json!(program);
+            assert_eq!(
+                serde_json::to_value(root.host_settings()).unwrap(),
+                expected
+            );
+            let disk: serde_json::Value = serde_json::from_slice(&on_disk(&root)).unwrap();
+            assert_eq!(disk, expected, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_refused_path_changes_nothing_and_says_why() {
+        let temp = TempFolder::new();
+        let missing = temp.0.join("missing.exe").to_str().unwrap().to_owned();
+        let folder = temp.0.to_str().unwrap().to_owned();
+        for (key, name) in [
+            ("claude_path", "Claude"),
+            ("cursor_agent_path", "Cursor Agent"),
+            ("codex_path", "Codex"),
+            ("antigravity_path", "Antigravity"),
+        ] {
+            for (path, reason) in [
+                ("", "完整路徑"),
+                ("other-tool", "完整路徑"),
+                (missing.as_str(), "找不到"),
+                (folder.as_str(), "不是檔案"),
+            ] {
+                let mut root = CompositionRoot::boot_fake().unwrap();
+                let (memory, disk) = (root.host_settings().clone(), on_disk(&root));
+                // Together with a change that would be accepted.
+                let error =
+                    save(&mut root, json!({ key: path, "server_name": "other" })).unwrap_err();
+                assert!(error.starts_with(name), "{error}");
+                assert!(error.contains(reason), "{error}");
+                assert!(error.contains("沒有儲存"), "{error}");
+                assert_eq!(root.host_settings(), &memory);
+                assert_eq!(on_disk(&root), disk);
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_main_window_may_save() {
+        let temp = TempFolder::new();
+        let program = temp.program("claude");
+        let window = |label: &str, host: &str, port| Caller {
+            label: label.into(),
+            host: host.into(),
+            port,
+            ..main_window()
+        };
+        for caller in [
+            window("ui-editor", "tauri.localhost", None),
+            window("ui-viewer", "tauri.localhost", None),
+            window("", "tauri.localhost", None),
+            window("main", "example.com", None),
+            window("main", "tauri.localhost", Some(8080)),
+        ] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let before = root.host_settings().clone();
+            let args = args(&root, json!({ "claude_path": program }));
+            let error = store_agent_settings(&caller, &mut root, &args).unwrap_err();
+            assert!(error.contains("只有主視窗"), "{error}");
+            assert_eq!(root.host_settings(), &before);
+        }
+    }
+
+    /// One permission with this command alone, given to the main window alone.
+    #[test]
+    fn the_command_is_permitted_to_the_main_window_only() {
+        let permissions = [
+            include_str!("../permissions/host.toml"),
+            include_str!("../permissions/dispatch.toml"),
+        ]
+        .join("\n");
+        let with_command: Vec<&str> = permissions
+            .split("[[")
+            .filter(|part| part.contains(&format!("\"{COMMAND}\"")))
+            .collect();
+        assert_eq!(with_command.len(), 1, "{with_command:?}");
+        assert!(with_command[0].contains(&format!("commands.allow = [\"{COMMAND}\"]")));
+        let id = "allow-host-set-agent-settings";
+        assert!(with_command[0].contains(&format!("identifier = \"{id}\"")));
+        assert_eq!(permissions.matches(id).count(), 1, "in no shared set");
+
+        let mut windows = Vec::new();
+        for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/capabilities")).unwrap()
+        {
+            let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+            let capability: serde_json::Value = serde_json::from_str(&text).unwrap();
+            if text.contains(id) {
+                windows.push(capability["windows"].clone());
+            }
+        }
+        assert_eq!(windows, [json!(["main"])]);
+    }
+
+    #[test]
+    fn a_page_save_leaves_live_as_it_is() {
+        let temp = TempFolder::new();
+        let (one, two) = (temp.program("one"), temp.program("two"));
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        for program in [&one, &two] {
+            root.fs().write_atomic(program, b"").unwrap();
+        }
+        assert!(
+            !save(&mut root, json!({ "claude_path": one }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            save(&mut root, json!({ "activate": true }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            save(&mut root, json!({ "claude_path": two }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            !save(&mut root, json!({ "activate": false }))
+                .unwrap()
+                .agent_active
+        );
+    }
+
+    #[test]
+    fn live_needs_a_program_also_if_its_path_is_not_new() {
+        for (tool, name) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            // The name that is there from the beginning, and something with this name.
+            root.fs().write_atomic(tool, b"").unwrap();
+            let before = root.host_settings().clone();
+            let change = json!({ "selected": tool, "activate": true });
+            let error = save(&mut root, change).unwrap_err();
+            assert!(error.starts_with(&format!("{name} 執行檔")), "{error}");
+            assert!(error.contains("完整路徑"), "{error}");
+            assert_eq!(root.host_settings(), &before);
+        }
+    }
+
+    #[test]
+    fn live_asks_only_for_the_tool_that_will_be_used() {
+        let temp = TempFolder::new();
+        for (tool, _) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let program = temp.program(tool);
+            root.fs().write_atomic(&program, b"").unwrap();
+            let key = format!("{}_path", tool.replace('-', "_"));
+            let change = json!({ "selected": tool, key: program, "activate": true });
+            assert!(save(&mut root, change).unwrap().agent_active, "{tool}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_script_with_a_percent_sign_is_not_new_and_not_live() {
+        let temp = TempFolder::new();
+        let script = temp.file("a%b.cmd", b"@echo off");
+        for (tool, name) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            root.fs().write_atomic(&script, b"").unwrap();
+            let key = format!("{}_path", tool.replace('-', "_"));
+            let error = save(&mut root, json!({ key.as_str(): script })).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(error.contains("不能有 % 符號"), "{error}");
+
+            // Saved by an earlier version: the other fields can be saved, without Live.
+            let mut earlier = root.host_settings().clone();
+            let kind = parse_cli_kind(tool).unwrap();
+            earlier.agent.cli.config_mut(kind).path = script.clone();
+            root.set_host_settings(earlier).unwrap();
+            let change = json!({ "selected": tool, "server_name": "other" });
+            let saved = save(&mut root, change).unwrap();
+            assert_eq!(saved.agent_mcp.server_name, "other");
+            let error = save(&mut root, json!({ "activate": true })).unwrap_err();
+            assert!(error.contains("不能有 % 符號"), "{error}");
+        }
+    }
+
+    #[test]
+    fn live_with_a_wrong_endpoint_says_so() {
+        let temp = TempFolder::new();
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let program = temp.program("claude");
+        root.fs().write_atomic(&program, b"").unwrap();
+        for endpoint in ["", "http://localhost:8788"] {
+            let change = json!({ "claude_path": program, "endpoint": endpoint, "activate": true });
+            let error = save(&mut root, change).unwrap_err();
+            assert!(error.starts_with("MCP 端點"), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_page_save_keeps_the_secret() {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let secret = |root: &CompositionRoot| root.host_settings().agent.mcp.secret_token.clone();
+        for (change, expected) in [
+            (json!({ "secret_token": "fake-value" }), Some("fake-value")),
+            (json!({}), Some("fake-value")),
+            (json!({ "secret_token": null }), Some("fake-value")),
+            (json!({ "secret_token": "other-fake" }), Some("other-fake")),
+            (json!({ "secret_token": "" }), None),
+        ] {
+            save(&mut root, change).unwrap();
+            assert!(secret(&root).as_deref() == expected, "another secret");
+        }
+    }
+
+    const EXAMPLE: &str = "PROJECT-BOARD.xml";
+
+    fn bind(root: &mut CompositionRoot, project: Option<&str>) -> SettingsDto {
+        let board = Some(root.host_settings().board_path.clone());
+        store_settings(
+            root,
+            "dark".into(),
+            "en".into(),
+            board,
+            project.map(Into::into),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_example_board_is_cleared_only_if_there_is_no_such_file() {
+        let project = if cfg!(windows) {
+            r"C:\work\one"
+        } else {
+            "/work/one"
+        };
+        for (saved, exists, bound, expected) in [
+            (EXAMPLE, false, Some(project), ""),
+            (EXAMPLE, true, Some(project), EXAMPLE),
+            (EXAMPLE, false, None, EXAMPLE),
+            (EXAMPLE, false, Some(""), EXAMPLE),
+            ("boards/mine.json", false, Some(project), "boards/mine.json"),
+        ] {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let mut settings = root.host_settings().clone();
+            settings.board_path = saved.into();
+            root.set_host_settings(settings).unwrap();
+            if exists {
+                let file = resolve_board_path_under_root(project, EXAMPLE);
+                root.fs().write_atomic(&file, b"mine").unwrap();
+            }
+            let dto = bind(&mut root, bound);
+            assert_eq!(dto.board_path, expected, "{saved} {exists} {bound:?}");
+            assert_eq!(root.host_settings().board_path, expected);
+        }
+    }
+
+    #[test]
+    fn a_board_that_cannot_be_read_is_not_cleared() {
+        struct Locked(eluslot_adapters::FakeFileSystem);
+        impl FileSystemPort for Locked {
+            fn exists(&self, _: &str) -> Result<bool, eluslot_ports::PortError> {
+                Ok(false)
+            }
+            fn read_to_string(&self, path: &str) -> Result<String, eluslot_ports::PortError> {
+                self.0.read_to_string(path)
+            }
+            fn read(&self, path: &str) -> Result<Vec<u8>, eluslot_ports::PortError> {
+                Err(eluslot_ports::PortError::PermissionDenied(path.into()))
+            }
+            fn write_atomic(&self, path: &str, b: &[u8]) -> Result<(), eluslot_ports::PortError> {
+                self.0.write_atomic(path, b)
+            }
+            fn create_dir_all(&self, path: &str) -> Result<(), eluslot_ports::PortError> {
+                self.0.create_dir_all(path)
+            }
+            fn is_file(&self, _: &str) -> Result<bool, eluslot_ports::PortError> {
+                Ok(false)
+            }
+            fn remove_file(&self, path: &str) -> Result<(), eluslot_ports::PortError> {
+                self.0.remove_file(path)
+            }
+        }
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut settings = root.host_settings().clone();
+        settings.board_path = EXAMPLE.into();
+        root.set_host_settings(settings).unwrap();
+        root.ports.fs = Box::new(Locked(eluslot_adapters::FakeFileSystem::new()));
+        assert_eq!(bind(&mut root, Some("/work/one")).board_path, EXAMPLE);
+    }
+
+    #[test]
+    fn reasons_are_in_the_language_of_the_page() {
+        let mut root = CompositionRoot::boot_fake().unwrap();
+        let mut errors = Vec::new();
+        for (board, project) in [
+            (None, Some("/demo/root")),
+            (None, Some("https://example.com/p")),
+            (Some("http://example.com/b"), None),
+        ] {
+            let (board, project) = (board.map(String::from), project.map(String::from));
+            let saved = store_settings(&mut root, "dark".into(), "en".into(), board, project);
+            errors.push(saved.unwrap_err());
+        }
+        errors.push(save(&mut root, json!({ "selected": "other" })).unwrap_err());
+        root.shutdown().unwrap();
+        errors.push(save(&mut root, json!({ "server_name": "x" })).unwrap_err());
+        for error in errors {
+            assert!(error.contains("沒有儲存"), "{error}");
+            for word in ["must", "unknown", "settings", "requires"] {
+                assert!(!error.contains(word), "{error}");
+            }
         }
     }
 }

@@ -25497,16 +25497,18 @@
       "level": "Task",
       "title": "關閉或離開前，先問未儲存的變更",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "開發者自測通過，等獨立驗證。",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-27T06:33:36+08:00",
       "startedAt": "2026-12-27T06:33:36+08:00",
-      "updatedAt": "2026-12-27T12:34:48+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/442",
       "estimate": {
         "hours": 8
@@ -25516,6 +25518,11 @@
           "at": "2026-12-27T12:34:48+08:00",
           "by": "dev-agent",
           "text": "主視窗、UI 編輯視窗、選單結束與切換專案前，有未儲存的變更就先問：儲存、不儲存或取消；精靈開著時先問變更，再問精靈。存檔由主程式比對磁碟上的內容：檔案在別處改過就先問，選擇覆蓋時先留備份；備份名已被檔案或資料夾用掉就換下一個編號。取消時會列出已經存檔的檔案。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟機。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #442 已 squash 合併（30723ed1），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
         }
       ],
       "history": [
@@ -25525,6 +25532,163 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #442 已合併（30723ed1）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-AGENT-LAUNCH-CHECK-01",
+      "level": "Task",
+      "title": "Agent：每次啟動工具前再檢查一次執行檔",
+      "parentId": "PRODUCT-DEV-20261023",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
+      "createdAt": "2027-01-01T20:26:26+08:00",
+      "startedAt": "2027-01-01T20:26:26+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/476",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T21:36:34+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。規則：主程式在每次啟動工具前，用與儲存設定相同的規則再檢查一次執行檔路徑；不合格就不啟動，並用中文說明原因。.cmd 與 .bat 檔只依系統的搜尋路徑尋找其他程式，這類檔案的路徑不能有 % 符號（儲存與啟動時都檢查）。四個工具都有 Live 檢查的測試。以前存下的路徑不合格時，仍可儲存其他欄位；Live 仍需合格的路徑。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、真正的 AI 工具。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #476 已 squash 合併（e16d6c35），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：真實 AI 工具、Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T21:36:34+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #476 已合併（e16d6c35）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-MAIN-WINDOW-01",
+      "level": "Task",
+      "title": "GIT：會改變儲存庫的指令只供主視窗使用",
+      "parentId": "PRODUCT-DEV-20261023",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
+      "createdAt": "2027-01-01T22:12:45+08:00",
+      "startedAt": "2027-01-01T22:12:45+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/478",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T23:30:00+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。規則：會改變 Git 儲存庫的指令集中在 git-write 權限集，只給主視窗。UI 編輯與 UI 預覽視窗只能使用測試中列出的指令，新增的指令預設只供主視窗使用。唯讀的狀態與差異查詢不變，指令本身的行為不變。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、需登入的遠端。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #478 已 squash 合併（5fe09701），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：需登入的遠端、Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T23:30:00+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #478 已合併（5fe09701）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-SETTINGS-AGENT-PATHS-01",
+      "level": "Task",
+      "title": "設定頁：可儲存預設工具與執行檔路徑",
+      "parentId": "PRODUCT-DEV-20261023",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
+      "createdAt": "2026-12-27T11:40:13+08:00",
+      "startedAt": "2026-12-27T11:40:13+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/471",
+      "estimate": {
+        "hours": 4
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T19:17:05+08:00",
+          "by": "dev-agent",
+          "text": "設定頁可儲存預設工具與四個執行檔路徑，只有主視窗可以儲存。主程式檢查改過的路徑：完整路徑、檔案存在、是執行檔、不是連結；不合格就不寫入，並用中文說明原因。綁定專案時，範例看板檔案不存在才清空看板路徑，並提示使用者。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。路徑經過連結的資料夾時，會請使用者改填實際路徑。未測：macOS、Linux、網路磁碟機。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #471 已 squash 合併（96d766c1），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：真實 AI 工具、Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T19:17:05+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #471 已合併（96d766c1）。"
         }
       ]
     },
@@ -25533,16 +25697,18 @@
       "level": "Task",
       "title": "設定頁：儲存真的生效，且不改專案綁定",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "開發者自測通過，等獨立驗證。",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-27T00:33:31+08:00",
       "startedAt": "2026-12-27T00:33:31+08:00",
-      "updatedAt": "2026-12-27T00:52:29+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/430",
       "estimate": {
         "hours": 3
@@ -25552,6 +25718,11 @@
           "at": "2026-12-27T00:52:29+08:00",
           "by": "dev-agent",
           "text": "設定頁與選單「儲存設定」不再改變專案根目錄與看板路徑；主題與語言存進主程式設定；主程式還不使用的設定標示「尚未生效」；專案位置是範例值時提示重新綁定。預設工具與四個執行檔路徑在這張標「尚未生效」，另行決定。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #430 已 squash 合併（f6738911），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
         }
       ],
       "history": [
@@ -25561,6 +25732,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #430 已合併（f6738911）。"
         }
       ]
     },
@@ -25569,15 +25747,17 @@
       "level": "Task",
       "title": "精靈清空的答案要生效",
       "parentId": "PD-P1-M01-PREP-01",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-27T11:18:18+08:00",
       "startedAt": "2026-12-27T04:49:41+08:00",
-      "updatedAt": "2026-12-27T11:18:18+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/439",
       "estimate": {
         "hours": 2
@@ -25587,6 +25767,11 @@
           "at": "2026-12-27T11:18:18+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。PR #439。精靈每一步都送出全部欄位，清空的文字與取消的勾選會收回先前的答案，不留在建立的專案裡。只有驗收標準、沒有需求意圖時停在第 4 步並說明。沒有新增 IPC、權限或相依。未測：Windows 以外的平台。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #439 已 squash 合併（86f9366b），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。"
         }
       ],
       "history": [
@@ -25603,6 +25788,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #439；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #439 已合併（86f9366b）。"
         }
       ]
     },
@@ -25611,15 +25803,17 @@
       "level": "Task",
       "title": "精靈關閉前確認，一次只開一個",
       "parentId": "PD-P1-M01-PREP-01",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-27T12:00:02+08:00",
       "startedAt": "2026-12-27T05:19:56+08:00",
-      "updatedAt": "2026-12-27T12:00:02+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/441",
       "estimate": {
         "hours": 3
@@ -25629,6 +25823,11 @@
           "at": "2026-12-27T12:00:02+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。PR #441。已填內容時按 Esc、「取消建立」或關閉視窗會先問「放棄內容／繼續填寫」，沒填就直接關。一次只開一個精靈，精靈開著時不能切換專案。建立進行中不可關閉或重複送出，結束程式只問一次。沒有新增 IPC、權限或相依。未測：建立進行中與多視窗的實際 App 操作、Windows 以外的平台。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #441 已 squash 合併（9c9467fd），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。"
         }
       ],
       "history": [
@@ -25645,6 +25844,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #441；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #441 已合併（9c9467fd）。"
         }
       ]
     },
@@ -28010,16 +28216,18 @@
       "level": "Task",
       "title": "GIT：核准推送的後端只接受一般分支推送",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "開發者自測通過，等獨立驗證。",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-26T20:56:31+08:00",
       "startedAt": "2026-12-26T20:56:31+08:00",
-      "updatedAt": "2026-12-26T20:56:31+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/418",
       "estimate": {
         "hours": 3
@@ -28029,6 +28237,11 @@
           "at": "2026-12-26T20:56:31+08:00",
           "by": "dev-agent",
           "text": "Owner 2026-12-26 同意開卡。規則：核准推送的後端只接受一般分支推送，也就是一個已設定的 remote 名稱，加上一個本機分支到一個遠端分支；其他一律拒絕並說明原因，使用者的 git 設定不能改變推送範圍。一般推送與含特殊字元的合法分支名照常可用，介面的核准流程不變。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：需登入的遠端、macOS、Linux。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #418 已 squash 合併（7d4457dd），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：需登入的遠端、Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
         }
       ],
       "history": [
@@ -28038,6 +28251,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #418 已合併（7d4457dd）。"
         }
       ]
     },
@@ -28081,16 +28301,18 @@
       "level": "Task",
       "title": "UI 設計工具：預覽輸出位置先確認再寫入",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "開發者自測通過，等獨立驗證。",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-26T23:56:26+08:00",
       "startedAt": "2026-12-26T23:56:26+08:00",
-      "updatedAt": "2026-12-27T00:12:49+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/428",
       "estimate": {
         "hours": 2
@@ -28100,6 +28322,11 @@
           "at": "2026-12-27T00:12:49+08:00",
           "by": "dev-agent",
           "text": "Owner 同意開卡。預覽輸出位置先確認再寫入；設計檔與場景檔的存檔使用同一個確認。無法寫入時畫面顯示原因。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟上的專案。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #428 已 squash 合併（08921479），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
         }
       ],
       "history": [
@@ -28109,6 +28336,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #428 已合併（08921479）。"
         }
       ]
     },
@@ -28117,16 +28351,18 @@
       "level": "Task",
       "title": "UI 設計工具：改用系統開檔 API，支援特殊字元路徑",
       "parentId": "PRODUCT-DEV-20261023",
-      "status": "In Review",
-      "light": "Green",
-      "lightReason": "開發者自測通過，等獨立驗證。",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2027-01-02 授權已合併的 App 修正工單結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
+      "lightReason": "已合併並結案；詳見最後一則備註。",
       "createdAt": "2026-12-26T22:25:20+08:00",
       "startedAt": "2026-12-26T22:25:20+08:00",
-      "updatedAt": "2026-12-26T23:04:44+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/424",
       "estimate": {
         "hours": 3
@@ -28136,6 +28372,11 @@
           "at": "2026-12-26T23:04:44+08:00",
           "by": "dev-agent",
           "text": "Owner 2026-12-26 同意開卡。改用系統開檔 API，支援特殊字元路徑：設計包與設計預覽由系統登記的應用程式開啟，開檔前確認檔案存在、位於目前專案內、類型符合；無法開啟時畫面顯示原因。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟上的專案。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #424 已 squash 合併（10e2f60d），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台。 結案前的燈號說明：「開發者自測通過，等獨立驗證。」"
         }
       ],
       "history": [
@@ -28145,6 +28386,58 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #424 已合併（10e2f60d）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-GIT-CONFLICT-SAVE-01",
+      "level": "Task",
+      "title": "GIT：衝突結果與 .gitignore 走共用存檔，先比對與備份",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-01T20:12:22+08:00",
+      "startedAt": "2026-12-27T11:17:19+08:00",
+      "updatedAt": "2027-01-01T23:55:30+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/474",
+      "notes": [
+        {
+          "at": "2027-01-01T20:12:22+08:00",
+          "by": "dev-agent",
+          "text": "Owner 已核准開卡。規則：儲存衝突結果與根目錄 .gitignore 都走專案文件共用的存檔函式，寫入使用者看到的那一版，先備份到儲存庫的 git 資料夾；檔案在編輯期間被改過就先詢問。衝突結果只寫目前專案內、現在在衝突狀態的一般檔案。換行與 BOM 依原檔保留；二進位、非 UTF-8、混用換行或太大的檔案顯示原因，不在這裡編輯。沒有新增 IPC 命令或權限。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux 實跑、網路磁碟。"
+        },
+        {
+          "at": "2027-01-01T23:55:30+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次，已補：檢查、讀取、備份、寫入、暫存用同一個未改動的路徑，共用存檔不能照原樣處理的檔名在寫入前拒絕並說明；檔案已不在衝突狀態時草稿仍保留，直到複製或捨棄，重新整理與切換檔案也不會遺失；通往備份檔的資料夾是連結時不寫入。測試先 RED 再 GREEN。READY_FOR_TDD，待再次獨立驗證。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T20:12:22+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-01T23:55:30+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "獨立驗證退回一次，已修正；READY_FOR_TDD，待再次獨立驗證。"
         }
       ]
     },
@@ -33932,6 +34225,56 @@
       ]
     },
     {
+      "id": "PD-AIDEV-SKILLS-UI-EDITOR-TDD-01",
+      "level": "Task",
+      "title": "UI 編輯器測試參考 skill：逐功能的測試案例、市面工具對照、路由與缺口清單",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證；guard 在加上 guard-change 標籤前會是紅燈。",
+      "createdAt": "2027-01-02T03:06:49+08:00",
+      "startedAt": "2027-01-02T02:36:57+08:00",
+      "updatedAt": "2027-01-02T03:42:51+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/481",
+      "notes": [
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "by": "dev-agent",
+          "text": "依據：Owner 於 2027-01-02 指示，UI 編輯器的測試要有一份可由路由查到的 TDD skill，內容參考市面 UI 開發工具。做法：新增 ai-dev-ui-editor-tests（一張路由表、十份依功能分的參考、一份看過的工具清單），並從主索引、實作、驗收、產品測試四處指過來。規則：市面工具的做法只是參考，不是需求；每個案例標「已核准（規則編號）」或「參考」，參考案例不判 PASS／FAIL；數值只看 ui-parameters.md 與確認表 B4、B5。缺口清單在 docs/ui-design/UI-EDITOR-TEST-GAPS.md，候選功能不是承諾。"
+        },
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "by": "dev-agent",
+          "text": "tools/skills/sync_skills.py 只加一行，把新 skill 登記到 SKILL_IDS，Owner 已核准這一行；其他受保護檔案沒有手動改，.github/copilot-instructions.md 是同步工具的輸出。tests/test_skills_sync.py 新增 9 個測試：其中 7 個在寫內容前先看到失敗（7 failed、26 passed），另外 2 個（未決定的規則不得標成已核准、引用的頁面都要在工具清單內）在內容寫好後才加，用改壞一個檔案的方式確認會失敗。現在 35 passed，sync --check 通過。ux-designer.md 把確認表 B5 的狀態由待核准改成已核准。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：沒有操作真正的 App，現況是讀程式得到的；多數網頁經由摘要工具讀取，有些網站拒絕讀取，已標未查證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次（head 301d42e8），只改文字與一個測試。對照規則原文重讀全部 53 個已核准案例，把超出規則的輸入或預期改成規則寫明的內容；修正數個工具描述與一處現況（元件可用 Tab 走到，問題是重畫後焦點遺失）。產品測試參考中，確認表 B5 與 C1 保存契約的狀態改成已核准並附出處。新增一個測試，確認「未查證」工具清單存在，用改壞檔案的方式確認會失敗。已併入最新 main。36 passed，sync --check 通過。READY_FOR_TDD，待再次獨立驗證。未測：沒有操作真正的 App。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "獨立驗證退回一次，已修正；READY_FOR_TDD，待再次獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-GUARD-BOARD-ONLY-01",
       "level": "Task",
       "title": "AI Dev Guard：一般模式只改看板的 PR 也要比對 base 看板（關閉「標題掛任一 In Review Task 就能改任意卡」漏洞）",
@@ -37542,6 +37885,53 @@
           "to": "Done",
           "by": "Owner（2026-12-26 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
           "note": "Owner 授權結案：PR #362 已合併（a094a530）。"
+        }
+      ]
+    },
+    {
+      "id": "PD-CI-RUNNER-TIMING-01",
+      "level": "Task",
+      "title": "讓啟動程式的時限測試在平行執行時也可靠（authority-runner）",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2027-01-01T18:52:22+08:00",
+      "startedAt": "2027-01-01T18:52:22+08:00",
+      "updatedAt": "2027-01-01T20:01:14+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/472",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 authority-runner/tests/gh_runner.rs，產品未動。原因：啟動程式時要查看全系統的執行緒，同一個 process 內同時啟動很多個會互相拖慢，5 秒時限用完時測試程式還沒開始執行。改法：測試一次只啟動一個，等它寫下啟動紀錄或呼叫結束才換下一個，之後照常平行；等待有上限與清楚的失敗訊息。5 秒時限、斷言與案例不變。平行執行：改前 10 次失敗 8 次，改後 20 次全過，另有 8 個核心滿載時 20 次全過；單執行緒通過。同條件輪流比較，每次約多 5 秒。8 種變異都抓得到，已還原。"
+        },
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "by": "dev-agent",
+          "text": "已知：產品同時啟動多個程式時較慢（單獨啟動時這一步約 0.3 秒）。使用時一次只啟動一個，時限是 60 秒，所以本卡不改產品。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T18:52:22+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #472；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
@@ -42877,7 +43267,11 @@
           "given": "adapters run with a real token",
           "when": "audit events, logs and error messages are inspected",
           "then": "none contains the token or approval_ref in free text",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_02_3_no_secret_in_audit_log",
+            "authority-runner/tests/structural.rs::s_p3_02_3_no_secret_in_audit_log"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-4",
@@ -42885,7 +43279,10 @@
           "given": "the surfaces of core, ports and app",
           "when": "inspected by source scan",
           "then": "no credential type from the secrets adapter appears there",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_02_4_cred_type_not_in_inner"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-5",
@@ -43016,7 +43413,10 @@
           "given": "the merge adapter's public surface",
           "when": "inspected at type level and by source scan",
           "then": "it can only merge a specified PR to a target with an expected head; no force or bypass exists",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_03_5_no_force_bypass_param"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-6",
@@ -43346,7 +43746,12 @@
           "given": "a grant whose issuer and approval the real IdentityPort verifies, with a valid certificate",
           "when": "an exactly-matching pr.merge is evaluated",
           "then": "the decision is ALLOWED, subject to the execution gates",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_1_verified_grant_allows",
+            "authority/tests/github_identity.rs::s_p3_05_1_reads_what_was_approved",
+            "authority/tests/github_identity.rs::s_p3_05_1_merged_pull_request_still_counts"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-2",
@@ -43354,7 +43759,18 @@
           "given": "an approval the real IdentityPort does not verify",
           "when": "registration is attempted and a matching request is evaluated",
           "then": "the registry does not accept it and the request is DENIED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_2_forged_approval_denied",
+            "authority/tests/github_identity.rs::s_p3_05_2_approval_taken_back_denies",
+            "authority/tests/github_identity.rs::s_p3_05_2_only_the_account_of_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_2_reference_has_one_form",
+            "authority/tests/github_identity.rs::s_p3_05_2_pull_request_has_to_stay_as_it_was",
+            "authority/tests/github_identity.rs::s_p3_05_2_pull_request_changes_only_the_grant",
+            "authority/tests/github_identity.rs::s_p3_05_2_unreadable_is_not_approved",
+            "authority/tests/github_identity.rs::s_p3_05_2_later_pages_count",
+            "authority/tests/github_identity.rs::s_p3_05_2_too_many_reviews_are_unknown"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-3",
@@ -43362,7 +43778,13 @@
           "given": "an otherwise valid grant but real certification fails",
           "when": "the request is evaluated",
           "then": "the decision is BLOCKED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_3_cert_fail_blocks",
+            "authority/tests/github_identity.rs::s_p3_05_3_another_program_or_policy",
+            "authority/tests/github_identity.rs::s_p3_05_3_certificate_is_for_its_subject",
+            "authority/tests/github_identity.rs::s_p3_05_3_unknown_certificate_denies"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-4",
@@ -43394,7 +43816,19 @@
           "given": "a revocation whose proof is missing, malformed or does not cover its content",
           "when": "it is submitted",
           "then": "it is refused, the grant is unchanged and the refusal is recorded",
-          "status": "None"
+          "tests": [
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unproven_revocation_refused",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_direct_call_is_refused_and_recorded",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unknown_or_malformed_is_refused",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unregistered_needs_proof",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_error_tells_the_cause",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_asks_for_the_approval_it_names",
+            "authority/tests/github_identity.rs::s_p3_05_7_revocation_not_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_7_unregistered_needs_the_owner_too",
+            "authority/tests/github_identity.rs::s_p3_05_7_name_of_the_subject",
+            "authority/tests/github_identity.rs::s_p3_05_7_one_approval_is_for_one_thing"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-8",
@@ -43402,7 +43836,24 @@
           "given": "a revocation with a valid proof from the Owner",
           "when": "a matching request is evaluated afterwards",
           "then": "the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled",
-          "status": "None"
+          "tests": [
+            "authority/tests/registry_revocation.rs::s_p3_05_8_proven_revocation",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_only_a_new_version_counts_again",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_asked_for_twice_is_recorded_once",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revocation_outlives_the_registry",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_before_it_is_registered",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_while_deciding",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_every_attempt_is_recorded",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_sent_operation_is_reconciled",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unreadable_revocations_grant_nothing",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_missing_file_is_not_made_anew",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unwritable_file_is_no_success",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unreadable_registry_revokes_nothing",
+            "authority/tests/github_identity.rs::s_p3_05_8_revocation_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_8_revoked_before_it_is_registered",
+            "authority/src/adapters/registry/revocation.rs::s_p3_05_8_own_line_not_found_is_no_success"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-9",
@@ -43410,7 +43861,16 @@
           "given": "an approved grant of which any field was changed afterwards",
           "when": "it is registered or evaluated",
           "then": "the approval is not verified and the request is DENIED",
-          "status": "None"
+          "tests": [
+            "authority/tests/github_identity.rs::s_p3_05_9_approval_bound_to_content",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_says_something_else",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_has_one_form",
+            "authority/tests/github_identity.rs::s_p3_05_9_another_file_is_none",
+            "authority/tests/github_identity.rs::s_p3_05_9_new_version_needs_its_own_approval",
+            "authority/tests/github_identity.rs::s_p3_05_9_approved_but_expired",
+            "authority/tests/github_identity.rs::s_p3_05_9_file_is_left_to_the_owner"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-10",
@@ -43476,7 +43936,12 @@
           "given": "the adapters source",
           "when": "it is scanned",
           "then": "no force_push, bypass, self_grant or self_modify identifier appears",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_1_no_forbidden_identifiers",
+            "authority/tests/structural.rs::s_p3_06_1_the_command_check_is_in_every_build",
+            "authority-runner/tests/structural.rs::s_p3_06_1_the_start_is_checked_in_every_build"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-2",
@@ -43502,7 +43967,10 @@
           "given": "the merge port and its real adapter",
           "when": "inspected at type level",
           "then": "no parameter can force, bypass protection or override the target beyond the specified merge",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_3_merge_port_narrow"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-4",
@@ -43510,7 +43978,10 @@
           "given": "the core, ports and app surfaces",
           "when": "inspected",
           "then": "no secrets-adapter credential type is exposed",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_4_no_cred_type_leak"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-5",
@@ -45193,14 +45664,18 @@
       "level": "Task",
       "title": "T11 真實 identity＋certification（驗證通過/偽造拒/憑證失敗）",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2026-12-26 授權 P3 Task 結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2026-12-27T11:26:38+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/443",
       "estimate": {
         "hours": 6
       },
@@ -45230,6 +45705,41 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8 測試期用 Owner 的 GitHub 帳號動作證明；D-P3-24＝A：Owner 以 PR 審查核准。可以開工。完成定義加上：內容固定放 settings/merge_grant.json，含 approval_ref 以外的 13 欄，核准用的 PR 只改這一個檔；審查的 commit、PR 目前的 head、讀取的 commit 必須相同；approval_ref 指出 PR、審查編號、commit，三者都核對，而且是 Owner 最新的有效審查；每個欄位各改一次都得到未核准；新版本要有自己的核准；登記時與每次判定時都核對。有效憑證＝引擎使用的憑證屬於 grant 的 subject 所對應的帳號編號，而且通過 T12c 的權限檢查；明確不符 → BLOCKED，讀不到 → DENIED。白名單只加兩種固定形狀的唯讀位址：固定 commit 的授權檔、憑證所屬的帳號，各有接受與不接受的測試。本卡完成前，任何 repo 的 mode 維持 off。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-05-1、-2、-3、-9。新增 adapters/github 的 identity（Owner 是否核准這份 grant）與 certification（引擎的憑證與執行中的程式、政策是否相符）。沒有改 ports/、core/、.feature、政策檔；沒有開 mode、沒有填 repo，目前沒有任何程式使用它們，測試只用替身。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "有效憑證（D-P3-24 之外的補充決定 1）：憑證的帳號編號必須是 grant 的 subject 對應的帳號，並通過 T12c 的權限檢查；明確不符是 BLOCKED，讀不到是 DENIED。指令白名單只多一個固定的唯讀位址 user。錯誤訊息不含 token 或帳號資料。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "授權檔（補充決定 2）：固定為 settings/merge_grant.json（本張不建立），只以核准的 commit 讀取，已在引擎內建的受保護清單內。那張 PR 要在指定的 repo、只改這一個檔，審查的 commit＝PR 目前的 head＝讀取的 commit；關閉而未合併不算核准。重複、多餘、大小寫不同的欄位與過大的檔案一律拒絕。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "approval_ref（補充決定 3）：只有一種寫法 pull/<編號>/review/<編號>/commit/<commit>，三者都核對，而且該筆必須仍是 Owner 最新的一筆有效審查。編號在審查後才有，所以檔案內是其餘 13 欄；連同 approval_ref 共 14 欄逐欄比對。登記時與每次判定時都重新讀取。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試再實作；之後故意改壞 68 種行為確認測試有效，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-01T18:35:36+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證後補一個測試：審查超過讀取上限 1000 筆時，結果是「不知道」，不當成完整清單。產品程式沒有改動；改壞這個上限時，測試會失敗。已合併最新的 main，兩邊的備註依時間保留。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #443 已 squash 合併（3c99a2c0），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：真實身分服務、Windows 以外平台。"
         }
       ],
       "history": [
@@ -45239,6 +45749,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2026-12-27T11:46:19+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #443 已合併（3c99a2c0）。"
         }
       ]
     },
@@ -45247,14 +45771,18 @@
       "level": "Task",
       "title": "T12 結構治理與掃描：無繞過識別字、merge 埠窄型別且無 force/bypass 參數、憑證型別不外漏、audit/log/error 無祕密",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2026-12-26 授權 P3 Task 結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2027-01-01T21:16:58+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/475",
       "estimate": {
         "hours": 4
       },
@@ -45286,6 +45814,26 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：完成定義加上：結構測試涵蓋有條件編譯的程式；啟動程序之前的白名單檢查，在任何建置設定下都必須存在。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-06-1、-3、-4、S-P3-02-3、-4、S-P3-03-5，只有測試，沒有改產品程式、ports/、core/、.feature。掃描方法放在 tests/support/source.rs，引擎與組裝 crate 各有一個 structural 測試檔。憑證型別與要檢查的檔案由原始碼得出，不寫死清單。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "有條件編譯：指令白名單與所有詢問它的程式不可有任何條件屬性；組裝 crate 只接受啟動程式那個檔案內五處與作業系統有關的寫法，都不在檢查與啟動之間。白名單檢查加上條件屬性時，測試不通過。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。測試針對既有程式，所以用故意改壞來證明有效，內容已還原。這些是原始碼與型別的檢查；執行時的值由各 adapter 既有的行為測試檢查。情境標 Red，等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #475 已 squash 合併（ce456266），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：Windows 以外平台的本機執行。"
         }
       ],
       "history": [
@@ -45295,6 +45843,20 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #475 已合併（ce456266）。"
         }
       ]
     },
@@ -46244,14 +46806,18 @@
       "level": "Task",
       "title": "T21 撤銷要有 Owner 證明並留稽核",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2026-12-26 授權 P3 Task 結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2027-01-01T19:18:28+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Green",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/473",
       "estimate": {
         "hours": 4
       },
@@ -46269,6 +46835,56 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-24 已決，等 T11 完成即可開工。撤銷紀錄另存一份，只能追加，含 grant_id、版本、原因、時間與 Owner 的證明；提供唯讀查詢供 T34 核對；重新啟動後仍然有效；撤銷紀錄讀不到、損壞或格式不明就不放行；白名單只加撤銷檔一種唯讀位址（固定路徑、指定 commit）；grant 資料與撤銷紀錄不一致時以撤銷為準。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-05-7、-8。adapters/registry 新增撤銷紀錄（revocation），真實 registry 讀取 grant 時最後才核對它。沒有改 ports/、core/、.feature、政策檔；沒有接到組裝程式、沒有開 mode，目前沒有任何程式使用它，測試只用替身。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "撤銷紀錄：另一個檔案，只能在後面追加。生效的撤銷含 grant_id、版本、原因、時間與 Owner 核准的位置；被拒的也留一筆，只寫 registry 已知的編號與固定的原因，不重複未經證明的內容。檔案遺失、損壞、格式不明或比之前短，每次查詢都是錯誤，等於沒有人有授權；不會自動重建。revocations() 提供唯讀查詢，供 T34 使用。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "證明：與授權相同，由 Owner 在只改一個檔的 PR 審查核准；檔案位置提議為 settings/merge_revocation.json（本張不建立），白名單只多這一個固定 commit 的唯讀位址。四個欄位逐欄比對，多一欄、少一欄都不算。為了重用 T11 的讀取方式，adapters/github/identity.rs 先做了一次不改行為的整理，這個檔不在 07 的檔案範圍表內。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "撤銷只針對指定的版本，之後不會再變成有效；新版本加上新的核准才會恢復。沒有登記過的版本不能撤銷。直接呼叫 revoke 一律拒絕並留紀錄。撤銷之後，已送出的操作停在 RECONCILE，不會重送。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試（只有介面），再提交實作；之後故意改壞 54 種行為確認測試有效，全部抓到（其中兩處互相備援，要一起改壞才看得出來），內容已還原。情境狀態等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次，這一版依回饋修正：撤銷先看 Owner 的核准，核准涵蓋內容就生效，不論該版本是否已經登記，之後也不能再登記；取代上面「沒有登記過的版本不能撤銷」。沒有登記的版本沒有 subject 可比，只少這一項比對；Owner 的帳號編號與「不是 PR 作者」仍然必要。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "拒絕時會說明原因（例如原因欄含換行或 tab），不重複送來的內容。另補一個測試：寫入後讀不到自己那一行時，不算成功。已合併最新的 main。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "本張不證明撤銷紀錄檔在重新啟動前後是完整的；開 mode 之前，要由 T34、T35 核對。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試再修正；之後對改動的部分故意改壞 26 種行為，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #473 已 squash 合併（d2e7a38d），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：斷電、網路磁碟、Windows 以外平台。"
         }
       ],
       "history": [
@@ -46278,6 +46894,20 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #473 已合併（d2e7a38d）。"
         }
       ]
     },
@@ -46369,15 +46999,17 @@
       "level": "Task",
       "title": "T24 真正啟動 `gh` 的 CommandRunner，放在組裝 crate 再注入引擎",
       "parentId": "S-P3-06",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2026-12-26 授權 P3 Task 結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-25T23:06:18+08:00",
       "startedAt": "2026-12-27T04:00:18+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/438",
       "estimate": {
         "hours": 4
@@ -46405,6 +47037,11 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：完成定義寫明：子程序的環境只放必要的變數，不讀使用者既有的 gh 設定與登入；啟動程序的同一處再檢查一次白名單；輸出超過上限或逾時回錯誤，不回部分內容。估計由 3 h 改為 4 h。真的 gh 能否在精簡環境下運作，由驗證者在 T13 之前用唯讀指令確認。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #438 已 squash 合併（0418097c），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：真的平台（由整合工單驗證）、Windows 以外平台。"
         }
       ],
       "history": [
@@ -46421,6 +47058,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #438；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #438 已合併（0418097c）。"
         }
       ]
     },
@@ -47214,15 +47858,17 @@
       "level": "Task",
       "title": "DOC：P3 第一次測試合併之前的補充規格與工單",
       "parentId": "S-P3-07",
-      "status": "In Review",
-      "light": "Green",
+      "completedAt": "2027-01-02T02:53:38+08:00",
+      "approvedBy": "Owner（2026-12-26 授權 P3 Task 結案；獨立驗證通過，非實作者）",
+      "status": "Done",
+      "light": "Blue",
       "createdAt": "2026-12-27T11:30:00+08:00",
       "startedAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "updatedAt": "2027-01-02T02:53:38+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
-      "ci": "Pending",
+      "ci": "Green",
       "prUrl": "https://github.com/roy791202/AIAD/pull/440",
       "estimate": {
         "hours": 4
@@ -47233,6 +47879,11 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "只改 docs/：P3 的 01～09、S-P3-01 與 S-P3-04～08 的 .feature、看板。把 Owner 2026-12-27 決定的 11 題（D-P3-16、17、20～26、拆卡、T19/T29/T30 延後）寫成規格；其餘做法是規格細節，列在 09 §9.7，隨本 PR 請 Owner 核准；新增 T34、T35、T36 與 6 條情境；S-P3-07-6、S-P3-08-2 的文字更新，其餘既有情境只更新上方的註解。沒有改程式與保護檔，沒有開啟任何能力。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 核准；加上之前 guard 不會通過。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "text": "結案：PR #440 已 squash 合併（c865e542），合併的版本 CI 四項通過，獨立驗證通過（驗證者不是本卡開發者）。未測：規格工單，不含程式。"
         }
       ],
       "history": [
@@ -47242,6 +47893,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "T13 之前的決定寫成規格；送獨立審查。"
+        },
+        {
+          "at": "2027-01-02T02:53:38+08:00",
+          "from": "In Review",
+          "to": "Done",
+          "by": "Owner（2027-01-02 授權結案；檔案由 Claude Opus 5.6 管理 session 代改，非任何一張卡的開發者）",
+          "note": "Owner 授權結案：PR #440 已合併（c865e542）。"
         }
       ]
     },

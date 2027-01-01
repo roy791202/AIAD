@@ -7,6 +7,7 @@ use eluslot_authority::adapters::clock_fixed::FixedClock;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
 use eluslot_authority::adapters::platform_fake::FakePlatformStatus;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
+use eluslot_authority::adapters::registry::revocation::Revocations;
 use eluslot_authority::adapters::registry::FileRegistry;
 use eluslot_authority::adapters::registry_mem::InMemoryRegistry;
 use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
@@ -26,10 +27,18 @@ fn no_file(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("registry_file");
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join(format!("{name}.jsonl"));
-    if file.exists() {
-        fs::remove_file(&file).unwrap();
+    for file in [&file, &file.with_extension("revoked")] {
+        if file.exists() {
+            fs::remove_file(file).unwrap();
+        }
     }
+    Revocations::create(file.with_extension("revoked")).unwrap();
     file
+}
+
+/// Those of this registry. Here the Owner approves none; see `registry_revocation.rs`.
+fn revocations(file: &Path) -> Revocations {
+    Revocations::open(file.with_extension("revoked"), Arc::new(|_, _| Ok(None))).unwrap()
 }
 
 /// A registry with nothing in it.
@@ -47,7 +56,7 @@ fn identity() -> MockIdentity {
 
 fn opened_with(file: &Path, repositories: &[&str]) -> Result<FileRegistry, PortError> {
     let names = repositories.iter().map(|name| (*name).to_owned());
-    FileRegistry::open(file, Arc::new(identity()), names)
+    FileRegistry::open(file, Arc::new(identity()), names, revocations(file))
 }
 
 fn open(file: &Path) -> FileRegistry {
@@ -388,7 +397,9 @@ fn s_p3_05_5_missing_file_is_not_made_anew() {
     assert!(!file.exists());
     for bad in [file.join("x"), file.parent().unwrap().to_owned()] {
         assert!(FileRegistry::create(&bad).is_err());
-        assert_unavailable(opened_with(&bad, &[REPOSITORY]).map(|_| ()), "no file");
+        let names = [REPOSITORY.to_owned()];
+        let opened = FileRegistry::open(&bad, Arc::new(identity()), names, revocations(&file));
+        assert_unavailable(opened.map(|_| ()), "no file");
     }
 }
 
@@ -409,7 +420,7 @@ impl IdentityPort for Remover {
 fn s_p3_05_5_file_removed_while_registering_stays_away() {
     let file = new_file("removed_meanwhile");
     let (identity, names) = (Arc::new(Remover(file.clone())), [REPOSITORY.to_owned()]);
-    let mut registry = FileRegistry::open(&file, identity, names).unwrap();
+    let mut registry = FileRegistry::open(&file, identity, names, revocations(&file)).unwrap();
     assert_unavailable(registry.register_verified(grant("G1", 1)), "removed");
     assert!(!file.exists());
 }
@@ -473,7 +484,8 @@ fn s_p3_05_6_rejects_unverified_registration() {
     silent.set_unavailable(true);
     for identity in [MockIdentity::default(), of_another, only_approved, silent] {
         let names = [REPOSITORY.to_owned()];
-        let mut registry = FileRegistry::open(&file, Arc::new(identity), names).unwrap();
+        let mut registry =
+            FileRegistry::open(&file, Arc::new(identity), names, revocations(&file)).unwrap();
         let result = registry.register_verified(grant("G1", 1));
         assert_rejected(result, "not verified");
     }

@@ -486,8 +486,10 @@ impl DispatchHost {
     }
 
     /// Production Live CLI: StdProcess via EXEC `real-spawn` (never UI→adapter).
+    /// The path of the tool is checked again at every start (PD-AGENT-LAUNCH-CHECK-01).
     pub fn wire_cli_live(&mut self, settings: CliAgentSettings) -> Result<(), String> {
-        self.wire_cli_live_process(settings, Box::new(StdProcess::new()))
+        let process = crate::tool_path::CheckedStart(StdProcess::new());
+        self.wire_cli_live_process(settings, Box::new(process))
     }
 
     /// Read-only CLI settings currently wired into EXEC.

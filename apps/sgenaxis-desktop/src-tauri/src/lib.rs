@@ -28,6 +28,7 @@ mod commands;
 mod dispatch;
 mod document_identity;
 mod dto;
+mod git_file_save;
 mod git_index_commit;
 #[cfg(test)]
 mod mcp_stdio;
@@ -35,6 +36,7 @@ mod os_random;
 mod pd_report_call;
 mod project_file_open;
 mod project_output;
+mod tool_path;
 mod wizard_calls;
 #[cfg(all(test, windows))]
 mod wizard_calls_tests;
