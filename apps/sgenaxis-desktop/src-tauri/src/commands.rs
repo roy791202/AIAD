@@ -1288,6 +1288,7 @@ fn settings_reason(error: eluslot_host::HostError) -> String {
     use eluslot_host::HostError;
     match error {
         HostError::Lifecycle(_) => "程式正在關閉".into(),
+        HostError::SettingsUnread => error.to_string(),
         HostError::Settings(detail) => format!("設定的內容不正確（{detail}）"),
         other => format!("無法寫入設定檔（{other}）"),
     }

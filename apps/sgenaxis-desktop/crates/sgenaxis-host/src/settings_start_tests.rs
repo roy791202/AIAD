@@ -1,3 +1,6 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use eluslot_adapters::compose::boxed_deploy_fake;
 use eluslot_adapters::{BoxedPorts, FakeFileSystem};
 use eluslot_ports::{FileSystemPort, PathPort, PortError};
@@ -17,21 +20,21 @@ const TOOLS: [(&str, &str, &str); 4] = [
 #[derive(Clone, Default)]
 struct Files {
     inner: FakeFileSystem,
-    unreadable: bool,
+    unreadable: Arc<AtomicBool>,
     unwritable: bool,
 }
 
 impl FileSystemPort for Files {
     fn exists(&self, path: &str) -> Result<bool, PortError> {
         // As the real one: what cannot be read is reported as missing.
-        Ok(!self.unreadable && self.inner.exists(path)?)
+        Ok(!self.unreadable.load(Ordering::Relaxed) && self.inner.exists(path)?)
     }
     fn read_to_string(&self, path: &str) -> Result<String, PortError> {
         self.read(path)
             .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
     fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
-        if self.unreadable {
+        if self.unreadable.load(Ordering::Relaxed) {
             return Err(PortError::PermissionDenied(path.into()));
         }
         self.inner.read(path)
@@ -298,16 +301,26 @@ fn a_save_without_a_copy_does_not_touch_a_damaged_file() {
 
 #[test]
 fn an_unreadable_file_starts_with_defaults_and_is_never_replaced() {
-    let mut files = holding(own().to_string());
-    files.unreadable = true;
+    let files = holding(own().to_string());
+    files.unreadable.store(true, Ordering::Relaxed);
     let mut root = start_and_close(&files);
     assert_eq!(root.host_settings(), &HostSettings::defaults());
     let notice = root.start_notice().unwrap();
-    assert!(notice.contains(&settings_path()) && notice.contains("無法儲存"), "{notice}");
+    assert!(notice.contains(&settings_path()) && notice.contains("重新啟動程式"), "{notice}");
     assert!(!notice.contains("舊檔"), "{notice}");
-    let next = root.host_settings().clone();
-    assert!(root.set_host_settings(next).is_err());
-    assert_eq!(on_disk(&files), own().to_string().into_bytes());
+    // Also not when it can be read again: the app does not know what is in it.
+    for unreadable in [true, false] {
+        files.unreadable.store(unreadable, Ordering::Relaxed);
+        let next = root.host_settings().clone();
+        let error = root.set_host_settings(next).unwrap_err().to_string();
+        assert!(error.contains("重新啟動程式"), "{error}");
+        assert_eq!(on_disk(&files), own().to_string().into_bytes());
+        assert_eq!(files.inner.write_count(), 0);
+        assert!(files.inner.read(&format!("{}.old-1", settings_path())).is_err());
+    }
+    files.inner.seed("/tools/codex.exe", b"");
+    let again = boot(&files);
+    assert_eq!((in_memory(&again), again.start_notice()), (own(), None));
 }
 
 #[test]
@@ -487,19 +500,62 @@ fn an_older_file_keeps_what_it_has() {
 }
 
 #[test]
-fn a_newer_file_and_one_from_an_editor_start() {
-    let mut newer = own();
-    newer["version"] = json!(99);
-    newer["later"] = json!({ "a": 1 });
-    let text = newer.to_string();
-    for bytes in [text.clone(), format!("\u{feff}{text}")] {
+fn a_file_from_an_editor_starts() {
+    let bytes = format!("\u{feff}{}", own());
+    let files = holding(&bytes);
+    files.inner.seed("/tools/codex.exe", b"");
+    let mut root = boot(&files);
+    assert_eq!((in_memory(&root), root.start_notice()), (own(), None));
+    root.shutdown().unwrap();
+    assert_eq!(on_disk(&files), bytes.into_bytes());
+}
+
+#[test]
+fn a_file_with_more_than_this_version_knows_is_kept() {
+    let more = |pointer: &str| {
+        let mut file = own();
+        file.pointer_mut(pointer).unwrap()["later"] = json!("own-secret");
+        file
+    };
+    for stored in [
+        with("/version", json!(HOST_SETTINGS_VERSION + 1)),
+        more(""),
+        more("/agent"),
+        more("/agent/cli/codex"),
+        more("/agent/mcp"),
+    ] {
+        let bytes = stored.to_string().into_bytes();
         let files = holding(&bytes);
         files.inner.seed("/tools/codex.exe", b"");
-        let mut root = boot(&files);
-        assert_eq!(root.host_settings().locale, "zh-TW");
-        assert!(root.host_settings().agent_active);
+        let mut root = start_and_close(&files);
+        // All that this version knows is used, Live too.
+        let mut expected = own();
+        expected["version"] = stored["version"].clone();
+        assert_eq!(in_memory(&root), expected);
+        let notice = root.start_notice().unwrap();
+        for part in ["較新的版本", "舊檔", &settings_path()] {
+            assert!(notice.contains(part), "{notice}");
+        }
+        assert!(!notice.contains("own-secret") && !notice.contains("Live"), "{notice}");
+        let next = root.host_settings().clone();
+        root.set_host_settings(next).unwrap();
+        let copy = format!("{}.old-1", settings_path());
+        assert_eq!(files.inner.read(&copy).unwrap(), bytes);
         assert_eq!(root.start_notice(), None);
-        root.shutdown().unwrap();
-        assert_eq!(on_disk(&files), bytes.into_bytes());
     }
+}
+
+/// S-BOARD-LIVE-JSON-02-5: the board path is the one thing that is stored at the start.
+#[test]
+fn in_a_healthy_file_only_the_board_path_changes() {
+    let files = holding(own().to_string());
+    files.inner.seed("/tools/codex.exe", b"");
+    let mut root = boot(&files);
+    let mut next = root.host_settings().clone();
+    next.board_path = "docs/board.json".into();
+    root.set_host_settings_unasked(next).unwrap();
+    root.shutdown().unwrap();
+    let disk: Value = serde_json::from_slice(&on_disk(&files)).unwrap();
+    assert_eq!(disk, with("/board_path", json!("docs/board.json")));
+    assert!(files.inner.read(&format!("{}.old-1", settings_path())).is_err());
 }

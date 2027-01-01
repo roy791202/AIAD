@@ -136,6 +136,14 @@ fn a_program_that_can_be_used_keeps_live_on() {
 }
 
 #[test]
+fn a_file_that_could_not_be_read_asks_for_a_restart() {
+    let reason = settings_reason(eluslot_host::HostError::SettingsUnread);
+    let said = not_saved(reason);
+    assert!(said.contains("重新啟動程式") && said.contains("設定沒有儲存"), "{said}");
+    assert!(!said.contains("無法寫入") && !said.contains('（'), "{said}");
+}
+
+#[test]
 fn the_notice_stays_after_another_setting_is_saved() {
     let files = FakeFileSystem::new();
     stored(&files, "claude", "short-name");
