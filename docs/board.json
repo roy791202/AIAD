@@ -43464,7 +43464,19 @@
           "given": "a revocation whose proof is missing, malformed or does not cover its content",
           "when": "it is submitted",
           "then": "it is refused, the grant is unchanged and the refusal is recorded",
-          "status": "None"
+          "tests": [
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unproven_revocation_refused",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_direct_call_is_refused_and_recorded",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unknown_or_malformed_is_refused",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unregistered_needs_proof",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_error_tells_the_cause",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_asks_for_the_approval_it_names",
+            "authority/tests/github_identity.rs::s_p3_05_7_revocation_not_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_7_unregistered_needs_the_owner_too",
+            "authority/tests/github_identity.rs::s_p3_05_7_name_of_the_subject",
+            "authority/tests/github_identity.rs::s_p3_05_7_one_approval_is_for_one_thing"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-8",
@@ -43472,7 +43484,24 @@
           "given": "a revocation with a valid proof from the Owner",
           "when": "a matching request is evaluated afterwards",
           "then": "the decision is DENIED, the revocation is recorded, and an operation already sent is reconciled",
-          "status": "None"
+          "tests": [
+            "authority/tests/registry_revocation.rs::s_p3_05_8_proven_revocation",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_only_a_new_version_counts_again",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_asked_for_twice_is_recorded_once",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revocation_outlives_the_registry",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_before_it_is_registered",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_while_deciding",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_every_attempt_is_recorded",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_sent_operation_is_reconciled",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unreadable_revocations_grant_nothing",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_missing_file_is_not_made_anew",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unwritable_file_is_no_success",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_unreadable_registry_revokes_nothing",
+            "authority/tests/github_identity.rs::s_p3_05_8_revocation_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_8_revoked_before_it_is_registered",
+            "authority/src/adapters/registry/revocation.rs::s_p3_05_8_own_line_not_found_is_no_success"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-05-9",
@@ -46362,14 +46391,16 @@
       "level": "Task",
       "title": "T21 撤銷要有 Owner 證明並留稽核",
       "parentId": "S-P3-05",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2027-01-01T19:18:28+08:00",
+      "updatedAt": "2027-01-01T21:22:12+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/473",
       "estimate": {
         "hours": 4
       },
@@ -46387,6 +46418,51 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：D-P3-8、D-P3-24 已決，等 T11 完成即可開工。撤銷紀錄另存一份，只能追加，含 grant_id、版本、原因、時間與 Owner 的證明；提供唯讀查詢供 T34 核對；重新啟動後仍然有效；撤銷紀錄讀不到、損壞或格式不明就不放行；白名單只加撤銷檔一種唯讀位址（固定路徑、指定 commit）；grant 資料與撤銷紀錄不一致時以撤銷為準。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-05-7、-8。adapters/registry 新增撤銷紀錄（revocation），真實 registry 讀取 grant 時最後才核對它。沒有改 ports/、core/、.feature、政策檔；沒有接到組裝程式、沒有開 mode，目前沒有任何程式使用它，測試只用替身。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "撤銷紀錄：另一個檔案，只能在後面追加。生效的撤銷含 grant_id、版本、原因、時間與 Owner 核准的位置；被拒的也留一筆，只寫 registry 已知的編號與固定的原因，不重複未經證明的內容。檔案遺失、損壞、格式不明或比之前短，每次查詢都是錯誤，等於沒有人有授權；不會自動重建。revocations() 提供唯讀查詢，供 T34 使用。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "證明：與授權相同，由 Owner 在只改一個檔的 PR 審查核准；檔案位置提議為 settings/merge_revocation.json（本張不建立），白名單只多這一個固定 commit 的唯讀位址。四個欄位逐欄比對，多一欄、少一欄都不算。為了重用 T11 的讀取方式，adapters/github/identity.rs 先做了一次不改行為的整理，這個檔不在 07 的檔案範圍表內。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "撤銷只針對指定的版本，之後不會再變成有效；新版本加上新的核准才會恢復。沒有登記過的版本不能撤銷。直接呼叫 revoke 一律拒絕並留紀錄。撤銷之後，已送出的操作停在 RECONCILE，不會重送。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試（只有介面），再提交實作；之後故意改壞 54 種行為確認測試有效，全部抓到（其中兩處互相備援，要一起改壞才看得出來），內容已還原。情境狀態等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次，這一版依回饋修正：撤銷先看 Owner 的核准，核准涵蓋內容就生效，不論該版本是否已經登記，之後也不能再登記；取代上面「沒有登記過的版本不能撤銷」。沒有登記的版本沒有 subject 可比，只少這一項比對；Owner 的帳號編號與「不是 PR 作者」仍然必要。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "拒絕時會說明原因（例如原因欄含換行或 tab），不重複送來的內容。另補一個測試：寫入後讀不到自己那一行時，不算成功。已合併最新的 main。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "本張不證明撤銷紀錄檔在重新啟動前後是完整的；開 mode 之前，要由 T34、T35 核對。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試再修正；之後對改動的部分故意改壞 26 種行為，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
         }
       ],
       "history": [
@@ -46396,6 +46472,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-SPEC-GAPS-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-01T20:05:01+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
