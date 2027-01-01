@@ -39,7 +39,7 @@ impl Caller {
         })
     }
 
-    fn is_product_window(&self) -> bool {
+    pub(crate) fn is_product_window(&self) -> bool {
         guard_owner_caller_allowed(&self.label, &self.scheme, &self.host, self.port)
     }
 }

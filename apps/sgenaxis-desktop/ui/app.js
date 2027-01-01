@@ -1648,15 +1648,23 @@
     const dto = await invoke("host_set_settings", {
       uiTheme: cur.ui_theme || "system",
       locale: cur.locale || "en",
-      // An earlier version could write its example board; it does not follow the new binding.
-      boardPath: cur.board_path === "PROJECT-BOARD.xml" ? "" : cur.board_path || null,
+      boardPath: cur.board_path || null,
       projectRoot: path,
     });
     if (leave && leave.commit) await leave.commit("memory");
     applyProjectBindingFromDto(dto);
     applySettingsDto(dto);
     if (window.ProjectPreferencesUI) window.ProjectPreferencesUI.refresh();
-    toast("已綁定專案：" + path);
+    // The host clears the board of the example project if there is no such file in this project.
+    const cleared = cur.board_path && !dto.board_path;
+    if (cleared) {
+      const boardInput = document.getElementById("board-path-input");
+      if (boardInput) boardInput.value = "";
+    }
+    toast(
+      "已綁定專案：" + path +
+        (cleared ? "。專案裡沒有範例看板 " + cur.board_path + "，已清空看板路徑。" : "")
+    );
     setStatus("host_set_settings project_root ok");
     await onProjectBound(path, { replace: replace });
   }
@@ -16168,14 +16176,35 @@
     updateModeBadge(mode === "live");
   }
 
-  /** PD-SETTINGS-SAVE-01: stores only the fields in `patch` ({ui_theme, locale}); all other settings stay. */
+  /** Stores only the fields in `patch` ({ui_theme, locale, agent}); all other settings stay. */
   async function saveHostSettingsFields(patch) {
-    const cur = await invoke("host_get_settings");
-    const dto = await invoke("host_set_settings", {
-      uiTheme: patch.ui_theme || cur.ui_theme,
-      locale: patch.locale || cur.locale,
-    });
-    applySettingsDto(dto);
+    let dto = await invoke("host_get_settings");
+    try {
+      if (patch.agent) {
+        const mcp = dto.agent_mcp;
+        dto = await invoke("host_set_agent_settings", {
+          args: {
+            activate: !!dto.agent_active,
+            ...dto.agent_cli,
+            transport: mcp.transport,
+            server_name: mcp.server_name,
+            endpoint: mcp.endpoint,
+            approved_tools: mcp.approved_tools,
+            secret_token: null,
+            ...patch.agent,
+          },
+        });
+      }
+      if (patch.ui_theme || patch.locale) {
+        dto = await invoke("host_set_settings", {
+          uiTheme: patch.ui_theme || dto.ui_theme,
+          locale: patch.locale || dto.locale,
+        });
+      }
+    } finally {
+      // Also after a failure: the page shows what the host has now.
+      applySettingsDto(dto);
+    }
     return dto;
   }
 
