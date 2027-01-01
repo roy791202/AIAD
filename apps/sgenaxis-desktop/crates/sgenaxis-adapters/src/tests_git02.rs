@@ -374,42 +374,6 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(work.parent().unwrap());
     }
 
-    #[test]
-    fn std_write_ignore_writes_root_gitignore_without_untracking() {
-        let (work, _bare) = make_worktree_with_bare_remote();
-        let repo = work.to_str().unwrap();
-        fs::write(work.join("keep.txt"), "tracked\n").unwrap();
-        git(&work, &["add", "keep.txt"]);
-        git(&work, &["commit", "-m", "keep tracked"]);
-
-        let w = StdGitWrite::new();
-        w.set_ignore(repo, "keep.txt\n", GitWriteApproval::denied())
-            .expect_err("denied ignore must not mutate");
-        assert!(
-            !work.join(".gitignore").exists() || {
-                let body = fs::read_to_string(work.join(".gitignore")).unwrap_or_default();
-                !body.contains("keep.txt")
-            }
-        );
-
-        w.set_ignore(repo, "keep.txt\n*.tmp\n", GitWriteApproval::granted())
-            .expect("approved ignore");
-        let body = fs::read_to_string(work.join(".gitignore")).expect("gitignore written");
-        assert_eq!(body, "keep.txt\n*.tmp\n");
-
-        let tracked = Command::new("git")
-            .args(["-C", repo, "ls-files", "--", "keep.txt"])
-            .output()
-            .unwrap();
-        assert_eq!(
-            String::from_utf8_lossy(&tracked.stdout).trim(),
-            "keep.txt",
-            "writing .gitignore must not stop tracking existing files"
-        );
-
-        let _ = fs::remove_dir_all(work.parent().unwrap());
-    }
-
     fn stash_list(repo: &str) -> String {
         let out = Command::new("git")
             .args(["-C", repo, "stash", "list"])

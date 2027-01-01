@@ -73,6 +73,7 @@ use crate::dto::{
     SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
     StartRunResult, UpsertTaskArgs, WorkItemGateArgs,
 };
+use crate::git_file_save::GitFiles;
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
 };
@@ -1817,6 +1818,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
                     kind: f.kind.clone(),
                     ours: f.ours.clone(),
                     theirs: f.theirs.clone(),
+                    digest: f.digest.clone(),
+                    note: f.note.clone(),
                 })
                 .collect(),
         },
@@ -1824,6 +1827,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
             author: summary.settings.author.clone(),
             email: summary.settings.email.clone(),
             ignore: summary.settings.ignore.clone(),
+            ignore_digest: summary.settings.ignore_digest.clone(),
+            ignore_note: summary.settings.ignore_note.clone(),
         },
         // Host sets true only with approving GitWritePort; each write still needs approval.
         writes_enabled,
@@ -2252,11 +2257,15 @@ fn perform_git_write_identity(
     }
 }
 
-/// Soft-gated ignore: unapproved never mutates; approved writes via port.
+/// "；原檔備份：…" when a file was replaced.
+fn backup_note(backup: Option<String>) -> String {
+    backup.map_or_else(String::new, |path| format!("；原檔備份：{path}"))
+}
+
+/// Soft-gated ignore: unapproved never mutates; approved runs `save`, which gives the path
+/// of the backup.
 fn perform_git_write_ignore(
-    write: &dyn GitWritePort,
-    repo: &str,
-    ignore: &str,
+    save: impl FnOnce() -> Result<Option<String>, String>,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if !approved {
@@ -2267,17 +2276,17 @@ fn perform_git_write_ignore(
             local_preserved: true,
         });
     }
-    match write.set_ignore(repo, ignore, GitWriteApproval::granted()) {
-        Ok(()) => Ok(GitWriteResultDto {
+    match save() {
+        Ok(backup) => Ok(GitWriteResultDto {
             ok: true,
             op: "ignore".into(),
-            message: "ignore ok".into(),
+            message: format!(".gitignore 已儲存{}", backup_note(backup)),
             local_preserved: true,
         }),
-        Err(e) => Ok(GitWriteResultDto {
+        Err(message) => Ok(GitWriteResultDto {
             ok: false,
             op: "ignore".into(),
-            message: e.to_string(),
+            message,
             local_preserved: true,
         }),
     }
@@ -2326,7 +2335,9 @@ pub fn git_write_ignore(
             local_preserved: true,
         });
     }
-    perform_git_write_ignore(root.git_write(), &repo, &args.ignore, args.approved)
+    let save =
+        || git_files(&root, &repo).save_ignore(args.expected_digest.as_deref(), &args.ignore);
+    perform_git_write_ignore(save, args.approved)
 }
 
 /// `stash@{N}` only — never flags (`-q`, `--index`) or other stash verbs.
@@ -3858,28 +3869,21 @@ fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
-fn write_conflict_resolution(repo: &str, rel: &str, contents: &str) -> Result<(), String> {
-    if contents.is_empty() {
-        return Ok(());
+fn git_files<'a>(root: &'a CompositionRoot, repo: &'a str) -> GitFiles<'a> {
+    GitFiles {
+        git: root.git(),
+        fs: root.fs(),
+        current_root: root.host_settings().bound_project_root(),
+        repo,
     }
-    if contents.contains('\0') {
-        return Err("conflict file must be text".into());
-    }
-    if contents.len() > 1_048_576 {
-        return Err("conflict file too large".into());
-    }
-    let path = Path::new(repo).join(rel);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(&path, contents).map_err(|e| e.to_string())
 }
 
+/// `save` writes the result and gives the path of the backup; then the file is staged.
 fn perform_git_write_conflict_save(
     write: &dyn GitWritePort,
     repo: &str,
     path: &str,
-    contents: &str,
+    save: impl FnOnce() -> Result<Option<String>, String>,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if conflict_path_out_of_scope(path) {
@@ -3901,21 +3905,24 @@ fn perform_git_write_conflict_save(
             local_preserved: true,
         });
     }
-    write_conflict_resolution(repo, path.trim(), contents)?;
-    match write.conflict_save(repo, path.trim(), GitWriteApproval::granted()) {
-        Ok(()) => Ok(GitWriteResultDto {
-            ok: true,
-            op: "conflict-save".into(),
-            message: "conflict-save ok".into(),
-            local_preserved: true,
-        }),
-        Err(e) => Ok(GitWriteResultDto {
-            ok: false,
-            op: "conflict-save".into(),
-            message: e.to_string(),
-            local_preserved: true,
-        }),
-    }
+    let (ok, message) = match save() {
+        Err(message) => (false, message),
+        Ok(backup) => {
+            let written = backup.is_some();
+            let note = backup_note(backup);
+            match write.conflict_save(repo, path, GitWriteApproval::granted()) {
+                Ok(()) => (true, format!("已儲存並暫存 {path}{note}")),
+                Err(e) if written => (false, format!("{path} 已寫入，但沒有暫存：{e}{note}")),
+                Err(e) => (false, format!("{path} 沒有暫存：{e}")),
+            }
+        }
+    };
+    Ok(GitWriteResultDto {
+        ok,
+        op: "conflict-save".into(),
+        message,
+        local_preserved: true,
+    })
 }
 
 fn perform_git_write_conflict_continue(
@@ -4026,7 +4033,10 @@ pub fn git_write_conflict_save(
         root.git_write(),
         &repo,
         &args.path,
-        &args.contents,
+        || {
+            let seen = args.expected_digest.as_deref();
+            git_files(&root, &repo).save_conflict(&args.path, seen, args.contents.as_deref())
+        },
         args.approved,
     )
 }
@@ -5032,6 +5042,8 @@ mod git_ui_tests {
                     kind: "雙方皆修改".into(),
                     ours: "status: ready".into(),
                     theirs: "status: idle".into(),
+                    digest: Some("d1".into()),
+                    note: "n1".into(),
                 }],
             },
         );
@@ -5046,6 +5058,8 @@ mod git_ui_tests {
         assert_eq!(dto.conflict.files[0].code, "UU");
         assert_eq!(dto.conflict.files[0].ours, "status: ready");
         assert_eq!(dto.conflict.files[0].theirs, "status: idle");
+        assert_eq!(dto.conflict.files[0].digest.as_deref(), Some("d1"));
+        assert_eq!(dto.conflict.files[0].note, "n1");
     }
 
     // PD-GIT-SETTINGS-01 RED: DTO must flatten local identity + .gitignore.
@@ -5068,6 +5082,8 @@ mod git_ui_tests {
                 author: "Example Developer".into(),
                 email: "dev@example.invalid".into(),
                 ignore: "node_modules/\ndist/\n".into(),
+                ignore_digest: Some("d2".into()),
+                ignore_note: "n2".into(),
             },
         );
         let summary = summarize_worktree(&git, "/r", 5).unwrap();
@@ -5075,6 +5091,8 @@ mod git_ui_tests {
         assert_eq!(dto.settings.author, "Example Developer");
         assert_eq!(dto.settings.email, "dev@example.invalid");
         assert_eq!(dto.settings.ignore, "node_modules/\ndist/\n");
+        assert_eq!(dto.settings.ignore_digest.as_deref(), Some("d2"));
+        assert_eq!(dto.settings.ignore_note, "n2");
     }
 
     // PD-GIT-HISTORY-01 RED: DTO must flatten commit author + date from the summary.
@@ -5203,13 +5221,15 @@ mod git_ui_tests {
             Some(("Ada".into(), "ada@example.invalid".into()))
         );
 
-        let denied_ig = perform_git_write_ignore(&w, "/r", "target/\n", false).unwrap();
+        let denied_ig = perform_git_write_ignore(|| panic!("not approved"), false).unwrap();
         assert!(!denied_ig.ok);
-        assert!(w.last_ignore("/r").is_none());
-        let ok_ig = perform_git_write_ignore(&w, "/r", "target/\n", true).unwrap();
+        let ok_ig = perform_git_write_ignore(|| Ok(Some("copy.1".into())), true).unwrap();
         assert!(ok_ig.ok);
         assert_eq!(ok_ig.op, "ignore");
-        assert_eq!(w.last_ignore("/r").as_deref(), Some("target/\n"));
+        assert!(ok_ig.message.contains("copy.1"));
+        let failed = perform_git_write_ignore(|| Err("reason".into()), true).unwrap();
+        assert!(!failed.ok);
+        assert_eq!(failed.message, "reason");
     }
 
     #[test]
@@ -6535,24 +6555,36 @@ mod git_ui_tests {
         assert!(!is_allowed("git_reset_hard"));
 
         let w = FakeGitWrite::new();
-        let denied = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "ok\n", false).unwrap();
+        let never = || panic!("nothing is written");
+        let denied = perform_git_write_conflict_save(&w, "/r", "src/a.rs", never, false).unwrap();
         assert!(!denied.ok);
         assert!(denied.local_preserved);
         assert!(w.last_conflict_save("/r").is_none());
 
-        let empty = perform_git_write_conflict_save(&w, "/r", "  ", "ok\n", true).unwrap();
+        let empty = perform_git_write_conflict_save(&w, "/r", "  ", never, true).unwrap();
         assert!(!empty.ok);
-        let widen = perform_git_write_conflict_save(&w, "/r", ".", "ok\n", true).unwrap_err();
+        let widen = perform_git_write_conflict_save(&w, "/r", ".", never, true).unwrap_err();
         assert!(widen.contains("out of scope"));
-        let all = perform_git_write_conflict_save(&w, "/r", "-A", "ok\n", true).unwrap_err();
+        let all = perform_git_write_conflict_save(&w, "/r", "-A", never, true).unwrap_err();
         assert!(all.contains("out of scope"));
 
-        let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "ok\n", true).unwrap();
+        let kept = || Ok(None);
+        let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", kept, true).unwrap();
         assert!(!missing.ok);
         assert!(missing.message.contains("no in-progress"));
+        assert!(!missing.message.contains("已寫入"));
+        let copied = || Ok(Some("copy.1".into()));
+        let half = perform_git_write_conflict_save(&w, "/r", "src/a.rs", copied, true).unwrap();
+        assert!(!half.ok, "written, but not staged");
+        assert!(half.message.contains("已寫入") && half.message.contains("copy.1"));
 
         w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
-        let saved = perform_git_write_conflict_save(&w, "/r", "src/a.rs", "", true).unwrap();
+        let refused = || Err("reason".into());
+        let failed = perform_git_write_conflict_save(&w, "/r", "src/a.rs", refused, true).unwrap();
+        assert_eq!((failed.ok, failed.message.as_str()), (false, "reason"));
+        assert!(w.last_conflict_save("/r").is_none(), "not staged");
+        let saved = perform_git_write_conflict_save(&w, "/r", "src/a.rs", copied, true).unwrap();
+        assert!(saved.message.contains("copy.1"));
         assert!(saved.ok);
         assert_eq!(saved.op, "conflict-save");
         assert_eq!(w.last_conflict_save("/r").as_deref(), Some("src/a.rs"));

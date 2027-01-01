@@ -217,6 +217,18 @@ permissions = [
   "allow-host-request-shutdown",
   "allow-import-preview",
   "allow-git-workbench",
+  "allow-deploy-status",
+  "allow-deploy-check",
+  "allow-list-artifacts",
+  "allow-project-preferences",
+  "allow-project-wizard",
+]
+
+[[set]]
+identifier = "git-write"
+description = "PD-GIT-MAIN-WINDOW-01: every command that changes a Git repository (main window only)"
+permissions = [
+  "allow-git-index-commit",
   "allow-git-switch",
   "allow-git-commit",
   "allow-git-push",
@@ -236,9 +248,4 @@ permissions = [
   "allow-git-fetch-prune",
   "allow-git-pull-ff",
   "allow-git-conflict",
-  "allow-deploy-status",
-  "allow-deploy-check",
-  "allow-list-artifacts",
-  "allow-project-preferences",
-  "allow-project-wizard",
 ]
