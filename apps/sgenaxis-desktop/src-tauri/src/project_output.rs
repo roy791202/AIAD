@@ -12,7 +12,6 @@ use eluslot_host::{
     build_preview_file, save_design_file, save_scene_text, DesignDoc, Replaces, SavedDocument,
 };
 use eluslot_ports::{FileSystemPort, PortError};
-use eluslot_spec::project_preferences::PREFERENCES_PATH;
 
 use crate::dispatch::DispatchHost;
 use crate::dto::DocumentAdoptErrorDto;
@@ -60,12 +59,6 @@ impl<'a> ProjectOutput<'a> {
             }
         }
         result
-    }
-
-    /// The file `rel` of the project `root`, as the caller names it, can be written.
-    fn confirm_target(&self, root: &str, rel: &str) -> Result<(), String> {
-        self.confirm_file(&Path::new(root).join(rel.trim()))
-            .map_err(|e| e.to_string())
     }
 
     /// `place` is resolved and exists; `below` it does not.
@@ -241,8 +234,6 @@ pub(crate) fn write_design(
     }
     output.area = Some(output.root.join(DESIGN_FOLDER));
     output.run(|fs| {
-        // Before the file there is compared.
-        fs.confirm_target(requested_root, rel)?;
         save_design_file(fs, requested_root, rel, replaces, doc).map_err(|e| e.to_string())
     })
 }
@@ -257,7 +248,6 @@ pub(crate) fn write_scene(
     text: &str,
 ) -> Result<SavedDocument, String> {
     ProjectOutput::new(fs, current_root, requested_root)?.run(|fs| {
-        fs.confirm_target(requested_root, rel)?;
         save_scene_text(fs, requested_root, rel, replaces, text).map_err(|e| e.to_string())
     })
 }
@@ -275,10 +265,8 @@ pub(crate) fn write_preferences(
     if current != requested_root {
         return DispatchHost::project_policy_save(fs, current, requested_root, digest, draft);
     }
-    ProjectOutput::new(fs, current_root, requested_root)?.run(|fs| {
-        fs.confirm_target(requested_root, PREFERENCES_PATH)?;
-        DispatchHost::project_policy_save(fs, current, requested_root, digest, draft)
-    })
+    ProjectOutput::new(fs, current_root, requested_root)?
+        .run(|fs| DispatchHost::project_policy_save(fs, current, requested_root, digest, draft))
 }
 
 /// The folder for a report, `out` in the current project, when `files` can be written there.
