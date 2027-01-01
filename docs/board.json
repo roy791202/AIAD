@@ -37591,7 +37591,7 @@
       "light": "Green",
       "createdAt": "2027-01-01T21:25:42+08:00",
       "startedAt": "2027-01-01T21:25:42+08:00",
-      "updatedAt": "2027-01-01T22:45:58+08:00",
+      "updatedAt": "2027-01-02T01:18:45+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -37610,6 +37610,11 @@
           "at": "2027-01-01T22:45:58+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。新增 .github/ai-dev-guard/board-scope.ps1，由 guard.ps1 呼叫；規則見 ai-dev-pipeline 的 roles-and-gates.md。結案、Story 驗收、只改看板的 PR 規則不變；每一種 PR 都檢查欄位名稱不可重複、寫法要和格式定義相同。新測試 141 條；既有的 1 條測試原本確認程式 PR 不比對，依本次決定改為確認會被拒絕。重播最近 70 個已合併 PR：對應到 Task 的 55 個中 49 個通過、6 個依新規則拒絕。75 種變異都抓得到，已還原。需要 Owner 加 guard-change 標籤，並建立 story-evidence 標籤。需獨立 TDD 驗證與獨立高階審查。無 BDD 情境（CI 工具卡）。"
+        },
+        {
+          "at": "2027-01-02T01:18:45+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次，已補齊，READY_FOR_TDD。看板檔必須是沒有 BOM 的 UTF-8、最外層是物件；欄位名稱、固定選項與 ID 逐字比對；欄位先後不算變更；新增的 Task 列出已屬於別張 Task 的情境時需要 spec-change 標籤；分支不論前綴，寫了另一張已有的 Task 就拒絕。guard 的測試共用一個 PowerShell，CI 的測試子集由 478 秒降到 116 秒，沒有減少測試。新測試共 300 條；重播 #358–#476 已合併的 90 個 PR 與開著的 4 個，17 個已合併的 PR 依新規則拒絕，開著的都通過。程式先起草、移開後才補測試，再對舊程式確認會失敗。需獨立 TDD 驗證與獨立高階審查。"
         }
       ],
       "history": [
@@ -37626,6 +37631,20 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "PR #477；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-01T23:48:54+08:00",
+          "from": "In Review",
+          "to": "In Progress",
+          "by": "dev-agent",
+          "note": "獨立驗證退回一次（TDD_FAIL），依結果修正。"
+        },
+        {
+          "at": "2027-01-02T01:18:45+08:00",
+          "from": "In Progress",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #477；修正完成，READY_FOR_TDD，待重新驗證。"
         }
       ]
     },

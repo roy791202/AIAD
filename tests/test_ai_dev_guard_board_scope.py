@@ -449,7 +449,7 @@ def test_should_fail_when_any_branch_names_another_task(repo: Path, branch: str,
     _refuses(said, f"PR 標題對應 {TASK}，分支對應 {OTHER}，必須是同一張 Task")
 
 
-@pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "fix/{}", "fix/PD-T-99-work", "fix/{}1", "work"])
+@pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "fix/{}", "fix/PD-T-99-work", "fix/{}1", f"fix/{OTHER}1-work", f"fix/x{OTHER}", "work"])
 def test_should_pass_when_the_branch_names_the_same_task_or_none(repo: Path, branch: str) -> None:
     _passes(_guard(repo, ref=branch.format(TASK)))
 

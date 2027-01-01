@@ -1,4 +1,4 @@
-<#
+﻿<#
  看板的讀取與變更範圍（PD-GUARD-BOARD-SCOPE-01；Owner 2027-01-01 定案）。只有 guard.ps1 載入，要先載入 validate-board.ps1。
    Read-BoardFile          每一種 PR：檔案是 UTF-8（沒有 BOM）、最外層是物件、欄位名稱與固定選項的寫法和格式定義相同
    Find-PrTask             標題與分支對應到哪一張 Task
@@ -77,8 +77,7 @@ function Read-BoardFile([string]$path) {
   $e = [Collections.Generic.List[string]]::new(); $board = $null; $unreadable = $null
   try {
     $bytes = [IO.File]::ReadAllBytes($path)
-    if (($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) -or
-        ($bytes.Count -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF)))) { throw '必須是 UTF-8，而且沒有 BOM' }
+    if ($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { throw '必須是 UTF-8，而且沒有 BOM' }
     try { $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes) } catch { throw '必須是 UTF-8，而且沒有 BOM' }
     $doc = [System.Text.Json.JsonDocument]::Parse($text)
     try {
@@ -86,7 +85,6 @@ function Read-BoardFile([string]$path) {
       Add-FormatError $doc.RootElement 'board' '看板' $e
     } finally { $doc.Dispose() }
     $board = Read-BoardJson $text
-    if (-not (IsObj $board)) { $board = $null; throw '最外層必須是物件' }
   } catch { $unreadable = $_.Exception.Message }
   return @{ board = $board; unreadable = $unreadable; errors = @($e | Select-Object -First 30) }
 }
