@@ -1,14 +1,14 @@
-Feature: Real integration against a test/staging repo, CI gated (P3-A/B/C)
+Feature: Real integration against a test/staging repo, run only when explicitly enabled (P3-A/B/C)
   As the independent verifier of the EluSlot pipeline,
-  I want to run real evaluate-merge-audit against a test/staging repo, gated in
-  CI,
+  I want to run real evaluate-merge-audit against a test/staging repo, only when
+  that is explicitly enabled,
   so that the real adapters are exercised end to end — including denial,
   degradation and ambiguity — without ever touching production.
 
   # Source: docs/product-plan/delegated-authority-p3/01-requirements.md (FR-P3-6, INV-P3-9/10)
   #         docs/product-plan/delegated-authority-p3/03-architecture.md (tests/github_integration.rs, ignored by default)
   #         docs/product-plan/delegated-authority-p3/04-stories.md (S-P3-07)
-  # Integration scenarios run only against a test/staging repo and are #[ignore] unless explicitly enabled in CI.
+  # Integration scenarios run only against a test/staging repo and are #[ignore] unless explicitly enabled.
 
   Background:
     Given a TestRepoConfig pointing at a test/staging repo (never production)
@@ -44,10 +44,10 @@ Feature: Real integration against a test/staging repo, CI gated (P3-A/B/C)
     Then the target repo is a test/staging repo, not the production repo
 
   @S-P3-07-6
-  Scenario: Integration tests are ignored by default and run only in CI against the test repo
+  Scenario: Integration tests are ignored by default and run only when explicitly enabled, against the test repo
     Given the integration test suite
     When a normal local test run executes
-    Then the integration tests are skipped unless explicitly enabled in CI
+    Then the integration tests are skipped unless explicitly enabled
 
   @S-P3-07-7
   Scenario: The real test repo's protection really rejects the merge and the engine blocks without force
