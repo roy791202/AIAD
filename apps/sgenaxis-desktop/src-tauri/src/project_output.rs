@@ -14,14 +14,14 @@ use eluslot_ports::{FileSystemPort, PortError};
 use crate::project_file_open::current_project;
 
 /// A file system that makes folders and files only inside the current project.
-struct ProjectOutput<'a> {
+pub(crate) struct ProjectOutput<'a> {
     fs: &'a dyn FileSystemPort,
     /// The resolved project folder.
     root: PathBuf,
 }
 
 impl<'a> ProjectOutput<'a> {
-    fn new(
+    pub(crate) fn new(
         fs: &'a dyn FileSystemPort,
         current_root: Option<&str>,
         requested_root: &str,

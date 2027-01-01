@@ -4,8 +4,14 @@
 //! Writes: [`crate::std_git_write::StdGitWrite`] (approval required) or
 //! [`crate::git_write::GatedGitWrite`] (default deny).
 
+use std::io::ErrorKind;
+use std::path::Path;
 use std::process::Command;
 
+use eluslot_spec::packet::source_sha256;
+
+use crate::git_write::conflict_path_out_of_scope;
+use crate::text_form::{text, too_large, TextForm, MAX_TEXT_BYTES};
 use eluslot_ports::{
     GitBranch, GitCommit, GitConflictFile, GitConflictState, GitPort, GitRemote, GitSettings,
     GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag, GitUpstream, PortError,
@@ -137,6 +143,14 @@ impl GitPort for StdGit {
 
     fn conflicts(&self, repo: &str) -> Result<GitConflictState, PortError> {
         read_conflicts(self, repo)
+    }
+
+    fn confirm_conflict(&self, repo: &str, path: &str) -> Result<(), PortError> {
+        confirm_conflict(self, repo, path)
+    }
+
+    fn backup_folder(&self, repo: &str) -> Result<String, PortError> {
+        backup_folder(self, repo)
     }
 
     fn settings(&self, repo: &str) -> Result<GitSettings, PortError> {
@@ -441,10 +455,12 @@ fn parse_stashes(text: &str) -> Vec<GitStash> {
 }
 
 const MAX_STAGE_FETCHES: usize = 32;
-const MAX_STAGE_BYTES: usize = 32 * 1024;
+const MAX_STAGE_BYTES: usize = 256 * 1024;
 
 fn read_conflicts(git: &StdGit, repo: &str) -> Result<GitConflictState, PortError> {
-    let out = git.run(repo, &["status", "--porcelain=v1", "-b"])?;
+    // With -z the names come as they are, also those with other letters than ASCII.
+    let out = git.run_bytes(repo, &["status", "--porcelain=v1", "-b", "-z"])?;
+    let out = String::from_utf8_lossy(&out).replace('\0', "\n");
     let mut files = parse_unmerged_files(&out);
     let marker = conflict_kind_from_markers(git, repo);
     if files.is_empty() && marker.is_none() {
@@ -532,8 +548,7 @@ fn parse_unmerged_files(text: &str) -> Vec<GitConflictFile> {
                 path,
                 code: code.to_string(),
                 kind: unmerged_kind(code).to_string(),
-                ours: String::new(),
-                theirs: String::new(),
+                ..Default::default()
             })
         })
         .collect()
@@ -554,26 +569,126 @@ fn decode_stage_blob(bytes: &[u8]) -> String {
     format!("{}…", &text[..end])
 }
 
-fn stage_blob(git: &StdGit, repo: &str, stage: u8, path: &str) -> String {
+/// What is shown of a stage, and why it is not the whole text.
+fn stage_blob(git: &StdGit, repo: &str, stage: u8, path: &str) -> (String, String) {
     let spec = format!(":{stage}:{path}");
     match git.run_bytes(repo, &["show", &spec]) {
-        Ok(bytes) => decode_stage_blob(&bytes),
-        Err(_) => String::new(),
+        Ok(bytes) => {
+            let note = text(&bytes, MAX_STAGE_BYTES, "256 KB").err();
+            (decode_stage_blob(&bytes), note.unwrap_or_default())
+        }
+        Err(_) => Default::default(),
     }
 }
 
 fn attach_stage_blobs(git: &StdGit, repo: &str, files: &mut [GitConflictFile]) {
-    for file in files.iter_mut().take(MAX_STAGE_FETCHES) {
-        file.ours = stage_blob(git, repo, 2, &file.path);
-        file.theirs = stage_blob(git, repo, 3, &file.path);
+    for (number, file) in files.iter_mut().enumerate() {
+        if number >= MAX_STAGE_FETCHES {
+            file.note = "衝突檔案太多，請先解決前面的檔案，再重新整理。".into();
+            continue;
+        }
+        let (ours, ours_note) = stage_blob(git, repo, 2, &file.path);
+        let (theirs, theirs_note) = stage_blob(git, repo, 3, &file.path);
+        let (_, digest, note) = read_text(&Path::new(repo).join(&file.path));
+        (file.ours, file.theirs, file.digest) = (ours, theirs, digest);
+        file.note = [note, ours_note, theirs_note]
+            .into_iter()
+            .find(|note| !note.is_empty())
+            .unwrap_or_default();
+    }
+}
+
+/// The text of a file of the worktree with its version, and why it cannot be edited here.
+/// Without a file all of them are empty.
+fn read_text(path: &Path) -> (String, Option<String>, String) {
+    let unreadable = |e| (String::new(), None, format!("無法讀取檔案（{e}）。"));
+    match path.metadata() {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Default::default(),
+        Err(e) => return unreadable(e),
+        Ok(found) if found.len() > MAX_TEXT_BYTES as u64 => {
+            return (String::new(), None, too_large("1 MB"));
+        }
+        Ok(_) => {}
+    }
+    match std::fs::read(path) {
+        Err(e) => unreadable(e),
+        Ok(bytes) => {
+            let digest = Some(source_sha256(&bytes));
+            match TextForm::of(&bytes) {
+                Err(note) => (String::new(), digest, note),
+                Ok(_) => (
+                    String::from_utf8_lossy(&bytes).into_owned(),
+                    digest,
+                    String::new(),
+                ),
+            }
+        }
+    }
+}
+
+fn refuse<T>(reason: &str) -> Result<T, PortError> {
+    Err(PortError::Other(reason.into()))
+}
+
+/// See [`GitPort::confirm_conflict`]; also right before a file is staged.
+pub(crate) fn confirm_conflict(git: &StdGit, repo: &str, rel: &str) -> Result<(), PortError> {
+    if conflict_path_out_of_scope(rel) || rel.starts_with('/') || rel.contains(':') {
+        return refuse("衝突檔案需要專案內的相對路徑。");
+    }
+    if rel.split('/').any(|part| part.eq_ignore_ascii_case(".git")) {
+        return refuse("不能寫入 .git 裡的檔案。");
+    }
+    let prefix = git.run(repo, &["rev-parse", "--show-prefix"])?;
+    if !prefix.trim_end_matches(['\r', '\n']).is_empty() {
+        return refuse("專案資料夾不是 Git 工作目錄的最上層。");
+    }
+    // Each entry: mode, object and stage, a tab, the name.
+    let unmerged = git.run_bytes(repo, &["ls-files", "-u", "-z"])?;
+    let listed = unmerged.split(|byte| *byte == 0).any(|entry| {
+        let name = entry.splitn(2, |byte| *byte == b'\t').nth(1);
+        name == Some(rel.as_bytes())
+    });
+    if !listed {
+        return refuse(&format!("{rel} 目前不在衝突狀態。"));
+    }
+    let mut place = Path::new(repo).to_path_buf();
+    let mut parts = rel.split('/').peekable();
+    while let Some(part) = parts.next() {
+        place.push(part);
+        let found = match place.symlink_metadata() {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(e) => return refuse(&format!("無法讀取 {rel}（{e}）。")),
+            Ok(found) => found,
+        };
+        if found.file_type().is_symlink() {
+            return refuse(&format!("{rel} 會經過連結。"));
+        }
+        if parts.peek().is_none() && !found.is_file() {
+            return refuse(&format!("{rel} 不是檔案。"));
+        }
+    }
+    Ok(())
+}
+
+/// In the git folder that all worktrees share, so the copies stay when one of them goes.
+fn backup_folder(git: &StdGit, repo: &str) -> Result<String, PortError> {
+    let common = git.run(repo, &["rev-parse", "--git-common-dir"])?;
+    let common = Path::new(repo).join(common.trim_end_matches(['\r', '\n']));
+    let folder = common.join("eluslot-backups");
+    match folder.symlink_metadata() {
+        Ok(found) if found.file_type().is_symlink() => refuse("放備份的資料夾是連結。"),
+        _ => Ok(folder.to_string_lossy().into_owned()),
     }
 }
 
 fn read_settings(git: &StdGit, repo: &str) -> Result<GitSettings, PortError> {
+    let (ignore, ignore_digest, ignore_note) = read_gitignore(repo);
     Ok(GitSettings {
         author: local_config(git, repo, "user.name"),
         email: local_config(git, repo, "user.email"),
-        ignore: read_gitignore(repo),
+        ignore,
+        ignore_digest,
+        ignore_note,
     })
 }
 
@@ -584,15 +699,11 @@ fn local_config(git: &StdGit, repo: &str, key: &str) -> String {
         .to_string()
 }
 
-fn read_gitignore(repo: &str) -> String {
+fn read_gitignore(repo: &str) -> (String, Option<String>, String) {
     if repo.trim().is_empty() {
-        return String::new();
+        return Default::default();
     }
-    let path = std::path::Path::new(repo).join(".gitignore");
-    match std::fs::read(&path) {
-        Ok(bytes) => decode_stage_blob(&bytes),
-        Err(_) => String::new(),
-    }
+    read_text(&Path::new(repo).join(".gitignore"))
 }
 
 #[cfg(test)]
@@ -841,8 +952,8 @@ DU deleted-by-us.rs
     // PD-GIT-SETTINGS-01 RED: missing / empty repo → empty ignore, never panic.
     #[test]
     fn read_gitignore_empty_when_missing() {
-        assert_eq!(read_gitignore(""), "");
-        assert_eq!(read_gitignore("/no/such/sgenaxis-settings-repo"), "");
+        assert_eq!(read_gitignore("").0, "");
+        assert_eq!(read_gitignore("/no/such/sgenaxis-settings-repo").0, "");
     }
 
     // PD-GIT-SETTINGS-01 RED: working-tree `.gitignore` is the settings source.
@@ -858,7 +969,7 @@ DU deleted-by-us.rs
         ));
         std::fs::create_dir_all(&dir).expect("temp gitignore dir");
         std::fs::write(dir.join(".gitignore"), "node_modules/\ndist/\n").expect("write gitignore");
-        let text = read_gitignore(dir.to_str().expect("utf8 temp path"));
+        let (text, ..) = read_gitignore(dir.to_str().expect("utf8 temp path"));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(text, "node_modules/\ndist/\n");
     }

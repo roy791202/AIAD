@@ -91,6 +91,10 @@ pub struct GitConflictFile {
     pub ours: String,
     /// Stage 3 blob text (theirs / incoming). Empty when missing or binary.
     pub theirs: String,
+    /// SHA-256 of the file in the worktree; `None` when there is none, or see `note`.
+    pub digest: Option<String>,
+    /// Why this file cannot be edited here; empty when it can.
+    pub note: String,
 }
 
 /// Merge / rebase / cherry-pick / revert snapshot for the conflicts view.
@@ -119,6 +123,10 @@ pub struct GitSettings {
     pub email: String,
     /// Working-tree `.gitignore` at the repo root.
     pub ignore: String,
+    /// SHA-256 of that file; `None` when there is none, or see `ignore_note`.
+    pub ignore_digest: Option<String>,
+    /// Why that file cannot be edited here; empty when it can.
+    pub ignore_note: String,
 }
 
 /// One commit from `git log`.
@@ -196,6 +204,17 @@ pub trait GitPort: Send + Sync {
     /// impls valid; read adapters override. Never mutates.
     fn conflicts(&self, _repo: &str) -> Result<GitConflictState, PortError> {
         Ok(GitConflictState::default())
+    }
+
+    /// Confirms that `path`, from the top of the worktree, is an ordinary file that is in
+    /// conflict now. The error says why not, for the user.
+    fn confirm_conflict(&self, _repo: &str, path: &str) -> Result<(), PortError> {
+        Err(PortError::Other(format!("無法確認 {path} 的衝突狀態。")))
+    }
+
+    /// A folder for copies of replaced files, which git never adds. It may not exist yet.
+    fn backup_folder(&self, _repo: &str) -> Result<String, PortError> {
+        Err(PortError::Other("找不到放備份的位置。".into()))
     }
 
     /// Local `user.name` / `user.email` and root `.gitignore`. Default empty
@@ -331,15 +350,6 @@ pub trait GitWritePort: Send + Sync {
         repo: &str,
         name: &str,
         email: &str,
-        approval: GitWriteApproval,
-    ) -> Result<(), PortError>;
-
-    /// Persist the repo-root `.gitignore`. Requires approval.
-    /// Never `git rm --cached`; never stop tracking existing files.
-    fn set_ignore(
-        &self,
-        repo: &str,
-        contents: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 
