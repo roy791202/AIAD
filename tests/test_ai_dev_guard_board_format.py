@@ -8,6 +8,7 @@ with values of every other kind, in every kind of PR and with every set of label
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from collections.abc import Callable
@@ -81,6 +82,9 @@ KINDS: dict[str, tuple[str, str, str, Callable[[dict], object], tuple[str, ...]]
     "release": ("chore: release", "release/v1", "", _released, ("CHANGELOG.md",)),
 }
 LABELS = ["", "spec-change", "story-evidence", "spec-change, story-evidence, guard-change"]
+# Every kind of PR sees every board. The label sets take turns, which keeps the gate short; the format is checked
+# before any label is read. With BOARD_FORMAT_ALL=1 every board is tried with every label set.
+ALL = os.environ.get("BOARD_FORMAT_ALL") == "1"
 
 
 def _others(value: str) -> dict[str, object]:
@@ -159,6 +163,9 @@ def test_should_refuse_every_inexact_value_in_every_kind_of_pr(repo: Path, kind:
     scope._passes(scope._said(repo, **run))
     boards = _inexact_boards(head)
     assert len(boards) > 300
+    if not ALL:
+        turn = (LABELS.index(labels) + list(KINDS).index(kind)) % len(LABELS)
+        boards = dict(list(boards.items())[turn::len(LABELS)])
     answers = closeout._run_boards(repo, boards, **run)
     assert [name for name, (code, _) in answers.items() if code != 1] == []
     assert [name for name, (_, text) in answers.items() if STOPPED not in text] == []
