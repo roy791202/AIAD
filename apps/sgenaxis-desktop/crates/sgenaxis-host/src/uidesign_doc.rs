@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 use eluslot_ports::FileSystemPort;
 
+use crate::document_save::{save_document, Replaces, SavedDocument};
 use crate::error::HostError;
 
 pub const DESIGN_FORMAT: &str = "sgenaxis.design";
@@ -991,24 +992,30 @@ pub fn join_project_rel(project_root: &str, rel: &str) -> Result<String, HostErr
     Ok(p.to_string_lossy().into_owned())
 }
 
+/// Also gives the text that was written.
 pub fn save_design_file(
     fs: &dyn FileSystemPort,
     project_root: &str,
     rel_path: &str,
+    replaces: Replaces,
     doc: &DesignDoc,
-) -> Result<String, HostError> {
-    let path = join_project_rel(project_root, rel_path)?;
+) -> Result<(SavedDocument, String), HostError> {
     let json = serialize_design(doc)?;
-    if let Some(parent) = std::path::Path::new(&path).parent() {
-        let parent_s = parent.to_string_lossy();
-        if !parent_s.is_empty() {
-            fs.create_dir_all(&parent_s)
-                .map_err(|e| HostError::Settings(format!("mkdir for design save: {e}")))?;
-        }
-    }
-    fs.write_atomic(&path, json.as_bytes())
-        .map_err(|e| HostError::Settings(format!("write .sgendesign: {e}")))?;
-    Ok(path)
+    let saved = save_document(fs, project_root, rel_path, replaces, &json)?;
+    Ok((saved, json))
+}
+
+/// The design as it is in the file, and its path.
+pub fn load_design_text(
+    fs: &dyn FileSystemPort,
+    project_root: &str,
+    rel_path: &str,
+) -> Result<(String, String), HostError> {
+    let path = join_project_rel(project_root, rel_path)?;
+    let raw = fs
+        .read_to_string(&path)
+        .map_err(|e| HostError::Settings(format!("read .sgendesign: {e}")))?;
+    Ok((raw, path))
 }
 
 pub fn load_design_file(
@@ -1016,10 +1023,7 @@ pub fn load_design_file(
     project_root: &str,
     rel_path: &str,
 ) -> Result<(DesignDoc, String), HostError> {
-    let path = join_project_rel(project_root, rel_path)?;
-    let raw = fs
-        .read_to_string(&path)
-        .map_err(|e| HostError::Settings(format!("read .sgendesign: {e}")))?;
+    let (raw, path) = load_design_text(fs, project_root, rel_path)?;
     let doc = parse_design_json(&raw)?;
     Ok((doc, path))
 }
@@ -1306,8 +1310,11 @@ mod tests {
     fn save_load_via_fake_fs() {
         let fs = FakeFileSystem::new();
         let doc = DesignDoc::new_blank();
-        let path = save_design_file(&fs, "/work/proj", DEFAULT_REL_PATH, &doc).unwrap();
-        assert!(path.replace('\\', "/").ends_with("design/main.sgendesign"));
+        let none = Replaces::default();
+        let (saved, text) =
+            save_design_file(&fs, "/work/proj", DEFAULT_REL_PATH, none, &doc).unwrap();
+        assert_eq!(fs.read_to_string(&saved.path).unwrap(), text);
+        assert!(saved.path.replace('\\', "/").ends_with("design/main.sgendesign"));
         let (loaded, _) = load_design_file(&fs, "/work/proj", DEFAULT_REL_PATH).unwrap();
         assert_eq!(loaded.nodes[0].node_type, "Form");
     }

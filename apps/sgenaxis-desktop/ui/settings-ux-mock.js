@@ -381,6 +381,12 @@ global.EluSlotSettingsUxMock = {
   saveAll: function () {
     return commit(draft ? SCOPES : []);
   },
+  /** Changes that end with the program; those of the session scope always do. */
+  hasUnsaved: function () {
+    return !!draft && ["personal", "project"].some(function (s) {
+      return diff(s).length > 0;
+    });
+  },
   getDraft: function () {
     return draft;
   },

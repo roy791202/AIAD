@@ -357,7 +357,13 @@
         if (leaving) return;
         leaving = true;
         try {
-          if (!(await leave(true))) return;
+          // Unsaved changes come first: whoever stays because of them keeps the wizard too.
+          const unsaved = global.UnsavedChanges;
+          if (!creating && unsaved && !(await unsaved.mayClose())) return;
+          if (!(await leave(true))) {
+            if (unsaved) unsaved.stay();
+            return;
+          }
           await stopListening();
           await appWindow.close();
         } finally {
@@ -365,6 +371,7 @@
         }
       }
       const listening = appWindow ? appWindow.onCloseRequested(onWindowClose).catch(() => null) : Promise.resolve(null);
+      listening.then((stop) => { active.keepsWindow = !!stop && !settled; });
       let stopped = null;
       function stopListening() {
         if (!stopped) stopped = listening.then((stop) => stop && stop()).catch(() => {});
@@ -616,9 +623,11 @@
   const isOpen = () => !!active;
   const focus = () => active && active.focus();
   const notice = (msg) => active && active.notice(msg);
+  // Whether the wizard answers when somebody closes the window.
+  const keepsWindow = () => !!active && !!active.keepsWindow;
   const confirmQuit = async () => (active ? active.confirmQuit() : "nothing");
 
-  const api = { run, isOpen, focus, notice, confirmQuit, buildPatch, previewText, STEPS };
+  const api = { run, isOpen, keepsWindow, focus, notice, confirmQuit, buildPatch, previewText, STEPS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.ProjectWizardUI = api;
 })(typeof window !== "undefined" ? window : globalThis);

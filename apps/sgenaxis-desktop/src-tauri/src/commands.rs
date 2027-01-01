@@ -37,8 +37,8 @@ use eluslot_exec::{
     CliToolConfig, CliToolKind, McpAgentSettings, McpTransportKind,
 };
 use eluslot_host::{
-    ask_agent_draft, authorize, load_board_file, load_design_file,
-    load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
+    ask_agent_draft, authorize, load_board_file, load_design_text, parse_design_json,
+    has_scene, load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
     perform_git_unset_upstream, CompositionRoot,
@@ -48,7 +48,7 @@ use eluslot_host::{
     GitUnstageFileResult,
     GitUnsetUpstreamResult,
     GuardDecisionView, GuardPacketDto,
-    HostSettings, LifecyclePhase, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
+    HostSettings, LifecyclePhase, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
 use eluslot_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -1335,6 +1335,8 @@ pub struct PickProjectDirectoryResult {
     pub message: Option<String>,
     /// For `wizard_begin`: stands for `path`, once.
     pub selection: Option<String>,
+    /// The folder is a project with a scene.
+    pub has_scene: bool,
 }
 
 #[tauri::command]
@@ -1350,6 +1352,7 @@ pub fn host_pick_project_directory(
             path: String::new(),
             message: Some("已取消開啟專案".into()),
             selection: None,
+            has_scene: false,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1359,6 +1362,7 @@ pub fn host_pick_project_directory(
             path: String::new(),
             message: Some("不可綁定 /demo/root — 請選擇真實本機專案目錄".into()),
             selection: None,
+            has_scene: false,
         });
     }
     if !path.is_dir() {
@@ -1367,6 +1371,7 @@ pub fn host_pick_project_directory(
             path: path_str,
             message: Some("選取路徑不是有效目錄".into()),
             selection: None,
+            has_scene: false,
         });
     }
     let selection = Caller::of(&window)
@@ -1374,6 +1379,10 @@ pub fn host_pick_project_directory(
         .and_then(|caller| wizard_calls::offer_place(&caller, &state, &path_str));
     Ok(PickProjectDirectoryResult {
         status: "ok".into(),
+        has_scene: state
+            .inner
+            .lock()
+            .is_ok_and(|host| has_scene(host.fs(), &path_str)),
         path: path_str,
         message: Some("已選取目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
         selection,
@@ -1397,6 +1406,7 @@ pub fn host_new_project_directory(
             path: String::new(),
             message: Some("已取消新增專案".into()),
             selection: None,
+            has_scene: false,
         });
     };
     let path_str = path.to_string_lossy().to_string();
@@ -1407,12 +1417,14 @@ pub fn host_new_project_directory(
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
             selection: None,
+            has_scene: false,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
             selection: None,
+            has_scene: false,
         }),
     }
 }
@@ -1439,12 +1451,14 @@ pub fn host_create_project_directory(
             path: created,
             message: Some("已建立專案目錄（尚未持久化 — 由 host_set_settings 寫入）".into()),
             selection: None,
+            has_scene: false,
         }),
         Err(e) => Ok(PickProjectDirectoryResult {
             status: "error".into(),
             path: String::new(),
             message: Some(e.to_string()),
             selection: None,
+            has_scene: false,
         }),
     }
 }
@@ -4324,12 +4338,22 @@ pub struct UiDesignSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
     pub doc: DesignDoc,
+    /// The text of the file that this save replaces; none if there is no file yet. With
+    /// another text in the file nothing is written.
+    pub expected_text: Option<String>,
+    /// Keep the replaced file under another name.
+    #[serde(default)]
+    pub backup: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UiDesignSaveDto {
     pub path: String,
     pub relative_path: String,
+    /// What the file has now.
+    pub text: String,
+    /// The copy of the replaced file, relative to the project.
+    pub backup: Option<String>,
     /// Always false — design ≠ product PASS.
     pub product_pass: bool,
     pub message: Option<String>,
@@ -4340,6 +4364,8 @@ pub struct UiDesignLoadDto {
     pub path: String,
     pub relative_path: String,
     pub doc: DesignDoc,
+    /// The file as it is, which a later save has to replace.
+    pub text: String,
     pub product_pass: bool,
     pub message: Option<String>,
 }
@@ -4401,14 +4427,34 @@ pub fn uidesign_save_design(
 ) -> Result<UiDesignSaveDto, String> {
     authorize("uidesign_save_design").map_err(|e| e.to_string())?;
     let root = host.inner.lock().map_err(|_| poison_host())?;
-    let project_root =
-        resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
+    save_design(root.fs(), root.host_settings(), &args)
+}
+
+fn save_design(
+    fs: &dyn FileSystemPort,
+    settings: &HostSettings,
+    args: &UiDesignSaveArgs,
+) -> Result<UiDesignSaveDto, String> {
+    let project_root = resolve_bound_project_root(args.project_root.as_deref(), settings)?;
     let rel = uidesign_rel(args.rel_path.as_deref());
-    let current = root.host_settings().bound_project_root();
-    let path = write_design(root.fs(), current, &project_root, &rel, &args.doc)?;
+    let current = settings.bound_project_root();
+    let replaces = Replaces {
+        expected: args.expected_text.as_deref(),
+        backup: args.backup,
+    };
+    let (saved, text) = write_design(
+        fs,
+        current,
+        &project_root,
+        &rel,
+        replaces,
+        &args.doc,
+    )?;
     Ok(UiDesignSaveDto {
-        path,
+        path: saved.path,
         relative_path: rel,
+        text,
+        backup: saved.backup,
         product_pass: false,
         message: Some("saved .sgendesign (設計意圖紀錄 ≠ 產品發行物／非正式 PASS)".into()),
     })
@@ -4426,12 +4472,14 @@ pub fn uidesign_load_design(
     let project_root =
         resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
     let rel = uidesign_rel(args.rel_path.as_deref());
-    let (doc, path) =
-        load_design_file(root.fs(), &project_root, &rel).map_err(|e| e.to_string())?;
+    let (text, path) =
+        load_design_text(root.fs(), &project_root, &rel).map_err(|e| e.to_string())?;
+    let doc = parse_design_json(&text).map_err(|e| e.to_string())?;
     Ok(UiDesignLoadDto {
         path,
         relative_path: rel,
         doc,
+        text,
         product_pass: false,
         message: Some("loaded .sgendesign (非產品 PASS)".into()),
     })
@@ -4522,12 +4570,20 @@ pub struct SceneSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
     pub text: String,
+    /// The text of the file that this save replaces; none if there is no file yet. With
+    /// another text in the file nothing is written.
+    pub expected_text: Option<String>,
+    /// Keep the replaced file under another name.
+    #[serde(default)]
+    pub backup: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SceneSaveDto {
     pub path: String,
     pub relative_path: String,
+    /// The copy of the replaced file, relative to the project.
+    pub backup: Option<String>,
     pub product_pass: bool,
     pub message: Option<String>,
 }
@@ -4560,14 +4616,33 @@ fn scene_rel(args_rel: Option<&str>) -> String {
 pub fn scene_save(host: State<'_, HostState>, args: SceneSaveArgs) -> Result<SceneSaveDto, String> {
     authorize("scene_save").map_err(|e| e.to_string())?;
     let root = host.inner.lock().map_err(|_| poison_host())?;
-    let project_root =
-        resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
+    save_scene(root.fs(), root.host_settings(), &args)
+}
+
+fn save_scene(
+    fs: &dyn FileSystemPort,
+    settings: &HostSettings,
+    args: &SceneSaveArgs,
+) -> Result<SceneSaveDto, String> {
+    let project_root = resolve_bound_project_root(args.project_root.as_deref(), settings)?;
     let rel = scene_rel(args.rel_path.as_deref());
-    let current = root.host_settings().bound_project_root();
-    let path = write_scene(root.fs(), current, &project_root, &rel, &args.text)?;
+    let current = settings.bound_project_root();
+    let replaces = Replaces {
+        expected: args.expected_text.as_deref(),
+        backup: args.backup,
+    };
+    let saved = write_scene(
+        fs,
+        current,
+        &project_root,
+        &rel,
+        replaces,
+        &args.text,
+    )?;
     Ok(SceneSaveDto {
-        path,
+        path: saved.path,
         relative_path: rel,
+        backup: saved.backup,
         product_pass: false,
         message: Some("saved scene under project scene/ (project-scoped only)".into()),
     })
@@ -7388,5 +7463,56 @@ mod board_live_json_ipc_tests {
                 "{proj:?}／{saved:?} 存回的路徑"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod document_save_command_tests {
+    use super::*;
+    use eluslot_adapters::StdFileSystem;
+    use serde_json::json;
+
+    /// What the UI sends arrives: the expected text, and whether to keep a copy.
+    #[test]
+    fn a_save_command_keeps_a_copy_only_if_it_is_asked_to() {
+        let root = std::env::temp_dir().join(format!("eluslot-save-{}", uuid::Uuid::new_v4()));
+        let settings = HostSettings {
+            project_root: root.to_string_lossy().into_owned(),
+            ..HostSettings::default()
+        };
+        let doc = serde_json::to_value(DesignDoc::new_blank()).unwrap();
+        for (rel, copy) in [
+            ("scene/default.ess", "scene/default.backup-1.ess"),
+            ("design/main.sgendesign", "design/main.backup-1.sgendesign"),
+        ] {
+            let save = |expected: Option<&str>, backup: Option<bool>| {
+                let mut args = json!({ "rel_path": rel, "text": "new", "doc": doc });
+                if let Some(expected) = expected {
+                    args["expected_text"] = json!(expected);
+                }
+                if let Some(backup) = backup {
+                    args["backup"] = json!(backup);
+                }
+                if rel.starts_with("scene") {
+                    let args = serde_json::from_value(args).unwrap();
+                    save_scene(&StdFileSystem, &settings, &args).map(|saved| saved.backup)
+                } else {
+                    let args = serde_json::from_value(args).unwrap();
+                    save_design(&StdFileSystem, &settings, &args).map(|saved| saved.backup)
+                }
+            };
+            let file = root.join(rel);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            for backup in [None, Some(false)] {
+                std::fs::write(&file, "old").unwrap();
+                assert!(save(None, backup).is_err());
+                assert_eq!(save(Some("old"), backup).unwrap(), None);
+                assert!(!root.join(copy).exists());
+            }
+            std::fs::write(&file, "old").unwrap();
+            assert_eq!(save(Some("old"), Some(true)).unwrap().as_deref(), Some(copy));
+            assert_eq!(std::fs::read(root.join(copy)).unwrap(), b"old");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
