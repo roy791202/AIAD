@@ -25529,6 +25529,42 @@
       ]
     },
     {
+      "id": "PD-AGENT-LAUNCH-CHECK-01",
+      "level": "Task",
+      "title": "Agent：每次啟動工具前再檢查一次執行檔",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-01T20:26:26+08:00",
+      "startedAt": "2027-01-01T20:26:26+08:00",
+      "updatedAt": "2027-01-01T21:36:34+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/475",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T21:36:34+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。規則：主程式在每次啟動工具前，用與儲存設定相同的規則再檢查一次執行檔路徑；不合格就不啟動，並用中文說明原因。.cmd 與 .bat 檔只依系統的搜尋路徑尋找其他程式，這類檔案的路徑不能有 % 符號（儲存與啟動時都檢查）。四個工具都有 Live 檢查的測試。以前存下的路徑不合格時，仍可儲存其他欄位；Live 仍需合格的路徑。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、真正的 AI 工具。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T21:36:34+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-SETTINGS-AGENT-PATHS-01",
       "level": "Task",
       "title": "設定頁：可儲存預設工具與執行檔路徑",
