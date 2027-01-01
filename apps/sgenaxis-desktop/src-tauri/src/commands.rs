@@ -110,10 +110,16 @@ pub struct HostState {
 impl HostState {
     pub fn boot() -> Result<Self, String> {
         let root = CompositionRoot::boot_std().map_err(|e| e.to_string())?;
-        Ok(Self {
+        Ok(Self::with_root(root))
+    }
+
+    /// Live does not stay on with a program that could not be started.
+    fn with_root(mut root: CompositionRoot) -> Self {
+        root.check_live_tool(&crate::tool_path::check_tool_path);
+        Self {
             inner: Mutex::new(root),
             wizard: Mutex::new(eluslot_host::project_wizard::WizardSessionStore::new()),
-        })
+        }
     }
 }
 
@@ -611,7 +617,7 @@ pub(crate) fn load_local_board_core(
             let persist_error = if args.persist_path && !unchanged {
                 let mut next = root.host_settings().clone();
                 next.board_path = to_save;
-                root.set_host_settings(next).err().map(|e| e.to_string())
+                root.set_host_settings_unasked(next).err().map(|e| e.to_string())
             } else {
                 None
             };
@@ -1090,6 +1096,17 @@ pub struct SettingsDto {
     /// CLI／MCP projection — **no** secret values (PD-SET-01／PD-SET-UI-01).
     pub agent_cli: CliProjectionDto,
     pub agent_mcp: McpProjectionDto,
+    /// PD-START-INVALID-TOOL-01: what the user has to know about the settings at the start.
+    pub start_notice: Option<String>,
+}
+
+impl SettingsDto {
+    fn of(root: &CompositionRoot) -> Self {
+        Self {
+            start_notice: root.start_notice(),
+            ..Self::from(root.host_settings())
+        }
+    }
 }
 
 impl From<&HostSettings> for SettingsDto {
@@ -1121,6 +1138,7 @@ impl From<&HostSettings> for SettingsDto {
                 approved_tools: p.mcp.approved_tools,
                 has_secret: p.mcp.has_secret,
             },
+            start_notice: None,
         }
     }
 }
@@ -1207,7 +1225,7 @@ pub fn host_get_phase(state: State<'_, HostState>) -> Result<PhaseDto, String> {
 pub fn host_get_settings(state: State<'_, HostState>) -> Result<SettingsDto, String> {
     authorize("host_get_settings").map_err(|e| e.to_string())?;
     let root = state.inner.lock().map_err(|_| poison_host())?;
-    Ok(SettingsDto::from(root.host_settings()))
+    Ok(SettingsDto::of(&root))
 }
 
 #[tauri::command]
@@ -1260,7 +1278,7 @@ const EXAMPLE_BOARD: &str = "PROJECT-BOARD.xml";
 fn save_settings(root: &mut CompositionRoot, next: HostSettings) -> Result<SettingsDto, String> {
     root.set_host_settings(next)
         .map_err(|e| not_saved(settings_reason(e)))?;
-    Ok(SettingsDto::from(root.host_settings()))
+    Ok(SettingsDto::of(root))
 }
 
 fn not_saved(reason: String) -> String {
@@ -1271,6 +1289,7 @@ fn settings_reason(error: eluslot_host::HostError) -> String {
     use eluslot_host::HostError;
     match error {
         HostError::Lifecycle(_) => "程式正在關閉".into(),
+        HostError::SettingsUnread => error.to_string(),
         HostError::Settings(detail) => format!("設定的內容不正確（{detail}）"),
         other => format!("無法寫入設定檔（{other}）"),
     }
@@ -1358,7 +1377,7 @@ pub fn file_save(
         status: "ok".into(),
         board_write_back: false,
         persisted_kind: "host-settings".into(),
-        settings: SettingsDto::from(root.host_settings()),
+        settings: SettingsDto::of(&root),
         message: Some(
             "已持久化 host settings／看板路徑綁定（固定 host-settings；無看板寫回）".into(),
         ),
@@ -7610,7 +7629,7 @@ mod agent_paths_tests {
         ("antigravity", "Antigravity"),
     ];
 
-    fn main_window() -> Caller {
+    pub(super) fn main_window() -> Caller {
         Caller {
             label: "main".into(),
             scheme: "http".into(),
@@ -7620,7 +7639,7 @@ mod agent_paths_tests {
     }
 
     /// What the settings page sends: everything as it is, except `change`.
-    fn args(root: &CompositionRoot, change: serde_json::Value) -> SetAgentSettingsArgs {
+    pub(super) fn args(root: &CompositionRoot, change: serde_json::Value) -> SetAgentSettingsArgs {
         let now = serde_json::to_value(SettingsDto::from(root.host_settings())).unwrap();
         let mut args = now["agent_cli"].as_object().unwrap().clone();
         args.insert("activate".into(), now["agent_active"].clone());
@@ -7636,7 +7655,7 @@ mod agent_paths_tests {
         store_agent_settings(&main_window(), root, &args)
     }
 
-    fn on_disk(root: &CompositionRoot) -> Vec<u8> {
+    pub(super) fn on_disk(root: &CompositionRoot) -> Vec<u8> {
         let dir = root.ports.path.config_dir(eluslot_host::APP_NAME).unwrap();
         let file = root
             .ports
@@ -7969,6 +7988,10 @@ mod agent_paths_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "start_settings_tests.rs"]
+mod start_settings_tests;
 
 #[cfg(test)]
 mod document_save_command_tests {
