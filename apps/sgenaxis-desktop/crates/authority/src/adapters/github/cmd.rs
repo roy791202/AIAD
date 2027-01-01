@@ -20,13 +20,17 @@ const READ: [&str; 9] = [
     "X-GitHub-Api-Version: 2022-11-28",
 ];
 
-/// The policy of the engine itself. Of this file and the next one the content is read, and
+/// The policy of the engine itself. Of this file and the next two the content is read, and
 /// of no other.
 const POLICY_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
 
 /// What the Owner approves, in a pull request of its own.
 pub(super) const GRANT_FILE: &str =
     "apps/sgenaxis-desktop/crates/authority/settings/merge_grant.json";
+
+/// What the Owner takes back, in a pull request of its own as well.
+pub(super) const REVOCATION_FILE: &str =
+    "apps/sgenaxis-desktop/crates/authority/settings/merge_revocation.json";
 
 /// Whose credential it is.
 pub(super) const ACCOUNT: &str = "user";
@@ -80,7 +84,7 @@ fn is_known(path: &str) -> Option<bool> {
         return Some(what == "git/ref/heads/main" || number.is_some_and(is_number));
     };
     if let Some(file) = what.strip_prefix("contents/") {
-        let is_listed = [POLICY_FILE, GRANT_FILE].contains(&file);
+        let is_listed = [POLICY_FILE, GRANT_FILE, REVOCATION_FILE].contains(&file);
         return Some(is_listed && is_commit(query.strip_prefix("ref=")?));
     }
     let steps: Vec<&str> = what.split('/').collect();

@@ -26,6 +26,7 @@ use std::sync::{Arc, Barrier, Mutex};
 use support::qualified_merge_snapshot;
 
 type Fields = Vec<(String, FieldValue)>;
+type Answer = Result<Option<Fields>, PortError>;
 
 /// The registry and the revocations.
 #[derive(Clone)]
@@ -76,7 +77,7 @@ fn approving(approved: &[Revocation]) -> Arc<ApprovedFields> {
     })
 }
 
-fn answering(answer: Result<Option<Fields>, PortError>) -> Arc<ApprovedFields> {
+fn answering(answer: Answer) -> Arc<ApprovedFields> {
     Arc::new(move |_, _| answer.clone())
 }
 
@@ -268,7 +269,7 @@ fn s_p3_05_7_unproven_revocation_refused() {
     let unknown = Err(PortError::Unavailable("example secret".into()));
     let rejected = Err(PortError::Rejected("example secret".into()));
     let (not_approved, not_known) = (RefusedBecause::NotApproved, RefusedBecause::NotKnown);
-    let cases: Vec<(&str, Result<Option<Fields>, PortError>, RefusedBecause)> = vec![
+    let cases: Vec<(&str, Answer, RefusedBecause)> = vec![
         ("none", Ok(None), not_approved),
         ("no answer", unknown, not_known),
         ("turned down", rejected, not_known),

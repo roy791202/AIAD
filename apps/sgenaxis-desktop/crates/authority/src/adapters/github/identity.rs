@@ -5,9 +5,11 @@
 //! each time, so an approval that was taken back does not count any more, and nor does one of
 //! an earlier commit or of another version of the grant.
 //!
+//! A grant is revoked in the same way, with another file.
+//!
 //! What cannot be read or is not clear is an error, and nobody has a grant by it. No error
 //! repeats what the platform or the grant says.
-use super::cmd::GRANT_FILE;
+use super::cmd::{GRANT_FILE, REVOCATION_FILE};
 use super::content::content_of;
 use super::pull::{path_of, Pull, Review};
 use super::read::Reader;
@@ -18,7 +20,7 @@ use crate::ports::{IdentityPort, PortError};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Much more than a grant needs.
+/// Much more than a grant or a revocation needs.
 const MAX_BYTES: usize = 16 * 1024;
 
 /// Who may issue and approve grants.
@@ -79,12 +81,19 @@ impl GitHubIdentity {
         Some(approved.as_ref() == Some(grant))
     }
 
+    /// The fields of the revocation that the Owner approved with this review, in the same way
+    /// as a grant. `None` if there is no such approval. It is for the registry to compare
+    /// them; `grant` is the one that is to be revoked.
     pub fn approved_revocation(
         &self,
-        _: &str,
-        _: &Grant,
+        approval_ref: &str,
+        grant: &Grant,
     ) -> Result<Option<Vec<(String, FieldValue)>>, PortError> {
-        Err(PortError::Unavailable("not read yet".into()))
+        let content = self.approved(approval_ref, REVOCATION_FILE, &grant.subject);
+        let content = content.ok_or_else(|| {
+            PortError::Unavailable("it is not known whether the revocation is approved".into())
+        })?;
+        Ok(content.and_then(|file| fields_of(&file)))
     }
 
     /// What `file` holds in the commit that the Owner approved with this review, if the pull

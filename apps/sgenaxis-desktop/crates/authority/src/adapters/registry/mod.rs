@@ -8,9 +8,12 @@
 //! This needs a disk that appends a line as a whole, as a local one does; a network share may
 //! not. The file alone does not show every change that was made to it from outside, so
 //! whoever starts the engine has to look after it (PD-P3-DA-ASSEMBLY-01).
+//!
+//! What the Owner revoked is in a second file, see [`revocation`]. Where the two do not agree,
+//! the revocation counts.
 pub mod revocation;
 
-use self::revocation::{Revocation, RevocationRecord, Revocations};
+use self::revocation::{RefusedBecause, Revocation, RevocationRecord, Revocations};
 use crate::core::contracts::{
     is_clear_text, Action, AuthorityRequest, FieldValue, Grant, GrantMode, GrantStatus,
 };
@@ -37,6 +40,7 @@ pub struct FileRegistry {
     path: PathBuf,
     identity: Arc<dyn IdentityPort + Send + Sync>,
     repositories: BTreeSet<String>,
+    revocations: Revocations,
     /// The most that was ever read; the file only grows.
     seen: AtomicUsize,
 }
@@ -59,24 +63,35 @@ impl FileRegistry {
         path: impl Into<PathBuf>,
         identity: Arc<dyn IdentityPort + Send + Sync>,
         repositories: impl IntoIterator<Item = String>,
-        _: Revocations,
+        revocations: Revocations,
     ) -> Result<Self, PortError> {
         let registry = Self {
             path: path.into(),
             identity,
             repositories: repositories.into_iter().collect(),
+            revocations,
             seen: AtomicUsize::new(0),
         };
         registry.read()?.grants()?;
         Ok(registry)
     }
 
-    pub fn revoke_approved(&mut self, _: &Revocation) -> Result<(), PortError> {
-        Err(unavailable("revocations cannot be recorded yet"))
+    /// Takes one version of a grant back for good, if the Owner approved just that. Whether
+    /// or not it is the latest version, no other one is affected. What is refused is recorded
+    /// and changes nothing else; after an error that is not a rejection it is open whether
+    /// the version is revoked.
+    pub fn revoke_approved(&mut self, revocation: &Revocation) -> Result<(), PortError> {
+        let grants = self.read()?.grants()?;
+        let grant = grants
+            .0
+            .iter()
+            .find(|g| g.grant_id == revocation.grant_id && g.version == revocation.version);
+        self.revocations.submit(revocation, grant)
     }
 
+    /// Every attempt to revoke something, in order. Only reads.
     pub fn revocations(&self) -> Result<Vec<RevocationRecord>, PortError> {
-        Ok(Vec::new())
+        self.revocations.all()
     }
 
     fn read(&self) -> Result<Log, PortError> {
@@ -94,17 +109,26 @@ impl FileRegistry {
 impl RegistryPort for FileRegistry {
     fn grant(&self, request: &AuthorityRequest) -> Result<Option<Grant>, PortError> {
         let grants = self.read()?.grants()?;
-        // One that is not listed any more has no grant either.
-        if !self.repositories.contains(&request.resource) {
-            return Ok(None);
-        }
         let latest = grants.0.into_iter().rev().find(|g| {
             g.subject == request.subject
                 && g.action == request.action.as_str()
                 && g.resource == request.resource
                 && g.target == request.target
         });
-        Ok(latest)
+        // Read after the grants, so that one that is revoked meanwhile is, and always: if it
+        // cannot be read, nobody has a grant.
+        let revoked = self.revocations.revoked()?;
+        // One that is not listed any more has no grant either.
+        if !self.repositories.contains(&request.resource) {
+            return Ok(None);
+        }
+        Ok(latest.map(|grant| match revoked.contains(&key_of(&grant)) {
+            true => Grant {
+                status: GrantStatus::Revoked,
+                ..grant
+            },
+            false => grant,
+        }))
     }
 
     /// After an error that is not a rejection it is open whether the grant is registered.
@@ -114,6 +138,10 @@ impl RegistryPort for FileRegistry {
         check(&grant)?;
         if !self.repositories.contains(&grant.resource) {
             return Err(rejected("resource is not the name of a listed repository"));
+        }
+        // Only if this file lost the version, as no other one can be revoked.
+        if self.revocations.revoked()?.contains(&key_of(&grant)) {
+            return Err(rejected("this version is revoked"));
         }
         grants.add(grant.clone())?;
         // An identity service that cannot answer has verified nothing.
@@ -132,11 +160,21 @@ impl RegistryPort for FileRegistry {
         self.read()?.outcome_of(&entry.id)
     }
 
-    /// Always refuses: it is not told who asks, and only the Owner may revoke. What an
-    /// approved newer version of the grant says, `revoked` included, counts at once.
-    fn revoke(&mut self, _: &str) -> Result<(), PortError> {
-        Err(rejected("a revocation needs proof of who asks"))
+    /// Always refuses, and records that: it is not told who asks, and only the Owner may
+    /// revoke, by [`FileRegistry::revoke_approved`]. What an approved newer version of the
+    /// grant says, `revoked` included, counts at once.
+    fn revoke(&mut self, grant_id: &str) -> Result<(), PortError> {
+        let grants = self.read()?.grants()?;
+        let grant = grants.0.iter().find(|g| g.grant_id == grant_id);
+        let grant_id = grant.map(|g| g.grant_id.clone());
+        let because = RefusedBecause::NoProof;
+        Err(self.revocations.refuse(grant_id, None, because))
     }
+}
+
+/// What a revocation names.
+fn key_of(grant: &Grant) -> (String, u64) {
+    (grant.grant_id.clone(), grant.version)
 }
 
 /// What a grant has to be like by itself. The texts are fixed, at most with a field name:
