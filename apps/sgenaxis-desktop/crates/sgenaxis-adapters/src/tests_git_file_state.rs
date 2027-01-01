@@ -148,6 +148,9 @@ mod tests {
         }
     }
 
+    /// A path, the change that is staged, and the codes that are left without it.
+    type Unstaged<'a> = (&'a str, &'a dyn Fn(), &'a [&'a str]);
+
     /// The contents of a file on one side of a merge.
     type Side<'a> = Option<&'a [u8]>;
     /// A file with its contents in `main` and in the merged branch.
@@ -512,7 +515,7 @@ mod tests {
         repo.write("1.txt", "x");
         repo.write("[1].txt", "x");
         repo.commit();
-        let cases: [(&str, &dyn Fn(), &[&str]); 5] = [
+        let cases: [Unstaged; 5] = [
             (
                 "gone 檔.txt",
                 &|| fs::remove_file(repo.0.join("gone 檔.txt")).unwrap(),
@@ -548,6 +551,18 @@ mod tests {
         fresh.git(&["add", "-A"]);
         fresh.unstage("a.txt").unwrap();
         assert_eq!(fresh.git(&["ls-files"]), "b.txt\n");
+    }
+
+    #[test]
+    fn exactly_the_named_file_is_shown() {
+        let repo = Repo::new();
+        repo.write("[1].txt", "x\n");
+        repo.write("1.txt", "x\n");
+        repo.commit();
+        repo.write("[1].txt", "y\n");
+        repo.write("1.txt", "z\n");
+        let shown = StdGit::new().diff(repo.path(), Some("[1].txt")).unwrap();
+        assert!(shown.contains("+y") && !shown.contains("+z"), "{shown}");
     }
 
     #[test]
@@ -635,9 +650,11 @@ mod tests {
         let error = stage("a.txt", &seen);
         assert!(error.contains("暫存區在顯示之後已變更"), "{error}");
         assert_eq!(repo.git(&["show", ":a.txt"]), "3\n");
-        // The patch names another file.
+        // The patch names another file, where it would fit.
+        repo.git(&["reset", "-q", "a.txt"]);
         repo.write("b.txt", "2\n");
-        stage("b.txt", &seen);
-        assert_eq!(repo.git(&["show", ":b.txt"]), "1\n");
+        let error = stage("b.txt", &seen);
+        assert!(error.contains("does not match"), "{error}");
+        assert_eq!(repo.staged_names(), "");
     }
 }

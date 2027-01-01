@@ -87,6 +87,12 @@ fn every_hunk_alone_goes_to_its_own_place() {
     for changes in [
         [(3, "a\nb\nc\n"), (25, "same\nnew\n"), (50, "")],
         [(0, ""), (20, ""), (59, "last")],
+        // Ten lines more, so that the next hunks fit at their shown place too.
+        [
+            (3, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n"),
+            (25, "x\n"),
+            (40, "y\n"),
+        ],
         [
             (0, "first\nsame\n"),
             (30, "x\n"),

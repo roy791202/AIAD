@@ -134,6 +134,26 @@ mod tests {
     }
 
     #[test]
+    fn a_hunk_alone_has_the_place_it_has_without_the_others() {
+        let names = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n";
+        for (shown, alone) in [
+            ("-3,2 +13,3", "-3,2 +3,3"),
+            ("-3 +13", "-3 +3,1"),
+            ("-5,0 +19,2", "-5,0 +6,2"),
+            ("-7,2 +3,0", "-7,2 +6,0"),
+        ] {
+            let found = single_hunks(&format!("{names}@@ {shown} @@ name\n-a\n"));
+            assert_eq!(found[0].text, format!("@@ {shown} @@ name\n-a\n"));
+            let expected = format!("{names}@@ {alone} @@ name\n-a\n");
+            assert_eq!(found[0].patch, expected);
+        }
+        for mode in ["new", "deleted"] {
+            let diff = format!("{names}{mode} file mode 100644\n@@ -0,0 +1 @@\n+a\n");
+            assert!(single_hunks(&diff).is_empty(), "{mode}");
+        }
+    }
+
+    #[test]
     fn unapproved_refuses_without_mutation() {
         let w = FakeGitWrite::new();
         let denied = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", false);
@@ -160,6 +180,7 @@ mod tests {
             true,
         );
         assert!(!binary.ok);
+        assert!(binary.message.contains("binary"), "{}", binary.message);
         assert!(w.last_stage_hunk("/r").is_none());
     }
 
