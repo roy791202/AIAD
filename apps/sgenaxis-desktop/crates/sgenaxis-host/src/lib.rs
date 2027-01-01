@@ -94,8 +94,8 @@ pub use settings::{
     effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
-    ask_agent_draft, build_preview_file, build_preview_html, load_design_file, load_design_text, parse_design_json,
-    save_design_file, serialize_design, DesignDoc, DesignMeta, DesignNode, DEFAULT_REL_PATH,
+    ask_agent_draft, build_preview_file, build_preview_html, join_project_rel, load_design_file, load_design_text, parse_design_json,
+    save_design_file, serialize_design, DesignDoc, DesignMeta, DesignNode, DEFAULT_REL_PATH, DESIGN_DIR,
     DESIGN_FORMAT, DESIGN_FORMAT_VERSION, PREVIEW_BANNER,
 };
 // Live CLI probe types re-exported from exec (PD-LIVE-TARGET-01 consumers).

@@ -10,6 +10,8 @@ use crate::error::HostError;
 
 pub const DESIGN_FORMAT: &str = "sgenaxis.design";
 pub const DESIGN_FORMAT_VERSION: u32 = 1;
+/// The only folder of a project into which designs and previews are written.
+pub const DESIGN_DIR: &str = "design";
 pub const DEFAULT_REL_PATH: &str = "design/main.sgendesign";
 pub const PREVIEW_BANNER: &str = "SGenAxis Design Preview · 溝通用 · 非產品／非正式 PASS";
 
@@ -1000,9 +1002,29 @@ pub fn save_design_file(
     replaces: Replaces,
     doc: &DesignDoc,
 ) -> Result<(SavedDocument, String), HostError> {
+    let rel_path = design_rel(rel_path)?;
     let json = serialize_design(doc)?;
-    let saved = save_document(fs, project_root, rel_path, replaces, &json)?;
+    let saved = save_document(fs, project_root, &rel_path, replaces, &json)?;
     Ok((saved, json))
+}
+
+/// `rel` with `/`, if it names a design file in the design folder.
+fn design_rel(rel: &str) -> Result<String, HostError> {
+    let rel = rel.trim().replace('\\', "/");
+    let mut parts = rel.split('/');
+    let in_folder = parts.next() == Some(DESIGN_DIR);
+    // Windows takes a dot or a space at the end of a name as not written.
+    let exact = parts.all(|part| !part.is_empty() && part.trim_end_matches(['.', ' ']) == part);
+    let name = rel.rsplit('/').next().unwrap_or_default();
+    let is_design = name
+        .rsplit_once('.')
+        .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("sgendesign"));
+    if in_folder && exact && is_design {
+        return Ok(rel);
+    }
+    Err(HostError::Settings(
+        "設計檔只能存在專案的 design 資料夾，副檔名是 .sgendesign。".into(),
+    ))
 }
 
 /// The design as it is in the file, and its path.

@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use eluslot_ports::FileSystemPort;
 use serde::{Deserialize, Serialize};
+
+use crate::project_output::write_report;
 
 /// Args from Vanilla UI → `project_pd_report`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -15,7 +18,8 @@ pub struct ProjectPdReportArgs {
     pub spec_path: Option<String>,
     /// Absolute／relative EVID JSON. Omit with [`Self::fixture`].
     pub evid_path: Option<String>,
-    /// Optional out dir; default: a reserved per-call directory under system temp.
+    /// Optional folder relative to the current project, used by [`project_pd_report_in`];
+    /// default: a reserved per-call directory under system temp.
     pub out_dir: Option<String>,
     /// Built-in fixture under `tools/pd_report/fixtures/{name}` (`not_run`｜`happy`｜`xss`).
     pub fixture: Option<String>,
@@ -88,6 +92,7 @@ fn resolve_spec_evid(args: &ProjectPdReportArgs) -> Result<(PathBuf, PathBuf), S
 }
 
 /// Invoke `python -m pd_report --spec … --evid … --out … --json` (call boundary).
+/// The report is always made in a folder of its own, not in `args.out_dir`.
 pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDto, String> {
     let (spec, evid) = resolve_spec_evid(args)?;
     if !spec.is_file() {
@@ -100,11 +105,7 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
     let spec_before = std::fs::read(&spec).map_err(|e| e.to_string())?;
     let evid_before = std::fs::read(&evid).map_err(|e| e.to_string())?;
 
-    let out_dir = match &args.out_dir {
-        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
-        _ => reserve_default_output_dir()?,
-    };
-    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let out_dir = reserve_default_output_dir()?;
 
     let tools = tools_dir();
     if !tools.join("pd_report").is_dir() {
@@ -187,24 +188,42 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
     })
 }
 
-/// The same for the project that `current_root` gives.
+/// The same, with the report in `args.out_dir` if there is one. `current_root` gives the
+/// project that is open when it is called.
 pub(crate) fn project_pd_report_in(
-    _fs: &dyn eluslot_ports::FileSystemPort,
-    _current_root: &dyn Fn() -> Result<Option<String>, String>,
+    fs: &dyn FileSystemPort,
+    current_root: &dyn Fn() -> Result<Option<String>, String>,
     args: &ProjectPdReportArgs,
 ) -> Result<ProjectPdReportDto, String> {
-    project_pd_report(args)
+    let out_dir = args.out_dir.as_deref().map(str::trim);
+    let Some(out_dir) = out_dir.filter(|folder| !folder.is_empty()) else {
+        return project_pd_report(args);
+    };
+    let root = current_root()?.ok_or("無法寫入檔案：尚未開啟專案。")?;
+    let mut report = project_pd_report(args)?;
+    let (html, md) = take_report(&report)?;
+    let current = current_root()?;
+    let files = [("report.html", &html[..]), ("report.md", &md[..])];
+    let paths = write_report(fs, current.as_deref(), &root, out_dir, files)?;
+    [report.html_path, report.md_path] = paths;
+    Ok(report)
 }
 
-/// What the tool has made.
+/// The two files of `made`, which are then gone together with their folder.
 fn take_report(made: &ProjectPdReportDto) -> Result<(Vec<u8>, Vec<u8>), String> {
     let read = |path: &str| std::fs::read(path).map_err(|e| e.to_string());
-    Ok((read(&made.html_path)?, read(&made.md_path)?))
+    let files = (read(&made.html_path)?, read(&made.md_path)?);
+    // What cannot be removed is only a report in the temporary folder.
+    let _ = std::fs::remove_file(&made.html_path);
+    let _ = std::fs::remove_file(&made.md_path);
+    if let Some(folder) = Path::new(&made.html_path).parent() {
+        let _ = std::fs::remove_dir(folder);
+    }
+    Ok(files)
 }
 
 // Reserve with create_dir (not an exists check) so concurrent processes and
-// PID reuse cannot select an existing report directory. Explicit out_dir keeps
-// its existing caller-controlled destination semantics.
+// PID reuse cannot select an existing report directory.
 fn reserve_default_output_dir() -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_REPORT: AtomicU64 = AtomicU64::new(0);
