@@ -28114,6 +28114,39 @@
       ]
     },
     {
+      "id": "PD-GIT-CONFLICT-SAVE-01",
+      "level": "Task",
+      "title": "GIT：衝突結果與 .gitignore 走共用存檔，先比對與備份",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-01T20:12:22+08:00",
+      "startedAt": "2026-12-27T11:17:19+08:00",
+      "updatedAt": "2027-01-01T20:12:22+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/474",
+      "notes": [
+        {
+          "at": "2027-01-01T20:12:22+08:00",
+          "by": "dev-agent",
+          "text": "Owner 已核准開卡。規則：儲存衝突結果與根目錄 .gitignore 都走專案文件共用的存檔函式，寫入使用者看到的那一版，先備份到儲存庫的 git 資料夾；檔案在編輯期間被改過就先詢問。衝突結果只寫目前專案內、現在在衝突狀態的一般檔案。換行與 BOM 依原檔保留；二進位、非 UTF-8、混用換行或太大的檔案顯示原因，不在這裡編輯。沒有新增 IPC 命令或權限。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux 實跑、網路磁碟。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T20:12:22+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-GIT-FETCH-NAMES-01",
       "level": "Task",
       "title": "GIT：fetch 接受 git 允許的所有分支名，並擋下舊式 remote 檔與 bundle 寫入",
