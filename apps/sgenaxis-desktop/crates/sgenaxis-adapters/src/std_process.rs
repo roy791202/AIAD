@@ -223,6 +223,59 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
+    fn output(program: &str, args: &[&str], cwd: &std::path::Path) -> String {
+        let mut proc = StdProcess::new();
+        let id = proc.start(program, args, cwd.to_str()).expect("start");
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let mut text = String::new();
+        loop {
+            let out = proc.try_read(id).expect("read");
+            text.push_str(&out.stdout);
+            if out.stdout_completion == StreamCompletion::Eof {
+                return text;
+            }
+            assert!(Instant::now() < deadline, "still running");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The project stays the current folder, but it is no place to look for programs.
+    #[cfg(windows)]
+    #[test]
+    fn a_script_finds_programs_by_the_search_path_only() {
+        const NAME: &str = "NoDefaultCurrentDirectoryInExePath";
+        if std::env::var_os(NAME).is_some() {
+            // Set already where the tests run: run this one again without it.
+            let this = "std_process::tests::a_script_finds_programs_by_the_search_path_only";
+            let done = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", this])
+                .env_remove(NAME)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&done.stdout);
+            assert!(done.status.success() && text.contains("1 passed"), "{text}");
+            return;
+        }
+        let temp = std::env::temp_dir().join(format!("eluslot-script-{}", std::process::id()));
+        let project = temp.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("eluslot-helper.cmd"), "@echo from-project\r\n").unwrap();
+        let script = format!("@echo [%{NAME}%]\r\n@cd\r\n@call eluslot-helper\r\n");
+        for name in ["tool.cmd", "TOOL2.BAT"] {
+            let tool = temp.join(name);
+            std::fs::write(&tool, &script).unwrap();
+            let text = output(tool.to_str().unwrap(), &[], &project);
+            assert!(text.contains("[1]"), "{name}: {text}");
+            assert!(text.contains(project.to_str().unwrap()), "{name}: {text}");
+            assert!(!text.contains("from-project"), "{name}: {text}");
+        }
+        // Other programs get the environment as it is.
+        let text = output("cmd.exe", &["/C", &format!("echo [%{NAME}%]")], &project);
+        assert!(text.contains(&format!("[%{NAME}%]")), "{text}");
+        std::fs::remove_dir_all(&temp).unwrap();
+    }
+
     #[test]
     fn std_process_cancel_running() {
         let mut proc = StdProcess::new();
