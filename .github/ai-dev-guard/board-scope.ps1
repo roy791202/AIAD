@@ -25,6 +25,8 @@ function New-NameMap([switch]$AnyCase) { , [Collections.Generic.Dictionary[strin
 # id 自己的 ID；card、scenario 要是已有的 ID；大寫是固定選項；[x] 是 x 的清單；其他名稱是這張表的另一列。
 # 新增欄位時改這裡（測試會和 validate-board.ps1 與真實看板比對）。
 $script:SHAPES = New-NameMap; $script:MUST = New-NameMap
+$refs = New-NameSet @('card', 'scenario'); $texts = New-NameSet @('text'); $names = New-NameSet @('id', 'level'); $owns = New-NameSet @('id', 'bdd')
+$tables = New-NameSet @('item', 'bdd', 'notes', 'history', 'estimate')
 foreach ($row in @'
 board version=number! project=text! updatedAt=text! items=[item]! migration=free
 item id=id! level=LEVEL! title=text! parentId=card? status=STATUS! light=LIGHT! lightReason=text
@@ -46,8 +48,8 @@ history at=text! from=text to=text by=text note=text text=text
     $word = $kind.Trim([char[]]'!?[]'); $list = $kind.StartsWith('[')
     # text、ref、shape、names、own 是常用的判斷，先算好
     $script:SHAPES[$name][$field] = @{
-      kind = $word; list = $list; null = $kind.EndsWith('?'); text = (Test-Equal $word 'text') -and -not $list; ref = Test-In $word 'card', 'scenario'
-      shape = Test-In $word 'item', 'bdd', 'notes', 'history', 'estimate'; names = Test-In $field 'id', 'level'; own = Test-In $field 'id', 'bdd'
+      kind = $word; list = $list; null = $kind.EndsWith('?'); text = -not $list -and $texts.Contains($word); ref = $refs.Contains($word)
+      shape = $tables.Contains($word); names = $names.Contains($field); own = $owns.Contains($field)
     }
     if ($kind.EndsWith('!')) { $script:MUST[$name].Add($field) }
   }
