@@ -16776,20 +16776,23 @@
       closeMenus();
       if (pendingGitWrite) cancelGitApprove();
     }
+    /* UI 編輯／UI 預覽視窗只有設計檔；開啟、新增與其他存檔屬於主視窗。 */
+    const main = !isUiDesignStandalone();
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "o" || ev.key === "O")) {
       ev.preventDefault();
       closeMenus();
-      runCommand("file.open");
+      if (main) runCommand("file.open");
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "n" || ev.key === "N")) {
       ev.preventDefault();
       closeMenus();
-      runCommand("file.new");
+      if (main) runCommand("file.new");
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")) {
       ev.preventDefault();
       closeMenus();
-      runCommand("file.save");
+      if (main) runCommand("file.save");
+      else if (uidesignChromeMode === "designer") runCommand("uidesign.save");
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "z" || ev.key === "Z") && !ev.shiftKey) {
       ev.preventDefault();

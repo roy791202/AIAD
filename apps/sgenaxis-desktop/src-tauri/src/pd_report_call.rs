@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use eluslot_ports::FileSystemPort;
 use serde::{Deserialize, Serialize};
+
+use crate::project_output::write_report;
 
 /// Args from Vanilla UI → `project_pd_report`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -15,7 +18,8 @@ pub struct ProjectPdReportArgs {
     pub spec_path: Option<String>,
     /// Absolute／relative EVID JSON. Omit with [`Self::fixture`].
     pub evid_path: Option<String>,
-    /// Optional out dir; default: a reserved per-call directory under system temp.
+    /// Optional folder relative to the current project, used by [`project_pd_report_in`];
+    /// default: a reserved per-call directory under system temp.
     pub out_dir: Option<String>,
     /// Built-in fixture under `tools/pd_report/fixtures/{name}` (`not_run`｜`happy`｜`xss`).
     pub fixture: Option<String>,
@@ -88,6 +92,7 @@ fn resolve_spec_evid(args: &ProjectPdReportArgs) -> Result<(PathBuf, PathBuf), S
 }
 
 /// Invoke `python -m pd_report --spec … --evid … --out … --json` (call boundary).
+/// The report is always made in a folder of its own, not in `args.out_dir`.
 pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDto, String> {
     let (spec, evid) = resolve_spec_evid(args)?;
     if !spec.is_file() {
@@ -100,11 +105,7 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
     let spec_before = std::fs::read(&spec).map_err(|e| e.to_string())?;
     let evid_before = std::fs::read(&evid).map_err(|e| e.to_string())?;
 
-    let out_dir = match &args.out_dir {
-        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
-        _ => reserve_default_output_dir()?,
-    };
-    std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+    let out_dir = reserve_default_output_dir()?;
 
     let tools = tools_dir();
     if !tools.join("pd_report").is_dir() {
@@ -187,9 +188,42 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
     })
 }
 
+/// The same, with the report in `args.out_dir` if there is one. `current_root` gives the
+/// project that is open when it is called.
+pub(crate) fn project_pd_report_in(
+    fs: &dyn FileSystemPort,
+    current_root: &dyn Fn() -> Result<Option<String>, String>,
+    args: &ProjectPdReportArgs,
+) -> Result<ProjectPdReportDto, String> {
+    let out_dir = args.out_dir.as_deref().map(str::trim);
+    let Some(out_dir) = out_dir.filter(|folder| !folder.is_empty()) else {
+        return project_pd_report(args);
+    };
+    let root = current_root()?.ok_or("無法寫入檔案：尚未開啟專案。")?;
+    let mut report = project_pd_report(args)?;
+    let (html, md) = take_report(&report)?;
+    let current = current_root()?;
+    let files = [("report.html", &html[..]), ("report.md", &md[..])];
+    let paths = write_report(fs, current.as_deref(), &root, out_dir, files)?;
+    [report.html_path, report.md_path] = paths;
+    Ok(report)
+}
+
+/// The two files of `made`, which are then gone together with their folder.
+fn take_report(made: &ProjectPdReportDto) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let read = |path: &str| std::fs::read(path).map_err(|e| e.to_string());
+    let files = (read(&made.html_path)?, read(&made.md_path)?);
+    // What cannot be removed is only a report in the temporary folder.
+    let _ = std::fs::remove_file(&made.html_path);
+    let _ = std::fs::remove_file(&made.md_path);
+    if let Some(folder) = Path::new(&made.html_path).parent() {
+        let _ = std::fs::remove_dir(folder);
+    }
+    Ok(files)
+}
+
 // Reserve with create_dir (not an exists check) so concurrent processes and
-// PID reuse cannot select an existing report directory. Explicit out_dir keeps
-// its existing caller-controlled destination semantics.
+// PID reuse cannot select an existing report directory.
 fn reserve_default_output_dir() -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_REPORT: AtomicU64 = AtomicU64::new(0);
@@ -277,4 +311,146 @@ mod tests {
         }
     }
 
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new() -> Self {
+            let id = uuid::Uuid::new_v4();
+            let path = std::env::temp_dir().join(format!("eluslot-report-{id}"));
+            std::fs::create_dir_all(path.join("project")).unwrap();
+            std::fs::create_dir_all(path.join("other")).unwrap();
+            Self(path)
+        }
+        fn project(&self) -> PathBuf {
+            self.0.join("project")
+        }
+        fn files(&self) -> Vec<String> {
+            let mut found = Vec::new();
+            let mut left = vec![self.0.clone()];
+            while let Some(folder) = left.pop() {
+                for entry in std::fs::read_dir(folder).unwrap() {
+                    let entry = entry.unwrap();
+                    if entry.file_type().unwrap().is_dir() {
+                        left.push(entry.path());
+                    } else if entry.file_type().unwrap().is_file() {
+                        found.push(entry.file_name().to_string_lossy().into_owned());
+                    }
+                }
+            }
+            found.sort();
+            found
+        }
+        fn report(&self, out_dir: &str) -> Result<ProjectPdReportDto, String> {
+            let root = self.project().to_str().unwrap().to_string();
+            report(&|| Ok(Some(root.clone())), out_dir)
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn report(
+        current: &dyn Fn() -> Result<Option<String>, String>,
+        out_dir: &str,
+    ) -> Result<ProjectPdReportDto, String> {
+        let args = ProjectPdReportArgs {
+            spec_path: None,
+            evid_path: None,
+            out_dir: Some(out_dir.into()),
+            fixture: Some("happy".into()),
+        };
+        project_pd_report_in(&eluslot_adapters::StdFileSystem, current, &args)
+    }
+
+    #[test]
+    fn a_report_goes_into_a_folder_of_the_project() {
+        let temp = Folder::new();
+        // Once into a missing folder, once over the earlier report.
+        for _ in 0..2 {
+            let dto = temp.report("docs/report").unwrap();
+            assert_eq!(dto.evidence_status, "PASS");
+            let folder = temp.project().join("docs").join("report");
+            assert_eq!(Path::new(&dto.html_path), folder.join("report.html"));
+            assert_eq!(Path::new(&dto.md_path), folder.join("report.md"));
+            let html = std::fs::read_to_string(&dto.html_path).unwrap();
+            assert!(html.contains(&dto.fingerprint));
+            assert_eq!(dto.html_body, Some(html));
+            let md = std::fs::read_to_string(&dto.md_path).unwrap();
+            assert!(md.contains(&dto.fingerprint));
+            assert_eq!(dto.md_body, Some(md));
+        }
+        assert_eq!(temp.files(), ["report.html", "report.md"]);
+    }
+
+    #[test]
+    fn a_report_outside_the_project_is_refused() {
+        let temp = Folder::new();
+        let other = temp.0.join("other");
+        let whole = temp.project().join("docs");
+        for out_dir in [
+            other.to_str().unwrap(),
+            "../other",
+            "docs/../../other",
+            "docs/../report",
+            whole.to_str().unwrap(),
+        ] {
+            assert!(temp.report(out_dir).is_err(), "{out_dir}");
+            assert_eq!(temp.files(), [""; 0], "{out_dir}");
+        }
+        #[cfg(windows)]
+        let linked = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&temp.project().join("docs"), &other])
+            .output()
+            .unwrap()
+            .status
+            .success();
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&other, temp.project().join("docs")).is_ok();
+        assert!(linked);
+        for out_dir in ["docs", "docs/report"] {
+            let error = temp.report(out_dir).unwrap_err();
+            assert!(error.contains("不在目前專案內"), "{error}");
+            assert_eq!(temp.files(), [""; 0], "{out_dir}");
+        }
+    }
+
+    #[test]
+    fn a_report_needs_the_same_project_until_it_is_written() {
+        let temp = Folder::new();
+        let calls = std::cell::Cell::new(0);
+        let none = || {
+            calls.set(calls.get() + 1);
+            Ok(None)
+        };
+        let error = report(&none, "docs").unwrap_err();
+        assert!(error.contains("尚未開啟專案"), "{error}");
+        assert_eq!(calls.get(), 1, "no report is made");
+        // Another project is opened while the report is made.
+        calls.set(0);
+        let current = || {
+            calls.set(calls.get() + 1);
+            let name = if calls.get() == 1 { "project" } else { "other" };
+            Ok(Some(temp.0.join(name).to_str().unwrap().to_string()))
+        };
+        let error = report(&current, "docs").unwrap_err();
+        assert!(error.contains("不是目前開啟的專案"), "{error}");
+        assert_eq!(temp.files(), [""; 0]);
+    }
+
+    #[test]
+    fn the_report_is_taken_out_of_the_temporary_folder() {
+        let made = project_pd_report(&ProjectPdReportArgs {
+            spec_path: None,
+            evid_path: None,
+            out_dir: None,
+            fixture: Some("happy".into()),
+        })
+        .unwrap();
+        let (html, md) = take_report(&made).unwrap();
+        assert_eq!(made.html_body, String::from_utf8(html).ok());
+        assert_eq!(made.md_body, String::from_utf8(md).ok());
+        assert!(!Path::new(&made.html_path).parent().unwrap().exists());
+    }
 }
