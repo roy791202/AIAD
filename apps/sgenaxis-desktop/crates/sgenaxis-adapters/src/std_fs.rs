@@ -84,6 +84,24 @@ where C: FnMut() -> PathBuf, H: FnMut(WriteCheckpoint, &Path) -> std::io::Result
     Ok(())
 }
 
+fn create_new_with<W>(path: &str, write: W) -> Result<(), PortError>
+where
+    W: FnOnce(&mut fs::File) -> std::io::Result<()>,
+{
+    let created = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path);
+    let mut file = created.map_err(|e| map_io(e, path))?;
+    let result = write(&mut file).and_then(|()| file.sync_all());
+    drop(file);
+    result.map_err(|error| {
+        // Only the file that was made above.
+        let _ = fs::remove_file(path);
+        map_io(error, path)
+    })
+}
+
 impl FileSystemPort for StdFileSystem {
     fn exists(&self, path: &str) -> Result<bool, PortError> {
         Ok(Path::new(path).exists())
@@ -99,6 +117,10 @@ impl FileSystemPort for StdFileSystem {
 
     fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
         write_atomic_with(path, contents, || temp_candidate(Path::new(path)), |_, _| Ok(()))
+    }
+
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        create_new_with(path, |file| file.write_all(contents))
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), PortError> {

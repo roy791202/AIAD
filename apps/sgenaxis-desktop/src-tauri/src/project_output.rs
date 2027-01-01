@@ -6,7 +6,9 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use eluslot_host::{build_preview_file, save_design_file, save_scene_text, DesignDoc};
+use eluslot_host::{
+    build_preview_file, save_design_file, save_scene_text, DesignDoc, Replaces, SavedDocument,
+};
 use eluslot_ports::{FileSystemPort, PortError};
 
 use crate::project_file_open::current_project;
@@ -73,16 +75,23 @@ impl FileSystemPort for ProjectOutput<'_> {
     }
 
     fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        self.confirm_file(Path::new(path))?;
         self.fs.read_to_string(path)
     }
 
     fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        self.confirm_file(Path::new(path))?;
         self.fs.read(path)
     }
 
     fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
         self.confirm_file(Path::new(path))?;
         self.fs.write_atomic(path, contents)
+    }
+
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        self.confirm_file(Path::new(path))?;
+        self.fs.create_new(path, contents)
     }
 
     fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
@@ -112,28 +121,30 @@ pub(crate) fn write_preview(
     build_preview_file(&fs, requested_root, doc, name).map_err(|e| e.to_string())
 }
 
-/// Writes the design document `rel` and gives its path.
+/// Writes the design document `rel` over what `replaces` says; also gives its text.
 pub(crate) fn write_design(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
+    replaces: Replaces,
     doc: &DesignDoc,
-) -> Result<String, String> {
+) -> Result<(SavedDocument, String), String> {
     let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_design_file(&fs, requested_root, rel, doc).map_err(|e| e.to_string())
+    save_design_file(&fs, requested_root, rel, replaces, doc).map_err(|e| e.to_string())
 }
 
-/// Writes the scene `rel` and gives its path.
+/// Writes the scene `rel` over what `replaces` says.
 pub(crate) fn write_scene(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
     requested_root: &str,
     rel: &str,
+    replaces: Replaces,
     text: &str,
-) -> Result<String, String> {
+) -> Result<SavedDocument, String> {
     let fs = ProjectOutput::new(fs, current_root, requested_root)?;
-    save_scene_text(&fs, requested_root, rel, text).map_err(|e| e.to_string())
+    save_scene_text(&fs, requested_root, rel, replaces, text).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -200,6 +211,15 @@ mod tests {
         std::os::unix::fs::symlink(target, link).unwrap();
     }
 
+    fn now(root: &str, rel: &str) -> Option<String> {
+        fs::read_to_string(Path::new(root).join(rel)).ok()
+    }
+
+    fn replaces(expected: Option<&str>) -> Replaces<'_> {
+        let backup = false;
+        Replaces { expected, backup }
+    }
+
     type Write = fn(&dyn FileSystemPort, Option<&str>, &str) -> Result<String, String>;
     /// Each kind of output with its place in the project.
     const WRITES: [(&str, Write); 3] = [
@@ -207,10 +227,16 @@ mod tests {
             write_preview(fs, current, root, &DesignDoc::new_blank(), "main")
         }),
         (DESIGN, |fs, current, root| {
-            write_design(fs, current, root, DESIGN, &DesignDoc::new_blank())
+            let now = now(root, DESIGN);
+            let replaces = replaces(now.as_deref());
+            write_design(fs, current, root, DESIGN, replaces, &DesignDoc::new_blank())
+                .map(|(saved, _)| saved.path)
         }),
         (SCENE, |fs, current, root| {
-            write_scene(fs, current, root, SCENE, "<eluslotScene/>\n")
+            let now = now(root, SCENE);
+            let replaces = replaces(now.as_deref());
+            write_scene(fs, current, root, SCENE, replaces, "<eluslotScene/>\n")
+                .map(|saved| saved.path)
         }),
     ];
 
@@ -243,6 +269,130 @@ mod tests {
             let files = entries(&root).into_values().flatten().count();
             assert_eq!(files, WRITES.len(), "{name}: no other file is left");
         }
+    }
+
+    #[test]
+    fn a_scene_that_somebody_else_wrote_stays() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        let save = |expected, new| {
+            let replaces = replaces(expected);
+            write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, new)
+        };
+        let path = save(None, "one").unwrap().path;
+        for expected in [None, Some("other")] {
+            assert!(save(expected, "two").is_err());
+            assert_eq!(fs::read(&path).unwrap(), b"one");
+        }
+        save(Some("one"), "two").unwrap();
+        fs::write(&path, [0xff, 0xfe]).unwrap();
+        for expected in [None, Some("two")] {
+            assert!(save(expected, "three").is_err());
+            assert_eq!(fs::read(&path).unwrap(), [0xff, 0xfe], "not a text");
+        }
+    }
+
+    /// Main asks, the editor saves, main goes on with the answer.
+    #[test]
+    fn two_windows_never_lose_a_design() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        let file = root.join("design").join("main.sgendesign");
+        let design = |title: &str| {
+            let mut doc = DesignDoc::new_blank();
+            doc.meta.title = title.into();
+            doc
+        };
+        let save = |expected: Option<&str>, backup, title: &str| {
+            let replaces = Replaces { expected, backup };
+            write_design(
+                &StdFileSystem,
+                Some(text),
+                text,
+                DESIGN,
+                replaces,
+                &design(title),
+            )
+        };
+        fs::create_dir(root.join("design")).unwrap();
+        // Not the form in which this program writes it.
+        let old = serde_json::to_string(&design("four")).unwrap() + "\r\n \n";
+        fs::write(&file, &old).unwrap();
+        fs::write(root.join("design/main.backup-1.sgendesign"), "earlier").unwrap();
+
+        let (editor, five) = save(Some(&old), true, "five").unwrap();
+        let error = save(Some(&old), true, "two").unwrap_err();
+        assert!(error.contains("檔案已變更"), "{error}");
+        assert!(save(None, false, "two").is_err(), "without the arguments");
+        assert_eq!(fs::read_to_string(&file).unwrap(), five);
+        let (main, two) = save(Some(&five), true, "two").unwrap();
+
+        let copies = [
+            ("design/main.backup-1.sgendesign", "earlier"),
+            (editor.backup.as_deref().unwrap(), old.as_str()),
+            (main.backup.as_deref().unwrap(), five.as_str()),
+            (DESIGN, two.as_str()),
+        ];
+        for (rel, content) in copies {
+            assert_eq!(
+                fs::read_to_string(root.join(rel)).unwrap(),
+                content,
+                "{rel}"
+            );
+        }
+        assert_eq!(entries(&root).into_values().flatten().count(), copies.len());
+    }
+
+    #[test]
+    fn a_folder_with_the_name_of_the_copy_is_passed_over() {
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        fs::create_dir_all(root.join("scene/main.backup-1.sgs/mine")).unwrap();
+        fs::write(root.join(SCENE), "one").unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        let saved = write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, "two").unwrap();
+        assert_eq!(saved.backup.as_deref(), Some("scene/main.backup-2.sgs"));
+        assert_eq!(
+            fs::read(root.join("scene/main.backup-2.sgs")).unwrap(),
+            b"one"
+        );
+        assert!(root.join("scene/main.backup-1.sgs/mine").is_dir());
+    }
+
+    /// Another program holds the file so that it can be read but not replaced.
+    #[cfg(windows)]
+    #[test]
+    fn a_file_that_cannot_be_replaced_stays_as_it_is() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = TempFolder::new();
+        let root = temp.folder("project");
+        let text = root.to_str().unwrap();
+        fs::create_dir(root.join("scene")).unwrap();
+        let file = root.join("scene").join("main.sgs");
+        fs::write(&file, "one").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        write_scene(&StdFileSystem, Some(text), text, SCENE, replaces, "two").unwrap_err();
+        drop(held);
+        let files: Vec<_> = entries(&root).into_values().flatten().collect();
+        assert_eq!(
+            files,
+            [b"one", b"one"],
+            "the file and its copy, nothing else"
+        );
     }
 
     #[test]
@@ -348,9 +498,12 @@ mod tests {
         fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
             StdFileSystem.write_atomic(path, contents)
         }
+        fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+            StdFileSystem.create_new(path, contents)
+        }
         fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
             StdFileSystem.create_dir_all(path)?;
-            fs::remove_dir(path).unwrap();
+            fs::rename(path, format!("{path}-before")).unwrap();
             link_folder(Path::new(path), &self.other);
             self.done.lock().unwrap().set(true);
             Ok(())
@@ -378,5 +531,25 @@ mod tests {
             assert!(error.contains("不在目前專案內"), "{error}");
             assert!(entries(&other).is_empty(), "nothing is written: {error}");
         }
+    }
+
+    #[test]
+    fn the_place_is_confirmed_again_right_before_the_copy_is_made() {
+        let temp = TempFolder::new();
+        let (root, other) = (temp.folder("project"), temp.folder("other"));
+        fs::create_dir(root.join("scene")).unwrap();
+        fs::write(root.join("scene").join("main.sgs"), "one").unwrap();
+        let system = FolderReplaced {
+            other: other.clone(),
+            done: Mutex::default(),
+        };
+        let text = root.to_str().unwrap();
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        let error = write_scene(&system, Some(text), text, SCENE, replaces, "two").unwrap_err();
+        assert!(error.contains("不在目前專案內"), "{error}");
+        assert!(entries(&other).is_empty(), "nothing is written: {error}");
     }
 }

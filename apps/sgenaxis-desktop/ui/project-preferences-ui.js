@@ -73,12 +73,14 @@
     const draftAction=async action=>{if(busy)return;const bound=root,seq=epoch;busy=true;controls();try{const p=await action();if(root!==bound||seq!==epoch)return;paint(p);dirty=true;status("已載入草稿，尚未保存；請核對模型與預算。");}catch(e){if(seq===epoch)status(String(e));}finally{if(seq===epoch){busy=false;controls();}}};
     $('apply').onclick=()=>draftAction(async()=>{const data=await invoke("host_project_preferences_presets");return data[$('preset').value];});
     $('import').onclick=()=>draftAction(async()=>{const data=await invoke("host_project_preferences_pick_import");if(data.status!=="ok")throw new Error("已取消匯入");return JSON.parse(data.json);});
-    $('save').onclick=async()=>{if(busy||!root)return;const seq=epoch,bound=root;busy=true;controls();try{const f={};for(const id of ['modelIds','preferred','input','output','seconds','tasks','concurrent'])f[id]=$(id).value;
-      const saved=await invoke("host_project_preferences_save",{expectedProjectRoot:bound,expectedDigest:digest,draftJson:JSON.stringify(toDraft(f))});if(seq!==epoch||bound!==root)return;digest=saved.digest;paint(saved.preferences);dirty=false;status("已保存至目前專案。");
-    }catch(e){if(seq===epoch)status("未保存："+String(e));}finally{if(seq===epoch){busy=false;controls();}}};
+    $('save').onclick=()=>save().catch(()=>{});
     refresh();
   }
-  const api = { toDraft, refresh, chooseNewProject, boot, hasUnsaved:()=>dirty };
+  /** Rejects with the reason; the panel shows it too. */
+  async function save(){if(busy||!root)throw new Error(busy?"專案偏好正在讀寫，請稍候再試。":"尚未開啟專案。");const seq=epoch,bound=root;busy=true;controls();try{const f={};for(const id of ['modelIds','preferred','input','output','seconds','tasks','concurrent'])f[id]=$(id).value;
+      const saved=await invoke("host_project_preferences_save",{expectedProjectRoot:bound,expectedDigest:digest,draftJson:JSON.stringify(toDraft(f))});if(seq!==epoch||bound!==root)throw new Error("專案已變更。");digest=saved.digest;paint(saved.preferences);dirty=false;status("已保存至目前專案。");
+    }catch(e){if(seq===epoch)status("未保存："+String(e));throw e;}finally{if(seq===epoch){busy=false;controls();}}}
+  const api = { toDraft, refresh, chooseNewProject, boot, save, hasUnsaved:()=>dirty };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.ProjectPreferencesUI = api;
   if(typeof document!=="undefined")document.addEventListener("DOMContentLoaded",boot,{once:true});
