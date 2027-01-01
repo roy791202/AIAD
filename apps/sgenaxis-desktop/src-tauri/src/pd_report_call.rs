@@ -387,7 +387,14 @@ mod tests {
     fn a_report_outside_the_project_is_refused() {
         let temp = Folder::new();
         let other = temp.0.join("other");
-        for out_dir in [other.to_str().unwrap(), "../other", "docs/../../other"] {
+        let whole = temp.project().join("docs");
+        for out_dir in [
+            other.to_str().unwrap(),
+            "../other",
+            "docs/../../other",
+            "docs/../report",
+            whole.to_str().unwrap(),
+        ] {
             assert!(temp.report(out_dir).is_err(), "{out_dir}");
             assert_eq!(temp.files(), [""; 0], "{out_dir}");
         }
@@ -412,10 +419,16 @@ mod tests {
     #[test]
     fn a_report_needs_the_same_project_until_it_is_written() {
         let temp = Folder::new();
-        let error = report(&|| Ok(None), "docs").unwrap_err();
-        assert!(error.contains("尚未開啟專案"), "{error}");
-        // Another project is opened while the report is made.
         let calls = std::cell::Cell::new(0);
+        let none = || {
+            calls.set(calls.get() + 1);
+            Ok(None)
+        };
+        let error = report(&none, "docs").unwrap_err();
+        assert!(error.contains("尚未開啟專案"), "{error}");
+        assert_eq!(calls.get(), 1, "no report is made");
+        // Another project is opened while the report is made.
+        calls.set(0);
         let current = || {
             calls.set(calls.get() + 1);
             let name = if calls.get() == 1 { "project" } else { "other" };
