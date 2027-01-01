@@ -68,6 +68,10 @@ function hostSettings(extra) {
   );
 }
 
+/** As the host: Live ends with the project, and with the selected tool and its path. */
+const ENDED = "Live 已關閉，因為換了。";
+const tool = ({ agent_cli: c }) => c.selected + c[{ claude: "claude", "cursor-agent": "cursor_agent", codex: "codex", antigravity: "antigravity" }[c.selected] + "_path"];
+
 /** One program run. `disk` holds what is left when the program ends. */
 function start(disk, options) {
   const opts = Object.assign({}, options);
@@ -109,7 +113,10 @@ function start(disk, options) {
       if (args.uiTheme != null) s.ui_theme = args.uiTheme;
       if (args.locale != null) s.locale = args.locale;
       if (args.boardPath != null) s.board_path = args.boardPath;
-      if (args.projectRoot != null) s.project_root = args.projectRoot;
+      if (args.projectRoot != null) {
+        if (s.agent_active && s.project_root !== args.projectRoot) Object.assign(s, { agent_active: false, run_mode: "dry-run", start_notice: ENDED });
+        s.project_root = args.projectRoot;
+      }
       if (args.projectRoot && s.board_path === EXAMPLE_BOARD && !opts.exampleExists) s.board_path = "";
       return command === "file_save"
         ? { status: "ok", board_write_back: false, persisted_kind: "host-settings", settings: plain(s) }
@@ -117,12 +124,15 @@ function start(disk, options) {
     }
     if (command === "host_set_agent_settings") {
       const a = args.args;
+      const wasLive = s.agent_active, before = tool(s);
       s.agent_cli = { selected: a.selected, claude_path: a.claude_path, cursor_agent_path: a.cursor_agent_path,
         codex_path: a.codex_path, antigravity_path: a.antigravity_path };
       s.agent_mcp = { transport: a.transport, server_name: a.server_name, endpoint: a.endpoint,
         approved_tools: plain(a.approved_tools), has_secret: a.secret_token == null ? s.agent_mcp.has_secret : !!a.secret_token };
-      s.agent_active = a.activate;
-      s.run_mode = a.activate ? "live" : "dry-run";
+      s.agent_active = a.activate && !(wasLive && tool(s) !== before);
+      s.run_mode = s.agent_active ? "live" : "dry-run";
+      if (wasLive !== s.agent_active) delete s.start_notice;
+      if (wasLive && a.activate && !s.agent_active) s.start_notice = ENDED;
       return plain(s);
     }
     throw new Error("unexpected command " + command);
@@ -268,7 +278,8 @@ test("each agent field is saved alone", async () => {
     if (key.endsWith("Path")) h.type(key, value);
     else h.choose(key, value);
     await h.save();
-    const expected = hostSettings({ agent_active: true, run_mode: "live" });
+    const ends = key === "agent.codexPath" || key === "agent.provider";
+    const expected = hostSettings(ends ? { start_notice: ENDED } : { agent_active: true, run_mode: "live" });
     change(expected);
     assert.deepEqual(writes(h).map((c) => c.command), ["host_set_agent_settings"]);
     assert.deepEqual(h.disk.host, expected, key);
@@ -579,6 +590,7 @@ const shows = (h, live, label) => {
   assert.match(now.says, live ? /Live/ : /模擬（DryRun）/, label);
   if (!live) assert.doesNotMatch(now.says, /Live/, label);
 };
+const noticeShown = (h) => (h.node("start-notice").hidden ? "" : h.node("start-notice-text").textContent);
 const agentWrites = (h) => h.calls.filter((c) => c.command === "host_set_agent_settings");
 
 test("the page shows the mode of the host, in every category and scope, and after a restart", async () => {
@@ -851,4 +863,107 @@ test("no other row of the page is about the mode", async () => {
   assert.doesNotMatch(h.node("settings-ux-description").textContent + h.node("settings-ux-categories").innerHTML, /執行模式/);
   h.category("advanced");
   assert.doesNotMatch(h.node("settings-ux-description").textContent, /執行模式/);
+});
+
+test("the page shows at once that Live ended with its project or tool, and says it every time", async () => {
+  const h = start(newDisk(LIVE));
+  await h.openPage();
+  const turnOn = async () => { await h.liveSwitch(); await h.press("data-confirm"); shows(h, true); assert.equal(noticeShown(h), ""); };
+  const ended = (label) => { shows(h, false, label); assert.match(noticeShown(h), /Live 已關閉/, label); h.sandbox.closeStartNotice(); assert.equal(noticeShown(h), ""); };
+  for (const path of ["C:/work/two", "C:/work/three"]) {
+    await h.sandbox.bindPickedProjectRoot({ status: "ok", path }, "開啟專案");
+    ended(path);
+    await turnOn();
+  }
+  h.type("agent.codexPath", "C:/new/codex.exe");
+  await h.save();
+  ended("path");
+  await turnOn();
+  h.choose("agent.provider", "claude");
+  await h.save();
+  ended("tool");
+  await turnOn();
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/three" }, "開啟專案");
+  h.type("agent.codexPath", "C:/more/codex.exe");
+  await h.save();
+  shows(h, true, "the same project, and a tool that is not selected");
+  h.sandbox.confirmLeaveSceneIfDirty = async () => "abort";
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/four" }, "開啟專案");
+  await h.sandbox.bindPickedProjectRoot({ status: "cancelled" }, "開啟專案");
+  shows(h, true, "cancelled");
+  assert.equal(h.disk.host.project_root, "C:/work/three");
+});
+
+test("a project switch that fails leaves Live as it was", async () => {
+  const h = start(newDisk(LIVE), { fail: (command) => command === "host_set_settings" && "disk is full" });
+  await h.openPage();
+  await assert.rejects(async () => { await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案"); });
+  shows(h, true);
+  assert.equal(noticeShown(h), "");
+});
+
+test("a project switch and the switch for Live do not run into each other", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  const real = h.sandbox.invoke;
+  let go;
+  const held = new Promise((done) => { go = done; });
+  h.sandbox.invoke = async (command, args) => {
+    if (command === "host_set_agent_settings") await held;
+    return real(command, args);
+  };
+  await h.liveSwitch();
+  await h.press("data-confirm");
+  const bound = h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
+  await h.settle();
+  assert.equal(h.disk.host.project_root, "C:/work/real", "waits");
+  go();
+  await bound;
+  await h.settle();
+  assert.equal(h.disk.host.project_root, "C:/work/two");
+  shows(h, false, "the yes was for the other project");
+});
+
+test("the question says when Live ends", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  await h.liveSwitch();
+  assert.match(h.dialog(), /換專案、換工具.*自動關閉/);
+  assert.doesNotMatch(h.dialog(), /繼續開啟/);
+});
+
+// The accent colours of the page. WCAG: contrast of text, at least 4.5:1.
+test("text in and on the accent colour can be read in every theme, also with an accent of the App", async () => {
+  const css = read("settings-ux-mock.css");
+  const block = (selector) => Object.fromEntries([...css.slice(css.indexOf(selector + " {")).split("}")[0].matchAll(/(--[a-z]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const base = block(ROOT);
+  for (const [name, value] of Object.entries(base)) if (name !== "--text") assert.ok(!value.includes("var(" + name + ")") && !value.includes("var(" + name + ","), name + " is not itself");
+  const hex = (v) => { const s = /#([0-9a-f]{3,6})$/i.exec(v.replace(/\)$/, ""))[1]; return (s.length === 3 ? [...s].map((c) => c + c).join("") : s).match(/../g).map((c) => parseInt(c, 16)); };
+  const light = (rgb) => { const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const mix = (v, accent) => { const m = /^color-mix\(in srgb, var\(--accent\) 85%, (#\w+)\)$/.exec(v); const o = hex(m[1]); return accent.map((c, i) => c * 0.85 + o[i] * 0.15); };
+  const primary = /#settings-ux-root \.primary\{([^}]*)\}/.exec(css)[1];
+  assert.match(primary, /background:var\(--accent\).*color:var\(--onaccent\)/);
+  assert.match(css, /\.primary:hover\{background:var\(--accenthover\)/);
+  assert.match(css, /\.primary:disabled\{opacity:1;background:var\(--raised\);[^}]*color:var\(--muted\)/);
+  const h = start(newDisk());
+  await h.openPage();
+  for (const theme of ["graphite", "lavender", "light"]) for (const accent of ["lavender", "blue", "mint"]) {
+    const set = {};
+    h.node("settings-ux-root").style.setProperty = (k, v) => { set[k] = v; };
+    h.choose("ui.theme", theme);
+    h.choose("ui.accent", accent);
+    const now = { ...base, ...(theme === "graphite" ? {} : block(`${ROOT}[data-theme="${theme}"]`)) };
+    const colour = hex(set["--accent"]), on = hex(now["--onaccent"]), label = theme + " " + accent;
+    assert.ok(contrast(colour, on) >= 4.5, label + ": button");
+    assert.ok(contrast(mix(now["--accenthover"], colour), on) >= 4.5, label + ": button, hover");
+    for (const ground of ["--bg", "--surface", "--raised", "--accentbg"]) assert.ok(contrast(colour, hex(now[ground])) >= 4.5, label + ": text on " + ground);
+    assert.ok(contrast(hex(now["--muted"]), hex(now["--raised"])) >= 4.5, label + ": button that is off");
+  }
+  // The button of the notice does not take the accent that this page sets for the App.
+  const app = read("styles.css");
+  const rule = /\.start-notice \.tool-btn\.primary,\s*\.start-notice \.tool-btn\.primary:hover \{([^}]*)\}/.exec(app);
+  const ground = rule && /background: var\((--color-[a-z]+)\)/.exec(rule[1]);
+  assert.ok(ground, "the notice has a fixed colour");
+  assert.ok(contrast(hex(new RegExp(ground[1] + ": (#\\w+);").exec(app)[1]), [255, 255, 255]) >= 4.5, "button of the notice");
 });

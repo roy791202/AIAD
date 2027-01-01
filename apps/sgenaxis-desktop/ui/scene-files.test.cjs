@@ -250,6 +250,7 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
   );
   box.applyProjectBindingFromDto = (d) => { box.cachedProjectRoot = d.project_root; };
   box.applySettingsDto = () => {};
+  box.inHostSettingsTurn = (change) => change();
   const invoke = box.invoke;
   box.invoke = async (n, a) => (n === "host_get_settings" ? {} : n === "host_set_settings" ? { project_root: a.projectRoot } : invoke(n, a));
   // As the start of the page does.

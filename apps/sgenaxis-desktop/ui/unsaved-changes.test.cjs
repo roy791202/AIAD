@@ -564,6 +564,7 @@ async function switchPage({ answer = "clean", prev = "C:/a", fail } = {}) {
     toast: (m) => log.push("toast " + m), setStatus() {}, isForbiddenDemoRoot: () => false, cachedProjectRoot: prev, sceneDirty: true,
     invoke: async (n) => { log.push(n); if (fail === n) throw new Error("x"); return {}; },
     applyProjectBindingFromDto() {}, applySettingsDto() {}, onProjectBound: async () => { log.push("bound"); },
+    inHostSettingsTurn: (change) => change(),
     window: {
       confirm: () => { log.push("confirm"); return true; },
       ProjectPreferencesUI: { hasUnsaved: () => true, refresh: () => log.push("refresh") },

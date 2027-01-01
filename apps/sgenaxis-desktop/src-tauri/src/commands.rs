@@ -7760,11 +7760,19 @@ mod agent_paths_tests {
                 .unwrap()
                 .agent_active
         );
+        // PD-SETTINGS-LIVE-SWITCH-01: the user said yes to the first program only.
+        let dto = save(&mut root, json!({ "claude_path": two })).unwrap();
+        assert!(!dto.agent_active);
+        assert_eq!((dto.run_mode, dto.agent_cli.claude_path), ("dry-run".into(), two));
+        assert!(dto.start_notice.unwrap().contains("Live 已關閉"));
         assert!(
-            save(&mut root, json!({ "claude_path": two }))
+            save(&mut root, json!({ "activate": true, "codex_path": one }))
                 .unwrap()
                 .agent_active
         );
+        let dto = bind(&mut root, Some("/work/other"));
+        assert!(!dto.agent_active);
+        assert!(dto.start_notice.unwrap().contains("專案"));
         assert!(
             !save(&mut root, json!({ "activate": false }))
                 .unwrap()

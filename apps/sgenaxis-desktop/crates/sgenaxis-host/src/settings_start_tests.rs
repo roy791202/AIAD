@@ -503,3 +503,122 @@ fn a_newer_file_and_one_from_an_editor_start() {
         assert_eq!(on_disk(&files), bytes.into_bytes());
     }
 }
+
+/// PD-SETTINGS-LIVE-SWITCH-01: the user says yes to Live for one project and one tool.
+type Save = fn(&mut CompositionRoot, HostSettings) -> Result<(), crate::HostError>;
+const SAVES: [Save; 2] = [
+    CompositionRoot::set_host_settings,
+    CompositionRoot::set_host_settings_unasked,
+];
+
+fn live_files(stored: &Value) -> Files {
+    let files = holding(stored.to_string());
+    for tool in ["claude", "cursor", "codex", "anti", "new"] {
+        files.inner.seed(&format!("/tools/{tool}.exe"), b"");
+    }
+    files
+}
+
+fn changed(root: &CompositionRoot, pointer: &str, value: &str) -> HostSettings {
+    let mut next = in_memory(root);
+    *next.pointer_mut(pointer).unwrap() = json!(value);
+    serde_json::from_value(next).unwrap()
+}
+
+#[test]
+fn live_ends_with_the_project_or_tool_that_it_was_turned_on_for() {
+    for (pointer, value, why) in [
+        ("/project_root", "/work/two", "專案"),
+        ("/project_root", "", "專案"),
+        ("/agent/cli/selected", "Claude", "工具"),
+        ("/agent/cli/codex/path", "/tools/new.exe", "工具"),
+        // It would not be allowed with Live, which ends here.
+        ("/agent/cli/codex/path", "/gone.exe", "工具"),
+    ] {
+        for save in SAVES {
+            let files = live_files(&own());
+            let mut root = boot(&files);
+            assert!(root.host_settings().agent_active);
+            let next = changed(&root, pointer, value);
+            save(&mut root, next).unwrap();
+            let expected = live_off(with(pointer, json!(value)));
+            assert_eq!(in_memory(&root), expected, "{pointer}");
+            assert_eq!(serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(), expected);
+            assert_eq!(files.inner.write_count(), 1, "both changes are one write");
+            let notice = root.start_notice().unwrap();
+            assert!(notice.contains("Live 已關閉") && notice.contains(why), "{notice}");
+        }
+    }
+}
+
+#[test]
+fn live_stays_when_something_else_is_saved() {
+    for (pointer, value) in [
+        ("/ui_theme", "light"),
+        ("/board_path", "boards/other.json"),
+        ("/project_root", "/work/one"),
+        ("/agent/cli/claude/path", "/tools/new.exe"),
+        ("/agent/mcp/server_name", "other"),
+    ] {
+        for save in SAVES {
+            let files = live_files(&own());
+            let mut root = boot(&files);
+            let next = changed(&root, pointer, value);
+            save(&mut root, next).unwrap();
+            assert_eq!(in_memory(&root), with(pointer, json!(value)), "{pointer}");
+            assert_eq!(root.start_notice(), None);
+            assert_eq!(in_memory(&boot(&files)), with(pointer, json!(value)), "after a restart");
+        }
+    }
+}
+
+#[test]
+fn a_change_that_is_not_stored_leaves_live_as_it_was() {
+    let mut files = live_files(&own());
+    files.unwritable = true;
+    let mut root = boot(&files);
+    let next = changed(&root, "/project_root", "/work/two");
+    assert!(root.set_host_settings(next).is_err());
+    let wrong = changed(&root, "/project_root", "https://example.com");
+    assert!(root.set_host_settings(wrong).is_err());
+    assert_eq!(in_memory(&root), own());
+    assert_eq!(root.start_notice(), None);
+}
+
+#[test]
+fn live_can_be_turned_on_for_the_new_project_and_the_notice_goes() {
+    let files = live_files(&own());
+    let mut root = boot(&files);
+    let next = changed(&root, "/project_root", "/work/two");
+    root.set_host_settings(next).unwrap();
+    // Another save keeps the notice, also for another project: Live is still off.
+    let next = changed(&root, "/project_root", "/work/three");
+    root.set_host_settings(next).unwrap();
+    assert!(root.start_notice().unwrap().contains("專案"));
+    let mut next = root.host_settings().clone();
+    next.try_activate_agent(root.fs()).unwrap();
+    root.set_host_settings(next).unwrap();
+    assert_eq!(root.start_notice(), None);
+    assert_eq!(in_memory(&boot(&files)), with("/project_root", json!("/work/three")));
+}
+
+#[test]
+fn live_also_ends_while_the_file_cannot_be_used_as_it_is() {
+    let files = live_files(&with("/locale", json!("")));
+    let before = on_disk(&files);
+    let mut root = boot(&files);
+    assert!(root.host_settings().agent_active);
+    let other = changed(&root, "/board_path", "boards/other.json");
+    root.set_host_settings_unasked(other).unwrap();
+    assert!(root.host_settings().agent_active);
+    let next = changed(&root, "/project_root", "/work/two");
+    root.set_host_settings_unasked(next).unwrap();
+    assert!(!root.host_settings().agent_active);
+    for _ in 0..2 {
+        let notice = root.start_notice().unwrap();
+        assert!(notice.contains("換了專案") && notice.contains("locale"), "{notice}");
+        let other = changed(&root, "/board_path", "boards/more.json");
+        root.set_host_settings_unasked(other).unwrap();
+    }
+    assert_eq!(on_disk(&files), before);
+}

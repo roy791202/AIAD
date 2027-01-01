@@ -382,7 +382,7 @@ impl SettingsStore {
         }
     }
 
-    /// What the user has to know about the settings that the app started with.
+    /// What the user has to know about the settings that the app started with, and why Live is off.
     pub fn start_notice(&self) -> Option<String> {
         let notices: Vec<&str> = [&self.file_notice, &self.live_notice]
             .into_iter()
@@ -420,11 +420,32 @@ impl SettingsStore {
         }
     }
 
+    /// PD-SETTINGS-LIVE-SWITCH-01: the user turned Live on for one project and one tool. With
+    /// another one it is off, in the same change; gives the notice that says so.
+    fn end_live_with_its_target(&self, next: &mut HostSettings) -> Option<String> {
+        if !(self.settings.agent_active && next.agent_active) {
+            return None;
+        }
+        let (before, after) = (&self.settings.agent.cli, &next.agent.cli);
+        let why = if self.settings.project_root != next.project_root {
+            "換了專案"
+        } else if before.selected != after.selected
+            || before.selected_config() != after.selected_config()
+        {
+            "換了工具或它的執行檔"
+        } else {
+            return None;
+        };
+        next.revoke_agent_live();
+        Some(format!("Live 已關閉，因為{why}。要再使用，請到設定重新開啟 Live。"))
+    }
+
     pub fn update_and_save(
         &mut self,
         fs: &dyn FileSystemPort,
-        next: HostSettings,
+        mut next: HostSettings,
     ) -> Result<(), HostError> {
+        let live_ended = self.end_live_with_its_target(&mut next);
         // The settings in memory change only when they are on the disk.
         next.validate_with_fs(fs)?;
         if self.copy_first {
@@ -435,7 +456,7 @@ impl SettingsStore {
         self.differs_from_file = false;
         self.file_notice = None;
         if next.agent != self.settings.agent || next.agent_active != self.settings.agent_active {
-            self.live_notice = None;
+            self.live_notice = live_ended;
         }
         self.settings = next;
         Ok(())
@@ -446,13 +467,15 @@ impl SettingsStore {
     pub fn update_unasked(
         &mut self,
         fs: &dyn FileSystemPort,
-        next: HostSettings,
+        mut next: HostSettings,
     ) -> Result<(), HostError> {
         if !self.differs_from_file {
             return self.update_and_save(fs, next);
         }
+        let live_ended = self.end_live_with_its_target(&mut next);
         next.validate_with_fs(fs)?;
         self.settings = next;
+        self.live_notice = live_ended.or(self.live_notice.take());
         Ok(())
     }
 }

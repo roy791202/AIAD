@@ -1646,12 +1646,15 @@
         return;
       }
     }
-    const cur = await invoke("host_get_settings");
-    const dto = await invoke("host_set_settings", {
-      uiTheme: cur.ui_theme || "system",
-      locale: cur.locale || "en",
-      boardPath: cur.board_path || null,
-      projectRoot: path,
+    let cur;
+    const dto = await inHostSettingsTurn(async function () {
+      cur = await invoke("host_get_settings");
+      return invoke("host_set_settings", {
+        uiTheme: cur.ui_theme || "system",
+        locale: cur.locale || "en",
+        boardPath: cur.board_path || null,
+        projectRoot: path,
+      });
     });
     if (leave && leave.commit) await leave.commit("memory");
     applyProjectBindingFromDto(dto);
@@ -1677,6 +1680,7 @@
   /** PD-START-INVALID-TOOL-01: what the host says about the settings that the app started with. */
   function showStartNotice(text) {
     startNotice = text || "";
+    if (!startNotice) closedStartNotice = ""; // the same words later are about something new
     const box = document.getElementById("start-notice");
     const said = document.getElementById("start-notice-text");
     if (!box || !said) return;

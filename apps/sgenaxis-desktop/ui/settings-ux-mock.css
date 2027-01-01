@@ -7,7 +7,10 @@
   --line: var(--border-soft, #333640);
   --text: var(--text, #ececf5);
   --muted: var(--text-secondary, #a0a5b8);
-  --accent: var(--accent, #baa3f0);
+  /* preview() puts the accent that the user chose on this element, made for the theme of the page. */
+  --accent: #baa3f0;
+  --onaccent: #21192c;
+  --accenthover: color-mix(in srgb, var(--accent) 85%, #fff);
   --accentbg: #332b45;
   --success: var(--green, #8ed5b0);
   --danger: var(--red, #f1a4b5);
@@ -29,6 +32,7 @@
   color-scheme: light;
   --bg: #f4f4f8; --surface: #fff; --raised: #eeeef5; --input: #fafafd; --line: #d9d9e5;
   --text: #292434; --muted: #686277; --accent: #7752b4; --accentbg: #eee6f9;
+  --onaccent: #fff; --accenthover: color-mix(in srgb, var(--accent) 85%, #000);
   --success: #2c7d55; --danger: #b43b5c;
 }
 #settings-ux-root[data-density="compact"] { --rowspace: 11px; }
@@ -145,7 +149,9 @@
 #settings-ux-root .toggle:disabled{opacity:.35}
 #settings-ux-root .toggletext{margin-right:10px;font-size:12px;color:var(--muted)}
 #settings-ux-root .footerbar{position:sticky;bottom:0;border-top:1px solid var(--line);padding:14px 24px;background:var(--surface);display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:4;box-shadow:0 -6px 18px #0001}
-#settings-ux-root .primary{background:var(--accent);border-color:var(--accent);color:#21192c;font-weight:650}
+#settings-ux-root .primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent);font-weight:650}
+#settings-ux-root .primary:hover{background:var(--accenthover);border-color:var(--accenthover)}
+#settings-ux-root .primary:disabled{opacity:1;background:var(--raised);border-color:var(--line);color:var(--muted)}
 #settings-ux-root .danger{color:var(--danger);border-color:var(--danger)}
 #settings-ux-root .quiet{background:transparent}
 #settings-ux-root .pending{font-size:11px;color:var(--accent);display:inline-flex;gap:6px;align-items:center}
