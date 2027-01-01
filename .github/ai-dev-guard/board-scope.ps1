@@ -65,14 +65,15 @@ $script:NUMBER = [System.Text.Json.JsonValueKind]::Number; $script:NOTHING = [Sy
 # $ctx：errors；ids（card、scenario 各一份，不分大小寫）；refs 最後才查，因為被參照的可能在後面
 function Add-ShapeError($el, [string]$shape, [string]$where, $ctx) {
   if (-not $script:OBJECT.Equals($el.ValueKind)) { $ctx.errors.Add("${where}: 必須是物件"); return }
-  $fields = $script:SHAPES[$shape]; $level = ''; $rest = [Collections.Generic.List[object]]::new()
+  $fields = $script:SHAPES[$shape]; $level = ''; $card = $where; if (Test-Equal $shape 'bdd') { $where = "$card 的 bdd[?]" }
+  $rest = [Collections.Generic.List[object]]::new()
   $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase); $twice = $null
   foreach ($p in $el.EnumerateObject()) {
     $name = $p.Name; $value = $p.Value; $field = $fields[$name]
     if (-not $seen.Add($name)) { $twice = $name }
     if ($field.text -and $script:STRING.Equals($value.ValueKind)) { continue }
     if ($field.names -and $script:STRING.Equals($value.ValueKind)) {
-      if ($field.own) { $where = if (Test-Equal $shape 'bdd') { "$where 的 bdd[$($value.GetString())]" } else { $value.GetString() } } else { $level = $value.GetString() }
+      if ($field.own) { $where = if (Test-Equal $shape 'bdd') { "$card 的 bdd[$($value.GetString())]" } else { $value.GetString() } } else { $level = $value.GetString() }
     }
     $rest.Add(@{ name = $name; value = $value; field = $field })
   }
@@ -88,6 +89,7 @@ function Add-ShapeError($el, [string]$shape, [string]$where, $ctx) {
     if (-not $script:ARRAY.Equals($value.ValueKind)) { $ctx.errors.Add("${at}: 必須是清單"); continue }
     $once = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($x in $value.EnumerateArray()) {
+      if ($field.shape -and -not $script:OBJECT.Equals($x.ValueKind)) { $ctx.errors.Add("${at}: 每一項都必須是物件"); continue }
       if ($field.shape) { Add-ShapeError $x $field.kind $(if ($field.own) { $where } else { $at }) $ctx; continue }
       Add-ValueError $x $field $at $shape $level $where $ctx
       if ($field.ref -and $script:STRING.Equals($x.ValueKind) -and -not $once.Add($x.GetString())) { $ctx.errors.Add("${at}: $($x.GetString()) 列了兩次") }

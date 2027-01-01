@@ -479,6 +479,15 @@ def test_should_fail_when_closeout_sets_invalid_approved_by(repo: Path, value: o
     assert f"{TASK}: 結案時 approvedBy 必須是非空字串，且不可以是開發代理" in _out(p)
 
 
+def test_should_fail_when_closeout_sets_an_approved_by_that_is_no_text(repo: Path) -> None:
+    board = _close(_base_board())
+    _card(board, TASK)["approvedBy"] = 123
+    _head(repo, board)
+    p = _run_guard(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{TASK}.approvedBy: 必須是文字" in _out(p)
+
+
 def test_should_fail_when_closeout_removes_approved_by(repo: Path) -> None:
     base = _base_board()
     _card(base, TASK)["approvedBy"] = "Owner"

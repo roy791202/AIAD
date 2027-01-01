@@ -23,7 +23,7 @@ python scripts/pd_ci_pr_gate.py
 
 # 分步（測試的設定與下限只有上面的入口會套用）
 python -I scripts/pd_ci_lint.py
-python -m pytest tests/test_board_rules.py tests/test_board_files.py tests/test_stats.py tests/test_schedule.py tests/test_dispatcher.py tests/test_ai_dev_guard_closeout.py tests/test_validate_board_copies.py tests/test_guard_isolated_checks.py tests/test_ai_dev_guard_board_scope.py -q --tb=short
+python -m pytest tests/test_board_rules.py tests/test_board_files.py tests/test_stats.py tests/test_schedule.py tests/test_dispatcher.py tests/test_ai_dev_guard_closeout.py tests/test_validate_board_copies.py tests/test_guard_isolated_checks.py tests/test_ai_dev_guard_board_scope.py tests/test_ai_dev_guard_board_format.py -q --tb=short
 python -I -X utf8 tools/skills/sync_skills.py --check
 python -X utf8 -m pytest tests/test_skills_sync.py -q --tb=short
 ```
@@ -35,7 +35,7 @@ python -X utf8 -m pytest tests/test_skills_sync.py -q --tb=short
 | 階段 | 指令／範圍 |
 |------|------------|
 | Lint | `scripts/pd_ci_lint.py` → `compileall`：`scripts/`、`sgenaxis/`、`tests/`、`tools/board/` |
-| 測試子集 | 上列九個 `tests/test_*.py`（單元；無 elevated MSI、無付費 runner；`test_ai_dev_guard_closeout.py`、`test_guard_isolated_checks.py`、`test_ai_dev_guard_board_scope.py` 需要 `pwsh`，ubuntu-latest 內建） |
+| 測試子集 | 上列十個 `tests/test_*.py`（單元；無 elevated MSI、無付費 runner；`test_ai_dev_guard_closeout.py`、`test_guard_isolated_checks.py`、`test_ai_dev_guard_board_scope.py`、`test_ai_dev_guard_board_format.py` 需要 `pwsh`，ubuntu-latest 內建） |
 | AI-dev skills | `tools/skills/sync_skills.py --check`（進版控產生檔與 `.agents/skills` 一致；略過被 gitignore 的 `.claude/skills`，CI 不需先產生）＋ `tests/test_skills_sync.py`（PD-CI-SKILLS-GATE-01） |
 
 任一非零退出 ⇒ **FAIL**（非綠）。

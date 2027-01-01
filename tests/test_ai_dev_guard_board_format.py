@@ -349,21 +349,44 @@ def test_should_notice_every_changed_character(repo: Path, kind: str, change: Ca
 
 # --- titles, branches and labels -------------------------------------------------------------------
 
-@pytest.mark.parametrize("around", [
+AROUND = [
     "{}", "[{}]", "({})", "\"{}\"", "'{}'", "`{}`", "<{}>", "{{{}}}", "{}.", "{}!", "{}-work", "x_{}_y", "#{}", "{};",
     "「{}」", "（{}）", "、{}。", "*{}*", "{}+", "@{}", "|{}|", "follow-up-{}", "{}=", "&{}&", "…{}…",
-])
-def test_should_refuse_two_tasks_whatever_is_around_them(repo: Path, around: str) -> None:
-    head, run = _prepare(repo, "task", "")
-    wrong = []
-    for other in (OTHER, OTHER.lower()):
-        named = around.format(other)
-        for title, ref in ((f"{TITLE} {named}", "fix/work"), (f"{named} {TITLE}", "fix/work"), (TITLE, f"fix/{named}"),
-                           (f"feat: {named}", f"feature/{TASK}-work"), (f"feat: {TASK}{named if not named[0].isalnum() else ' ' + named}", "x")):
-            said = scope._said(repo, title=title, ref=ref, labels="")
-            if not said.startswith("1\n") or TASK not in said or OTHER not in said:
-                wrong.append((title, ref, said))
-    assert wrong == []
+]
+
+
+def _names_of_two(around: str, other: str) -> list[tuple[str, str]]:
+    """Titles and branches that name both Tasks."""
+    named = around.format(other)
+    joined = f"feat: {TASK}{' ' if named[0].isalnum() else ''}{named}"
+    return [(f"{TITLE} {named}", "fix/work"), (f"{named} {TITLE}", "fix/work"), (TITLE, f"fix/{named}"),
+            (f"feat: {named}", f"feature/{TASK}-work"), (joined, "x")]
+
+
+FIND = r"""
+param($folder, $file)
+. "$folder/validate-board.ps1" -Library
+. "$folder/board-scope.ps1"
+$input_ = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -AsHashtable
+$wrong = foreach ($x in $input_.names) { if (-not (Find-PrTask $input_.cards $x[0] $x[1]).errors.Count) { $x -join ' | ' } }
+ConvertTo-Json @($wrong) -Compress -EscapeHandling EscapeNonAscii
+"""
+
+
+def test_should_refuse_two_tasks_whatever_is_around_them(tmp_path: Path) -> None:
+    names = [pair for around in AROUND for other in (OTHER, OTHER.lower()) for pair in _names_of_two(around, other)]
+    (tmp_path / "find.ps1").write_text(FIND, encoding="utf-8")
+    (tmp_path / "names.json").write_text(json.dumps({"cards": scope._base()["items"], "names": names}), encoding="utf-8")
+    out = subprocess.run([PWSH, "-NoProfile", "-File", str(tmp_path / "find.ps1"), str(ROOT / GUARD_DIR), str(tmp_path / "names.json")],
+                         capture_output=True, text=True, check=True)
+    assert json.loads(out.stdout) == []
+
+
+@pytest.mark.parametrize("around", ["\"{}\"", "{}.", "「{}」"])
+def test_should_refuse_a_pr_that_names_two_tasks(repo: Path, around: str) -> None:
+    _prepare(repo, "task", "")
+    for title, ref in _names_of_two(around, OTHER.lower()):
+        scope._refuses(scope._said(repo, title=title, ref=ref, labels=""), "只能寫同一張 Task，現在寫了：")
 
 
 def test_should_take_an_id_inside_a_longer_id_for_the_longer_one(repo: Path) -> None:

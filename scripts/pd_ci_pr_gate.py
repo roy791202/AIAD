@@ -42,6 +42,7 @@ PR_TEST_SUBSET = {
     "tests/test_guard_isolated_checks.py": 88,
     # PD-GUARD-BOARD-SCOPE-01: a Task PR changes only the board cards that belong to it.
     "tests/test_ai_dev_guard_board_scope.py": 300,
+    "tests/test_ai_dev_guard_board_format.py": 50,
 }
 SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 

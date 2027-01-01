@@ -349,6 +349,10 @@ def test_should_fail_when_a_top_level_field_changes(repo: Path, change: Change, 
     _refuses(_guard(repo, change), f"Task PR 不可修改看板最上層欄位：{field}")
 
 
+def test_should_fail_when_a_top_level_field_is_new(repo: Path) -> None:
+    _refuses(_guard(repo, lambda board: board.update(extra=None)), "看板: 沒有這個欄位：extra")
+
+
 def test_should_pass_when_only_the_layout_of_the_board_changes(repo: Path) -> None:
     board = _in_review(_base())
     closeout._rebase_fixture(repo, board)
