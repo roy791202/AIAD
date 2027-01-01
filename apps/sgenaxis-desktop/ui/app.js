@@ -4843,7 +4843,10 @@
     if (!window.EluSlotSettingsUxMock || !window.EluSlotSettingsUxMock.boot)
       return false;
     if (window.EluSlotSettingsUxMock.connect)
-      window.EluSlotSettingsUxMock.connect(invoke ? saveHostSettingsFields : null);
+      window.EluSlotSettingsUxMock.connect(
+        invoke ? saveHostSettingsFields : null,
+        invoke ? setHostLive : null
+      );
     window.EluSlotSettingsUxMock.boot();
     return true;
   }
@@ -16198,23 +16201,73 @@
     updateModeBadge(mode === "live");
   }
 
+  let hostSettingsTurn = Promise.resolve();
+
+  /** One change after the other: each sends back all agent settings, also Live, as it read them. */
+  function inHostSettingsTurn(change) {
+    const done = hostSettingsTurn.then(change);
+    hostSettingsTurn = done.catch(function () {});
+    return done;
+  }
+
+  /** All agent settings as the host has them, with `changes`. */
+  function agentArgsOf(dto, changes) {
+    const mcp = dto.agent_mcp;
+    return {
+      activate: !!dto.agent_active,
+      ...dto.agent_cli,
+      transport: mcp.transport,
+      server_name: mcp.server_name,
+      endpoint: mcp.endpoint,
+      approved_tools: mcp.approved_tools,
+      secret_token: null,
+      ...changes,
+    };
+  }
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: turns only Live on or off. It is turned on only for the tool, path
+   * and project in `shown`, the settings that the user said yes to.
+   */
+  function setHostLive(live, shown) {
+    return inHostSettingsTurn(async function () {
+      let dto = await invoke("host_get_settings");
+      try {
+        const target = function (s) {
+          return JSON.stringify([s.agent_cli, s.project_root]);
+        };
+        if (live && target(dto) !== target(shown)) {
+          throw new Error("工具、路徑或專案剛剛已經改變，請再確認一次。");
+        }
+        try {
+          dto = await invoke("host_set_agent_settings", {
+            args: agentArgsOf(dto, { activate: live }),
+          });
+        } catch (err) {
+          dto = await invoke("host_get_settings");
+          throw err;
+        }
+      } finally {
+        // The page shows what the host has now, also after a failure.
+        applySettingsDto(dto);
+      }
+      return dto;
+    });
+  }
+
   /** Stores only the fields in `patch` ({ui_theme, locale, agent}); all other settings stay. */
-  async function saveHostSettingsFields(patch) {
+  function saveHostSettingsFields(patch) {
+    return inHostSettingsTurn(function () {
+      return writeHostSettingsFields(patch);
+    });
+  }
+
+  async function writeHostSettingsFields(patch) {
     let dto = await invoke("host_get_settings");
     try {
       if (patch.agent) {
-        const mcp = dto.agent_mcp;
         dto = await invoke("host_set_agent_settings", {
-          args: {
-            activate: !!dto.agent_active,
-            ...dto.agent_cli,
-            transport: mcp.transport,
-            server_name: mcp.server_name,
-            endpoint: mcp.endpoint,
-            approved_tools: mcp.approved_tools,
-            secret_token: null,
-            ...patch.agent,
-          },
+          args: agentArgsOf(dto, patch.agent),
         });
       }
       if (patch.ui_theme || patch.locale) {
@@ -16315,9 +16368,12 @@
     }
   }
 
+  function cmdAskLive() {
+    window.EluSlotSettingsUxMock.askLive();
+  }
+
   async function cmdRevokeLive() {
-    setRunModeRadios("dry-run");
-    await cmdSaveAgentSettings(false);
+    await window.EluSlotSettingsUxMock.turnLiveOff();
   }
 
   function cmdProjectSettings() {
@@ -16500,8 +16556,7 @@
         return;
       }
       if (cmd === "settings.activate") {
-        setRunModeRadios("live");
-        cmdSaveAgentSettings(true);
+        cmdAskLive();
         return;
       }
       if (cmd === "settings.draft") {

@@ -34,6 +34,10 @@
 #settings-ux-root[data-density="compact"] { --rowspace: 11px; }
 #settings-ux-root * { box-sizing: border-box; }
 #settings-ux-root .shell { flex: 1; min-height: 0; height: auto !important; }
+#settings-ux-root .livebar { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; gap: 6px 10px; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 12px; }
+#settings-ux-root .livebar .muted { min-width: 0; overflow-wrap: anywhere; }
+#settings-ux-dialog .livefacts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 12px 0; }
+#settings-ux-dialog .livefacts dd { margin: 0; overflow-wrap: anywhere; }
 #settings-ux-root .sidebar,
 #settings-ux-root .inspector { height: auto !important; max-height: 100%; }
 /* The page takes the whole panel; the project policy section below it is reached by scrolling. */

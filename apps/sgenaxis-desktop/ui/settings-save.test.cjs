@@ -22,7 +22,7 @@ const APP_PART = [
   slice("  async function cmdFileSave() {", "  /**\n   * PD-REMAIN-FILE-QUIT-01"),
   slice("  async function bindPickedProjectRoot(", "  /** Require bound settings.project_root"),
   slice("  function bootSettingsUxMockIfPresent()", "  async function cmdGitRefresh()"),
-  slice("  function setSettingsStatus(", "  async function cmdRevokeLive()"),
+  slice("  function setSettingsStatus(", "  function cmdProjectSettings()"),
 ].join("\n");
 
 const ROOT = "#settings-ux-root";
@@ -167,6 +167,13 @@ function start(disk, options) {
     type: (key, value) => fire("input", target({ key }, { value })),
     choose: (key, value) => fire("change", target({ key }, { value, tagName: "SELECT" })),
     toggle: (key) => fire("click", target({ key })),
+    /** The Live switch of the page, and the buttons of its question. */
+    liveSwitch: async () => { fire("click", target({ action: "live" })); await settle(); },
+    press: async (name) => { fire("click", target({}, { [name]: "" })); await settle(); },
+    live: () => ({ on: node("settings-ux-live").getAttribute("aria-checked"), disabled: node("settings-ux-live").disabled,
+      says: node("settings-ux-live-state").textContent }),
+    dialog: () => (node("settings-ux-dialog").open ? node("settings-ux-dialog-title").textContent + "\n" +
+      node("settings-ux-dialog-body").innerHTML + "\n" + node("settings-ux-dialog-foot").innerHTML : ""),
     save: async () => { node("settings-ux-save").onclick({}); await settle(); },
     menuSave: async () => { await sandbox.cmdFileSave(); await settle(); },
     draft: () => plain(sandbox.EluSlotSettingsUxMock.getDraft()),
@@ -561,4 +568,287 @@ test("without a notice nothing is shown, and the page has the place for one", as
     assert.ok(box.includes('data-cmd="' + command + '"'), command);
     assert.ok(APP.includes('cmd === "' + command + '"'), command);
   }
+});
+
+// PD-SETTINGS-LIVE-SWITCH-01: the switch shows the mode of the host and changes only that.
+const LIVE = { agent_active: true, run_mode: "live" };
+const shows = (h, live, label) => {
+  const now = h.live();
+  assert.equal(now.on, String(live), label);
+  assert.equal(now.disabled, false, label);
+  assert.match(now.says, live ? /Live/ : /模擬（DryRun）/, label);
+  if (!live) assert.doesNotMatch(now.says, /Live/, label);
+};
+const agentWrites = (h) => h.calls.filter((c) => c.command === "host_set_agent_settings");
+
+test("the page shows the mode of the host, in every category and scope, and after a restart", async () => {
+  const fresh = start(newDisk());
+  assert.equal(fresh.live().disabled, true, "nothing is known before the host has answered");
+  assert.doesNotMatch(fresh.live().says, /DryRun|Live/);
+  for (const [extra, live] of [[{}, false], [LIVE, true], [{ run_mode: "live" }, true], [{ agent_active: true }, true]]) {
+    const h = start(newDisk(extra));
+    await h.openPage();
+    for (const id of ["agent", "git", "advanced"]) {
+      h.category(id);
+      shows(h, live, JSON.stringify(extra) + id);
+    }
+    h.scope("session");
+    shows(h, live);
+  }
+});
+
+test("turning Live on asks first, and Cancel is the default and changes nothing", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  await h.liveSwitch();
+  const asked = h.dialog();
+  for (const part of ["真的執行 AI 工具", "修改專案的檔案", "費用", "Codex", "C:/tools/codex.exe", "C:/work/real"])
+    assert.ok(asked.includes(part), part);
+  assert.match(asked, /<button[^>]*data-close[^>]* autofocus[^>]*>取消<\/button>/);
+  assert.doesNotMatch(/<button[^>]*data-confirm[^>]*>/.exec(asked)[0], /autofocus|primary/);
+  shows(h, false, "while the question is open");
+  await h.press("data-close");
+  assert.equal(h.dialog(), "");
+  await h.press("data-confirm");
+  assert.deepEqual(writes(h), []);
+  shows(h, false);
+});
+
+test("a confirmed switch turns Live on, changes only that, and is there after a restart", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  await h.liveSwitch();
+  await h.press("data-confirm");
+  assert.deepEqual(h.disk.host, hostSettings(LIVE));
+  assert.equal(agentWrites(h).length, 1);
+  assert.equal(agentWrites(h)[0].args.args.secret_token, null);
+  assert.equal(h.dialog(), "");
+  shows(h, true);
+  const again = start(h.disk);
+  await again.openPage();
+  shows(again, true, "after a restart");
+  assert.deepEqual(writes(again), []);
+});
+
+test("turning Live off asks nothing and changes only that", async () => {
+  const h = start(newDisk(LIVE));
+  await h.openPage();
+  await h.liveSwitch();
+  assert.equal(h.dialog(), "");
+  assert.deepEqual(h.disk.host, hostSettings());
+  shows(h, false);
+});
+
+test("the question names the tool, path and project of the host, as text", async () => {
+  for (const [selected, name, field] of [["claude", "Claude", "claude_path"], ["cursor-agent", "Cursor Agent", "cursor_agent_path"],
+    ["codex", "Codex", "codex_path"], ["antigravity", "Antigravity", "antigravity_path"]]) {
+    const disk = newDisk({ project_root: "C:/a<b>&c" });
+    disk.host.agent_cli.selected = selected;
+    disk.host.agent_cli[field] = "C:/only<i>.exe";
+    const h = start(disk);
+    await h.openPage();
+    await h.liveSwitch();
+    for (const part of [">" + name + "<", "C:/only&lt;i&gt;.exe", "C:/a&lt;b&gt;&amp;c"]) assert.ok(h.dialog().includes(part), part);
+  }
+  const none = start(newDisk({ project_root: "" }));
+  await none.openPage();
+  await none.liveSwitch();
+  assert.match(none.dialog(), /尚未開啟專案/);
+});
+
+test("a tool that the host refuses stays off, with the reason", async () => {
+  const why = "Codex 執行檔：找不到這個檔案。設定沒有儲存。";
+  const h = start(newDisk(), { fail: (command) => command === "host_set_agent_settings" && why });
+  await h.openPage();
+  await h.liveSwitch();
+  await h.press("data-confirm");
+  assert.ok(h.dialog().includes("Live 沒有開啟") && h.dialog().includes(why), h.dialog());
+  assert.doesNotMatch(h.dialog(), /data-confirm/);
+  assert.deepEqual(h.disk.host, hostSettings());
+  shows(h, false);
+});
+
+test("a switch off that the host could not store still shows Live, with the reason", async () => {
+  const h = start(newDisk(LIVE), { fail: (command) => command === "host_set_agent_settings" && "disk is full" });
+  await h.openPage();
+  await h.liveSwitch();
+  assert.ok(h.dialog().includes("Live 沒有關閉") && h.dialog().includes("disk is full"), h.dialog());
+  shows(h, true);
+});
+
+test("after a failure the page shows what the host has, not what it had", async () => {
+  const disk = newDisk(LIVE);
+  const h = start(disk, { fail: (command) => {
+    if (command !== "host_set_agent_settings") return false;
+    Object.assign(disk.host, { agent_active: false, run_mode: "dry-run" });
+    return "late failure";
+  } });
+  await h.openPage();
+  await h.liveSwitch();
+  assert.match(h.dialog(), /late failure/);
+  shows(h, false);
+});
+
+test("the switch follows the answer of the host and not the click", async () => {
+  const disk = newDisk();
+  const h = start(disk);
+  await h.openPage();
+  const real = h.sandbox.invoke;
+  let answer;
+  h.sandbox.invoke = async (command, args) => {
+    if (command !== "host_set_agent_settings") return real(command, args);
+    await new Promise((go) => { answer = go; });
+    return plain(disk.host); // the host says: not on
+  };
+  await h.liveSwitch();
+  await h.press("data-confirm");
+  shows(h, false, "while the host has not answered");
+  const before = h.dialog();
+  await h.liveSwitch();
+  assert.equal(h.dialog(), before, "a second press while it runs does nothing");
+  answer();
+  await h.settle();
+  shows(h, false);
+  assert.match(h.dialog(), /Live 沒有開啟/);
+});
+
+test("changes that are not saved are neither lost nor saved by the switch", async () => {
+  for (const live of [false, true]) {
+    const h = start(newDisk(live ? LIVE : {}));
+    await h.openPage();
+    h.choose("ui.theme", "light");
+    h.choose("ui.accent", "mint");
+    h.type("agent.timeout", 120);
+    h.type("agent.codexPath", "C:/typed/codex.exe");
+    h.choose("agent.provider", "claude");
+    const draft = h.draft();
+    await h.liveSwitch();
+    if (!live) {
+      assert.ok(h.dialog().includes("C:/tools/codex.exe") && !h.dialog().includes("C:/typed"), "the saved path is the one that runs");
+      assert.match(h.dialog(), /還沒儲存/);
+      await h.press("data-confirm");
+    }
+    shows(h, !live);
+    assert.deepEqual(h.disk.host, hostSettings(live ? {} : LIVE));
+    assert.deepEqual(h.disk.local, {});
+    assert.deepEqual(h.draft(), draft);
+    assert.match(h.node("settings-ux-save-status").textContent, /5 項未儲存/);
+  }
+  const clean = start(newDisk());
+  await clean.openPage();
+  clean.choose("ui.theme", "light");
+  await clean.liveSwitch();
+  assert.doesNotMatch(clean.dialog(), /還沒儲存/, "only tool settings matter here");
+});
+
+test("a save that is still running does not turn Live on again", async () => {
+  const h = start(newDisk(LIVE));
+  await h.openPage();
+  const real = h.sandbox.invoke;
+  let go;
+  const held = new Promise((done) => { go = done; });
+  let first = true;
+  h.sandbox.invoke = async (command, args) => {
+    if (command === "host_set_agent_settings" && first) { first = false; await held; }
+    return real(command, args);
+  };
+  h.type("agent.claudePath", "C:/new/claude.exe");
+  await h.save();
+  await h.liveSwitch();
+  go();
+  await h.settle();
+  const expected = hostSettings();
+  expected.agent_cli.claude_path = "C:/new/claude.exe";
+  assert.deepEqual(h.disk.host, expected);
+  shows(h, false);
+});
+
+test("Live is not turned on for something else than the question said", async () => {
+  for (const change of [(s) => { s.project_root = "C:/work/other"; }, (s) => { s.agent_cli.selected = "claude"; },
+    (s) => { s.agent_cli.codex_path = "C:/other.exe"; }]) {
+    const h = start(newDisk());
+    await h.openPage();
+    await h.liveSwitch();
+    change(h.disk.host);
+    await h.press("data-confirm");
+    assert.deepEqual(agentWrites(h), []);
+    assert.match(h.dialog(), /Live 沒有開啟[\s\S]*再確認一次/);
+    await h.press("data-close");
+    await h.liveSwitch();
+    await h.press("data-confirm");
+    shows(h, true, "the second question names the new values");
+  }
+});
+
+test("the mode follows a project switch and a failed save", async () => {
+  const h = start(newDisk(LIVE), { fail: (command) => command === "host_set_agent_settings" && "no" });
+  await h.openPage();
+  h.disk.host.agent_active = false;
+  h.disk.host.run_mode = "dry-run";
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/other" }, "開啟專案");
+  shows(h, false, "project");
+  Object.assign(h.disk.host, LIVE);
+  h.type("agent.claudePath", "C:/new/claude.exe");
+  await h.save();
+  shows(h, true, "failed save");
+});
+
+test("without the host the switch cannot be used", async () => {
+  const h = start(newDisk(), { browser: true });
+  await h.openPage();
+  assert.equal(h.live().disabled, true);
+});
+
+test("the older commands go through the same question, and nothing hidden can be reached", async () => {
+  const command = (name) => { const i = APP.indexOf('cmd === "' + name + '"'); return APP.slice(i, APP.indexOf("return;", i)); };
+  assert.match(command("settings.activate"), /cmdAskLive\(\)/);
+  assert.match(command("settings.revoke"), /cmdRevokeLive\(\)/);
+  const h = start(newDisk());
+  await h.openPage();
+  h.sandbox.cmdAskLive();
+  await h.settle();
+  assert.match(h.dialog(), /開啟 Live/);
+  assert.deepEqual(writes(h), []);
+  await h.press("data-confirm");
+  shows(h, true);
+  h.sandbox.cmdAskLive();
+  await h.settle();
+  shows(h, true, "asking for Live never turns it off");
+  await h.sandbox.cmdRevokeLive();
+  await h.settle();
+  shows(h, false);
+  await h.sandbox.cmdRevokeLive();
+  shows(h, false, "off stays off");
+  assert.equal(h.dialog(), "");
+
+  const html = read("index.html");
+  const bridge = html.slice(html.lastIndexOf("<div", html.indexOf('id="settings-mode-bar"') - 10));
+  assert.match(bridge, /^<div class="visually-hidden" aria-hidden="true" inert>/);
+});
+
+test("the switch is a named switch with a described state", () => {
+  const html = read("index.html");
+  const bar = /<div [^>]*id="settings-ux-live-bar"[\s\S]*?<\/button>/.exec(html)[0];
+  const button = /<button[^>]*>/.exec(bar)[0];
+  for (const part of ['type="button"', 'role="switch"', 'id="settings-ux-live"', 'data-action="live"', " disabled"])
+    assert.ok(button.includes(part), part);
+  for (const attr of ["aria-labelledby", "aria-describedby"])
+    for (const id of new RegExp(attr + '="([^"]+)"').exec(button)[1].split(" ")) assert.ok(bar.includes('id="' + id + '"'), id);
+  assert.match(bar, /id="settings-ux-live-state" role="status"/);
+  assert.match(html, /<dialog id="settings-ux-dialog"[^>]* aria-describedby="settings-ux-dialog-body"/);
+});
+
+test("no other row of the page is about the mode", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  for (const scope of ["personal", "project", "session"]) {
+    h.scope(scope);
+    for (const id of ["agent", "advanced", "runtime"]) {
+      h.category(id);
+      assert.doesNotMatch(h.content(), /DryRun|Live ·|執行模式/, scope + " " + id);
+    }
+  }
+  assert.doesNotMatch(h.node("settings-ux-description").textContent + h.node("settings-ux-categories").innerHTML, /執行模式/);
+  h.category("advanced");
+  assert.doesNotMatch(h.node("settings-ux-description").textContent, /執行模式/);
 });
