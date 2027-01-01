@@ -68,9 +68,10 @@ pub enum RevocationRecord {
 }
 
 /// Finds out what the Owner approved with a reference: the fields of the file, or `None` if
-/// there is no such approval. The grant is the one that is to be revoked.
-pub type ApprovedFields =
-    dyn Fn(&str, &Grant) -> Result<Option<Vec<(String, FieldValue)>>, PortError> + Send + Sync;
+/// there is no such approval. The grant is the one that is to be revoked, if it is registered.
+pub type ApprovedFields = dyn Fn(&str, Option<&Grant>) -> Result<Option<Vec<(String, FieldValue)>>, PortError>
+    + Send
+    + Sync;
 
 /// A file that is missing, or not in the form in which it is written, is an error of every
 /// call of the registry, which leaves nobody with a grant.
@@ -130,7 +131,7 @@ impl Revocations {
         let because = match grant {
             None => RefusedBecause::NoSuchGrant,
             Some(_) if !is_valid(revocation) => RefusedBecause::NotValid,
-            Some(grant) => match (self.approved)(&revocation.approval_ref, grant) {
+            Some(grant) => match (self.approved)(&revocation.approval_ref, Some(grant)) {
                 Ok(Some(fields)) if is_covered(revocation, &fields) => {
                     let record = RevocationRecord::Revoked(revocation.clone());
                     // Asked for again, after an answer that was lost.

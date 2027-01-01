@@ -358,19 +358,16 @@ fn s_p3_05_7_direct_call_is_refused_and_recorded() {
     assert!(!text.contains("ghp_x"));
 }
 
-/// Approved or not: what is not registered or not in its form is refused before anybody is
-/// asked for the approval.
+/// Approved or not: what names nothing that could be a grant, or is not in its form, is
+/// refused before anybody is asked for the approval.
 #[test]
 fn s_p3_05_7_unknown_or_malformed_is_refused() {
     type Change = fn(&mut Revocation);
     let (no_grant, not_valid) = (RefusedBecause::NoSuchGrant, RefusedBecause::NotValid);
-    let cases: [(&str, Change, RefusedBecause); 14] = [
-        ("another grant", |r| r.grant_id = "G2".into(), no_grant),
-        ("another case", |r| r.grant_id = "g1".into(), no_grant),
+    let cases: [(&str, Change, RefusedBecause); 13] = [
         ("a space", |r| r.grant_id = "G1 ".into(), no_grant),
         ("no grant", |r| r.grant_id = String::new(), no_grant),
         ("all grants", |r| r.grant_id = "*".into(), no_grant),
-        ("a later version", |r| r.version = 2, no_grant),
         ("version 0", |r| r.version = 0, no_grant),
         ("the largest version", |r| r.version = u64::MAX, no_grant),
         ("no reason", |r| r.reason = String::new(), not_valid),
@@ -380,6 +377,8 @@ fn s_p3_05_7_unknown_or_malformed_is_refused() {
             |r| r.reason = "lo\u{200b}st".into(),
             not_valid,
         ),
+        ("a line break", |r| r.reason = "lo\nst".into(), not_valid),
+        ("a tab", |r| r.reason = "lo\tst".into(), not_valid),
         ("no time", |r| r.revoked_at = "now".into(), not_valid),
         (
             "a placeholder",
@@ -417,6 +416,71 @@ fn s_p3_05_7_unknown_or_malformed_is_refused() {
     }
 }
 
+/// Nothing of this is registered, and nobody approved it.
+#[test]
+fn s_p3_05_7_unregistered_needs_proof() {
+    let of = |grant_id: &str, version: u64| Revocation {
+        grant_id: grant_id.into(),
+        ..revocation(version)
+    };
+    for other in [of("G2", 1), of("g1", 1), of("G1", 2)] {
+        let another = Revocation {
+            version: 3,
+            ..other.clone()
+        };
+        let (none, unknown) = (Ok(None), Err(PortError::Unavailable("x".into())));
+        for (answer, because) in [
+            (none, RefusedBecause::NoSuchGrant),
+            (Ok(Some(fields_of(&another))), RefusedBecause::NoSuchGrant),
+            (unknown, RefusedBecause::NotKnown),
+        ] {
+            let files = granted("unregistered");
+            let mut registry = open(&files, answering(answer));
+            assert_rejected(registry.revoke_approved(&other), "no proof");
+            let refused = RevocationRecord::Refused {
+                grant_id: None,
+                version: None,
+                because,
+            };
+            assert_eq!(registry.revocations(), Ok(vec![refused]));
+            assert_eq!(registry.register_verified(grant("G1", 2)), Ok(()));
+            assert!(is_allowed(&registry));
+        }
+    }
+}
+
+/// Whoever asks learns what was wrong, without what was asked for.
+#[test]
+fn s_p3_05_7_error_tells_the_cause() {
+    type Change = fn(&mut Revocation);
+    let unknown = Err(PortError::Unavailable("x".into()));
+    let good = Ok(Some(fields_of(&revocation(1))));
+    let cases: [(&str, Change, Answer); 9] = [
+        ("reason", |r| r.reason = "lo\nst".into(), good.clone()),
+        ("reason", |r| r.reason = "lo\tst".into(), good.clone()),
+        ("time", |r| r.revoked_at = "now".into(), good.clone()),
+        ("reference", |r| r.approval_ref = " ".into(), good.clone()),
+        (
+            "could be a grant",
+            |r| r.grant_id = "*".into(),
+            good.clone(),
+        ),
+        ("could be a grant", |r| r.version = 0, good),
+        ("not approved", |_| (), Ok(None)),
+        ("not known", |_| (), unknown),
+        ("not registered", |r| r.version = 2, Ok(None)),
+    ];
+    for (part, change, answer) in cases {
+        let files = granted("cause");
+        let mut other = revocation(1);
+        change(&mut other);
+        let result = open(&files, answering(answer)).revoke_approved(&other);
+        assert_rejected(result.clone(), part);
+        let text = result.unwrap_err().to_string();
+        assert!(text.contains(part), "{part}: {text}");
+    }
+}
+
 /// Which approval it is, and of which grant, is passed on as it is.
 #[test]
 fn s_p3_05_7_asks_for_the_approval_it_names() {
@@ -426,14 +490,18 @@ fn s_p3_05_7_asks_for_the_approval_it_names() {
         let asked = asked.clone();
         Arc::new(move |reference, grant| {
             let mut asked = asked.lock().unwrap();
-            asked.push((reference.to_owned(), grant.clone()));
+            asked.push((reference.to_owned(), grant.cloned()));
             Ok(None)
         })
     };
-    assert!(open(&files, approved)
-        .revoke_approved(&revocation(1))
-        .is_err());
-    let expected = vec![("proof-1".to_owned(), grant("G1", 1))];
+    let mut registry = open(&files, approved);
+    assert!(registry.revoke_approved(&revocation(1)).is_err());
+    // Of one that is not registered there is nothing to pass on.
+    assert!(registry.revoke_approved(&revocation(2)).is_err());
+    let expected = vec![
+        ("proof-1".to_owned(), Some(grant("G1", 1))),
+        ("proof-2".to_owned(), None),
+    ];
     assert_eq!(*asked.lock().unwrap(), expected);
 }
 
@@ -539,6 +607,38 @@ fn s_p3_05_8_revocation_outlives_the_registry() {
     assert_eq!(registry.grant(&request()), Ok(None));
     assert_eq!(registry.register_verified(grant("G1", 2)), Ok(()));
     assert!(is_allowed(&registry));
+}
+
+/// The Owner revoked a version that is not registered yet, or that the registry lost before.
+/// It cannot come into force any more, and a newer one can.
+#[test]
+fn s_p3_05_8_revoked_before_it_is_registered() {
+    let files = granted("before");
+    let running = open(&files, approving(&[]));
+    revoke(&files, 2);
+    let expected = vec![RevocationRecord::Revoked(revocation(2))];
+    assert_eq!(running.revocations(), Ok(expected));
+    // Version 1 is not meant.
+    assert!(is_allowed(&running));
+    for mut registry in [running, open(&files, approving(&[]))] {
+        assert_rejected(registry.register_verified(grant("G1", 2)), "revoked");
+    }
+    let mut registry = open(&files, approving(&[]));
+    assert_eq!(registry.register_verified(grant("G1", 3)), Ok(()));
+    assert!(is_allowed(&registry));
+
+    // The registry lost version 1 first, and then it is revoked.
+    let files = granted("lost_before");
+    fs::remove_file(&files.grants).unwrap();
+    FileRegistry::create(&files.grants).unwrap();
+    revoke(&files, 1);
+    let mut registry = open(&files, approving(&[]));
+    assert_rejected(registry.register_verified(grant("G1", 1)), "revoked");
+    assert!(!is_allowed(&registry));
+    // The registry is put back as it was.
+    let with_it = granted("put_back");
+    fs::copy(&with_it.grants, &files.grants).unwrap();
+    assert!(!is_allowed(&open(&files, approving(&[]))));
 }
 
 /// While some processes decide over and over, another one revokes. No decision that begins

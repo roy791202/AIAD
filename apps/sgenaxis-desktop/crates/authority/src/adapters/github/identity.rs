@@ -84,12 +84,18 @@ impl GitHubIdentity {
     /// The fields of the revocation that the Owner approved with this review, in the same way
     /// as a grant. `None` if there is no such approval. It is for the registry to compare
     /// them; `grant` is the one that is to be revoked.
+    ///
+    /// Without one, nobody is known as whoever asks for its merges, and only that the name of
+    /// the Owner is not theirs is left out. A revocation can only take permission away. It
+    /// still has to be the account of the Owner, and not the author of the pull request.
     pub fn approved_revocation(
         &self,
         approval_ref: &str,
-        grant: &Grant,
+        grant: Option<&Grant>,
     ) -> Result<Option<Vec<(String, FieldValue)>>, PortError> {
-        let content = self.approved(approval_ref, REVOCATION_FILE, &grant.subject);
+        // No account has an empty name.
+        let subject = grant.map_or("", |grant| &grant.subject);
+        let content = self.approved(approval_ref, REVOCATION_FILE, subject);
         let content = content.ok_or_else(|| {
             PortError::Unavailable("it is not known whether the revocation is approved".into())
         })?;

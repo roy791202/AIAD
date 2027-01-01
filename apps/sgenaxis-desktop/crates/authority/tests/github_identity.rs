@@ -296,7 +296,7 @@ fn open(file: &Path, site: &Arc<Site>) -> FileRegistry {
     let names = ["example/repo".to_owned()];
     let identity = Arc::new(identity(site));
     let approved = identity.clone();
-    let approved = Arc::new(move |reference: &str, grant: &Grant| {
+    let approved = Arc::new(move |reference: &str, grant: Option<&Grant>| {
         approved.approved_revocation(reference, grant)
     });
     let revocations = Revocations::open(file.with_extension("revoked"), approved).unwrap();
@@ -1393,11 +1393,83 @@ fn s_p3_05_7_revocation_not_approved_by_the_owner() {
     }
 }
 
+/// Tries it before the grant is registered, and registers that afterwards.
+fn revoke_first(name: &str, site: Site) -> (PathBuf, [Result<(), PortError>; 2]) {
+    let file = new_registry(name);
+    let revoked = open(&file, &Arc::new(site)).revoke_approved(&revocation());
+    let registered = open(&file, &Arc::new(Site::ready())).register_verified(grant());
+    (file, [revoked, registered])
+}
+
+/// What the Owner revoked never comes into force, in whatever order it arrives.
+#[test]
+fn s_p3_05_8_revoked_before_it_is_registered() {
+    let (file, [revoked, registered]) = revoke_first("revoked_first", revoking());
+    assert_eq!(revoked, Ok(()));
+    assert!(matches!(registered, Err(PortError::Rejected(_))));
+    let site = Arc::new(Site::ready());
+    let registry = open(&file, &site);
+    let expected = vec![RevocationRecord::Revoked(revocation())];
+    assert_eq!(registry.revocations(), Ok(expected));
+    let decision = decided(&registry, &site);
+    assert!(matches!(decision, Decision::Denied(_)), "{decision:?}");
+}
+
+/// Who approves it has to be the Owner all the same.
+#[test]
+fn s_p3_05_7_unregistered_needs_the_owner_too() {
+    use RefusedBecause::{NoSuchGrant, NotKnown};
+    let by = |user| vec![revoke_review(8001, 1, user, "APPROVED")];
+    let reviewed = |reviews: Vec<Value>| revoking().with(REVOKE_REVIEWS, json!(reviews));
+    let opened_by = |id: Value| {
+        let site = revoking();
+        site.change(REVOKE, move |p| p["user"]["id"] = id.clone())
+    };
+    let cases = [
+        ("nobody", reviewed(vec![]), NoSuchGrant),
+        ("a stranger", reviewed(by(STRANGER)), NoSuchGrant),
+        ("opened by the Owner", opened_by(json!(OWNER)), NoSuchGrant),
+        ("opened by nobody", opened_by(Value::Null), NoSuchGrant),
+        (
+            "cannot be read",
+            revoking().without(REVOKE_REVIEWS),
+            NotKnown,
+        ),
+    ];
+    for (case, site, because) in cases {
+        let (file, [revoked, registered]) = revoke_first("unregistered", site);
+        assert!(matches!(revoked, Err(PortError::Rejected(_))), "{case}");
+        assert_eq!(registered, Ok(()), "{case}");
+        let site = Arc::new(Site::ready());
+        let registry = open(&file, &site);
+        let refused = RevocationRecord::Refused {
+            grant_id: None,
+            version: None,
+            because,
+        };
+        assert_eq!(registry.revocations(), Ok(vec![refused]), "{case}");
+        let decision = decided(&registry, &site);
+        assert!(matches!(decision, Decision::Allowed(_)), "{case}");
+    }
+}
+
+/// An account with the name of whoever the grant is for counts only if that is not known.
+#[test]
+fn s_p3_05_7_name_of_the_subject() {
+    let mut review = revoke_review(8001, 1, OWNER, "APPROVED");
+    review["user"]["login"] = json!(grant().subject);
+    let site = || revoking().with(REVOKE_REVIEWS, json!([review]));
+    let refused = revoke("named_as_subject", site()).2;
+    assert!(matches!(refused, Err(PortError::Rejected(_))));
+    let (_, [revoked, _]) = revoke_first("named_as_subject_first", site());
+    assert_eq!(revoked, Ok(()));
+}
+
 /// The approval of the grant is none of its revocation, and the other way round.
 #[test]
 fn s_p3_05_7_one_approval_is_for_one_thing() {
     let site = Arc::new(revoking());
-    let of_grant = identity(&site).approved_revocation(&grant().approval_ref, &grant());
+    let of_grant = identity(&site).approved_revocation(&grant().approval_ref, Some(&grant()));
     assert_eq!(of_grant.ok().flatten(), None);
     let swapped = Grant {
         approval_ref: revocation().approval_ref,
@@ -1408,7 +1480,7 @@ fn s_p3_05_7_one_approval_is_for_one_thing() {
     // Nothing of a reference in another form gets into an address.
     let site = Arc::new(revoking());
     for other in ["", "approval-1", "pull/8", "pull/08/review/8001/commit/x"] {
-        let found = identity(&site).approved_revocation(other, &grant());
+        let found = identity(&site).approved_revocation(other, None);
         assert_eq!(found, Ok(None), "{other}");
     }
     assert!(site.asked().is_empty());
