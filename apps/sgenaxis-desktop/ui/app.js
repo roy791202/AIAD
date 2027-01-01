@@ -1684,7 +1684,11 @@
     const box = document.getElementById("start-notice");
     const said = document.getElementById("start-notice-text");
     if (!box || !said) return;
-    const hidden = !startNotice || startNotice === closedStartNotice;
+    // Each line says one thing; a closed one does not come back when another one is gone.
+    const closed = closedStartNotice.split("\n");
+    const hidden = startNotice.split("\n").every(function (line) {
+      return !line || closed.includes(line);
+    });
     if (!hidden && said.textContent !== startNotice) said.textContent = startNotice;
     box.hidden = hidden;
   }

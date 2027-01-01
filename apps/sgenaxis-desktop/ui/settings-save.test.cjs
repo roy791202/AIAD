@@ -582,6 +582,23 @@ test("the notice of the start is shown until the host has none or the user close
   assert.equal(box.hidden, true);
 });
 
+test("a notice of the file and one of Live are shown together, and a line that was closed does not come back alone", async () => {
+  const ofFile = "設定檔來自較新的版本。", both = ofFile + "\n" + ENDED;
+  const h = start(newDisk({ start_notice: ofFile }));
+  const box = h.node("start-notice"), said = h.node("start-notice-text");
+  const now = async (text) => { h.disk.host.start_notice = text; await h.openPage(); return box.hidden ? "" : said.textContent; };
+  assert.equal(await now(ofFile), ofFile);
+  h.press("start-notice.close");
+  assert.equal(await now(both), both, "there is something new");
+  assert.match(read("styles.css"), /\.start-notice p \{[^}]*white-space: pre-line/);
+  assert.equal(await now(ENDED), ENDED);
+  await now(both);
+  h.press("start-notice.close");
+  assert.equal(await now(ENDED), "", "it was closed with the other line");
+  assert.equal(await now(null), "");
+  assert.equal(await now(ENDED), ENDED, "the same words are about something new");
+});
+
 test("without a notice nothing is shown, and the page has the place for one", async () => {
   const h = start(newDisk({ start_notice: null }));
   h.node("start-notice").hidden = true;

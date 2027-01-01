@@ -690,6 +690,98 @@ fn live_also_ends_while_the_file_cannot_be_used_as_it_is() {
     assert_eq!(on_disk(&files), before);
 }
 
+#[test]
+fn live_stays_off_while_the_file_is_not_known() {
+    let files = live_files(&own());
+    files.unreadable.store(true, Ordering::Relaxed);
+    let mut root = boot(&files);
+    // Also when it can be read again.
+    files.unreadable.store(false, Ordering::Relaxed);
+    let notice = root.start_notice();
+    assert!(!root.host_settings().agent_active);
+    let on: HostSettings = serde_json::from_value(own()).unwrap();
+    let mut off = on.clone();
+    off.revoke_agent_live();
+    for next in [on, off, changed(&root, "/project_root", "/work/two")] {
+        let error = root.set_host_settings(next).unwrap_err().to_string();
+        assert!(error.contains("重新啟動程式"), "{error}");
+        assert_eq!(root.host_settings(), &HostSettings::defaults());
+        assert_eq!(root.start_notice(), notice);
+    }
+    assert_eq!(on_disk(&files), own().to_string().into_bytes());
+    assert_eq!(files.inner.write_count(), 0);
+}
+
+#[test]
+fn the_save_that_ends_live_also_keeps_a_copy_first() {
+    let stored = with("/version", json!(HOST_SETTINGS_VERSION + 1));
+    let copy = format!("{}.old-1", settings_path());
+    for (pointer, value, ends) in [
+        ("/agent_active", json!(false), false),
+        ("/project_root", json!("/work/two"), true),
+        ("/agent/cli/selected", json!("Claude"), true),
+        ("/agent/cli/codex/path", json!("/tools/new.exe"), true),
+    ] {
+        let next = |root: &CompositionRoot| {
+            let mut next = in_memory(root);
+            *next.pointer_mut(pointer).unwrap() = value.clone();
+            serde_json::from_value::<HostSettings>(next).unwrap()
+        };
+        let files = live_files(&stored);
+        let mut root = boot(&files);
+        assert!(root.host_settings().agent_active);
+        let asked = next(&root);
+        root.set_host_settings(asked).unwrap();
+        assert!(!root.host_settings().agent_active, "{pointer}");
+        assert_eq!(
+            files.inner.read(&copy).unwrap(),
+            stored.to_string().into_bytes()
+        );
+        let disk: Value = serde_json::from_slice(&on_disk(&files)).unwrap();
+        assert_eq!(disk, in_memory(&root));
+        assert_eq!(disk.pointer(pointer), Some(&value));
+        let notice = root.start_notice();
+        assert_eq!(notice.is_some(), ends, "{notice:?}");
+        assert!(
+            !notice.unwrap_or_default().contains("較新的版本"),
+            "it is done"
+        );
+
+        // Without the copy nothing changes.
+        let mut files = live_files(&stored);
+        files.unwritable = true;
+        let mut root = boot(&files);
+        let (before, notice) = (in_memory(&root), root.start_notice());
+        let asked = next(&root);
+        root.set_host_settings(asked).unwrap_err();
+        assert_eq!((in_memory(&root), root.start_notice()), (before, notice));
+        assert_eq!(on_disk(&files), stored.to_string().into_bytes());
+    }
+}
+
+#[test]
+fn what_is_said_of_the_file_and_of_live_is_shown_together() {
+    let files = live_files(&with("/version", json!(HOST_SETTINGS_VERSION + 1)));
+    let mut root = boot(&files);
+    let of_file = root.start_notice().unwrap();
+    let next = changed(&root, "/project_root", "/work/two");
+    root.set_host_settings_unasked(next).unwrap();
+    let both = root.start_notice().unwrap();
+    let of_live = both.strip_prefix(&format!("{of_file}\n")).unwrap();
+    assert!(
+        of_live.starts_with("Live 已關閉，因為換了專案"),
+        "{of_live}"
+    );
+    assert_eq!(files.inner.write_count(), 0);
+    let next = changed(&root, "/ui_theme", "light");
+    root.set_host_settings(next).unwrap();
+    assert_eq!(
+        root.start_notice().as_deref(),
+        Some(of_live),
+        "the file is stored now"
+    );
+}
+
 /// S-BOARD-LIVE-JSON-02-5: the board path is the one thing that is stored at the start.
 #[test]
 fn in_a_healthy_file_only_the_board_path_changes() {
