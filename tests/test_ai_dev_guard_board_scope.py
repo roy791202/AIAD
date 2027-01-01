@@ -353,6 +353,17 @@ def test_should_fail_when_a_top_level_field_is_new(repo: Path) -> None:
     _refuses(_guard(repo, lambda board: board.update(extra=None)), "看板: 沒有這個欄位：extra")
 
 
+@pytest.mark.parametrize("gone", [True, False])
+def test_should_tell_a_missing_field_from_an_empty_one(repo: Path, gone: bool) -> None:
+    base = _base()
+    epic = closeout._card(base, EPIC)
+    epic.pop("parentId", None)
+    if gone:
+        epic["parentId"] = None
+    change = (lambda board: closeout._card(board, EPIC).pop("parentId")) if gone else _set(EPIC, parentId=None)
+    _refuses(_guard(repo, change, base=base), f"{EPIC}.parentId: 不是對應的 Task")
+
+
 def test_should_pass_when_only_the_layout_of_the_board_changes(repo: Path) -> None:
     board = _in_review(_base())
     closeout._rebase_fixture(repo, board)
