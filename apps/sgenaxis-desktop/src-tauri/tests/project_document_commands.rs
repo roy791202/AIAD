@@ -1,6 +1,7 @@
 #[path = "../src/dispatch.rs"] mod dispatch;
 #[path = "../src/dto.rs"] mod dto;
 #[path = "../src/git_index_commit.rs"] mod git_index_commit;
+#[path = "../src/tool_path.rs"] mod tool_path;
 use dispatch::DispatchHost;
 use dto::{DocumentAdoptArgs,DocumentAdoptErrorDto as E};
 use eluslot_ports::{FileSystemPort,PortError};

@@ -5,9 +5,11 @@
 //! each time, so an approval that was taken back does not count any more, and nor does one of
 //! an earlier commit or of another version of the grant.
 //!
+//! A grant is revoked in the same way, with another file.
+//!
 //! What cannot be read or is not clear is an error, and nobody has a grant by it. No error
 //! repeats what the platform or the grant says.
-use super::cmd::GRANT_FILE;
+use super::cmd::{GRANT_FILE, REVOCATION_FILE};
 use super::content::content_of;
 use super::pull::{path_of, Pull, Review};
 use super::read::Reader;
@@ -18,7 +20,7 @@ use crate::ports::{IdentityPort, PortError};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Much more than a grant needs.
+/// Much more than a grant or a revocation needs.
 const MAX_BYTES: usize = 16 * 1024;
 
 /// Who may issue and approve grants.
@@ -71,9 +73,41 @@ impl IdentityPort for GitHubIdentity {
 impl GitHubIdentity {
     /// `None` if that cannot be told.
     fn is_approved(&self, grant: &Grant) -> Option<bool> {
-        let approval = Approval::named_by(&grant.approval_ref);
-        let Some(approval) = approval.filter(|_| grant.issuer == self.owner.name) else {
+        if grant.issuer != self.owner.name {
             return Some(false);
+        }
+        let content = self.approved(&grant.approval_ref, GRANT_FILE, &grant.subject)?;
+        let approved = content.and_then(|file| approved_grant(&file, &grant.approval_ref));
+        Some(approved.as_ref() == Some(grant))
+    }
+
+    /// The fields of the revocation that the Owner approved with this review, in the same way
+    /// as a grant. `None` if there is no such approval. It is for the registry to compare
+    /// them; `grant` is the one that is to be revoked.
+    ///
+    /// Without one, nobody is known as whoever asks for its merges, and only that the name of
+    /// the Owner is not theirs is left out. A revocation can only take permission away. It
+    /// still has to be the account of the Owner, and not the author of the pull request.
+    pub fn approved_revocation(
+        &self,
+        approval_ref: &str,
+        grant: Option<&Grant>,
+    ) -> Result<Option<Vec<(String, FieldValue)>>, PortError> {
+        // No account has an empty name.
+        let subject = grant.map_or("", |grant| &grant.subject);
+        let content = self.approved(approval_ref, REVOCATION_FILE, subject);
+        let content = content.ok_or_else(|| {
+            PortError::Unavailable("it is not known whether the revocation is approved".into())
+        })?;
+        Ok(content.and_then(|file| fields_of(&file)))
+    }
+
+    /// What `file` holds in the commit that the Owner approved with this review, if the pull
+    /// request does nothing else. `None` if that cannot be told, and `Some(None)` if there is
+    /// no such approval.
+    fn approved(&self, approval_ref: &str, file: &str, subject: &str) -> Option<Option<Vec<u8>>> {
+        let Some(approval) = Approval::named_by(approval_ref) else {
+            return Some(None);
         };
         let api = Reader::new(&*self.runner, &*self.secrets)?;
         let (repository, commit) = (&self.repository, &approval.commit);
@@ -85,29 +119,23 @@ impl GitHubIdentity {
         };
         let pull = read()?;
         if !is_right(&pull) {
-            return Some(false);
+            return Some(None);
         }
         let files = api.get(&format!("{address}/files?per_page=100&page=1"))?;
-        let file = api.get(&format!(
-            "repos/{repository}/contents/{GRANT_FILE}?ref={commit}"
-        ))?;
-        let content = content_of(&file, repository, GRANT_FILE, commit, MAX_BYTES)?;
+        let answer = api.get(&format!("repos/{repository}/contents/{file}?ref={commit}"))?;
+        let content = content_of(&answer, repository, file, commit, MAX_BYTES)?;
         let reviews = api.get_list(&format!("{address}/reviews"))?;
         let reviews = Review::all(&reviews, repository, approval.pull, commit)?;
         // Neither a robot nor whoever opened the pull request.
         let latest = Review::latest(&reviews, |account| {
-            account.is_source(self.owner.account, "User", pull.author, &grant.subject)
+            account.is_source(self.owner.account, "User", pull.author, subject)
         });
         let is_approved = latest.iter().any(|review| review.id == approval.review)
             && latest.iter().all(|r| r.state == GateState::Passed);
         // Looked at once more, as a commit can have been added while all this was read.
         let is_same = is_right(&read()?);
-        Some(
-            is_same
-                && is_approved
-                && is_only_the_grant(files.as_array()?)
-                && approved_grant(&content, &grant.approval_ref).as_ref() == Some(grant),
-        )
+        let is_approved = is_same && is_approved && is_only(file, files.as_array()?);
+        Some(is_approved.then_some(content))
     }
 }
 
@@ -140,32 +168,36 @@ impl Approval {
     }
 }
 
-/// Whether the pull request writes the file with the grant and does nothing else, so that
-/// the Owner sees what is approved.
-fn is_only_the_grant(files: &[Value]) -> bool {
+/// Whether the pull request writes this file and does nothing else, so that the Owner sees
+/// what is approved.
+fn is_only(name: &str, files: &[Value]) -> bool {
     let [file] = files else {
         return false;
     };
     let is_written = ["added", "modified"].iter().any(|s| file["status"] == *s);
-    is_written && file["filename"] == GRANT_FILE
+    is_written && file["filename"] == name
 }
 
 /// The grant in the file, with the reference that it was asked about by: the number of a
 /// review is only known afterwards, so the file must not name one. `None` unless each of the
 /// other fields is there once, and nothing else.
 fn approved_grant(content: &[u8], approval_ref: &str) -> Option<Grant> {
+    let mut fields = fields_of(content)?;
+    let approval_ref = FieldValue::Text(approval_ref.to_owned());
+    fields.push(("approval_ref".to_owned(), approval_ref));
+    Grant::from_fields(&fields).ok()
+}
+
+/// The fields of the one object in the file, each of them written once.
+fn fields_of(content: &[u8]) -> Option<Vec<(String, FieldValue)>> {
     let file = parsed(std::str::from_utf8(content).ok()?)?;
-    let mut fields = vec![(
-        "approval_ref".to_owned(),
-        FieldValue::Text(approval_ref.to_owned()),
-    )];
-    for (name, value) in file.as_object()? {
+    let fields = file.as_object()?.iter().map(|(name, value)| {
         let value = match (value, value.as_i64()) {
             (Value::String(text), _) => FieldValue::Text(text.clone()),
             (_, Some(number)) => FieldValue::Integer(number),
             _ => FieldValue::Other,
         };
-        fields.push((name.clone(), value));
-    }
-    Grant::from_fields(&fields).ok()
+        (name.clone(), value)
+    });
+    Some(fields.collect())
 }

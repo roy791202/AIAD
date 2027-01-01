@@ -17,6 +17,8 @@ const BASE: &str = "3333333333333333333333333333333333333333";
 const SECRET: &str = "github_pat_FAKE_TEST";
 const POLICY_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
 const GRANT_FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_grant.json";
+const REVOCATION_FILE: &str =
+    "apps/sgenaxis-desktop/crates/authority/settings/merge_revocation.json";
 
 fn read(path: &str) -> Vec<String> {
     let args = [
@@ -72,6 +74,7 @@ fn paths() -> Vec<String> {
         format!("{repo}/actions/runs/12/jobs?filter=latest&{page}"),
         format!("{repo}/contents/{POLICY_FILE}?ref={HEAD}"),
         format!("{repo}/contents/{GRANT_FILE}?ref={HEAD}"),
+        format!("{repo}/contents/{REVOCATION_FILE}?ref={HEAD}"),
     ]
 }
 
@@ -448,6 +451,15 @@ fn s_p3_06_5_reads_only_the_known_addresses() {
         format!("repos/example/repo/contents//{GRANT_FILE}?ref={HEAD}"),
         format!("repos/example/repo/contents/{GRANT_FILE}/x?ref={HEAD}"),
         format!("repos/example/repo/{GRANT_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref=main"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={short}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={upper}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}?ref={HEAD}&ref=main"),
+        format!("repos/example/repo/contents//{REVOCATION_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/{REVOCATION_FILE}/x?ref={HEAD}"),
+        format!("repos/example/repo/{REVOCATION_FILE}?ref={HEAD}"),
+        format!("repos/example/repo/contents/merge_revocation.json?ref={HEAD}"),
         format!("repos/example/repo/contents/?ref={HEAD}"),
     ]);
     for path in paths() {

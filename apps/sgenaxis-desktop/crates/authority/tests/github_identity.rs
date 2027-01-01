@@ -11,6 +11,9 @@ use eluslot_authority::adapters::github::cmd::is_allowed;
 use eluslot_authority::adapters::github::identity::{GitHubIdentity, Owner};
 use eluslot_authority::adapters::platform_fake::FakePlatformStatus;
 use eluslot_authority::adapters::policy_fake::FakePolicy;
+use eluslot_authority::adapters::registry::revocation::{
+    RefusedBecause, Revocation, RevocationRecord, Revocations,
+};
 use eluslot_authority::adapters::registry::FileRegistry;
 use eluslot_authority::adapters::seam::{CommandOutput, CommandRunner, Secret};
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
@@ -279,16 +282,25 @@ fn new_registry(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("github_identity");
     fs::create_dir_all(&dir).unwrap();
     let file = dir.join(format!("{name}.jsonl"));
-    if file.exists() {
-        fs::remove_file(&file).unwrap();
+    for file in [&file, &file.with_extension("revoked")] {
+        if file.exists() {
+            fs::remove_file(file).unwrap();
+        }
     }
     FileRegistry::create(&file).unwrap();
+    Revocations::create(file.with_extension("revoked")).unwrap();
     file
 }
 
 fn open(file: &Path, site: &Arc<Site>) -> FileRegistry {
     let names = ["example/repo".to_owned()];
-    FileRegistry::open(file, Arc::new(identity(site)), names).unwrap()
+    let identity = Arc::new(identity(site));
+    let approved = identity.clone();
+    let approved = Arc::new(move |reference: &str, grant: Option<&Grant>| {
+        approved.approved_revocation(reference, grant)
+    });
+    let revocations = Revocations::open(file.with_extension("revoked"), approved).unwrap();
+    FileRegistry::open(file, identity, names, revocations).unwrap()
 }
 
 struct NoAudit;
@@ -1157,4 +1169,319 @@ fn s_p3_05_3_unknown_certificate_denies() {
     let blind = GitHubCertification::new(&site, &secrets, actor(), &policy);
     let error = blind.certification(&grant()).unwrap_err();
     assert!(!format!("{error:?}").contains(HOSTILE));
+}
+
+// --- 05-7 and 05-8: a revocation, approved in the same way -----------------------------------
+
+const REVOCATION_FILE: &str =
+    "apps/sgenaxis-desktop/crates/authority/settings/merge_revocation.json";
+const REVOKE: &str = "repos/example/grants/pulls/8";
+const REVOKE_FILES: &str = "repos/example/grants/pulls/8/files?per_page=100&page=1";
+const REVOKE_REVIEWS: &str = "repos/example/grants/pulls/8/reviews?per_page=100&page=1";
+
+fn revocation() -> Revocation {
+    Revocation {
+        grant_id: grant().grant_id,
+        version: grant().version,
+        reason: "the key was lost".into(),
+        revoked_at: "2026-12-15T10:00:00Z".into(),
+        approval_ref: reference(8, 8001, OTHER),
+    }
+}
+
+fn revocation_file() -> Value {
+    let it = revocation();
+    json!({
+        "grant_id": it.grant_id, "version": it.version,
+        "reason": it.reason, "revoked_at": it.revoked_at,
+    })
+}
+
+fn revocation_contents() -> String {
+    format!("repos/{GRANTS}/contents/{REVOCATION_FILE}?ref={OTHER}")
+}
+
+fn holding_revocation(site: Site, text: &str) -> Site {
+    let mut answer = stored(text, OTHER);
+    answer["path"] = json!(REVOCATION_FILE);
+    answer["url"] = json!(format!("https://api.github.com/{}", revocation_contents()));
+    site.with(&revocation_contents(), answer)
+}
+
+fn revoke_review(id: u64, second: u64, user: u64, state: &str) -> Value {
+    let mut review = review(id, second, user, state);
+    review["commit_id"] = json!(OTHER);
+    review["pull_request_url"] = json!(format!("https://api.github.com/{REVOKE}"));
+    review
+}
+
+/// The approved grant, and in another pull request its approved revocation.
+fn revoking() -> Site {
+    let site = Site::ready();
+    let mut pull = site.answers[PULL].clone();
+    pull["number"] = json!(8);
+    pull["head"]["sha"] = json!(OTHER);
+    let site = site
+        .with(REVOKE, pull)
+        .with(
+            REVOKE_FILES,
+            json!([{ "filename": REVOCATION_FILE, "status": "added" }]),
+        )
+        .with(
+            REVOKE_REVIEWS,
+            json!([revoke_review(8001, 1, OWNER, "APPROVED")]),
+        );
+    holding_revocation(site, &revocation_file().to_string())
+}
+
+/// The grant is registered, and then this is tried. Gives back the registry and the result.
+fn revoke(name: &str, site: Site) -> (FileRegistry, Arc<Site>, Result<(), PortError>) {
+    let file = new_registry(name);
+    let mut registry = open(&file, &Arc::new(Site::ready()));
+    registry.register_verified(grant()).unwrap();
+    let site = Arc::new(site);
+    let result = open(&file, &site).revoke_approved(&revocation());
+    (registry, site, result)
+}
+
+#[test]
+fn s_p3_05_8_revocation_approved_by_the_owner() {
+    let (registry, site, result) = revoke("revocation", revoking());
+    assert_eq!(result, Ok(()));
+    let expected = vec![RevocationRecord::Revoked(revocation())];
+    assert_eq!(registry.revocations(), Ok(expected));
+    let Decision::Denied(why) = decided(&registry, &site) else {
+        panic!("not denied");
+    };
+    assert!(why.reason.contains("revoked"), "{why:?}");
+    // The pull request first and last, the file only of the approved commit, and nothing of
+    // the grant.
+    let asked = site.asked();
+    assert_eq!((asked[0].as_str(), asked[4].as_str()), (REVOKE, REVOKE));
+    assert!(asked[1..4].contains(&revocation_contents()));
+    assert!(!asked[..5].contains(&contents(APPROVED)));
+    // In the other order, and as a change of the file.
+    let file = revocation_file();
+    let text = format!(
+        "{{\"revoked_at\":{},\"reason\":{},\"version\":{},\"grant_id\":{}}}",
+        file["revoked_at"], file["reason"], file["version"], file["grant_id"]
+    );
+    let files = json!([{ "filename": REVOCATION_FILE, "status": "modified" }]);
+    let site = holding_revocation(revoking(), &text).with(REVOKE_FILES, files);
+    assert_eq!(revoke("revocation_2", site).2, Ok(()));
+}
+
+#[test]
+fn s_p3_05_7_revocation_not_approved_by_the_owner() {
+    use RefusedBecause::{NotApproved, NotKnown};
+    let good = revocation_file();
+    let reviewed = |reviews: Vec<Value>| revoking().with(REVOKE_REVIEWS, json!(reviews));
+    let approval = || revoke_review(8001, 1, OWNER, "APPROVED");
+    let with = |key: &str, value: Value| {
+        let mut file = good.clone();
+        file[key] = value;
+        holding_revocation(revoking(), &file.to_string())
+    };
+    let without = |key: &str| {
+        let mut file = good.clone();
+        file.as_object_mut().unwrap().remove(key).unwrap();
+        holding_revocation(revoking(), &file.to_string())
+    };
+    let changing = |files: Value| revoking().with(REVOKE_FILES, files);
+    let file = |name: &str, status: &str| json!({ "filename": name, "status": status });
+    let twice = good.to_string().replacen('{', "{\"version\":1,", 1);
+    let mut cases = vec![
+        ("nobody", reviewed(vec![]), NotApproved),
+        (
+            "a stranger",
+            reviewed(vec![revoke_review(8001, 1, STRANGER, "APPROVED")]),
+            NotApproved,
+        ),
+        (
+            "taken back",
+            reviewed(vec![
+                approval(),
+                revoke_review(8002, 2, OWNER, "CHANGES_REQUESTED"),
+            ]),
+            NotApproved,
+        ),
+        (
+            "opened by the Owner",
+            revoking().change(REVOKE, |p| p["user"]["id"] = json!(OWNER)),
+            NotApproved,
+        ),
+        (
+            "a commit since",
+            revoking().later(REVOKE, |p| p["head"]["sha"] = json!(APPROVED)),
+            NotApproved,
+        ),
+        (
+            "closed",
+            revoking().change(REVOKE, |p| p["state"] = json!("closed")),
+            NotApproved,
+        ),
+        (
+            "the grant",
+            changing(json!([file(FILE, "added")])),
+            NotApproved,
+        ),
+        (
+            "removed",
+            changing(json!([file(REVOCATION_FILE, "removed")])),
+            NotApproved,
+        ),
+        (
+            "more than that",
+            changing(json!([
+                file(REVOCATION_FILE, "added"),
+                file("docs/x", "added")
+            ])),
+            NotApproved,
+        ),
+        (
+            "a field twice",
+            holding_revocation(revoking(), &twice),
+            NotApproved,
+        ),
+        (
+            "no object",
+            holding_revocation(revoking(), "[]"),
+            NotApproved,
+        ),
+        (
+            "no JSON",
+            holding_revocation(revoking(), "revoke"),
+            NotApproved,
+        ),
+        ("empty", holding_revocation(revoking(), ""), NotApproved),
+        (
+            "another grant",
+            with("grant_id", json!("grant-2")),
+            NotApproved,
+        ),
+        ("another version", with("version", json!(2)), NotApproved),
+        ("a fraction", with("version", json!(1.0)), NotApproved),
+        ("another reason", with("reason", json!("lost")), NotApproved),
+        (
+            "another time",
+            with("revoked_at", json!("2026-12-15T10:00:01Z")),
+            NotApproved,
+        ),
+        ("one field more", with("note", json!("x")), NotApproved),
+    ];
+    for key in ["grant_id", "version", "reason", "revoked_at"] {
+        cases.push((key, without(key), NotApproved));
+    }
+    for path in [REVOKE, REVOKE_FILES, REVOKE_REVIEWS, &revocation_contents()] {
+        cases.push(("cannot be read", revoking().without(path), NotKnown));
+    }
+    for (case, site, because) in cases {
+        let (registry, site, result) = revoke("revocation_refused", site);
+        let Err(PortError::Rejected(text)) = &result else {
+            panic!("{case}: {result:?}");
+        };
+        assert!(!text.contains(SECRET) && !text.contains(HOSTILE));
+        let refused = RevocationRecord::Refused {
+            grant_id: Some(grant().grant_id),
+            version: Some(1),
+            because,
+        };
+        assert_eq!(registry.revocations(), Ok(vec![refused]), "{case}");
+        // The grant is as it was.
+        let decision = decided(&registry, &site);
+        assert!(matches!(decision, Decision::Allowed(_)), "{case}");
+    }
+}
+
+/// Tries it before the grant is registered, and registers that afterwards.
+fn revoke_first(name: &str, site: Site) -> (PathBuf, [Result<(), PortError>; 2]) {
+    let file = new_registry(name);
+    let revoked = open(&file, &Arc::new(site)).revoke_approved(&revocation());
+    let registered = open(&file, &Arc::new(Site::ready())).register_verified(grant());
+    (file, [revoked, registered])
+}
+
+/// What the Owner revoked never comes into force, in whatever order it arrives.
+#[test]
+fn s_p3_05_8_revoked_before_it_is_registered() {
+    let (file, [revoked, registered]) = revoke_first("revoked_first", revoking());
+    assert_eq!(revoked, Ok(()));
+    assert!(matches!(registered, Err(PortError::Rejected(_))));
+    let site = Arc::new(Site::ready());
+    let registry = open(&file, &site);
+    let expected = vec![RevocationRecord::Revoked(revocation())];
+    assert_eq!(registry.revocations(), Ok(expected));
+    let decision = decided(&registry, &site);
+    assert!(matches!(decision, Decision::Denied(_)), "{decision:?}");
+}
+
+/// Who approves it has to be the Owner all the same.
+#[test]
+fn s_p3_05_7_unregistered_needs_the_owner_too() {
+    use RefusedBecause::{NoSuchGrant, NotKnown};
+    let by = |user| vec![revoke_review(8001, 1, user, "APPROVED")];
+    let reviewed = |reviews: Vec<Value>| revoking().with(REVOKE_REVIEWS, json!(reviews));
+    let opened_by = |id: Value| {
+        let site = revoking();
+        site.change(REVOKE, move |p| p["user"]["id"] = id.clone())
+    };
+    let cases = [
+        ("nobody", reviewed(vec![]), NoSuchGrant),
+        ("a stranger", reviewed(by(STRANGER)), NoSuchGrant),
+        ("opened by the Owner", opened_by(json!(OWNER)), NoSuchGrant),
+        ("opened by nobody", opened_by(Value::Null), NoSuchGrant),
+        (
+            "cannot be read",
+            revoking().without(REVOKE_REVIEWS),
+            NotKnown,
+        ),
+    ];
+    for (case, site, because) in cases {
+        let (file, [revoked, registered]) = revoke_first("unregistered", site);
+        assert!(matches!(revoked, Err(PortError::Rejected(_))), "{case}");
+        assert_eq!(registered, Ok(()), "{case}");
+        let site = Arc::new(Site::ready());
+        let registry = open(&file, &site);
+        let refused = RevocationRecord::Refused {
+            grant_id: None,
+            version: None,
+            because,
+        };
+        assert_eq!(registry.revocations(), Ok(vec![refused]), "{case}");
+        let decision = decided(&registry, &site);
+        assert!(matches!(decision, Decision::Allowed(_)), "{case}");
+    }
+}
+
+/// An account with the name of whoever the grant is for counts only if that is not known.
+#[test]
+fn s_p3_05_7_name_of_the_subject() {
+    let mut review = revoke_review(8001, 1, OWNER, "APPROVED");
+    review["user"]["login"] = json!(grant().subject);
+    let site = || revoking().with(REVOKE_REVIEWS, json!([review]));
+    let refused = revoke("named_as_subject", site()).2;
+    assert!(matches!(refused, Err(PortError::Rejected(_))));
+    let (_, [revoked, _]) = revoke_first("named_as_subject_first", site());
+    assert_eq!(revoked, Ok(()));
+}
+
+/// The approval of the grant is none of its revocation, and the other way round.
+#[test]
+fn s_p3_05_7_one_approval_is_for_one_thing() {
+    let site = Arc::new(revoking());
+    let of_grant = identity(&site).approved_revocation(&grant().approval_ref, Some(&grant()));
+    assert_eq!(of_grant.ok().flatten(), None);
+    let swapped = Grant {
+        approval_ref: revocation().approval_ref,
+        ..grant()
+    };
+    let status = identity(&site).verify(&swapped);
+    assert!(!status.is_ok_and(|s| s.verified_approval));
+    // Nothing of a reference in another form gets into an address.
+    let site = Arc::new(revoking());
+    for other in ["", "approval-1", "pull/8", "pull/08/review/8001/commit/x"] {
+        let found = identity(&site).approved_revocation(other, None);
+        assert_eq!(found, Ok(None), "{other}");
+    }
+    assert!(site.asked().is_empty());
 }
