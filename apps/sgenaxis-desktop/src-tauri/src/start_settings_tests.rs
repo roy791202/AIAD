@@ -8,8 +8,8 @@ use serde_json::{json, Value};
 
 use super::agent_paths_tests::{args, main_window, on_disk};
 use super::*;
+use crate::tool_path::link_folder;
 use crate::tool_path::test_folder::TempFolder;
-use crate::tool_path::tests::link_folder;
 
 fn boot(files: &FakeFileSystem) -> HostState {
     let mut ports = BoxedPorts::fake();

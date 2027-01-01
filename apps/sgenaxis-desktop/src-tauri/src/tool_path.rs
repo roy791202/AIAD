@@ -163,8 +163,13 @@ pub(crate) mod test_folder {
     }
 }
 
+// The tests in `tests/` read this file without the module that uses it.
 #[cfg(test)]
-pub(crate) mod tests {
+#[allow(unused_imports)]
+pub(crate) use tests::link_folder;
+
+#[cfg(test)]
+mod tests {
     use std::fs;
 
     use super::test_folder::TempFolder;
