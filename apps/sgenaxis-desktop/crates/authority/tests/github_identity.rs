@@ -682,6 +682,37 @@ fn s_p3_05_2_later_pages_count() {
     assert_unknown(Site::ready().reviewed(&first), &grant(), "no second page");
 }
 
+/// No more than ten pages are read. A longer list is not complete, so what the Owner said
+/// last is not known, whatever the part that was read says.
+#[test]
+fn s_p3_05_2_too_many_reviews_are_unknown() {
+    let page = |number: u64| format!("{PULL}/reviews?per_page=100&page={number}");
+    // The approval, and comments of others up to this many reviews.
+    let holding = |count: u64| {
+        let mut all = vec![approval()];
+        all.extend((1..count).map(|at| review(8000 + at, 0, STRANGER, "COMMENTED")));
+        let mut site = Site::ready();
+        for number in 1..=11 {
+            let from = all.len().min((number as usize - 1) * 100);
+            let to = all.len().min(from + 100);
+            site = site.with(&page(number), json!(all[from..to]));
+        }
+        site
+    };
+    assert_eq!(is_approved(holding(999), &grant()), Ok(true));
+    // At the limit it cannot be told whether there are more.
+    for count in [1000, 1001] {
+        let case = count.to_string();
+        assert_unknown(holding(count), &grant(), &case);
+        let decision = decided_later("too_many", holding(count));
+        assert!(matches!(decision, Decision::Denied(_)), "{case}");
+    }
+    // The last word of the Owner is on the page that is not read.
+    let last = review(9500, 2, OWNER, "CHANGES_REQUESTED");
+    let site = holding(1000).with(&page(11), json!([last]));
+    assert_unknown(site, &grant(), "a later word");
+}
+
 // --- 05-9: just this content -----------------------------------------------------------------
 
 /// Every field with another value, each of them valid by itself.
