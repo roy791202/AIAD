@@ -9,9 +9,11 @@ use eluslot_authority::ports::{
     MergeExecutorPort, MergeReceipt, PlatformStatusPort, PolicyPort, PortError,
 };
 use std::mem::size_of;
+use std::path::Path;
 use support::source::{
-    closing, conditional_code, forbidden_names, free_errors, layer, prints, source_files,
-    starts_with, tokenize, told_secrets, without_tests, words, Kind, SourceFile, Token,
+    closing, conditional_code, files_under, forbidden_names, free_errors, layer, prints,
+    source_files, starts_with, tokenize, told_secrets, without_tests, words, Kind, SourceFile,
+    Token,
 };
 
 /// Autonomy may be read, or fixed to `false`; anything else could turn it on.
@@ -587,4 +589,54 @@ fn s_p3_06_1_the_command_check_is_in_every_build() {
         &tokenize("#[cfg(debug_assertions)] fn f() {}")
     )
     .is_empty());
+}
+
+/// Each place that names the executor that really merges, with what is around it.
+fn named_executor(files: &[SourceFile]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (file, tokens) in files {
+        for i in (0..tokens.len()).filter(|i| tokens[*i].is("GitHubMergeExecutor")) {
+            let around = &tokens[i.saturating_sub(1)..tokens.len().min(i + 2)];
+            let around: Vec<&str> = around.iter().map(|t| t.text.as_str()).collect();
+            found.push(format!("{file}: {}", around.join(" ")));
+        }
+    }
+    found
+}
+
+/// Only its own file names it, so it has no second name there or anywhere else that the other
+/// checks would overlook. Another file that is to use it has to be reviewed here.
+#[test]
+fn s_p3_04_15_only_one_file_names_the_executor() {
+    let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority-runner/src");
+    let mut files = source_files();
+    let of_the_engine = files.len();
+    files.extend(files_under(&runner));
+    assert!(of_the_engine < files.len() && files.iter().any(|(f, _)| f == "comparison.rs"));
+    let own = [
+        "adapters/github/merge.rs: struct GitHubMergeExecutor <",
+        "adapters/github/merge.rs: > GitHubMergeExecutor <",
+        "adapters/github/merge.rs: for GitHubMergeExecutor <",
+    ];
+    assert_eq!(named_executor(&files), own);
+    for code in [
+        "use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;",
+        "use super::merge::GitHubMergeExecutor as Merge;",
+        "pub use merge::{other, GitHubMergeExecutor as _};",
+        "type Merge<'a> = merge::GitHubMergeExecutor<'a>;",
+        "fn with(x: &mut GitHubMergeExecutor<'_>) {}",
+        "let name = r#GitHubMergeExecutor::new(a, b);",
+    ] {
+        for file in [
+            "adapters/github/merge.rs",
+            "app/execute.rs",
+            "comparison.rs",
+        ] {
+            let mut more = files.clone();
+            more.push((file.to_owned(), tokenize(code)));
+            assert_ne!(named_executor(&more), own, "{file}: {code}");
+        }
+    }
+    let harmless = tokenize("// GitHubMergeExecutor\nlet s = \"GitHubMergeExecutor\";");
+    assert!(named_executor(&[("x.rs".to_owned(), harmless)]).is_empty());
 }
