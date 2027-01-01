@@ -45,7 +45,7 @@ impl<'a> ProjectOutput<'a> {
     }
 
     /// Runs `write`, and takes its new folders away when it fails.
-    fn run<T, E>(self, write: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, E> {
+    pub(crate) fn run<T, E>(self, write: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, E> {
         let result = write(&self);
         if result.is_err() {
             let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
