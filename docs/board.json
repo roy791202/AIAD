@@ -43468,8 +43468,12 @@
             "authority/tests/registry_revocation.rs::s_p3_05_7_unproven_revocation_refused",
             "authority/tests/registry_revocation.rs::s_p3_05_7_direct_call_is_refused_and_recorded",
             "authority/tests/registry_revocation.rs::s_p3_05_7_unknown_or_malformed_is_refused",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_unregistered_needs_proof",
+            "authority/tests/registry_revocation.rs::s_p3_05_7_error_tells_the_cause",
             "authority/tests/registry_revocation.rs::s_p3_05_7_asks_for_the_approval_it_names",
             "authority/tests/github_identity.rs::s_p3_05_7_revocation_not_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_7_unregistered_needs_the_owner_too",
+            "authority/tests/github_identity.rs::s_p3_05_7_name_of_the_subject",
             "authority/tests/github_identity.rs::s_p3_05_7_one_approval_is_for_one_thing"
           ],
           "status": "Red"
@@ -43485,6 +43489,7 @@
             "authority/tests/registry_revocation.rs::s_p3_05_8_only_a_new_version_counts_again",
             "authority/tests/registry_revocation.rs::s_p3_05_8_asked_for_twice_is_recorded_once",
             "authority/tests/registry_revocation.rs::s_p3_05_8_revocation_outlives_the_registry",
+            "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_before_it_is_registered",
             "authority/tests/registry_revocation.rs::s_p3_05_8_revoked_while_deciding",
             "authority/tests/registry_revocation.rs::s_p3_05_8_every_attempt_is_recorded",
             "authority/tests/registry_revocation.rs::s_p3_05_8_sent_operation_is_reconciled",
@@ -43492,7 +43497,9 @@
             "authority/tests/registry_revocation.rs::s_p3_05_8_missing_file_is_not_made_anew",
             "authority/tests/registry_revocation.rs::s_p3_05_8_unwritable_file_is_no_success",
             "authority/tests/registry_revocation.rs::s_p3_05_8_unreadable_registry_revokes_nothing",
-            "authority/tests/github_identity.rs::s_p3_05_8_revocation_approved_by_the_owner"
+            "authority/tests/github_identity.rs::s_p3_05_8_revocation_approved_by_the_owner",
+            "authority/tests/github_identity.rs::s_p3_05_8_revoked_before_it_is_registered",
+            "authority/src/adapters/registry/revocation.rs::s_p3_05_8_own_line_not_found_is_no_success"
           ],
           "status": "Red"
         },
@@ -46388,7 +46395,7 @@
       "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
       "startedAt": "2027-01-01T19:18:28+08:00",
-      "updatedAt": "2027-01-01T20:05:01+08:00",
+      "updatedAt": "2027-01-01T21:22:12+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -46436,6 +46443,26 @@
           "at": "2027-01-01T20:05:01+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。先提交失敗的測試（只有介面），再提交實作；之後故意改壞 54 種行為確認測試有效，全部抓到（其中兩處互相備援，要一起改壞才看得出來），內容已還原。情境狀態等獨立驗證後才改。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次，這一版依回饋修正：撤銷先看 Owner 的核准，核准涵蓋內容就生效，不論該版本是否已經登記，之後也不能再登記；取代上面「沒有登記過的版本不能撤銷」。沒有登記的版本沒有 subject 可比，只少這一項比對；Owner 的帳號編號與「不是 PR 作者」仍然必要。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "拒絕時會說明原因（例如原因欄含換行或 tab），不重複送來的內容。另補一個測試：寫入後讀不到自己那一行時，不算成功。已合併最新的 main。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "本張不證明撤銷紀錄檔在重新啟動前後是完整的；開 mode 之前，要由 T34、T35 核對。"
+        },
+        {
+          "at": "2027-01-01T21:22:12+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先提交失敗的測試再修正；之後對改動的部分故意改壞 26 種行為，全部抓到，內容已還原。情境狀態等獨立驗證後才改。"
         }
       ],
       "history": [
