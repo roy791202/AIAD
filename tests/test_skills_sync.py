@@ -260,18 +260,40 @@ def test_should_mark_every_ui_editor_case_as_approved_or_reference():
             where = f"{name}: {heading}: {cells}"
             assert all(cells), where
             # An approved case names the rule or confirmation entry that approves it.
-            approved = re.fullmatch(r"已核准（.*(R-UI-\d\d|R-DSGN-\d\d|UIP-B\d-\d\d|S-[A-Z]).*）", basis)
+            # Only three other sources count: M03 and M04 rules under 正式核准, and the C1 contract card.
+            approved = re.fullmatch(
+                r"已核准（(R-UI-\d\d|R-DSGN-\d\d|UIP-B\d-\d\d|R-M03-0[1-3]|R-M04-0[1-8]"
+                r"|C1 保存契約，PD-UIALIGN-DESIGNER-PERSIST-01)）",
+                basis,
+            )
             assert approved or basis == "參考", where
 
 
 def test_should_name_only_known_rules_in_approved_ui_editor_cases():
     product = sync.SRC / "ai-dev-product-tests" / "references"
-    known = "".join((product / n).read_text(encoding="utf-8") for n in ("ui-parameters.md", "ux-designer.md"))
+    names = ("ui-parameters.md", "ux-designer.md", "m03-architecture-ui-design.md", "m04-documents-history.md")
+    known = "".join((product / n).read_text(encoding="utf-8") for n in names)
     known += "".join(
         p.read_text(encoding="utf-8")
         for p in (sync.ROOT / "docs/requirements-confirmation/ui-parameters").glob("B[45]-*.json")
     )
     for name, heading, body in _ui_editor_entries():
         for cells in _ui_editor_cases(body):
-            for rule in re.findall(r"R-UI-\d\d|R-DSGN-\d\d|UIP-B\d-\d\d", cells[4]):
+            for rule in re.findall(r"R-UI-\d\d|R-DSGN-\d\d|R-M0\d-\d\d|UIP-B\d-\d\d", cells[4]):
                 assert rule in known, f"{name}: {heading}: {rule}"
+
+
+def test_should_not_call_an_undecided_ui_editor_rule_approved():
+    # Undo scope (R-UI-28) is undecided and the Form layout (UIP-B4-08) is deferred.
+    for name, heading, body in _ui_editor_entries():
+        for cells in _ui_editor_cases(body):
+            assert not re.search(r"R-UI-28|UIP-B4-08", cells[4]), f"{name}: {heading}: {cells}"
+
+
+def test_should_list_every_cited_ui_editor_page_as_opened():
+    refs = UI_EDITOR_SRC / "references"
+    link = re.compile(r"\]\((https://[^)\s]+)\)")
+    opened = set(link.findall((refs / "market-tools.md").read_text(encoding="utf-8")))
+    for name in UI_EDITOR_FUNCTION_REFS:
+        missing = set(link.findall((refs / name).read_text(encoding="utf-8"))) - opened
+        assert missing == set(), name
