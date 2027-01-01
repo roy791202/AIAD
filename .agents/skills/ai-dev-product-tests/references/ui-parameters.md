@@ -11,7 +11,7 @@
 |---|---|---|---|
 | F02 產品模板與偏好（專案偏好設定） | `docs/requirements-confirmation/phase1-spec/index.html#F02`（資料影響：偏好排除憑證、機器路徑，標「建議」）；決策 D05（同檔決策表：預設暫不套用、可選系統方案或匯入副本、憑證不帶入）；`docs/requirements-confirmation/requirements.json` items[RC-29].historical_bdd（SET01–SET14，註記「已批准不撤銷」，但 item.status＝NEEDS_CONFIRMATION） | `tasks/PD-P1-F02-DELIVERY-01.json`（BLOCKED_PENDING_APPROVED_ENVELOPE_AND_VALID_RED） | phase1.feature BDD-03／BDD-04 只講模板，**偏好沒有 phase1 BDD**；只能用 RC-29 的 SET01–SET14 |
 | 設計 tokens | `docs/ui-design/ui-spec.json` → `tokens`；`metadata.image_note`、`metadata.mock_as_product_pass`；`docs/ui-design/README.md`（權威順序：Workbench 優先，圖稿不是證據） | 沒有專屬卡；跨 F04 的 UI 呈現（`PD-P1-F04-DELIVERY-01`） | 無 |
-| UI Designer 元件屬性 | **沒有正式規格**；參數範圍由 Owner 確認表 B4 核准（R-UI-24 等 B5）。參考：`fixtures/sgenaxis-design/README.md`（format、預設路徑）、`fixtures/sgenaxis-design/sample.sgendesign`、`docs/Final-2026-10-25/UI-bhv.html` §6.1／§7（只有屬性名稱，沒有範圍） | `tasks/PD-P1-F04-DELIVERY-01.json`（依賴 G01、G04） | phase1.feature BDD-05／BDD-06（只講有 UI 才開窗，不講屬性） |
+| UI Designer 元件屬性 | **沒有正式規格**；參數範圍由 Owner 確認表 B4 核准，R-UI-24 由 B5 核准（`docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json`，Owner 於 2026-12-19 核准）。參考：`fixtures/sgenaxis-design/README.md`（format、預設路徑）、`fixtures/sgenaxis-design/sample.sgendesign`、`docs/Final-2026-10-25/UI-bhv.html` §6.1／§7（只有屬性名稱，沒有範圍） | `tasks/PD-P1-F04-DELIVERY-01.json`（依賴 G01、G04） | phase1.feature BDD-05／BDD-06（只講有 UI 才開窗，不講屬性） |
 | 架構 DAG Inspector 節點屬性 | **沒有正式規格**；參數範圍由 Owner 確認表 B3 核准。參考：`docs/Final-2026-10-25/SGGenAxis_Node_Architecture_Specification.html`（Module 收合／order 語意）、`UI-bhv.html` §2.2（UI Layer 屬性名稱） | `tasks/PD-P1-F04-DELIVERY-01.json` | 同上 |
 
 盤點用的程式碼：
@@ -104,7 +104,7 @@
 |---|---|---|---|
 | — | 沒有規則依賴 G01–G04 | — | — |
 
-### 2.3 UI Designer 元件屬性（確認表 B4 核准；R-UI-24 等 B5）
+### 2.3 UI Designer 元件屬性（確認表 B4 核准；R-UI-24 由 B5 核准，2026-12-19）
 
 #### 參數表
 
@@ -147,7 +147,7 @@
 | R-UI-44 | behaviorHints 用逗號切開、每項 trim、丟掉空的；bddHint、tddHint 照存 | 確認表 B4 | 正式核准：UIP-B4-09 |
 | R-UI-45 | 讀檔只留 UI 專屬節點類型，沒有無 parentId 的 Form 時補預設 Form（800×600） | 確認表 B4 | 正式核准：UIP-B4-14 |
 
-#### 待確認（只列現況，等確認表 B5）
+#### 種類專屬屬性（確認表 B5 已核准：`docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json`，Owner 於 2026-12-19 核准；下表是核准前的現況，規則看 B5，B5 標為延後的項目仍未決定）
 
 | 規則 ID | 現況行為 | 出處（程式） |
 |---|---|---|
@@ -393,7 +393,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | R-UI-20 | 正常 | 縮放 2 倍時把元件往右拖 100 px（螢幕） | x 增加 50（UIP-B4-04；現況增加 100 → RED） | ui（錄影） |
 | R-UI-18 | 正常 | 拖曳到某一邊離參考線 8 px／9 px | 8 px 吸附到參考線，9 px 對齊 Grid（UIP-B4-02；現況多數情況不吸附 → RED） | ui（錄影） |
 | R-UI-23 | 邊界 | 縮放到 0.3／0.4／2／2.1 | 0.4／0.4／2／2 | ui |
-| R-UI-24 | 代表列 | Slider 的 `min` 填 `"abc"`、`max` 小於 `min` | 現況照存字串；等確認表 B5 → 待確認 | ui |
+| R-UI-24 | 代表列 | Slider 的 `min` 填 `"abc"`、`max` 小於 `min` | 拒絕，保留原值（確認表 B5 已核准：UIP-B5-03） | ui |
 | R-UI-26 | 無效輸入 | 經 HOST 載入 `product_pass:true` | 拒絕 | host |
 | R-UI-26 | 無效輸入 | 讀含 `<product_pass>true</product_pass>` 的 .ess | 改成 false（UIP-B4-12；現況讀成 true → RED） | ui |
 | R-UI-43 | 邊界 max+1 | Form 1366 寬、Grid 32，在 x=1361 放開新參考線 | 存的值不超過 1366（UIP-B4-10；現況 1376 → RED） | ui |
@@ -448,7 +448,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 - 放置位置：
   - 偏好：`APP/crates/sgenaxis-spec/tests/project_preferences.rs`、`APP/crates/sgenaxis-host/tests/project_preferences.rs`、`APP/src-tauri/tests/project_preferences_commands.rs`、`APP/ui/project-preferences-ui.test.cjs`（只在既有檔案裡加 case；新檔要先拿到 envelope 核准，F02 卡目前是 BLOCKED_PENDING_APPROVED_ENVELOPE_AND_VALID_RED）。
   - tokens：建議新增 UI 層比對測試；放哪裡要等 F04 PREP 綁定 runner，**不可自己猜 cargo target**（F04 卡 tdd.command 寫明 BLOCKED）。
-  - Designer／架構：確認表 B3、B4 已核准（R-UI-24 等 B5）。approve 列補邊界測試；modify 列（標「現況不符」）先寫 RED，再由改程式卡實作。現有 `tests/test_pd_uidesigner_*.py`、`tests/test_pd_arch_dag_shell_01.py` 只檢查字串存在，不可拿來當行為 RED。
+  - Designer／架構：確認表 B3、B4、B5 已核准（R-UI-24 見 B5，2026-12-19）。approve 列補邊界測試；modify 列（標「現況不符」）先寫 RED，再由改程式卡實作。現有 `tests/test_pd_uidesigner_*.py`、`tests/test_pd_arch_dag_shell_01.py` 只檢查字串存在，不可拿來當行為 RED。
 - 先跑紅的指令與預期失敗關鍵字：
   - `node --test ui/project-preferences-ui.test.cjs`（在 `APP/` 下）：新 case 例如「欄位原因」，預期 assert 找不到欄位對應訊息（`AssertionError`）。
   - `cargo test -p sgenaxis-spec --test project_preferences`、`cargo test -p sgenaxis-host --test project_preferences`、`cargo test -p sgenaxis-desktop --test project_preferences_commands`（package 名稱以 `APP/src-tauri/Cargo.toml` 為準）：預期失敗訊息 `assertion`／`left != right`；不可以是編譯錯誤或 fixture 錯誤（那不算有效 RED）。
@@ -456,7 +456,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 - 禁止事項：
   - 不可修改規格、ui-spec.json 或 RC-29 的 SET 文字來配合現況。
   - 不可把 R-UI-11／R-UI-28／R-UI-42（G01／G02）寫成斷言。
-  - 不可把「待確認」的現況數值（例如次要／標題字級、間距、Form layout、R-UI-24 種類屬性）寫成已核准斷言。
+  - 不可把「待確認」的現況數值（例如次要／標題字級、間距、Form layout、B5 標為延後的種類屬性）寫成已核准斷言。
   - 不可弱化既有斷言，例如把 `assert.throws` 改成 warning，或拿掉 `9007199254740992`。
   - §7 列的已知衝突已由確認表結案；只有依賴 G01／G02 的列（R-UI-11／R-UI-28／R-UI-42）仍待看板決策卡，不可自己選一邊。
 
@@ -484,7 +484,7 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
   - 拖曳／吸附（R-UI-18、R-UI-32）、縮放、視窗縮放（R-UI-15）要錄影：`<規則ID>-<動作>.mp4` 或 `.gif`。
   - 每條規則一筆紀錄：規則／指令／Exit code／輸出末段／介面證據／判定。
 - 直接判 TDD_FAIL 的情況：
-  - 任何「待確認」參數（R-UI-24、Form layout、2.2 延後的字級／控制項高度／間距、2.4 不在確認表的欄位）被判成 TDD_PASS。
+  - 任何「待確認」參數（B5 標為延後的種類屬性、Form layout、2.2 延後的字級／控制項高度／間距、2.4 不在確認表的欄位）被判成 TDD_PASS。
   - 依賴 G01／G02 的列（R-UI-11、R-UI-28、R-UI-42）被寫成 PASS／FAIL 斷言。
   - 用 `docs/ui-design/screens/*.png`、mock 或瀏覽器模式截圖當證據（R-UI-16）。
   - 只有改後截圖、沒有改前截圖，或是拖曳／吸附沒有錄影。
@@ -502,5 +502,5 @@ tokens 沒有使用者可調的值，所以「min／max／空值」只適用 `mi
 | running 狀態色 #56a8ff 沒有實作 | `docs/ui-design/ui-spec.json:96`（`tokens.running`） | `APP/ui/styles.css:24-35`（`:root` 色彩變數，沒有 #56a8ff） | R-UI-12 | 結案：照 ui-spec 補實作（UIP-B2-02，modify） |
 | 預算欄空白＝未配置（null），但 SET02 寫「儲存空白…要拒絕」 | `docs/requirements-confirmation/requirements.json:751` RC-29 SET02 | `APP/ui/project-preferences-ui.js:5`（預算空白回 null）；`APP/crates/sgenaxis-spec/src/project_preferences.rs:34-36`（`Option<u64>`） | R-UI-02、R-UI-03 | 結案：空白＝未配置（null）為正式規則，SET02 字面之後改寫（UIP-B1-05～07） |
 | 數值上限兩層不同：UI 用 JS 安全整數 2^53−1，Rust 用 u64 | 規格沒有數值上限（RC-29 SET02 只要求拒絕不合法上限） | `APP/ui/project-preferences-ui.js:7`（`Number.isSafeInteger`）；`APP/crates/sgenaxis-spec/src/project_preferences.rs:34-36`、`:42-43`（u64） | R-UI-02 | 結案：兩層上限照現況（UIP-B1-05～08） |
-| Designer 經 HOST 存檔丟掉 `meta.gridSize`、`meta.formSize`、`meta.guides` 與節點 `properties` | `docs/requirements-confirmation/phase1-spec/tasks/M03/planning/c1-owner-packet/`（C1 保存契約，待 Owner）；現況重現 `.../M03/planning/roundtrip-evidence/semantic-diff.json` | `APP/crates/sgenaxis-host/src/uidesign_doc.rs:16-23`（`DesignMeta`）、`:30-44`（`DesignNode`）；`APP/src-tauri/src/commands.rs:4471`（`uidesign_save_design`）；JS 寫入端 `APP/ui/app.js:13346`、`:13366`、`:13457` | R-UI-27 | 結案：存檔要保存這些欄位（UIP-B4-13，modify，待改程式） |
+| Designer 經 HOST 存檔丟掉 `meta.gridSize`、`meta.formSize`、`meta.guides` 與節點 `properties` | `docs/requirements-confirmation/phase1-spec/tasks/M03/planning/c1-owner-packet/`（C1 保存契約，已採納；看板卡 PD-UIALIGN-DESIGNER-PERSIST-01：Owner 於 2026-12-20 採納，#285 合併，`meta` 三個欄位已能保存，`properties` 仍會丟）；現況重現 `.../M03/planning/roundtrip-evidence/semantic-diff.json` | `APP/crates/sgenaxis-host/src/uidesign_doc.rs:16-23`（`DesignMeta`）、`:30-44`（`DesignNode`）；`APP/src-tauri/src/commands.rs:4471`（`uidesign_save_design`）；JS 寫入端 `APP/ui/app.js:13346`、`:13366`、`:13457` | R-UI-27 | 結案：存檔要保存這些欄位（UIP-B4-13，modify，待改程式） |
 | 系統方案數值 保守 1/1、平衡 4/2、效率 8/4 沒有規格出處 | `docs/requirements-confirmation/requirements.json` RC-29 SET01（沒有數值）；`phase1-spec/index.html#defaults` D05（沒有數值） | `APP/crates/sgenaxis-spec/src/project_preferences.rs:119-121`（`preset()`）；`APP/ui/project-preferences-ui.js:46`、`:65`（選單文字） | R-UI-01、R-UI-10 | 結案：以現況 1/1、4/2、8/4 為正式出處（UIP-B1-02） |
