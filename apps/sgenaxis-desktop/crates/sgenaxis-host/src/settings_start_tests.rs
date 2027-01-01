@@ -302,7 +302,9 @@ fn an_unreadable_file_starts_with_defaults_and_is_never_replaced() {
     files.unreadable = true;
     let mut root = start_and_close(&files);
     assert_eq!(root.host_settings(), &HostSettings::defaults());
-    assert!(root.start_notice().unwrap().contains(&settings_path()));
+    let notice = root.start_notice().unwrap();
+    assert!(notice.contains(&settings_path()) && notice.contains("無法儲存"), "{notice}");
+    assert!(!notice.contains("舊檔"), "{notice}");
     let next = root.host_settings().clone();
     assert!(root.set_host_settings(next).is_err());
     assert_eq!(on_disk(&files), own().to_string().into_bytes());

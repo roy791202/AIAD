@@ -25,15 +25,14 @@ pub(crate) fn read_settings(fs: &dyn FileSystemPort, path: &str) -> StoredSettin
             ),
         )
     };
+    let unreadable = format!(
+        "設定檔無法讀取，這次先用預設的設定。設定檔沒有被更動，位置：{path}。\
+         在它可以讀取之前，設定無法儲存。"
+    );
     let bytes = match fs.read(path) {
         Ok(bytes) => bytes,
         Err(PortError::NotFound(_)) => return StoredSettings::Missing,
-        Err(_) => {
-            return partly(
-                HostSettings::defaults(),
-                "設定檔無法讀取，這次先用預設的設定。",
-            )
-        }
+        Err(_) => return StoredSettings::Partly(HostSettings::defaults(), unreadable),
     };
     // Some editors put this mark at the start of a file.
     let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
