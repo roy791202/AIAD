@@ -1320,6 +1320,72 @@ mod tests {
     }
 
     #[test]
+    fn a_design_is_saved_only_as_a_design_file_in_the_design_folder() {
+        let doc = DesignDoc::new_blank();
+        let save = |fs: &FakeFileSystem, rel: &str| {
+            save_design_file(fs, "/work/proj", rel, Replaces::default(), &doc)
+        };
+        for rel in [
+            "",
+            "main.sgendesign",
+            "scene/main.sgendesign",
+            "designs/main.sgendesign",
+            "Design/main.sgendesign",
+            "design",
+            "design/",
+            "design/.sgendesign",
+            "design/sub/.sgendesign",
+            "design/main",
+            "design/main.json",
+            "design/main.sgendesign.ps1",
+            "design/main.sgendesign/",
+            "design/main.sgendesign/x",
+            "design/../main.sgendesign",
+            "design/../design/main.sgendesign",
+            "design/.. /main.sgendesign",
+            "design/sub./main.sgendesign",
+            "design//main.sgendesign",
+            "design/./main.sgendesign",
+            "./design/main.sgendesign",
+            "/design/main.sgendesign",
+            "\\design\\main.sgendesign",
+            "C:/work/proj/design/main.sgendesign",
+            "design/main.txt:x.sgendesign",
+        ] {
+            let fs = FakeFileSystem::new();
+            assert!(save(&fs, rel).is_err(), "{rel:?}");
+            assert_eq!(fs.write_count(), 0, "{rel:?}");
+        }
+        for rel in [
+            "design/main.sgendesign",
+            "design\\main.sgendesign",
+            " design/main.sgendesign ",
+        ] {
+            let (saved, _) = save(&FakeFileSystem::new(), rel).unwrap();
+            let main = join_project_rel("/work/proj", DEFAULT_REL_PATH).unwrap();
+            assert_eq!(saved.path, main, "{rel:?}");
+        }
+        for rel in ["design/sub/b.SGENDESIGN", "design/設計 1.v2.sgendesign"] {
+            save(&FakeFileSystem::new(), rel).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_copy_of_a_design_stays_beside_it() {
+        let fs = FakeFileSystem::new();
+        let doc = DesignDoc::new_blank();
+        let root = "/work/proj";
+        fs.seed(&join_project_rel(root, DEFAULT_REL_PATH).unwrap(), "old");
+        let replaces = Replaces {
+            expected: Some("old"),
+            backup: true,
+        };
+        let (saved, _) =
+            save_design_file(&fs, root, "design\\main.sgendesign", replaces, &doc).unwrap();
+        assert_eq!(saved.backup.as_deref(), Some("design/main.backup-1.sgendesign"));
+    }
+
+    #[test]
     fn build_preview_file_writes() {
         let fs = FakeFileSystem::new();
         let doc = DesignDoc::new_blank();

@@ -456,6 +456,47 @@ mod tests {
         assert!(shared.join("build").join("main.preview.html").is_file());
     }
 
+    /// A folder below `design/` is a link to another place in the project.
+    #[test]
+    fn a_design_or_preview_never_leaves_the_design_folder() {
+        for target in ["", "src", "designs"] {
+            let temp = TempFolder::new();
+            let root = temp.folder("project");
+            let target = root.join(target);
+            fs::create_dir_all(&target).unwrap();
+            fs::create_dir(root.join("design")).unwrap();
+            link_folder(&root.join("design").join("build"), &target);
+            refused(&temp, Some(&root), &root, WRITES[0].1, "不在 design 資料夾內");
+            let save: Write = |fs, current, root| {
+                let rel = "design/build/main.sgendesign";
+                let none = replaces(None);
+                write_design(fs, current, root, rel, none, &DesignDoc::new_blank())
+                    .map(|(saved, _)| saved.path)
+            };
+            refused(&temp, Some(&root), &root, save, "不在 design 資料夾內");
+        }
+    }
+
+    /// The same when the folder becomes a link while the file is saved.
+    #[test]
+    fn a_design_stays_in_its_folder_until_it_is_written() {
+        for (_, write) in &WRITES[..2] {
+            let temp = TempFolder::new();
+            let root = temp.folder("project");
+            let other = root.join("src");
+            fs::create_dir(&other).unwrap();
+            let system = FolderReplaced {
+                other: other.clone(),
+                done: Mutex::default(),
+            };
+            let text = root.to_str().unwrap();
+            let error = write(&system, Some(text), text).unwrap_err();
+            assert!(system.done.lock().unwrap().get());
+            assert!(error.contains("不在 design 資料夾內"), "{error}");
+            assert!(entries(&other).is_empty(), "nothing is written: {error}");
+        }
+    }
+
     #[test]
     fn output_file_that_is_a_link_or_a_folder_is_refused() {
         for (rel, write) in WRITES {
