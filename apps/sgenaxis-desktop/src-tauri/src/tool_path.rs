@@ -1,6 +1,37 @@
 //! PD-SETTINGS-AGENT-PATHS-01: which file may be saved as the program of a tool.
+//! PD-AGENT-LAUNCH-CHECK-01: the same check again right before every start.
 
 use std::path::{Component, Path};
+
+use eluslot_ports::{PortError, ProcessId, ProcessOutput, ProcessPort};
+
+/// Starts only what [`check_tool_path`] accepts at that moment.
+pub(crate) struct CheckedStart<P>(pub P);
+
+impl<P: ProcessPort> ProcessPort for CheckedStart<P> {
+    fn start(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        cwd: Option<&str>,
+    ) -> Result<ProcessId, PortError> {
+        check_tool_path(program)
+            .map_err(|reason| PortError::Other(format!("沒有啟動工具：{reason}")))?;
+        self.0.start(program, args, cwd)
+    }
+
+    fn try_wait(&mut self, id: ProcessId) -> Result<Option<i32>, PortError> {
+        self.0.try_wait(id)
+    }
+
+    fn cancel(&mut self, id: ProcessId) -> Result<(), PortError> {
+        self.0.cancel(id)
+    }
+
+    fn try_read(&mut self, id: ProcessId) -> Result<ProcessOutput, PortError> {
+        self.0.try_read(id)
+    }
+}
 
 /// The reason, to show to the user, why `path` cannot be the program of a tool.
 pub(crate) fn check_tool_path(path: &str) -> Result<(), String> {
@@ -64,6 +95,10 @@ fn is_program(file: &Path) -> Result<bool, String> {
     let kind = file.extension().unwrap_or_default().to_ascii_lowercase();
     // Some of the tools are installed as such a file.
     if kind == "cmd" || kind == "bat" {
+        // The command line, which reads such a file, gives this sign a meaning of its own.
+        if file.to_string_lossy().contains('%') {
+            return Err(".cmd 和 .bat 檔的路徑不能有 % 符號，請換一個檔名或資料夾".into());
+        }
         return Ok(true);
     }
     if kind != "exe" {
@@ -89,7 +124,7 @@ fn is_program(file: &Path) -> Result<bool, String> {
 #[cfg(test)]
 pub(crate) mod test_folder {
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     pub(crate) struct TempFolder(pub PathBuf);
     impl TempFolder {
@@ -121,8 +156,22 @@ pub(crate) mod test_folder {
             path.to_str().unwrap().to_owned()
         }
     }
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::test_folder::TempFolder;
+    use super::*;
+
     /// A folder link with the name `link`, to `real`.
-    pub(crate) fn link_folder(link: &Path, real: &Path) {
+    pub(super) fn link_folder(link: &Path, real: &Path) {
         #[cfg(windows)]
         {
             let done = std::process::Command::new("cmd")
@@ -135,19 +184,6 @@ pub(crate) mod test_folder {
         #[cfg(unix)]
         std::os::unix::fs::symlink(real, link).unwrap();
     }
-    impl Drop for TempFolder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use super::test_folder::{link_folder, TempFolder};
-    use super::*;
 
     fn refused(path: &str, reason: &str) {
         let error = check_tool_path(path).unwrap_err();
@@ -322,7 +358,8 @@ mod start_tests {
 
     use eluslot_exec::{CliAgentSettings, CliToolKind};
 
-    use super::test_folder::{link_folder, TempFolder};
+    use super::test_folder::TempFolder;
+    use super::tests::link_folder;
     use crate::dispatch::DispatchHost;
     use crate::dto::{ChunkDto, ProviderDto, StartRunArgs};
 

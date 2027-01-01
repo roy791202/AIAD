@@ -47,6 +47,13 @@ impl StdProcess {
     }
 }
 
+#[cfg(windows)]
+fn is_script(program: &str) -> bool {
+    std::path::Path::new(program)
+        .extension()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("cmd") || kind.eq_ignore_ascii_case("bat"))
+}
+
 fn spawn_pipe_reader(mut pipe: impl Read + Send + 'static, buf: Arc<Mutex<PipeCapture>>) {
     thread::spawn(move || {
         let mut tmp = [0u8; 4096];
@@ -102,6 +109,11 @@ impl ProcessPort for StdProcess {
             .stderr(Stdio::piped());
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
+        }
+        #[cfg(windows)]
+        if is_script(program) {
+            // Such a file finds other programs by the search path, not in the current folder.
+            cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
         }
         let mut child = cmd
             .spawn()
