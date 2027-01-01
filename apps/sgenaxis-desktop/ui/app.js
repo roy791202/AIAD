@@ -3215,6 +3215,7 @@
   async function saveGitFile(command, args, rel, now) {
     const refused = (message) => ({ ok: false, message: rel + " 沒有寫入：" + message });
     for (;;) {
+      showGitPushStatus("正在儲存 " + rel + "…", false);
       const dto = await invoke(command, { args: args });
       if (!dto || dto.ok || !/檔案已變更/.test(dto.message)) return dto;
       const summary = await invoke("git_workbench_summary", { repo: args.repo, logLimit: 12 });

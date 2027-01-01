@@ -142,7 +142,10 @@ test("a result is saved with the version it began with", async () => {
   const h = await conflicts();
   h.type("git-ux-result", "done\n");
   h.click("CONFLICT-SAVE");
-  h.host.write = () => ({ ok: true, message: "已儲存並暫存 src/a.ts；原檔備份：C:/copy.1" });
+  h.host.write = () => {
+    assert.match(h.line(), /正在儲存 src\/a\.ts/);
+    return { ok: true, message: "已儲存並暫存 src/a.ts；原檔備份：C:/copy.1" };
+  };
   h.host.dto = summary({ files: [] });
   await h.approve();
   assert.deepEqual(h.saves, [{

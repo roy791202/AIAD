@@ -65,9 +65,9 @@ mod tests {
         }
 
         /// Merges two changes of the same files; `None` is a removed file.
-        fn conflict(files: &[(&str, Side, Side)]) -> Self {
+        fn conflict(files: &[Changed]) -> Self {
             let repo = Self::new();
-            let write = |side: fn(&(&str, Side, Side)) -> Option<Vec<u8>>| {
+            let write = |side: fn(&Changed) -> Option<Vec<u8>>| {
                 for file in files {
                     match side(file) {
                         Some(contents) => repo.write(file.0, contents),
@@ -106,6 +106,8 @@ mod tests {
 
     /// The contents of a file on one side of a merge.
     type Side<'a> = Option<&'a [u8]>;
+    /// A file with its contents in `main` and in the merged branch.
+    type Changed<'a> = (&'a str, Side<'a>, Side<'a>);
 
     const OURS: Side = Some(b"ours\n");
     const THEIRS: Side = Some(b"theirs\n");
