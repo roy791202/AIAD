@@ -7571,6 +7571,12 @@ mod agent_paths_tests {
     use serde_json::json;
 
     const COMMAND: &str = "host_set_agent_settings";
+    const TOOLS: [(&str, &str); 4] = [
+        ("claude", "Claude"),
+        ("cursor-agent", "Cursor Agent"),
+        ("codex", "Codex"),
+        ("antigravity", "Antigravity"),
+    ];
 
     fn main_window() -> Caller {
         Caller {
@@ -7750,13 +7756,56 @@ mod agent_paths_tests {
 
     #[test]
     fn live_needs_a_program_also_if_its_path_is_not_new() {
-        let mut root = CompositionRoot::boot_fake().unwrap();
-        // The name that is there from the beginning, and something with this name.
-        root.fs().write_atomic("claude", b"").unwrap();
-        let before = root.host_settings().clone();
-        let error = save(&mut root, json!({ "activate": true })).unwrap_err();
-        assert!(error.contains("完整路徑"), "{error}");
-        assert_eq!(root.host_settings(), &before);
+        for (tool, name) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            // The name that is there from the beginning, and something with this name.
+            root.fs().write_atomic(tool, b"").unwrap();
+            let before = root.host_settings().clone();
+            let change = json!({ "selected": tool, "activate": true });
+            let error = save(&mut root, change).unwrap_err();
+            assert!(error.starts_with(&format!("{name} 執行檔")), "{error}");
+            assert!(error.contains("完整路徑"), "{error}");
+            assert_eq!(root.host_settings(), &before);
+        }
+    }
+
+    #[test]
+    fn live_asks_only_for_the_tool_that_will_be_used() {
+        let temp = TempFolder::new();
+        for (tool, _) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            let program = temp.program(tool);
+            root.fs().write_atomic(&program, b"").unwrap();
+            let key = format!("{}_path", tool.replace('-', "_"));
+            let change = json!({ "selected": tool, key: program, "activate": true });
+            assert!(save(&mut root, change).unwrap().agent_active, "{tool}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_script_with_a_percent_sign_is_not_new_and_not_live() {
+        let temp = TempFolder::new();
+        let script = temp.file("a%b.cmd", b"@echo off");
+        for (tool, name) in TOOLS {
+            let mut root = CompositionRoot::boot_fake().unwrap();
+            root.fs().write_atomic(&script, b"").unwrap();
+            let key = format!("{}_path", tool.replace('-', "_"));
+            let error = save(&mut root, json!({ key.as_str(): script })).unwrap_err();
+            assert!(error.starts_with(name), "{error}");
+            assert!(error.contains("不能有 % 符號"), "{error}");
+
+            // Saved by an earlier version: the other fields can be saved, without Live.
+            let mut earlier = root.host_settings().clone();
+            let kind = parse_cli_kind(tool).unwrap();
+            earlier.agent.cli.config_mut(kind).path = script.clone();
+            root.set_host_settings(earlier).unwrap();
+            let change = json!({ "selected": tool, "server_name": "other" });
+            let saved = save(&mut root, change).unwrap();
+            assert_eq!(saved.agent_mcp.server_name, "other");
+            let error = save(&mut root, json!({ "activate": true })).unwrap_err();
+            assert!(error.contains("不能有 % 符號"), "{error}");
+        }
     }
 
     #[test]
