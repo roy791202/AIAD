@@ -71,6 +71,7 @@ function makeEnv(doc, opts) {
   ctx.renderDesignCanvas = () => {};
   ctx.fillDesignProps = () => {};
   ctx.markSceneDirty = () => {};
+  ctx.designFiles = { loaded() {} };
   ctx.updateDesignRecoveryButtons = () => {};
   ctx.setUidesignPathDisplay = () => {};
   ctx.setUidesignMode = () => {};
