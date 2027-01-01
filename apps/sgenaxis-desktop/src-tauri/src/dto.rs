@@ -360,6 +360,12 @@ pub struct BatchWorkTagsArgs {
 pub struct GitEntryDto {
     pub path: String,
     pub kind: String,
+    /// The two letters of `git status --porcelain`: the index, then the worktree.
+    #[serde(default)]
+    pub code: String,
+    /// The former path of a renamed file.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// One local branch for the branches view (read-only).
@@ -514,6 +520,19 @@ pub struct GitDiffDto {
     pub repo: String,
     pub pathspec: Option<String>,
     pub diff_text: String,
+    /// SHA-256 of the file from right before the diff; `None` when its hunks cannot be staged.
+    pub content_hash: Option<String>,
+    /// The hunks that can be staged one by one.
+    pub hunks: Vec<GitDiffHunkDto>,
+}
+
+/// One hunk of a diff.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GitDiffHunkDto {
+    /// As git shows it.
+    pub text: String,
+    /// For `git_write_stage_hunk`.
+    pub patch: String,
 }
 
 /// Args for approval-gated commit (PD-GIT-WRITE-UI-01).

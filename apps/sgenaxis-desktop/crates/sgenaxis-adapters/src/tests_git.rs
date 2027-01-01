@@ -25,10 +25,12 @@ fn fake_git_summary_dto_for_ui_projection() {
                 GitStatusEntry {
                     path: "a.rs".into(),
                     kind: GitStatusKind::Modified,
+                    ..Default::default()
                 },
                 GitStatusEntry {
                     path: "b.txt".into(),
                     kind: GitStatusKind::Untracked,
+                    ..Default::default()
                 },
             ],
             upstream: None,

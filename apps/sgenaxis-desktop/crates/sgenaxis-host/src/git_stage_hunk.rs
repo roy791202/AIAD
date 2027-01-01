@@ -8,6 +8,61 @@
 
 use eluslot_ports::{GitWriteApproval, GitWritePort};
 
+/// One hunk of the diff of one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffHunk {
+    /// As git shows it.
+    pub text: String,
+    /// A patch with only this hunk, for an index that has none of the others.
+    pub patch: String,
+}
+
+/// The hunks of a `git diff` of one file that can be staged one by one.
+pub fn single_hunks(diff: &str) -> Vec<DiffHunk> {
+    let mut names = String::new();
+    let mut hunks: Vec<DiffHunk> = Vec::new();
+    for line in diff.split_inclusive('\n') {
+        if line.starts_with("@@ ") {
+            let Some(header) = alone(line) else {
+                return Vec::new();
+            };
+            hunks.push(DiffHunk {
+                text: line.to_string(),
+                patch: format!("{names}{header}"),
+            });
+        } else if let Some(hunk) = hunks.last_mut() {
+            hunk.text.push_str(line);
+            hunk.patch.push_str(line);
+        } else if line.starts_with("new file mode") || line.starts_with("deleted file mode") {
+            return Vec::new();
+        } else if ["diff --git ", "--- ", "+++ "]
+            .iter()
+            .any(|start| line.starts_with(start))
+        {
+            names.push_str(line);
+        }
+        // A changed mode is not part of any hunk.
+    }
+    hunks
+}
+
+/// The header of a hunk, with the place in the new file it has without the other hunks.
+/// Git looks for the lines there first, and the same lines can be in other places too.
+fn alone(header: &str) -> Option<String> {
+    let (old, rest) = header.strip_prefix("@@ -")?.split_once(" +")?;
+    let (new, rest) = rest.split_once(' ')?;
+    let (start, old_count) = old.split_once(',').unwrap_or((old, "1"));
+    let (_, new_count) = new.split_once(',').unwrap_or((new, "1"));
+    let start: usize = start.parse().ok()?;
+    // Without lines on one side, its number is that of the line before.
+    let place = match (old_count, new_count) {
+        ("0", _) => start + 1,
+        (_, "0") => start.checked_sub(1)?,
+        _ => start,
+    };
+    Some(format!("@@ -{old} +{place},{new_count} {rest}"))
+}
+
 /// Result of a gated stage-hunk (mirrors desktop `GitWriteResultDto`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitStageHunkResult {

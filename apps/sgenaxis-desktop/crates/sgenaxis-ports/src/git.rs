@@ -3,21 +3,26 @@
 use crate::PortError;
 
 /// Kind of a working-tree / index change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GitStatusKind {
     Modified,
     Added,
     Deleted,
     Renamed,
     Untracked,
+    #[default]
     Other,
 }
 
 /// One path entry from `git status`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct GitStatusEntry {
     pub path: String,
     pub kind: GitStatusKind,
+    /// The two letters of `git status --porcelain`: the index, then the worktree.
+    pub code: String,
+    /// The former path of a renamed or copied file.
+    pub from: Option<String>,
 }
 
 /// Upstream tracking divergence parsed from the porcelain branch header.

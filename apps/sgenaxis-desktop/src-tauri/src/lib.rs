@@ -28,6 +28,7 @@ mod commands;
 mod dispatch;
 mod document_identity;
 mod dto;
+mod git_diff;
 mod git_file_save;
 mod git_index_commit;
 #[cfg(test)]

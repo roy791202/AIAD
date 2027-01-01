@@ -105,7 +105,7 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
+use eluslot_ports::{GitPort, GitWriteApproval, GitWritePort, PortError};
 
 use crate::git_write::{git_error_redacted, GIT_WRITE_NOT_APPROVED_MSG};
 use crate::std_git::{confirm_conflict, StdGit};
@@ -1231,8 +1231,8 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
@@ -1254,7 +1254,7 @@ impl GitWritePort for StdGitWrite {
         }
         // Worktree-only: exactly one pathspec. Never `.` / `-A`.
         // Never commit / push / reset --hard / --force.
-        self.run(repo, &["add", "--", rel])?;
+        self.run(repo, &["--literal-pathspecs", "add", "--", rel])?;
         Ok(())
     }
 
@@ -1265,8 +1265,8 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty unstage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
@@ -1286,8 +1286,12 @@ impl GitWritePort for StdGitWrite {
                     .into(),
             ));
         }
-        let present = Path::new(repo).join(rel).exists()
-            || !self.run(repo, &["ls-files", "--", rel])?.trim().is_empty();
+        let changed = StdGit::with_program(&self.program).status(repo)?.entries;
+        let changed = changed.into_iter().find(|entry| entry.path == rel);
+        let literal = "--literal-pathspecs";
+        let present = changed.is_some()
+            || Path::new(repo).join(rel).exists()
+            || !self.run(repo, &[literal, "ls-files", "--", rel])?.is_empty();
         if !present {
             return Err(PortError::Git(format!(
                 "pathspec '{rel}' did not match any files"
@@ -1295,7 +1299,11 @@ impl GitWritePort for StdGitWrite {
         }
         // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
-        self.run(repo, &["reset", "--", rel])?;
+        let mut args = vec![literal, "reset", "--", rel];
+        // A renamed file is two changes of the index: the new path and the former one.
+        let renamed = changed.filter(|entry| entry.code.starts_with('R'));
+        args.extend(renamed.as_ref().and_then(|entry| entry.from.as_deref()));
+        self.run(repo, &args)?;
         Ok(())
     }
 
@@ -1308,8 +1316,8 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
@@ -1354,27 +1362,28 @@ impl GitWritePort for StdGitWrite {
         let hash_ok = content_hash.eq_ignore_ascii_case(&sha) || content_hash.trim() == oid.trim();
         if !hash_ok {
             return Err(PortError::Git(
-                "patch drift: content hash mismatch; no mutation".into(),
+                "檔案在顯示之後已變更，沒有暫存；請看過新的差異再試（patch drift）。".into(),
             ));
         }
-        match self.run_stdin(repo, &["apply", "--cached", "--check", "-"], patch) {
+        match self.run_stdin(repo, &["apply", "--cached", "--whitespace=nowarn", "--check", "-"], patch) {
             Ok(_) => {}
             Err(_) => {
                 // Already-applied matching hunk: reverse check succeeds → no-op.
                 if self
                     .run_stdin(
                         repo,
-                        &["apply", "--cached", "--reverse", "--check", "-"],
+                        &["apply", "--cached", "--whitespace=nowarn", "--reverse", "--check", "-"],
                         patch,
                     )
                     .is_ok()
                 {
                     return Ok(());
                 }
-                return Err(PortError::Git("patch drift refused; no mutation".into()));
+                return Err(PortError::Git("暫存區在顯示之後已變更，沒有暫存；請看過新的差異再試（patch drift）。"
+                        .into()));
             }
         }
-        self.run_stdin(repo, &["apply", "--cached", "-"], patch)?;
+        self.run_stdin(repo, &["apply", "--cached", "--whitespace=nowarn", "-"], patch)?;
         Ok(())
     }
 
@@ -1505,38 +1514,28 @@ impl GitWritePort for StdGitWrite {
     }
 }
 
+/// Every name in the patch has to be `rel`, in the form that `GitPort::diff` gives.
 fn patch_targets_other_path(patch: &str, rel: &str) -> bool {
-    let mut saw_path = false;
-    for line in patch.lines() {
-        if let Some(rest) = line.strip_prefix("diff --git ") {
-            saw_path = true;
-            let parts: Vec<&str> = rest.split_whitespace().collect();
-            if parts.len() >= 2 {
-                let a = parts[0].trim_start_matches("a/");
-                let b = parts[1].trim_start_matches("b/");
-                if a != rel || b != rel {
-                    return true;
-                }
-            }
-        }
-        if let Some(rest) = line.strip_prefix("--- ") {
-            if rest != "/dev/null" {
-                saw_path = true;
-                let p = rest.trim_start_matches("a/");
-                if p != rel {
-                    return true;
-                }
-            }
-        }
-        if let Some(rest) = line.strip_prefix("+++ ") {
-            if rest != "/dev/null" {
-                saw_path = true;
-                let p = rest.trim_start_matches("b/");
-                if p != rel {
-                    return true;
-                }
+    let Some(headers) = crate::git_write::patch_headers(patch) else {
+        return true;
+    };
+    let expected = [
+        ("diff --git ", format!("a/{rel} b/{rel}")),
+        ("--- ", format!("a/{rel}")),
+        ("+++ ", format!("b/{rel}")),
+    ];
+    let mut named = false;
+    for line in headers {
+        for (start, name) in &expected {
+            // Git puts a tab after a name with spaces.
+            let found = line.strip_prefix(start);
+            let found = found.map(|name| name.strip_suffix('\t').unwrap_or(name));
+            match found {
+                Some("/dev/null") | None => {}
+                Some(found) if found == name => named = true,
+                Some(_) => return true,
             }
         }
     }
-    !saw_path
+    !named
 }

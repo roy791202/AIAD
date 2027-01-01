@@ -3815,25 +3815,19 @@
           },
         });
         hideGitApprove();
-        if (dto && dto.ok) {
-          setGitStatusLine(
-            "已暫存 " +
-              path +
-              "（經 GitWritePort；git add -- path；未提交／未推送）",
-            false
-          );
-          toast("暫存完成");
-          await cmdGitRefresh();
-        } else {
-          setGitStatusLine(
-            "暫存失敗：" +
-              ((dto && dto.message) || "unknown") +
-              "（工作區依 Git 真實結果保留；未標記衝突已解決）",
-            true
-          );
-          toast("暫存失敗（未假裝成功）");
-          await cmdGitRefresh();
-        }
+        const ok = !!(dto && dto.ok);
+        toast(ok ? "暫存完成" : "暫存失敗（未假裝成功）");
+        await cmdGitRefresh();
+        showGitPushStatus(
+          ok
+            ? "已暫存 " +
+                path +
+                "（經 GitWritePort；git add -- path；未提交／未推送）"
+            : "暫存失敗：" +
+                ((dto && dto.message) || "unknown") +
+                "（工作區依 Git 真實結果保留；未標記衝突已解決）",
+          !ok
+        );
       } else if (op === "stage-hunk") {
         const path = pendingGitWrite.path || "";
         const patch = pendingGitWrite.patch || "";
@@ -3848,25 +3842,19 @@
           },
         });
         hideGitApprove();
-        if (dto && dto.ok) {
-          setGitStatusLine(
-            "已暫存區塊 " +
-              path +
-              "（經 GitWritePort；git apply --cached；未提交／未推送）",
-            false
-          );
-          toast("暫存區塊完成");
-          await cmdGitRefresh();
-        } else {
-          setGitStatusLine(
-            "暫存區塊失敗：" +
-              ((dto && dto.message) || "unknown") +
-              "（工作區依 Git 真實結果保留；未猜測 Hunk 位置）",
-            true
-          );
-          toast("暫存區塊失敗（未假裝成功）");
-          await cmdGitRefresh();
-        }
+        const ok = !!(dto && dto.ok);
+        toast(ok ? "暫存區塊完成" : "暫存區塊失敗（未假裝成功）");
+        await cmdGitRefresh();
+        showGitPushStatus(
+          ok
+            ? "已暫存區塊 " +
+                path +
+                "（經 GitWritePort；git apply --cached；未提交／未推送）"
+            : "暫存區塊失敗：" +
+                ((dto && dto.message) || "unknown") +
+                "（工作區依 Git 真實結果保留；未猜測 Hunk 位置）",
+          !ok
+        );
       } else if (op === "unstage-file") {
         const path = pendingGitWrite.path || "";
         const dto = await invoke("git_write_unstage_file", {
@@ -3877,25 +3865,19 @@
           },
         });
         hideGitApprove();
-        if (dto && dto.ok) {
-          setGitStatusLine(
-            "已取消暫存 " +
-              path +
-              "（經 GitWritePort；git reset -- path；未提交／未推送／未 hard reset）",
-            false
-          );
-          toast("取消暫存完成");
-          await cmdGitRefresh();
-        } else {
-          setGitStatusLine(
-            "取消暫存失敗：" +
-              ((dto && dto.message) || "unknown") +
-              "（工作區依 Git 真實結果保留；未清除衝突）",
-            true
-          );
-          toast("取消暫存失敗（未假裝成功）");
-          await cmdGitRefresh();
-        }
+        const ok = !!(dto && dto.ok);
+        toast(ok ? "取消暫存完成" : "取消暫存失敗（未假裝成功）");
+        await cmdGitRefresh();
+        showGitPushStatus(
+          ok
+            ? "已取消暫存 " +
+                path +
+                "（經 GitWritePort；git reset -- path；未提交／未推送／未 hard reset）"
+            : "取消暫存失敗：" +
+                ((dto && dto.message) || "unknown") +
+                "（工作區依 Git 真實結果保留；未清除衝突）",
+          !ok
+        );
       } else if (op === "remote-rename") {
         const old = pendingGitWrite.old;
         const nameEl = document.getElementById("git-approve-remote-name");
@@ -4186,7 +4168,7 @@
     } catch (err) {
       hideGitApprove();
       if (op === "push") showGitPushStatus("push 失敗：" + String(err) + "；本機保留", true);
-      else if (op === "conflict-save" || op === "ignore") {
+      else if (["conflict-save", "ignore", "stage-file", "unstage-file", "stage-hunk"].includes(op)) {
         showGitPushStatus("寫入失敗：" + String(err), true);
       }
       else setGitStatusLine("寫入失敗：" + String(err), true);
@@ -4763,24 +4745,8 @@
         unstageFile: function (path) {
           showGitApprove("unstage-file", { path: path || "" });
         },
-        stageHunk: async function (path, patch, contentHash) {
-          let hunkPatch = patch || "";
-          if (!hunkPatch && path) {
-            try {
-              const d = await invoke("git_workbench_diff", {
-                repo: gitRepoArg(),
-                pathspec: path,
-              });
-              hunkPatch = d && d.diff_text != null ? d.diff_text : "";
-            } catch (_e) {
-              hunkPatch = "";
-            }
-          }
-          showGitApprove("stage-hunk", {
-            path: path || "",
-            patch: hunkPatch,
-            contentHash: contentHash || "",
-          });
+        stageHunk: function (path, patch, contentHash) {
+          showGitApprove("stage-hunk", { path: path, patch: patch, contentHash: contentHash });
         },
         unsetUpstream: function (local) {
           const branchEl = document.getElementById("git-ux-branch");
@@ -4839,11 +4805,10 @@
           showGitApprove("conflict-skip", {});
         },
         fetchDiff: async function (pathspec) {
-          const d = await invoke("git_workbench_diff", {
+          return invoke("git_workbench_diff", {
             repo: gitRepoArg(),
             pathspec: pathspec || null,
           });
-          return d && d.diff_text != null ? d.diff_text : "";
         },
       });
     }

@@ -548,6 +548,7 @@ pub fn status_with_modified(branch: &str, path: &str) -> GitStatus {
         entries: vec![GitStatusEntry {
             path: path.into(),
             kind: GitStatusKind::Modified,
+            ..Default::default()
         }],
         upstream: None,
     }
@@ -2018,8 +2019,8 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
@@ -2063,8 +2064,8 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty unstage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
@@ -2110,8 +2111,8 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {

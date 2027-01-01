@@ -50,7 +50,7 @@ use eluslot_host::{
     GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
-use eluslot_ports::{FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
+use eluslot_ports::{FileSystemPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::code_import::{preview_selected, ImportPreview, ImportPreviewRequest};
@@ -73,6 +73,7 @@ use crate::dto::{
     SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
     StartRunResult, UpsertTaskArgs, WorkItemGateArgs,
 };
+use crate::git_diff::worktree_diff;
 use crate::git_file_save::GitFiles;
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
@@ -1754,6 +1755,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
             .map(|e| GitEntryDto {
                 path: e.path.clone(),
                 kind: kind_label(e.kind).into(),
+                code: e.code.clone(),
+                from: e.from.clone(),
             })
             .collect(),
         recent_commits: summary
@@ -2000,22 +2003,10 @@ pub fn git_workbench_diff(
     pathspec: Option<String>,
 ) -> Result<GitDiffDto, String> {
     authorize("git_workbench_diff").map_err(|e| e.to_string())?;
-    let path = pathspec
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    let path = pathspec.filter(|s| !s.trim().is_empty());
     let root = state.inner.lock().map_err(|_| poison_host())?;
     let repo = resolve_repo(repo, root.host_settings())?;
-    let git: &dyn GitPort = root.git();
-    let diff_text = git
-        .diff(&repo, path.as_deref())
-        .map_err(|e| e.to_string())?;
-    Ok(GitDiffDto {
-        repo,
-        pathspec: path,
-        diff_text,
-    })
+    worktree_diff(root.git(), repo, path)
 }
 
 /// Read-only preview of the already-staged Index; never stages or mutates Git state.
@@ -4814,6 +4805,7 @@ mod git_ui_tests {
                 entries: vec![GitStatusEntry {
                     path: "a.rs".into(),
                     kind: GitStatusKind::Modified,
+                    ..Default::default()
                 }],
                 upstream: None,
             },

@@ -129,6 +129,7 @@ fn successful_status_with_no_branch_preserves_exact_snapshot() {
         entries: vec![GitStatusEntry {
             path: "draft.txt".to_owned(),
             kind: GitStatusKind::Untracked,
+            ..Default::default()
         }],
         upstream: None,
     });
