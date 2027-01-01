@@ -2,9 +2,9 @@
 //!
 //! HOST does **not** own WORK／FLOW／EXEC business state here.
 
-use eluslot_adapters::compose::{boxed_deploy_fake, ensure_app_config_dir};
+use eluslot_adapters::compose::boxed_deploy_fake;
 use eluslot_adapters::BoxedPorts;
-use eluslot_ports::{DeployPort, FileSystemPort, GitPort, GitWritePort, PathPort, PortError};
+use eluslot_ports::{DeployPort, FileSystemPort, GitPort, GitWritePort, PortError};
 
 use crate::deploy::{
     check_view, default_workspace_root, find_workspace_root, focus_platform, list_artifact_views,
@@ -70,7 +70,7 @@ impl CompositionRoot {
         )
     }
 
-    /// Wire ports, ensure config dir, load settings, mark Ready.
+    /// Wire ports, load settings, mark Ready.
     /// Uses Fake deploy when std-adapters off; otherwise StdDeploy at discovered root.
     /// Write gate stays default-deny (`git_writes_enabled = false`) unless ports already
     /// carry an approving write adapter (callers should prefer explicit boot helpers).
@@ -118,9 +118,13 @@ impl CompositionRoot {
         let mut lifecycle = AppLifecycle::new();
         assert_eq!(lifecycle.phase(), LifecyclePhase::Booting);
 
-        let config_dir = ensure_app_config_dir(ports.path.as_ref(), ports.fs.as_ref(), APP_NAME)?;
-        let settings_path = join_path(ports.path.as_ref(), &config_dir, HOST_SETTINGS_FILE)?;
-        let settings = SettingsStore::load_or_default(ports.fs.as_ref(), settings_path)?;
+        // Without a folder for it there is no file. The app starts all the same and says so.
+        let settings_path = ports
+            .path
+            .config_dir(APP_NAME)
+            .map(|dir| ports.path.join(&dir, &[HOST_SETTINGS_FILE]))
+            .unwrap_or_default();
+        let settings = SettingsStore::load_or_default(ports.fs.as_ref(), settings_path);
 
         lifecycle.mark_ready()?;
         Ok(Self {
@@ -141,20 +145,40 @@ impl CompositionRoot {
         self.settings.settings()
     }
 
-    pub fn set_host_settings(&mut self, next: HostSettings) -> Result<(), HostError> {
+    fn ready_for_settings(&self) -> Result<(), HostError> {
         if !self.lifecycle.is_ready() {
             return Err(HostError::Lifecycle(
                 "settings mutation requires Ready phase".into(),
             ));
         }
+        Ok(())
+    }
+
+    pub fn set_host_settings(&mut self, next: HostSettings) -> Result<(), HostError> {
+        self.ready_for_settings()?;
         self.settings.update_and_save(self.ports.fs.as_ref(), next)
+    }
+
+    /// See [`SettingsStore::update_unasked`].
+    pub fn set_host_settings_unasked(&mut self, next: HostSettings) -> Result<(), HostError> {
+        self.ready_for_settings()?;
+        self.settings.update_unasked(self.ports.fs.as_ref(), next)
+    }
+
+    /// See [`SettingsStore::check_live_tool`].
+    pub fn check_live_tool(&mut self, check: &dyn Fn(&str) -> Result<(), String>) {
+        self.settings.check_live_tool(check);
+    }
+
+    /// See [`SettingsStore::start_notice`].
+    pub fn start_notice(&self) -> Option<String> {
+        self.settings.start_notice()
     }
 
     /// Graceful close: Ready → ShuttingDown → Stopped.
     pub fn shutdown(&mut self) -> Result<(), HostError> {
         self.lifecycle.request_shutdown()?;
-        // Persist settings on exit (best-effort already saved on mutate).
-        self.settings.save(self.ports.fs.as_ref())?;
+        // Every change of the settings is on the disk already.
         self.lifecycle.mark_stopped()?;
         Ok(())
     }
@@ -201,10 +225,6 @@ impl CompositionRoot {
     }
 }
 
-fn join_path(path: &dyn PathPort, dir: &str, file: &str) -> Result<String, HostError> {
-    Ok(path.join(dir, &[file]))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,7 +256,7 @@ mod tests {
 
         // Simulate new process: same fake FS still holds bytes if we reuse ports —
         // here reload via SettingsStore on the same FS handle.
-        let reloaded = SettingsStore::load_or_default(root.fs(), path).expect("reload");
+        let reloaded = SettingsStore::load_or_default(root.fs(), path);
         assert_eq!(reloaded.settings().ui_theme, "light");
     }
 

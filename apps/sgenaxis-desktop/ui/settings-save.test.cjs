@@ -23,8 +23,11 @@ const APP_PART = [
   slice("  async function bindPickedProjectRoot(", "  /** Require bound settings.project_root"),
   slice("  function bootSettingsUxMockIfPresent()", "  async function cmdGitRefresh()"),
   slice("  function setSettingsStatus(", "  async function cmdRevokeLive()"),
+  slice("  function runCommand(", '  document.querySelectorAll(".menu-wrap")'),
+  "function wireCommands() {\n" + slice('  document.querySelectorAll("[data-cmd]")', "  // Empty-state / cross-panel buttons") + "\n}",
 ].join("\n");
 
+const NOTICE = /<div id="start-notice"[^>]*>[\s\S]*?<\/div>/.exec(read("index.html"))[0];
 const ROOT = "#settings-ux-root";
 const KEY = "EluSlot.Settings.DesktopMock.v1";
 const EXAMPLE_ROOT = "D:/Projects/EluSlot";
@@ -75,6 +78,7 @@ function start(disk, options) {
   const listeners = {};
   const calls = [];
   const bound = [];
+  const panels = [];
   const node = (id) => {
     if (!nodes.has(id)) {
       const attrs = {};
@@ -91,11 +95,17 @@ function start(disk, options) {
   const root = node("settings-ux-root");
   root.querySelector = (sel) => (sel.startsWith("#") ? node(sel.slice(1)) : null);
   root.querySelectorAll = () => [];
+  // The buttons of the notice, as they are in the page.
+  const buttons = [...NOTICE.matchAll(/data-cmd="([^"]+)"/g)].map(([, cmd]) => {
+    const on = [];
+    return { cmd, getAttribute: (k) => (k === "data-cmd" ? cmd : null), addEventListener: (type, fn) => on.push([type, fn]),
+      click: () => on.forEach(([type, fn]) => type === "click" && fn({ stopPropagation() {} })) };
+  });
   const document = {
     documentElement: node("html"), activeElement: null,
     getElementById: node,
     querySelector: (sel) => (sel.startsWith("#") ? node(sel.slice(1)) : null),
-    querySelectorAll: () => [],
+    querySelectorAll: (sel) => (sel === "[data-cmd]" ? buttons : []),
     addEventListener: (type, fn) => (listeners[type] = listeners[type] || []).push(fn),
   };
   const invoke = async (command, args) => {
@@ -139,6 +149,7 @@ function start(disk, options) {
     confirmLeaveSceneIfDirty: async () => "ok", wireBootLoadProjections: async () => {},
     onProjectBound: async (r) => { bound.push(r); },
     documentIdentityController: { invalidate() {} }, unboundProjectMessage: () => "",
+    closeMenus() {}, showPanel: (id) => panels.push(id),
     cachedProjectRoot: "", cachedBoardPath: "", cachedAgentActive: false,
   };
   sandbox.window = sandbox;
@@ -147,6 +158,7 @@ function start(disk, options) {
   vm.runInContext(APP_PART, sandbox, { filename: "app.js#settings" });
   // As app.js does: the page is prepared when the program starts.
   sandbox.bootSettingsUxMockIfPresent();
+  sandbox.wireCommands();
 
   const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
   const target = (dataset, extra) => {
@@ -156,7 +168,8 @@ function start(disk, options) {
   };
   const fire = (type, el) => (listeners[type] || []).forEach((fn) => fn({ target: el }));
   return {
-    disk, calls, bound, toasts, node, settle, sandbox,
+    press: (cmd) => buttons.find((b) => b.cmd === cmd).click(),
+    panels, disk, calls, bound, toasts, node, settle, sandbox,
     content: () => node("settings-ux-content").innerHTML,
     messages: () => [...toasts, node("settings-ux-toast").textContent, node("settings-ux-dialog-title").textContent,
       node("settings-ux-dialog-body").innerHTML].join("\n"),
@@ -523,4 +536,39 @@ test("a value typed while the page loads the host settings is kept", async () =>
   await h.settle();
   assert.equal(h.draft().personal["ui.language"], "zh-TW");
   assert.deepEqual(h.disk.host, hostSettings());
+});
+
+// PD-START-INVALID-TOOL-01: what the host says about the settings at the start.
+test("the notice of the start is shown until the host has none or the user closes it", async () => {
+  const text = "Live 已先關閉。Codex 執行檔：找不到這個檔案。\n第二行 <b>";
+  const h = start(newDisk({ start_notice: text }));
+  await h.sandbox.refreshProjectBinding();
+  const box = h.node("start-notice"), said = h.node("start-notice-text");
+  assert.equal(box.hidden, false);
+  assert.equal(said.textContent, text);
+  assert.equal(said.innerHTML, "", "the text is never read as markup");
+
+  h.press("start-notice.settings");
+  assert.deepEqual(h.panels, ["settings"]);
+  assert.equal(box.hidden, false);
+  h.press("start-notice.close");
+  assert.equal(box.hidden, true);
+  await h.openPage();
+  assert.equal(box.hidden, true, "the same text does not come back");
+  h.disk.host.start_notice = "other";
+  await h.openPage();
+  assert.equal(box.hidden, false);
+  assert.equal(said.textContent, "other");
+  h.disk.host.start_notice = null;
+  await h.openPage();
+  assert.equal(box.hidden, true);
+});
+
+test("without a notice nothing is shown, and the page has the place for one", async () => {
+  const h = start(newDisk({ start_notice: null }));
+  h.node("start-notice").hidden = true;
+  await h.openPage();
+  assert.equal(h.node("start-notice").hidden, true);
+  assert.match(NOTICE, /role="alert"/);
+  assert.match(NOTICE, / hidden>/);
 });
