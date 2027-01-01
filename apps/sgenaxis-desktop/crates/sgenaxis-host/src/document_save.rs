@@ -34,6 +34,14 @@ pub struct SavedDocument {
     pub backup: Option<String>,
 }
 
+/// Where the copies of the replaced files go when they must not lie next to the files.
+#[derive(Clone, Copy)]
+pub struct BackupFolder<'a> {
+    pub fs: &'a dyn FileSystemPort,
+    /// Absolute path; it may not exist yet.
+    pub path: &'a str,
+}
+
 /// Writes `contents` to `rel_path` if the file is still what `replaces` says; else nothing
 /// is written.
 pub fn save_document(
@@ -43,11 +51,48 @@ pub fn save_document(
     replaces: Replaces,
     contents: &str,
 ) -> Result<SavedDocument, HostError> {
+    let copy = |original: &[u8]| write_backup(fs, project_root, rel_path, original);
+    let copy = replaces.backup.then_some(&copy as KeepCopy);
+    save(
+        fs,
+        project_root,
+        rel_path,
+        replaces.expected,
+        copy,
+        contents,
+    )
+}
+
+/// The same, with the copy in `backups` instead of next to the file. The copy is always made,
+/// and its path in the result is the absolute one.
+pub fn save_document_with_backup_in(
+    fs: &dyn FileSystemPort,
+    project_root: &str,
+    rel_path: &str,
+    expected: Option<&str>,
+    backups: BackupFolder,
+    contents: &str,
+) -> Result<SavedDocument, HostError> {
+    let copy = |original: &[u8]| write_backup_in(backups, rel_path, original);
+    save(fs, project_root, rel_path, expected, Some(&copy), contents)
+}
+
+/// Keeps the bytes and gives the name of the copy.
+type KeepCopy<'a> = &'a dyn Fn(&[u8]) -> Result<String, HostError>;
+
+fn save(
+    fs: &dyn FileSystemPort,
+    project_root: &str,
+    rel_path: &str,
+    expected: Option<&str>,
+    copy: Option<KeepCopy>,
+    contents: &str,
+) -> Result<SavedDocument, HostError> {
     let path = join_project_rel(project_root, rel_path)?;
     let _saving = SAVING.lock().unwrap_or_else(PoisonError::into_inner);
 
     let found = read_now(fs, &path)?;
-    if found.as_deref() != replaces.expected.map(str::as_bytes) {
+    if found.as_deref() != expected.map(str::as_bytes) {
         return Err(changed());
     }
     if let Some(folder) = std::path::Path::new(&path).parent() {
@@ -55,8 +100,8 @@ pub fn save_document(
             .map_err(|e| HostError::Settings(format!("mkdir for save: {e}")))?;
     }
     let mut backup = None;
-    if let (true, Some(original)) = (replaces.backup, &found) {
-        backup = Some(write_backup(fs, project_root, rel_path, original)?);
+    if let (Some(copy), Some(original)) = (copy, &found) {
+        backup = Some(copy(original)?);
         if read_now(fs, &path)? != found {
             return Err(changed());
         }
@@ -86,22 +131,54 @@ fn write_backup(
     original: &[u8],
 ) -> Result<String, HostError> {
     let (stem, extension) = rel_path.rsplit_once('.').unwrap_or((rel_path, "bak"));
-    for number in 1..10_000 {
+    first_free(original, |number| {
         let rel = format!("{stem}.backup-{number}.{extension}");
         let path = join_project_rel(project_root, &rel)?;
+        Ok((fs, path, rel))
+    })
+}
+
+/// Copies `original` to `rel_path` below the folder, with a number that no file has yet.
+fn write_backup_in(
+    backups: BackupFolder,
+    rel_path: &str,
+    original: &[u8],
+) -> Result<String, HostError> {
+    let base = join_project_rel(backups.path, rel_path)?;
+    if let Some(folder) = std::path::Path::new(&base).parent() {
+        let made = backups.fs.create_dir_all(&folder.to_string_lossy());
+        made.map_err(no_backup)?;
+    }
+    first_free(original, |number| {
+        let path = format!("{base}.{number}");
+        Ok((backups.fs, path.clone(), path))
+    })
+}
+
+/// `place` gives the file system, the path and the name in the answer for a number.
+fn first_free<'a>(
+    original: &[u8],
+    place: impl Fn(u32) -> Result<(&'a dyn FileSystemPort, String, String), HostError>,
+) -> Result<String, HostError> {
+    for number in 1..10_000 {
+        let (fs, path, name) = place(number)?;
         // Also a folder; a file that appears after this is refused below.
         if matches!(fs.exists(&path), Ok(true)) {
             continue;
         }
         match fs.create_new(&path, original) {
-            Ok(()) => return Ok(rel),
+            Ok(()) => return Ok(name),
             Err(PortError::AlreadyExists(_)) => {}
-            Err(e) => return Err(HostError::Settings(format!("無法備份原檔，沒有覆蓋：{e}"))),
+            Err(e) => return Err(no_backup(e)),
         }
     }
     Err(HostError::Settings(
         "備份檔太多，沒有覆蓋。請先整理備份檔。".into(),
     ))
+}
+
+fn no_backup(e: PortError) -> HostError {
+    HostError::Settings(format!("無法備份原檔，沒有覆蓋：{e}"))
 }
 
 #[cfg(test)]
@@ -217,6 +294,31 @@ mod tests {
         }
         assert_eq!(save(&fs, Some("newer"), false, "last").unwrap(), None);
         assert!(!fs.exists(&at("scene/default.backup-4.ess")).unwrap());
+    }
+
+    #[test]
+    fn a_backup_in_another_folder_has_the_place_of_the_file_and_a_number() {
+        let (fs, copies) = (FakeFileSystem::new(), FakeFileSystem::new());
+        let folder = BackupFolder {
+            fs: &copies,
+            path: "/work/kept",
+        };
+        let save = |expected, text| {
+            save_document_with_backup_in(&fs, ROOT, REL, expected, folder, text)
+                .map(|saved| saved.backup.map(|path| path.replace('\\', "/")))
+                .map_err(|e| e.to_string())
+        };
+        assert_eq!(save(None, "a").unwrap(), None, "nothing to copy");
+        let first = "/work/kept/scene/default.ess.1";
+        assert_eq!(save(Some("a"), "b").unwrap().as_deref(), Some(first));
+        let second = "/work/kept/scene/default.ess.2";
+        assert_eq!(save(Some("b"), "c").unwrap().as_deref(), Some(second));
+        assert!(save(Some("b"), "d").unwrap_err().contains(DOCUMENT_CHANGED));
+        assert_eq!(fs.read(&at(REL)).unwrap(), b"c");
+        assert_eq!(copies.read(first).unwrap(), b"a");
+        assert_eq!(copies.read(second).unwrap(), b"b");
+        assert!(!copies.exists("/work/kept/scene/default.ess.3").unwrap());
+        assert!(!fs.exists(&at("scene/default.backup-1.ess")).unwrap());
     }
 
     #[test]
