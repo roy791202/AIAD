@@ -10,8 +10,8 @@
 
 | 類別 | 輸入 | 預期 | 層 | 依據 |
 |---|---|---|---|---|
-| 正常 | 輸入行為提示、BDD、TDD 提示後存檔重開 | 三者逐字保留 | rust | 已核准（R-UI-44） |
-| 邊界 | 提示全空白、只有逗號 | 存成空清單 | ui | 已核准（R-UI-44） |
+| 正常 | 行為提示輸入 `"a, ,b"`；BDD、TDD 提示前後各帶一個空白 | 行為提示存成 `a`、`b` 兩筆；BDD、TDD 提示照輸入的存，空白也保留 | ui | 已核准（R-UI-44） |
+| 邊界 | 行為提示全空白、只有逗號 | 存成空清單 | ui | 已核准（R-UI-44） |
 | 無效輸入 | 把信號接到參數不相容的動作 | 不能建立，並說明原因 | ui | 參考 |
 | 失敗 | 刪除連線的目的元件 | 連線標成失效或一起刪除（先寫明），不留下指向空白的連線 | ui | 參考 |
 
@@ -34,7 +34,7 @@
 
 ### 預覽
 - **做什麼**：用接近成品的樣子查看設計，不改設計。
-- **市面工具**：[Qt Widgets Designer：預覽](https://doc.qt.io/qt-6/designer-preview.html) 可用不同樣式與裝置外框預覽；[Avalonia 預覽器：設計期資料](https://docs.avaloniaui.net/docs/guides/implementation-guides/how-to-use-design-time-data) 說明設計期屬性只影響預覽。[LVGL Pro Editor：編輯器總覽](https://lvgl.io/docs/pro/editor/overview.mdx) 用真正的執行核心畫。[Unity UI Builder：介面總覽](https://docs.unity.com/en-us/engine/current/manual/uitoolkits/uielements/uibuilder/uib-interface-overview) 的互動預覽與編輯分開。[Balsamiq：支援首頁](https://balsamiq.com/support/) 把線框圖與原型列成兩項功能。[Visual Studio XAML 設計工具／Blend：設計工具選項](https://learn.microsoft.com/en-us/visualstudio/xaml-tools/xaml-designer?view=visualstudio) 可在高倍率時停止畫特效。
+- **市面工具**：[Qt Widgets Designer：預覽](https://doc.qt.io/qt-6/designer-preview.html) 可用不同樣式與裝置外框預覽；[Avalonia 預覽器：設計期資料](https://docs.avaloniaui.net/docs/guides/implementation-guides/how-to-use-design-time-data) 說明設計期屬性只影響預覽。[LVGL Pro Editor：編輯器總覽](https://lvgl.io/docs/pro/editor/overview.mdx) 用真正的執行核心畫。[Unity UI Builder：介面總覽](https://docs.unity.com/en-us/engine/current/manual/uitoolkits/uielements/uibuilder/uib-interface-overview) 的工具列有預覽互動的開關。[Visual Studio XAML 設計工具／Blend：設計工具選項](https://learn.microsoft.com/en-us/visualstudio/xaml-tools/xaml-designer?view=visualstudio) 可在高倍率時停止畫特效。
 - **我們的現況**：有。Build 產生 HTML（`uidesign_build_preview`），Viewer 隱藏工具與 Inspector。測試：`designer-preview-open.test.cjs`、`uidesign_doc.rs` 內的預覽測試。預覽沒有用到 zIndex、Form 尺寸與種類屬性，和畫布不完全相同。
 - **案例**：
 
@@ -44,7 +44,7 @@
 | 邊界 | 只有 Form、標題空白 | 仍有橫幅與預設標題 | rust | 已核准（R-M03-03） |
 | 正常 | 元件 x 為 30、寬 200 | 預覽的位置與寬度相同 | rust | 參考 |
 | 邊界 | 兩個重疊元件，陣列順序與 zIndex 相反 | 預覽的上下關係和畫布一致（現況依陣列順序） | 實機 | 參考 |
-| 無效輸入 | 設計標成 `product_pass: true` | 拒絕建置，不寫出檔案 | rust | 已核准（R-UI-26） |
+| 無效輸入 | 設計標成 `product_pass: true` | 拒絕，錯誤指出 product_pass，不寫出檔案 | rust | 已核准（R-M03-03） |
 | 失敗 | 預覽檔寫入失敗，或瀏覽器打不開 | 顯示原因；打不開時檔案仍在並顯示位置 | ui | 參考 |
 | 正常 | 在 Viewer 拖曳元件 | 元件不動，設計不變 | ui | 參考 |
 

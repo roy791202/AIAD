@@ -297,3 +297,14 @@ def test_should_list_every_cited_ui_editor_page_as_opened():
     for name in UI_EDITOR_FUNCTION_REFS:
         missing = set(link.findall((refs / name).read_text(encoding="utf-8"))) - opened
         assert missing == set(), name
+
+
+def test_should_keep_the_list_of_unverified_ui_tools():
+    text = (UI_EDITOR_SRC / "references" / "market-tools.md").read_text(encoding="utf-8")
+    sections = re.split(r"^## ", text, flags=re.M)
+    unverified = [s for s in sections if "未查證" in s.split("\n", 1)[0]]
+    assert len(unverified) == 1
+    rows = [line for line in unverified[0].splitlines() if line.startswith("| ")][1:]
+    for tool in ("Webflow", "RAD Studio", "Adobe XD", "InVision", "Glade", "Lazarus", "ProtoPie"):
+        assert any(row.startswith(f"| {tool}") for row in rows), tool
+    assert "](https://" not in unverified[0]

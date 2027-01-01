@@ -59,6 +59,6 @@
 
 ## 7. 已知衝突
 
-- `.sgendesign`／`.ess` 存檔會丟 `meta.guides`、`node.properties`（`ui-parameters.md` R-UI-27、R-UI-28）；是否以 `.sgendesign` 或 `.esui` 為權威檔，依 G01 列待決策。
+- `.sgendesign` 現在會保存 `meta.guides`（C1 保存契約，看板卡 PD-UIALIGN-DESIGNER-PERSIST-01：Owner 於 2026-12-20 採納，#285 合併），`.ess` 仍會丟；兩種格式都會丟 `node.properties`（`ui-parameters.md` R-UI-27、R-UI-28）；是否以 `.sgendesign` 或 `.esui` 為權威檔，依 G01 列待決策。
 - 多數 Designer 行為的既有測試只檢查「字串存在」，缺真正的邊界行為測試。
 - 種類專屬屬性範圍依確認表 B5（`docs/requirements-confirmation/ui-parameters/B5-designer-kind-props.json`，2026-12-19 核准）；其中延後的項目仍未決定。

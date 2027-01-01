@@ -34199,7 +34199,7 @@
       "lightReason": "開發者自測通過，等獨立驗證；guard 在加上 guard-change 標籤前會是紅燈。",
       "createdAt": "2027-01-02T03:06:49+08:00",
       "startedAt": "2027-01-02T02:36:57+08:00",
-      "updatedAt": "2027-01-02T03:06:49+08:00",
+      "updatedAt": "2027-01-02T03:42:51+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -34215,6 +34215,11 @@
           "at": "2027-01-02T03:06:49+08:00",
           "by": "dev-agent",
           "text": "tools/skills/sync_skills.py 只加一行，把新 skill 登記到 SKILL_IDS，Owner 已核准這一行；其他受保護檔案沒有手動改，.github/copilot-instructions.md 是同步工具的輸出。tests/test_skills_sync.py 新增 9 個測試：其中 7 個在寫內容前先看到失敗（7 failed、26 passed），另外 2 個（未決定的規則不得標成已核准、引用的頁面都要在工具清單內）在內容寫好後才加，用改壞一個檔案的方式確認會失敗。現在 35 passed，sync --check 通過。ux-designer.md 把確認表 B5 的狀態由待核准改成已核准。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：沒有操作真正的 App，現況是讀程式得到的；多數網頁經由摘要工具讀取，有些網站拒絕讀取，已標未查證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次（head 301d42e8），只改文字與一個測試。對照規則原文重讀全部 53 個已核准案例，把超出規則的輸入或預期改成規則寫明的內容；修正數個工具描述與一處現況（元件可用 Tab 走到，問題是重畫後焦點遺失）。產品測試參考中，確認表 B5 與 C1 保存契約的狀態改成已核准並附出處。新增一個測試，確認「未查證」工具清單存在，用改壞檔案的方式確認會失敗。已併入最新 main。36 passed，sync --check 通過。READY_FOR_TDD，待再次獨立驗證。未測：沒有操作真正的 App。"
         }
       ],
       "history": [
@@ -34224,6 +34229,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "獨立驗證退回一次，已修正；READY_FOR_TDD，待再次獨立驗證。"
         }
       ]
     },

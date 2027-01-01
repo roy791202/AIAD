@@ -52,7 +52,7 @@
 ### 無障礙與焦點順序
 - **做什麼**：編輯器自己能用鍵盤操作；設計出來的介面也能設定 Tab 順序與標籤。
 - **市面工具**：[Qt Widgets Designer：Tab 順序模式](https://doc.qt.io/qt-6/designer-tab-order.html) 依序點號碼設定 Tab 順序；[Qt Widgets Designer：夥伴模式](https://doc.qt.io/qt-6/designer-buddy-mode.html) 把標籤接到輸入欄。[Godot：鍵盤與焦點](https://docs.godotengine.org/en/stable/tutorials/ui/gui_navigation.html) 可指定四個方向與前後的焦點，沒指定就由引擎猜，複雜版面常猜錯。[Android Studio Layout Editor：Layout Editor](https://developer.android.com/studio/views/layout-editor) 提供色覺與字級檢查。[W3C（標準，不是工具）：WCAG 2.2 拖曳動作](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) 要求拖曳有替代做法。
-- **我們的現況**：部分。尺規與按鈕有名稱；元件不能用 Tab 走訪與選取；種類屬性裡沒有通用的 Tab 順序設定。沒有測試。
+- **我們的現況**：部分。尺規與按鈕有名稱；元件是原生按鈕，可用 Tab 走到、用 Enter 選取，但選取後畫布重畫，焦點掉回 BODY；種類屬性裡沒有通用的 Tab 順序設定。沒有測試。
 - **案例**：
 
 | 類別 | 輸入 | 預期 | 層 | 依據 |
