@@ -267,7 +267,10 @@ mod tests {
         #[cfg(unix)]
         std::os::unix::fs::symlink(&real, &folder).unwrap();
         assert!(folder.join(name).is_file());
-        refused(folder.join(name).to_str().unwrap(), "連結");
+        refused(
+            folder.join(name).to_str().unwrap(),
+            "經過連結，請填檔案的實際路徑",
+        );
 
         let link = temp.0.join("link.exe");
         #[cfg(windows)]
