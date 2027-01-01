@@ -37547,6 +37547,53 @@
       ]
     },
     {
+      "id": "PD-CI-RUNNER-TIMING-01",
+      "level": "Task",
+      "title": "讓啟動程式的時限測試在平行執行時也可靠（authority-runner）",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2027-01-01T18:52:22+08:00",
+      "startedAt": "2027-01-01T18:52:22+08:00",
+      "updatedAt": "2027-01-01T20:01:14+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/472",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。只改 authority-runner/tests/gh_runner.rs，產品未動。原因：啟動程式時要查看全系統的執行緒，同一個 process 內同時啟動很多個會互相拖慢，5 秒時限用完時測試程式還沒開始執行。改法：測試一次只啟動一個，等它寫下啟動紀錄或呼叫結束才換下一個，之後照常平行；等待有上限與清楚的失敗訊息。5 秒時限、斷言與案例不變。平行執行：改前 10 次失敗 8 次，改後 20 次全過，另有 8 個核心滿載時 20 次全過；單執行緒通過。同條件輪流比較，每次約多 5 秒。8 種變異都抓得到，已還原。"
+        },
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "by": "dev-agent",
+          "text": "已知：產品同時啟動多個程式時較慢（單獨啟動時這一步約 0.3 秒）。使用時一次只啟動一個，時限是 60 秒，所以本卡不改產品。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T18:52:22+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2027-01-01T20:01:14+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #472；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-FS-NOTIFY-STOP-01",
       "level": "Task",
       "title": "檔案監看停止後不再送出變更（WinFsNotify::stop）",
