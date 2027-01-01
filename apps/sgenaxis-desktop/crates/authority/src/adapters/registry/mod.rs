@@ -8,6 +8,9 @@
 //! This needs a disk that appends a line as a whole, as a local one does; a network share may
 //! not. The file alone does not show every change that was made to it from outside, so
 //! whoever starts the engine has to look after it (PD-P3-DA-ASSEMBLY-01).
+pub mod revocation;
+
+use self::revocation::{Revocation, RevocationRecord, Revocations};
 use crate::core::contracts::{
     is_clear_text, Action, AuthorityRequest, FieldValue, Grant, GrantMode, GrantStatus,
 };
@@ -56,6 +59,7 @@ impl FileRegistry {
         path: impl Into<PathBuf>,
         identity: Arc<dyn IdentityPort + Send + Sync>,
         repositories: impl IntoIterator<Item = String>,
+        _: Revocations,
     ) -> Result<Self, PortError> {
         let registry = Self {
             path: path.into(),
@@ -65,6 +69,14 @@ impl FileRegistry {
         };
         registry.read()?.grants()?;
         Ok(registry)
+    }
+
+    pub fn revoke_approved(&mut self, _: &Revocation) -> Result<(), PortError> {
+        Err(unavailable("revocations cannot be recorded yet"))
+    }
+
+    pub fn revocations(&self) -> Result<Vec<RevocationRecord>, PortError> {
+        Ok(Vec::new())
     }
 
     fn read(&self) -> Result<Log, PortError> {

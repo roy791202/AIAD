@@ -79,6 +79,14 @@ impl GitHubIdentity {
         Some(approved.as_ref() == Some(grant))
     }
 
+    pub fn approved_revocation(
+        &self,
+        _: &str,
+        _: &Grant,
+    ) -> Result<Option<Vec<(String, FieldValue)>>, PortError> {
+        Err(PortError::Unavailable("not read yet".into()))
+    }
+
     /// What `file` holds in the commit that the Owner approved with this review, if the pull
     /// request does nothing else. `None` if that cannot be told, and `Some(None)` if there is
     /// no such approval.
