@@ -4112,6 +4112,7 @@
           return files.find((f) => f.path === path);
         });
         const ok = !!(dto && dto.ok);
+        if (ok && window.EluSlotGitUxMock) window.EluSlotGitUxMock.draftSaved(path, args.contents);
         toast(ok ? "Conflict save 完成" : "Conflict save 失敗（未假裝成功）");
         await cmdGitRefresh();
         showGitPushStatus(

@@ -1,15 +1,35 @@
 //! Only repositories in a temporary folder, with the real adapters.
 
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use eluslot_adapters::{StdFileSystem, StdGit, StdGitWrite};
 use eluslot_ports::{GitWriteApproval, GitWritePort};
 
 use super::*;
+use links::link_folder;
 
 struct Repo(PathBuf);
+
+// The attribute and the block mark the command for the check of the opened programs.
+#[cfg(test)]
+mod links {
+    use std::path::Path;
+
+    #[cfg(windows)]
+    pub fn link_folder(link: &Path, target: &Path) {
+        let mut command = std::process::Command::new("cmd");
+        let done = command.args(["/c", "mklink", "/J"]).args([link, target]);
+        let done = done.output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+    }
+    #[cfg(unix)]
+    pub fn link_folder(link: &Path, target: &Path) {
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+}
 
 impl Drop for Repo {
     fn drop(&mut self) {
@@ -45,6 +65,18 @@ impl Repo {
         self.try_git(args).unwrap_or_else(|| panic!("git {args:?}"))
     }
 
+    /// Puts these entries, as `git ls-files -s -z` gives them, into the index.
+    fn index(&self, entries: &str) {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(&self.0);
+        command.args(["update-index", "-z", "--index-info"]);
+        let mut running = command.stdin(Stdio::piped()).spawn().unwrap();
+        let mut input = running.stdin.take().unwrap();
+        input.write_all(entries.as_bytes()).unwrap();
+        drop(input);
+        assert!(running.wait().unwrap().success());
+    }
+
     fn write(&self, rel: &str, contents: impl AsRef<[u8]>) {
         let path = self.0.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -75,6 +107,29 @@ impl Repo {
 
     fn path(&self) -> &str {
         self.0.to_str().unwrap()
+    }
+
+    /// As `git ls-files -u` gives it.
+    fn unmerged(&self) -> String {
+        self.git(&["ls-files", "-u", "-z"])
+    }
+
+    /// Both the save and the staging of this file are refused; the repository stays.
+    fn name_refused(&self, rel: &str, beside: &str) {
+        let (unmerged, before) = (self.unmerged(), self.read(beside));
+        assert!(unmerged.contains(&format!("\t{rel}\0")), "{unmerged:?}");
+        let seen = self.digest(beside);
+        for text in [Some("done\n"), None] {
+            let error = self.save(rel, seen.as_deref(), text).unwrap_err();
+            assert!(error.contains("空白"), "{rel:?}: {error}");
+        }
+        let staged =
+            StdGitWrite::new().conflict_save(self.path(), rel, GitWriteApproval::granted());
+        let error = staged.unwrap_err().to_string();
+        assert!(error.contains("空白"), "{rel:?}: {error}");
+        assert_eq!(self.read(beside), before);
+        assert_eq!(self.unmerged(), unmerged);
+        assert!(!self.copies().exists());
     }
 
     fn with<T>(&self, action: impl FnOnce(GitFiles) -> T) -> T {
@@ -316,5 +371,90 @@ fn an_ignore_list_that_is_a_link_or_a_folder_stays() {
         }
         // Windows asks for a right to make file links.
         Err(e) => assert_eq!(e.raw_os_error(), Some(1314), "{e}"),
+    }
+}
+
+#[test]
+fn a_file_is_never_taken_for_the_one_with_almost_the_same_name() {
+    // The other file is not in conflict, with the same contents.
+    let repo = Repo::conflict(&[" x.txt"]);
+    let contents = repo.read(" x.txt");
+    repo.write("x.txt", &contents);
+    repo.name_refused(" x.txt", "x.txt");
+    assert_eq!(repo.read(" x.txt"), contents);
+
+    let repo = Repo::conflict(&[" x.txt", "x.txt"]);
+    let contents = repo.read(" x.txt");
+    repo.name_refused(" x.txt", "x.txt");
+    assert_eq!(repo.read(" x.txt"), contents);
+    let seen = repo.digest("x.txt");
+    repo.save("x.txt", seen.as_deref(), Some("done\n")).unwrap();
+    assert_eq!(repo.read(" x.txt"), contents);
+
+    // Windows makes no such file, but the index can name it.
+    // Windows also drops a dot there; elsewhere that is an ordinary name.
+    let dot = cfg!(windows).then_some("x.txt.");
+    for rel in ["x.txt ", "x.txt\u{3000}"].into_iter().chain(dot) {
+        let repo = Repo::conflict(&["x.txt"]);
+        repo.git(&["config", "core.protectNTFS", "false"]);
+        let blob = repo.git(&["rev-parse", "HEAD:x.txt"]);
+        let entries: String = (1..4)
+            .map(|stage| format!("100644 {} {stage}\t{rel}\0", blob.trim()))
+            .collect();
+        repo.index(&entries);
+        repo.name_refused(rel, "x.txt");
+    }
+}
+
+#[test]
+fn a_space_inside_a_path_belongs_to_it() {
+    for rel in ["a b.txt", "src/ x.txt", "my files/x.txt"] {
+        let repo = Repo::conflict(&[rel, "src/x.txt"]);
+        let (seen, beside) = (repo.digest(rel), repo.read("src/x.txt"));
+        let copy = repo.save(rel, seen.as_deref(), Some("done\n")).unwrap();
+        assert!(PathBuf::from(copy.unwrap()).starts_with(repo.copies()));
+        let write = StdGitWrite::new();
+        let staged = write.conflict_save(repo.path(), rel, GitWriteApproval::granted());
+        staged.unwrap();
+        assert_eq!(repo.read(rel), b"done\n");
+        assert_eq!(repo.read("src/x.txt"), beside);
+        assert!(!repo.unmerged().contains(&format!("\t{rel}\0")));
+        assert!(repo.unmerged().contains("\tsrc/x.txt\0"));
+    }
+}
+
+#[test]
+fn an_ignore_list_goes_into_the_named_folder_or_nowhere() {
+    let repo = Repo::new();
+    let named = format!("{} ", repo.path());
+    let files = GitFiles {
+        git: &StdGit::new(),
+        fs: &StdFileSystem,
+        current_root: Some(&named),
+        repo: &named,
+    };
+    let error = files.save_ignore(None, "x\n").unwrap_err();
+    assert!(error.contains("空白"), "{error}");
+    assert!(!repo.0.join(".gitignore").exists());
+}
+
+#[test]
+fn a_link_among_the_folders_of_the_copies_stops_the_save() {
+    for link in [&[][..], &["src"], &["src", "deep"]] {
+        let repo = Repo::conflict(&["src/deep/a.txt", "b.txt"]);
+        let other = Repo::new();
+        let mut place = repo.copies();
+        place.extend(link);
+        let link = place;
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        link_folder(&link, &other.0);
+        let before = repo.read("src/deep/a.txt");
+        let seen = repo.digest("src/deep/a.txt");
+        let error = repo.save("src/deep/a.txt", seen.as_deref(), Some("done\n"));
+        let error = error.unwrap_err();
+        assert!(error.contains("連結"), "{error}");
+        assert_eq!(repo.read("src/deep/a.txt"), before);
+        let inside = fs::read_dir(&other.0).unwrap().count();
+        assert_eq!(inside, 1, "only .git");
     }
 }

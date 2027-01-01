@@ -1385,12 +1385,11 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        Self::require_conflict_path(rel)?;
-        confirm_conflict(&StdGit::with_program(&self.program), repo, rel)?;
-        Self::reject_unresolved_markers(repo, rel)?;
+        Self::require_conflict_path(path)?;
+        confirm_conflict(&StdGit::with_program(&self.program), repo, path)?;
+        Self::reject_unresolved_markers(repo, path)?;
         // One path only, never a pattern: `git add -- <path>`. Never `-A` / `.` / `--all`.
-        self.run(repo, &["--literal-pathspecs", "add", "--", rel])?;
+        self.run(repo, &["--literal-pathspecs", "add", "--", path])?;
         Ok(())
     }
 

@@ -3,10 +3,11 @@
 //! Both go through the shared save of the project documents: only the version that the user
 //! has seen is replaced, and only after a copy of it is in the git folder.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use eluslot_adapters::git_write::conflict_markers_present;
 use eluslot_adapters::text_form::{TextForm, MAX_TEXT_BYTES};
+use eluslot_host::uidesign_doc::join_project_rel;
 use eluslot_host::{save_document_with_backup_in, BackupFolder, DOCUMENT_CHANGED};
 use eluslot_ports::{FileSystemPort, GitPort, PortError};
 use eluslot_spec::packet::source_sha256;
@@ -67,6 +68,12 @@ impl GitFiles<'_> {
     ) -> Result<Option<String>, String> {
         let because = |reason: String| format!("{rel} 沒有寫入：{reason}");
         let path = Path::new(self.repo).join(rel);
+        // The shared save joins them in its own way; both have to mean the same file.
+        if join_project_rel(self.repo, rel).ok().map(PathBuf::from) != Some(path.clone()) {
+            return Err(because(
+                "檔名或專案資料夾的前後有空白，不能在這裡處理。".into(),
+            ));
+        }
         if path
             .metadata()
             .is_ok_and(|found| found.len() > MAX_TEXT_BYTES as u64)
@@ -88,7 +95,7 @@ impl GitFiles<'_> {
         }
         let old = found.map(String::from_utf8).transpose();
         let old = old.map_err(|e| because(e.to_string()))?;
-        let folder = self.git.backup_folder(self.repo);
+        let folder = self.git.backup_folder(self.repo, rel);
         let folder = folder.map_err(|e| because(e.to_string()))?;
         let backups = BackupFolder {
             fs: self.fs,

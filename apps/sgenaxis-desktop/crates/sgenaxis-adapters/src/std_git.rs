@@ -149,8 +149,8 @@ impl GitPort for StdGit {
         confirm_conflict(self, repo, path)
     }
 
-    fn backup_folder(&self, repo: &str) -> Result<String, PortError> {
-        backup_folder(self, repo)
+    fn backup_folder(&self, repo: &str, rel: &str) -> Result<String, PortError> {
+        backup_folder(self, repo, rel)
     }
 
     fn settings(&self, repo: &str) -> Result<GitSettings, PortError> {
@@ -532,20 +532,17 @@ fn unmerged_kind(code: &str) -> &'static str {
 }
 
 fn parse_unmerged_files(text: &str) -> Vec<GitConflictFile> {
-    text.lines()
-        .filter(|l| !l.is_empty() && !l.starts_with("## "))
-        .filter(|l| l.len() >= 3)
+    text.split('\n')
+        .filter(|l| !l.starts_with("## "))
+        .filter(|l| l.len() > 3)
         .filter_map(|line| {
             let code = &line[..2];
             if !unmerged_xy(code) {
                 return None;
             }
-            let path = rename_path(line[3..].trim());
-            if path.is_empty() {
-                return None;
-            }
             Some(GitConflictFile {
-                path,
+                // The exact name: a save looks for it in the index and on the disk.
+                path: line[3..].to_string(),
                 code: code.to_string(),
                 kind: unmerged_kind(code).to_string(),
                 ..Default::default()
@@ -591,7 +588,8 @@ fn attach_stage_blobs(git: &StdGit, repo: &str, files: &mut [GitConflictFile]) {
         let (theirs, theirs_note) = stage_blob(git, repo, 3, &file.path);
         let (_, digest, note) = read_text(&Path::new(repo).join(&file.path));
         (file.ours, file.theirs, file.digest) = (ours, theirs, digest);
-        file.note = [note, ours_note, theirs_note]
+        let name_note = name_note(&file.path).unwrap_or_default().to_string();
+        file.note = [name_note, note, ours_note, theirs_note]
             .into_iter()
             .find(|note| !note.is_empty())
             .unwrap_or_default();
@@ -626,6 +624,14 @@ fn read_text(path: &Path) -> (String, Option<String>, String) {
     }
 }
 
+/// Why a file with this name cannot be edited or staged here. The shared save drops spaces
+/// around a path, and Windows drops spaces and dots after a name: both mean another file.
+fn name_note(rel: &str) -> Option<&'static str> {
+    let changed = |part: &str| cfg!(windows) && part.ends_with([' ', '.']);
+    (rel != rel.trim() || rel.split('/').any(changed))
+        .then_some("檔名前後有空白或句點，不能在這裡處理；請用其他工具解決。")
+}
+
 fn refuse<T>(reason: &str) -> Result<T, PortError> {
     Err(PortError::Other(reason.into()))
 }
@@ -651,6 +657,9 @@ pub(crate) fn confirm_conflict(git: &StdGit, repo: &str, rel: &str) -> Result<()
     if !listed {
         return refuse(&format!("{rel} 目前不在衝突狀態。"));
     }
+    if let Some(reason) = name_note(rel) {
+        return refuse(&format!("{rel} 沒有處理：{reason}"));
+    }
     let mut place = Path::new(repo).to_path_buf();
     let mut parts = rel.split('/').peekable();
     while let Some(part) = parts.next() {
@@ -671,14 +680,22 @@ pub(crate) fn confirm_conflict(git: &StdGit, repo: &str, rel: &str) -> Result<()
 }
 
 /// In the git folder that all worktrees share, so the copies stay when one of them goes.
-fn backup_folder(git: &StdGit, repo: &str) -> Result<String, PortError> {
+fn backup_folder(git: &StdGit, repo: &str, rel: &str) -> Result<String, PortError> {
     let common = git.run(repo, &["rev-parse", "--git-common-dir"])?;
     let common = Path::new(repo).join(common.trim_end_matches(['\r', '\n']));
     let folder = common.join("eluslot-backups");
-    match folder.symlink_metadata() {
-        Ok(found) if found.file_type().is_symlink() => refuse("放備份的資料夾是連結。"),
-        _ => Ok(folder.to_string_lossy().into_owned()),
+    // The copy of `a/b/c` goes into `a/b` there.
+    let copy = folder.join(rel);
+    let linked = copy
+        .ancestors()
+        .skip(1)
+        .take_while(|place| place.starts_with(&folder))
+        .filter_map(|place| place.symlink_metadata().ok())
+        .any(|found| found.file_type().is_symlink());
+    if linked {
+        return refuse("放備份的資料夾是連結。");
     }
+    Ok(folder.to_string_lossy().into_owned())
 }
 
 fn read_settings(git: &StdGit, repo: &str) -> Result<GitSettings, PortError> {
@@ -932,6 +949,15 @@ DU deleted-by-us.rs
         assert_eq!(files[1].kind, "雙方皆新增");
         assert_eq!(files[2].code, "DU");
         assert_eq!(files[2].kind, "我方刪除");
+    }
+
+    #[test]
+    fn parse_unmerged_files_keeps_the_exact_name() {
+        for name in [" a", "a ", "a\r", "\"a\"", "a -> b"] {
+            let files = parse_unmerged_files(&format!("## main\nUU {name}\n"));
+            assert_eq!(files.len(), 1);
+            assert_eq!(files[0].path, name);
+        }
     }
 
     #[test]

@@ -2164,8 +2164,8 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
         }
         if crate::git_write::conflict_path_out_of_scope(rel) {

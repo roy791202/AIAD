@@ -212,8 +212,9 @@ pub trait GitPort: Send + Sync {
         Err(PortError::Other(format!("無法確認 {path} 的衝突狀態。")))
     }
 
-    /// A folder for copies of replaced files, which git never adds. It may not exist yet.
-    fn backup_folder(&self, _repo: &str) -> Result<String, PortError> {
+    /// The folder for copies of replaced files, which git never adds. It may not exist yet.
+    /// Refuses when the copy of `path` in it would go through a link.
+    fn backup_folder(&self, _repo: &str, _path: &str) -> Result<String, PortError> {
         Err(PortError::Other("找不到放備份的位置。".into()))
     }
 

@@ -188,7 +188,7 @@ mod tests {
             Repo(std::env::temp_dir().join(format!("eluslot-no-git-{}", std::process::id())));
         fs::create_dir_all(&other.0).unwrap();
         assert!(other.confirm("a.txt").is_err());
-        assert!(git.backup_folder(other.path()).is_err());
+        assert!(git.backup_folder(other.path(), "a.txt").is_err());
     }
 
     #[test]
@@ -275,7 +275,7 @@ mod tests {
         repo.write("a.txt", "x");
         repo.commit();
         let git = StdGit::new();
-        let folder = PathBuf::from(git.backup_folder(repo.path()).unwrap());
+        let folder = PathBuf::from(git.backup_folder(repo.path(), "a.txt").unwrap());
         assert!(folder.is_absolute(), "{folder:?}");
         assert!(folder.starts_with(repo.0.join(".git")), "{folder:?}");
         fs::create_dir_all(&folder).unwrap();
@@ -285,7 +285,7 @@ mod tests {
         // A second worktree is removed together with its own git folder, the copies stay.
         let second = Repo(repo.0.with_extension("second"));
         repo.git(&["worktree", "add", "-q", second.path(), "-b", "second"]);
-        let found = PathBuf::from(git.backup_folder(second.path()).unwrap());
+        let found = PathBuf::from(git.backup_folder(second.path(), "a.txt").unwrap());
         assert_eq!(
             found.canonicalize().unwrap(),
             folder.canonicalize().unwrap()
@@ -294,7 +294,10 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
         let other = Repo::new();
         link_folder(&folder, &other.0);
-        let refused = git.backup_folder(repo.path()).unwrap_err().to_string();
+        let refused = git
+            .backup_folder(repo.path(), "a.txt")
+            .unwrap_err()
+            .to_string();
         assert!(refused.contains("連結"), "{refused}");
     }
 
@@ -347,6 +350,19 @@ mod tests {
         let found = repo.file("crlf");
         assert!(found.note.contains("1 MB"), "{}", found.note);
         assert_eq!(found.digest, None, "it is not read");
+    }
+
+    #[test]
+    fn a_file_is_listed_with_its_exact_name() {
+        let repo = Repo::conflict(&[
+            (" x.txt", OURS, THEIRS),
+            ("src/ y.txt", OURS, THEIRS),
+            ("z.txt", OURS, THEIRS),
+        ]);
+        assert!(repo.file(" x.txt").note.contains("空白"));
+        assert_eq!(repo.file("src/ y.txt").note, "");
+        assert_eq!(repo.file("z.txt").note, "");
+        assert_eq!(repo.files().len(), 3);
     }
 
     #[test]

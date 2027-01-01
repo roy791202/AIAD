@@ -48,7 +48,7 @@ function element(id) {
 }
 
 /** `host.dto` is what the summary gives; `write` answers a save. */
-async function harness({ dto = summary(), write = () => ({ ok: true, message: "ok" }), answers = [] } = {}) {
+async function harness({ dto = summary(), write = () => ({ ok: true, message: "ok" }), answers = [], clipboard } = {}) {
   const nodes = new Map();
   const get = (sel) => { if (!nodes.has(sel)) nodes.set(sel, element(sel)); return nodes.get(sel); };
   const listeners = { click: [], input: [] };
@@ -63,7 +63,9 @@ async function harness({ dto = summary(), write = () => ({ ok: true, message: "o
   const host = { dto, write };
   const saves = [];
   const questions = [];
+  const copied = [];
   const sandbox = {
+    navigator: { clipboard: { writeText: async (text) => { clipboard?.(); copied.push(text); } } },
     document, console, setTimeout, clearTimeout,
     cachedProjectRoot: REPO,
     invoke: async (command, payload) => {
@@ -95,7 +97,8 @@ async function harness({ dto = summary(), write = () => ({ ok: true, message: "o
     listeners.click.forEach((fn) => fn({ target }));
   };
   return {
-    get, view, click, saves, questions, host,
+    get, view, click, saves, questions, host, copied,
+    state: () => sandbox.EluSlotGitUxMock.getState(),
     refresh: sandbox.api.cmdGitRefresh,
     type: (id, value) => {
       const target = get("#" + id);
@@ -216,6 +219,104 @@ test("the draft and its version stay after a cancel, a failure and a refresh", a
   h.host.dto = { ...summary(), repo: "C:/work/another" };
   await h.refresh();
   assert.equal(h.textarea("git-ux-result").value, "", "another project has no draft");
+});
+
+const lost = (h) => h.view().match(/<div class="card keptDraft">.*?<\/div><\/div>/gs) || [];
+
+test("a draft stays when its file is no longer in conflict, until it is copied or discarded", async () => {
+  const left = [[], [conflicted({ path: "b.ts" })]];
+  for (const files of left) for (const how of ["copy", "discard"]) {
+    const h = await conflicts({ write: () => ({ ok: false, message: "src/a.ts 目前不在衝突狀態。" }) });
+    h.type("git-ux-result", "\nmine <1>\n");
+    h.click("CONFLICT-SAVE");
+    h.host.dto = summary({ files });
+    await h.approve();
+    assert.match(h.line(), /不在衝突狀態/);
+    for (let n = 0; n < 2; n++) {
+      assert.equal(lost(h).length, 1);
+      assert.match(lost(h)[0], /src\/a\.ts/);
+      assert.match(lost(h)[0], /已不在衝突狀態/);
+      assert.deepEqual(h.textarea("git-ux-kept-0"), { readonly: true, value: "\nmine &lt;1&gt;\n" });
+      await h.refresh();
+    }
+    // Only files that are in conflict now are counted or saved.
+    assert.equal(h.state().unresolved, files.length);
+    assert.equal(h.state().conflict?.files.length ?? 0, files.length);
+    h.click("CONFLICT-EDIT", { value: how, index: "0" });
+    await new Promise(setImmediate);
+    assert.deepEqual(h.copied, how === "copy" ? ["\nmine <1>\n"] : []);
+    await h.refresh();
+    assert.equal(lost(h).length, 0);
+  }
+});
+
+test("a draft that could not be copied stays", async () => {
+  const h = await conflicts({ clipboard: () => { throw new Error("no"); } });
+  h.type("git-ux-result", "mine\n");
+  h.host.dto = summary({ files: [] });
+  await h.refresh();
+  h.click("CONFLICT-EDIT", { value: "copy", index: "0" });
+  await new Promise(setImmediate);
+  assert.equal(h.textarea("git-ux-kept-0").value, "mine\n");
+});
+
+test("every draft stays when files are switched, git cannot be read or a file turns uneditable", async () => {
+  const two = (a, b) => summary({ files: [conflicted(a), conflicted({ path: "b.ts", digest: "b1", ...b })] });
+  const h = await conflicts({ dto: two() });
+  const both = async () => {
+    for (const [file, text] of [["src/a.ts", "A\n"], ["b.ts", "B\n"]]) {
+      h.click("CONFLICT-READ", { conflictPath: file });
+      assert.equal(h.textarea("git-ux-result").value, text, file);
+    }
+    assert.equal(lost(h).length, 0);
+  };
+  h.type("git-ux-result", "A\n");
+  h.click("CONFLICT-READ", { conflictPath: "b.ts" });
+  h.type("git-ux-result", "B\n");
+  await both();
+  await h.refresh();
+  await both();
+
+  h.host.dto = { status: "not_run", message: "x" };
+  await h.refresh();
+  assert.equal(lost(h).length, 2);
+  assert.match(lost(h)[0], /讀不到 Git 狀態/);
+  h.host.dto = { ...two(), repo: "C:/work/another" };
+  await h.refresh();
+  assert.equal(lost(h).length, 0, "another project does not show them");
+  assert.equal(h.textarea("git-ux-result").value, "");
+  h.host.dto = two({ digest: "a9" });
+  await h.refresh();
+  await both();
+
+  h.host.dto = two({ note: "這是二進位檔" });
+  await h.refresh();
+  assert.equal(lost(h).length, 1);
+  assert.match(lost(h)[0], /不能在這裡編輯/);
+  h.host.dto = two({ digest: "a9" });
+  await h.refresh();
+  await both();
+  // The version that the draft began with.
+  h.click("CONFLICT-READ", { conflictPath: "src/a.ts" });
+  h.click("CONFLICT-SAVE");
+  await h.approve();
+  assert.equal(h.saves[0].expected_digest, "d1");
+});
+
+test("a saved draft is gone, one that was typed during the save is not", async () => {
+  for (const typed of [null, "more\n"]) {
+    const h = await conflicts();
+    h.type("git-ux-result", "done\n");
+    h.click("CONFLICT-SAVE");
+    h.host.write = () => {
+      if (typed) h.type("git-ux-result", typed);
+      return { ok: true, message: "ok" };
+    };
+    h.host.dto = summary({ files: [] });
+    await h.approve();
+    assert.equal(lost(h).length, typed ? 1 : 0);
+    if (typed) assert.equal(h.textarea("git-ux-kept-0").value, typed);
+  }
 });
 
 test("after the question a file that cannot be replaced any more is left alone", async () => {
