@@ -164,14 +164,14 @@ pub(crate) mod test_folder {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
 
     use super::test_folder::TempFolder;
     use super::*;
 
     /// A folder link with the name `link`, to `real`.
-    pub(super) fn link_folder(link: &Path, real: &Path) {
+    pub(crate) fn link_folder(link: &Path, real: &Path) {
         #[cfg(windows)]
         {
             let done = std::process::Command::new("cmd")

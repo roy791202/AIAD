@@ -9,9 +9,10 @@ use eluslot_exec::{
     AgentSettingsDocument, AgentSettingsProjection, CliAgentAdapter, CliAgentSettings,
     LiveTargetProbeResult, LiveTargetSettingsProjection,
 };
-use eluslot_ports::{FileSystemPort, ProcessPort};
+use eluslot_ports::{FileSystemPort, PortError, ProcessPort};
 
 use crate::error::HostError;
+use crate::settings_start::{live_problem, read_settings, tool_problem, StoredSettings};
 
 /// Schema version for forward-compatible migrations.
 pub const HOST_SETTINGS_VERSION: u32 = 4;
@@ -305,6 +306,12 @@ impl HostSettings {
 pub struct SettingsStore {
     path: String,
     settings: HostSettings,
+    /// The app could not use the file as it is. Only the user replaces it.
+    differs_from_file: bool,
+    /// Keep a copy of the file before it is replaced.
+    copy_first: bool,
+    file_notice: Option<String>,
+    live_notice: Option<String>,
 }
 
 impl SettingsStore {
@@ -320,36 +327,97 @@ impl SettingsStore {
         &mut self.settings
     }
 
-    /// Load from disk／fake FS, or create defaults if missing.
-    pub fn load_or_default(
-        fs: &dyn FileSystemPort,
-        path: impl Into<String>,
-    ) -> Result<Self, HostError> {
-        let path = path.into();
-        if !fs.exists(&path)? {
-            let store = Self {
-                path,
-                settings: HostSettings::defaults(),
-            };
-            store.save(fs)?;
-            return Ok(store);
+    /// Load from disk／fake FS, or create defaults if missing. Always gives settings that
+    /// the app can start with; a file that exists is not changed. See [`Self::start_notice`].
+    pub fn load_or_default(fs: &dyn FileSystemPort, path: impl Into<String>) -> Self {
+        let mut store = Self {
+            path: path.into(),
+            settings: HostSettings::defaults(),
+            differs_from_file: false,
+            copy_first: false,
+            file_notice: None,
+            live_notice: None,
+        };
+        match read_settings(fs, &store.path) {
+            StoredSettings::Missing => {
+                store.file_notice = store.write(fs, &store.settings).err().map(|e| {
+                    format!(
+                        "無法建立設定檔，這次先用預設的設定。位置：{}。原因：{e}",
+                        store.path
+                    )
+                });
+            }
+            StoredSettings::Good(settings) => store.settings = settings,
+            StoredSettings::Partly(settings, notice) => {
+                store.settings = settings;
+                store.differs_from_file = true;
+                store.copy_first = true;
+                store.file_notice = Some(notice);
+            }
         }
-        let raw = fs.read_to_string(&path)?;
-        let settings: HostSettings =
-            serde_json::from_str(&raw).map_err(|e| HostError::Settings(format!("parse: {e}")))?;
-        settings.validate_with_fs(fs)?;
-        Ok(Self { path, settings })
+        if store.settings.agent_active {
+            if let Some(problem) = live_problem(fs, &store.settings) {
+                store.turn_live_off(&problem);
+            }
+        }
+        store
     }
 
-    pub fn save(&self, fs: &dyn FileSystemPort) -> Result<(), HostError> {
-        self.settings.validate_with_fs(fs)?;
+    /// Live is off until the user turns it on again; the file keeps what it has.
+    fn turn_live_off(&mut self, problem: &str) {
+        self.settings.revoke_agent_live();
+        self.differs_from_file = true;
+        self.live_notice = Some(format!(
+            "Live 已先關閉。{problem}。其他設定沒有變，請到設定修正後再開啟 Live。"
+        ));
+    }
+
+    /// A further check of the program that Live would start.
+    pub fn check_live_tool(&mut self, check: &dyn Fn(&str) -> Result<(), String>) {
+        if !self.settings.agent_active {
+            return;
+        }
+        if let Err(reason) = check(&self.settings.agent.cli.selected_config().path) {
+            self.turn_live_off(&tool_problem(&self.settings, &reason));
+        }
+    }
+
+    /// What the user has to know about the settings that the app started with.
+    pub fn start_notice(&self) -> Option<String> {
+        let notices: Vec<&str> = [&self.file_notice, &self.live_notice]
+            .into_iter()
+            .filter_map(Option::as_deref)
+            .collect();
+        (!notices.is_empty()).then(|| notices.join("\n"))
+    }
+
+    fn write(&self, fs: &dyn FileSystemPort, settings: &HostSettings) -> Result<(), HostError> {
+        if self.path.is_empty() {
+            return Err(HostError::Settings("找不到存放設定的資料夾".into()));
+        }
         if let Some((dir, _)) = split_parent(&self.path) {
             fs.create_dir_all(dir)?;
         }
-        let json = serde_json::to_vec_pretty(&self.settings)
+        let json = serde_json::to_vec_pretty(settings)
             .map_err(|e| HostError::Settings(format!("serialize: {e}")))?;
         fs.write_atomic(&self.path, &json)?;
         Ok(())
+    }
+
+    /// Keeps the file as it is now under a name that is free.
+    fn copy_file(&self, fs: &dyn FileSystemPort) -> Result<(), HostError> {
+        let bytes = match fs.read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(PortError::NotFound(_)) => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut number = 1;
+        loop {
+            match fs.create_new(&format!("{}.old-{number}", self.path), &bytes) {
+                Err(PortError::AlreadyExists(_)) if number < 1000 => number += 1,
+                done => return Ok(done?),
+            }
+        }
     }
 
     pub fn update_and_save(
@@ -358,12 +426,33 @@ impl SettingsStore {
         next: HostSettings,
     ) -> Result<(), HostError> {
         // The settings in memory change only when they are on the disk.
-        let next = Self {
-            path: self.path.clone(),
-            settings: next,
-        };
-        next.save(fs)?;
-        *self = next;
+        next.validate_with_fs(fs)?;
+        if self.copy_first {
+            self.copy_file(fs)?;
+            self.copy_first = false;
+        }
+        self.write(fs, &next)?;
+        self.differs_from_file = false;
+        self.file_notice = None;
+        if next.agent != self.settings.agent || next.agent_active != self.settings.agent_active {
+            self.live_notice = None;
+        }
+        self.settings = next;
+        Ok(())
+    }
+
+    /// For a change that the user did not ask for. It stays in memory while the file holds
+    /// something else than the app started with.
+    pub fn update_unasked(
+        &mut self,
+        fs: &dyn FileSystemPort,
+        next: HostSettings,
+    ) -> Result<(), HostError> {
+        if !self.differs_from_file {
+            return self.update_and_save(fs, next);
+        }
+        next.validate_with_fs(fs)?;
+        self.settings = next;
         Ok(())
     }
 }
@@ -395,7 +484,7 @@ mod tests {
     fn load_or_default_creates_and_persists() {
         let fs = FakeFileSystem::new();
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let store = SettingsStore::load_or_default(&fs, path).expect("load");
+        let store = SettingsStore::load_or_default(&fs, path);
         assert_eq!(store.settings().ui_theme, "system");
         assert!(fs.exists(path).unwrap());
         assert!(!store.settings().agent_active);
@@ -406,13 +495,13 @@ mod tests {
     fn roundtrip_persists_theme_change() {
         let fs = FakeFileSystem::new();
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let mut store = SettingsStore::load_or_default(&fs, path).unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, path);
         let mut next = store.settings().clone();
         next.ui_theme = "dark".into();
         next.locale = "zh-TW".into();
         store.update_and_save(&fs, next).unwrap();
 
-        let reloaded = SettingsStore::load_or_default(&fs, path).unwrap();
+        let reloaded = SettingsStore::load_or_default(&fs, path);
         assert_eq!(reloaded.settings().ui_theme, "dark");
         assert_eq!(reloaded.settings().locale, "zh-TW");
     }
@@ -435,13 +524,13 @@ mod tests {
     fn project_root_roundtrips_via_host_settings() {
         let fs = FakeFileSystem::new();
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let mut store = SettingsStore::load_or_default(&fs, path).unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, path);
         let mut next = store.settings().clone();
         next.project_root = "/work/real-repo".into();
         next.board_path = "docs/PROJECT-BOARD.html".into();
         store.update_and_save(&fs, next).unwrap();
 
-        let reloaded = SettingsStore::load_or_default(&fs, path).unwrap();
+        let reloaded = SettingsStore::load_or_default(&fs, path);
         assert_eq!(
             reloaded.settings().bound_project_root(),
             Some("/work/real-repo")
@@ -462,7 +551,7 @@ mod tests {
     fn cli_mcp_partitions_persist_via_host_settings() {
         let fs = FakeFileSystem::new();
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let mut store = SettingsStore::load_or_default(&fs, path).unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, path);
         let mut next = store.settings().clone();
         next.agent.cli.claude.path = "/tools/claude.exe".into();
         next.agent.mcp.server_name = "local-x".into();
@@ -472,7 +561,7 @@ mod tests {
         next.agent_active = false; // draft ok
         store.update_and_save(&fs, next).unwrap();
 
-        let reloaded = SettingsStore::load_or_default(&fs, path).unwrap();
+        let reloaded = SettingsStore::load_or_default(&fs, path);
         assert_eq!(
             reloaded.settings().agent.cli.claude.path,
             "/tools/claude.exe"
@@ -489,7 +578,7 @@ mod tests {
     fn invalid_path_not_persisted_as_active() {
         let fs = FakeFileSystem::new();
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let mut store = SettingsStore::load_or_default(&fs, path).unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, path);
         let mut next = store.settings().clone();
         next.agent.cli.claude.path = "/missing/bin".into();
         next.agent_active = true;
@@ -502,7 +591,7 @@ mod tests {
         let fs = FakeFileSystem::new();
         fs.seed("/tools/claude.exe", b"");
         let path = "/fake/config/sgenaxis/host-settings.json";
-        let mut store = SettingsStore::load_or_default(&fs, path).unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, path);
         let mut next = store.settings().clone();
         next.agent.cli.claude.path = "/tools/claude.exe".into();
         next.agent.mcp.endpoint = "stdio://local-agent".into();
@@ -797,7 +886,7 @@ mod board_path_tests {
             }
         }
         let fs = FakeFileSystem::new();
-        let mut store = SettingsStore::load_or_default(&fs, "/cfg/host-settings.json").unwrap();
+        let mut store = SettingsStore::load_or_default(&fs, "/cfg/host-settings.json");
         let before = store.settings().clone();
         let mut next = before.clone();
         next.agent.cli.codex.path = "C:/new/codex.exe".into();

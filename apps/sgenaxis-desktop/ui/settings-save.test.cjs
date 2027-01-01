@@ -524,3 +524,41 @@ test("a value typed while the page loads the host settings is kept", async () =>
   assert.equal(h.draft().personal["ui.language"], "zh-TW");
   assert.deepEqual(h.disk.host, hostSettings());
 });
+
+// PD-START-INVALID-TOOL-01: what the host says about the settings at the start.
+test("the notice of the start is shown until the host has none or the user closes it", async () => {
+  const text = "Live 已先關閉。Codex 執行檔：找不到這個檔案。\n第二行 <b>";
+  const h = start(newDisk({ start_notice: text }));
+  await h.sandbox.refreshProjectBinding();
+  const box = h.node("start-notice"), said = h.node("start-notice-text");
+  assert.equal(box.hidden, false);
+  assert.equal(said.textContent, text);
+  assert.equal(said.innerHTML, "", "the text is never read as markup");
+
+  h.sandbox.closeStartNotice();
+  assert.equal(box.hidden, true);
+  await h.openPage();
+  assert.equal(box.hidden, true, "the same text does not come back");
+  h.disk.host.start_notice = "other";
+  await h.openPage();
+  assert.equal(box.hidden, false);
+  assert.equal(said.textContent, "other");
+  h.disk.host.start_notice = null;
+  await h.openPage();
+  assert.equal(box.hidden, true);
+});
+
+test("without a notice nothing is shown, and the page has the place for one", async () => {
+  const h = start(newDisk({ start_notice: null }));
+  h.node("start-notice").hidden = true;
+  await h.openPage();
+  assert.equal(h.node("start-notice").hidden, true);
+  const html = read("index.html");
+  const box = /<div id="start-notice"[^>]*>[\s\S]*?<\/div>/.exec(html)[0];
+  assert.match(box, /role="alert"/);
+  assert.match(box, / hidden>/);
+  for (const command of ["start-notice.settings", "start-notice.close"]) {
+    assert.ok(box.includes('data-cmd="' + command + '"'), command);
+    assert.ok(APP.includes('cmd === "' + command + '"'), command);
+  }
+});

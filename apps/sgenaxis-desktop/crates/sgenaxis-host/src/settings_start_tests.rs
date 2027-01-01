@@ -1,0 +1,503 @@
+use eluslot_adapters::compose::boxed_deploy_fake;
+use eluslot_adapters::{BoxedPorts, FakeFileSystem};
+use eluslot_ports::{FileSystemPort, PathPort, PortError};
+use serde_json::{json, Value};
+
+use crate::settings::{HostSettings, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION};
+use crate::{CompositionRoot, APP_NAME};
+
+const TOOLS: [(&str, &str, &str); 4] = [
+    ("Claude", "claude", "Claude"),
+    ("CursorAgent", "cursor_agent", "cursor-agent"),
+    ("Codex", "codex", "Codex"),
+    ("Antigravity", "antigravity", "Antigravity"),
+];
+
+/// Files of which some operations fail.
+#[derive(Clone, Default)]
+struct Files {
+    inner: FakeFileSystem,
+    unreadable: bool,
+    unwritable: bool,
+}
+
+impl FileSystemPort for Files {
+    fn exists(&self, path: &str) -> Result<bool, PortError> {
+        // As the real one: what cannot be read is reported as missing.
+        Ok(!self.unreadable && self.inner.exists(path)?)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        self.read(path)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+    fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        if self.unreadable {
+            return Err(PortError::PermissionDenied(path.into()));
+        }
+        self.inner.read(path)
+    }
+    fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        if self.unwritable {
+            return Err(PortError::PermissionDenied(path.into()));
+        }
+        self.inner.write_atomic(path, contents)
+    }
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        if self.unwritable {
+            return Err(PortError::PermissionDenied(path.into()));
+        }
+        self.inner.create_new(path, contents)
+    }
+    fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+        if self.unwritable {
+            return Err(PortError::PermissionDenied(path.into()));
+        }
+        self.inner.create_dir_all(path)
+    }
+    fn is_file(&self, path: &str) -> Result<bool, PortError> {
+        self.inner.is_file(path)
+    }
+    fn remove_file(&self, path: &str) -> Result<(), PortError> {
+        self.inner.remove_file(path)
+    }
+}
+
+fn settings_path() -> String {
+    let path = BoxedPorts::fake().path;
+    path.join(&path.config_dir(APP_NAME).unwrap(), &[HOST_SETTINGS_FILE])
+}
+
+fn boot(files: &Files) -> CompositionRoot {
+    let mut ports = BoxedPorts::fake();
+    ports.fs = Box::new(files.clone());
+    CompositionRoot::boot_with_ports_deploy_labels(ports, boxed_deploy_fake(), false, None)
+        .expect("the app starts")
+}
+
+fn holding(bytes: impl AsRef<[u8]>) -> Files {
+    let files = Files::default();
+    files.inner.seed(&settings_path(), bytes);
+    files
+}
+
+fn on_disk(files: &Files) -> Vec<u8> {
+    files.inner.read(&settings_path()).unwrap()
+}
+
+/// Settings in which no value is a default.
+fn own() -> Value {
+    json!({
+        "version": HOST_SETTINGS_VERSION, "ui_theme": "dark", "locale": "zh-TW",
+        "project_root": "/work/one", "board_path": "boards/one.json", "agent_active": true,
+        "agent": {
+            "cli": {
+                "selected": "Codex", "live_approved": true,
+                "claude": { "path": "/tools/claude.exe", "args": ["-a"] },
+                "cursor_agent": { "path": "/tools/cursor.exe", "args": ["-b"] },
+                "codex": { "path": "/tools/codex.exe", "args": ["-c"] },
+                "antigravity": { "path": "/tools/anti.exe", "args": ["-d"] },
+            },
+            "mcp": {
+                "transport": "LocalHttpSse", "server_name": "team", "endpoint": "http://127.0.0.1:3920/sse",
+                "approved_tools": ["read"], "secret_token": "own-secret",
+            },
+        },
+    })
+}
+
+fn with(pointer: &str, value: Value) -> Value {
+    let mut settings = own();
+    *settings.pointer_mut(pointer).unwrap() = value;
+    settings
+}
+
+fn in_memory(root: &CompositionRoot) -> Value {
+    serde_json::to_value(root.host_settings()).unwrap()
+}
+
+/// As it is when Live is off.
+fn live_off(mut settings: Value) -> Value {
+    settings["agent_active"] = json!(false);
+    settings["agent"]["cli"]["live_approved"] = json!(false);
+    settings
+}
+
+/// Starting, loading a board and closing change nothing on the disk.
+fn start_and_close(files: &Files) -> CompositionRoot {
+    let before = on_disk(files);
+    let mut root = boot(files);
+    let mut next = root.host_settings().clone();
+    next.board_path = "boards/loaded.json".into();
+    root.set_host_settings_unasked(next).unwrap();
+    assert_eq!(root.host_settings().board_path, "boards/loaded.json");
+    root.shutdown().unwrap();
+    assert!(root.lifecycle.is_stopped());
+    assert_eq!(on_disk(files), before, "the file is as it was");
+    assert_eq!(files.inner.write_count(), 0);
+    boot(files)
+}
+
+#[test]
+fn a_missing_tool_turns_live_off_for_this_session_only() {
+    for (selected, key, name) in TOOLS {
+        for path in ["/gone/tool.exe", "", "  "] {
+            let mut stored = with("/agent/cli/selected", json!(selected));
+            stored["agent"]["cli"][key]["path"] = json!(path);
+            let files = holding(stored.to_string());
+            let root = start_and_close(&files);
+            assert_eq!(in_memory(&root), live_off(stored));
+            assert!(!root.host_settings().cli_settings_for_exec().live_approved);
+            let notice = root.start_notice().unwrap();
+            assert!(notice.contains("Live") && notice.contains(name), "{notice}");
+            let reason = if path.trim().is_empty() { "還沒有填路徑" } else { "找不到" };
+            assert!(notice.contains(reason), "{notice}");
+        }
+    }
+}
+
+#[test]
+fn a_wrong_connection_turns_live_off_for_this_session_only() {
+    for endpoint in ["", "http://127.0.0.1:8788/sse", "http://127.0.0.1:8787"] {
+        let stored = with("/agent/mcp/endpoint", json!(endpoint));
+        let files = holding(stored.to_string());
+        files.inner.seed("/tools/codex.exe", b"");
+        let root = start_and_close(&files);
+        assert_eq!(in_memory(&root), live_off(stored));
+        assert!(root.start_notice().unwrap().contains("MCP"));
+    }
+}
+
+#[test]
+fn valid_settings_start_as_they_are_and_without_a_notice() {
+    for stored in [own(), live_off(with("/agent/cli/codex/path", json!("/gone.exe")))] {
+        let files = holding(stored.to_string());
+        files.inner.seed("/tools/codex.exe", b"");
+        let before = on_disk(&files);
+        let mut root = boot(&files);
+        assert_eq!(in_memory(&root), stored);
+        assert_eq!(root.start_notice(), None);
+        root.shutdown().unwrap();
+        assert_eq!(on_disk(&files), before);
+        // A board that the app loads is stored, as before.
+        let mut root = boot(&files);
+        let mut next = root.host_settings().clone();
+        next.board_path = "boards/loaded.json".into();
+        root.set_host_settings_unasked(next).unwrap();
+        assert_eq!(boot(&files).host_settings().board_path, "boards/loaded.json");
+    }
+}
+
+#[test]
+fn a_further_check_of_the_tool_can_turn_live_off() {
+    let files = holding(own().to_string());
+    files.inner.seed("/tools/codex.exe", b"");
+    let mut root = boot(&files);
+    root.check_live_tool(&|path| {
+        assert_eq!(path, "/tools/codex.exe");
+        Ok(())
+    });
+    assert!(root.host_settings().agent_active && root.start_notice().is_none());
+    root.check_live_tool(&|_| Err("這個路徑不是檔案".into()));
+    assert_eq!(in_memory(&root), live_off(own()));
+    let notice = root.start_notice().unwrap();
+    assert!(notice.contains("Codex 執行檔：這個路徑不是檔案"), "{notice}");
+    // Live is off now: nothing to check.
+    root.check_live_tool(&|_| panic!("not asked"));
+    assert_eq!(root.start_notice().unwrap(), notice);
+    root.shutdown().unwrap();
+    assert_eq!(on_disk(&files), own().to_string().into_bytes());
+}
+
+#[test]
+fn live_can_be_turned_on_again_when_the_path_is_valid() {
+    let files = holding(own().to_string());
+    let mut root = boot(&files);
+    let mut next = root.host_settings().clone();
+    assert!(next.try_activate_agent(root.fs()).is_err(), "still missing");
+    files.inner.seed("/tools/codex.exe", b"");
+    next.try_activate_agent(root.fs()).unwrap();
+    root.set_host_settings(next).unwrap();
+    assert_eq!(root.start_notice(), None);
+    assert_eq!(in_memory(&boot(&files)), own());
+}
+
+#[test]
+fn a_saved_setting_keeps_the_notice_until_the_tool_settings_change() {
+    let files = holding(own().to_string());
+    let mut root = boot(&files);
+    let mut next = root.host_settings().clone();
+    next.ui_theme = "light".into();
+    root.set_host_settings(next.clone()).unwrap();
+    assert!(root.start_notice().is_some());
+    let mut stored = live_off(own());
+    stored["ui_theme"] = json!("light");
+    assert_eq!(serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(), stored);
+    assert_eq!(files.inner.write_count(), 1, "the file is not damaged, no copy");
+    next.agent.cli.codex.path = "/tools/new.exe".into();
+    root.set_host_settings(next).unwrap();
+    assert_eq!(root.start_notice(), None);
+}
+
+fn damaged() -> Vec<Vec<u8>> {
+    let whole = own().to_string();
+    [
+        "", "   ", "{", "null", "[]", "5", "\"text\"", "not json",
+        &whole[..whole.len() / 2],
+    ]
+    .iter()
+    .map(|text| text.as_bytes().to_vec())
+    .chain([vec![0xff, 0xfe, 0x00], vec![0; 64]])
+    .collect()
+}
+
+#[test]
+fn a_damaged_file_starts_with_defaults_and_stays() {
+    for bytes in damaged() {
+        let files = holding(&bytes);
+        let root = start_and_close(&files);
+        assert_eq!(root.host_settings(), &HostSettings::defaults());
+        let notice = root.start_notice().unwrap();
+        assert!(notice.contains(&settings_path()), "{notice}");
+        assert!(notice.contains("預設"), "{notice}");
+    }
+}
+
+#[test]
+fn a_save_over_a_damaged_file_keeps_a_copy_of_it() {
+    let copy = |n: u32| format!("{}.old-{n}", settings_path());
+    for bytes in damaged() {
+        let files = holding(&bytes);
+        files.inner.seed(&copy(1), b"an earlier copy");
+        let mut root = boot(&files);
+        let mut next = root.host_settings().clone();
+        next.ui_theme = "dark".into();
+        root.set_host_settings(next.clone()).unwrap();
+        assert_eq!(files.inner.read(&copy(1)).unwrap(), b"an earlier copy");
+        assert_eq!(files.inner.read(&copy(2)).unwrap(), bytes);
+        assert_eq!(root.start_notice(), None);
+        // The next save is an ordinary one.
+        next.ui_theme = "light".into();
+        root.set_host_settings(next).unwrap();
+        assert!(files.inner.read(&copy(3)).is_err());
+        let again = boot(&files);
+        assert_eq!((again.host_settings().ui_theme.as_str(), again.start_notice()), ("light", None));
+    }
+}
+
+#[test]
+fn a_save_without_a_copy_does_not_touch_a_damaged_file() {
+    let mut files = holding("{");
+    files.unwritable = true;
+    let mut root = boot(&files);
+    let next = HostSettings { ui_theme: "dark".into(), ..HostSettings::defaults() };
+    assert!(root.set_host_settings(next).is_err());
+    assert_eq!(on_disk(&files), b"{");
+    assert_eq!(root.host_settings().ui_theme, "system");
+    assert!(root.start_notice().is_some());
+}
+
+#[test]
+fn an_unreadable_file_starts_with_defaults_and_is_never_replaced() {
+    let mut files = holding(own().to_string());
+    files.unreadable = true;
+    let mut root = start_and_close(&files);
+    assert_eq!(root.host_settings(), &HostSettings::defaults());
+    assert!(root.start_notice().unwrap().contains(&settings_path()));
+    let next = root.host_settings().clone();
+    assert!(root.set_host_settings(next).is_err());
+    assert_eq!(on_disk(&files), own().to_string().into_bytes());
+}
+
+#[test]
+fn without_a_place_for_the_file_the_app_starts_and_says_so() {
+    let files = Files { unwritable: true, ..Files::default() };
+    let mut root = boot(&files);
+    assert_eq!(root.host_settings(), &HostSettings::defaults());
+    let notice = root.start_notice().unwrap();
+    assert!(notice.contains("無法建立") && notice.contains(&settings_path()), "{notice}");
+    root.shutdown().unwrap();
+}
+
+/// A computer that does not say where settings belong.
+struct NoPlace;
+
+impl PathPort for NoPlace {
+    fn config_dir(&self, _: &str) -> Result<String, PortError> {
+        Err(PortError::Other("no home".into()))
+    }
+    fn cache_dir(&self, _: &str) -> Result<String, PortError> {
+        Err(PortError::Other("no home".into()))
+    }
+    fn join(&self, base: &str, parts: &[&str]) -> String {
+        format!("{base}/{}", parts.join("/"))
+    }
+    fn normalize(&self, path: &str) -> String {
+        path.into()
+    }
+}
+
+#[test]
+fn without_a_folder_for_settings_the_app_starts_and_writes_nowhere() {
+    let files = Files::default();
+    let mut ports = BoxedPorts::fake();
+    ports.fs = Box::new(files.clone());
+    ports.path = Box::new(NoPlace);
+    let mut root =
+        CompositionRoot::boot_with_ports_deploy_labels(ports, boxed_deploy_fake(), false, None)
+            .unwrap();
+    assert!(root.start_notice().unwrap().contains("找不到存放設定的資料夾"));
+    let next = root.host_settings().clone();
+    assert!(root.set_host_settings(next).is_err());
+    assert_eq!(files.inner.write_count(), 0);
+}
+
+#[test]
+fn a_damaged_file_that_is_gone_later_needs_no_copy() {
+    let files = holding("{");
+    let mut root = boot(&files);
+    files.inner.remove_file(&settings_path()).unwrap();
+    let next = root.host_settings().clone();
+    root.set_host_settings(next).unwrap();
+    assert_eq!(root.start_notice(), None);
+    assert!(files.inner.read(&format!("{}.old-1", settings_path())).is_err());
+}
+
+#[test]
+fn after_a_save_by_the_user_a_loaded_board_is_stored_again() {
+    for stored in [own().to_string(), "{".into()] {
+        let files = holding(stored);
+        let mut root = boot(&files);
+        let mut next = root.host_settings().clone();
+        root.set_host_settings(next.clone()).unwrap();
+        next.board_path = "boards/loaded.json".into();
+        root.set_host_settings_unasked(next).unwrap();
+        assert_eq!(boot(&files).host_settings().board_path, "boards/loaded.json");
+    }
+}
+
+#[test]
+fn an_unasked_change_follows_the_same_rules() {
+    let mut root = boot(&holding(own().to_string()));
+    let before = root.host_settings().clone();
+    let wrong = HostSettings { board_path: "http://x".into(), ..before.clone() };
+    assert!(root.set_host_settings_unasked(wrong).is_err());
+    assert_eq!(root.host_settings(), &before);
+    root.shutdown().unwrap();
+    assert!(root.set_host_settings_unasked(before).is_err());
+}
+
+#[test]
+fn a_wrong_value_is_replaced_alone_and_named() {
+    for (pointer, value) in [
+        ("/version", json!("four")),
+        ("/ui_theme", json!("neon")),
+        ("/ui_theme", json!(3)),
+        ("/locale", json!("")),
+        ("/locale", Value::Null),
+        ("/project_root", json!("https://example.com/p")),
+        ("/board_path", json!("http://127.0.0.1:8788/")),
+        ("/board_path", json!(["a"])),
+    ] {
+        let stored = with(pointer, value);
+        let files = holding(stored.to_string());
+        files.inner.seed("/tools/codex.exe", b"");
+        let root = start_and_close(&files);
+        let mut expected = own();
+        let defaults = serde_json::to_value(HostSettings::defaults()).unwrap();
+        *expected.pointer_mut(pointer).unwrap() = defaults.pointer(pointer).unwrap().clone();
+        assert_eq!(in_memory(&root), expected, "{pointer}");
+        let notice = root.start_notice().unwrap();
+        assert!(notice.contains(&pointer[1..].replace('/', ".")), "{notice}");
+        assert!(notice.contains(&settings_path()), "{notice}");
+    }
+}
+
+#[test]
+fn a_wrong_tool_value_also_turns_live_off() {
+    for (pointer, value) in [
+        ("/agent/cli/selected", json!("OtherTool")),
+        ("/agent/cli/claude/path", json!(7)),
+        ("/agent/cli/codex/args", json!("-c")),
+        ("/agent/mcp/transport", json!("Pigeon")),
+        ("/agent/mcp/secret_token", json!({ "hidden": "own-secret" })),
+        ("/agent_active", json!("yes")),
+    ] {
+        let stored = with(pointer, value);
+        let files = holding(stored.to_string());
+        // Whatever tool is used instead, it must not start.
+        files.inner.seed("/tools/claude.exe", b"");
+        files.inner.seed("/tools/codex.exe", b"");
+        files.inner.seed("claude", b"");
+        let root = start_and_close(&files);
+        let mut expected = live_off(own());
+        let defaults = serde_json::to_value(HostSettings::defaults()).unwrap();
+        *expected.pointer_mut(pointer).unwrap() = defaults.pointer(pointer).unwrap().clone();
+        assert_eq!(in_memory(&root), expected, "{pointer}");
+        let notice = root.start_notice().unwrap();
+        assert!(notice.contains(&pointer[1..].replace('/', ".")), "{notice}");
+        assert!(!notice.contains("own-secret"));
+        assert_eq!(notice.contains("Live"), pointer != "/agent_active", "{notice}");
+    }
+    // A whole part that is something else.
+    let files = holding(with("/agent", json!("none")).to_string());
+    let root = start_and_close(&files);
+    assert_eq!(root.host_settings().agent, HostSettings::defaults().agent);
+    assert!(!root.host_settings().agent_active);
+    assert_eq!(root.host_settings().locale, "zh-TW");
+}
+
+#[test]
+fn an_older_file_keeps_what_it_has() {
+    // Parts that were added later are missing.
+    let files = holding(r#"{"version":1,"ui_theme":"dark","locale":"ja"}"#);
+    let root = boot(&files);
+    let expected = HostSettings {
+        version: 1,
+        ui_theme: "dark".into(),
+        locale: "ja".into(),
+        ..HostSettings::defaults()
+    };
+    assert_eq!((root.host_settings(), root.start_notice()), (&expected, None));
+
+    for (pointer, key, live) in [
+        ("", "version", true),
+        ("", "ui_theme", true),
+        ("/agent/cli", "antigravity", false),
+        ("/agent/cli/codex", "args", false),
+        ("/agent/cli", "selected", false),
+        ("/agent/mcp", "approved_tools", false),
+        ("", "agent", false),
+    ] {
+        let mut stored = own();
+        stored.pointer_mut(pointer).unwrap().as_object_mut().unwrap().remove(key);
+        let files = holding(stored.to_string());
+        for program in ["/tools/codex.exe", "/tools/claude.exe"] {
+            files.inner.seed(program, b"");
+        }
+        let root = start_and_close(&files);
+        let mut expected = if live { own() } else { live_off(own()) };
+        let whole = format!("{pointer}/{key}");
+        let defaults = serde_json::to_value(HostSettings::defaults()).unwrap();
+        *expected.pointer_mut(&whole).unwrap() = defaults.pointer(&whole).unwrap().clone();
+        assert_eq!(in_memory(&root), expected, "{whole}");
+        assert!(root.start_notice().is_some(), "{whole}");
+    }
+}
+
+#[test]
+fn a_newer_file_and_one_from_an_editor_start() {
+    let mut newer = own();
+    newer["version"] = json!(99);
+    newer["later"] = json!({ "a": 1 });
+    let text = newer.to_string();
+    for bytes in [text.clone(), format!("\u{feff}{text}")] {
+        let files = holding(&bytes);
+        files.inner.seed("/tools/codex.exe", b"");
+        let mut root = boot(&files);
+        assert_eq!(root.host_settings().locale, "zh-TW");
+        assert!(root.host_settings().agent_active);
+        assert_eq!(root.start_notice(), None);
+        root.shutdown().unwrap();
+        assert_eq!(on_disk(&files), bytes.into_bytes());
+    }
+}
