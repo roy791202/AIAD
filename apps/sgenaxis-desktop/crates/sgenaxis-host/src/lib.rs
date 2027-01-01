@@ -85,7 +85,9 @@ pub use project_new::{
     create_new_project_root, create_new_project_under, join_new_project_path,
     normalize_new_project_path, normalize_project_folder_name,
 };
-pub use document_save::{Replaces, SavedDocument, DOCUMENT_CHANGED};
+pub use document_save::{
+    save_document_with_backup_in, BackupFolder, Replaces, SavedDocument, DOCUMENT_CHANGED,
+};
 pub use scene_doc::{
     has_scene, load_scene_text, normalize_scene_rel, save_scene_text, scene_file_exists, DEFAULT_SGML_REL,
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,

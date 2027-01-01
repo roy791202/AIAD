@@ -567,8 +567,6 @@ struct FakeGitWriteState {
     switched: HashMap<String, String>,
     /// repo → last approved local identity (`user.name`, `user.email`).
     identity: HashMap<String, (String, String)>,
-    /// repo → last approved root `.gitignore` contents.
-    ignore: HashMap<String, String>,
     /// repo → last approved stash apply selector.
     stash_apply: HashMap<String, String>,
     /// repo → last approved stash pop selector.
@@ -719,12 +717,6 @@ impl FakeGitWrite {
     pub fn last_identity(&self, repo: &str) -> Option<(String, String)> {
         let st = self.inner.lock().expect("fake git write lock");
         st.identity.get(&Self::key(repo)).cloned()
-    }
-
-    /// Last approved root `.gitignore` contents for `repo`, if any.
-    pub fn last_ignore(&self, repo: &str) -> Option<String> {
-        let st = self.inner.lock().expect("fake git write lock");
-        st.ignore.get(&Self::key(repo)).cloned()
     }
 
     /// Last stash selector an approved apply recorded for `repo`, if any.
@@ -1163,25 +1155,6 @@ impl GitWritePort for FakeGitWrite {
             .map_err(|e| PortError::Other(e.to_string()))?;
         st.identity
             .insert(Self::key(repo), (name.to_string(), email.to_string()));
-        Ok(())
-    }
-
-    fn set_ignore(
-        &self,
-        repo: &str,
-        contents: &str,
-        approval: GitWriteApproval,
-    ) -> Result<(), PortError> {
-        if !approval.is_granted() {
-            return Err(PortError::PermissionDenied(
-                GIT_WRITE_NOT_APPROVED_MSG.into(),
-            ));
-        }
-        let mut st = self
-            .inner
-            .lock()
-            .map_err(|e| PortError::Other(e.to_string()))?;
-        st.ignore.insert(Self::key(repo), contents.to_string());
         Ok(())
     }
 
@@ -2191,8 +2164,8 @@ impl GitWritePort for FakeGitWrite {
                 GIT_WRITE_NOT_APPROVED_MSG.into(),
             ));
         }
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty conflict path".into()));
         }
         if crate::git_write::conflict_path_out_of_scope(rel) {

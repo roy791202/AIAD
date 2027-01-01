@@ -483,7 +483,8 @@ pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
         )
 }
 
-pub(crate) fn conflict_markers_present(text: &str) -> bool {
+/// Text that a merge left in a file for somebody to resolve.
+pub fn conflict_markers_present(text: &str) -> bool {
     text.lines().any(|line| {
         line.starts_with("<<<<<<<") || line.starts_with(">>>>>>>") || line.starts_with("=======")
     })
@@ -534,15 +535,6 @@ impl GitWritePort for GatedGitWrite {
         _repo: &str,
         _name: &str,
         _email: &str,
-        _approval: GitWriteApproval,
-    ) -> Result<(), PortError> {
-        Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
-    }
-
-    fn set_ignore(
-        &self,
-        _repo: &str,
-        _contents: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))
