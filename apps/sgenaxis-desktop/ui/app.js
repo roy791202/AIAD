@@ -189,6 +189,8 @@
     "settings.draft": "僅存草稿（DryRun）",
     "settings.revoke": "切回 DryRun",
     "settings.project": "檢視投影",
+    "start-notice.settings": "開啟設定",
+    "start-notice.close": "關閉這則通知",
   };
 
   const toastRoot = document.getElementById("toast-root");
@@ -1669,8 +1671,28 @@
     await onProjectBound(path, { replace: replace });
   }
 
+  let startNotice = "";
+  let closedStartNotice = "";
+
+  /** PD-START-INVALID-TOOL-01: what the host says about the settings that the app started with. */
+  function showStartNotice(text) {
+    startNotice = text || "";
+    const box = document.getElementById("start-notice");
+    const said = document.getElementById("start-notice-text");
+    if (!box || !said) return;
+    const hidden = !startNotice || startNotice === closedStartNotice;
+    if (!hidden && said.textContent !== startNotice) said.textContent = startNotice;
+    box.hidden = hidden;
+  }
+
+  function closeStartNotice() {
+    closedStartNotice = startNotice;
+    showStartNotice(startNotice);
+  }
+
   function applyProjectBindingFromDto(dto) {
     if (!dto) return;
+    showStartNotice(dto.start_notice);
     const previousDocumentRoot = cachedProjectRoot;
     cachedProjectRoot = (dto.project_root || "").trim();
     cachedBoardPath = (dto.board_path || "").trim();
@@ -16481,6 +16503,14 @@
       }
       if (cmd === "agent.cancel") {
         cmdCancelRun();
+        return;
+      }
+      if (cmd === "start-notice.settings") {
+        showPanel("settings");
+        return;
+      }
+      if (cmd === "start-notice.close") {
+        closeStartNotice();
         return;
       }
       if (cmd === "settings.activate") {
