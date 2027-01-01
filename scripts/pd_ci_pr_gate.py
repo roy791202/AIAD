@@ -40,6 +40,8 @@ PR_TEST_SUBSET = {
     "tests/test_validate_board_copies.py": 2,
     # PD-GUARD-HARDEN-01: the checks do not depend on settings or same-named files in the PR.
     "tests/test_guard_isolated_checks.py": 88,
+    # PD-GUARD-BOARD-SCOPE-01: a Task PR changes only the board cards that belong to it.
+    "tests/test_ai_dev_guard_board_scope.py": 141,
 }
 SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 

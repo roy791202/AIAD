@@ -121,7 +121,7 @@ def repo(tmp_path: Path) -> Path:
     (r / GUARD_DIR).mkdir(parents=True)
     (r / "docs").mkdir()
     (r / "scripts").mkdir()
-    for name in ("guard.ps1", "validate-board.ps1"):
+    for name in ("guard.ps1", "validate-board.ps1", "board-scope.ps1"):
         shutil.copy2(ROOT / GUARD_DIR / name, r / GUARD_DIR / name)
     shutil.copy2(ROOT / "scripts" / "check_added_test_disables.py", r / "scripts" / "check_added_test_disables.py")
     (r / "README.md").write_text("fixture\n", encoding="utf-8")
@@ -928,7 +928,8 @@ def test_should_fail_when_story_has_only_case_twin_of_named_story(repo: Path) ->
 # A normal-mode PR (no board-closeout label, not release/hotfix) whose changed files are exactly
 # docs/board.json and that maps to an In Review+Green Task may only touch THAT Task: notes/history
 # append-only, never move it to Done, never add/delete/modify any other card, top-level only
-# updatedAt (Test-BoardTaskUpdate). Code PRs (any non-board file changed) are unaffected (D1).
+# updatedAt (Test-BoardTaskUpdate). Code PRs (any non-board file changed): see
+# test_ai_dev_guard_board_scope.py.
 
 def _run_normal(repo: Path, title: str = f"chore(board): progress ({TASK})",
                 **kw: object) -> subprocess.CompletedProcess:
@@ -970,15 +971,17 @@ def test_should_pass_when_board_only_changes_top_level_updated_at(repo: Path) ->
     assert p.returncode == 0, _out(p)
 
 
-# D1: code PRs (a non-board file changed) are NOT subject to the new base diff
+# Code PRs (a non-board file changed) have a check of their own. Until PD-GUARD-BOARD-SCOPE-01
+# they had none (D1); the Owner changed that on 2027-01-01.
 
-def test_should_not_apply_base_diff_when_code_pr_also_edits_board(repo: Path) -> None:
+def test_should_fail_when_code_pr_also_closes_another_card(repo: Path) -> None:
     board = _close(_base_board(), OTHER)  # moves OTHER to Done via the board
     (repo / "README.md").write_text("changed\n", encoding="utf-8")
     _head(repo, board)
     p = _run_normal(repo, title=f"feat: work ({TASK})")
-    assert p.returncode == 0, _out(p)
-    assert "不可修改對應以外的卡片" not in _out(p)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}.status: 不是對應的 Task" in _out(p)
+    assert "不可修改對應以外的卡片" not in _out(p)  # the message of board-only PRs
 
 
 # attack surface H: board-only PR that mutates ANOTHER card

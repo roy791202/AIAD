@@ -37547,6 +37547,53 @@
       ]
     },
     {
+      "id": "PD-GUARD-BOARD-SCOPE-01",
+      "level": "Task",
+      "title": "guard：對應到 Task 的 PR 只可改自己的看板卡",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2027-01-01T21:25:42+08:00",
+      "startedAt": "2027-01-01T21:25:42+08:00",
+      "updatedAt": "2027-01-01T22:45:58+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/477",
+      "estimate": {
+        "hours": 5
+      },
+      "notes": [
+        {
+          "at": "2027-01-01T21:25:42+08:00",
+          "by": "dev-agent",
+          "text": "Owner 於 2027-01-01 決定五項規則：1) 新標籤 story-evidence（Owner 加）才可把情境轉成 Green、增加測試、追加 Story 備註。2) 不可對別張 Task 的情境加測試。3) 後續工單需要 spec-change 標籤。4) release/、hotfix/ 分支也要檢查，只可改 Deployment 卡。5) 對應到兩張 Task，或分支與標題不是同一張，就拒絕。"
+        },
+        {
+          "at": "2027-01-01T22:45:58+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。新增 .github/ai-dev-guard/board-scope.ps1，由 guard.ps1 呼叫；規則見 ai-dev-pipeline 的 roles-and-gates.md。結案、Story 驗收、只改看板的 PR 規則不變；每一種 PR 都檢查欄位名稱不可重複、寫法要和格式定義相同。新測試 141 條；既有的 1 條測試原本確認程式 PR 不比對，依本次決定改為確認會被拒絕。重播最近 70 個已合併 PR：對應到 Task 的 55 個中 49 個通過、6 個依新規則拒絕。75 種變異都抓得到，已還原。需要 Owner 加 guard-change 標籤，並建立 story-evidence 標籤。需獨立 TDD 驗證與獨立高階審查。無 BDD 情境（CI 工具卡）。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-01T21:25:42+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立。"
+        },
+        {
+          "at": "2027-01-01T22:45:58+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #477；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-CI-RUNNER-TIMING-01",
       "level": "Task",
       "title": "讓啟動程式的時限測試在平行執行時也可靠（authority-runner）",
