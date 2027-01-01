@@ -2767,7 +2767,7 @@
     el.hidden = true;
   }
 
-  /** Push result or refusal: same line, but visible in the Git panel. */
+  /** The result or refusal of a push or of a saved file: same line, but visible. */
   function showGitPushStatus(msg, isError) {
     setGitStatusLine(msg, isError);
     const el = document.getElementById("git-status-line");
@@ -2849,6 +2849,7 @@
       url: payload.url,
       path: payload.path,
       contents: payload.contents,
+      digest: payload.digest,
       patch: payload.patch,
       contentHash: payload.contentHash,
     };
@@ -3225,6 +3226,41 @@
     }
   }
 
+  /** Before a save replaces a file that somebody else has changed. */
+  async function confirmGitFileOverwrite(rel) {
+    const answer = await window.UnsavedChanges.choose({
+      title: "檔案已變更，要覆蓋嗎？",
+      text: "這個檔案在你編輯期間被改過，所以沒有覆蓋。繼續的話，會先把目前的內容備份到這個儲存庫的 .git 資料夾，再寫入你的內容。",
+      items: [rel],
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "overwrite", label: "備份並覆蓋" },
+      ],
+      focus: "cancel",
+    });
+    return answer === "overwrite";
+  }
+
+  /**
+   * Saves `rel` over the version `args.expected_digest`. When the file has another one, the
+   * user is asked, and the save names the version from before the question. `now` finds
+   * { digest, note } of the file in a summary.
+   */
+  async function saveGitFile(command, args, rel, now) {
+    const refused = (message) => ({ ok: false, message: rel + " 沒有寫入：" + message });
+    for (;;) {
+      showGitPushStatus("正在儲存 " + rel + "…", false);
+      const dto = await invoke(command, { args: args });
+      if (!dto || dto.ok || !/檔案已變更/.test(dto.message)) return dto;
+      const summary = await invoke("git_workbench_summary", { repo: args.repo, logLimit: 12 });
+      const found = now(summary || {});
+      if (!found) return refused("目前不在衝突狀態。");
+      if (found.note) return refused(found.note);
+      if (!(await confirmGitFileOverwrite(rel))) return dto;
+      args = { ...args, expected_digest: found.digest };
+    }
+  }
+
   async function confirmGitApprove() {
     if (!pendingGitWrite || !invoke) {
       hideGitApprove();
@@ -3354,16 +3390,23 @@
       } else if (op === "ignore") {
         const ignoreEl = document.getElementById("git-approve-ignore");
         const ignore = ignoreEl && ignoreEl.value != null ? ignoreEl.value : "";
-        const dto = await invoke("git_write_ignore", {
-          args: { repo: repo, ignore: ignore, approved: true },
-        });
+        const digest = pendingGitWrite.digest;
         hideGitApprove();
+        const dto = await saveGitFile(
+          "git_write_ignore",
+          { repo: repo, ignore: ignore, expected_digest: digest, approved: true },
+          ".gitignore",
+          function (summary) {
+            const now = summary.settings;
+            return now && { digest: now.ignore_digest, note: now.ignore_note };
+          }
+        );
         if (dto && dto.ok) {
-          setGitStatusLine("已寫入根目錄 .gitignore（經 GitWritePort；未停止追蹤）", false);
           toast(".gitignore 已儲存");
           await cmdGitRefresh();
+          showGitPushStatus(dto.message, false);
         } else {
-          setGitStatusLine(
+          showGitPushStatus(
             ".gitignore 失敗：" + ((dto && dto.message) || "unknown"),
             true
           );
@@ -4082,29 +4125,30 @@
           setGitStatusLine("未指定衝突路徑，未儲存", true);
           return;
         }
-        const dto = await invoke("git_write_conflict_save", {
-          args: {
-            repo: repo,
-            path: path,
-            contents: pendingGitWrite.contents || "",
-            approved: true,
-          },
-        });
+        const args = {
+          repo: repo,
+          path: path,
+          contents: pendingGitWrite.contents,
+          expected_digest: pendingGitWrite.digest,
+          approved: true,
+        };
         hideGitApprove();
-        if (dto && dto.ok) {
-          setGitStatusLine("已儲存並暫存 " + path + "（經 GitWritePort；git add -- path）", false);
-          toast("Conflict save 完成");
-          await cmdGitRefresh();
-        } else {
-          setGitStatusLine(
-            "conflict save 失敗：" +
-              ((dto && dto.message) || "unknown") +
-              "（衝突狀態依 Git 真實結果保留）",
-            true
-          );
-          toast("Conflict save 失敗（未假裝成功）");
-          await cmdGitRefresh();
-        }
+        const dto = await saveGitFile("git_write_conflict_save", args, path, function (summary) {
+          const files = (summary.conflict && summary.conflict.files) || [];
+          return files.find((f) => f.path === path);
+        });
+        const ok = !!(dto && dto.ok);
+        if (ok && window.EluSlotGitUxMock) window.EluSlotGitUxMock.draftSaved(path, args.contents);
+        toast(ok ? "Conflict save 完成" : "Conflict save 失敗（未假裝成功）");
+        await cmdGitRefresh();
+        showGitPushStatus(
+          ok
+            ? dto.message
+            : "conflict save 失敗：" +
+                ((dto && dto.message) || "unknown") +
+                "（衝突狀態依 Git 真實結果保留）",
+          !ok
+        );
       } else if (op === "conflict-continue") {
         const dto = await invoke("git_write_conflict_continue", {
           args: { repo: repo, approved: true },
@@ -4168,6 +4212,9 @@
     } catch (err) {
       hideGitApprove();
       if (op === "push") showGitPushStatus("push 失敗：" + String(err) + "；本機保留", true);
+      else if (op === "conflict-save" || op === "ignore") {
+        showGitPushStatus("寫入失敗：" + String(err), true);
+      }
       else setGitStatusLine("寫入失敗：" + String(err), true);
       toast("Git 寫入失敗（本機保留）");
     }
@@ -4679,10 +4726,11 @@
             email: emailEl ? emailEl.value : "",
           });
         },
-        saveIgnore: function () {
+        saveIgnore: function (digest) {
           const ignoreEl = document.getElementById("git-ux-ignore");
           showGitApprove("ignore", {
             ignore: ignoreEl ? ignoreEl.value : "",
+            digest: digest,
           });
         },
         stashApply: function (stash) { showGitApprove("stash-apply", { stash: stash }); },
@@ -4800,10 +4848,11 @@
           });
         },
         remotePush: function (remote) { requestGitPush(remote); },
-        conflictSave: function (path, contents) {
+        conflictSave: function (path, contents, digest) {
           showGitApprove("conflict-save", {
             path: path || "",
-            contents: contents || "",
+            contents: contents,
+            digest: digest,
           });
         },
         conflictContinue: function () {

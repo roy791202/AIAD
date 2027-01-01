@@ -10,7 +10,7 @@
 ## A. 實測（獨立 TDD 代理，一律執行）
 1. 核對測試與 TDD 封包一致（斷言、預期值沒被削弱、沒新增 skip、RED 證據存在）——[bdd-tdd.md](../.agents/skills/ai-dev-pipeline/references/bdd-tdd.md)。
 2. 重跑自動化測試（含分層依賴檢查、覆蓋率、安全與錯誤情境、有預算的效能回歸）；能在多個平台跑就各跑一次。
-3. 依封包的介面實測步驟**實際操作產品介面**，每步截圖、關鍵流程錄影，存到證據位置（[project.md](../.agents/skills/ai-dev-pipeline/references/project.md)）。
+3. 依封包的介面實測步驟**實際操作產品介面**，每步截圖、關鍵流程錄影，存到證據位置（[project.md](../.agents/skills/ai-dev-pipeline/references/project.md)）。UI 編輯器要看什麼見 [ai-dev-ui-editor-tests](../.agents/skills/ai-dev-ui-editor-tests/SKILL.md)；「參考」案例不判 PASS／FAIL。
 4. 逐項記 PASS／FAIL；無法執行記 NOT RUN 並寫原因，不得偽造 PASS。
 5. 寫驗收報告，結論 `TDD_PASS` 或 `TDD_FAIL`；FAIL 附失敗步驟與截圖退回實作期。
 

@@ -101,16 +101,14 @@
 //! - Error text is credential-redacted.
 
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
 
 use crate::git_write::{git_error_redacted, GIT_WRITE_NOT_APPROVED_MSG};
-
-/// Root `.gitignore` is a text file; keep a hard cap so the UI cannot dump unbounded bytes.
-const MAX_GITIGNORE_BYTES: usize = 1_048_576;
+use crate::std_git::{confirm_conflict, StdGit};
 
 /// Override user config (`tagOpt`, `pruneTags`, `fetch.recurseSubmodules`) that
 /// would make a fetch write tags or other repositories.
@@ -230,20 +228,6 @@ impl StdGitWrite {
             ));
         }
         Ok(())
-    }
-
-    fn write_root_gitignore(repo: &str, contents: &str) -> Result<(), PortError> {
-        if repo.trim().is_empty() {
-            return Err(PortError::InvalidPath("empty git repo path".into()));
-        }
-        if contents.len() > MAX_GITIGNORE_BYTES {
-            return Err(PortError::Other("gitignore too large".into()));
-        }
-        if contents.contains('\0') {
-            return Err(PortError::Other("gitignore must be text".into()));
-        }
-        let path = Path::new(repo).join(".gitignore");
-        fs::write(&path, contents).map_err(|e| PortError::Io(e.to_string()))
     }
 
     fn require_stash_selector(stash_ref: &str) -> Result<(), PortError> {
@@ -599,11 +583,17 @@ impl StdGitWrite {
 
     fn reject_unresolved_markers(repo: &str, rel: &str) -> Result<(), PortError> {
         let path = Path::new(repo).join(rel);
-        let text = fs::read_to_string(&path).map_err(|e| PortError::Io(e.to_string()))?;
-        if crate::git_write::conflict_markers_present(&text) {
-            return Err(PortError::Git(
-                "conflict markers still present; not staged".into(),
-            ));
+        let refuse = |reason: &str| Err(PortError::Other(format!("{rel} {reason}")));
+        let bytes = match fs::read(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return refuse("檔案不存在，沒有暫存。"),
+            Err(e) => return Err(PortError::Io(e.to_string())),
+            Ok(bytes) => bytes,
+        };
+        if bytes.contains(&0) {
+            return refuse("是二進位檔，請用其他工具解決衝突。");
+        }
+        if crate::git_write::conflict_markers_present(&String::from_utf8_lossy(&bytes)) {
+            return refuse("還有衝突標記，沒有暫存。");
         }
         Ok(())
     }
@@ -738,18 +728,6 @@ impl GitWritePort for StdGitWrite {
             ],
         )?;
         Ok(())
-    }
-
-    fn set_ignore(
-        &self,
-        repo: &str,
-        contents: &str,
-        approval: GitWriteApproval,
-    ) -> Result<(), PortError> {
-        Self::require_approval(approval)?;
-        // Direct file write at `<repo>/.gitignore`. Never `git rm --cached`,
-        // never `git update-index`, never stop tracking existing files.
-        Self::write_root_gitignore(repo, contents)
     }
 
     fn stash_apply(
@@ -1407,12 +1385,11 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        Self::require_conflict_path(rel)?;
-        self.require_conflict_kind(repo)?;
-        Self::reject_unresolved_markers(repo, rel)?;
-        // One path only: `git add -- <path>`. Never `-A` / `.` / `--all`.
-        self.run(repo, &["add", "--", rel])?;
+        Self::require_conflict_path(path)?;
+        confirm_conflict(&StdGit::with_program(&self.program), repo, path)?;
+        Self::reject_unresolved_markers(repo, path)?;
+        // One path only, never a pattern: `git add -- <path>`. Never `-A` / `.` / `--all`.
+        self.run(repo, &["--literal-pathspecs", "add", "--", path])?;
         Ok(())
     }
 

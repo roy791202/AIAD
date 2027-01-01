@@ -17,6 +17,7 @@ pub mod fake;
 pub mod ess_codec;
 pub mod git_summary;
 pub mod git_write;
+pub mod text_form;
 
 // IO-PREREQ Skeleton only; Windows adapter is not connected to HOST or UI.
 #[cfg(all(windows, feature = "std-adapters"))]
@@ -86,6 +87,8 @@ mod tests_swap;
 mod tests_git;
 #[cfg(test)]
 mod tests_git02;
+#[cfg(all(test, feature = "std-adapters"))]
+mod tests_git_file_state;
 #[cfg(all(test, feature = "std-adapters"))]
 mod tests_git_fetch_scope;
 #[cfg(all(test, feature = "std-adapters"))]

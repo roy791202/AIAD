@@ -49,7 +49,7 @@ description: >-
 |---|---|---|
 | Git | `#panel-git`（初始化、remote、upstream、cherry-pick、merge-ff，審批閘門） | [ux-git.md](references/ux-git.md) |
 | 發派工作 | `#panel-board`＋`#panel-agent`（含 deploy／listen／report 子段） | [ux-work-dispatch.md](references/ux-work-dispatch.md) |
-| Designer | `#panel-uidesign`（放置、拖曳、吸附、Inspector、存讀） | [ux-designer.md](references/ux-designer.md) |
+| Designer | `#panel-uidesign`（放置、拖曳、吸附、Inspector、存讀）；逐功能案例見 [ai-dev-ui-editor-tests](../ai-dev-ui-editor-tests/SKILL.md) | [ux-designer.md](references/ux-designer.md) |
 | 架構圖 | `#panel-arch`（DAG 編輯、Inspector 數值、esml 存讀與匯入） | [ux-architecture.md](references/ux-architecture.md) |
 
 > `#panel-settings`（設定）暫不收，之後需要時另開 `ux-settings.md`；偏好的參數範圍現於 `ui-parameters.md` §2.1。
