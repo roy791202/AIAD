@@ -41,8 +41,10 @@ pub enum RefusedBecause {
     NotApproved,
     /// It could not be found out whether the Owner approved it.
     NotKnown,
+    /// No such version is registered, and the Owner did not approve that it is revoked, or
+    /// it could never be registered.
     NoSuchGrant,
-    /// A field is not in its form.
+    /// Another field is not in its form.
     NotValid,
 }
 
@@ -128,10 +130,10 @@ impl Revocations {
         revocation: &Revocation,
         grant: Option<&Grant>,
     ) -> Result<(), PortError> {
-        let because = match grant {
-            None => RefusedBecause::NoSuchGrant,
-            Some(_) if !is_valid(revocation) => RefusedBecause::NotValid,
-            Some(grant) => match (self.approved)(&revocation.approval_ref, Some(grant)) {
+        let (because, why) = match check(revocation) {
+            Err(refusal) => refusal,
+            Ok(()) => match (self.approved)(&revocation.approval_ref, grant) {
+                // Registered or not: then it never will be.
                 Ok(Some(fields)) if is_covered(revocation, &fields) => {
                     let record = RevocationRecord::Revoked(revocation.clone());
                     // Asked for again, after an answer that was lost.
@@ -140,20 +142,32 @@ impl Revocations {
                     }
                     return self.append(record);
                 }
-                Ok(_) => RefusedBecause::NotApproved,
-                Err(_) => RefusedBecause::NotKnown,
+                Ok(_) if grant.is_none() => (
+                    RefusedBecause::NoSuchGrant,
+                    "this version is not registered, and its revocation is not approved",
+                ),
+                Ok(_) => (
+                    RefusedBecause::NotApproved,
+                    "the revocation is not approved as it is",
+                ),
+                Err(_) => (
+                    RefusedBecause::NotKnown,
+                    "it is not known whether the revocation is approved",
+                ),
             },
         };
         let version = grant.map(|grant| grant.version);
-        Err(self.refuse(grant.map(|g| g.grant_id.clone()), version, because))
+        let grant_id = grant.map(|grant| grant.grant_id.clone());
+        Err(self.refuse(grant_id, version, because, why))
     }
 
-    /// The error to answer with: that it is refused, or that this could not be recorded.
+    /// The error to answer with: why it is refused, or that this could not be recorded.
     pub(super) fn refuse(
         &self,
         grant_id: Option<String>,
         version: Option<u64>,
         because: RefusedBecause,
+        why: &str,
     ) -> PortError {
         let record = RevocationRecord::Refused {
             grant_id,
@@ -161,7 +175,7 @@ impl Revocations {
             because,
         };
         match self.append(record) {
-            Ok(()) => rejected("a revocation needs proof that covers it"),
+            Ok(()) => rejected(why),
             Err(error) => error,
         }
     }
@@ -188,22 +202,38 @@ impl Revocations {
             record,
         };
         add(&self.path, &entry.to_line())?;
-        match replay(&self.read()?, Some(&entry.id))? {
-            (_, true) => Ok(()),
-            _ => Err(unavailable("revocations have lost what was written")),
-        }
+        outcome_of(&self.read()?, &entry.id)
     }
 }
 
-fn is_valid(revocation: &Revocation) -> bool {
-    let texts = [
-        &revocation.grant_id,
-        &revocation.reason,
-        &revocation.approval_ref,
-    ];
-    texts.iter().all(|t| is_clear_text(t) && t.trim() == *t)
-        && (1..=i64::MAX as u64).contains(&revocation.version)
-        && utc_instant(&revocation.revoked_at).is_some()
+/// Whether the line with this ID is there after it was written.
+fn outcome_of(text: &str, id: &str) -> Result<(), PortError> {
+    match replay(text, Some(id))? {
+        (_, true) => Ok(()),
+        _ => Err(unavailable("revocations have lost what was written")),
+    }
+}
+
+/// What a revocation has to be like by itself. The texts never repeat what it says.
+fn check(revocation: &Revocation) -> Result<(), (RefusedBecause, &'static str)> {
+    let is_clear = |text: &str| is_clear_text(text) && text.trim() == text;
+    let grant_id = &revocation.grant_id;
+    let could_be_registered = is_clear(grant_id)
+        && !grant_id.contains('*')
+        && (1..=i64::MAX as u64).contains(&revocation.version);
+    let not_valid = |why| Err((RefusedBecause::NotValid, why));
+    if !could_be_registered {
+        let why = "ID and version are none that could be a grant";
+        Err((RefusedBecause::NoSuchGrant, why))
+    } else if !is_clear(&revocation.reason) {
+        not_valid("the reason is not one line of visible text, without blanks around it")
+    } else if utc_instant(&revocation.revoked_at).is_none() {
+        not_valid("the time of the revocation is not in RFC 3339 and UTC")
+    } else if !is_clear(&revocation.approval_ref) {
+        not_valid("the reference to the approval is not valid")
+    } else {
+        Ok(())
+    }
 }
 
 /// Whether the approved file says just this: each field once, and nothing else.
@@ -312,7 +342,7 @@ impl Entry {
                 revoked_at: text(&revoked["revoked_at"])?,
                 approval_ref: text(&revoked["approval_ref"])?,
             };
-            RevocationRecord::Revoked(Some(revocation).filter(is_valid)?)
+            RevocationRecord::Revoked(Some(revocation).filter(|it| check(it).is_ok())?)
         } else {
             let mut reasons = REASONS.iter();
             RevocationRecord::Refused {
@@ -327,5 +357,35 @@ impl Entry {
             record,
         };
         (entry.to_line() == line).then_some(entry)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(id: &str, after: usize) -> String {
+        let record = RevocationRecord::Refused {
+            grant_id: None,
+            version: None,
+            because: RefusedBecause::NoProof,
+        };
+        let id = id.to_owned();
+        Entry { id, after, record }.to_line()
+    }
+
+    /// The disk said that the line is written, but it is not there afterwards.
+    #[test]
+    fn s_p3_05_8_own_line_not_found_is_no_success() {
+        let text = format!("{HEADER}{}", line("a", HEADER.len()));
+        assert_eq!(outcome_of(&text, "a"), Ok(()));
+        let lost = Err(unavailable("revocations have lost what was written"));
+        for other in [HEADER, &text] {
+            assert_eq!(outcome_of(other, "b"), lost);
+        }
+        // Someone else is still writing behind it.
+        assert_eq!(outcome_of(&format!("{text}{{\"id"), "a"), Ok(()));
+        assert!(outcome_of(&format!("{text}{{\"id"), "b").is_err());
+        assert!(outcome_of("", "a").is_err());
     }
 }

@@ -76,10 +76,10 @@ impl FileRegistry {
         Ok(registry)
     }
 
-    /// Takes one version of a grant back for good, if the Owner approved just that. Whether
-    /// or not it is the latest version, no other one is affected. What is refused is recorded
-    /// and changes nothing else; after an error that is not a rejection it is open whether
-    /// the version is revoked.
+    /// Takes one version of a grant back for good, if the Owner approved just that. It does
+    /// not have to be registered, and then it cannot be any more. No other version is
+    /// affected. What is refused is recorded and changes nothing else; after an error that is
+    /// not a rejection it is open whether the version is revoked.
     pub fn revoke_approved(&mut self, revocation: &Revocation) -> Result<(), PortError> {
         let grants = self.read()?.grants()?;
         let grant = grants
@@ -139,7 +139,7 @@ impl RegistryPort for FileRegistry {
         if !self.repositories.contains(&grant.resource) {
             return Err(rejected("resource is not the name of a listed repository"));
         }
-        // Only if this file lost the version, as no other one can be revoked.
+        // The Owner can revoke a version before it gets here, or after this file lost it.
         if self.revocations.revoked()?.contains(&key_of(&grant)) {
             return Err(rejected("this version is revoked"));
         }
@@ -167,8 +167,11 @@ impl RegistryPort for FileRegistry {
         let grants = self.read()?.grants()?;
         let grant = grants.0.iter().find(|g| g.grant_id == grant_id);
         let grant_id = grant.map(|g| g.grant_id.clone());
-        let because = RefusedBecause::NoProof;
-        Err(self.revocations.refuse(grant_id, None, because))
+        let (because, why) = (
+            RefusedBecause::NoProof,
+            "a revocation needs proof that covers it",
+        );
+        Err(self.revocations.refuse(grant_id, None, because, why))
     }
 }
 
