@@ -34190,6 +34190,56 @@
       ]
     },
     {
+      "id": "PD-AIDEV-SKILLS-UI-EDITOR-TDD-01",
+      "level": "Task",
+      "title": "UI 編輯器測試參考 skill：逐功能的測試案例、市面工具對照、路由與缺口清單",
+      "parentId": "PRODUCT-HARDEN-20261024",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證；guard 在加上 guard-change 標籤前會是紅燈。",
+      "createdAt": "2027-01-02T03:06:49+08:00",
+      "startedAt": "2027-01-02T02:36:57+08:00",
+      "updatedAt": "2027-01-02T03:42:51+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/481",
+      "notes": [
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "by": "dev-agent",
+          "text": "依據：Owner 於 2027-01-02 指示，UI 編輯器的測試要有一份可由路由查到的 TDD skill，內容參考市面 UI 開發工具。做法：新增 ai-dev-ui-editor-tests（一張路由表、十份依功能分的參考、一份看過的工具清單），並從主索引、實作、驗收、產品測試四處指過來。規則：市面工具的做法只是參考，不是需求；每個案例標「已核准（規則編號）」或「參考」，參考案例不判 PASS／FAIL；數值只看 ui-parameters.md 與確認表 B4、B5。缺口清單在 docs/ui-design/UI-EDITOR-TEST-GAPS.md，候選功能不是承諾。"
+        },
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "by": "dev-agent",
+          "text": "tools/skills/sync_skills.py 只加一行，把新 skill 登記到 SKILL_IDS，Owner 已核准這一行；其他受保護檔案沒有手動改，.github/copilot-instructions.md 是同步工具的輸出。tests/test_skills_sync.py 新增 9 個測試：其中 7 個在寫內容前先看到失敗（7 failed、26 passed），另外 2 個（未決定的規則不得標成已核准、引用的頁面都要在工具清單內）在內容寫好後才加，用改壞一個檔案的方式確認會失敗。現在 35 passed，sync --check 通過。ux-designer.md 把確認表 B5 的狀態由待核准改成已核准。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：沒有操作真正的 App，現況是讀程式得到的；多數網頁經由摘要工具讀取，有些網站拒絕讀取，已標未查證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "by": "dev-agent",
+          "text": "獨立驗證退回一次（head 301d42e8），只改文字與一個測試。對照規則原文重讀全部 53 個已核准案例，把超出規則的輸入或預期改成規則寫明的內容；修正數個工具描述與一處現況（元件可用 Tab 走到，問題是重畫後焦點遺失）。產品測試參考中，確認表 B5 與 C1 保存契約的狀態改成已核准並附出處。新增一個測試，確認「未查證」工具清單存在，用改壞檔案的方式確認會失敗。已併入最新 main。36 passed，sync --check 通過。READY_FOR_TDD，待再次獨立驗證。未測：沒有操作真正的 App。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T03:06:49+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-02T03:42:51+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "獨立驗證退回一次，已修正；READY_FOR_TDD，待再次獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-GUARD-BOARD-ONLY-01",
       "level": "Task",
       "title": "AI Dev Guard：一般模式只改看板的 PR 也要比對 base 看板（關閉「標題掛任一 In Review Task 就能改任意卡」漏洞）",
