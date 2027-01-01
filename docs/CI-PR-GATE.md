@@ -23,7 +23,8 @@ python scripts/pd_ci_pr_gate.py
 
 # 分步（測試的設定與下限只有上面的入口會套用）
 python -I scripts/pd_ci_lint.py
-python -m pytest tests/test_board_rules.py tests/test_board_files.py tests/test_stats.py tests/test_schedule.py tests/test_dispatcher.py tests/test_ai_dev_guard_closeout.py tests/test_validate_board_copies.py tests/test_guard_isolated_checks.py tests/test_ai_dev_guard_board_scope.py tests/test_ai_dev_guard_board_format.py -q --tb=short
+python -m pytest tests/test_board_rules.py tests/test_board_files.py tests/test_stats.py tests/test_schedule.py tests/test_dispatcher.py tests/test_ai_dev_guard_closeout.py tests/test_validate_board_copies.py tests/test_guard_isolated_checks.py tests/test_ai_dev_guard_board_scope.py -q --tb=short
+python -m pytest tests/test_ai_dev_guard_board_format.py -q --tb=short
 python -I -X utf8 tools/skills/sync_skills.py --check
 python -X utf8 -m pytest tests/test_skills_sync.py -q --tb=short
 ```
@@ -40,8 +41,9 @@ python -X utf8 -m pytest tests/test_skills_sync.py -q --tb=short
 
 任一非零退出 ⇒ **FAIL**（非綠）。
 
+- `test_ai_dev_guard_board_format.py` 和其他測試同時執行，輸出在最後才印。閘門裡每種 PR 都試過每一個看板，標籤組合輪流套用；設 `BOARD_FORMAT_ALL=1` 會試全部組合。
 - 測試只用閘門自己的設定：不讀專案內的 pytest 設定檔與 `conftest.py`，也不自動載入外掛。需要設定或外掛時，寫進 `scripts/pd_ci_pr_gate.py` 的 `_run_tests`。
-- 每個測試檔都有條數下限，記在 `scripts/pd_ci_pr_gate.py`（`PR_TEST_SUBSET`、`SKILLS_TEST`）；少於下限就 **FAIL**。新增測試不必改；刪減測試要一起調低並說明原因。
+- 每個測試檔都有條數下限，記在 `scripts/pd_ci_pr_gate.py`（`PR_TEST_SUBSET`、`BOARD_FORMAT_TEST`、`SKILLS_TEST`）；少於下限就 **FAIL**。新增測試不必改；刪減測試要一起調低並說明原因。
 - `scripts/` 與 pytest 設定檔的變更需要 `guard-change` 標籤。
 
 ## 多 OS 矩陣占位（對照）
