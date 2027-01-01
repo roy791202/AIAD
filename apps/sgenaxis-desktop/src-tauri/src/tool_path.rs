@@ -1,6 +1,37 @@
 //! PD-SETTINGS-AGENT-PATHS-01: which file may be saved as the program of a tool.
+//! PD-AGENT-LAUNCH-CHECK-01: the same check again right before every start.
 
 use std::path::{Component, Path};
+
+use eluslot_ports::{PortError, ProcessId, ProcessOutput, ProcessPort};
+
+/// Starts only what [`check_tool_path`] accepts at that moment.
+pub(crate) struct CheckedStart<P>(pub P);
+
+impl<P: ProcessPort> ProcessPort for CheckedStart<P> {
+    fn start(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        cwd: Option<&str>,
+    ) -> Result<ProcessId, PortError> {
+        check_tool_path(program)
+            .map_err(|reason| PortError::Other(format!("沒有啟動工具：{reason}")))?;
+        self.0.start(program, args, cwd)
+    }
+
+    fn try_wait(&mut self, id: ProcessId) -> Result<Option<i32>, PortError> {
+        self.0.try_wait(id)
+    }
+
+    fn cancel(&mut self, id: ProcessId) -> Result<(), PortError> {
+        self.0.cancel(id)
+    }
+
+    fn try_read(&mut self, id: ProcessId) -> Result<ProcessOutput, PortError> {
+        self.0.try_read(id)
+    }
+}
 
 /// The reason, to show to the user, why `path` cannot be the program of a tool.
 pub(crate) fn check_tool_path(path: &str) -> Result<(), String> {
@@ -64,6 +95,10 @@ fn is_program(file: &Path) -> Result<bool, String> {
     let kind = file.extension().unwrap_or_default().to_ascii_lowercase();
     // Some of the tools are installed as such a file.
     if kind == "cmd" || kind == "bat" {
+        // The command line, which reads such a file, gives this sign a meaning of its own.
+        if file.to_string_lossy().contains('%') {
+            return Err(".cmd 和 .bat 檔的路徑不能有 % 符號，請換一個檔名或資料夾".into());
+        }
         return Ok(true);
     }
     if kind != "exe" {
@@ -134,6 +169,21 @@ mod tests {
 
     use super::test_folder::TempFolder;
     use super::*;
+
+    /// A folder link with the name `link`, to `real`.
+    pub(super) fn link_folder(link: &Path, real: &Path) {
+        #[cfg(windows)]
+        {
+            let done = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([link, real])
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(real, link).unwrap();
+    }
 
     fn refused(path: &str, reason: &str) {
         let error = check_tool_path(path).unwrap_err();
@@ -236,6 +286,30 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_script_has_no_percent_sign_in_its_path() {
+        let temp = TempFolder::new();
+        let folder = temp.0.join("50%");
+        fs::create_dir(&folder).unwrap();
+        for name in [
+            "a%b.cmd",
+            "%.BAT",
+            "%a%.Cmd",
+            "50%/tool.cmd",
+            "50%/tool.bat",
+        ] {
+            refused(
+                &temp.file(name, b"@echo off"),
+                "不能有 % 符號，請換一個檔名或資料夾",
+            );
+        }
+        // A program is not read by the command line.
+        for name in ["a%b.exe", "50%/tool.exe"] {
+            assert_eq!(check_tool_path(&temp.file(name, b"MZ")), Ok(()), "{name}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_file_without_the_right_to_run_is_refused() {
@@ -255,17 +329,7 @@ mod tests {
         let name = Path::new(&program).file_name().unwrap();
         fs::copy(&program, real.join(name)).unwrap();
         let folder = temp.0.join("folder");
-        #[cfg(windows)]
-        {
-            let done = std::process::Command::new("cmd")
-                .args(["/c", "mklink", "/J"])
-                .args([&folder, &real])
-                .output()
-                .unwrap();
-            assert!(done.status.success(), "{done:?}");
-        }
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(&real, &folder).unwrap();
+        link_folder(&folder, &real);
         assert!(folder.join(name).is_file());
         refused(
             folder.join(name).to_str().unwrap(),
@@ -281,6 +345,164 @@ mod tests {
             Ok(()) => refused(link.to_str().unwrap(), "連結"),
             // Windows asks for a right to make file links; the folder link is tested above.
             Err(e) => assert_eq!(e.raw_os_error(), Some(1314), "{e}"),
+        }
+    }
+}
+
+/// Every start goes through the check, with harmless files in the place of the tools.
+#[cfg(test)]
+mod start_tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    use eluslot_exec::{CliAgentSettings, CliToolKind};
+
+    use super::test_folder::TempFolder;
+    use super::tests::link_folder;
+    use crate::dispatch::DispatchHost;
+    use crate::dto::{ChunkDto, ProviderDto, StartRunArgs};
+
+    const TOOLS: [CliToolKind; 4] = [
+        CliToolKind::Claude,
+        CliToolKind::CursorAgent,
+        CliToolKind::Codex,
+        CliToolKind::Antigravity,
+    ];
+
+    /// A project, and a stand-in that adds a line to a file in it.
+    struct Place {
+        temp: TempFolder,
+        project: PathBuf,
+    }
+
+    impl Place {
+        fn new() -> Self {
+            let temp = TempFolder::new();
+            let project = temp.0.join("project");
+            fs::create_dir(&project).unwrap();
+            fs::create_dir(temp.0.join("tools")).unwrap();
+            Self { temp, project }
+        }
+        fn stand_in(&self, name: &str) -> String {
+            if cfg!(windows) {
+                let script = b"@echo started>>started.txt\r\n";
+                self.temp.file(&format!("{name}.cmd"), script)
+            } else {
+                let script = b"#!/bin/sh\necho started >> started.txt\n";
+                self.temp.file(name, script)
+            }
+        }
+        fn starts(&self) -> usize {
+            fs::read_to_string(self.project.join("started.txt"))
+                .map_or(0, |text| text.lines().count())
+        }
+        fn args(&self, dry_run: bool) -> StartRunArgs {
+            StartRunArgs {
+                provider: ProviderDto::Cli,
+                dry_run,
+                work_item_id: Some("w-start-check".into()),
+                project_root: Some(self.project.to_str().unwrap().into()),
+                worktree_fingerprint: Some("fp:start-check".into()),
+                guard: None,
+            }
+        }
+    }
+
+    fn wired(tool: CliToolKind, path: &str) -> DispatchHost {
+        let mut settings = CliAgentSettings::defaults();
+        settings.live_approved = true;
+        settings.selected = tool;
+        settings.config_mut(tool).path = path.into();
+        let mut host = DispatchHost::new();
+        host.wire_cli_live(settings).unwrap();
+        host
+    }
+
+    fn finish(host: &mut DispatchHost, run: u64) {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            let chunks = host.poll_chunks(run).unwrap().chunks;
+            if chunks.iter().any(|c| matches!(c, ChunkDto::Exited { .. })) {
+                return;
+            }
+            assert!(Instant::now() < end, "still running");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Nothing starts, the reason is given, and the next run is possible.
+    fn refused(host: &mut DispatchHost, place: &Place, starts: usize, reason: &str) {
+        let error = match host.start_run(place.args(false)) {
+            Ok(run) => {
+                finish(host, run.run_id);
+                panic!("started: {reason}");
+            }
+            Err(error) => error,
+        };
+        assert!(
+            error.contains(&format!("沒有啟動工具：{reason}")),
+            "{error}"
+        );
+        assert_eq!(place.starts(), starts);
+        let next = host.start_run(place.args(true)).unwrap();
+        finish(host, next.run_id);
+    }
+
+    #[test]
+    fn each_tool_starts_if_its_path_is_right() {
+        for tool in TOOLS {
+            let place = Place::new();
+            let mut host = wired(tool, &place.stand_in("tools/stand-in"));
+            for count in 1..=2 {
+                let run = host.start_run(place.args(false)).unwrap();
+                finish(&mut host, run.run_id);
+                assert_eq!(place.starts(), count, "{tool:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_path_that_is_not_right_starts_nothing() {
+        for tool in TOOLS {
+            let place = Place::new();
+            let missing = place.temp.0.join("tools").join("missing.exe");
+            let text = place.temp.file("tools/readme.txt", b"text");
+            let short = "eluslot-stand-in-that-is-not-there";
+            for (path, reason) in [
+                (short, "請填這台電腦上的完整路徑"),
+                (missing.to_str().unwrap(), "找不到這個檔案"),
+                (place.project.to_str().unwrap(), "這個路徑不是檔案"),
+                #[cfg(windows)]
+                (&text, "這個檔案不是執行檔"),
+            ] {
+                refused(&mut wired(tool, path), &place, 0, reason);
+            }
+            let _ = &text;
+            #[cfg(windows)]
+            {
+                let path = place.stand_in("tools/a%b");
+                refused(&mut wired(tool, &path), &place, 0, ".cmd 和 .bat 檔的路徑");
+            }
+        }
+    }
+
+    /// The same settings, and another file than at the start before.
+    #[test]
+    fn the_path_is_checked_again_at_every_start() {
+        for tool in TOOLS {
+            let place = Place::new();
+            let path = place.stand_in("tools/stand-in");
+            let mut host = wired(tool, &path);
+            let run = host.start_run(place.args(false)).unwrap();
+            finish(&mut host, run.run_id);
+
+            let (tools, moved) = (place.temp.0.join("tools"), place.temp.0.join("moved"));
+            fs::rename(&tools, &moved).unwrap();
+            refused(&mut host, &place, 1, "找不到這個檔案");
+            link_folder(&tools, &moved);
+            assert!(Path::new(&path).is_file());
+            refused(&mut host, &place, 1, "這個路徑是連結，或經過連結");
         }
     }
 }
