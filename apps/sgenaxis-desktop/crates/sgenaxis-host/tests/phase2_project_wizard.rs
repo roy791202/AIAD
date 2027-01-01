@@ -344,7 +344,7 @@ fn wizard_full_fields_commit_persists_delivery_and_topology() {
             delivery_platform: Some("windows".into()),
             delivery_language: Some("rust".into()),
             delivery_framework: Some("tauri".into()),
-            delivery_has_ui: Some(true),
+            delivery_has_ui: Some(Some(true)),
             ..Default::default()
         },
     )

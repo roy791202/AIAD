@@ -1204,10 +1204,14 @@
       setStatus(msg);
       return;
     }
-    // PD-HOST-01: confirm before app.exit(0).
+    // PD-HOST-01: confirm before app.exit(0). A wizard with content asks about that instead.
+    const wizard = window.ProjectWizardUI;
+    const answer = wizard && wizard.isOpen() ? await wizard.confirmQuit() : "nothing";
     if (
-      typeof window.confirm === "function" &&
-      !window.confirm("結束 EluSlot？")
+      answer === "stay" ||
+      (answer === "nothing" &&
+        typeof window.confirm === "function" &&
+        !window.confirm("結束 EluSlot？"))
     ) {
       toast("已取消結束");
       setStatus("結束：已取消");
@@ -1223,6 +1227,46 @@
       const msg = "結束失敗：" + String(err);
       toast(msg);
       setStatus(msg);
+    }
+  }
+
+  /**
+   * New and open both end in another project, so only one of them runs at a time, from the
+   * first question to the binding, in all windows of the app.
+   */
+  let projectFlowBusy = false;
+  async function runProjectFlow(command, work) {
+    const refuse = function (msg) {
+      toast(msg);
+      setStatus(msg);
+    };
+    const wizard = window.ProjectWizardUI;
+    if (wizard && wizard.isOpen()) {
+      if (command === "file.new") {
+        wizard.focus();
+        return;
+      }
+      const msg = "新專案精靈還開著，請先完成或關閉精靈，再切換專案。";
+      wizard.notice(msg);
+      refuse(msg);
+      return;
+    }
+    if (projectFlowBusy) {
+      refuse("正在新增或開啟專案，請先完成或取消。");
+      return;
+    }
+    projectFlowBusy = true;
+    try {
+      if (!navigator.locks) {
+        await work();
+        return;
+      }
+      await navigator.locks.request("eluslot-project-flow", { ifAvailable: true }, async function (lock) {
+        if (lock) await work();
+        else refuse("另一個視窗正在新增或開啟專案，請先在那裡完成或取消。");
+      });
+    } finally {
+      projectFlowBusy = false;
     }
   }
 
@@ -16031,11 +16075,11 @@
         return;
       }
       if (cmd === "file.new") {
-        cmdNewProject();
+        runProjectFlow(cmd, cmdNewProject);
         return;
       }
       if (cmd === "file.open" || cmd === "project.switch") {
-        cmdOpenProject();
+        runProjectFlow(cmd, cmdOpenProject);
         return;
       }
       if (cmd === "win.reset") {

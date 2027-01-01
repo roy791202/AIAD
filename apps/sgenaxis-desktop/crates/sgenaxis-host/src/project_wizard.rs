@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use eluslot_ports::{FileCommitPort, FileSystemPort, RandomPort};
 use eluslot_work::project_definition::{
@@ -41,7 +41,7 @@ use crate::project_definition::{
     DefinitionStoreError, PreferenceCommitStatus, PreparedPreferencePlan,
 };
 use crate::project_preferences::PreferenceChoice;
-use crate::project_wizard_recovery::name_problem;
+use crate::project_wizard_recovery::{name_problem, INTENT_PROBLEM};
 
 // ───────────────────────── Owner-snapshot authority ─────────────────────────
 
@@ -341,11 +341,12 @@ pub enum PreferencePlanKind {
 
 /// Request DTO: a partial patch of one wizard step's inputs. Every field is
 /// optional; `wizard_apply_step` maps the subset relevant to the named step into
-/// the in-flight draft. Empty/absent fields are no-ops, so a default patch leaves
-/// the draft unchanged. Delivery/TechnologyUi fields feed a single delivery
-/// target; requirement fields feed a single requirement.
+/// the in-flight draft. Absent fields are no-ops, so a default patch leaves the
+/// draft unchanged; a blank text takes the answer back. Delivery/TechnologyUi
+/// fields feed a single delivery target; requirement fields feed a single
+/// requirement. Either is there only while it has an answer.
 #[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct WizardDraftPatch {
     // Basics
     pub name: Option<String>,
@@ -355,7 +356,9 @@ pub struct WizardDraftPatch {
     pub delivery_platform: Option<String>,
     pub delivery_language: Option<String>,
     pub delivery_framework: Option<String>,
-    pub delivery_has_ui: Option<bool>,
+    /// `null` takes the answer back.
+    #[serde(deserialize_with = "sent")]
+    pub delivery_has_ui: Option<Option<bool>>,
     // Topology
     pub topology: Option<String>,
     // Requirements (single requirement)
@@ -367,6 +370,11 @@ pub struct WizardDraftPatch {
     pub delivery_host_version: Option<String>,
     /// Comma-separated toolchain list.
     pub delivery_toolchain: Option<String>,
+}
+
+/// Only called for a field that is there, so that `null` is not the same as absent.
+fn sent<'de, D: Deserializer<'de>>(value: D) -> Result<Option<Option<bool>>, D::Error> {
+    Option::deserialize(value).map(Some)
 }
 
 /// Response DTO: a read-only projection of the in-flight draft. Never exposes
@@ -581,6 +589,34 @@ fn ensure_target<'a>(draft: &'a mut DefinitionDraft, uuid: &str) -> &'a mut Deli
     &mut draft.delivery_targets[0]
 }
 
+/// A target without any answer is no target, just as before the first answer.
+fn drop_empty_target(draft: &mut DefinitionDraft) {
+    draft.delivery_targets.retain(|target| {
+        let texts = [
+            &target.form,
+            &target.platform,
+            &target.host,
+            &target.host_version,
+            &target.language,
+            &target.framework,
+        ];
+        texts.iter().any(|text| **text != FieldState::Unresolved)
+            || !target.toolchain.is_empty()
+            || target.has_ui.is_some()
+    });
+}
+
+/// Acceptance criteria that belong to no requirement. They stay in the draft, but there
+/// is no project before the user has said what to do with them.
+fn lacks_intent(draft: &DefinitionDraft) -> bool {
+    draft
+        .requirements
+        .iter()
+        .any(|requirement| requirement.intent.is_empty())
+}
+
+pub(crate) const REQUIREMENT_INTENT: &str = "requirementIntent";
+
 fn delivery_has_input(patch: &WizardDraftPatch) -> bool {
     patch.delivery_form.is_some()
         || patch.delivery_platform.is_some()
@@ -710,7 +746,11 @@ pub fn wizard_apply_step(
                 }
             }
             if let Some(purpose) = patch.purpose {
-                draft.purpose = purpose;
+                draft.purpose = if purpose.trim().is_empty() {
+                    String::new()
+                } else {
+                    purpose
+                };
             }
         }
         WizardStepDto::Delivery => {
@@ -728,9 +768,10 @@ pub fn wizard_apply_step(
                 if let Some(v) = field_state(patch.delivery_framework) {
                     target.framework = v;
                 }
-                if let Some(b) = patch.delivery_has_ui {
-                    target.has_ui = Some(b);
+                if let Some(answer) = patch.delivery_has_ui {
+                    target.has_ui = answer;
                 }
+                drop_empty_target(draft);
             }
         }
         WizardStepDto::Topology => {
@@ -739,15 +780,28 @@ pub fn wizard_apply_step(
             }
         }
         WizardStepDto::Requirements => {
-            if let Some(intent) = patch.requirement_intent {
-                if !intent.trim().is_empty() {
-                    draft.requirements = vec![DefinitionRequirement {
-                        id: "requirement-1".to_owned(),
-                        intent,
-                        acceptance: split_list(patch.requirement_acceptance).unwrap_or_default(),
-                        state: RequirementState::Confirmed,
-                    }];
-                }
+            let (mut intent, mut acceptance) = match draft.requirements.pop() {
+                Some(requirement) => (requirement.intent, requirement.acceptance),
+                None => Default::default(),
+            };
+            if let Some(text) = patch.requirement_intent {
+                intent = text;
+            }
+            if let Some(list) = split_list(patch.requirement_acceptance) {
+                acceptance = list;
+            }
+            let has_intent = !intent.trim().is_empty();
+            if has_intent || !acceptance.is_empty() {
+                draft.requirements.push(DefinitionRequirement {
+                    id: "requirement-1".to_owned(),
+                    intent: if has_intent { intent } else { String::new() },
+                    acceptance,
+                    state: if has_intent {
+                        RequirementState::Confirmed
+                    } else {
+                        RequirementState::Unresolved
+                    },
+                });
             }
         }
         WizardStepDto::TechnologyUi => {
@@ -762,6 +816,7 @@ pub fn wizard_apply_step(
                 if let Some(list) = split_list(patch.delivery_toolchain) {
                     target.toolchain = list;
                 }
+                drop_empty_target(draft);
             }
         }
         WizardStepDto::Preview => {}
@@ -773,9 +828,18 @@ pub fn wizard_apply_step(
         Err(DefinitionError::InvalidInput { field }) => Some(field),
         Err(other) => Some(format!("{other:?}")),
     };
+    // The steps before it can be corrected first.
+    let intent_is_due = matches!(step, WizardStepDto::Requirements | WizardStepDto::Preview)
+        && lacks_intent(&state.draft.draft);
+    let invalid_field =
+        invalid_field.or_else(|| intent_is_due.then(|| REQUIREMENT_INTENT.to_owned()));
     let validation = WizardValidationDto {
         ok: invalid_field.is_none(),
-        message: name_problem.filter(|_| invalid_field.as_deref() == Some("name")),
+        message: match invalid_field.as_deref() {
+            Some("name") => name_problem,
+            Some(REQUIREMENT_INTENT) => Some(INTENT_PROBLEM.to_owned()),
+            _ => None,
+        },
         invalid_field,
     };
     Ok(WizardStepView {
@@ -863,6 +927,10 @@ pub(crate) fn commit_session(
     token: &WizardToken,
 ) -> Result<WizardCommitReceipt, CommitFailure> {
     let state = store.get(token)?.clone();
+    if lacks_intent(&state.draft.draft) {
+        let field = REQUIREMENT_INTENT.to_owned();
+        return Err(WizardBridgeError::InvalidInput { field }.into());
+    }
 
     // bind_definition re-validates the owner authority context and the
     // location/baseline/preferences shape; it never infers authority from IO.
