@@ -25574,19 +25574,24 @@
       "lightReason": "開發者自測通過，等獨立驗證。",
       "createdAt": "2027-01-02T01:17:14+08:00",
       "startedAt": "2027-01-02T01:17:14+08:00",
-      "updatedAt": "2027-01-02T01:52:59+08:00",
+      "updatedAt": "2027-01-02T03:40:02+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
       "estimate": {
-        "hours": 3
+        "hours": 6
       },
       "notes": [
         {
           "at": "2027-01-02T01:52:59+08:00",
           "by": "dev-agent",
           "text": "Owner 同意開卡。設定頁的每個分類都顯示主程式目前的模式，預設是模擬（DryRun）。開啟 Live 前再確認一次，列出工具、執行檔與專案，預設按鈕是取消；關閉不用確認，工具不能用時也能關閉。切換只改變模式，還沒儲存的設定維持不變。沒有新增 IPC 或權限，主程式的檢查不變。以 PD-START-INVALID-TOOL-01（#479）為基礎，等它合併後才開 PR。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        },
+        {
+          "at": "2027-01-02T03:40:02+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意加入兩項。一、換專案、換工具或改了所選工具的執行檔時，主程式在同一次寫入裡關閉 Live，並說明原因；其他設定不影響 Live，沒有寫入成功時 Live 維持原樣，進行中的工作不會停止。二、設定頁的強調色依深色與淺色各自設定，文字與底色的對比至少 4.5:1。READY_FOR_TDD。"
         }
       ],
       "history": [

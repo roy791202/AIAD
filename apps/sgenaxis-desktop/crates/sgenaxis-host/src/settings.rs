@@ -437,7 +437,9 @@ impl SettingsStore {
             return None;
         };
         next.revoke_agent_live();
-        Some(format!("Live 已關閉，因為{why}。要再使用，請到設定重新開啟 Live。"))
+        Some(format!(
+            "Live 已關閉，因為{why}。要再使用，請到設定重新開啟 Live。"
+        ))
     }
 
     pub fn update_and_save(

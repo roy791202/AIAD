@@ -543,12 +543,28 @@ fn live_ends_with_the_project_or_tool_that_it_was_turned_on_for() {
             save(&mut root, next).unwrap();
             let expected = live_off(with(pointer, json!(value)));
             assert_eq!(in_memory(&root), expected, "{pointer}");
-            assert_eq!(serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(), expected);
+            assert_eq!(
+                serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(),
+                expected
+            );
             assert_eq!(files.inner.write_count(), 1, "both changes are one write");
             let notice = root.start_notice().unwrap();
-            assert!(notice.contains("Live 已關閉") && notice.contains(why), "{notice}");
+            assert!(
+                notice.contains("Live 已關閉") && notice.contains(why),
+                "{notice}"
+            );
         }
     }
+}
+
+#[test]
+fn live_ends_with_the_tool_also_if_the_other_one_has_the_same_program() {
+    let mut stored = own();
+    stored["agent"]["cli"]["claude"] = stored["agent"]["cli"]["codex"].clone();
+    let mut root = boot(&live_files(&stored));
+    let next = changed(&root, "/agent/cli/selected", "Claude");
+    root.set_host_settings(next).unwrap();
+    assert!(!root.host_settings().agent_active);
 }
 
 #[test]
@@ -567,7 +583,11 @@ fn live_stays_when_something_else_is_saved() {
             save(&mut root, next).unwrap();
             assert_eq!(in_memory(&root), with(pointer, json!(value)), "{pointer}");
             assert_eq!(root.start_notice(), None);
-            assert_eq!(in_memory(&boot(&files)), with(pointer, json!(value)), "after a restart");
+            assert_eq!(
+                in_memory(&boot(&files)),
+                with(pointer, json!(value)),
+                "after a restart"
+            );
         }
     }
 }
@@ -599,7 +619,10 @@ fn live_can_be_turned_on_for_the_new_project_and_the_notice_goes() {
     next.try_activate_agent(root.fs()).unwrap();
     root.set_host_settings(next).unwrap();
     assert_eq!(root.start_notice(), None);
-    assert_eq!(in_memory(&boot(&files)), with("/project_root", json!("/work/three")));
+    assert_eq!(
+        in_memory(&boot(&files)),
+        with("/project_root", json!("/work/three"))
+    );
 }
 
 #[test]
@@ -616,7 +639,10 @@ fn live_also_ends_while_the_file_cannot_be_used_as_it_is() {
     assert!(!root.host_settings().agent_active);
     for _ in 0..2 {
         let notice = root.start_notice().unwrap();
-        assert!(notice.contains("換了專案") && notice.contains("locale"), "{notice}");
+        assert!(
+            notice.contains("換了專案") && notice.contains("locale"),
+            "{notice}"
+        );
         let other = changed(&root, "/board_path", "boards/more.json");
         root.set_host_settings_unasked(other).unwrap();
     }
