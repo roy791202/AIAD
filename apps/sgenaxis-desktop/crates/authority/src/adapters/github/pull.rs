@@ -1,5 +1,5 @@
 //! What the platform shows of one pull request. No access to anything.
-use super::text::{is_commit, is_plain_path};
+use super::text::{address_part, is_commit, is_plain_path, time_of};
 use crate::core::contracts::GateState;
 use serde_json::Value;
 
@@ -91,5 +91,105 @@ impl Pull {
             "clean" if is_ruled && self.can_merge == Some(true) => GateState::Passed,
             _ => GateState::Unknown,
         }
+    }
+}
+
+/// Who wrote something on the platform.
+pub(super) struct Account<'a> {
+    id: u64,
+    kind: &'a str,
+    login: &'a str,
+}
+
+impl<'a> Account<'a> {
+    pub(super) fn from(account: &'a Value) -> Option<Self> {
+        Some(Self {
+            id: account["id"].as_u64()?,
+            kind: account["type"].as_str()?,
+            login: account["login"].as_str()?,
+        })
+    }
+
+    /// Whether it is that account and can vouch for the pull request: neither its author,
+    /// who has to be known for that, nor whoever asks for the merge. The name is no proof
+    /// of anything, so it is only used to turn someone down.
+    pub(super) fn is_source(
+        &self,
+        id: u64,
+        kind: &str,
+        author: Option<u64>,
+        subject: &str,
+    ) -> bool {
+        (self.id, self.kind) == (id, kind)
+            && author.is_some_and(|author| author != id)
+            && !self.login.eq_ignore_ascii_case(subject)
+    }
+}
+
+/// The worst one decides, and without any there is no evidence.
+pub(super) fn worst(states: impl Iterator<Item = GateState>) -> GateState {
+    let order = [
+        GateState::Failed,
+        GateState::Unknown,
+        GateState::Pending,
+        GateState::Passed,
+    ];
+    let place = |state: &GateState| order.iter().position(|one| one == state);
+    states.min_by_key(place).unwrap_or(GateState::Unknown)
+}
+
+/// What one reviewer said, unless it leaves what was said before as it is.
+pub(super) struct Review<'a> {
+    pub(super) id: u64,
+    account: Account<'a>,
+    time: &'a str,
+    pub(super) state: GateState,
+}
+
+impl<'a> Review<'a> {
+    /// All of them, of this pull request. `None` when the answer is not clear.
+    pub(super) fn all(
+        answer: &'a [Value],
+        repository: &str,
+        number: u64,
+        head: &str,
+    ) -> Option<Vec<Self>> {
+        let mut said = Vec::new();
+        for review in answer {
+            let address = review["pull_request_url"].as_str()?;
+            if address_part(address, repository, "pulls")? != number.to_string() {
+                return None;
+            }
+            let state = match review["state"].as_str()? {
+                "APPROVED" if review["commit_id"].as_str() == Some(head) => GateState::Passed,
+                // Of another commit, or taken back.
+                "APPROVED" | "DISMISSED" => GateState::Unknown,
+                // Stays so after a push, until it is taken back.
+                "CHANGES_REQUESTED" => GateState::Failed,
+                // Leaves what was said before as it is.
+                "COMMENTED" | "PENDING" => continue,
+                _ => return None,
+            };
+            said.push(Self {
+                id: review["id"].as_u64()?,
+                account: Account::from(&review["user"])?,
+                time: time_of(&review["submitted_at"])?,
+                state,
+            });
+        }
+        Some(said)
+    }
+
+    /// The last ones of an account. The number does not tell the order: it is given when a
+    /// review is begun. So there are several if they are of the same second.
+    pub(super) fn latest<'s>(
+        said: &'s [Self],
+        is_source: impl Fn(&Account<'a>) -> bool,
+    ) -> Vec<&'s Self> {
+        let of_source = said.iter().filter(|review| is_source(&review.account));
+        let last = of_source.clone().map(|review| review.time).max();
+        of_source
+            .filter(|review| Some(review.time) == last)
+            .collect()
     }
 }
