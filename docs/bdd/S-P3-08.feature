@@ -23,7 +23,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
   Scenario: The flag may be enabled only under green health and Owner approval
     Given the enablement procedure
     When the flag is turned on
-    Then it requires green health metrics and an Owner approval
+    Then it requires a complete enablement record of that repository with green results, and an Owner approval that does not rest on the record alone
 
   @S-P3-08-3
   Scenario: Turning the flag off immediately stops real execution (rollback)
@@ -49,14 +49,14 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     When the engine would execute
     Then it is refused and nothing is merged, a PR-supplied allowlist edit cannot widen it, and by default only the test/staging repo is allowed
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   @S-P3-08-7
   Scenario: Observing records what would have been decided and nothing else
     Given a repository whose policy mode is observe and a request that would otherwise be ALLOWED
     When the engine observes it
     Then the audit records DENIED together with the would-be result and its reason, and nothing is reserved or merged
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   @S-P3-08-8
   Scenario: The observing entry cannot reserve or send (structure)
     Given the public surface of the observing entry
@@ -78,7 +78,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     When the policy is read
     Then only the trusted commit counts, and the local stop turns merging off and can never turn it on
 
-  # Pending Owner decision: D-P3-12 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-12 (09-open-decisions.md)
   @S-P3-08-11
   Scenario: Budget, digest, fingerprint and time come from what is running
     Given a budget, digest, fingerprint or time that is missing, used up or cannot be determined
@@ -86,14 +86,14 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release (P3-E)
     Then the decision is DENIED, or BLOCKED where the grant names another digest or fingerprint
 
   # Decided by the Owner 2026-12-25: D-P3-7 = A (09-open-decisions.md)
-  # Pending Owner decision: the observe value, D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: the observe value, D-P3-1 = A (09-open-decisions.md)
   @S-P3-08-12
   Scenario: Every repository has its own mode
     Given one repository set to on, one set to observe and one that is not listed
     When a request for each is evaluated
     Then only the first can be ALLOWED, the other two are DENIED, and turning one on leaves the mode of the others as it was
 
-  # Pending Owner decision: D-P3-1 (09-open-decisions.md)
+  # Decided by the Owner 2026-12-26: D-P3-1 = A (09-open-decisions.md)
   @S-P3-08-13
   Scenario: The observing assembly holds no executor
     Given a repository whose mode is observe
