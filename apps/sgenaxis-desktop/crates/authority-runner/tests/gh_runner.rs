@@ -6,14 +6,15 @@ use eluslot_authority::ports::PortError;
 use eluslot_authority_runner::gh_runner::{GhRunner, Limits, GH, LIMITS};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
-use std::thread::sleep;
+use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 use std::{env, fs};
 
 const TOKEN: &str = "fake-token-for-this-test";
 const HEAD: &str = "1111111111111111111111111111111111111111";
-const MERGE: [&str; 8] = [
+static MERGE: [&str; 8] = [
     "pr",
     "merge",
     "7",
@@ -23,7 +24,7 @@ const MERGE: [&str; 8] = [
     "--match-head-commit",
     HEAD,
 ];
-const READ: [&str; 10] = [
+static READ: [&str; 10] = [
     "api",
     "--method",
     "GET",
@@ -46,7 +47,11 @@ fn fake() -> &'static Path {
     BUILT.get_or_init(|| {
         let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gh_runner_program");
         fs::create_dir_all(&to).unwrap();
-        let program = to.join("fake_gh.exe");
+        // Of earlier runs. One that still runs after a failure stays, and is not in the way.
+        for old in fs::read_dir(&to).unwrap() {
+            let _ = fs::remove_file(old.unwrap().path());
+        }
+        let program = to.join(format!("fake_gh_{}.exe", std::process::id()));
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/fake_gh.rs");
         let compiler = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
         let built = Command::new(compiler)
@@ -70,7 +75,8 @@ impl Case {
             fs::remove_dir_all(&folder).unwrap();
         }
         fs::create_dir_all(folder.join("work")).unwrap();
-        fs::copy(fake(), folder.join("gh.exe")).unwrap();
+        // One file under many names: the system looks at a new one before it first runs.
+        fs::hard_link(fake(), folder.join("gh.exe")).unwrap();
         fs::write(folder.join("plan"), plan).unwrap();
         Self(folder)
     }
@@ -80,9 +86,49 @@ impl Case {
     }
 
     fn run_within(&self, time: Duration, bytes: usize) -> Result<CommandOutput, PortError> {
-        let secret = Secret::new(TOKEN);
-        self.runner(Limits { time, bytes })
-            .run("gh", &READ, Some(&secret))
+        self.start(Limits { time, bytes }, &READ).0
+    }
+
+    /// The answer, and how long it took from the start on.
+    ///
+    /// One start at a time: to let the program run, the runner looks through all threads of
+    /// the system, and many starts at once in one process slow each other down by seconds.
+    /// The next one has its turn when this program has written down that it runs, or when
+    /// the call has ended without that. From then on they run side by side.
+    fn start(
+        &self,
+        limits: Limits,
+        args: &'static [&'static str],
+    ) -> (Result<CommandOutput, PortError>, Duration) {
+        static TURN: Mutex<()> = Mutex::new(());
+        // A test that failed during its turn has given it back.
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = self.starts().len();
+        let runner = self.runner(limits);
+        let (send, answer) = channel();
+        let since = Instant::now();
+        // Not waited for if it never comes back, so that the test fails instead of hanging.
+        thread::spawn(move || {
+            let result = runner.run("gh", args, Some(&Secret::new(TOKEN)));
+            let _ = send.send((result, since.elapsed()));
+        });
+        let most = limits.time + LONG;
+        loop {
+            match answer.recv_timeout(Duration::from_millis(5)) {
+                Ok(answer) => return answer,
+                Err(RecvTimeoutError::Disconnected) => panic!("the call has panicked"),
+                Err(RecvTimeoutError::Timeout) if self.starts().len() > before => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            let waited = since.elapsed();
+            assert!(
+                waited < most,
+                "gh has neither started nor come back in {waited:?}"
+            );
+        }
+        drop(turn);
+        let answer = answer.recv_timeout(most);
+        answer.expect("gh has started, but the call has not come back")
     }
 
     fn run(&self) -> Result<CommandOutput, PortError> {
@@ -152,6 +198,20 @@ fn playing(part: &str, case: &Case) -> Command {
     process
 }
 
+/// Otherwise one test that fails, or expects no start, would hold up all others.
+#[test]
+fn a_call_without_a_start_gives_its_turn_back() {
+    let case = Case::new("turn", "out {}");
+    fs::rename(case.0.join("gh.exe"), case.0.join("away.exe")).unwrap();
+    let not_started = Err(PortError::Rejected("gh was not started".into()));
+    assert_eq!(case.run(), not_started);
+    // It fails while it has its turn: a folder that is not named in full is not taken.
+    let failed = thread::spawn(|| Case("turn".into()).run()).join();
+    assert!(failed.is_err());
+    fs::rename(case.0.join("away.exe"), case.0.join("gh.exe")).unwrap();
+    assert_eq!(case.run(), ended(0, "{}", ""));
+}
+
 // --- What is started -----------------------------------------------------------------------
 
 #[test]
@@ -190,7 +250,7 @@ fn s_p3_06_6_only_listed_commands_are_started() {
 
     // Those that are on the list are, just as they are, and once each.
     for args in [&MERGE[..], &READ[..]] {
-        assert_eq!(runner.run("gh", args, Some(&secret)), ended(0, "{}", ""));
+        assert_eq!(case.start(LIMITS, args).0, ended(0, "{}", ""));
     }
     assert_eq!(case.starts(), [MERGE.to_vec(), READ.to_vec()]);
 }
@@ -399,10 +459,13 @@ fn s_p3_06_6_a_part_of_an_answer_is_none() {
     }
     // It is not waited for after that.
     let case = Case::new("part_hangs", "many 200000\nhang");
-    let since = Instant::now();
-    let why = unknown(case.run_within(LONG, 100_000));
-    assert_eq!(why, "the answer of gh is too long");
-    assert!(since.elapsed() < LONG);
+    let limits = Limits {
+        time: LONG,
+        bytes: 100_000,
+    };
+    let (result, took) = case.start(limits, &READ);
+    assert_eq!(unknown(result), "the answer of gh is too long");
+    assert!(took < LONG);
 
     let case = Case::new("part_no_text", "no-text");
     assert_eq!(unknown(case.run()), "the answer of gh is not text");
@@ -416,9 +479,11 @@ fn is_ended_in_time(name: &str, plan: &str) -> Case {
     case.run().unwrap();
     fs::remove_file(case.0.join("starts")).unwrap();
     fs::write(case.0.join("plan"), plan).unwrap();
-    let since = Instant::now();
-    let result = case.run_within(SHORT, 1000);
-    let took = since.elapsed();
+    let limits = Limits {
+        time: SHORT,
+        bytes: 1000,
+    };
+    let (result, took) = case.start(limits, &READ);
     assert_eq!(unknown(result), "gh did not end in time");
     assert!(took >= SHORT && took < 4 * SHORT, "{took:?}");
     assert_eq!(case.starts().len(), 1);
