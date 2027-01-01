@@ -67,6 +67,7 @@ flowchart LR
 | hook 被擋、CI guard、分支保護、看板伺服器 | [references/enforcement.md](references/enforcement.md) |
 | 本專案技術棧、路徑、證據位置、命名慣例 | [references/project.md](references/project.md) |
 | 為 Phase 1 業務邏輯（M01–M08）或 UI/UX 參數寫測試、驗收重跑 | [ai-dev-product-tests](../ai-dev-product-tests/SKILL.md)（再依對照表只讀一份模組參考） |
+| 測試、開發或驗收 UI 編輯器（`#panel-uidesign` 與編輯、預覽視窗） | [ai-dev-ui-editor-tests](../ai-dev-ui-editor-tests/SKILL.md)（市面工具只供參考，非規則；再依對照表只讀一份） |
 | 設計或檢討派工、看板、關卡、隔離、skills 封裝，想參考 GitHub 上同類軟體工廠的做法與失敗模式 | [ai-dev-factory-landscape](../ai-dev-factory-landscape/SKILL.md)（外部調研，非規則；再依對照表只讀一份） |
 | 規劃或檢討圖片／影片生成功能、生成介面的 UI/UX、Hugging Face 模型下載流程，想參考線上與離線工具的做法與失敗模式 | [ai-dev-genmedia-landscape](../ai-dev-genmedia-landscape/SKILL.md)（外部調研，非規則；再依對照表只讀一份） |
 
