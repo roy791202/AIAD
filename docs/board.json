@@ -42925,7 +42925,11 @@
           "given": "adapters run with a real token",
           "when": "audit events, logs and error messages are inspected",
           "then": "none contains the token or approval_ref in free text",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_02_3_no_secret_in_audit_log",
+            "authority-runner/tests/structural.rs::s_p3_02_3_no_secret_in_audit_log"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-4",
@@ -42933,7 +42937,10 @@
           "given": "the surfaces of core, ports and app",
           "when": "inspected by source scan",
           "then": "no credential type from the secrets adapter appears there",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_02_4_cred_type_not_in_inner"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-02-5",
@@ -43064,7 +43071,10 @@
           "given": "the merge adapter's public surface",
           "when": "inspected at type level and by source scan",
           "then": "it can only merge a specified PR to a target with an expected head; no force or bypass exists",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_03_5_no_force_bypass_param"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-03-6",
@@ -43555,7 +43565,12 @@
           "given": "the adapters source",
           "when": "it is scanned",
           "then": "no force_push, bypass, self_grant or self_modify identifier appears",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_1_no_forbidden_identifiers",
+            "authority/tests/structural.rs::s_p3_06_1_the_command_check_is_in_every_build",
+            "authority-runner/tests/structural.rs::s_p3_06_1_the_start_is_checked_in_every_build"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-2",
@@ -43581,7 +43596,10 @@
           "given": "the merge port and its real adapter",
           "when": "inspected at type level",
           "then": "no parameter can force, bypass protection or override the target beyond the specified merge",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_3_merge_port_narrow"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-4",
@@ -43589,7 +43607,10 @@
           "given": "the core, ports and app surfaces",
           "when": "inspected",
           "then": "no secrets-adapter credential type is exposed",
-          "status": "None"
+          "tests": [
+            "authority/tests/structural.rs::s_p3_06_4_no_cred_type_leak"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-06-5",
@@ -45365,14 +45386,16 @@
       "level": "Task",
       "title": "T12 結構治理與掃描：無繞過識別字、merge 埠窄型別且無 force/bypass 參數、憑證型別不外漏、audit/log/error 無祕密",
       "parentId": "S-P3-06",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2027-01-01T21:16:58+08:00",
+      "updatedAt": "2027-01-01T21:53:40+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/475",
       "estimate": {
         "hours": 4
       },
@@ -45404,6 +45427,21 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：完成定義加上：結構測試涵蓋有條件編譯的程式；啟動程序之前的白名單檢查，在任何建置設定下都必須存在。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "範圍：S-P3-06-1、-3、-4、S-P3-02-3、-4、S-P3-03-5，只有測試，沒有改產品程式、ports/、core/、.feature。掃描方法放在 tests/support/source.rs，引擎與組裝 crate 各有一個 structural 測試檔。憑證型別與要檢查的檔案由原始碼得出，不寫死清單。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "有條件編譯：指令白名單與所有詢問它的程式不可有任何條件屬性；組裝 crate 只接受啟動程式那個檔案內五處與作業系統有關的寫法，都不在檢查與啟動之間。白名單檢查加上條件屬性時，測試不通過。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。測試針對既有程式，所以用故意改壞來證明有效，內容已還原。這些是原始碼與型別的檢查；執行時的值由各 adapter 既有的行為測試檢查。情境標 Red，等獨立驗證後才改。"
         }
       ],
       "history": [
@@ -45413,6 +45451,13 @@
           "to": "Backlog",
           "by": "high-tier",
           "note": "預製期建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-01T21:53:40+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
