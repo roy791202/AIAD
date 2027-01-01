@@ -110,4 +110,8 @@ pub mod project_definition;
 
 /// M01-S3 wizard command bridge — step-wise lifecycle over the S2 domain.
 pub mod project_wizard;
+
+mod settings_start;
+#[cfg(test)]
+mod settings_start_tests;
 pub mod project_wizard_recovery;
