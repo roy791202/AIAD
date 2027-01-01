@@ -25493,6 +25493,42 @@
       "prUrl": "https://github.com/roy791202/AIAD/pull/109"
     },
     {
+      "id": "PD-UNSAVED-CLOSE-01",
+      "level": "Task",
+      "title": "關閉或離開前，先問未儲存的變更",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-27T06:33:36+08:00",
+      "startedAt": "2026-12-27T06:33:36+08:00",
+      "updatedAt": "2026-12-27T12:34:48+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/442",
+      "estimate": {
+        "hours": 8
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T12:34:48+08:00",
+          "by": "dev-agent",
+          "text": "主視窗、UI 編輯視窗、選單結束與切換專案前，有未儲存的變更就先問：儲存、不儲存或取消；精靈開著時先問變更，再問精靈。存檔由主程式比對磁碟上的內容：檔案在別處改過就先問，選擇覆蓋時先留備份；備份名已被檔案或資料夾用掉就換下一個編號。取消時會列出已經存檔的檔案。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟機。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T12:34:48+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-SETTINGS-SAVE-01",
       "level": "Task",
       "title": "設定頁：儲存真的生效，且不改專案綁定",
@@ -25525,6 +25561,90 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P1-M01-WIZARD-CLEAR-01",
+      "level": "Task",
+      "title": "精靈清空的答案要生效",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-27T11:18:18+08:00",
+      "startedAt": "2026-12-27T04:49:41+08:00",
+      "updatedAt": "2026-12-27T11:18:18+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/439",
+      "estimate": {
+        "hours": 2
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T11:18:18+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #439。精靈每一步都送出全部欄位，清空的文字與取消的勾選會收回先前的答案，不留在建立的專案裡。只有驗收標準、沒有需求意圖時停在第 4 步並說明。沒有新增 IPC、權限或相依。未測：Windows 以外的平台。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T11:18:18+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立；本機實作自 2026-12-27T04:49:41+08:00 開始，核准後補登看板卡。"
+        },
+        {
+          "at": "2026-12-27T11:18:18+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #439；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P1-M01-WIZARD-CLOSE-01",
+      "level": "Task",
+      "title": "精靈關閉前確認，一次只開一個",
+      "parentId": "PD-P1-M01-PREP-01",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2026-12-27T12:00:02+08:00",
+      "startedAt": "2026-12-27T05:19:56+08:00",
+      "updatedAt": "2026-12-27T12:00:02+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/441",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。PR #441。已填內容時按 Esc、「取消建立」或關閉視窗會先問「放棄內容／繼續填寫」，沒填就直接關。一次只開一個精靈，精靈開著時不能切換專案。建立進行中不可關閉或重複送出，結束程式只問一次。沒有新增 IPC、權限或相依。未測：建立進行中與多視窗的實際 App 操作、Windows 以外的平台。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "依協調者派工建立；本機實作自 2026-12-27T05:19:56+08:00 開始，核准後補登看板卡。"
+        },
+        {
+          "at": "2026-12-27T12:00:02+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "PR #441；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

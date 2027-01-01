@@ -19,6 +19,12 @@ pub trait FileSystemPort: Send + Sync {
     /// Write bytes; prefer atomic replace when the adapter can.
     fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError>;
 
+    /// Write a file that does not exist yet. What is there already stays:
+    /// [`PortError::AlreadyExists`]. After a failure no part of a new file is left.
+    fn create_new(&self, path: &str, _contents: &[u8]) -> Result<(), PortError> {
+        Err(PortError::Other(format!("{path}: cannot create new files")))
+    }
+
     /// Create directory and parents if missing.
     fn create_dir_all(&self, path: &str) -> Result<(), PortError>;
 

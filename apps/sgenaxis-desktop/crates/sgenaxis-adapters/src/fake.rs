@@ -97,6 +97,22 @@ impl FileSystemPort for FakeFileSystem {
         Ok(())
     }
 
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        match map.entry(Self::key(path)) {
+            std::collections::hash_map::Entry::Occupied(_) => {
+                Err(PortError::AlreadyExists(path.into()))
+            }
+            std::collections::hash_map::Entry::Vacant(free) => {
+                free.insert(contents.to_vec());
+                Ok(())
+            }
+        }
+    }
+
     fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
         {
             let mut n = self

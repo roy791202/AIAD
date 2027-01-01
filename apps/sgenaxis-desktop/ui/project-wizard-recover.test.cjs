@@ -3,6 +3,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const wizard = require("./project-wizard-ui.js");
+// A page loads the wizard once and has one at a time; every test is a new page.
+function newPage() {
+  delete require.cache[require.resolve("./project-wizard-ui.js")];
+  return require("./project-wizard-ui.js");
+}
 
 const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise(setImmediate); };
 
@@ -59,7 +64,7 @@ async function open(t, reply = {}) {
   } } };
   t.after(() => { delete global.document; delete global.__TAURI__; delete global.alert; });
   const outcome = { state: "pending" };
-  wizard.run({ selection: "first", name: "Demo" }).then(
+  newPage().run({ selection: "first", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
     (error) => Object.assign(outcome, { state: "rejected", error })
   );
@@ -185,11 +190,11 @@ test("recover: another place can be chosen on the last step, everything filled i
   assert.deepEqual(calls, [
     ["host_pick_project_directory", undefined],
     ["wizard_begin", { locationKind: "new", selection: "second", name: "Demo", purpose: "" }],
-    step("basics", { name: "Demo" }),
-    step("delivery", { deliveryForm: "desktop" }),
+    step("basics", { name: "Demo", purpose: "" }),
+    step("delivery", { deliveryForm: "desktop", deliveryPlatform: "", deliveryLanguage: "", deliveryFramework: "", deliveryHasUi: null }),
     step("topology", { topology: "single-crate" }),
-    step("requirements", {}),
-    step("technology-ui", {}),
+    step("requirements", { requirementIntent: "", requirementAcceptance: "" }),
+    step("technology-ui", { deliveryHost: "", deliveryHostVersion: "", deliveryToolchain: "" }),
     ["wizard_cancel", { token: "t1" }],
   ]);
   assert.match(w.part("preview").textContent, /建立位置：D:\\other\\Demo/);
@@ -258,6 +263,7 @@ test("session: the hint about a possible project stays until the host clearly sa
     assert.equal(/C:\\first\\Demo/.test(w.status()), !/磁碟/.test(w.status()));
     assert.equal(sent, 1);
     await w.click("cancel");
+    await w.click("discard"); // the changed name is something filled in
     assert.equal(String(w.outcome.error), hint);
   }
 });

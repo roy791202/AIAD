@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::project_definition::{CreationFailureCause, DefinitionStoreError};
 use crate::project_wizard::{
     commit_session, empty_draft, pending, CommitFailure, WizardBridgeError, WizardCommitReceipt,
-    WizardSessionStore, WizardToken,
+    WizardSessionStore, WizardToken, REQUIREMENT_INTENT,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -58,6 +58,9 @@ impl WizardFailure {
     }
 }
 
+/// Acceptance criteria alone would be lost: a requirement is its intent.
+pub(crate) const INTENT_PROBLEM: &str =
+    "已填驗收標準，但沒有填需求意圖。請在第 4 步填寫需求意圖，或清空驗收標準。";
 const CHANGE_PLACE: &str = "請回到第 1 步改名稱，或按「另選位置」。";
 const TRY_AGAIN: &str = "排除問題後，可以再按一次「建立專案」。";
 const LISTED: usize = 10;
@@ -72,6 +75,10 @@ pub fn explain(error: &WizardBridgeError) -> WizardFailure {
         E::PlaceUnavailable => "選取的位置已經失效。請重新選擇資料夾。",
         E::TooManySessions => "同時開啟的精靈太多。請先完成或取消其他精靈，再重新新增專案。",
         E::Unauthorized => "無法確認是哪個視窗要建立專案。請關閉精靈，再重新新增專案。",
+        E::InvalidInput { field } if field == REQUIREMENT_INTENT => {
+            let message = format!("{INTENT_PROBLEM}沒有建立任何東西。");
+            return WizardFailure::new(WizardFailureCode::Failed, message);
+        }
         E::InvalidInput { .. } => "填寫的內容或偏好設定無法使用。請檢查後再試。",
         E::IdentityUnavailable { .. } => {
             "系統無法產生專案的識別碼，所以沒有建立任何東西。請重新啟動電腦後再試。"

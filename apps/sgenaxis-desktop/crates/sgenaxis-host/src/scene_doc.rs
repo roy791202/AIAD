@@ -4,11 +4,13 @@
 
 use eluslot_ports::FileSystemPort;
 
+use crate::document_save::{save_document, Replaces, SavedDocument};
 use crate::error::HostError;
 use crate::uidesign_doc::join_project_rel;
 
 pub const SCENE_DIR: &str = "scene";
 pub const DEFAULT_SGS_REL: &str = "scene/default.ess";
+const LEGACY_SGS_REL: &str = "scene/default.sgs";
 pub const DEFAULT_SG_REL: &str = "scene/default.es";
 pub const DEFAULT_SGML_REL: &str = "scene/default.esml";
 pub const DEFAULT_SGUI_REL: &str = "scene/default.esui";
@@ -62,20 +64,18 @@ pub fn save_scene_text(
     fs: &dyn FileSystemPort,
     project_root: &str,
     rel_path: &str,
+    replaces: Replaces,
     text: &str,
-) -> Result<String, HostError> {
+) -> Result<SavedDocument, HostError> {
     let rel = normalize_scene_rel(Some(rel_path), DEFAULT_SGS_REL)?;
-    let path = join_project_rel(project_root, &rel)?;
-    if let Some(parent) = std::path::Path::new(&path).parent() {
-        let parent_s = parent.to_string_lossy();
-        if !parent_s.is_empty() {
-            fs.create_dir_all(&parent_s)
-                .map_err(|e| HostError::Settings(format!("mkdir for scene save: {e}")))?;
-        }
-    }
-    fs.write_atomic(&path, text.as_bytes())
-        .map_err(|e| HostError::Settings(format!("write scene file: {e}")))?;
-    Ok(path)
+    save_document(fs, project_root, &rel, replaces, text)
+}
+
+/// Whether the project has a scene, also one with the earlier file name.
+pub fn has_scene(fs: &dyn FileSystemPort, project_root: &str) -> bool {
+    [DEFAULT_SGS_REL, LEGACY_SGS_REL]
+        .iter()
+        .any(|rel| matches!(scene_file_exists(fs, project_root, rel), Ok(true)))
 }
 
 pub fn load_scene_text(
@@ -106,6 +106,16 @@ mod tests {
     use super::*;
     use eluslot_adapters::fake::FakeFileSystem;
 
+    /// Saves a scene that does not exist yet.
+    fn save_new(
+        fs: &FakeFileSystem,
+        root: &str,
+        rel: &str,
+        text: &str,
+    ) -> Result<String, HostError> {
+        save_scene_text(fs, root, rel, Replaces::default(), text).map(|saved| saved.path)
+    }
+
     #[test]
     fn rejects_outside_scene_dir() {
         let err = normalize_scene_rel(Some("design/main.ess"), DEFAULT_SGS_REL).unwrap_err();
@@ -117,10 +127,49 @@ mod tests {
         let fs = FakeFileSystem::new();
         let root = "/work/proj";
         fs.create_dir_all(root).unwrap();
-        let path = save_scene_text(&fs, root, DEFAULT_SGS_REL, "<eluslotScene/>\n").unwrap();
+        let path = save_new(&fs, root, DEFAULT_SGS_REL, "<eluslotScene/>\n").unwrap();
         assert!(path.replace('\\', "/").ends_with("scene/default.ess"));
         let (text, _) = load_scene_text(&fs, root, DEFAULT_SGS_REL).unwrap();
         assert!(text.contains("eluslotScene"));
+    }
+
+    #[test]
+    fn a_scene_is_replaced_only_while_it_has_the_expected_text() {
+        let fs = FakeFileSystem::new();
+        let root = "/work/proj";
+        fs.create_dir_all(root).unwrap();
+        let replace = |expected, text| {
+            let backup = false;
+            save_scene_text(
+                &fs,
+                root,
+                DEFAULT_SGS_REL,
+                Replaces { expected, backup },
+                text,
+            )
+            .map(|saved| saved.path)
+        };
+        assert!(replace(Some("a"), "b").is_err(), "the file is gone");
+        assert!(!has_scene(&fs, root));
+        let path = replace(None, "a").unwrap();
+        assert!(has_scene(&fs, root));
+        for expected in [None, Some(""), Some("b")] {
+            assert!(replace(expected, "b").is_err());
+            assert_eq!(fs.read_to_string(&path).unwrap(), "a");
+        }
+        replace(Some("a"), "b").unwrap();
+        assert_eq!(fs.read_to_string(&path).unwrap(), "b");
+    }
+
+    #[test]
+    fn a_scene_with_the_earlier_name_counts() {
+        let fs = FakeFileSystem::new();
+        let root = "/work/proj";
+        fs.create_dir_all(root).unwrap();
+        save_new(&fs, root, "scene/default.esml", "x").unwrap();
+        assert!(!has_scene(&fs, root));
+        save_new(&fs, root, "scene/default.sgs", "x").unwrap();
+        assert!(has_scene(&fs, root));
     }
 
     #[test]
@@ -133,7 +182,7 @@ mod tests {
     fn invalid_scene_paths_preserve_existing_document() {
         let fs = FakeFileSystem::new();
         let root = "C:/work/project";
-        let original = save_scene_text(&fs, root, DEFAULT_SGS_REL, "original").unwrap();
+        let original = save_new(&fs, root, DEFAULT_SGS_REL, "original").unwrap();
         for rel in [
             "scene/C:/outside.ess",
             "scene/C:outside.ess",
@@ -143,7 +192,7 @@ mod tests {
             "scene/main.ess:stream.ess",
         ] {
             assert!(
-                save_scene_text(&fs, root, rel, "replacement").is_err(),
+                save_new(&fs, root, rel, "replacement").is_err(),
                 "accepted {rel:?}"
             );
             assert!(

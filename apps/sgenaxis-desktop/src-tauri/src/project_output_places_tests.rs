@@ -7,12 +7,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use eluslot_adapters::{boxed_deploy_fake, BoxedPorts, FakeFileSystem, StdFileSystem};
-use eluslot_host::{CompositionRoot, DesignDoc};
+use eluslot_host::{CompositionRoot, DesignDoc, Replaces};
 use eluslot_ports::{FileOpenPort, FileSystemPort, PortError};
 
-use super::{write_design, write_preferences, write_preview, write_scene};
+use super::{write_design, write_document_list, write_preferences, write_preview, write_scene};
 use crate::commands::{build_preview, HostState, UiDesignBuildArgs};
-use crate::pd_report_call::{project_pd_report, ProjectPdReportArgs, ProjectPdReportDto};
+use crate::dispatch::DispatchHost;
+use crate::dto::{DocumentAdoptArgs, DocumentAdoptErrorDto, DocumentAdoptResultDto};
+use crate::pd_report_call::{
+    project_pd_report, project_pd_report_with, ProjectPdReportArgs, ProjectPdReportDto,
+};
 
 const PREFERENCES: &str = ".sgenaxis/preferences.json";
 
@@ -86,8 +90,8 @@ fn save_preferences(root: &Path, digest: Option<&str>) -> Result<serde_json::Val
 }
 
 fn save_design(root: &Path, rel: &str) -> Result<(), String> {
-    let doc = DesignDoc::new_blank();
-    write_design(&StdFileSystem, Some(text(root)), text(root), rel, &doc).map(|_| ())
+    let (doc, now) = (DesignDoc::new_blank(), Replaces::default());
+    write_design(&StdFileSystem, Some(text(root)), text(root), rel, now, &doc).map(|_| ())
 }
 
 fn report(current: Option<&Path>, out_dir: &str) -> Result<ProjectPdReportDto, String> {
@@ -202,6 +206,111 @@ fn report_outside_the_current_project_is_refused() {
     }
 }
 
+#[test]
+fn report_leaves_nothing_of_its_own_behind() {
+    let temp = TempFolder::new();
+    let (root, own) = (temp.folder("project"), temp.folder("own"));
+    let args = |out: Option<&str>, spec: Option<&Path>| ProjectPdReportArgs {
+        spec_path: spec.map(|spec| text(spec).to_owned()),
+        evid_path: spec.map(|spec| text(spec).to_owned()),
+        out_dir: out.map(str::to_owned),
+        fixture: Some("happy".to_owned()),
+    };
+    let make =
+        |fs: &dyn FileSystemPort, args| project_pd_report_with(&own, fs, Some(text(&root)), &args);
+    make(&StdFileSystem, args(Some("reports"), None)).unwrap();
+    assert!(entries(&own).is_empty(), "the report is in the project");
+    make(&NoFile(|_: &Path| ()), args(Some("reports"), None)).unwrap_err();
+    assert!(entries(&own).is_empty(), "the report could not be written");
+    let broken = temp.0.join("broken.json");
+    fs::write(&broken, "{").unwrap();
+    make(&StdFileSystem, args(None, Some(&broken))).unwrap_err();
+    assert!(entries(&own).is_empty(), "there is no report");
+    // Without a folder this is where the report stays.
+    let made = make(&StdFileSystem, args(None, None)).unwrap();
+    assert!(Path::new(&made.html_path).starts_with(&own));
+    assert_eq!(entries(&own).into_values().flatten().count(), 2);
+}
+
+/// Once any folder could be named.
+#[test]
+fn report_for_another_folder_is_refused_with_what_to_do() {
+    let temp = TempFolder::new();
+    let (root, other) = (temp.folder("project"), temp.folder("other"));
+    for current in [Some(root.as_path()), None] {
+        refused(
+            &temp,
+            "報告只能存到目前專案內的資料夾",
+            || report(current, text(&other)),
+        );
+    }
+}
+
+// --- List of the documents -----------------------------------------------------------------
+
+const DOCUMENT: &str = "main.sgendesign";
+
+fn project_with_document(temp: &TempFolder) -> PathBuf {
+    let root = temp.folder("project");
+    fs::write(root.join(DOCUMENT), "x").unwrap();
+    root
+}
+
+/// Adopts [`DOCUMENT`] of the project `root`, which is open.
+fn adopt(
+    fs: &dyn FileSystemPort,
+    root: &Path,
+) -> Result<DocumentAdoptResultDto, DocumentAdoptErrorDto> {
+    let mut dispatch = DispatchHost::new();
+    let args = DocumentAdoptArgs {
+        expected_project_id: dispatch.document_test_register(text(root)),
+        reference: DOCUMENT.to_owned(),
+    };
+    let id = "550e8400-e29b-41d4-a716-446655440000";
+    write_document_list(fs, text(root), |fs| {
+        dispatch.project_document_adopt(fs, text(root), &args, id, "main", true)
+    })
+}
+
+#[test]
+fn document_list_goes_into_the_current_project() {
+    let temp = TempFolder::new();
+    let root = project_with_document(&temp);
+    let list = root.join(".sgenaxis/project-manifest.json");
+    assert_eq!(adopt(&StdFileSystem, &root).unwrap().outcome, "Adopted");
+    let written = fs::read(&list).unwrap();
+    assert_eq!(
+        adopt(&StdFileSystem, &root).unwrap().outcome,
+        "AlreadyAdopted"
+    );
+    assert_eq!(fs::read(&list).unwrap(), written);
+}
+
+#[test]
+fn document_list_through_a_link_stays_in_the_project() {
+    let temp = TempFolder::new();
+    let (root, other) = (project_with_document(&temp), temp.folder("other"));
+    link_folder(&root.join(".sgenaxis"), &other);
+    refused(&temp, "不在目前專案內", || {
+        adopt(&StdFileSystem, &root).map_err(|e| format!("{e:?}"))
+    });
+}
+
+#[test]
+fn document_list_needs_a_project() {
+    let adopt = |root: &str| {
+        write_document_list::<()>(&StdFileSystem, root, |_| {
+            panic!("there is no project to write to")
+        })
+    };
+    let temp = TempFolder::new();
+    for none in ["", " "] {
+        assert_eq!(adopt(none), Err(DocumentAdoptErrorDto::ProjectNotBound));
+    }
+    let missing = adopt(text(&temp.0.join("missing")));
+    assert_eq!(missing, Err(DocumentAdoptErrorDto::InvalidProjectRoot));
+}
+
 // --- Design files --------------------------------------------------------------------------
 
 #[test]
@@ -268,26 +377,70 @@ fn design_folder_that_leads_elsewhere_is_refused() {
     });
 }
 
+/// What is in the place is not compared before the place is confirmed.
+#[test]
+fn design_file_that_a_link_leads_to_is_not_looked_at() {
+    let temp = TempFolder::new();
+    let (root, other) = (temp.folder("project"), temp.folder("other"));
+    fs::write(other.join("main.sgendesign"), "mine").unwrap();
+    link_folder(&root.join("design"), &other);
+    refused(&temp, "不在目前專案內", || {
+        save_design(&root, "design/main.sgendesign")
+    });
+    link_folder(&root.join("scene"), &other);
+    fs::write(other.join("main.sgs"), "mine").unwrap();
+    refused(&temp, "不在目前專案內", || {
+        let (root, now) = (text(&root), Replaces::default());
+        write_scene(&StdFileSystem, Some(root), root, "scene/main.sgs", now, "x")
+    });
+}
+
+/// The copy of the replaced file goes where the file may go.
+#[test]
+fn copy_of_the_replaced_design_is_confirmed_too() {
+    let temp = TempFolder::new();
+    let (root, other) = (temp.folder("project"), temp.folder("other"));
+    let design = temp.folder("project/design");
+    fs::write(design.join("main.sgendesign"), "one").unwrap();
+    // A link without a target: nothing seems to be there yet.
+    link_folder(&design.join("main.backup-1.sgendesign"), &other);
+    fs::remove_dir(&other).unwrap();
+    let (root, doc) = (text(&root), DesignDoc::new_blank());
+    refused(&temp, "是連結", || {
+        let replaces = Replaces {
+            expected: Some("one"),
+            backup: true,
+        };
+        let rel = "design/main.sgendesign";
+        write_design(&StdFileSystem, Some(root), root, rel, replaces, &doc)
+    });
+}
+
 /// All outputs go through the same check.
 #[test]
 fn no_output_goes_into_the_version_control_folder() {
     type Write = fn(&Path) -> Result<(), String>;
-    let writes: [(&str, Write); 4] = [
+    let writes: [(&str, Write); 5] = [
         ("design", |root| {
             let doc = DesignDoc::new_blank();
             write_preview(&StdFileSystem, Some(text(root)), text(root), &doc, "x").map(|_| ())
         }),
         ("scene", |root| {
             let (rel, content) = ("scene/x.sgs", "<eluslotScene/>\n");
-            write_scene(&StdFileSystem, Some(text(root)), text(root), rel, content).map(|_| ())
+            let (root, now) = (text(root), Replaces::default());
+            write_scene(&StdFileSystem, Some(root), root, rel, now, content).map(|_| ())
         }),
         (".sgenaxis", |root| save_preferences(root, None).map(|_| ())),
+        (".sgenaxis", |root| {
+            let made = adopt(&StdFileSystem, root).map(|_| ());
+            made.map_err(|e| format!("{e:?}"))
+        }),
         ("reports", |root| report(Some(root), "reports").map(|_| ())),
     ];
     for (folder, write) in writes {
         for target in ["project/.git", "project/nested/.git/objects"] {
             let temp = TempFolder::new();
-            let root = temp.folder("project");
+            let root = project_with_document(&temp);
             link_folder(&root.join(folder), &temp.folder(target));
             refused(&temp, "版本控制", || write(&root));
         }
@@ -342,10 +495,15 @@ impl<F: Fn(&Path) + Send + Sync> FileSystemPort for NoFile<F> {
 }
 
 type FailingWrite = fn(&dyn FileSystemPort, &Path) -> Result<(), String>;
-const FAILING: [FailingWrite; 5] = [
+const FAILING: [FailingWrite; 6] = [
     |fs, root| {
         let (rel, doc) = ("design/a/b/x.sgendesign", DesignDoc::new_blank());
-        write_design(fs, Some(text(root)), text(root), rel, &doc).map(|_| ())
+        let (root, now) = (text(root), Replaces::default());
+        write_design(fs, Some(root), root, rel, now, &doc).map(|_| ())
+    },
+    |fs, root| {
+        let made = adopt(fs, root).map(|_| ());
+        made.map_err(|e| format!("{e:?}"))
     },
     |fs, root| {
         let doc = DesignDoc::new_blank();
@@ -353,7 +511,8 @@ const FAILING: [FailingWrite; 5] = [
     },
     |fs, root| {
         let (rel, content) = ("scene/a/x.sgs", "<eluslotScene/>\n");
-        write_scene(fs, Some(text(root)), text(root), rel, content).map(|_| ())
+        let (root, now) = (text(root), Replaces::default());
+        write_scene(fs, Some(root), root, rel, now, content).map(|_| ())
     },
     |fs, root| {
         let draft = draft("balanced");
@@ -374,7 +533,7 @@ const FAILING: [FailingWrite; 5] = [
 fn a_write_that_fails_leaves_no_empty_folder() {
     for write in FAILING {
         let temp = TempFolder::new();
-        let root = temp.folder("project");
+        let root = project_with_document(&temp);
         refused(&temp, "disk full", || write(&NoFile(|_: &Path| ()), &root));
     }
 }
@@ -383,7 +542,7 @@ fn a_write_that_fails_leaves_no_empty_folder() {
 fn a_write_that_fails_leaves_the_folders_of_others() {
     for write in FAILING {
         let temp = TempFolder::new();
-        let root = temp.folder("project");
+        let root = project_with_document(&temp);
         // Folders that were there before, also when they are empty.
         for folder in ["design", "scene", "reports", ".sgenaxis"] {
             temp.folder(&format!("project/{folder}"));
@@ -392,9 +551,10 @@ fn a_write_that_fails_leaves_the_folders_of_others() {
 
         // Somebody puts a file into the new folder in the meantime.
         let temp = TempFolder::new();
-        let root = temp.folder("project");
+        let root = project_with_document(&temp);
         let put = |folder: &Path| fs::write(folder.join("notes.txt"), "mine").unwrap();
         write(&NoFile(put), &root).unwrap_err();
+        fs::remove_file(root.join(DOCUMENT)).unwrap();
         let kept: Vec<Vec<u8>> = entries(&root).into_values().flatten().collect();
         assert_eq!(kept, [b"mine"]);
     }
