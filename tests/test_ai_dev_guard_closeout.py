@@ -8,6 +8,7 @@ passes, and checks the exit code and the reported errors.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import shutil
@@ -143,8 +144,47 @@ def _rebase_fixture(repo: Path, board: dict) -> None:
     _commit(repo, "base2")
 
 
+# One PowerShell process runs the guard for all cases: most of the time of a case went into starting one.
+# Every request brings its folder and its complete environment, and guard.ps1 runs in a scope of its own.
+WORKER = r"""
+$ErrorActionPreference = 'Stop'
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $request = $line | ConvertFrom-Json -AsHashtable
+  foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) { if (-not $request.env.Contains($name)) { [Environment]::SetEnvironmentVariable($name, $null) } }
+  foreach ($name in $request.env.Keys) { [Environment]::SetEnvironmentVariable($name, $request.env[$name]) }
+  Set-Location -LiteralPath $request.cwd; [Environment]::CurrentDirectory = $request.cwd
+  $text = [Collections.Generic.List[string]]::new(); $global:LASTEXITCODE = 0
+  try { & $request.guard *>&1 | ForEach-Object { $text.Add([string]$_) }; $code = $LASTEXITCODE } catch { $text.Add([string]$_); $code = 1 }
+  [Console]::Out.WriteLine((@{ code = $code; text = $text -join "`n" } | ConvertTo-Json -Compress -EscapeHandling EscapeNonAscii))
+}
+"""
+_worker: subprocess.Popen | None = None
+
+
+def _ask_worker(request: dict) -> dict:
+    global _worker
+    if _worker is None:
+        _worker = subprocess.Popen(
+            [PWSH, "-NoProfile", "-Command", WORKER],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT,
+        )
+        atexit.register(_stop_worker)
+    _worker.stdin.write(json.dumps(request) + "\n")
+    _worker.stdin.flush()
+    line = _worker.stdout.readline()
+    assert line, "the PowerShell that runs the guard has ended"
+    return json.loads(line)
+
+
+def _stop_worker() -> None:
+    _worker.stdin.close()  # ends its loop, and it does not hold on to the folder of a test
+    _worker.wait(timeout=30)
+
+
 def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-closeout",
-               ref: str = "chore/closeout", base_sha: str | None = None) -> subprocess.CompletedProcess:
+               ref: str = "chore/closeout", base_sha: str | None = None,
+               own_process: str | None = None) -> subprocess.CompletedProcess:
+    """Run guard.ps1. ``own_process``: in a new PowerShell, after this statement."""
     env = os.environ.copy()
     env.update(
         BOARD_PATH=str(BOARD).replace("\\", "/"),
@@ -153,8 +193,11 @@ def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-
         HEAD_REF=ref,
         PR_LABELS=labels,
     )
-    guard = str(repo / GUARD_DIR / "guard.ps1").replace("'", "''")
-    script = f"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); & '{guard}'; exit $LASTEXITCODE"
+    guard = str(repo / GUARD_DIR / "guard.ps1")
+    if own_process is None:
+        answer = _ask_worker({"cwd": str(repo), "guard": guard, "env": env})
+        return subprocess.CompletedProcess([guard], answer["code"], answer["text"], "")
+    script = f"{own_process}; & '{guard.replace(chr(39), chr(39) * 2)}'; exit $LASTEXITCODE"
     return subprocess.run(
         [PWSH, "-NoProfile", "-Command", script],
         cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",

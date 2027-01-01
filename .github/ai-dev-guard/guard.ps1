@@ -10,6 +10,9 @@
  環境變數：BOARD_PATH（預設 docs/board.json）、BASE_SHA、PR_TITLE、HEAD_REF、PR_LABELS（逗號分隔）
 #>
 $ErrorActionPreference = 'Stop'
+# git 與 python 的輸出、本檔的訊息都是 UTF-8；沒有主控台時不能設定輸入，不影響檢查
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Text.UTF8Encoding]::new($false)
+try { [Console]::InputEncoding = [Text.UTF8Encoding]::new($false) } catch {}
 . (Join-Path $PSScriptRoot 'validate-board.ps1') -Library
 . (Join-Path $PSScriptRoot 'board-scope.ps1')
 $errs = [Collections.Generic.List[string]]::new(); $warns = [Collections.Generic.List[string]]::new()
@@ -23,8 +26,10 @@ function Note($m) { Write-Host "::error::$m"; $errs.Add($m) }
 $d = $null
 if (-not (Test-Path -LiteralPath $board)) { Note "找不到 $board（可用 BOARD_PATH 指定）" }
 else {
-  try { $raw = [IO.File]::ReadAllText($board); $d = Read-BoardJson $raw; foreach ($x in @(Test-BoardFieldNames $raw)) { Note "${board}：$x" } } catch { Note "$board 無法解析：$($_.Exception.Message)" }
-  if ($d) { foreach ($x in @(Test-Board $d)) { Note "${board}：$x" }
+  $read = Read-BoardFile (Resolve-Path -LiteralPath $board).ProviderPath; $d = $read.board
+  if ($null -eq $d) { Note "$board 無法解析：$($read.unreadable)" }
+  foreach ($x in $read.errors) { Note "${board}：$x" }
+  if ($null -ne $d) { foreach ($x in @(Test-Board $d)) { Note "${board}：$x" }
     if ($base) { $ot = G @('show', "${base}:$board"); if ($ot) { try { foreach ($x in @(Test-BoardBookkeeping (Read-BoardJson $ot) $d)) { Note "${board}：$x" } } catch {} } } }
 }
 # 檔名照原樣（-z）；搬移的檔案新舊位置都算。算不出來就不通過。
@@ -77,12 +82,8 @@ if ($d -and -not $isRelease -and -not $closeout) {
   $tasks = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Task' })
   # 標題中的卡片 ID：前後可接空白、[ ] ( ) , / :；大小寫須相符（Task 與 Story 共用）
   $idRe = { param($id) '(^|[\s\[(,/:])' + [regex]::Escape($id) + '([\s\]),/:]|$)' }
-  # 一個 PR 只對應一張 Task；分支與標題都有時必須是同一張。分支符合多張時（ID 是另一張的開頭）取最長的。
-  $byRef = @($tasks | Where-Object { $ref -like "feature/$($_['id'])-*" } | Sort-Object { $_['id'].Length } -Descending)
-  $byTitle = @($tasks | Where-Object { $title -cmatch (& $idRe $_['id']) })
-  $card = if ($byTitle.Count) { $byTitle[0] } elseif ($byRef.Count) { $byRef[0] } else { $null }
-  if ($byTitle.Count -gt 1) { Note ('PR 標題對應到多張 Task，只能有一張：' + (@($byTitle | ForEach-Object { $_['id'] }) -join ', ')) }
-  elseif ($byTitle.Count -and $byRef.Count -and @($byRef | ForEach-Object { $_['id'] }) -cnotcontains $card['id']) { Note "PR 標題對應 $($card['id'])，分支對應 $($byRef[0]['id'])，必須是同一張 Task" }
+  $found = Find-PrTask $tasks $title $ref; $card = $found.card
+  foreach ($x in $found.errors) { Note $x }
   # Story 驗收 PR：沒有 Task 對應時才看標題裡的 Story ID（可列多個）；條件看 base 看板，由 Test-StoryAcceptance 檢查
   $stories = @()
   if (-not $card) { $stories = @($d['items'] | Where-Object { (IsObj $_) -and $_['level'] -ceq 'Story' -and $title -cmatch (& $idRe $_['id']) }) }
@@ -137,8 +138,8 @@ if ($base) {
 $verFiles = @($changed | Where-Object { $_ -match '(^|/)(Cargo\.toml|package\.json|tauri\.conf\.json)$' })
 $deployChanged = $false
 if ($d -and $base) { $ot = G @('show', "${base}:$board"); $oldIds = @{}
-  if ($ot) { try { $od = Read-BoardJson $ot; foreach ($it in $od['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment') { $oldIds[[string]$it['id']] = ($it | ConvertTo-Json -Depth 8 -Compress) } } } catch {} }
-  foreach ($it in $d['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment' -and $oldIds[[string]$it['id']] -ne ($it | ConvertTo-Json -Depth 8 -Compress)) { $deployChanged = $true } } }
+  if ($ot) { try { $od = Read-BoardJson $ot; foreach ($it in $od['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment') { $oldIds[[string]$it['id']] = $it } } } catch {} }
+  foreach ($it in $d['items']) { if ((IsObj $it) -and $it['level'] -ceq 'Deployment' -and -not (Test-Same $oldIds[[string]$it['id']] $it)) { $deployChanged = $true } } }
 function Get-Versions([string]$rev) {
   $v = [ordered]@{}
   foreach ($c in 'src-tauri/Cargo.toml', 'Cargo.toml') { $t = if ($rev) { G @('show', "${rev}:$c") } elseif (Test-Path $c) { Get-Content $c -Raw } else { $null }; if ($t -and $t -match '(?ms)^\[package\][^\[]*?^version\s*=\s*"([^"]+)"') { $v[$c] = $Matches[1]; break } }

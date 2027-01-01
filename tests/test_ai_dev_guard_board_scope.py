@@ -190,6 +190,26 @@ def test_should_fail_when_old_records_change(repo: Path, field: str, how: str) -
     _refuses(_guard(repo, change), f"{TASK}.{field}: 只能接在最後面")
 
 
+def _reversed(value: object) -> object:
+    if isinstance(value, dict):
+        return {name: _reversed(value[name]) for name in reversed(value)}
+    return [_reversed(x) for x in value] if isinstance(value, list) else value
+
+
+def test_should_not_count_the_order_of_fields_as_a_change(repo: Path) -> None:
+    def change(board: dict) -> None:
+        board["items"] = [_reversed(card) for card in board["items"]]
+
+    _passes(_guard(repo, change))
+
+
+def test_should_still_count_the_order_of_a_list(repo: Path) -> None:
+    def change(board: dict) -> None:
+        closeout._card(board, TASK)["history"][:2] = reversed(closeout._card(board, TASK)["history"][:2])
+
+    _refuses(_guard(repo, change), f"{TASK}.history: 只能接在最後面")
+
+
 def test_should_fail_when_the_task_was_done(repo: Path) -> None:
     base = closeout._close(_in_review(_base()), TASK)
     _refuses(_guard(repo, base=base), f"{TASK}: base 的狀態是 Done，不可再修改")
@@ -197,7 +217,7 @@ def test_should_fail_when_the_task_was_done(repo: Path) -> None:
 
 def _new_task(**fields: object) -> dict:
     card = closeout._task(NEW)
-    card.update(parentId=PARENT, scenarioIds=["A-1"], **fields)
+    card.update(parentId=PARENT, scenarioIds=["A-3"], **fields)
     return card
 
 
@@ -208,7 +228,7 @@ def _untouched(board: dict) -> dict:
 def test_should_pass_when_a_task_brings_its_own_card(repo: Path) -> None:
     def change(board: dict) -> None:
         board["items"].insert(3, _new_task())
-        _bdd(board, PARENT, "A-1")["status"] = "Red"
+        _bdd(board, PARENT, "A-3")["status"] = "Red"
 
     _passes(_guard(repo, change, title=f"fix: new [{NEW}]", prepare=_untouched))
 
@@ -224,7 +244,7 @@ def test_should_fail_when_a_new_card_says_too_much(repo: Path, fields: dict, mes
         card = _new_task()
         card.update(fields)
         board["items"].append(card)
-        _bdd(board, PARENT, "A-1")["status"] = "Red"
+        _bdd(board, PARENT, "A-3")["status"] = "Red"
 
     _refuses(_guard(repo, change, title=f"fix: new [{NEW}]", prepare=_untouched), f"{NEW}: ", message)
 
@@ -233,10 +253,36 @@ def test_should_fail_when_the_parent_of_a_new_card_is_new_too(repo: Path) -> Non
     def change(board: dict) -> None:
         board["items"] += [_story("PD-S-90", _scenario("N-1")), _new_task()]
         closeout._card(board, NEW)["parentId"] = "PD-S-90"
-        _bdd(board, PARENT, "A-1")["status"] = "Red"
+        _bdd(board, PARENT, "A-3")["status"] = "Red"
 
     _refuses(_guard(repo, change, title=f"fix: new [{NEW}]", labels=SPEC, prepare=_untouched),
              f"{NEW}: 新增的 Task 的 parentId 必須是 base 看板已有的卡片")
+
+
+@pytest.mark.parametrize("change", [
+    _edit(PARENT, "A-3", status="Red"),
+    _edit(PARENT, "A-1", tests=["x"]),
+    _edit(PARENT, "A-1", status="Red"),
+])
+def test_should_fail_when_a_new_card_lists_a_scenario_of_another_task(repo: Path, change: Change) -> None:
+    def add(board: dict) -> None:
+        _add(_new_task())(board)
+        _set(NEW, scenarioIds=["A-3", "A-1"])(board)
+        _edit(PARENT, "A-3", status="Red")(board)
+        _edit(PARENT, "A-1", status="Red")(board)
+        change(board)
+
+    said = _guard(repo, add, title=f"fix: new [{NEW}]", prepare=_untouched)
+    _refuses(said, f"{NEW}.scenarioIds: A-1 已屬於 {TASK}，新增的 Task 要列出它需要 spec-change 標籤",
+             f"{PARENT} 的 bdd[A-1].")
+    assert "A-3" not in said
+    _passes(_said(repo, labels=SPEC, title=f"fix: new [{NEW}]", ref="fix/work"))
+
+
+def test_should_pass_when_two_tasks_shared_a_scenario_before(repo: Path) -> None:
+    base = _base()
+    _set(OTHER, scenarioIds=["A-1", "A-2"])(base)
+    _passes(_guard(repo, _edit(PARENT, "A-2", tests=["one", "two", "x"]), base=base))
 
 
 # --- scenarios and Stories ------------------------------------------------------------------------
@@ -396,6 +442,23 @@ def test_should_fail_when_branch_and_title_name_different_tasks(repo: Path) -> N
     _refuses(_guard(repo, ref=f"feature/{OTHER}-work"), f"PR 標題對應 {TASK}，分支對應 {OTHER}，必須是同一張 Task")
 
 
+@pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "chore/{}", "{}", "{}-work", "dev/me/{}/work", "fix/again-{}"])
+@pytest.mark.parametrize("lower", [False, True])
+def test_should_fail_when_any_branch_names_another_task(repo: Path, branch: str, lower: bool) -> None:
+    said = _guard(repo, ref=branch.format(OTHER.lower() if lower else OTHER))
+    _refuses(said, f"PR 標題對應 {TASK}，分支對應 {OTHER}，必須是同一張 Task")
+
+
+@pytest.mark.parametrize("branch", ["feature/{}", "fix/{}-work", "fix/{}", "fix/PD-T-99-work", "fix/{}1", "work"])
+def test_should_pass_when_the_branch_names_the_same_task_or_none(repo: Path, branch: str) -> None:
+    _passes(_guard(repo, ref=branch.format(TASK)))
+
+
+@pytest.mark.parametrize("ref", ["fix/{}-work", "feature/{}"])
+def test_should_not_take_the_task_from_other_branches(repo: Path, ref: str) -> None:
+    _refuses(_guard(repo, title="fix: work", ref=ref.format(TASK)), "PR 沒有對應的 Task 卡片")
+
+
 @pytest.mark.parametrize("title", [TITLE, "feat: work"])
 def test_should_take_the_longest_id_when_one_is_the_start_of_another(repo: Path, title: str) -> None:
     base = _base()
@@ -435,6 +498,19 @@ def test_should_pass_when_a_release_changes_its_deployment(repo: Path, branch: s
 ])
 def test_should_fail_when_a_release_changes_something_else(repo: Path, branch: str, change: Change, message: str) -> None:
     _refuses(_guard(repo, change, title=TITLE, ref=branch, prepare=_untouched), message)
+
+
+@pytest.mark.parametrize("branch", ["release/v1", "hotfix/v1"])
+def test_should_apply_only_the_closeout_rules_when_a_release_branch_has_that_label(repo: Path, branch: str) -> None:
+    said = _guard(repo, lambda board: closeout._close(board, OTHER), ref=branch, prepare=_untouched, labels="board-closeout")
+    _refuses(said, "board-closeout PR 只能修改 docs/board.json")
+    assert "發版 PR 只可" not in said
+    board = closeout._close(_base(), OTHER)
+    closeout._rebase_fixture(repo, _base())
+    closeout._head(repo, board)
+    said = _said(repo, labels="board-closeout", title="chore: close", ref=branch)
+    # A release must always say what is new; that is the only thing missing.
+    _refuses(said, "必須更新 CHANGELOG.md", "AI Dev Guard 未通過：1 項")
 
 
 # --- what is compared -----------------------------------------------------------------------------
@@ -529,14 +605,113 @@ def test_should_fail_when_the_board_of_the_pr_cannot_be_read(repo: Path) -> None
     _refuses(_said(repo, title=TITLE, labels="", ref="fix/work"), "docs/board.json 無法解析")
 
 
-# --- field names, in every kind of PR -------------------------------------------------------------
+# --- the file itself, in every kind of PR --------------------------------------------------------
 
 MODES = {
     "task": {"title": TITLE, "labels": "", "ref": "fix/work"},
+    "board only": {"title": TITLE, "labels": "", "ref": "fix/work"},
     "closeout": {"title": "chore: close", "labels": "board-closeout", "ref": "chore/close"},
     "story": {"title": f"chore: accept {PARENT}", "labels": "", "ref": "chore/accept"},
     "release": {"title": "chore: release", "labels": "", "ref": "release/v1"},
 }
+
+
+def _with_file(repo: Path, mode: str, content: bytes) -> str:
+    """The PR of this kind, with this as its board."""
+    closeout._rebase_fixture(repo, _base())
+    if mode == "task":
+        (repo / "README.md").write_text("changed\n", encoding="utf-8")
+    (repo / BOARD).write_bytes(content)
+    closeout._commit(repo, "head")
+    return _said(repo, **MODES[mode])
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("content", ["null", "[]", "0", '""', "false", "[1]", '"x"', "true"])
+def test_should_fail_when_the_board_is_not_an_object(repo: Path, mode: str, content: str) -> None:
+    _refuses(_with_file(repo, mode, content.encode()), "docs/board.json 無法解析：最外層必須是物件")
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("content,message", [("{}", "items 必須是陣列"), ('{"version": 1, "items": {}}', "project 必須是字串")])
+def test_should_fail_when_the_top_level_is_incomplete(repo: Path, mode: str, content: str, message: str) -> None:
+    _refuses(_with_file(repo, mode, content.encode()), message)
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("encoding", ["utf-8-sig", "utf-16", "utf-16-be", "latin-1"])
+def test_should_fail_when_the_board_is_not_plain_utf8(repo: Path, mode: str, encoding: str) -> None:
+    board = _in_review(_base())
+    board["project"] = "caf\u00e9"
+    text = json.dumps(board, ensure_ascii=False)
+    content = text.encode(encoding)
+    if encoding == "utf-16-be":
+        content = b"\xfe\xff" + content
+    _refuses(_with_file(repo, mode, content), "docs/board.json 無法解析：必須是 UTF-8，而且沒有 BOM")
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("field", ["level", "status", "light", "tdd", "ci"])
+def test_should_fail_when_a_value_is_not_exactly_one_of_the_options(repo: Path, mode: str, field: str) -> None:
+    board = _in_review(_base())
+    closeout._card(board, TASK)[field] += "\u00ad"
+    _refuses(_with_file(repo, mode, json.dumps(board).encode()), f"{TASK}.{field}: 必須完全等於 ")
+
+
+@pytest.mark.parametrize("field,value", [
+    ("releaseType", "RC"), ("environment", "Staging"), ("strategy", "Canary"), ("healthChecks", "Green"),
+])
+def test_should_compare_the_options_of_a_deployment_exactly(repo: Path, field: str, value: str) -> None:
+    board = _base()
+    _set(RELEASE, **{field: value + "\u00ad"})(board)
+    _refuses(_with_file(repo, "release", json.dumps(board).encode()), f"{RELEASE}.{field}: 必須完全等於 ")
+
+
+def test_should_compare_the_status_of_a_scenario_exactly(repo: Path) -> None:
+    board = _in_review(_base())
+    _edit(ALIEN, "C-1", status="Red\u00ad")(board)
+    _refuses(_with_file(repo, "task", json.dumps(board).encode()), f"{ALIEN} 的 bdd[C-1].status: 必須完全等於 None/Red/Green")
+
+
+@pytest.mark.parametrize("card_id,change", [
+    (ALIEN, _edit(ALIEN, "C-1", id="C-1\n")), (PARENT, _edit(PARENT, "A-3", id="A-3\u00ad")), (OTHER, _set(OTHER, id=OTHER + "\n")),
+])
+def test_should_fail_when_an_id_has_other_characters(repo: Path, card_id: str, change: Change) -> None:
+    board = _in_review(_base())
+    change(board)
+    _refuses(_with_file(repo, "task", json.dumps(board).encode()), card_id, "id 格式錯誤")
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("where", ["board", "card", "scenario", "note"])
+def test_should_fail_when_a_field_name_has_other_characters(repo: Path, mode: str, where: str) -> None:
+    board = _in_review(_base())
+    target = {"board": board, "card": closeout._card(board, TASK), "scenario": _bdd(board, PARENT, "A-1"),
+              "note": closeout._card(board, TASK)["notes"][0]}[where]
+    target["status\u00ad"] = "x"
+    _refuses(_with_file(repo, mode, json.dumps(board).encode()), "欄位名稱只能用英文字母、數字與底線")
+
+
+def test_should_say_the_same_in_a_process_with_another_encoding(repo: Path) -> None:
+    def change(board: dict) -> None:
+        _bdd(board, PARENT, "A-1")["tests"] = ["測試"]
+
+    base = _base()
+    for card in base["items"]:
+        card["title"] += " 看板 caf\u00e9"
+    latin = "[Console]::OutputEncoding = [Text.Encoding]::Latin1; $OutputEncoding = [Text.Encoding]::ASCII"
+    _passes(_guard(repo, change, base=base, own_process=latin))
+    _edit_board(repo, _set(TODO, title="x"))
+    said = _said(repo, title=TITLE, labels="", ref="fix/work", base_sha=closeout._git(repo, "rev-parse", "HEAD~2"), own_process=latin)
+    _refuses(said, f"{TODO}.title: 不是對應的 Task")
+    assert said.splitlines() == _said(
+        repo, title=TITLE, labels="", ref="fix/work", base_sha=closeout._git(repo, "rev-parse", "HEAD~2")).splitlines()
+
+
+def _edit_board(repo: Path, change: Change) -> None:
+    board = json.loads((repo / BOARD).read_text(encoding="utf-8"))
+    change(board)
+    closeout._head(repo, board)
 
 
 @pytest.mark.parametrize("mode", MODES)
