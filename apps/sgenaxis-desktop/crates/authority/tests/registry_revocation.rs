@@ -478,6 +478,17 @@ fn s_p3_05_8_only_a_new_version_counts_again() {
     assert!(is_allowed(&registry));
     revoke(&files, 2);
     assert!(!is_allowed(&registry));
+    // The same version of another grant, for another target.
+    let elsewhere = Grant {
+        target: "main".into(),
+        ..grant("G3", 1)
+    };
+    assert_eq!(registry.register_verified(elsewhere.clone()), Ok(()));
+    let of_elsewhere = AuthorityRequest {
+        target: "main".into(),
+        ..request()
+    };
+    assert_eq!(registry.grant(&of_elsewhere), Ok(Some(elsewhere)));
     // Neither of an earlier version nor of another grant.
     assert_eq!(registry.register_verified(grant("G2", 3)), Ok(()));
     assert_eq!(registry.register_verified(grant("G2", 4)), Ok(()));
