@@ -1229,7 +1229,9 @@ fn store_settings(
     board_path: Option<String>,
     project_root: Option<String>,
 ) -> Result<SettingsDto, String> {
-    let binding = project_root.as_deref().is_some_and(|p| !p.trim().is_empty());
+    let binding = project_root
+        .as_deref()
+        .is_some_and(|p| !p.trim().is_empty());
     let mut next = merge_file_save_settings(
         root.host_settings(),
         Some(ui_theme),
@@ -1241,7 +1243,10 @@ fn store_settings(
     if binding && next.board_path == EXAMPLE_BOARD {
         let file = resolve_board_path_under_root(&next.project_root, &next.board_path);
         // Only if it is certain that there is no such file; one that cannot be read may be there.
-        if matches!(root.fs().read(&file), Err(eluslot_ports::PortError::NotFound(_))) {
+        if matches!(
+            root.fs().read(&file),
+            Err(eluslot_ports::PortError::NotFound(_))
+        ) {
             next.board_path = String::new();
         }
     }
@@ -1643,8 +1648,12 @@ fn store_agent_settings(
     }
     let mut next = root.host_settings().clone();
     apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
-    check_tool_paths(&root.host_settings().agent.cli, &next.agent.cli, args.activate)
-        .map_err(not_saved)?;
+    check_tool_paths(
+        &root.host_settings().agent.cli,
+        &next.agent.cli,
+        args.activate,
+    )
+    .map_err(not_saved)?;
     if args.activate {
         if !is_mcp_endpoint_activatable(&next.agent.mcp.endpoint) {
             return Err(not_saved(
@@ -7516,21 +7525,32 @@ mod agent_paths_tests {
 
     fn on_disk(root: &CompositionRoot) -> Vec<u8> {
         let dir = root.ports.path.config_dir(eluslot_host::APP_NAME).unwrap();
-        let file = root.ports.path.join(&dir, &[eluslot_host::HOST_SETTINGS_FILE]);
+        let file = root
+            .ports
+            .path
+            .join(&dir, &[eluslot_host::HOST_SETTINGS_FILE]);
         root.fs().read(&file).unwrap()
     }
 
     #[test]
     fn a_path_is_saved_alone() {
         let temp = TempFolder::new();
-        for key in ["claude_path", "cursor_agent_path", "codex_path", "antigravity_path"] {
+        for key in [
+            "claude_path",
+            "cursor_agent_path",
+            "codex_path",
+            "antigravity_path",
+        ] {
             let mut root = CompositionRoot::boot_fake().unwrap();
             let mut expected = serde_json::to_value(root.host_settings()).unwrap();
             let program = temp.program(key);
             save(&mut root, json!({ key: program })).unwrap();
             let tool = key.trim_end_matches("_path");
             expected["agent"]["cli"][tool]["path"] = json!(program);
-            assert_eq!(serde_json::to_value(root.host_settings()).unwrap(), expected);
+            assert_eq!(
+                serde_json::to_value(root.host_settings()).unwrap(),
+                expected
+            );
             let disk: serde_json::Value = serde_json::from_slice(&on_disk(&root)).unwrap();
             assert_eq!(disk, expected, "{key}");
         }
@@ -7631,10 +7651,26 @@ mod agent_paths_tests {
         for program in [&one, &two] {
             root.fs().write_atomic(program, b"").unwrap();
         }
-        assert!(!save(&mut root, json!({ "claude_path": one })).unwrap().agent_active);
-        assert!(save(&mut root, json!({ "activate": true })).unwrap().agent_active);
-        assert!(save(&mut root, json!({ "claude_path": two })).unwrap().agent_active);
-        assert!(!save(&mut root, json!({ "activate": false })).unwrap().agent_active);
+        assert!(
+            !save(&mut root, json!({ "claude_path": one }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            save(&mut root, json!({ "activate": true }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            save(&mut root, json!({ "claude_path": two }))
+                .unwrap()
+                .agent_active
+        );
+        assert!(
+            !save(&mut root, json!({ "activate": false }))
+                .unwrap()
+                .agent_active
+        );
     }
 
     #[test]
@@ -7681,12 +7717,23 @@ mod agent_paths_tests {
 
     fn bind(root: &mut CompositionRoot, project: Option<&str>) -> SettingsDto {
         let board = Some(root.host_settings().board_path.clone());
-        store_settings(root, "dark".into(), "en".into(), board, project.map(Into::into)).unwrap()
+        store_settings(
+            root,
+            "dark".into(),
+            "en".into(),
+            board,
+            project.map(Into::into),
+        )
+        .unwrap()
     }
 
     #[test]
     fn the_example_board_is_cleared_only_if_there_is_no_such_file() {
-        let project = if cfg!(windows) { r"C:\work\one" } else { "/work/one" };
+        let project = if cfg!(windows) {
+            r"C:\work\one"
+        } else {
+            "/work/one"
+        };
         for (saved, exists, bound, expected) in [
             (EXAMPLE, false, Some(project), ""),
             (EXAMPLE, true, Some(project), EXAMPLE),
