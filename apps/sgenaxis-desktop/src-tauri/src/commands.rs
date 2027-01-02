@@ -37,7 +37,7 @@ use eluslot_exec::{
     CliToolConfig, CliToolKind, McpAgentSettings, McpTransportKind,
 };
 use eluslot_host::{
-    ask_agent_draft, authorize, load_board_file, load_design_text, parse_design_json,
+    ask_agent_draft, authorize, design_from_value, load_board_file, load_design_text, parse_design_json,
     has_scene, load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
@@ -4465,6 +4465,7 @@ pub struct UiDesignDocArgs {
 pub struct UiDesignSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
+    #[serde(deserialize_with = "whole_design")]
     pub doc: DesignDoc,
     /// The text of the file that this save replaces; none if there is no file yet. With
     /// another text in the file nothing is written.
@@ -4537,6 +4538,12 @@ pub struct UiDesignAskDto {
     pub message: Option<String>,
     /// When no IPC／offline — UI may surface NOT RUN.
     pub status: String,
+}
+
+/// A field of the window that the design has no place for is an error, not left out.
+fn whole_design<'de, D: serde::Deserializer<'de>>(from: D) -> Result<DesignDoc, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    design_from_value(&value).map_err(serde::de::Error::custom)
 }
 
 fn uidesign_rel(args_rel: Option<&str>) -> String {
@@ -8049,6 +8056,46 @@ mod document_save_command_tests {
             std::fs::write(&file, "old").unwrap();
             assert_eq!(save(Some("old"), Some(true)).unwrap().as_deref(), Some(copy));
             assert_eq!(std::fs::read(root.join(copy)).unwrap(), b"old");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Everything the window has in the design gets into the file, or the save is refused.
+    #[test]
+    fn a_design_from_the_window_loses_nothing() {
+        let root = std::env::temp_dir().join(format!("eluslot-design-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("design")).unwrap();
+        let settings = HostSettings {
+            project_root: root.to_string_lossy().into_owned(),
+            ..HostSettings::default()
+        };
+        let file = root.join("design/main.sgendesign");
+        let mut doc = serde_json::to_value(DesignDoc::new_blank()).unwrap();
+        doc["meta"]["gridSize"] = json!(0);
+        doc["nodes"][0]["properties"] = json!({ "min": -1.5, "max": 10, "text": "5", "on": true, "list": ["a", { "b": null }] });
+        let save = |doc: &serde_json::Value| -> Result<UiDesignSaveDto, String> {
+            let args = serde_json::from_value(json!({ "doc": doc })).map_err(|e| e.to_string())?;
+            save_design(&StdFileSystem, &settings, &args)
+        };
+        let saved = save(&doc).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(saved.text, text);
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap(), doc);
+        std::fs::remove_file(&file).unwrap();
+        for (place, value) in [
+            ("/later", json!(1)),
+            ("/meta/later", json!(1)),
+            ("/nodes/0/later", json!(1)),
+            ("/nodes/0/properties", json!([])),
+            ("/nodes/0/behaviorHints", json!([1])),
+            ("/product_pass", json!(true)),
+        ] {
+            let mut changed = doc.clone();
+            let (parent, key) = place.rsplit_once('/').unwrap();
+            changed.pointer_mut(parent).unwrap()[key] = value;
+            let error = save(&changed).unwrap_err();
+            assert!(error.contains(place) || error.contains("product_pass"), "{place}: {error}");
+            assert!(!file.exists());
         }
         std::fs::remove_dir_all(&root).unwrap();
     }
