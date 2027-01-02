@@ -760,8 +760,9 @@ fn s_p3_08_9_confirmations_are_told_apart() {
 
 /// What the delivered file has to protect, in addition to the engine itself. There may be
 /// more of it, but not less (D-P3-22).
-const REQUIRED: [&str; 10] = [
+const REQUIRED: [&str; 11] = [
     "apps/sgenaxis-desktop/crates/authority-runner/",
+    "apps/sgenaxis-desktop/crates/confirm-tool/",
     "apps/sgenaxis-desktop/Cargo.toml",
     "apps/sgenaxis-desktop/Cargo.lock",
     "apps/sgenaxis-desktop/crates/Cargo.toml",

@@ -16,6 +16,7 @@ members = [
     "crates/alert-monitor",
     "crates/authority",
     "crates/authority-runner",
+    "crates/confirm-tool",
 ]
 # Tauri host stays a separate package under src-tauri/ (own Cargo.toml + lock).
 # Run its tests from src-tauri: cargo test --lib
@@ -33,4 +34,5 @@ default-members = [
     "crates/alert-monitor",
     "crates/authority",
     "crates/authority-runner",
+    "crates/confirm-tool",
 ]
