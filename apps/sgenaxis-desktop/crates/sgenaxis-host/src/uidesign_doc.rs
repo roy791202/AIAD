@@ -51,7 +51,7 @@ pub struct DesignNode {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub props: serde_json::Map<String, serde_json::Value>,
-    /// The properties of the component kind: texts, numbers and flags.
+    /// The properties of the component kind, with values of any kind as in `props`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub properties: Option<serde_json::Map<String, serde_json::Value>>,
     #[serde(default, rename = "bddHint")]
@@ -669,7 +669,8 @@ mod codec {
                 ("props", _) => {
                     require_object(value, &ptr)?;
                 }
-                ("properties", _) => check_properties(value, &ptr)?,
+                ("properties", Raw::Object(_)) => {}
+                ("properties", _) => return Err(invalid_field(&ptr)),
                 ("behaviorHints", _) => check_string_array(value, &ptr)?,
                 ("scope", Raw::Str(_)) | ("uiExclusive", Raw::Bool(_)) => {}
                 ("scope" | "uiExclusive", _) => return Err(invalid_field(&ptr)),
@@ -682,17 +683,6 @@ mod codec {
             }
         }
         Ok(())
-    }
-
-    fn check_properties(v: &Raw, base: &str) -> Result<(), HostError> {
-        let Raw::Object(members) = v else {
-            return Err(invalid_field(base));
-        };
-        let simple = |v: &Raw| matches!(v, Raw::Str(_) | Raw::Number(_) | Raw::Bool(_));
-        match members.iter().find(|(_, value)| !simple(value)) {
-            Some((key, _)) => Err(invalid_field(&child(base, key))),
-            None => Ok(()),
-        }
     }
 
     fn check_string_array(v: &Raw, base: &str) -> Result<(), HostError> {

@@ -38,6 +38,8 @@ fn values() -> Vec<Value> {
         json!(9_007_199_254_740_991_u64),
         json!(-9_007_199_254_740_991_i64),
         json!(true),
+        json!(null),
+        json!(["a", "</script>", 1, { "k": [null, false] }]),
     ]
 }
 
@@ -106,12 +108,6 @@ fn properties_of_another_type_are_refused_with_their_place() {
         let error = refused(&doc);
         assert!(error.ends_with("DESIGN_CODEC_INVALID_FIELD:/nodes/1/properties"), "{error}");
     }
-    for bad in [json!(null), json!([1]), json!({"a": 1})] {
-        let mut doc = design(0);
-        doc["nodes"][1]["properties"]["a/b"] = bad;
-        let error = refused(&doc);
-        assert!(error.ends_with("DESIGN_CODEC_INVALID_FIELD:/nodes/1/properties/a~1b"), "{error}");
-    }
 }
 
 #[test]
@@ -124,6 +120,11 @@ fn properties_keep_to_the_limits_of_the_file() {
         // The same when it comes from memory.
         let typed: DesignDoc = serde_json::from_value(doc).unwrap();
         assert_eq!(serialize_design(&typed).is_ok(), fits, "{len}");
+    }
+    for (depth, fits) in [(20, true), (200, false)] {
+        let mut doc = design(0);
+        doc["nodes"][1]["properties"]["deep"] = (0..depth).fold(json!(1), |v, _| json!([v]));
+        assert_eq!(parse_design_json(&doc.to_string()).is_ok(), fits, "{depth}");
     }
     let text = design(0).to_string().replacen("\"properties\":{", "\"properties\":{\"big\":9007199254740992,", 1);
     let error = parse_design_json(&text).unwrap_err().to_string();

@@ -8072,7 +8072,7 @@ mod document_save_command_tests {
         let file = root.join("design/main.sgendesign");
         let mut doc = serde_json::to_value(DesignDoc::new_blank()).unwrap();
         doc["meta"]["gridSize"] = json!(0);
-        doc["nodes"][0]["properties"] = json!({ "min": -1.5, "max": 10, "text": "5", "on": true });
+        doc["nodes"][0]["properties"] = json!({ "min": -1.5, "max": 10, "text": "5", "on": true, "list": ["a", { "b": null }] });
         let save = |doc: &serde_json::Value| -> Result<UiDesignSaveDto, String> {
             let args = serde_json::from_value(json!({ "doc": doc })).map_err(|e| e.to_string())?;
             save_design(&StdFileSystem, &settings, &args)
@@ -8087,7 +8087,7 @@ mod document_save_command_tests {
             ("/meta/later", json!(1)),
             ("/nodes/0/later", json!(1)),
             ("/nodes/0/properties", json!([])),
-            ("/nodes/0/properties/min", json!(null)),
+            ("/nodes/0/behaviorHints", json!([1])),
             ("/product_pass", json!(true)),
         ] {
             let mut changed = doc.clone();
