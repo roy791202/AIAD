@@ -122,7 +122,7 @@ impl GitPort for StdGit {
                 args.push(p);
             }
         }
-        Ok(without_unchanged(&self.run(repo, &args)?))
+        self.run(repo, &args)
     }
 
     fn branches(&self, repo: &str) -> Result<Vec<GitBranch>, PortError> {
@@ -646,21 +646,6 @@ fn name_note(rel: &str) -> Option<&'static str> {
 
 fn refuse<T>(reason: &str) -> Result<T, PortError> {
     Err(PortError::Other(reason.into()))
-}
-
-/// Without the files of which only the time has changed: git names them, but shows nothing.
-fn without_unchanged(diff: &str) -> String {
-    let mut shown = String::new();
-    let mut header = "";
-    for line in diff.split_inclusive('\n') {
-        if line.starts_with("diff --git ") {
-            header = line;
-        } else {
-            shown.push_str(std::mem::take(&mut header));
-            shown.push_str(line);
-        }
-    }
-    shown
 }
 
 /// See [`GitPort::index_entry`].

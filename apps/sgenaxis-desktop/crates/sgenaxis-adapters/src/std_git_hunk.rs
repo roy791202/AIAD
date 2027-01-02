@@ -243,8 +243,7 @@ impl HeldIndex {
         #[cfg(unix)]
         self.file
             .set_permissions(self.index.metadata()?.permissions())?;
-        self.file.sync_all()?;
-        self.file.set_modified(self.copy.metadata()?.modified()?)
+        self.file.sync_all()
     }
 }
 

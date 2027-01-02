@@ -727,6 +727,28 @@ mod tests {
     }
 
     #[test]
+    fn a_hunk_that_is_staged_with_or_without_the_others_is_named() {
+        let repo = Repo::new();
+        repo.write("a.txt", same(&[]));
+        repo.commit();
+        let (first, both) = (same(&[(5, "new\n")]), same(&[(5, "new\n"), (40, "new\n")]));
+        repo.write("a.txt", &both);
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let second = patch.match_indices("@@ -").nth(1).unwrap().0;
+        let digest = source_sha256(both.as_bytes());
+        let entry = repo.entry("a.txt");
+        for staged in [&first, &both] {
+            repo.write("a.txt", staged);
+            repo.git(&["add", "a.txt"]);
+            repo.write("a.txt", &both);
+            let error = repo.stage_shown("a.txt", &patch[..second], &digest, &entry);
+            let error = error.unwrap_err();
+            assert!(error.contains("已經在暫存區"), "{error}");
+            assert_eq!(&repo.git(&["show", ":a.txt"]), staged);
+        }
+    }
+
+    #[test]
     fn nobody_else_writes_the_index_while_a_hunk_is_staged() {
         let repo = Repo::new();
         repo.write("a.txt", "1\n");
@@ -801,7 +823,22 @@ mod tests {
         assert!(repo.entry("a.txt").starts_with("100755 "));
         assert_eq!(repo.git(&["show", ":a.txt"]), "2\n");
         assert_eq!(repo.git(&["show", ":b.txt"]), "2\n");
+        // Even when file and index have the very same time.
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let set_time = |rel: &str| {
+            let file = fs::File::options().write(true).open(repo.0.join(rel));
+            file.unwrap().set_modified(time).unwrap();
+        };
+        repo.write("c.txt", "2\n");
+        set_time("c.txt");
+        repo.git(&["add", "c.txt"]);
+        repo.write("c.txt", "3\n");
+        set_time("c.txt");
+        set_time(".git/index");
+        repo.write("a.txt", "3\n");
+        repo.stage_patch("a.txt").unwrap();
         let codes: Vec<_> = repo.status().into_iter().map(|e| (e.0, e.1)).collect();
+        assert_eq!(codes[2], ("c.txt".into(), "MM".into()));
         assert_eq!(codes[0], ("a.txt".into(), "M ".into()));
         assert_eq!(codes[1], ("b.txt".into(), "MM".into()));
     }
@@ -850,8 +887,12 @@ mod tests {
 
     #[test]
     fn the_diff_has_the_same_form_with_every_setting() {
-        let before = "fn a() {\n    1\n}\n\nfn c() {\n    3\n}\n".repeat(4);
-        let after = before.replacen("fn c", "fn b() {\n    1\n}\n\nfn c", 2);
+        let before = "/**\n * a\n */\na();\n\n/**\n * c\n */\nc() {\n    3\n}\n\n".repeat(4);
+        let after = before.replacen(
+            "/**\n * c",
+            "/**\n * b\n */\nfn b() {\n    3\n}\n\n/**\n * c",
+            2,
+        );
         let make = |settings: &[(&str, &str)]| {
             let repo = Repo::new();
             repo.write(".gitattributes", "*.rs diff=own\n");
@@ -861,7 +902,12 @@ mod tests {
                 repo.git(&["config", key, value]);
             }
             repo.write("src/a.rs", &after);
-            StdGit::new().diff(repo.path(), Some("src/a.rs")).unwrap()
+            // A project can be a folder of the repository too.
+            let below = repo.0.join("src");
+            let below = StdGit::new().diff(below.to_str().unwrap(), Some("a.rs"));
+            let shown = StdGit::new().diff(repo.path(), Some("src/a.rs")).unwrap();
+            assert_eq!(below.unwrap(), shown, "{settings:?}");
+            shown
         };
         let expected = make(&[]);
         assert!(expected.contains("@@ -") && expected.contains("+fn b"));
@@ -999,6 +1045,20 @@ mod tests {
         );
         repo.unstage("f/a").unwrap();
         assert_eq!(repo.staged_names(), "M keep ");
+
+        // And back out of it.
+        let repo = Repo::new();
+        repo.write("f/a", same(&[]));
+        repo.commit();
+        fs::remove_dir_all(repo.0.join("f")).unwrap();
+        repo.write("f", same(&[]));
+        repo.git(&["add", "-A"]);
+        assert_eq!(
+            repo.status()[0],
+            ("f".into(), "R ".into(), Some("f/a".into()))
+        );
+        repo.unstage("f").unwrap();
+        assert_eq!(repo.staged_names(), "");
     }
 
     #[test]
@@ -1017,7 +1077,7 @@ mod tests {
             repo.stage_shown(rel, &patch, &digest, &repo.entry("a.txt")),
         ] {
             let error = error.unwrap_err();
-            assert!(error.contains("找不到") && error.contains(rel), "{error}");
+            assert!(error.contains(&format!("找不到 {rel}")), "{error}");
         }
     }
 
