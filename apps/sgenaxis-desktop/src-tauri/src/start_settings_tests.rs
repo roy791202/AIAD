@@ -1,9 +1,12 @@
 //! PD-START-INVALID-TOOL-01: the app starts although the program of the tool cannot be used.
 
 use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use eluslot_adapters::compose::boxed_deploy_fake;
 use eluslot_adapters::{BoxedPorts, FakeFileSystem};
+use eluslot_ports::{FileSystemPort, PortError};
 use serde_json::{json, Value};
 
 use super::agent_paths_tests::{args, main_window, on_disk};
@@ -11,7 +14,7 @@ use super::*;
 use crate::tool_path::link_folder;
 use crate::tool_path::test_folder::TempFolder;
 
-fn boot(files: &FakeFileSystem) -> HostState {
+fn boot(files: &(impl FileSystemPort + Clone + 'static)) -> HostState {
     let mut ports = BoxedPorts::fake();
     ports.fs = Box::new(files.clone());
     HostState::with_root(
@@ -151,4 +154,190 @@ fn the_notice_stays_after_another_setting_is_saved() {
     let mut root = host.inner.lock().unwrap();
     let saved = store_settings(&mut root, "light".into(), "en".into(), None, None).unwrap();
     assert!(saved.start_notice.unwrap().contains("Claude"));
+}
+
+/// Files that cannot be read or written while the switch is on.
+#[derive(Clone, Default)]
+struct Blocked {
+    files: FakeFileSystem,
+    read: Arc<AtomicBool>,
+    write: Arc<AtomicBool>,
+    copy: Arc<AtomicBool>,
+}
+
+fn open(blocked: &AtomicBool, path: &str) -> Result<(), PortError> {
+    if blocked.load(Ordering::Relaxed) {
+        return Err(PortError::PermissionDenied(path.into()));
+    }
+    Ok(())
+}
+
+impl FileSystemPort for Blocked {
+    fn exists(&self, path: &str) -> Result<bool, PortError> {
+        self.files.exists(path)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        open(&self.read, path)?;
+        self.files.read_to_string(path)
+    }
+    fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        open(&self.read, path)?;
+        self.files.read(path)
+    }
+    fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        open(&self.write, path)?;
+        self.files.write_atomic(path, contents)
+    }
+    fn create_new(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        open(&self.copy, path)?;
+        self.files.create_new(path, contents)
+    }
+    fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+        self.files.create_dir_all(path)
+    }
+    fn is_file(&self, path: &str) -> Result<bool, PortError> {
+        self.files.is_file(path)
+    }
+    fn remove_file(&self, path: &str) -> Result<(), PortError> {
+        self.files.remove_file(path)
+    }
+}
+
+/// PD-SETTINGS-LIVE-SWITCH-01: off has no exception.
+#[test]
+fn live_goes_off_at_once_also_when_that_cannot_be_stored() {
+    let temp = TempFolder::new();
+    for copy in [false, true] {
+        let blocked = Blocked::default();
+        let mut file = stored(&blocked.files, "codex", &temp.program("codex"));
+        if copy {
+            let mut newer: Value = serde_json::from_slice(&file).unwrap();
+            newer["later"] = json!(1);
+            file = newer.to_string().into_bytes();
+            let ports = BoxedPorts::fake();
+            let dir = ports.path.config_dir(eluslot_host::APP_NAME).unwrap();
+            let path = ports.path.join(&dir, &[eluslot_host::HOST_SETTINGS_FILE]);
+            blocked.files.seed(&path, &file);
+        }
+        let host = boot(&blocked);
+        let mut root = host.inner.lock().unwrap();
+        assert_eq!(page(&root)["agent_active"], json!(true));
+        let mut expected = page(&root);
+        expected["agent_active"] = json!(false);
+        expected["run_mode"] = json!("dry-run");
+
+        let stop = if copy { &blocked.copy } else { &blocked.write };
+        stop.store(true, Ordering::Relaxed);
+        let off = args(&root, json!({ "activate": false }));
+        let said = store_agent_settings(&main_window(), &mut root, &off).unwrap_err();
+        for part in [
+            "Live 現在已經關閉",
+            "沒有存進設定檔",
+            "重新啟動",
+            "無法寫入設定檔",
+        ] {
+            assert!(said.contains(part), "{said}");
+        }
+        assert_eq!(page(&root), expected, "only Live changed");
+        for provider in [ProviderDto::Cli, ProviderDto::Mcp] {
+            let settings = root.host_settings();
+            let live = preflight_live_agent_dispatch(settings, root.fs(), false, provider);
+            assert!(live.unwrap_err().contains("Live 未核准"));
+        }
+        assert_eq!(on_disk(&root), file);
+        assert_eq!(
+            page(&boot(&blocked).inner.lock().unwrap())["agent_active"],
+            json!(true)
+        );
+
+        // On is only on when it is stored.
+        let on = args(&root, json!({ "activate": true }));
+        let said = store_agent_settings(&main_window(), &mut root, &on).unwrap_err();
+        assert!(
+            said.contains("設定沒有儲存") && !said.contains("已經關閉"),
+            "{said}"
+        );
+        assert_eq!(page(&root), expected);
+
+        // The next save that works stores it.
+        stop.store(false, Ordering::Relaxed);
+        store_settings(&mut root, "light".into(), "en".into(), None, None).unwrap();
+        let disk: Value = serde_json::from_slice(&on_disk(&root)).unwrap();
+        assert_eq!(disk["agent_active"], json!(false));
+        assert_eq!(disk["agent"]["cli"]["live_approved"], json!(false));
+    }
+}
+
+#[test]
+fn live_goes_off_also_when_the_rest_of_the_change_is_refused() {
+    let temp = TempFolder::new();
+    for (refused, reason) in [
+        (
+            json!({ "activate": false, "codex_path": "short-name" }),
+            "Codex 執行檔",
+        ),
+        (
+            json!({ "activate": false, "selected": "unknown" }),
+            "unknown",
+        ),
+    ] {
+        let files = FakeFileSystem::new();
+        let file = stored(&files, "codex", &temp.program("codex"));
+        let host = boot(&files);
+        let mut root = host.inner.lock().unwrap();
+        let before = page(&root)["agent_cli"].clone();
+        let off = args(&root, refused);
+        let said = store_agent_settings(&main_window(), &mut root, &off).unwrap_err();
+        assert!(
+            said.contains("Live 現在已經關閉") && said.contains(reason),
+            "{said}"
+        );
+        assert_eq!(page(&root)["agent_active"], json!(false));
+        assert_eq!(page(&root)["agent_cli"], before);
+        assert_eq!(on_disk(&root), file);
+        // It was off already: nothing to say about Live.
+        let said = store_agent_settings(&main_window(), &mut root, &off).unwrap_err();
+        assert!(!said.contains("Live"), "{said}");
+    }
+}
+
+#[test]
+fn a_refused_change_of_the_project_or_tool_leaves_live_as_it_was() {
+    let temp = TempFolder::new();
+    let blocked = Blocked::default();
+    stored(&blocked.files, "codex", &temp.program("codex"));
+    let host = boot(&blocked);
+    let mut root = host.inner.lock().unwrap();
+    let before = page(&root);
+    blocked.write.store(true, Ordering::Relaxed);
+    let other = json!({ "activate": true, "codex_path": temp.program("other") });
+    let other = args(&root, other);
+    store_agent_settings(&main_window(), &mut root, &other).unwrap_err();
+    let project = Some("/work/two".to_string());
+    store_settings(&mut root, "dark".into(), "en".into(), project, None).unwrap_err();
+    assert_eq!(page(&root), before);
+    assert_eq!(before["agent_active"], json!(true));
+}
+
+#[test]
+fn with_a_file_that_was_not_read_the_restart_is_the_first_reason() {
+    let temp = TempFolder::new();
+    let blocked = Blocked::default();
+    stored(&blocked.files, "codex", &temp.program("codex"));
+    blocked.read.store(true, Ordering::Relaxed);
+    let host = boot(&blocked);
+    let mut root = host.inner.lock().unwrap();
+    for activate in [true, false] {
+        // The path of the default settings is a short name.
+        let change = args(
+            &root,
+            json!({ "activate": activate, "codex_path": "short" }),
+        );
+        let said = store_agent_settings(&main_window(), &mut root, &change).unwrap_err();
+        assert!(
+            said.contains("重新啟動程式") && !said.contains("執行檔"),
+            "{said}"
+        );
+        assert_eq!(page(&root)["agent_active"], json!(false));
+    }
 }

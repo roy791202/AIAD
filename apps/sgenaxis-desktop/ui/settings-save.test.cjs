@@ -728,6 +728,20 @@ test("after a failure the page shows what the host has, not what it had", async 
   shows(h, false);
 });
 
+test("a switch off that is not stored shows DryRun, and says both", async () => {
+  const why = "Live 現在已經關閉，但沒有存進設定檔。", disk = newDisk(LIVE);
+  const h = start(disk, { fail: (command) => {
+    if (command !== "host_set_agent_settings") return false;
+    Object.assign(disk.host, { agent_active: false, run_mode: "dry-run" });
+    return why;
+  } });
+  await h.openPage();
+  await h.liveSwitch();
+  assert.ok(h.dialog().includes("Live 已關閉，但沒有儲存") && h.dialog().includes(why), h.dialog());
+  assert.ok(!h.dialog().includes("Live 沒有關閉"));
+  shows(h, false);
+});
+
 test("the switch follows the answer of the host and not the click", async () => {
   const disk = newDisk();
   const h = start(disk);

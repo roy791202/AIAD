@@ -450,14 +450,28 @@ impl SettingsStore {
         ))
     }
 
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live is off at once for this session, without the file. The
+    /// next save stores it. Gives whether it was on.
+    pub fn end_live_now(&mut self) -> bool {
+        let was_on = self.settings.agent_active;
+        self.settings.revoke_agent_live();
+        was_on
+    }
+
+    /// Nothing may be stored over a file that the app does not know.
+    pub fn check_file_known(&self) -> Result<(), HostError> {
+        if self.unread {
+            return Err(HostError::SettingsUnread);
+        }
+        Ok(())
+    }
+
     pub fn update_and_save(
         &mut self,
         fs: &dyn FileSystemPort,
         mut next: HostSettings,
     ) -> Result<(), HostError> {
-        if self.unread {
-            return Err(HostError::SettingsUnread);
-        }
+        self.check_file_known()?;
         let live_ended = self.end_live_with_its_target(&mut next);
         // The settings in memory change only when they are on the disk.
         next.validate_with_fs(fs)?;

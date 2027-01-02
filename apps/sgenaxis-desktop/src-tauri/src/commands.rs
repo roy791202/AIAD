@@ -1680,6 +1680,23 @@ fn store_agent_settings(
     if !caller.is_product_window() {
         return Err(ONLY_MAIN_WINDOW.into());
     }
+    let stored = try_store_agent_settings(root, args);
+    match stored {
+        // PD-SETTINGS-LIVE-SWITCH-01: off is off for the next start of a tool, stored or not.
+        Err(reason) if !args.activate && root.end_live_now() => Err(format!(
+            "Live 現在已經關閉，但沒有存進設定檔；重新啟動程式後可能又會開啟。\
+             下次成功儲存設定時會一起存入。原因：{reason}"
+        )),
+        stored => stored,
+    }
+}
+
+fn try_store_agent_settings(
+    root: &mut CompositionRoot,
+    args: &SetAgentSettingsArgs,
+) -> Result<SettingsDto, String> {
+    root.check_settings_file_known()
+        .map_err(|e| not_saved(settings_reason(e)))?;
     let mut next = root.host_settings().clone();
     apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
     check_tool_paths(

@@ -165,6 +165,16 @@ impl CompositionRoot {
         self.settings.update_unasked(self.ports.fs.as_ref(), next)
     }
 
+    /// See [`SettingsStore::end_live_now`].
+    pub fn end_live_now(&mut self) -> bool {
+        self.settings.end_live_now()
+    }
+
+    /// See [`SettingsStore::check_file_known`].
+    pub fn check_settings_file_known(&self) -> Result<(), HostError> {
+        self.settings.check_file_known()
+    }
+
     /// See [`SettingsStore::check_live_tool`].
     pub fn check_live_tool(&mut self, check: &dyn Fn(&str) -> Result<(), String>) {
         self.settings.check_live_tool(check);
