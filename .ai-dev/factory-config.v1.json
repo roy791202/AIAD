@@ -1,0 +1,28 @@
+{
+  "_comment": "Example thin factory contract for the cross-platform Python guard core (tools/ai-dev-guard-py/). DOCUMENTATION ONLY: the Python core falls back to these exact values when this file is absent (factory_config.default_config), so behaviour does not depend on it. The authoritative CI guard is .github/ai-dev-guard/guard.ps1 (PowerShell) and is NOT driven by this file. Fields below mirror the current SGenAxis/EluSlot values.",
+  "board": {
+    "source": "docs/board.json"
+  },
+  "branch": {
+    "feature_prefix": "feature/{id}-",
+    "release_pattern": "^(release|hotfix)/"
+  },
+  "pr": {
+    "id_match": "boundary"
+  },
+  "identity": {
+    "name_token": ""
+  },
+  "protected_paths": [
+    {
+      "pattern": "\\.feature$",
+      "label": "spec-change",
+      "message": "修改了 BDD 情境（{files}），需要核准者加上 spec-change 標籤，並經 CODEOWNERS 審查"
+    },
+    {
+      "pattern": "^(\\.ai-hooks/|\\.githooks/|\\.github/workflows/|\\.github/ai-dev-guard/|\\.cursor/hooks\\.json$|\\.claude/settings)",
+      "label": "guard-change",
+      "message": "修改了強制機制檔案（{files}），需要 guard-change 標籤與 CODEOWNERS 審查"
+    }
+  ]
+}
