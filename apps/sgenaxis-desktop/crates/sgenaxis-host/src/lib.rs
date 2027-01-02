@@ -22,6 +22,7 @@ pub mod composition;
 pub mod deploy;
 pub mod document_save;
 pub mod error;
+pub mod folder_check;
 pub mod git_board_sync;
 pub mod git_remote_rename;
 pub mod git_rename;
@@ -55,6 +56,7 @@ pub use deploy::{
     platform_label, status_view, DeployArtifactView, DeployCheckView, DeployStatusView,
 };
 pub use error::HostError;
+pub use folder_check::{FolderChecks, FolderFound, FOLDER_TIME_LIMIT};
 pub use git_board_sync::{
     load_git_and_board_isolated, GitBoardSyncViews, SyncFailKind, SyncReadOrder,
 };
@@ -93,10 +95,10 @@ pub use scene_doc::{
     DEFAULT_SGS_REL, DEFAULT_SGUI_REL, DEFAULT_SG_REL, SCENE_DIR,
 };
 pub use settings::{
-    effective_board_path, HostSettings, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
+    effective_board_path, same_project, HostSettings, LiveCheck, SettingsStore, DEFAULT_BOARD_PATH_HINT, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION,
 };
 pub use uidesign_doc::{
-    ask_agent_draft, build_preview_file, build_preview_html, join_project_rel, load_design_file, load_design_text, parse_design_json,
+    ask_agent_draft, build_preview_file, build_preview_html, design_from_value, join_project_rel, load_design_file, load_design_text, parse_design_json,
     save_design_file, serialize_design, DesignDoc, DesignMeta, DesignNode, DEFAULT_REL_PATH, DESIGN_DIR,
     DESIGN_FORMAT, DESIGN_FORMAT_VERSION, PREVIEW_BANNER,
 };

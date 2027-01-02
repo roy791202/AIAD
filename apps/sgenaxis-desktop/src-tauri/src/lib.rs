@@ -30,6 +30,7 @@ mod document_identity;
 mod dto;
 mod git_file_save;
 mod git_index_commit;
+mod live_start;
 #[cfg(test)]
 mod mcp_stdio;
 mod os_random;
@@ -82,6 +83,12 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
         .manage(host_state)
+        .setup(|app| {
+            // The window does not wait for the folder of the project.
+            let app = app.handle().clone();
+            std::thread::spawn(move || app.state::<HostState>().check_live_after_start());
+            Ok(())
+        })
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 wizard_calls::release_window(&webview.state::<HostState>(), webview.label());

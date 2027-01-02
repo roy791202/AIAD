@@ -4,7 +4,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use eluslot_ports::{FileSystemPort, PortError};
+use eluslot_ports::{FileSystemPort, FolderIdentityPort, PortError};
 
 /// Real-ish filesystem adapter via `std::fs`.
 ///
@@ -133,6 +133,12 @@ impl FileSystemPort for StdFileSystem {
 
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         fs::remove_file(path).map_err(|e| map_io(e, path))
+    }
+}
+
+impl FolderIdentityPort for StdFileSystem {
+    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
+        crate::std_folder_identity::folder_identity(Path::new(path)).map_err(|e| map_io(e, path))
     }
 }
 

@@ -7,6 +7,8 @@
 
 「只檢查程式碼裡有沒有某段文字」的測試不算行為測試。
 
+> 2027-01-02：第 1、2、3 項與第 4 項的「告知使用者」已由 PD-DESIGN-FILE-LOSS-01 補上（`ui/design-file-values.test.cjs`、`design_file_values.rs`，涵蓋所有種類與屬性）。
+
 | # | 功能 | 依據 | 風險 | 現在有什麼測試 | 缺什麼 |
 |---|---|---|---|---|---|
 | 1 | 存檔重開後，種類屬性（例如 Slider 範圍）保留 | R-UI-27、UIP-B4-13 | 高：資料遺失。讀程式的結果是 `.sgendesign` 與 `.ess` 都不保存，而且不提示 | 只有格距、Form 尺寸、參考線的 `.sgendesign` 往返（`phase1_design_roundtrip.rs`） | 兩種格式各一個往返測試；先寫失敗測試 |
