@@ -38,6 +38,8 @@ pub mod std_file_open;
 #[cfg(feature = "std-adapters")]
 pub mod std_fs;
 #[cfg(feature = "std-adapters")]
+mod std_folder_identity;
+#[cfg(feature = "std-adapters")]
 pub mod std_git;
 #[cfg(feature = "std-adapters")]
 pub mod std_git_write;
