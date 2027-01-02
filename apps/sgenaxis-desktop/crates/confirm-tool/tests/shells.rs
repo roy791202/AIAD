@@ -419,21 +419,16 @@ fn references(of: &Shell, text: &str) -> Direct {
     direct(&workflow, &Paths::new(FILES.into_iter()))
 }
 
-/// A folder of its own, with the files and the texts.
-fn folder(name: &str, texts: &[String]) -> PathBuf {
+/// A folder of its own with the texts, and with the files if the shell looks at them.
+fn folder(name: &str, files: &[&str], texts: &[String]) -> PathBuf {
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("confirm_tool_shells");
     let folder = base.join(format!("{}-{name}", std::process::id()));
-    for file in FILES {
+    for file in files {
         let path = folder.join("work").join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let text = match file {
-            "scripts/run.sh" => "#!/bin/bash\nseen scripts/run.sh\n",
-            "scripts/run.ps1" => "seen scripts/run.ps1\n",
-            _ => "",
-        };
-        fs::write(path, text).unwrap();
+        fs::write(path, "").unwrap();
     }
-    for other in ["cases", "none"] {
+    for other in ["cases", "none", "work"] {
         fs::create_dir_all(folder.join(other)).unwrap();
     }
     for (i, text) in texts.iter().enumerate() {
@@ -554,7 +549,7 @@ fn bash() -> PathBuf {
 #[test]
 fn s_p3_01_31_nothing_that_bash_calls_is_left_out() {
     let texts = texts(&BASH, number("CONFIRM_TOOL_CASES", 300));
-    let folder = folder("bash", &texts);
+    let folder = folder("bash", &FILES, &texts);
     // With an empty folder to look in, no program but these can be found.
     let driver = r#"
 here=$HERE
@@ -568,6 +563,8 @@ make() { told make; checked; }
 bash() { told seen "$@"; }
 seen() { told seen "$@"; }
 scripts/run.sh() { told seen scripts/run.sh; }
+scripts/a.py() { told seen scripts/a.py; }
+docs/b.py() { told seen docs/b.py; }
 command_not_found_handle() { told other "$1"; }
 PATH=$here/none
 for ((case = 0; case < COUNT; case++)); do
@@ -590,7 +587,9 @@ echo "the end" >> "$here/seen"
 #[test]
 fn s_p3_01_31_nothing_that_powershell_calls_is_left_out() {
     let texts = texts(&POWERSHELL, number("CONFIRM_TOOL_CASES", 300));
-    let folder = folder("powershell", &texts);
+    // Without the files: Windows would open one of them with any program if its name is not
+    // quite that of a script.
+    let folder = folder("powershell", &[], &texts);
     let driver = r#"
 $here = $env:HERE
 $functions = @'
@@ -602,6 +601,14 @@ function checked {
 function python { told python @args; checked }
 function make { told make; checked; 'make' }
 function seen { told seen @args }
+foreach ($file in 'scripts/run.ps1', 'scripts/a.py', 'docs/b.py') {
+  foreach ($name in $file, "./$file") {
+    foreach ($name in $name, $name.Replace('/', [string][char]92)) {
+      . ([scriptblock]::Create("function global:$name { told seen $file }"))
+    }
+  }
+}
+$ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($name) told other $name }
 '@
 $state = [initialsessionstate]::CreateDefault2()
 $state.ExecutionPolicy = 'Bypass'

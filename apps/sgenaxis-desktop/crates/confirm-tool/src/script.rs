@@ -271,7 +271,12 @@ impl Reader<'_, '_> {
                 [file] => self.must_be_there(file),
                 _ => self.is_unclear(),
             },
-            _ if name.contains(['/', '\\']) => self.must_be_there(name),
+            _ if name.contains(['/', '\\']) => {
+                // The name of a file, not of a folder.
+                let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+                self.is_clear_if(!["", ".", ".."].contains(&last));
+                self.must_be_there(name);
+            }
             _ => self.is_unclear(),
         }
     }
