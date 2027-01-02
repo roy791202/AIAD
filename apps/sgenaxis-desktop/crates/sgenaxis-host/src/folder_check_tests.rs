@@ -112,7 +112,9 @@ fn a_drive_that_does_not_answer_has_one_call_for_a_path() {
     // The late answers are for nobody.
     drive.gives(Ok("late"));
     drive.gives(Ok("late"));
+    let begun = Instant::now();
     while !checks.calls.since.lock().unwrap().is_empty() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "still waiting");
         thread::yield_now();
     }
     drive.gives(Ok("now"));
