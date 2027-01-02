@@ -44333,12 +44333,22 @@
             "authority-runner/tests/assembly.rs::s_p3_06_8_without_gh_nothing_is_put_together",
             "authority-runner/tests/assembly.rs::s_p3_06_8_every_file_has_to_be_there",
             "authority-runner/tests/assembly.rs::s_p3_06_8_the_folder_is_on_the_disk_that_is_named",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_nothing_that_is_on_starts_before_records_are_compared",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_link_is_followed_once",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_name_of_the_folder_is_not_ambiguous",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_folder_is_not_exchanged",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_records_have_no_other_name",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_record_is_no_link",
             "authority-runner/tests/assembly.rs::s_p3_06_8_repositories_are_those_of_the_policy",
             "authority-runner/tests/assembly.rs::s_p3_06_8_policy_that_changes_meanwhile_stops_it",
             "authority-runner/tests/assembly.rs::s_p3_06_8_turned_down_is_sent_twice_more",
             "authority-runner/tests/assembly.rs::s_p3_06_8_may_work_the_third_time",
             "authority-runner/tests/assembly.rs::s_p3_06_8_without_an_answer_it_is_not_sent_again",
             "authority-runner/tests/assembly.rs::s_p3_06_8_not_sent_if_it_cannot_be_counted",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_not_sent_if_the_audit_has_more",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_owner_is_told_once_at_the_limit",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_notice_that_cannot_be_written_is_an_error",
+            "authority-runner/tests/assembly.rs::s_p3_06_8_notices_are_one_for_each_operation",
             "authority-runner/tests/structural.rs::s_p3_06_8_assembly_is_made_of_real_parts"
           ],
           "status": "Red"
@@ -44383,6 +44393,7 @@
           "tests": [
             "authority-runner/tests/assembly.rs::s_p3_06_11_second_program_sends_nothing_and_fails",
             "authority-runner/tests/assembly.rs::s_p3_06_11_cut_off_does_not_block_the_next",
+            "authority-runner/tests/assembly.rs::s_p3_06_11_says_why_there_is_no_lock",
             "authority-runner/tests/assembly.rs::s_p3_06_11_failed_start_gives_the_place_back",
             "authority-runner/tests/assembly.rs::s_p3_06_11_tidies_only_its_own_and_only_alone"
           ],
@@ -47456,7 +47467,7 @@
       "light": "Green",
       "createdAt": "2026-12-25T23:06:18+08:00",
       "startedAt": "2027-01-02T12:54:41+08:00",
-      "updatedAt": "2027-01-02T14:01:37+08:00",
+      "updatedAt": "2027-01-02T18:03:26+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -47500,6 +47511,21 @@
           "at": "2027-01-02T14:01:37+08:00",
           "by": "dev-agent",
           "text": "READY_FOR_TDD。逐一改壞條件確認測試會抓到。S-P3-06-8、-10、-11 標 Red（測試已寫），S-P3-02-5 不動，待獨立驗證。未測：真的 gh 與 GitHub、網路磁碟機代號、Windows 以外的平台。"
+        },
+        {
+          "at": "2027-01-02T18:03:26+08:00",
+          "by": "dev-agent",
+          "text": "退回修正（PR #492）：1. 紀錄還沒有互相核對，所以任何 repo 的 mode 是 on 就不啟動，說明是 Records 這一項；只有 check_comparison 一處負責，T35 接上核對時改掉它與對應測試；observe 依 07 的表不受這一列限制。2. 資料夾的連結只在啟動時解析一次，之後鎖、紀錄、停止檔、通知與 gh 的工作資料夾都用實際路徑；每次送出前再確認是同一個資料夾，而且紀錄檔沒有連結或其他名稱。鎖打不開與「另一個正在執行」分開說明。3. 確定被拒達到上限時寫一行通知到 notices.jsonl（操作編號的雜湊、時間、狀態，不含請求原文），同一操作只寫一次；寫不進去會回報成另一種錯誤。T22 可用同一個函式。"
+        },
+        {
+          "at": "2027-01-02T18:03:26+08:00",
+          "by": "dev-agent",
+          "text": "更正前一則：執行中政策檔的內容與啟動時不同就不放行；改回相同內容後可以再送出，不必重新啟動。"
+        },
+        {
+          "at": "2027-01-02T18:03:26+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。這次先寫測試並看到失敗再實作。結構測試改為比對組裝檔全部的公開項目與 impl。情境維持 Red，待獨立驗證。沒有改 .feature、規格或 guard。"
         }
       ],
       "history": [

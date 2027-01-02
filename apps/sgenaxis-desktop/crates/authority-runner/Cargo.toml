@@ -11,9 +11,9 @@ eluslot-authority = { path = "../authority" }
 serde_json = "1"
 sha2 = "0.10.9"
 
-# A job, so that `gh` and all that it starts end together.
+# A job, so that `gh` and all that it starts end together; and how many names a file has.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [build-dependencies]
 sha2 = "0.10.9"

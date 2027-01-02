@@ -17,6 +17,8 @@ pub mod enablement;
 pub mod fingerprint;
 pub mod gh_runner;
 pub mod local_stop;
+pub mod notice;
+mod own_file;
 pub mod policy;
 pub mod policy_file;
 pub mod record_files;

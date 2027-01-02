@@ -13,15 +13,23 @@ pub struct Alone {
 }
 
 impl Alone {
-    /// Does not wait. `None` if there is another one, or if that cannot be told. The file is
-    /// made if it is not there; what is in it does not matter.
-    pub fn with(file: &Path) -> Option<Self> {
+    /// Does not wait. If there is another one, or if that cannot be told, the answer is which
+    /// of the two, as a fixed text. The file is made if it is not there; what is in it does
+    /// not matter.
+    pub fn with(file: &Path) -> Result<Self, &'static str> {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(false);
         let file = keep_others_out(&mut options).and_then(|options| options.open(file));
-        file.ok().map(|file| Self { _file: file })
+        match file {
+            Ok(file) => Ok(Self { _file: file }),
+            Err(why) if why.raw_os_error() == Some(IS_OPEN) => Err("another one is running"),
+            Err(_) => Err("the lock cannot be opened"),
+        }
     }
 }
+
+/// `ERROR_SHARING_VIOLATION`.
+const IS_OPEN: i32 = 32;
 
 /// Fails to open if somebody has it open, for whatever.
 #[cfg(windows)]

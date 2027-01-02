@@ -24,10 +24,17 @@ const LOCKS: [&str; 2] = [
     "#[cfg(not(windows))] fn keep_others_out(",
 ];
 
+/// And for the names of a file. Elsewhere no file passes.
+const NAMES: [&str; 2] = [
+    "#[cfg(not(windows))] pub(crate) fn has_one_name(",
+    "#[cfg(windows)] #[allow(unsafe_code)] pub(crate) fn has_one_name(",
+];
+
 fn conditional(file: &str, tokens: &[Token]) -> Vec<String> {
     let expected: &[&str] = match file {
         "gh_runner.rs" => &SYSTEMS,
         "alone.rs" => &LOCKS,
+        "own_file.rs" => &NAMES,
         _ => &[],
     };
     conditional_code(tokens, expected)
@@ -144,6 +151,90 @@ fn function(tokens: &[Token], name: &str) -> String {
     text.join(" ")
 }
 
+fn text_of(token: &Token) -> String {
+    match token.kind {
+        support::source::Kind::Literal => "\"\"".to_owned(),
+        _ => token.text.clone(),
+    }
+}
+
+/// Everything that is seen outside of its module: how far, and what it is called.
+fn seen(tokens: &[Token]) -> Vec<String> {
+    let starts = (0..tokens.len()).filter(|i| tokens[*i].is("pub"));
+    let text = |at: usize| tokens.get(at).map_or("", |t| t.text.as_str());
+    starts
+        .map(|i| {
+            let mut end = i + 1;
+            if text(end) == "(" {
+                end += (end..).take_while(|i| text(*i) != ")").count() + 1;
+            }
+            // One word is the name of a field; of the others, all up to the name.
+            while [
+                "const", "unsafe", "async", "extern", "fn", "struct", "enum", "static",
+            ]
+            .contains(&text(end))
+            {
+                end += 1;
+            }
+            let words = tokens[i..tokens.len().min(end + 1)].iter();
+            words.map(text_of).collect::<Vec<_>>().join(" ")
+        })
+        .collect()
+}
+
+/// What is implemented, and for what.
+fn implemented(tokens: &[Token]) -> Vec<String> {
+    let starts = (0..tokens.len()).filter(|i| {
+        tokens[*i].is("impl") && (*i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t)))
+    });
+    starts
+        .map(|i| {
+            let words = tokens[i..].iter().take_while(|t| !t.is("{"));
+            words.map(text_of).collect::<Vec<_>>().join(" ")
+        })
+        .collect()
+}
+
+const SEEN: [&str; 25] = [
+    "pub enum Check",
+    "pub struct NotStarted",
+    "pub check",
+    "pub about",
+    "pub why",
+    "pub enum Credential",
+    "pub struct Places",
+    "pub records",
+    "pub stop",
+    "pub fn in_folder",
+    "pub ( crate ) fn is_on_its_disk",
+    // For the tests, which bring the sources in, and nobody else: see below.
+    "pub ( crate ) struct Outside",
+    "pub ( crate ) runner",
+    "pub ( crate ) secrets",
+    "pub ( crate ) other_secrets",
+    "pub ( crate ) fn gh",
+    "pub ( crate ) struct Stores",
+    "pub ( crate ) registry",
+    "pub ( crate ) static CLOCK",
+    "pub struct Assembly",
+    "pub ( crate ) stores",
+    "pub fn start",
+    "pub ( crate ) fn start_with",
+    "pub ( crate ) fn put_together",
+    "pub fn send",
+];
+
+const IMPLEMENTED: [&str; 8] = [
+    "impl fmt : : Display for NotStarted",
+    "impl std : : error : : Error for NotStarted",
+    "impl Places",
+    "impl Outside",
+    "impl Stores",
+    "impl fmt : : Debug for Assembly",
+    "impl Assembly",
+    "impl PolicyPort for PolicyOfTheStart < \' _ >",
+];
+
 /// A fake cannot be handed in, because nothing can: what is used is named here, and there is
 /// one way to start.
 #[test]
@@ -162,12 +253,26 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
         function(tokens, "start"),
         of(
             "fn start(folder: &Path, credential: Credential) -> Result<Assembly, NotStarted> {
-            let places = Places::in_folder(folder);
+            let places = Places::in_folder(folder)?;
             let outside = Outside::real(&places, credential)?;
             start_with(places, outside)
         }"
         )
     );
+    // Not without the last row of the table; only the tests may leave it out.
+    assert_eq!(
+        function(tokens, "start_with"),
+        of(
+            "fn start_with(places: Places, outside: Outside) -> Result<Assembly, NotStarted> {
+            put_together(places, outside, check_comparison)
+        }"
+        )
+    );
+    // First whether it is still the same folder, and nothing is sent if not.
+    let send = function(tokens, "send");
+    let first = of("{ if self.places.check().is_err() { let reason = ");
+    let at = send.find('{').unwrap();
+    assert!(send[at..].starts_with(&first), "{send}");
     assert_eq!(
         function(tokens, "real"),
         of(
@@ -186,7 +291,7 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
         }"
         )
     );
-    // Whatever is public, and every place that could make one in another way.
+    // Whatever is seen outside, and every place that could make one in another way.
     let tokens = without_tests(tokens);
     let after = |start: &[&str], count: usize| -> Vec<String> {
         let found =
@@ -196,30 +301,66 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
             .map(|found| found.map(|t| t.text.as_str()).collect::<Vec<_>>().join(" "))
             .collect()
     };
-    assert_eq!(after(&["pub", "fn"], 1), ["in_folder", "start", "send"]);
-    // For the tests, which bring the sources in, and nobody else: see below.
-    assert_eq!(
-        after(&["pub", "(", "crate", ")"], 2),
-        [
-            "fn is_on_its_disk",
-            "struct Outside",
-            "runner :",
-            "secrets :",
-            "other_secrets :",
-            "fn gh",
-            "struct Stores",
-            "registry :",
-            "static CLOCK",
-            "stores :",
-            "fn start_with",
-        ]
-    );
+    assert_eq!(seen(&tokens), SEEN);
+    assert_eq!(implemented(&tokens), IMPLEMENTED);
+    let own = after(&["pub", "struct", "Assembly", "{"], 26).remove(0);
+    let fields = "places : Places , runner : Runner , secrets : Secrets , policy : MergePolicy ,";
+    assert!(own.starts_with(fields), "{own}");
+    // Whatever is added in one of these ways is noticed.
+    let whole: Vec<String> = tokens.iter().map(text_of).collect();
+    let whole = whole.join(" ");
+    for (from, to) in [
+        (
+            "runner : Runner , secrets : Secrets , policy",
+            "pub runner : Runner , secrets : Secrets , policy",
+        ),
+        (
+            "fn check_evidence",
+            "pub const fn other ( ) { } fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "pub unsafe fn other ( ) { } fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "pub ( in crate ) use self : : Outside as Other ; fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "pub ( super ) fn other ( ) { } fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "pub type Other = Outside ; fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "impl Extend < Runner > for Assembly { } fn check_evidence",
+        ),
+        ("fn check_evidence", "impl Assembly { } fn check_evidence"),
+    ] {
+        let changed = whole.replacen(from, to, 1);
+        assert_ne!(changed, whole, "{from}");
+        let changed = tokenize(&changed);
+        let is_same = seen(&changed) == SEEN && implemented(&changed) == IMPLEMENTED;
+        assert!(!is_same, "{to}");
+    }
     for (file, tokens) in files.iter().filter(|(f, _)| f != "assembly.rs") {
-        for name in ["Outside", "start_with", "Assembly", "Stores", "stores"] {
+        for name in [
+            "Outside",
+            "start_with",
+            "put_together",
+            "Assembly",
+            "Stores",
+            "stores",
+        ] {
             assert!(!tokens.iter().any(|t| t.is(name)), "{file}: {name}");
         }
     }
     assert_eq!(after(&["start_with"], 1), ["(", "("]);
+    assert_eq!(after(&["put_together"], 1), ["(", "("]);
+    assert_eq!(after(&["check_comparison"], 1), [")", "("]);
     assert_eq!(after(&["Ok", "(", "Assembly"], 1), ["{"]);
     for code in [
         "use eluslot_authority::adapters::merge_fake::FakeMergeExecutor;",

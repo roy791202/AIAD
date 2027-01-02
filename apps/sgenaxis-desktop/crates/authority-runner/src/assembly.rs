@@ -8,13 +8,15 @@
 //!
 //! The records are not compared with each other yet, neither here nor before a merge. That,
 //! and making the files for the very first start, is up to PD-P3-DA-ASSEMBLY-03; until then
-//! no repository may be on.
+//! [`check_comparison`] lets nothing start with a repository that is on.
 use crate::alone::Alone;
 use crate::clock::SystemClock;
 use crate::comparison::rejections;
 use crate::fingerprint;
 use crate::gh_runner::{GhRunner, GH, LIMITS};
 use crate::local_stop::LocalStop;
+use crate::notice::{notify, State};
+use crate::own_file::{has_one_name, is_plain_file};
 use crate::policy::{digest, RunningPolicy, RunningProgram};
 use crate::policy_file::{MergePolicy, Mode, RepositoryPolicy};
 use crate::record_files::{RecordFile, RecordFiles, RecordPaths};
@@ -56,6 +58,8 @@ pub enum Check {
     Policy,
     Identities,
     Evidence,
+    /// The records are compared with each other.
+    Records,
 }
 
 /// Why nothing was started. Returned from `main`, it makes the program end as failed.
@@ -94,21 +98,39 @@ pub enum Credential {
 
 /// Where everything is, all in the one folder that the Owner names: so whoever uses these
 /// records also meets the lock that belongs to them.
+///
+/// The name of the folder is followed once. From then on only the real folder is used, so a
+/// link on the way that is changed later leads nothing of this elsewhere.
 #[derive(Debug, Clone)]
 pub struct Places {
     folder: PathBuf,
     pub records: RecordPaths,
     /// Stops all merging while there is something of this name.
     pub stop: PathBuf,
+    /// What the Owner has to look at.
+    notices: PathBuf,
     /// In which `gh` is run.
     work: PathBuf,
     lock: PathBuf,
 }
 
 impl Places {
-    pub fn in_folder(folder: impl Into<PathBuf>) -> Self {
-        let folder = folder.into();
-        Self {
+    pub fn in_folder(folder: impl AsRef<Path>) -> Result<Self, NotStarted> {
+        let folder = folder.as_ref();
+        let of_folder = |why| not(Check::Files, "the folder", why);
+        if !folder.is_absolute() {
+            return of_folder("is not named by its full path");
+        }
+        if !folder.is_dir() {
+            return of_folder("is not there");
+        }
+        if !is_on_its_disk(folder) {
+            return of_folder("is not on the local disk that its path names");
+        }
+        let Some(folder) = real_path(folder) else {
+            return of_folder("has a name that cannot be used");
+        };
+        Ok(Self {
             records: RecordPaths {
                 requests: folder.join("requests.jsonl"),
                 operations: folder.join("operations.jsonl"),
@@ -118,23 +140,18 @@ impl Places {
                 settlements: folder.join("settlements.jsonl"),
             },
             stop: folder.join("STOP"),
+            notices: folder.join("notices.jsonl"),
             work: folder.join("work"),
             lock: folder.join("running.lock"),
             folder,
-        }
+        })
     }
 
-    /// Everything that has to be there before, without making any of it.
+    /// Everything that has to be there before, without making any of it. Also before every
+    /// merge: it is still the same folder, and nobody can get at the records past the lock.
     fn check(&self) -> Result<(), NotStarted> {
-        let of_folder = |why| not(Check::Files, "the folder", why);
-        if !self.folder.is_absolute() {
-            return of_folder("is not named by its full path");
-        }
-        if !self.folder.is_dir() {
-            return of_folder("is not there");
-        }
-        if !is_on_its_disk(&self.folder) {
-            return of_folder("is not on the local disk that its path names");
+        if real_path(&self.folder).as_ref() != Some(&self.folder) {
+            return not(Check::Files, "the folder", "is not the one of before");
         }
         let records = &self.records;
         for (file, path) in [
@@ -145,10 +162,14 @@ impl Places {
             (RecordFile::Revocations, &records.revocations),
             (RecordFile::Settlements, &records.settlements),
         ] {
-            // A link could lead to another disk.
-            if !fs::symlink_metadata(path).is_ok_and(|found| found.is_file()) {
-                return not(Check::Files, &format!("{file:?}"), "is missing, or no file");
-            }
+            let why = if !is_plain_file(path) {
+                "is missing, or no file"
+            } else if !has_one_name(path) {
+                "has another name as well"
+            } else {
+                continue;
+            };
+            return not(Check::Files, &format!("{file:?}"), why);
         }
         Ok(())
     }
@@ -197,6 +218,21 @@ pub(crate) fn is_on_its_disk(folder: &Path) -> bool {
     };
     let found = fs::canonicalize(folder).ok();
     disk(folder).is_some() && found.and_then(|found| disk(&found)) == disk(folder)
+}
+
+/// The folder without any link on the way, written as `gh` takes it too.
+fn real_path(folder: &Path) -> Option<PathBuf> {
+    let found = fs::canonicalize(folder).ok()?;
+    let mut parts = found.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return None;
+    };
+    let Prefix::VerbatimDisk(letter) = prefix.kind() else {
+        return None;
+    };
+    let plain = PathBuf::from(format!("{}:", char::from(letter))).join(parts.as_path());
+    // Some names mean something else when they are written like this.
+    (fs::canonicalize(&plain).ok()? == found).then_some(plain)
 }
 
 type Runner = Arc<dyn CommandRunner + Send + Sync>;
@@ -291,16 +327,24 @@ impl fmt::Debug for Assembly {
 
 /// `folder` is where the records are. Whoever gets an error has to end its program with it.
 pub fn start(folder: &Path, credential: Credential) -> Result<Assembly, NotStarted> {
-    let places = Places::in_folder(folder);
+    let places = Places::in_folder(folder)?;
     let outside = Outside::real(&places, credential)?;
     start_with(places, outside)
 }
 
 pub(crate) fn start_with(places: Places, outside: Outside) -> Result<Assembly, NotStarted> {
+    put_together(places, outside, check_comparison)
+}
+
+/// `compared` is [`check_comparison`]. Only the tests give another one, for what is behind it.
+pub(crate) fn put_together(
+    places: Places,
+    outside: Outside,
+    compared: fn(&MergePolicy) -> Result<(), NotStarted>,
+) -> Result<Assembly, NotStarted> {
+    let alone = Alone::with(&places.lock).or_else(|why| not(Check::Alone, "", why))?;
+    // Only now: as long as the lock is open, the folder cannot be exchanged any more.
     places.check()?;
-    let Some(alone) = Alone::with(&places.lock) else {
-        return not(Check::Alone, "", "another one is running");
-    };
     places.tidy(&alone)?;
     if fingerprint::of_this_build().is_err() {
         let why = "it is not known which version this is";
@@ -317,6 +361,7 @@ pub(crate) fn start_with(places: Places, outside: Outside) -> Result<Assembly, N
     let policy = MergePolicy::parse(&bytes).or_else(|e| not(Check::Policy, &e.at, e.why))?;
     check_identities(&policy)?;
     check_evidence(&policy)?;
+    compared(&policy)?;
 
     let owner = Owner {
         name: policy.identities.owner.name.clone(),
@@ -414,17 +459,36 @@ fn check_evidence(policy: &MergePolicy) -> Result<(), NotStarted> {
         if is_unconfirmed {
             return failed("ci or security is without its confirmation");
         }
-        let merges = !matches!(repository.mode, Mode::Off | Mode::Observe);
         let is_incomplete = sources.ci.is_empty()
             || sources.security.is_empty()
             || sources.post_merge.is_empty()
             || sources.acceptance.is_empty()
             || sources.reviewers.is_empty();
-        if merges && is_incomplete {
+        if merges(repository) && is_incomplete {
             return failed("there is evidence without a source");
         }
     }
     Ok(())
+}
+
+/// Whether anything is merged there.
+fn merges(repository: &RepositoryPolicy) -> bool {
+    !matches!(repository.mode, Mode::Off | Mode::Observe)
+}
+
+/// The last condition of a start: the records agree with each other, and the record index
+/// knows them. Neither is looked at yet, so it is not met, and nothing that is on is started.
+///
+/// This is the only place that says so. PD-P3-DA-ASSEMBLY-03 puts the comparison itself here,
+/// and in front of every merge.
+fn check_comparison(policy: &MergePolicy) -> Result<(), NotStarted> {
+    match policy.repositories.iter().find(|r| merges(r)) {
+        Some(repository) => {
+            let why = "it is on, and the records are not compared with each other yet";
+            not(Check::Records, &repository.name, why)
+        }
+        None => Ok(()),
+    }
 }
 
 /// The first time, and two more. Only for what was turned down for certain: what may have
@@ -433,17 +497,26 @@ const MOST_TIMES: usize = 3;
 
 impl Assembly {
     /// Has the request judged, and carried out if it is allowed. Nothing else here sends.
+    ///
+    /// When it was turned down for the last time, the Owner is told. If that fails, it is a
+    /// refusal of its own, with `notice:not_written`: then nobody knows unless this program
+    /// says so.
     pub fn send(&mut self, request: &AuthorityRequest) -> Result<ExecutorOutcome, Refusal> {
+        if self.places.check().is_err() {
+            let reason = "the folder or a file in it is not as it was at the start";
+            return Err(blocked(reason, &["files:changed"]));
+        }
         let key = OperationKey::for_request(request);
         match rejections(&self.records, key.as_str()) {
             Ok(times) if times < MOST_TIMES => {}
             Ok(_) => {
+                self.tell_owner(&key)?;
                 let reason = "it was turned down three times; the Owner has to look at it";
-                return Err(blocked(reason, "retries:used_up"));
+                return Err(blocked(reason, &["retries:used_up"]));
             }
             Err(_) => {
                 let reason = "it is not known how often it was turned down";
-                return Err(blocked(reason, "retries:unknown"));
+                return Err(blocked(reason, &["retries:unknown"]));
             }
         }
         let (runner, secrets) = (&*self.runner, &*self.secrets);
@@ -476,15 +549,28 @@ impl Assembly {
             merge: &mut GitHubMergeExecutor::new(runner, secrets),
             publish: None,
         };
-        stores.requests.send(&mut ports, request)
+        let result = stores.requests.send(&mut ports, request);
+        // That may have been the last time, and nobody has to ask again.
+        if rejections(&self.records, key.as_str()).is_ok_and(|times| times >= MOST_TIMES) {
+            self.tell_owner(&key)?;
+        }
+        result
+    }
+
+    fn tell_owner(&self, key: &OperationKey) -> Result<(), Refusal> {
+        let state = State::RetriesUsedUp;
+        notify(&self.places.notices, &CLOCK, key.as_str(), state, None).map_err(|_| {
+            let reason = "it was turned down three times, and the Owner could not be told";
+            blocked(reason, &["retries:used_up", "notice:not_written"])
+        })
     }
 }
 
 /// Neither goes into the audit: the engine did not decide it.
-fn blocked(reason: &str, evidence_ref: &str) -> Refusal {
+fn blocked(reason: &str, evidence_refs: &[&str]) -> Refusal {
     Refusal::Blocked(Rationale {
         reason: reason.to_owned(),
-        evidence_refs: vec![evidence_ref.to_owned()],
+        evidence_refs: evidence_refs.iter().map(|r| (*r).to_owned()).collect(),
     })
 }
 

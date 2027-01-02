@@ -5,8 +5,8 @@
 //! or unclear is a [`Mismatch`], which says which comparison failed; then nothing may be sent
 //! or settled until the Owner has looked at it. Only for merges: nothing else is let through.
 //!
-//! Only how often an operation was turned down is used so far; the rest is put in front of every start, merge and periodic check by
-//! PD-P3-DA-ASSEMBLY-03.
+//! Only how often an operation was turned down is used so far; the rest is put in front of
+//! every start, merge and periodic check by PD-P3-DA-ASSEMBLY-03.
 use crate::record_files::{Current, RecordFile, RecordFiles, Records};
 use crate::settlement::{Settlement, SettlementKind};
 use eluslot_authority::adapters::registry::revocation::RevocationRecord;
