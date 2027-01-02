@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const wizard = require("./project-wizard-ui.js");
+const { Host } = require("./window-close-model.cjs");
 
 const APP = fs.readFileSync(path.join(__dirname, "app.js"), "utf8").replace(/\r\n/g, "\n");
 const settle = async () => { for (let i = 0; i < 8; i += 1) await new Promise(setImmediate); };
@@ -31,10 +32,10 @@ class El {
   set innerHTML(html) {
     this.html = html;
     this.children = [];
-    for (const m of html.matchAll(/data-wiz="([^"]+)"/g)) this.parts[m[1]] = new El("x", this.page);
+    for (const m of html.matchAll(/data-(?:wiz|unsaved)="([^"]+)"/g)) this.parts[m[1]] = new El("x", this.page);
   }
   querySelector(sel) {
-    const wiz = /data-wiz="([^"]+)"/.exec(sel);
+    const wiz = /data-(?:wiz|unsaved)="([^"]+)"/.exec(sel);
     if (wiz) return this.parts[wiz[1]];
     const all = (this.parts.fields || this).children.flatMap((r) => r.children);
     const name = /data-field="([^"]+)"/.exec(sel);
@@ -51,19 +52,18 @@ class El {
 
 async function open(t, reply = {}) {
   const calls = [];
-  const page = { dialogs: [], closeListeners: [], windowClosed: 0, unlistened: 0 };
+  const page = { dialogs: [], closeListeners: [], windowClosed: 0 };
+  const host = new Host();
   global.document = { createElement: (tag) => new El(tag, page), body: { appendChild: (d) => page.dialogs.push(d) } };
   global.alert = (text) => calls.push("alert " + text);
   const window = {
     onCloseRequested: async (fn) => {
       page.closeListeners.push(fn);
-      return async () => { page.unlistened += 1; page.closeListeners.splice(page.closeListeners.indexOf(fn), 1); };
     },
-    // As in Tauri: with a listener the window stays and the listener decides.
-    close: async () => { if (page.closeListeners.length) await page.pressX(); else page.windowClosed += 1; },
+    close: async () => { await page.pressX(); },
   };
   page.pressX = async () => {
-    if (!page.closeListeners.length) { page.windowClosed += 1; return; }
+    if (host.wanted() === "close") { page.windowClosed += 1; return; }
     for (const fn of [...page.closeListeners]) {
       const event = { prevented: false, preventDefault() { this.prevented = true; } };
       const done = fn(event);
@@ -72,7 +72,8 @@ async function open(t, reply = {}) {
     }
     await settle();
   };
-  global.__TAURI__ = { window: { getCurrentWindow: () => window }, core: { invoke: async (name, payload) => {
+  global.__TAURI__ = { event: { listen: async () => {} }, window: { getCurrentWindow: () => window }, core: { invoke: async (name, payload) => {
+    if (name === "window_close_told") return host.told(payload.args.state, payload.args.number)[0];
     calls.push(name);
     if (reply[name]) { const answer = await reply[name](payload && payload.args); if (answer !== undefined) return answer; }
     if (name === "wizard_begin") return { token: "t" };
@@ -87,8 +88,11 @@ async function open(t, reply = {}) {
       if (ask) ask.parts.discard.onclick(); else page.dialogs[0].parts.cancel.onclick();
       await settle();
     }
-    delete global.document; delete global.__TAURI__; delete global.alert;
+    delete global.document; delete global.__TAURI__; delete global.alert; delete global.UnsavedChanges;
   });
+  delete require.cache[require.resolve("./unsaved-changes-ui.js")];
+  page.unsaved = require("./unsaved-changes-ui.js");
+  await page.unsaved.start();
   const outcome = { state: "pending" };
   wizard.run({ selection: "s", name: "Demo" }).then(
     (value) => Object.assign(outcome, { state: "resolved", value }),
@@ -124,15 +128,19 @@ const WAYS = {
 
 for (const [way, act] of Object.entries(WAYS)) {
   const isWindow = way === "the window";
+  // The wizard goes with its window; the host then lets go of it.
+  const ended = (w) => {
+    assert.deepEqual(w.outcome, isWindow ? { state: "pending" } : { state: "resolved", value: null });
+    assert.equal(w.count("wizard_cancel"), isWindow ? 0 : 1);
+    assert.equal(w.page.windowClosed, isWindow ? 1 : 0);
+    assert.equal(w.page.closeListeners.length, 1, "only one decides about the window");
+  };
 
   test(`close: ${way} ends an untouched wizard without a question`, async (t) => {
     const w = await open(t);
     await act(w);
     assert.equal(w.asked(), 0);
-    assert.deepEqual(w.outcome, { state: "resolved", value: null });
-    assert.equal(w.count("wizard_cancel"), 1);
-    assert.equal(w.page.windowClosed, isWindow ? 1 : 0);
-    assert.equal(w.page.closeListeners.length, 0);
+    ended(w);
   });
 
   test(`close: ${way} asks before anything filled in is lost`, async (t) => {
@@ -157,10 +165,7 @@ for (const [way, act] of Object.entries(WAYS)) {
     await act(w);
     await w.answer("discard");
     assert.equal(w.asked(), 2);
-    assert.deepEqual(w.outcome, { state: "resolved", value: null });
-    assert.equal(w.count("wizard_cancel"), 1);
-    assert.equal(w.page.windowClosed, isWindow ? 1 : 0);
-    assert.equal(w.page.closeListeners.length, 0);
+    ended(w);
   });
 }
 
@@ -237,7 +242,6 @@ test("close: a creation is neither closed nor sent twice", async (t) => {
           // Forced to close with nothing to lose: it ends now, and the caller says why.
           assert.equal(String(w.outcome.error), "滿了");
           assert.equal(w.count("wizard_cancel"), 1);
-          assert.equal(w.page.closeListeners.length, 0);
           continue;
         }
         assert.equal(w.outcome.state, "pending");
@@ -248,7 +252,6 @@ test("close: a creation is neither closed nor sent twice", async (t) => {
         await w.answer("discard");
         assert.equal(w.outcome.state, "resolved");
       }
-      assert.equal(w.page.closeListeners.length, 0);
     }
   }
 });
@@ -293,8 +296,22 @@ test("close: the window goes although a step is being checked, and nothing is cr
   prepare.resolve({});
   await settle();
   assert.equal(w.count("wizard_commit"), 0);
-  assert.equal(w.count("wizard_cancel"), 1);
-  assert.equal(w.outcome.state, "resolved");
+  assert.equal(w.outcome.state, "pending");
+});
+
+test("close: the window goes although the preference choice is open, and nothing is created", async (t) => {
+  const choice = deferred();
+  global.ProjectPreferencesUI = { chooseNewProject: () => choice.promise };
+  t.after(() => { delete global.ProjectPreferencesUI; });
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  await w.toLast();
+  await w.click("next");
+  await w.page.pressX();
+  await w.answer("discard");
+  choice.resolve({ presetId: "p" });
+  await settle();
+  assert.deepEqual([w.page.windowClosed, w.count("wizard_prepare_preferences"), w.count("wizard_commit")], [1, 0, 0]);
 });
 
 test("close: the question is on top although the browser closed the wizard after Esc", async (t) => {
@@ -401,6 +418,10 @@ test("quit: the wizard says whether there is something to ask about", async (t) 
     assert.equal(await quit, answer);
     // The app is not gone yet: if it stays, so does the wizard.
     assert.equal(w.outcome.state, "pending");
+    if (answer === "discard") {
+      assert.equal(await wizard.confirmQuit(), "discard", "answered already");
+      wizard.goOn();
+    }
   }
   await w.toLast();
   await w.click("next");
@@ -485,7 +506,11 @@ function app(over = {}) {
         isOpen: () => wizardState.open,
         focus: () => log.push("focus"),
         notice: (m) => wizardState.notices.push(m),
-        confirmQuit: async () => { log.push("confirmQuit"); return over.quit; },
+      },
+      // What is asked is tested with the real one.
+      UnsavedChanges: {
+        alone: (work) => work(),
+        askAll: async () => { log.push("askAll"); return over.quit ?? null; },
       },
     },
   };
@@ -587,50 +612,87 @@ test("switching: another window of the app counts too", async () => {
   assert.equal(a.count("bind"), 1);
 });
 
-test("quit: one question, not two", async () => {
-  const quit = async (open, answer) => {
-    const a = app({ quit: answer });
-    a.wizardState.open = open;
+test("quit: its own question only if nothing else was asked", async () => {
+  const quit = async (answer) => {
+    const a = app({ quit: answer && { ...answer, commit: async () => {}, undo() {} } });
     a.runCommand("file.quit");
     await settle();
-    return [a.count("confirm "), a.count("confirmQuit"), a.count("host_request_shutdown")];
+    return [a.count("askAll"), a.count("confirm "), a.count("host_request_shutdown")];
   };
-  assert.deepEqual(await quit(false), [1, 0, 1]);
-  assert.deepEqual(await quit(true, "discard"), [0, 1, 1]);
-  assert.deepEqual(await quit(true, "stay"), [0, 1, 0]);
-  assert.deepEqual(await quit(true, "nothing"), [1, 1, 1]);
+  assert.deepEqual(await quit({ asked: false }), [1, 1, 1]);
+  assert.deepEqual(await quit({ asked: true }), [1, 0, 1]);
+  assert.deepEqual(await quit(null), [1, 0, 0]);
 });
 
+/** Something unsaved beside the wizard. */
+function scene(w) {
+  const s = { id: "scene", label: "scene", dirty: true, log: [], isDirty: () => s.dirty, save: async () => { s.dirty = false; }, discard: () => s.log.push("discard"), keep: () => s.log.push("keep") };
+  w.page.unsaved.register(s);
+  s.asks = () => w.page.dialogs.filter((d) => d.open && d.id === "unsaved-ask");
+  s.answer = async (name) => { s.asks()[0].parts[name].onclick(); await settle(); await settle(); };
+  return s;
+}
+
 test("the window: unsaved changes are asked about first, and staying for either keeps the wizard", async (t) => {
-  const w = await open(t);
-  const log = [];
-  let may = false;
-  global.UnsavedChanges = { mayClose: async () => { log.push("unsaved " + w.asked()); return may; }, stay: () => log.push("stay") };
-  t.after(() => { delete global.UnsavedChanges; });
-  assert.equal(wizard.keepsWindow(), true);
+  const w = await open(t), s = scene(w);
+  const wizardAsks = () => w.asks().filter((d) => d.id !== "unsaved-ask");
   w.field("purpose").value = "mine";
+  const all = () => [s.asks().length, wizardAsks().length, w.page.windowClosed, w.dialog.open];
   await w.page.pressX();
-  assert.deepEqual([log, w.asked(), w.dialog.open], [["unsaved 0"], 0, true]);
-  may = true;
+  assert.deepEqual(all(), [1, 0, 0, true]);
+  await s.answer("cancel");
+  assert.deepEqual(all(), [0, 0, 0, true]);
+  for (const button of ["keep", "discard"]) {
+    await w.page.pressX();
+    // Closing it again and again decides nothing.
+    await w.page.pressX();
+    await s.answer("discard");
+    assert.deepEqual(all(), [0, 1, 0, true], button);
+    await w.page.pressX();
+    await w.page.pressX();
+    await settle();
+    assert.deepEqual([all(), s.log], [[0, 1, 0, true], []], button);
+    wizardAsks()[0].parts[button].onclick();
+    await settle(); await settle();
+  }
+  assert.deepEqual([w.page.windowClosed, s.log], [1, ["discard"]]);
+});
+
+test("the window: a question that the wizard has open already is the first one", async (t) => {
+  const w = await open(t), s = scene(w);
+  w.field("purpose").value = "mine";
+  await w.esc();
   await w.page.pressX();
-  await w.answer("keep");
-  assert.deepEqual([log, w.dialog.open], [["unsaved 0", "unsaved 0", "stay"], true]);
+  assert.deepEqual([s.asks().length, w.asks().length], [0, 1]);
+  await w.answer("discard");
+  await settle();
+  assert.deepEqual([s.asks().length, w.outcome.state, w.page.windowClosed], [1, "resolved", 0]);
+  await s.answer("save");
+  assert.equal(w.page.windowClosed, 1);
+});
+
+test("the window: if it does not close after all, the wizard is there and can create", async (t) => {
+  const w = await open(t);
+  w.field("purpose").value = "mine";
+  const close = global.__TAURI__.window.getCurrentWindow();
+  close.close = async () => { throw new Error("no"); };
   await w.page.pressX();
   await w.answer("discard");
-  assert.deepEqual([w.page.windowClosed, w.outcome.state, wizard.keepsWindow()], [1, "resolved", false]);
-  assert.equal(log.at(-1), "unsaved 1");
+  await settle();
+  assert.deepEqual([w.page.windowClosed, w.dialog.open, w.outcome.state], [0, true, "pending"]);
+  await w.toLast();
+  await w.click("next");
+  await settle();
+  assert.equal(w.outcome.value.status, "ok");
 });
 
 test("the window: while the project is created, unsaved changes are no question", async (t) => {
   const gate = deferred();
-  const w = await open(t, { wizard_commit: () => gate.promise });
-  let asked = 0;
-  global.UnsavedChanges = { mayClose: async () => { asked += 1; return true; }, stay() {} };
-  t.after(() => { delete global.UnsavedChanges; });
+  const w = await open(t, { wizard_commit: () => gate.promise }), s = scene(w);
   await w.toLast();
   await w.click("next");
   await w.page.pressX();
-  assert.deepEqual([asked, w.page.windowClosed], [0, 0]);
+  assert.deepEqual([s.asks().length, w.page.windowClosed], [0, 0]);
   gate.resolve({ projectRoot: "C:\\Demo" });
   await settle();
   assert.equal(w.outcome.state, "resolved");

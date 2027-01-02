@@ -1,6 +1,11 @@
 # PD-HOST-01 — lifecycle / settings IPC only (no shell plugin).
 
 [[permission]]
+identifier = "allow-window-close-told"
+description = "PD-WINDOW-RELOAD-CLOSE-01: a page says how far the close of its own window is"
+commands.allow = ["window_close_told"]
+
+[[permission]]
 identifier = "allow-host-get-phase"
 description = "Allows host_get_phase"
 commands.allow = ["host_get_phase"]
@@ -221,6 +226,7 @@ permissions = [
   "allow-host-create-project-directory",
   "allow-file-save",
   "allow-host-request-shutdown",
+  "allow-window-close-told",
   "allow-import-preview",
   "allow-git-workbench",
   "allow-deploy-status",
@@ -244,6 +250,7 @@ permissions = [
   "allow-uidesign-load-design",
   "allow-uidesign-build-preview",
   "allow-uidesign-ask-agent",
+  "allow-window-close-told",
 ]
 
 [[set]]

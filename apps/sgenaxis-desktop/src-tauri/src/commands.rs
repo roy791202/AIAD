@@ -1851,6 +1851,41 @@ pub fn host_request_shutdown(
     Ok(dto)
 }
 
+/// PD-WINDOW-RELOAD-CLOSE-01: the main window is closed although its page does not answer.
+pub(crate) fn end_program(app: &AppHandle) {
+    let state = tauri::Manager::state::<HostState>(app);
+    shut_down_if_free(&state.inner);
+    app.exit(0);
+}
+
+/// A thread that hangs may hold the lock, or have left it behind: the program ends all the same.
+fn shut_down_if_free(root: &std::sync::Mutex<CompositionRoot>) -> bool {
+    let mut root = match root.try_lock() {
+        Ok(root) => root,
+        Err(std::sync::TryLockError::Poisoned(left)) => left.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return false,
+    };
+    root.shutdown().is_ok()
+}
+
+#[cfg(test)]
+#[test]
+fn a_window_close_ends_the_program_whatever_has_become_of_the_lock() {
+    let root = || std::sync::Mutex::new(CompositionRoot::boot_fake().unwrap());
+    assert!(shut_down_if_free(&root()));
+    let held = root();
+    let guard = held.lock().unwrap();
+    assert!(!shut_down_if_free(&held), "does not wait");
+    drop(guard);
+    let left = root();
+    let broken = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = left.lock().unwrap();
+        panic!("expected by the test");
+    }));
+    assert!(broken.is_err());
+    assert!(left.is_poisoned() && shut_down_if_free(&left));
+}
+
 // ── PD-GIT-UI-01 (read-only) ────────────────────────────────────────────────
 
 fn kind_label(kind: GitStatusKind) -> &'static str {

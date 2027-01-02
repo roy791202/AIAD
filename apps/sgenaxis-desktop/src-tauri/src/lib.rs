@@ -38,6 +38,7 @@ mod pd_report_call;
 mod project_file_open;
 mod project_output;
 mod tool_path;
+mod window_close;
 mod wizard_calls;
 mod work_tags;
 #[cfg(all(test, windows))]
@@ -83,6 +84,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
         .manage(host_state)
+        .manage(window_close::CloseRequests::default())
         .setup(|app| {
             // The window does not wait for the folder of the project.
             let app = app.handle().clone();
@@ -92,14 +94,21 @@ pub fn run() {
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 wizard_calls::release_window(&webview.state::<HostState>(), webview.label());
+                window_close::loads(webview);
             }
         })
-        .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::Destroyed) {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => window_close::requested(window, api),
+            WindowEvent::Destroyed => {
                 wizard_calls::release_window(&window.state::<HostState>(), window.label());
+                window
+                    .state::<window_close::CloseRequests>()
+                    .gone(window.label());
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            window_close::window_close_told,
             commands::list_commands,
             commands::get_board,
             commands::load_local_board,

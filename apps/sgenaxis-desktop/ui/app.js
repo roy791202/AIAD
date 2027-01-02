@@ -1496,39 +1496,33 @@
       setStatus(msg);
       return;
     }
+    await window.UnsavedChanges.alone(quitProgram);
+  }
+
+  /** Gives true if the program ends. */
+  async function quitProgram() {
     // PD-HOST-01: confirm before app.exit(0). Unsaved changes, or a wizard with content, ask
     // about that instead.
-    const unsaved = window.UnsavedChanges ? await window.UnsavedChanges.confirm("quit") : null;
-    const wizard = window.ProjectWizardUI;
-    const answer =
-      unsaved && unsaved.answer === "stay"
-        ? "stay"
-        : wizard && wizard.isOpen()
-          ? await wizard.confirmQuit()
-          : "nothing";
-    if (
-      answer === "stay" ||
-      (answer === "nothing" &&
-        (!unsaved || unsaved.answer === "clean") &&
-        typeof window.confirm === "function" &&
-        !window.confirm("結束 EluSlot？"))
-    ) {
+    const unsaved = await window.UnsavedChanges.askAll("quit");
+    if (!unsaved || (!unsaved.asked && !window.confirm("結束 EluSlot？"))) {
       toast("已取消結束");
       setStatus("結束：已取消");
-      return;
+      return false;
     }
     try {
       setStatus("結束：host_request_shutdown…");
-      if (unsaved) await unsaved.commit("exit");
+      await unsaved.commit("exit");
       await invoke("host_request_shutdown");
       // If exit is deferred, surface a readable status (shell should close).
       toast("正在結束…");
       setStatus("結束：已請求關閉");
+      return true;
     } catch (err) {
-      if (unsaved) unsaved.undo();
+      unsaved.undo();
       const msg = "結束失敗：" + String(err);
       toast(msg);
       setStatus(msg);
+      return false;
     }
   }
 

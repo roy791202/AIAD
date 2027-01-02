@@ -301,11 +301,11 @@
       let settled = false;
       let closed = false; // the dialog went away before the wizard was settled
       let released = false;
+      let given = null; // the answer with which the window is about to close: nothing is created
       const finish = (value) => {
         if (settled) return;
         settled = true;
         if (question) question.dismiss();
-        stopListening();
         dialog.close();
         dialog.remove();
         resolve(value);
@@ -348,36 +348,6 @@
         return true;
       }
 
-      // The window is kept while there is a wizard, and closed again from here: that needs no
-      // more than the permission to close it.
-      const appWindow = global.__TAURI__?.window?.getCurrentWindow?.();
-      let leaving = false;
-      async function onWindowClose(event) {
-        event.preventDefault();
-        if (leaving) return;
-        leaving = true;
-        try {
-          // Unsaved changes come first: whoever stays because of them keeps the wizard too.
-          const unsaved = global.UnsavedChanges;
-          if (!creating && unsaved && !(await unsaved.mayClose())) return;
-          if (!(await leave(true))) {
-            if (unsaved) unsaved.stay();
-            return;
-          }
-          await stopListening();
-          await appWindow.close();
-        } finally {
-          leaving = false;
-        }
-      }
-      const listening = appWindow ? appWindow.onCloseRequested(onWindowClose).catch(() => null) : Promise.resolve(null);
-      listening.then((stop) => { active.keepsWindow = !!stop && !settled; });
-      let stopped = null;
-      function stopListening() {
-        if (!stopped) stopped = listening.then((stop) => stop && stop()).catch(() => {});
-        return stopped;
-      }
-
       async function applyCurrentStep() {
         readFields();
         const step = STEPS[index];
@@ -401,7 +371,7 @@
           }
           choice = picked;
         }
-        if (closed) return null;
+        if (closed || given) return null;
         const prepareArgs = { token };
         if (choice.importedJson) {
           prepareArgs.choice = "import";
@@ -413,7 +383,7 @@
           prepareArgs.choice = "skip";
         }
         await invoke("wizard_prepare_preferences", { args: prepareArgs });
-        if (closed) return null;
+        if (closed || given) return null;
         creating = true;
         try {
           const receipt = await inTime(invoke("wizard_commit", { args: { token } }));
@@ -565,15 +535,22 @@
           else if (!dialog.contains(document.activeElement)) focusStep();
         },
         notice: setNotice,
-        // For ending the app: "nothing" to ask about, "discard" or "stay".
-        async confirmQuit() {
-          if (creating) {
-            setNotice(CREATING);
-            return "stay";
-          }
-          if (!hasContent()) return "nothing";
-          return (await mayDiscard()) ? "discard" : "stay";
+        stays() {
+          if (creating) setNotice(CREATING);
+          return creating;
         },
+        isAsking: () => !!question,
+        // Before the window closes or the app ends: "nothing" to ask about, "discard" or
+        // "stay". The wizard is given up then, and is still there if goOn() follows.
+        async confirmQuit() {
+          if (active.stays()) return "stay";
+          if (given !== "discard") {
+            if (hasContent() && !(await mayDiscard())) return "stay";
+            given = hasContent() ? "discard" : "nothing";
+          }
+          return given;
+        },
+        goOn() { given = null; },
       });
 
       render();
@@ -603,7 +580,7 @@
       active.focus();
       return null;
     }
-    active = { focus() {}, notice() {}, confirmQuit: async () => "nothing" };
+    active = { focus() {}, notice() {}, stays: () => false, isAsking: () => false, goOn() {}, confirmQuit: async () => "nothing" };
     try {
       let begin;
       try {
@@ -623,11 +600,12 @@
   const isOpen = () => !!active;
   const focus = () => active && active.focus();
   const notice = (msg) => active && active.notice(msg);
-  // Whether the wizard answers when somebody closes the window.
-  const keepsWindow = () => !!active && !!active.keepsWindow;
+  const stays = () => !!active && active.stays();
+  const isAsking = () => !!active && active.isAsking();
+  const goOn = () => active && active.goOn();
   const confirmQuit = async () => (active ? active.confirmQuit() : "nothing");
 
-  const api = { run, isOpen, keepsWindow, focus, notice, confirmQuit, buildPatch, previewText, STEPS };
+  const api = { run, isOpen, stays, isAsking, goOn, focus, notice, confirmQuit, buildPatch, previewText, STEPS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.ProjectWizardUI = api;
 })(typeof window !== "undefined" ? window : globalThis);
