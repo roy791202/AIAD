@@ -240,7 +240,7 @@ test("content that only looks like kept XML cannot change the file", async () =>
   const evil = [
     { attrs: { 'a="1"><product_pass>true</product_pass><x b': "1" }, inside: [] }, { attrs: { id: "other" }, inside: [] }, { attrs: {}, inside: [{ tag: "props", attrs: { name: "x" }, inside: [] }] },
     { attrs: {}, inside: [{ tag: "a><b", attrs: {}, inside: [] }] }, { attrs: {}, inside: [{ comment: "--><b/><!--" }] }, { attrs: {}, inside: [{ tag: "q:a", attrs: {}, inside: [] }] }, { attrs: {}, inside: "x" }, [1], "x", 5, null,
-    { attrs: {}, inside: [{ tag: 'x/><selection>n9</selection><nodes><node id="evil"/></nodes><x', attrs: {}, inside: [] }] }, { attrs: {}, inside: [{ comment: "--><selection>n9</selection><!--" }] }, { attrs: {}, inside: [{ tag: "nodes", attrs: {}, inside: [{ tag: "node", attrs: { id: "evil" }, inside: [] }] }] },
+    { attrs: {}, inside: [{ tag: 'x/><selection>n9</selection><nodes><node id="evil"/></nodes><x', attrs: {}, inside: [] }] }, { attrs: {}, inside: [{ comment: '--><nodes><node id="evil"/></nodes><!--' }] }, { attrs: {}, inside: [{ tag: "nodes", attrs: {}, inside: [{ tag: "node", attrs: { id: "evil" }, inside: [] }] }] },
     { attrs: { a: "\u0001" }, inside: [] }, { attrs: {}, inside: [{ comment: "a", more: 1 }] }, { attrs: {}, inside: [{ tag: "a", attrs: {}, inside: [], more: 1 }] }, { attrs: {}, inside: [], nodes: { attrs: {}, inside: [] } },
     { attrs: {}, inside: ["\u0001"] }, { attrs: {}, inside: [{ tag: "a", attrs: {}, inside: [null] }] }, { attrs: {}, inside: [], more: 1 },
   ];
@@ -403,7 +403,9 @@ test("every odd part is named once and exactly, and only what is lost is asked a
     ["ess", X('<meta savedAt', '<meta later="1" savedAt'), LEFT("場景檔的 meta 的 later"), ["場景檔的 meta 的 later"]],
     ["ess", X('formatVersion="1"', 'formatVersion="first"'), "介面設計：格式版本「first」看不懂，當成版本 1。"],
     ["ess", inNode("<properties>null</properties>"), ""],
-    ["ess", inNode("<bddHint/>"), ""],
+    ["ess", inNode("<properties>[1]</properties>"), LEFT(W + "種類屬性（[1]）"), [W + "種類屬性（[1]）"]],
+    ["ess", X1("</node>", '<bddHint/><bddHint encoding="json">null</bddHint></node>'), ""],
+    ["ess", inNode('<extra encoding="json">{"scope":"x"}</extra>'), KEPT(W + " extra")],
     ["ess", inNode('<props on="false" name="Page"/>'), LEFT(W + "屬性 on（false）"), [W + "屬性 on（false）"]],
     ["ess", inNode('<prop name="on" encoding="json">5</prop>'), LEFT(W + "屬性 on（true）"), [W + "屬性 on（true）"]],
     ["ess", meta2(' later="2"'), "介面設計：沒有放進編輯器、存檔前會再詢問：整份設計的 later（2）；這一版不認得、會原樣保留的內容：整份設計的 later、整份設計的 later。", ["整份設計的 later（2）"]],
@@ -444,7 +446,7 @@ test("the place of the design in the file is found in spite of quotes, comments 
   await p.ess.save();
   const cut = (t) => t.slice(t.indexOf("<design "), t.lastIndexOf("</design>"));
   assert.equal(cut(p.files[REL.ess]), cut(blocked));
-  for (const text of ["<!-- open", "<a", "<![CDATA[", "<?xml ", "x"]) assert.match((await open("ess", text)).error, /無法解析/);
+  for (const text of ["<!-- open", "before <!-- open", "before <![CDATA[", "<a", "<![CDATA[", "<?xml ", "x"]) assert.match((await open("ess", text)).error, /無法解析/);
 });
 
 test("a design that is not loaded does not stay for the next scene", async () => {
