@@ -836,7 +836,6 @@
       typeof archDocToXml === "function"
         ? archDocToXml(archDoc)
         : '<?xml version="1.0"?><eluslotArch/>';
-    sceneFiles.check();
     const designText = buildDesignSguiJson();
     await askAboutLosses(SCENE_SGUI_REL, JSON.parse(designText));
     const saved = await sceneFiles.save("bundle", [
@@ -1231,7 +1230,6 @@
   async function saveSceneSgsToProject(opts) {
     const quiet = opts && opts.quiet;
     requireBoundProjectRoot();
-    sceneFiles.check();
     const text = sceneDocToSgsXml();
     const written = sceneDocFromSgsXml(text);
     if (!written) {

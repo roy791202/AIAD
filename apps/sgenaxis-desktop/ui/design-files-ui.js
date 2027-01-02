@@ -229,7 +229,7 @@
     return /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
   }
   const isAttribute = (key, value) =>
-    /^(?!xml)[A-Za-z_][\w.-]*$/i.test(key) && value !== "" && fitsXml(String(value)) &&
+    /^(?!xml)[A-Za-z_][\w.-]*$/i.test(key) && fitsXml(String(value)) &&
     typeof value !== "object" && Object.is(attributeValue(String(value)), value);
 
   /** An own member, whatever its name is. */

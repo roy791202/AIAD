@@ -72,10 +72,11 @@ function hostCheck(doc) {
 function fields() {
   const made = {};
   const element = () => ({ value: "", classList: { toggle() {} }, style: { setProperty() {} }, setAttribute(k, v) { this[k] = v; }, getAttribute(k) { return this[k] ?? null; }, addEventListener() {}, appendChild(c) { (this.kids ||= []).push(c); }, set innerHTML(v) { this.kids = []; } });
-  // An <input> keeps no line ends.
-  const line = (el) => { let v = ""; Object.defineProperty(el, "value", { get: () => v, set: (x) => { v = String(x).replace(/[\r\n]/g, ""); } }); return el; };
+  // An <input> keeps no line ends, a <textarea> only one kind.
+  const field = (el, clean) => { let v = ""; Object.defineProperty(el, "value", { get: () => v, set: (x) => { v = clean(String(x)); } }); return el; };
+  const line = (el) => field(el, (x) => x.replace(/[\r\n]/g, ""));
   const ids = ["desName", "desX", "desY", "desW", "desH", "desZ", "desBehavior", "desBdd", "desTdd", "desKindProps"];
-  for (const id of ids) made[id] = /Bdd|Tdd|Kind/.test(id) ? element() : line(element());
+  for (const id of ids) made[id] = /Bdd|Tdd/.test(id) ? field(element(), (x) => x.replace(/\r\n?/g, "\n")) : line(element());
   return {
     made,
     document: {
@@ -137,7 +138,7 @@ function page(files = {}, { answer = "save" } = {}) {
         design: { save: cmdUidesignSave, load: cmdUidesignLoad }, ess: { save: () => saveSceneSgsToProject({}), load: () => loadSceneSgsFromProject({}) }, bundle: { save: () => saveSceneBundleToProject({}), load: () => loadSceneBundleFromProject({}) } };`,
     box
   );
-  return { files, asked, said, made: f.made, ...box.api };
+  return { box, files, asked, said, made: f.made, ...box.api };
 }
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const content = (doc) => { const d = plain(doc); delete d.meta.updatedAt; return d; };
@@ -335,6 +336,16 @@ test("components that are not for this editor are named, and a save asks first",
   }
 });
 
+test("a scene with the earlier file name stays as it is, so its save asks nothing", async () => {
+  const sgs = "scene/default.sgs", p = page();
+  p.set(design(p, 1));
+  const text = p.toXml().replace(/(<node id="n\d+") type="Button"/, '$1 type="API"'), q = page({ [sgs]: text });
+  await q.ess.load();
+  assert.match(q.said.join(), /API/);
+  await q.ess.save();
+  assert.deepEqual([q.asked, q.files[sgs], REL.ess in q.files], [[], text, true]);
+});
+
 test("what a format cannot hold is listed before the save", async () => {
   const p = page({}, { answer: "cancel" }), doc = design(p, 0);
   p.ready();
@@ -382,6 +393,35 @@ test("a save without an edit leaves the selected component as it is; an edit cha
     if (!edit) assert.deepEqual(after, before);
     else assert.deepEqual([after.properties, after.props.name, after.behaviorHints, after.bddHint], [{ ...before.properties, max: 20 }, "a\nb", ["a, b"], "a\r\nb"]);
   }
+});
+
+test("a loaded scene keeps to the limits of the form, and nothing else moves", async () => {
+  for (const format of ["ess", "bundle"]) for (const [w, h, x, want] of [[800.5, 600, 10.25, [800.5, 600, 10.25]], [63, 4321, 10, [800, 4320, 10]], [800, 600, 5000, [800, 600, 780]], [800, 600, -1, [800, 600, 0]]]) {
+    const p = page(), doc = plain(p.blank());
+    p.ready();
+    Object.assign(doc.nodes[0].props, { w, h });
+    doc.nodes.push({ id: "b", type: "Button", parentId: "node-form-root", props: { name: "b", x, y: 1, w: 20, h: 10 } });
+    p.set(doc);
+    await p[format].save();
+    const q = page({ ...p.files });
+    await q[format].load();
+    const [form, b] = q.doc().nodes;
+    assert.deepEqual([form.props.w, form.props.h, b.props.x], want, format);
+  }
+});
+
+test("a scene that could not be read back is not written", async () => {
+  const p = page();
+  p.ready();
+  p.box.archDocToXml = () => "<eluslotArch a='\u0001'/>";
+  await assert.rejects(p.ess.save(), /特殊字元.*沒有存檔/);
+  assert.deepEqual(p.files, {});
+});
+
+test("the scene file has no namespace, which other readers refuse", () => {
+  const p = page();
+  p.set(design(p, 3));
+  assert.doesNotMatch(p.toXml(), / xmlns/);
 });
 
 test("the page loads the module before app.js", () => {
