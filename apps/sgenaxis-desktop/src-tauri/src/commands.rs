@@ -1859,13 +1859,11 @@ fn a_window_close_ends_the_program_whatever_has_become_of_the_lock() {
     assert!(!shut_down_if_free(&held), "does not wait");
     drop(guard);
     let left = root();
-    std::thread::scope(|s| {
-        let broken = s.spawn(|| {
-            let _guard = left.lock().unwrap();
-            panic!("expected by the test");
-        });
-        assert!(broken.join().is_err());
-    });
+    let broken = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = left.lock().unwrap();
+        panic!("expected by the test");
+    }));
+    assert!(broken.is_err());
     assert!(left.is_poisoned() && shut_down_if_free(&left));
 }
 
