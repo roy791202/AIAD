@@ -9,10 +9,13 @@
 //! Only `gh_runner` starts a program, and nothing here uses it yet.
 #![deny(unsafe_code)]
 pub mod clock;
+pub mod comparison;
 pub mod fingerprint;
 pub mod gh_runner;
 pub mod local_stop;
 pub mod policy;
 pub mod policy_file;
+pub mod record_files;
 pub mod request_log;
+pub mod settlement;
 pub mod trusted_file;

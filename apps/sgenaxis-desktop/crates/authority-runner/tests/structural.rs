@@ -99,3 +99,51 @@ fn s_p3_02_3_no_secret_in_audit_log() {
         ]
     );
 }
+
+/// The comparison of the records only reads, and decides and sends nothing.
+#[test]
+fn s_p3_04_15_comparing_changes_nothing() {
+    let files = source_files();
+    let of = |name: &str| &files.iter().find(|(file, _)| file == name).unwrap().1;
+    let used = |tokens: &[Token], of: &str| -> Vec<String> {
+        let found = (0..tokens.len())
+            .filter(|i| support::source::starts_with(&tokens[*i..], &[of, ":", ":"]));
+        found.map(|i| tokens[i + 3].text.clone()).collect()
+    };
+    assert_eq!(used(of("record_files.rs"), "fs"), ["read_to_string"]);
+    for (store, calls) in [
+        ("FileIdempotencyStore", vec!["open"]),
+        ("RequestLog", vec!["open"]),
+        ("Revocations", vec!["open"]),
+        ("FileRegistry", vec!["open"]),
+    ] {
+        assert_eq!(used(of("record_files.rs"), store), calls, "{store}");
+    }
+    for file in ["record_files.rs", "comparison.rs", "settlement.rs"] {
+        for name in [
+            "File",
+            "OpenOptions",
+            "write",
+            "create",
+            "append",
+            "remove_file",
+            "rename",
+            "reserve",
+            "complete",
+            "release",
+            "submit",
+            "revoke",
+            "revoke_approved",
+            "register_verified",
+            "execute",
+            "reconcile",
+            "evaluate",
+            "send",
+        ] {
+            let hits = of(file).iter().filter(|t| t.is(name)).count();
+            // Writes its text for whoever shows it.
+            let expected = usize::from(file == "comparison.rs" && name == "write");
+            assert_eq!(hits, expected, "{file}: {name}");
+        }
+    }
+}

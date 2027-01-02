@@ -973,12 +973,12 @@ fn s_p3_06_5_policy_command_is_checked() {
     assert_eq!(runs, [("trusted_file.rs", (1, 1))]);
 }
 
-/// Only the stop and the stored requests are files of this machine, and nothing here starts or
-/// reaches anything. The one value from outside is the fingerprint, fixed when it was built.
+/// Only the stop and the records are files of this machine, and nothing here starts or reaches
+/// anything. The one value from outside is the fingerprint, fixed when it was built.
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 9);
+    assert_eq!(files.len(), 12);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -1001,6 +1001,7 @@ fn s_p3_08_10_reads_no_other_file() {
             let with_files = [
                 "gh_runner.rs",
                 "local_stop.rs",
+                "record_files.rs",
                 "request_log.rs",
                 "build.rs",
             ];
