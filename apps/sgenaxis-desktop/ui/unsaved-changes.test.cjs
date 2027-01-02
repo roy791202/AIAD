@@ -36,7 +36,7 @@ class El {
 // The windows of one program: events reach all of them, a window with a close listener stays
 // until that listener closes it, and one lock belongs to one holder.
 function program(labels) {
-  const p = { windows: {}, held: new Set(), ended: 0, emitted: [], destroyed: [], silent: new Set() };
+  const p = { windows: {}, held: new Set(), ended: 0, emitted: [], destroyed: [], silent: new Set(), told: [], go: new Set() };
   for (const label of labels) p.windows[label] = makeWindow(p, label);
   return p;
 }
@@ -45,11 +45,11 @@ function makeWindow(p, label) {
   const own = {
     label,
     onCloseRequested: async (fn) => { page.closeListeners.push(fn); return async () => { page.closeListeners.splice(page.closeListeners.indexOf(fn), 1); }; },
-    close: async () => { if (page.failClose) throw new Error("not allowed"); if (page.closeListeners.length) void page.pressX(); else gone(); },
+    close: async () => { if (page.failClose) throw new Error("not allowed"); if (page.closeListeners.length) void page.pressX(); else gone(); await settle(2); },
   };
   const gone = () => { page.open = false; p.destroyed.push(label); delete p.windows[label]; };
   page.pressX = async () => {
-    if (!page.closeListeners.length) return gone();
+    if (p.go.has(label) || !page.closeListeners.length) return gone();
     for (const fn of [...page.closeListeners]) {
       const event = { prevented: false, preventDefault() { this.prevented = true; } };
       void fn(event);
@@ -62,6 +62,7 @@ function makeWindow(p, label) {
     // Only the time for an answer matters: a silent window is one that never answers.
     setTimeout: (fn) => { const t = { on: true }; let n = 200; const tick = () => { if (!t.on) return; if ((n -= 1) > 0) setImmediate(tick); else fn(); }; tick(); return t; },
     clearTimeout: (t) => { if (t) t.on = false; },
+    addEventListener: (type, fn) => { (page.pageListeners ||= {})[type] = fn; },
     navigator: { locks: { request: async (name, options, fn) => {
       assert.equal(options.ifAvailable, true);
       if (p.held.has(name)) return fn(null);
@@ -75,6 +76,12 @@ function makeWindow(p, label) {
       event: {
         listen: async (name, fn) => { page.eventListeners.push([name, fn]); },
         emit: async (name, payload) => {
+          // For the host: what the page makes of a close (PD-WINDOW-RELOAD-CLOSE-01).
+          if (name === "eluslot-window-close") {
+            p.told.push(payload.window + " " + payload.state);
+            if (payload.state === "go") p.go.add(payload.window); else p.go.delete(payload.window);
+            return;
+          }
           p.emitted.push(payload);
           const copy = JSON.stringify(payload);
           for (const [l, w] of Object.entries(p.windows)) if (!p.silent.has(l)) for (const [n, fn] of w.eventListeners) if (n === name) setImmediate(() => fn({ payload: JSON.parse(copy) }));
@@ -699,4 +706,89 @@ test("preferences: save says why it did not work", async () => {
   vm.createContext(box);
   vm.runInContext(PREFERENCES, box);
   await assert.rejects(async () => box.ProjectPreferencesUI.save(), /尚未開啟專案/);
+});
+
+// ── PD-WINDOW-RELOAD-CLOSE-01: a window can be closed after its page was loaded again ──
+
+// The page is new; the close listeners of the one before are still known, and nobody is behind them.
+async function reload(p, label) {
+  const w = makeWindow(p, label);
+  w.closeListeners.push((event) => event.preventDefault());
+  p.windows[label] = p.at[label] = w;
+  await w.api.start();
+  return w;
+}
+
+test("X after the page was loaded again: closes, or asks and then closes", async () => {
+  for (const label of ["main", "ui-editor", "ui-viewer"]) for (const answer of [null, "save", "discard"]) {
+    const p = await started([label]);
+    await reload(p, label);
+    const w = await reload(p, label);
+    w.source("design", { dirty: !!answer });
+    await w.pressX();
+    assert.equal(w.open, !!answer);
+    if (answer) await w.answer(answer);
+    assert.deepEqual(p.destroyed, [label]);
+  }
+});
+
+test("X after the page was loaded again: a cancel keeps the window, and the next X asks again", async () => {
+  const p = await started(["ui-editor"]);
+  const w = await reload(p, "ui-editor");
+  w.source("design");
+  for (let i = 1; i < 3; i += 1) {
+    await w.pressX();
+    await w.answer("cancel");
+    assert.deepEqual([w.open, w.dialogs.length, p.go.size], [true, i, 0]);
+  }
+});
+
+test("the host hears at once that the page looks after the close, and go only after the answer", async () => {
+  const p = await started(["main", "ui-editor"]);
+  const w = p.at["ui-editor"];
+  w.source("design");
+  await w.pressX();
+  assert.deepEqual(p.told, ["ui-editor heard"]);
+  await w.pressX();
+  assert.deepEqual(p.told, ["ui-editor heard", "ui-editor heard"]);
+  await w.answer("discard");
+  assert.deepEqual(p.told.slice(2), ["ui-editor go"]);
+});
+
+test("a question that breaks and a close that fails are told to the host, which then asks itself", async () => {
+  const p = await started(["ui-editor"]);
+  const w = p.at["ui-editor"];
+  w.source("design", { isDirty: () => { throw new Error("broken"); } });
+  await w.pressX();
+  assert.deepEqual([w.open, p.told], [true, ["ui-editor heard", "ui-editor failed"]]);
+  w.source("design", { dirty: false });
+  w.failClose = true;
+  await w.pressX();
+  assert.deepEqual([w.open, p.told.slice(2)], [true, ["ui-editor heard", "ui-editor go", "ui-editor failed"]]);
+  assert.equal(p.go.size, 0);
+  w.failClose = false;
+  await w.pressX();
+  assert.equal(w.open, false);
+});
+
+test("loading the page again asks when something is unsaved, and only then", async () => {
+  const p = await started(["ui-editor"]);
+  const w = p.at["ui-editor"];
+  const leave = () => {
+    const e = { preventDefault() { this.asked = true; } };
+    assert.ok(w.pageListeners && w.pageListeners.beforeunload, "no listener");
+    w.pageListeners.beforeunload(e);
+    return e.asked === true;
+  };
+  const s = w.source("design");
+  assert.equal(leave(), true);
+  s.dirty = false;
+  assert.equal(leave(), false);
+  let open = true;
+  w.box.ProjectWizardUI = { isOpen: () => open };
+  assert.equal(leave(), true);
+  open = false;
+  assert.equal(leave(), false);
+  s.isDirty = () => { throw new Error("broken"); };
+  assert.equal(leave(), true);
 });
