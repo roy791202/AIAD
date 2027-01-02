@@ -150,9 +150,6 @@
         r.leftOut.push(where + NODE_NAMES.behaviorHints + "（" + brief(h) + "）");
         return [];
       });
-      // The editor sets both for every component that it shows.
-      if (!isText(n.scope)) delete n.scope;
-      if (!isFlag(n.uiExclusive)) delete n.uiExclusive;
       known(n, "node", where);
     }
     return r;
@@ -203,7 +200,7 @@
     const pick = (o, type) => {
       if (!isObject(o)) return o;
       const copy = {};
-      for (const key of FIELDS[type]) if (has(o, key)) copy[key] = o[key];
+      for (const key of FIELDS[type]) if (o[key] !== undefined) copy[key] = o[key];
       return copy;
     };
     const copy = pick(doc, "root");
@@ -551,22 +548,21 @@
     return "<" + part.tag + attributes(part.attrs) + (inside ? ">" + inside + "</" + part.tag + ">" : "/>");
   }
   const isPart = (part) =>
-    (isText(part) && fitsXml(part)) ||
-    (isObject(part) && (Object.keys(part).length === 1
-      ? isText(part.comment) && fitsXml(part.comment) && !/--|-$/.test(part.comment)
-      : Object.keys(part).length === 3 && fitsName(part.tag) && isParts(part)));
+    isText(part) ||
+    (isObject(part) && (has(part, "comment")
+      ? isText(part.comment) && !/--|-$/.test(part.comment)
+      : fitsName(part.tag) && isParts(part)));
   const isParts = (v) =>
-    isObject(v.attrs) && Object.keys(v.attrs).every((name) => fitsName(name) && isText(v.attrs[name]) && fitsXml(v.attrs[name])) &&
+    isObject(v.attrs) && Object.keys(v.attrs).every((name) => fitsName(name) && isText(v.attrs[name])) &&
     Array.isArray(v.inside) && v.inside.every(isPart);
 
   /**
    * Whether `extra`, which may come from any file, can stand in the element `type` and changes
-   * nothing else there. `around`: the declarations of the elements around it.
+   * nothing else there. What gets lost on the way is found when the text is read back. `around`: the declarations of the elements around it.
    */
   function fits(extra, type, around) {
     if (!isObject(extra) || !isParts(extra)) return false;
     const known = ELEMENTS[type];
-    if (Object.keys(extra).some((k) => !["attrs", "inside"].includes(k))) return false;
     if (Object.keys(extra.attrs).some((name) => known.attrs.includes(name))) return false;
     if (extra.inside.some((part) => isText(part.tag) && known.inside.includes(local(part.tag)))) return false;
     const text = "<a" + around + "><a" + attributes(extra.attrs) + ">" + extra.inside.map(partToXml).join("") + "</a></a>";
@@ -595,7 +591,7 @@
     const lines = (parts) => parts.map((part) => indent + partToXml(part) + "\n").join("");
     return {
       attrs: extra ? attributes(extra.attrs) : "",
-      inside: (extra ? lines(extra.inside) : "") + (Object.keys(values).length ? indent + jsonElement("extra", "", values) : ""),
+      inside: (Object.keys(values).length ? indent + jsonElement("extra", "", values) : "") + (extra ? lines(extra.inside) : ""),
       around: around + (extra ? declarations(extra) : "") + (nodes ? declarations(nodes) : ""),
       nodes: nodes ? { attrs: attributes(nodes.attrs), inside: lines(nodes.inside) } : { attrs: "", inside: "" },
     };
@@ -634,7 +630,6 @@
   function sectionOf(text, name) {
     let depth = 0, start = -1;
     for (const tag of tags(text)) {
-      if (tag.dtd) return "";
       if (tag.close) depth -= 1;
       else if (depth === 1 && start < 0 && tag.name === name) start = tag.at;
       if (!tag.close && !tag.empty) depth += 1;

@@ -240,19 +240,22 @@ test("content that only looks like kept XML cannot change the file", async () =>
   const evil = [
     { attrs: { 'a="1"><product_pass>true</product_pass><x b': "1" }, inside: [] }, { attrs: { id: "other" }, inside: [] }, { attrs: {}, inside: [{ tag: "props", attrs: { name: "x" }, inside: [] }] },
     { attrs: {}, inside: [{ tag: "a><b", attrs: {}, inside: [] }] }, { attrs: {}, inside: [{ comment: "--><b/><!--" }] }, { attrs: {}, inside: [{ tag: "q:a", attrs: {}, inside: [] }] }, { attrs: {}, inside: "x" }, [1], "x", 5, null,
+    { attrs: {}, inside: [{ tag: 'x/><selection>n9</selection><nodes><node id="evil"/></nodes><x', attrs: {}, inside: [] }] }, { attrs: {}, inside: [{ comment: "--><selection>n9</selection><!--" }] }, { attrs: {}, inside: [{ tag: "nodes", attrs: {}, inside: [{ tag: "node", attrs: { id: "evil" }, inside: [] }] }] },
+    { attrs: { a: "\u0001" }, inside: [] }, { attrs: {}, inside: [{ comment: "a", more: 1 }] }, { attrs: {}, inside: [{ tag: "a", attrs: {}, inside: [], more: 1 }] }, { attrs: {}, inside: [], nodes: { attrs: {}, inside: [] } },
     { attrs: {}, inside: ["\u0001"] }, { attrs: {}, inside: [{ tag: "a", attrs: {}, inside: [null] }] }, { attrs: {}, inside: [], more: 1 },
   ];
-  for (const xmlExtra of evil) {
+  for (const xmlExtra of evil) for (const inNode of [true, false]) {
     const p = page(), doc = ordinary(p);
     p.ready();
-    doc.nodes[1].xmlExtra = xmlExtra;
+    (inNode ? doc.nodes[1] : doc).xmlExtra = xmlExtra;
     p.set(doc);
     await p.ess.save();
     const q = await open("ess", p.files[REL.ess]);
     assert.equal(q.opened, true);
-    const node = plain(q.doc()).nodes[1];
+    const node = plain(q.doc()).nodes[1], owner = inNode ? node : plain(q.doc());
+    assert.deepEqual([q.doc().selection, q.doc().nodes.length], [doc.selection, doc.nodes.length]);
     assert.deepEqual([node.id, node.props.name, plain(q.doc()).product_pass], [doc.nodes[1].id, doc.nodes[1].props.name, false]);
-    if (JSON.stringify(node.xmlExtra) !== JSON.stringify(xmlExtra)) assert.match(p.asked[0].items.join(), /不認得/, JSON.stringify(xmlExtra));
+    if (JSON.stringify(owner.xmlExtra) !== JSON.stringify(xmlExtra)) assert.match((p.asked[0] || { items: [] }).items.join(), /不認得/, JSON.stringify(xmlExtra));
   }
 });
 
@@ -311,7 +314,9 @@ for (const kind of ["ess", "bundle"]) test(`.${kind}: a newer or damaged design 
     assert.deepEqual(p.asked, []);
     assert.equal(section(p.files[REL[kind]]), section(text));
     assert.match(p.said.at(-1), /介面設計.*沒有/);
+    assert.match(p.bad, why);
     // With changes in the editor: a question; cancel writes nothing.
+    p.doc().nodes[0].props.name = "mine";
     p.edit();
     for (const answer of ["cancel", "rest"]) {
       const files = { ...p.files };
@@ -321,6 +326,7 @@ for (const kind of ["ess", "bundle"]) test(`.${kind}: a newer or damaged design 
       assert.equal(section(p.files[REL[kind]]), section(text));
       if (answer === "cancel") assert.deepEqual(p.files, files);
       assert.deepEqual([p.dirty(), p.sceneDirty()], [true, true], "the changes are still not saved");
+      assert.doesNotMatch(p.saved(), /mine/);
     }
     // The other form of the scene would have no design.
     const other = kind === "ess" ? "bundle" : "ess", files = { ...p.files };
@@ -364,6 +370,99 @@ test("a newer scene and a real DTD are refused, and the file stays", async () =>
   const inText = X(/<bddHint>[^<]*/, "<bddHint><![CDATA[<!DOCTYPE a>]]>")(written("ess"));
   const p = await open("ess", X(/<eluslotScene/, "<!-- <!DOCTYPE b> -->$&")(inText));
   assert.equal(p.opened, true, p.error);
+});
+
+/** The notice of a .ess or .esui, without what the unchanged file says. */
+async function notice(kind, change) {
+  const p = await open(kind, change(written(kind)));
+  assert.equal(p.opened, true, p.error);
+  p.answer = "cancel";
+  await p[kind].save().catch(() => {});
+  return { text: (p.said.find((m) => m.startsWith("介面設計：")) || ""), asked: p.asked.flatMap((q) => q.items), doc: plain(p.doc()) };
+}
+const KEPT = (what) => "介面設計：這一版不認得、會原樣保留的內容：" + what + "。";
+const LEFT = (what) => "介面設計：沒有放進編輯器、存檔前會再詢問：" + what + "。";
+
+test("every odd part is named once and exactly, and only what is lost is asked about", async () => {
+  const W = "「Page」的", meta2 = (attrs, inside = "") => (t) => X(/(<meta title=[^>]*)>/, '$1 later="1">')(t).replace("<nodes>\n      <node id=\"node-form-root", "<meta" + attrs + ">" + inside + '</meta><nodes>\n      <node id="node-form-root');
+  const cases = [
+    ["ess", inNode("<later>a<![CDATA[b]]>&#13;</later>"), KEPT(W + " later")],
+    ["ess", inNode("<later>{\"a\":1}</later><extra>{\"a\":1}</extra>"), KEPT(W + " later、" + W + " extra")],
+    ["ess", inNode('<extra encoding="json">{"id":"x"}</extra>'), KEPT(W + " extra")],
+    ["ess", inNode('<extra encoding="json">{"xmlExtra":1}</extra>'), KEPT(W + " extra")],
+    ["ess", inNode('<extra encoding="json">{"a":1}</extra><extra encoding="json">{"a":2}</extra>'), KEPT(W + " extra、" + W + " a")],
+    ["ess", X("</nodes>\n    <selection", '<extra encoding="json">{"a":1}</extra></nodes>\n    <selection'), KEPT("元件清單的 extra")],
+    ["ess", (t) => inNode("<k:later/>")(X(/<eluslotScene/, '$& xmlns:k="urn:k"')(t)), KEPT(W + " k:later")],
+    ["ess", (t) => inNode('<later k:a="1"/>')(X(/<eluslotScene/, '$& xmlns:k="urn:k"')(t)), KEPT(W + " later")],
+    ["ess", (t) => inNode("<later/>")(X(/<eluslotScene/, '$& xmlns="urn:k"')(t)), KEPT(W + " later")],
+    ["ess", inNode("<?later x?>"), LEFT(W + " 處理指令"), [W + " 處理指令"]],
+    ["ess", X1("<behaviorHints>", '<behaviorHints later="1">'), LEFT(W + "行為提示的 later"), [W + "行為提示的 later"]],
+    ["ess", X1('<prop name="list"', '<prop later="1" name="list"'), LEFT(W + " prop 的 later"), [W + " prop 的 later"]],
+    ["ess", X("<selection>", '<selection later="1">'), LEFT("selection 的 later"), ["selection 的 later"]],
+    ["ess", X(/<eluslotScene/, '$& later="1"'), LEFT("場景檔的 later"), ["場景檔的 later"]],
+    ["ess", X('<meta savedAt', '<meta later="1" savedAt'), LEFT("場景檔的 meta 的 later"), ["場景檔的 meta 的 later"]],
+    ["ess", X('formatVersion="1"', 'formatVersion="first"'), "介面設計：格式版本「first」看不懂，當成版本 1。"],
+    ["ess", inNode("<properties>null</properties>"), ""],
+    ["ess", inNode("<bddHint/>"), ""],
+    ["ess", inNode('<props on="false" name="Page"/>'), LEFT(W + "屬性 on（false）"), [W + "屬性 on（false）"]],
+    ["ess", inNode('<prop name="on" encoding="json">5</prop>'), LEFT(W + "屬性 on（true）"), [W + "屬性 on（true）"]],
+    ["ess", meta2(' later="2"'), "介面設計：沒有放進編輯器、存檔前會再詢問：整份設計的 later（2）；這一版不認得、會原樣保留的內容：整份設計的 later、整份設計的 later。", ["整份設計的 later（2）"]],
+    ["ess", meta2("", '<guides encoding="json">{"v":[1],"h":[]}</guides>'), "介面設計：沒有放進編輯器、存檔前會再詢問：第二組參考線；這一版不認得、會原樣保留的內容：整份設計的 later。", ["第二組參考線"]],
+    ["ess", meta2("", '<guides encoding="json">{</guides>'), "介面設計：沒有放進編輯器、存檔前會再詢問：參考線（不是完整的 JSON）；這一版不認得、會原樣保留的內容：整份設計的 later。", ["參考線（不是完整的 JSON）"]],
+    ["ess", (t) => X(NODE, "<node")(X(/<node id="n2"/, "<node")(t)), "介面設計：「Page」沒有識別碼，已補上 node-1、「Dialog」沒有識別碼，已補上 node-2。"],
+    ["bundle", edit((d) => { d.later = 1; }), KEPT("整份設計的 later")],
+    ["bundle", edit((d) => { d.meta.later = 1; }), KEPT("整份設計的 later")],
+    ["bundle", edit((d) => { d.meta.guides.later = 1; }), KEPT("參考線的 later")],
+    ["bundle", edit((d) => { d.nodes[2].later = 1; }), KEPT(W + " later")],
+    ["bundle", edit((d) => { d.nodes[2].xmlExtra = { attrs: {}, inside: ["x"] }; }), KEPT(W + " XML 內容")],
+    ["bundle", edit((d) => { d.meta.guides = { v: [" ", "3", null], h: 5 }; }), LEFT("參考線 v 的  、參考線 h（5）"), ["參考線 v 的  ", "參考線 h（5）"]],
+    ["bundle", edit((d) => { d.nodes[2].behaviorHints = { a: 1 }; }), LEFT(W + " 行為提示（{\"a\":1}）"), [W + " 行為提示（{\"a\":1}）"]],
+    ["bundle", edit((d) => { d.nodes[2].behaviorHints = ["a", ["b"]]; }), LEFT(W + " 行為提示（[\"b\"]）"), [W + " 行為提示（[\"b\"]）"]],
+    ["bundle", edit((d) => { d.nodes[2].type = "API"; d.nodes[2].properties.later = 1; }), LEFT("「Page」（API，不是介面元件）"), ["「Page」（API，不是介面元件）"]],
+  ];
+  const wrong = [];
+  for (const [kind, change, text, asked = []] of cases) {
+    const found = await notice(kind, change);
+    if (JSON.stringify([found.text, found.asked]) !== JSON.stringify([text, asked])) wrong.push([found.text, found.asked, text, asked]);
+  }
+  assert.deepEqual(wrong, []);
+  const hints = (await notice("bundle", edit((d) => { d.nodes[2].behaviorHints = [1, null, "b", true]; }))).doc.nodes[2].behaviorHints;
+  assert.deepEqual(hints, ["1", "b", "true"]);
+});
+
+test("a design that is nested without end does not open; the rest does", async () => {
+  const deep = (n) => edit((d) => { let v = 1; for (let i = 0; i < n; i += 1) v = [v]; d.nodes[1].props.deep = v; })(written("bundle"));
+  assert.equal((await open("bundle", deep(150))).opened, true);
+  const p = await open("bundle", deep(300));
+  assert.equal(p.blocked(), true);
+  assert.match(p.said.join(), /層數太多/);
+});
+
+test("the place of the design in the file is found in spite of quotes, comments and unfinished text", async () => {
+  const blocked = REFUSED.ess["newer design"][0](inNode(`<later a='>"' b=">'"/>`)(written("ess")));
+  const p = await open("ess", blocked);
+  await p.ess.save();
+  const cut = (t) => t.slice(t.indexOf("<design "), t.lastIndexOf("</design>"));
+  assert.equal(cut(p.files[REL.ess]), cut(blocked));
+  for (const text of ["<!-- open", "<a", "<![CDATA[", "<?xml ", "x"]) assert.match((await open("ess", text)).error, /無法解析/);
+});
+
+test("a design that is not loaded does not stay for the next scene", async () => {
+  const text = REFUSED.ess["newer design"][0](written("ess"));
+  for (const next of ["restore", "quiet"]) {
+    const p = await open("ess", text);
+    assert.equal(p.blocked(), true);
+    for (const rel of Object.keys(p.files)) delete p.files[rel];
+    if (next === "quiet") p.edit();
+    await p[next]();
+    assert.equal(p.blocked(), false, next);
+  }
+});
+
+test("the host's reasons are shown in words", () => {
+  const { reason } = page().box.DesignFiles;
+  for (const [host, want] of [["DESIGN_CODEC_DUPLICATE_KEY:/a", /損毀（\/a 出現兩次/], ["DESIGN_CODEC_INVALID_FIELD:/a", /損毀（\/a）/], ["DESIGN_CODEC_RESOURCE_LIMIT:/a", /超過檔案能存的大小（\/a/], ["DESIGN_NUMBER_UNREPRESENTABLE:/a", /無法精確保存的數字（\/a/], ['invalid design format "x"', /不是設計檔/]]) assert.match(reason("settings: " + host), want);
+  assert.equal(reason("other"), "other");
 });
 
 test("what a save would lose is in the list", async () => {

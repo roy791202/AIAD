@@ -117,13 +117,13 @@ function pageCode(earlier) {
       line(/  const blockedNote = [\s\S]*?\n  \};\n/) + line(/  const sceneFiles = [\s\S]*?\n  \}\);\n/) + line(/  const designFiles = [\s\S]*?\n  \}\);\n/) +
       ["renderUiKindPropertyFields", "retainUiExclusiveNodes", "setDesignFormSize", "setDesignGridPx", "blankDesignDoc", "formRootNode", "selectedDesignNode", "childDesignNodes", "clampDesignNodeInForm", "applyDesignSnap", "collectDesignAlignGuides", "snapNodeToGuides", "nearestDesignGuide", "snapDesignValue", "getDesignGridPx", "ensureDesignGuidesMeta", "fillDesignProps", "parseUiPropField", "uiPropNumber", "applyValidatedKindProps", "touchDesignDirty",
         "markSceneDirty", "clearSceneDirty", "withSceneDirtySuppressed", "invokeSceneSaveText", "invokeSceneLoadText", "readSceneFile", "confirmSceneOverwrite", "boardForScene", "backupNote", "escapeXml", "archAttr", "archXmlAttr", "xmlTextEl", "stripXmlDeclaration", "tagsToXml", "parseTagsFromXml", "boardTaskToXml", "boardFromSgsWork",
-        "buildWorkSgJson", "buildDesignSguiJson", "sceneFromBundleTexts", "applySceneSgsXml", "saveSceneBundleToProject", "loadSceneBundleFromProject", "designNodeToXml", "sceneDocToSgsXml", "designToXml", "sceneDocFromSgsXml", "saveSceneSgsToProject", "loadSceneSgsFromProject", "downloadSceneSgs", "readProjectScene", "restoreProjectScene",
+        "buildWorkSgJson", "buildDesignSguiJson", "sceneFromBundleTexts", "applySceneSgsXml", "saveSceneBundleToProject", "loadSceneBundleFromProject", "designNodeToXml", "sceneDocToSgsXml", "designToXml", "sceneDocFromSgsXml", "saveSceneSgsToProject", "loadSceneSgsFromProject", "downloadSceneSgs", "readProjectScene", "restoreProjectScene", "tryLoadProjectSceneQuiet",
         "adoptDesign", "blankForBlockedDesign", "askAboutBlockedDesign", "sceneWasSaved", "announceDesignNotes", "askAboutLosses", "designWasSaved", "cmdUidesignSave", "saveUidesign", "readDesignFile", "cmdUidesignLoad"].map(fn).join("\n") + "\n" + earlier +
       "function renderDesignCanvas() { retainUiExclusiveNodes(designDoc); ensureDesignGuidesMeta(); }" +
       `; this.api = {
         doc: () => designDoc, set: (d) => { designDoc = d; fillDesignProps(); }, dirty: () => designDirty, select: (id) => { designDoc.selection = id; fillDesignProps(); }, apply: applyPropsFromInputs,
         ready: () => { sceneFiles.keep("ess"); },
-        kinds: UI_BHV_PROPS, types: UI_NODE_TYPES, blank: blankDesignDoc, toXml: sceneDocToSgsXml, toJson: buildDesignSguiJson, edit: touchDesignDirty, sceneDirty: () => sceneDirty, blocked: () => typeof designBlocked !== "undefined" && !!designBlocked, restore: restoreProjectScene,
+        kinds: UI_BHV_PROPS, types: UI_NODE_TYPES, blank: blankDesignDoc, toXml: sceneDocToSgsXml, toJson: buildDesignSguiJson, edit: touchDesignDirty, sceneDirty: () => sceneDirty, saved: () => savedDesign, quiet: tryLoadProjectSceneQuiet, blocked: () => typeof designBlocked !== "undefined" && !!designBlocked, restore: restoreProjectScene,
         design: { save: cmdUidesignSave, load: cmdUidesignLoad }, ess: { save: () => saveSceneSgsToProject({}), load: () => loadSceneSgsFromProject({}) }, bundle: { save: () => saveSceneBundleToProject({}), load: () => loadSceneBundleFromProject({}) } };`
   );
 }
@@ -134,7 +134,7 @@ function page(files = {}, { answer = "save", earlier = "" } = {}) {
   const box = {
     console, JSON, TextEncoder, TextDecoder, document: f.document, cachedProjectRoot: "P", lastBoard: null, boardFilter: "", sgsPathHint: "", sgbPathHint: "", UIDESIGN_STANDALONE: null, activeRunId: null,
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, UidesignRecovery: { createHistory: () => ({}) },
-    toast: (m) => said.push(m), setStatus: (m) => said.push(m), setUidesignStatus: (m) => said.push(m), setUidesignStatusBadge() {}, setUidesignPathDisplay() {}, setUidesignMode() {}, isUiDesignStandalone: () => false,
+    toast: (m) => said.push(m), setStatus: (m) => said.push(m), setUidesignStatus: (m, bad) => { said.push(m); if (bad) p.bad = m; }, setUidesignStatusBadge() {}, setUidesignPathDisplay() {}, setUidesignMode() {}, isUiDesignStandalone: () => false,
     archDoc: {}, archDocToXml: () => '<?xml version="1.0"?>\n<eluslotArch/>\n', archDocFromXml: () => ({}), applyArchDoc() {}, persistArchDraft() {}, writeArchRecord() {}, readArchRecord: () => null, renderBoard() {}, requireBoundProjectRoot: () => "P", renderUserGuides() {}, updateSceneDirtyChrome() {},
     DOMParser: class { parseFromString(t) { try { return parseXml(t); } catch { const d = new El("#document"); d.childNodes.push(new El("parsererror")); d.documentElement = d.children[0]; return d; } } },
     XMLSerializer: class { serializeToString() { return "<eluslotArch/>"; } },
