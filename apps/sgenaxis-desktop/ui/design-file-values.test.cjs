@@ -280,7 +280,7 @@ test("what this version does not know is refused in words, and the file stays", 
   const good = async (format) => { const p = page(); p.ready(); p.set(design(p, 0)); await p[format].save(); return p.files; };
   const edit = (change) => (text) => { const d = JSON.parse(text); change(d); return JSON.stringify(d); };
   const inJson = [[(d) => { d.later = 1; }, /不認得.*later/], [(d) => { d.meta.later = 1; }, /不認得.*meta\/later/], [(d) => { d.nodes[1].later = 1; }, /不認得.*nodes\/1\/later/], [(d) => { d.formatVersion = 2; }, /格式版本是 2/]];
-  const more = [[(d) => { d.meta.guides.later = 1; }, /不認得/], [(d) => { d.nodes[1].properties.a = null; }, /損毀.*properties\/a/], [(d) => { d.nodes[1].properties = []; }, /損毀.*properties/], [(d) => { d.nodes[1].behaviorHints = [1]; }, /損毀/], [(d) => { d.nodes[1] = 1; }, /損毀/], [(d) => { delete d.nodes[1].id; }, /損毀/], [(d) => { delete d.nodes; }, /損毀/], [(d) => { d.meta.guides.v = ["1"]; }, /損毀/], [(d) => { d.format = "later"; }, /不認得/]];
+  const more = [[(d) => { d.meta.guides.later = 1; }, /不認得/], [(d) => { d.nodes[1].properties.a = null; }, /損毀.*properties\/a/], [(d) => { d.nodes[1].properties = []; }, /損毀.*properties/], [(d) => { d.nodes[1].behaviorHints = [1]; }, /損毀/], [(d) => { d.nodes[1] = null; }, /損毀/], [(d) => { delete d.nodes[1].id; }, /損毀/], [(d) => { delete d.nodes; }, /損毀/], [(d) => { d.meta.guides.v = ["1"]; }, /損毀/], [(d) => { d.format = "later"; }, /不認得/]];
   const cases = {
     design: [...inJson.map(([c, why]) => [edit(c), why]), [(t) => t.slice(0, 40), /損毀/], [edit((d) => { d.product_pass = true; }), /不能代表驗收/]],
     bundle: [...[...inJson, ...more].map(([c, why]) => [edit(c), why]), [(t) => t.slice(0, 40), /損毀/]],
