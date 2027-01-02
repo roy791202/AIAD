@@ -28339,6 +28339,42 @@
       ]
     },
     {
+      "id": "PD-WINDOW-RELOAD-CLOSE-01",
+      "level": "Task",
+      "title": "視窗：重新載入或沒有回應時仍可關閉，且不會默默遺失內容",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-02T11:43:49+08:00",
+      "startedAt": "2027-01-02T11:43:49+08:00",
+      "updatedAt": "2027-01-02T16:03:40+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/493",
+      "estimate": {
+        "hours": 5
+      },
+      "notes": [
+        {
+          "at": "2027-01-02T16:03:40+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。規則：主視窗、UI 編輯與 UI 預覽在頁面重新載入後仍可用 X 關閉；有未存檔的內容先詢問，沒有就直接關閉。頁面 5 秒內沒有回應，或無法自行關閉時，程式用系統對話框詢問是否保留視窗，預設是保留；選「否」才關閉，並說明未存檔的內容會消失。主視窗的對話框會說明其他視窗也會關閉。重新載入（例如 F5）保留可用：有未存檔的內容或精靈開著時，先由瀏覽器詢問；沒有就直接重新載入。沒有新增指令或權限。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、右鍵選單的重新載入。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T16:03:40+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-WRITE-PLACES-01",
       "level": "Task",
       "title": "專案輸出：寫入前先確認位置，寫入失敗不留空資料夾",
