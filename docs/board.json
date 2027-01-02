@@ -46163,7 +46163,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -46217,6 +46217,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：前置加上 T37、T38。開始前由驗證者在測試 repo 確認：核准撤回、PR 關閉之後，該授權判定為未核准。規格見 07「2027-01-02 的補充」與 09 §9。"
+        },
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-02：前置加上 T39；T36 已拆成 T36、T39，T15 的補做已合併（#487）。"
         }
       ],
       "history": [
@@ -48037,7 +48042,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T12:42:47+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48066,6 +48071,11 @@
           "at": "2027-01-02T12:42:47+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：已人工結案的操作再次提出時拒絕並留一筆稽核：等 Owner 決定（D-P3-32），格式見 09 §9.1，已對照 T34 的比對。請求保存失敗時補的「未送出」格式、建立途中中斷的處理也見 09 §9.1。"
+        },
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-02：D-P3-32 已決（Owner 2027-01-02）：已結案的操作再次提出時拒絕，並在稽核留一筆 DENIED。等不到鎖的結果照 09 §9.1 的表：送出前不送出並補「未送出」，補不上就等人工結案；送出後維持 InFlight，先 reconcile，不重送；各有測試。"
         }
       ],
       "history": [
@@ -48081,21 +48091,20 @@
     {
       "id": "PD-P3-DA-CONFIRM-TOOL-01",
       "level": "Task",
-      "title": "T36 驗證者寫確認記錄的工具：逐項查過操作規則才寫 success",
+      "title": "T36 確認工具（只檢查）：逐項查過操作規則並輸出查核紀錄，沒有寫入指令",
       "parentId": "S-P3-01",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T12:42:47+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 10
+        "hours": 8
       },
       "scenarioIds": [
-        "S-P3-01-29",
         "S-P3-01-30",
         "S-P3-01-31"
       ],
@@ -48114,6 +48123,11 @@
           "at": "2027-01-02T12:42:47+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：工具有自己的執行器與指令清單，引擎的清單、執行器與可見範圍都不改；允許改檔見 07。只查直接引用、再載入的由 Owner 核准清單時確認：等 Owner 決定（D-P3-34）。工時 6 h 改為 10 h；開工時若確定一輪做不完，就先請 Owner 同意再拆。規格見 09 §9.8。"
+        },
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-02：Owner 2027-01-02 同意拆成兩張，D-P3-34 已決。本卡只檢查：執行器、唯讀的指令清單、規則、資料夾清單、查核紀錄與受保護項目；沒有任何寫入指令，也沒有要求寫入的選項。寫入改由 T39（PD-P3-DA-CONFIRM-TOOL-02）。T15 的補做已合併（#487）。PR 說明附上清單內檔案另外載入什麼的列表。S-P3-01-31 與 T39 共用，本卡合併時只標 Red。工時 10 h 改為 8 h。規格見 09 §9.8。"
         }
       ],
       "history": [
@@ -48184,7 +48198,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T12:42:47+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48206,6 +48220,11 @@
           "at": "2027-01-02T12:42:47+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：中斷後先逐筆比對（T34 的 standings），不矛盾才補寫總表；等待人工結案時仍可撤銷、登記與結案。每次寫入在同一個鎖內：先核對總表、只加一行、寫後再核對；鎖被占用時等待，有上限；連到平台的檢查都在鎖外。沒寫完的最後一行算損壞，七份檔案各有測試。總表不在紀錄檔的資料夾內，否則不啟動。工時 5 h 改為 7 h。規格見 09 §9.1。"
+        },
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-02：鎖用作業系統的檔案鎖，程序結束或被強制結束時由系統釋放；等不到鎖就不寫入，結果見 09 §9.1 的表。允許改檔加上 authority/settings/ENABLEMENT.md：必備項目加上 T37。T28 合併之後這需要 guard-change，由 Owner 核准。"
         }
       ],
       "history": [
@@ -48226,7 +48245,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T12:42:47+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48247,6 +48266,11 @@
           "at": "2027-01-02T12:42:47+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：保護來自 Owner 在平台上的核准，「只由 Owner 執行」是操作規定。用引擎的憑證與唯讀指令。紀錄已寫入而總表沒完成時，重複執行回報同一筆登記。不辨認執行者、有停止檔時可用：等 Owner 決定（D-P3-33）。工時 3 h 改為 4 h。規格見 09 §9.2。"
+        },
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-02：D-P3-33 已決（Owner 2027-01-02）：不辨認執行的人，只以 Owner 在平台上的核准為準；有停止檔時也能用。允許改檔加上 authority/settings/ENABLEMENT.md，補充內容見 09 §9.6。T28 合併之後這需要 guard-change，由 Owner 核准。"
         }
       ],
       "history": [
@@ -48256,6 +48280,43 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-RECORD-INDEX-SPEC-01 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-CONFIRM-TOOL-02",
+      "level": "Task",
+      "title": "T39 確認工具（寫入）：明確要求時，再讀一次後才寫 success 或 failure",
+      "parentId": "S-P3-01",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 3
+      },
+      "scenarioIds": [
+        "S-P3-01-29",
+        "S-P3-01-31"
+      ],
+      "notes": [
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "相依：T36。從 T36 拆出（Owner 2027-01-02 同意）。允許改檔：crates/confirm-tool/ 的 src/ 與 tests/；引擎、政策檔、資料夾清單與 guard 都不改。完成定義：加上唯一一種寫入指令與要求寫入的選項；同一次執行先檢查全部，寫入前再讀一次；都成立寫 success，查到不符寫 failure，無法確認不寫；寫入的結果分成已寫入、未寫入、不明，不明時不再試；測試只用假的執行器，寫入最多一次。S-P3-01-31 與 T36 共用：T36 測判斷，本卡測要求寫入時仍不寫。受保護項目，由 Owner 合併；guard 已列入時需要 guard-change。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9.8。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-RECORD-INDEX-SPEC-02 建立；灰燈待派，不自動開工。"
         }
       ]
     },
@@ -48293,6 +48354,42 @@
       "history": [
         {
           "at": "2027-01-02T11:29:10+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2027-01-02 的決定寫成規格；送獨立審查。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-RECORD-INDEX-SPEC-02",
+      "level": "Task",
+      "title": "DOC：P3 補充規格：D-P3-32～34 定案、T36 拆成兩張、等不到鎖的結果與確認工具執行器的規則",
+      "parentId": "S-P3-04",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2027-01-02T13:41:00+08:00",
+      "startedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/491",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2027-01-02T13:41:00+08:00",
+          "by": "dev-agent",
+          "text": "只改 docs/：P3 的 03～09、兩個 .feature 的註解、看板。D-P3-32～34 改為已決；T36 拆成 T36、T39；補上等不到鎖的結果、確認工具執行器的規則、資料夾清單核准前的列表；T15 的補做改為已合併（#487）；ENABLEMENT.md 的補充交給 T37、T38。規格細節列在 09 §9.7 第 24～27 列，隨本 PR 請 Owner 核准。情境文字不變。合計 44 張、178 h；到 T13 為止 37 張、156 h。tdd=Green 只表示純文件、沒有失敗的測試，不代表情境已實作。兩個 .feature 的註解有改，需要 spec-change 標籤，由 Owner 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T13:41:00+08:00",
           "from": "(new)",
           "to": "In Review",
           "by": "dev-agent",
