@@ -113,7 +113,7 @@ impl Settlement {
 }
 
 /// A time as the clock of this crate writes it, on a day that there is.
-fn is_time(text: &str) -> bool {
+pub(crate) fn is_time(text: &str) -> bool {
     let Some(day) = utc_day(text) else {
         return false;
     };
@@ -135,10 +135,16 @@ fn is_reference(text: &str) -> bool {
     let ["pull", pull, "review", review, "commit", commit] = parts[..] else {
         return false;
     };
-    let is_number = |text: &str| {
-        let number = text.parse::<u64>().ok().filter(|number| *number > 0);
-        number.is_some_and(|number| number.to_string() == text)
-    };
+    is_number(pull) && is_number(review) && is_commit(commit)
+}
+
+/// Written the way a number is printed, and not zero.
+pub(crate) fn is_number(text: &str) -> bool {
+    let number = text.parse::<u64>().ok().filter(|number| *number > 0);
+    number.is_some_and(|number| number.to_string() == text)
+}
+
+pub(crate) fn is_commit(text: &str) -> bool {
     let is_hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
-    is_number(pull) && is_number(review) && commit.len() == 40 && commit.bytes().all(is_hex)
+    text.len() == 40 && text.bytes().all(is_hex)
 }

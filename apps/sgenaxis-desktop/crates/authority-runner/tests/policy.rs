@@ -16,9 +16,11 @@ use eluslot_authority::adapters::secret_fake::FakeSecretSource;
 use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
+use eluslot_authority_runner::clock::SystemClock;
+use eluslot_authority_runner::enablement;
 use eluslot_authority_runner::local_stop::LocalStop;
 use eluslot_authority_runner::policy::{RunningPolicy, RunningValues};
-use eluslot_authority_runner::policy_file::{MergePolicy, Mode, MAX_BYTES};
+use eluslot_authority_runner::policy_file::{Identities, Identity, MergePolicy, Mode, MAX_BYTES};
 use eluslot_authority_runner::trusted_file::TrustedFile;
 use serde_json::{json, Value};
 use std::fs;
@@ -62,8 +64,12 @@ fn repository(name: &str, mode: &str) -> Value {
 
 fn file_of(repositories: &[Value]) -> Value {
     json!({
-        "version": 1, "repositories": repositories,
+        "version": 2, "repositories": repositories,
         "protected_paths": ["apps/sgenaxis-desktop/crates/authority-runner/"],
+        "identities": {
+            "owner": { "name": "owner", "account_id": 300 },
+            "engine": { "name": "agent", "account_id": 400 },
+        },
     })
 }
 
@@ -337,6 +343,9 @@ fn s_p3_08_9_bad_policy_file_denies() {
 fn s_p3_08_9_every_field_is_there_once() {
     let objects = [
         "",
+        "/identities",
+        "/identities/owner",
+        "/identities/engine",
         "/repositories/0",
         "/repositories/0/evidence_sources",
         "/repositories/0/evidence_sources/ci/0",
@@ -382,7 +391,7 @@ fn s_p3_08_9_every_field_is_there_once() {
             &format!("one more in {object}"),
         );
     }
-    assert_eq!(fields, 3 + 4 + 7 + 3 * 3 + 3 * 2 + 1);
+    assert_eq!(fields, 4 + 2 + 2 * 2 + 4 + 7 + 3 * 3 + 3 * 2 + 1);
 }
 
 #[test]
@@ -414,7 +423,14 @@ fn s_p3_08_9_only_known_values() {
     let mut cases: Vec<(String, Vec<Value>)> = vec![
         (
             "/version".into(),
-            vec![json!(0), json!(2), json!("1"), json!(1.0), json!(true)],
+            vec![
+                json!(0),
+                json!(1),
+                json!(3),
+                json!("2"),
+                json!(2.0),
+                json!(true),
+            ],
         ),
         ("/repositories".into(), no_list.to_vec()),
         (
@@ -521,12 +537,81 @@ fn s_p3_08_9_only_known_values() {
         cases.push((format!("{entry}/context"), texts.to_vec()));
         cases.push((format!("{entry}/bot_account_id"), no_number.clone()));
     }
-    cases.push((format!("{sources}/review/0/reviewer_account_id"), no_number));
+    let reviewer = format!("{sources}/review/0/reviewer_account_id");
+    cases.push((reviewer, no_number.clone()));
+    for who in ["owner", "engine"] {
+        let identity = format!("/identities/{who}");
+        cases.push((identity.clone(), vec![json!("x"), json!([]), json!(300)]));
+        cases.push((format!("{identity}/name"), texts.to_vec()));
+        // 0 is only for a file that turns nothing on.
+        cases.push((format!("{identity}/account_id"), no_number.clone()));
+    }
+    cases.push(("/identities".into(), no_list.to_vec()));
     for (address, values) in cases {
         for value in values {
             let mut file = good();
             *at(&mut file, &address) = value.clone();
             assert_denies(file.to_string().as_bytes(), &format!("{address} = {value}"));
+        }
+    }
+}
+
+/// The form from before, and each half of the way from it to this one.
+#[test]
+fn s_p3_08_9_version_and_identities_belong_together() {
+    let mut without = good();
+    without.as_object_mut().unwrap().remove("identities");
+    for (version, file) in [(1, &without), (2, &without), (1, &good())] {
+        let mut file = file.clone();
+        file["version"] = json!(version);
+        assert_denies(file.to_string().as_bytes(), &format!("{version}: {file}"));
+    }
+}
+
+/// Whoever is left open is no mistake as long as nothing is turned on or watched.
+#[test]
+fn s_p3_08_9_open_identities_turn_nothing_on() {
+    for who in ["owner", "engine"] {
+        let field = format!("/identities/{who}/account_id");
+        for (modes, is_valid) in [
+            (vec![], true),
+            (vec!["off"], true),
+            (vec!["off", "on"], false),
+            (vec!["observe", "off"], false),
+        ] {
+            let names = ["example/repo", "example/other"];
+            let listed = names.iter().zip(&modes);
+            let listed: Vec<Value> = listed.map(|(name, mode)| repository(name, mode)).collect();
+            let mut file = file_of(&listed);
+            *at(&mut file, &field) = json!(0);
+            let bytes = file.to_string().into_bytes();
+            let read = MergePolicy::parse(&bytes);
+            assert_eq!(read.is_ok(), is_valid, "{who} {modes:?}: {read:?}");
+            if let Err(why) = read {
+                assert_eq!(why.at, field[1..].replace('/', "."));
+            }
+            for name in names {
+                let site = Site::holding(&bytes);
+                let decision = decided(&site, no_stop(), &Running::default(), name);
+                assert!(is_denied(&decision), "{who} {modes:?}: {decision:?}");
+            }
+        }
+    }
+}
+
+/// A number that is filled in belongs to a name that is filled in as well.
+#[test]
+fn s_p3_08_9_number_with_an_open_name_is_invalid() {
+    for who in ["owner", "engine"] {
+        for name in ["owner-not-set", "engine-not-set"] {
+            for mode in ["off", "on"] {
+                let mut file = file_of(&[repository("example/repo", mode)]);
+                *at(&mut file, &format!("/identities/{who}/name")) = json!(name);
+                let bytes = file.to_string().into_bytes();
+                let why = MergePolicy::parse(&bytes).unwrap_err();
+                assert_eq!(why.at, format!("identities.{who}.name"), "{name} {mode}");
+                assert_denies(&bytes, name);
+            }
         }
     }
 }
@@ -596,6 +681,15 @@ fn s_p3_08_9_what_the_file_says() {
     let listed = policy.repository("example/repo").unwrap();
     assert_eq!(listed.evidence_sources, expected);
     assert_eq!((listed.mode, listed.max_merges_per_day), (Mode::On, 10));
+    let identity = |name: &str, account_id| Identity {
+        name: name.into(),
+        account_id,
+    };
+    let expected = Identities {
+        owner: identity("owner", 300),
+        engine: identity("agent", 400),
+    };
+    assert_eq!(policy.identities, expected);
     assert_eq!(
         policy.protected_paths,
         ["apps/sgenaxis-desktop/crates/authority-runner/"]
@@ -664,23 +758,80 @@ fn s_p3_08_9_confirmations_are_told_apart() {
     }
 }
 
-/// The file that is delivered lets nobody merge.
+/// What the delivered file has to protect, in addition to the engine itself. There may be
+/// more of it, but not less (D-P3-22).
+const REQUIRED: [&str; 10] = [
+    "apps/sgenaxis-desktop/crates/authority-runner/",
+    "apps/sgenaxis-desktop/Cargo.toml",
+    "apps/sgenaxis-desktop/Cargo.lock",
+    "apps/sgenaxis-desktop/crates/Cargo.toml",
+    "apps/sgenaxis-desktop/crates/sgenaxis-adapters/examples/",
+    "apps/sgenaxis-desktop/src-tauri/build.rs",
+    "apps/sgenaxis-desktop/src-tauri/Cargo.toml",
+    "apps/sgenaxis-desktop/src-tauri/Cargo.lock",
+    "docs/product-plan/delegated-authority/",
+    "docs/product-plan/delegated-authority-p3/",
+];
+
+fn delivered(name: &str) -> Vec<u8> {
+    let settings = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/settings");
+    fs::read(settings.join(name)).unwrap()
+}
+
+/// Whether these two files may be delivered together.
+fn may_be_delivered(policy: &[u8], records: &[u8]) -> Result<(), String> {
+    let policy = MergePolicy::parse(policy).map_err(|why| why.to_string())?;
+    for required in REQUIRED {
+        if !policy.protected_paths.iter().any(|path| path == required) {
+            return Err(format!("{required} is not protected"));
+        }
+    }
+    if policy.repositories.iter().any(|r| r.mode == Mode::Observe) {
+        return Err("a repository is observed".into());
+    }
+    let now = SystemClock.now_utc().unwrap();
+    enablement::check(&policy, records, &now[..10]).map_err(|why| why.to_string())
+}
+
+/// The file that is delivered lets nobody merge, and protects all that it has to. One that
+/// lets somebody merge needs the record of it.
 #[test]
 fn s_p3_08_9_delivered_file_lists_no_repository() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../authority/settings")
-        .join("merge_policy.json");
-    let bytes = fs::read(path).unwrap();
+    let (bytes, records) = (delivered("merge_policy.json"), delivered("enablement.json"));
+    assert_eq!(may_be_delivered(&bytes, &records), Ok(()));
     let policy = MergePolicy::parse(&bytes).unwrap();
-    assert_eq!(policy.repositories, []);
-    assert_eq!(
-        policy.protected_paths,
-        ["apps/sgenaxis-desktop/crates/authority-runner/"]
-    );
-    for repository in ["example/repo", "roy791202/AIAD"] {
+    let listed = policy.repositories.iter().filter(|r| r.mode == Mode::Off);
+    let listed = listed.map(|r| r.name.as_str());
+    for repository in listed.chain(["example/repo", "roy791202/AIAD"]) {
         let site = Site::holding(&bytes);
         let decision = decided(&site, no_stop(), &Running::default(), repository);
         assert!(is_denied(&decision), "{decision:?}");
+    }
+
+    let file: Value = serde_json::from_slice(&bytes).unwrap();
+    let refused = |file: &Value, case: &str| {
+        let result = may_be_delivered(file.to_string().as_bytes(), &records);
+        assert!(result.is_err(), "{case}");
+    };
+    for required in REQUIRED {
+        let mut less = file.clone();
+        let paths = less["protected_paths"].as_array_mut().unwrap();
+        paths.retain(|path| path != required);
+        refused(&less, required);
+    }
+    let mut more = file.clone();
+    let paths = more["protected_paths"].as_array_mut().unwrap();
+    paths.push(json!("docs/more/"));
+    let result = may_be_delivered(more.to_string().as_bytes(), &records);
+    assert_eq!(result, Ok(()));
+    for mode in ["on", "observe"] {
+        let mut turned_on = file.clone();
+        turned_on["repositories"] = json!([repository("example/new", mode)]);
+        refused(&turned_on, mode);
+        for who in ["owner", "engine"] {
+            turned_on["identities"][who] = json!({ "name": "x", "account_id": 300 });
+        }
+        refused(&turned_on, mode);
     }
 }
 
@@ -978,7 +1129,7 @@ fn s_p3_06_5_policy_command_is_checked() {
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 12);
+    assert_eq!(files.len(), 13);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -1088,12 +1239,16 @@ fn s_p3_08_12_values_of_the_running_program() {
     assert!(!limit(0, Ok(0)) && !limit(1, Ok(1)) && !limit(10, Ok(10)));
     assert!(!limit(1, Ok(2)) && !limit(10, unknown()));
 
-    let site = Site::holding(b"{\"version\":1,\"repositories\":[],\"protected_paths\":[\"x\"]}");
+    let file = concat!(
+        r#"{"version":2,"repositories":[],"protected_paths":["x"],"identities":{"#,
+        r#""owner":{"name":"o","account_id":1},"engine":{"name":"e","account_id":2}}}"#
+    );
+    let site = Site::holding(file.as_bytes());
     let found = status(&site, no_stop(), &Running::default(), &request("a/b")).unwrap();
     // Worked out with another program.
     assert_eq!(
         found.policy_digest,
-        "89128dc844126926e504c665a7bb99fd544e6a215afb0856a1a59ec6a26cfdae"
+        "393e53f908bf2bc07dac7d6bb98a146149c65eb313f289cb3d0f2cf2265b70f6"
     );
     assert_eq!(found.loop_fingerprint, FINGERPRINT);
     assert_eq!(found.protected_paths, ["x"]);
