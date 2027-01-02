@@ -76,9 +76,9 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
 
-  # Detail for the Owner to approve with PD-P3-RECORD-INDEX-SPEC-01: the entry for the Owner (09-open-decisions.md)
+  # Pending Owner decision D-P3-33: who runs it, and whether it works while the local stop is set (09-open-decisions.md)
   @S-P3-05-11
-  Scenario: Grants and revocations are registered only by an explicit act of the Owner
-    Given a grant or a revocation that the Owner approved in a pull request, and records that match their index
-    When the Owner runs the entry for it, also while the engine is running
-    Then it is registered from the approved content, and success is reported only once the index is written. Without a valid proof nothing takes effect, and a normal start registers nothing
+  Scenario: Grants and revocations are registered only as the Owner approved them
+    Given a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index
+    When the entry for it is run, also while the engine is running or the local stop is set
+    Then only approved content takes effect, and success is reported only once the index is written. Run again after an interruption, it reports the same registration as done. A normal start registers nothing

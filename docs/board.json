@@ -42903,7 +42903,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43278,7 +43278,7 @@
         {
           "id": "S-P3-01-31",
           "title": "A workflow that refers to files outside the approved folders is not confirmed",
-          "given": "a required workflow that refers to a file outside the folders that the Owner approved, or whose references cannot be told",
+          "given": "a required workflow that directly refers to a file outside the folders that the Owner approved, or whose references cannot be told",
           "when": "the verifier runs the tool and asks it to write",
           "then": "no success is written, and the result says which rule does not hold",
           "status": "None"
@@ -43639,7 +43639,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -43805,17 +43805,17 @@
         {
           "id": "S-P3-04-18",
           "title": "Record files that do not match their index stop everything",
-          "given": "a record file that is shorter than its index says or differs from it, or an index that is missing or damaged",
-          "when": "the assembly starts, or is about to send or to reconcile",
+          "given": "a record file that is shorter than its index says, differs from it or ends in an incomplete line, or an index that is missing, damaged or in the folder of the records",
+          "when": "the assembly starts, or is about to write, to send or to reconcile",
           "then": "nothing is sent, no record file is changed and the Owner is told which file does not match",
           "status": "None"
         },
         {
           "id": "S-P3-04-19",
           "title": "An interruption between a record and its index can be continued",
-          "given": "complete record lines that were written right before an interruption, and an index without them",
-          "when": "the assembly starts again",
-          "then": "the index is brought up to date, no record file is changed, and the records are still compared with each other before anything is sent",
+          "given": "one complete record line that was written right before an interruption, and an index without it",
+          "when": "the assembly starts again, or the next record is to be written",
+          "then": "the records are compared with each other first, and only if they do not contradict each other is the index brought up to date. No record file is changed by that, and nothing is sent unless every comparison holds",
           "status": "None"
         }
       ],
@@ -43884,7 +43884,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -44035,10 +44035,10 @@
         },
         {
           "id": "S-P3-05-11",
-          "title": "Grants and revocations are registered only by an explicit act of the Owner",
-          "given": "a grant or a revocation that the Owner approved in a pull request, and records that match their index",
-          "when": "the Owner runs the entry for it, also while the engine is running",
-          "then": "it is registered from the approved content, and success is reported only once the index is written. Without a valid proof nothing takes effect, and a normal start registers nothing",
+          "title": "Grants and revocations are registered only as the Owner approved them",
+          "given": "a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index",
+          "when": "the entry for it is run, also while the engine is running or the local stop is set",
+          "then": "only approved content takes effect, and success is reported only once the index is written. Run again after an interruption, it reports the same registration as done. A normal start registers nothing",
           "status": "None"
         }
       ],
@@ -47443,7 +47443,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -47467,6 +47467,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：guard 的清單加上 crates/confirm-tool/（D-P3-30），資料夾還不存在時也可以先加。仍需 guard-change，由 Owner 核准並合併。規格見 09 §9.5。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：T36 合併之前，guard 可以比政策檔多 crates/confirm-tool/ 這一項；一致性測試要求政策檔的每一項 guard 都有。"
         }
       ],
       "history": [
@@ -47577,13 +47582,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-04-14"
@@ -47603,6 +47608,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：相依加上 T37。不再做每一行的檢查碼，由紀錄總表取代（D-P3-27 取代 D-P3-26）。人工處理步驟加上：與總表不符、放回副本、從備份還原。規格見 07「2027-01-02 的補充」與 09 §9。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：摘要接著前一次的結果往下算，啟動時、送出前、定期檢查前仍讀整份；允許改檔加上 authority-runner/ 的總表程式與測試。人工處理步驟加上：沒寫完的一行、建立途中中斷、沒有完整副本時怎麼重新開始（做法要經 Owner 核准）。工時 3 h 改為 4 h。規格見 09 §9.1。"
         }
       ],
       "history": [
@@ -48002,7 +48012,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48026,6 +48036,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：相依加上 T37。建立的檔案改為七份，含紀錄總表；啟動時、送出前、定期檢查前先核對總表；組裝的所有寫入都經過 T37。另外：有 InFlight 就先 reconcile，那個操作不再送出；已人工結案的操作直接拒絕；請求保存失敗時在稽核補「未送出」，補寫也失敗就停止並交 Owner。S-P3-04-18 與 T37 共用：T37 測總表，本卡測接線。工時 4 h 改為 6 h。規格見 07「2027-01-02 的補充」與 09 §9。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：已人工結案的操作再次提出時拒絕並留一筆稽核：等 Owner 決定（D-P3-32），格式見 09 §9.1，已對照 T34 的比對。請求保存失敗時補的「未送出」格式、建立途中中斷的處理也見 09 §9.1。"
         }
       ],
       "history": [
@@ -48046,13 +48061,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 6
+        "hours": 10
       },
       "scenarioIds": [
         "S-P3-01-29",
@@ -48069,6 +48084,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：D-P3-28～31 已決（Owner 2027-01-02）。放在獨立的 crate crates/confirm-tool/；預設只檢查，明確要求才寫入；有自己的指令清單，引擎的清單不變；短效憑證從標準輸入只讀一次，不保存，不接觸長效金鑰；workflow 引用的檔案以 Owner 核准的資料夾清單為準，清單放在工具自己的 crate，引用清單以外的檔案就不寫 success；查核紀錄輸出到標準輸出，保存在 repo 以外，不含憑證。本卡在政策檔加一項受保護項目，所以相依加上 T15 的補做；T28 先合併時需要 guard-change。清單內容隨本卡的 PR 請 Owner 核准。工時 5 h 改為 6 h。規格見 09 §9.8。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：工具有自己的執行器與指令清單，引擎的清單、執行器與可見範圍都不改；允許改檔見 07。只查直接引用、再載入的由 Owner 核准清單時確認：等 Owner 決定（D-P3-34）。工時 6 h 改為 10 h；開工時若確定一輪做不完，就先請 Owner 同意再拆。規格見 09 §9.8。"
         }
       ],
       "history": [
@@ -48139,13 +48159,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 5
+        "hours": 7
       },
       "scenarioIds": [
         "S-P3-04-18",
@@ -48156,6 +48176,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "相依：T34。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/、adapters/。D-P3-27 已決（Owner 2027-01-02）。完成定義：總表的格式、鎖、寫入順序、核對與中斷後補寫；提供包裝過的寫入呼叫給 T23、T30、T35、T38；總表不符、缺少或損壞就停止，六份紀錄的內容不變；每個中斷點都能繼續；總表寫入失敗時執行端從未被呼叫；兩個程序同時寫入不會互相蓋掉；不接組裝。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9。其中的規格細節（09 §9.7 第 19 列起）隨 PD-P3-RECORD-INDEX-SPEC-01 的 PR 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：中斷後先逐筆比對（T34 的 standings），不矛盾才補寫總表；等待人工結案時仍可撤銷、登記與結案。每次寫入在同一個鎖內：先核對總表、只加一行、寫後再核對；鎖被占用時等待，有上限；連到平台的檢查都在鎖外。沒寫完的最後一行算損壞，七份檔案各有測試。總表不在紀錄檔的資料夾內，否則不啟動。工時 5 h 改為 7 h。規格見 09 §9.1。"
         }
       ],
       "history": [
@@ -48171,18 +48196,18 @@
     {
       "id": "PD-P3-DA-OWNER-ENTRY-01",
       "level": "Task",
-      "title": "T38 登記授權與撤銷的入口：只由 Owner 明確執行",
+      "title": "T38 登記授權與撤銷的入口：只接受 Owner 在平台上核准的內容",
       "parentId": "S-P3-05",
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 3
+        "hours": 4
       },
       "scenarioIds": [
         "S-P3-05-11"
@@ -48192,6 +48217,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "相依：T11、T21、T25、T37。允許改檔：authority-runner/ 與對應測試；需要時 adapters/github/identity.rs（只加唯讀函式）；不改 ports/、core/，指令清單不增加。完成定義：兩個明確的動作（登記授權、登記撤銷），輸入只有核准的位置，內容從核准的 commit 讀取；沒有有效證明不生效；平常啟動不登記；引擎執行中也能撤銷；總表寫好才回報成功；輸出不含憑證；附一頁 Owner 操作步驟，含撤回舊版核准與關閉核准 PR。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9。其中的規格細節（09 §9.7 第 19 列起）隨 PD-P3-RECORD-INDEX-SPEC-01 的 PR 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：保護來自 Owner 在平台上的核准，「只由 Owner 執行」是操作規定。用引擎的憑證與唯讀指令。紀錄已寫入而總表沒完成時，重複執行回報同一筆登記。不辨認執行者、有停止檔時可用：等 Owner 決定（D-P3-33）。工時 3 h 改為 4 h。規格見 09 §9.2。"
         }
       ],
       "history": [
@@ -48213,7 +48243,7 @@
       "light": "Green",
       "createdAt": "2027-01-02T11:29:10+08:00",
       "startedAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T12:42:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -48228,6 +48258,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "只改 docs/：P3 的 03～09、S-P3-01、S-P3-04、S-P3-05 的 .feature、看板。把 Owner 2027-01-02 的決定（D-P3-27～31）寫成規格；新增 T37、T38 與 5 條情境，更新 T13、T23、T28、T30、T31、T35、T36。其餘做法是規格細節，列在 09 §9.7 第 19～23 列，隨本 PR 請 Owner 核准。沒有改程式、政策檔與保護檔，沒有開啟任何能力。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature，需要 spec-change 標籤，由 Owner 核准；加上之前 guard 不會通過。"
+        },
+        {
+          "at": "2027-01-02T12:42:47+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-RECORD-INDEX-SPEC-01（審查後更正）：依獨立審查更正七點並補三項說明；D-P3-32～34 寫成建議，等 Owner 決定（09 §0.6）。合計 43 張、177 h；到 T13 為止 36 張、155 h。"
         }
       ],
       "history": [

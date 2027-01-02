@@ -174,9 +174,9 @@ Feature: Real GitHub platform state is authoritative (read-only)
     When the verifier runs the tool
     Then nothing is written to the platform, the result of every rule is printed, and no file and no output holds the credential
 
-  # Decided by the Owner 2027-01-02: D-P3-29 (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-29. Pending Owner decision D-P3-34: only direct references are checked by the tool (09-open-decisions.md)
   Scenario: S-P3-01-31 A workflow that refers to files outside the approved folders is not confirmed
-    Given a required workflow that refers to a file outside the folders that the Owner approved, or whose references cannot be told
+    Given a required workflow that directly refers to a file outside the folders that the Owner approved, or whose references cannot be told
     When the verifier runs the tool and asks it to write
     Then no success is written, and the result says which rule does not hold
 ```
@@ -375,15 +375,15 @@ Feature: Post-merge, reconcile and idempotency against real PR state
 
   # Decided by the Owner 2027-01-02: D-P3-27, an index of the record files (09-open-decisions.md)
   Scenario: S-P3-04-18 Record files that do not match their index stop everything
-    Given a record file that is shorter than its index says or differs from it, or an index that is missing or damaged
-    When the assembly starts, or is about to send or to reconcile
+    Given a record file that is shorter than its index says, differs from it or ends in an incomplete line, or an index that is missing, damaged or in the folder of the records
+    When the assembly starts, or is about to write, to send or to reconcile
     Then nothing is sent, no record file is changed and the Owner is told which file does not match
 
-  # Detail for the Owner to approve with PD-P3-RECORD-INDEX-SPEC-01: after an interruption (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-27, compared first, then brought up to date (09-open-decisions.md)
   Scenario: S-P3-04-19 An interruption between a record and its index can be continued
-    Given complete record lines that were written right before an interruption, and an index without them
-    When the assembly starts again
-    Then the index is brought up to date, no record file is changed, and the records are still compared with each other before anything is sent
+    Given one complete record line that was written right before an interruption, and an index without it
+    When the assembly starts again, or the next record is to be written
+    Then the records are compared with each other first, and only if they do not contradict each other is the index brought up to date. No record file is changed by that, and nothing is sent unless every comparison holds
 ```
 
 ## S-P3-05 真實授權來源（registry/identity/certification）
@@ -444,11 +444,11 @@ Feature: Real authority source — issuance, verification, revocation
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
 
-  # Detail for the Owner to approve with PD-P3-RECORD-INDEX-SPEC-01: the entry for the Owner (09-open-decisions.md)
-  Scenario: S-P3-05-11 Grants and revocations are registered only by an explicit act of the Owner
-    Given a grant or a revocation that the Owner approved in a pull request, and records that match their index
-    When the Owner runs the entry for it, also while the engine is running
-    Then it is registered from the approved content, and success is reported only once the index is written. Without a valid proof nothing takes effect, and a normal start registers nothing
+  # Pending Owner decision D-P3-33: who runs it, and whether it works while the local stop is set (09-open-decisions.md)
+  Scenario: S-P3-05-11 Grants and revocations are registered only as the Owner approved them
+    Given a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index
+    When the entry for it is run, also while the engine is running or the local stop is set
+    Then only approved content takes effect, and success is reported only once the index is written. Run again after an interruption, it reports the same registration as done. A normal start registers nothing
 ```
 
 ## S-P3-06 真實 adapter 無繞過面（結構治理）
@@ -691,7 +691,7 @@ Feature: Flag-gated enablement, health gates and v0.2.0 release
 | 政策檔無效即拒絕、只讀可信 commit | S-P3-08-9/-10/-11 |
 | 五份紀錄互相一致才送出；首次建立只由 Owner 執行 | S-P3-04-15/-17 |
 | 紀錄總表相符才送出；正常中斷可以繼續 | S-P3-04-18/-19 |
-| 登記授權與撤銷只由 Owner 明確執行 | S-P3-05-11 |
+| 登記授權與撤銷只接受 Owner 在平台上核准的內容 | S-P3-05-11 |
 | 合併後檢查失敗，整個 repo 停下 | S-P3-04-16 |
 | 啟動前檢查憑證與身分；同時只跑一個 | S-P3-06-10/-11 |
 | 確認記錄由工具逐項查過才寫；預設只檢查；引用的檔案在核准的資料夾內 | S-P3-01-29/-30/-31 |
