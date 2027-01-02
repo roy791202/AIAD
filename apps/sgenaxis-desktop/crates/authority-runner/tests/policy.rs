@@ -1130,7 +1130,7 @@ fn s_p3_06_5_policy_command_is_checked() {
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 17);
+    assert_eq!(files.len(), 18);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -1161,6 +1161,7 @@ fn s_p3_08_10_reads_no_other_file() {
                 "notice.rs",
                 "own_file.rs",
                 "record_files.rs",
+                "record_index.rs",
                 "request_log.rs",
                 "build.rs",
             ];

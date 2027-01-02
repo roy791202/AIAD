@@ -22,7 +22,7 @@ impl Alone {
         let file = keep_others_out(&mut options).and_then(|options| options.open(file));
         match file {
             Ok(file) => Ok(Self { _file: file }),
-            Err(why) if why.raw_os_error() == Some(IS_OPEN) => Err("another one is running"),
+            Err(why) if is_taken(&why) => Err("another one is running"),
             Err(_) => Err("the lock cannot be opened"),
         }
     }
@@ -30,6 +30,11 @@ impl Alone {
 
 /// `ERROR_SHARING_VIOLATION`.
 const IS_OPEN: i32 = 32;
+
+/// Somebody else has the file open.
+pub(crate) fn is_taken(why: &io::Error) -> bool {
+    why.raw_os_error() == Some(IS_OPEN)
+}
 
 /// Fails to open if somebody has it open, for whatever.
 #[cfg(windows)]
@@ -41,5 +46,17 @@ fn keep_others_out(options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
 /// Other platforms are not supported yet: without this, nothing is started there.
 #[cfg(not(windows))]
 fn keep_others_out(_options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+/// As above, but others may read it (`FILE_SHARE_READ`).
+#[cfg(windows)]
+pub(crate) fn keep_others_from_writing(options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
+    use std::os::windows::fs::OpenOptionsExt;
+    Ok(options.share_mode(1))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn keep_others_from_writing(_options: &mut OpenOptions) -> io::Result<&mut OpenOptions> {
     Err(io::ErrorKind::Unsupported.into())
 }

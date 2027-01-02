@@ -19,9 +19,11 @@ const SYSTEMS: [&str; 5] = [
 ];
 
 /// The same for the lock. Where it cannot be had, the file is not even opened.
-const LOCKS: [&str; 2] = [
+const LOCKS: [&str; 4] = [
     "#[cfg(windows)] fn keep_others_out(",
     "#[cfg(not(windows))] fn keep_others_out(",
+    "#[cfg(windows)] pub(crate) fn keep_others_from_writing(",
+    "#[cfg(not(windows))] pub(crate) fn keep_others_from_writing(",
 ];
 
 /// And for the names of a file. Elsewhere no file passes.
@@ -185,7 +187,8 @@ fn seen(tokens: &[Token]) -> Vec<String> {
 /// What is implemented, and for what.
 fn implemented(tokens: &[Token]) -> Vec<String> {
     let starts = (0..tokens.len()).filter(|i| {
-        tokens[*i].is("impl") && (*i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t)))
+        tokens[*i].is("impl")
+            && (*i == 0 || ["}", ";", "]", "{"].iter().any(|t| tokens[i - 1].is(t)))
     });
     starts
         .map(|i| {
@@ -195,7 +198,7 @@ fn implemented(tokens: &[Token]) -> Vec<String> {
         .collect()
 }
 
-const SEEN: [&str; 25] = [
+const SEEN: [&str; 26] = [
     "pub enum Check",
     "pub struct NotStarted",
     "pub check",
@@ -207,6 +210,7 @@ const SEEN: [&str; 25] = [
     "pub stop",
     "pub fn in_folder",
     "pub ( crate ) fn is_on_its_disk",
+    "pub ( crate ) fn real_path",
     // For the tests, which bring the sources in, and nobody else: see below.
     "pub ( crate ) struct Outside",
     "pub ( crate ) runner",
@@ -339,6 +343,14 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
             "impl Extend < Runner > for Assembly { } fn check_evidence",
         ),
         ("fn check_evidence", "impl Assembly { } fn check_evidence"),
+        (
+            "fn check_evidence",
+            "mod other { impl Assembly { } } fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "const _ : ( ) = { impl Assembly { } } ; fn check_evidence",
+        ),
     ] {
         let changed = whole.replacen(from, to, 1);
         assert_ne!(changed, whole, "{from}");
@@ -417,5 +429,483 @@ fn s_p3_04_15_comparing_changes_nothing() {
             let expected = usize::from(file == "comparison.rs" && name == "write");
             assert_eq!(hits, expected, "{file}: {name}");
         }
+    }
+}
+
+/// What `std::fs` has that changes nothing. Everything else of it counts as a change.
+const READS: [&str; 7] = [
+    "read",
+    "read_to_string",
+    "read_dir",
+    "metadata",
+    "symlink_metadata",
+    "canonicalize",
+    "self",
+];
+
+/// Whoever has one of these can change a file or a record.
+const WRITERS: [&str; 9] = [
+    "OpenOptions",
+    "OpenOptionsExt",
+    "FileExt",
+    "FileAuditStore",
+    "FileIdempotencyStore",
+    "FileRegistry",
+    "Revocations",
+    "RequestLog",
+    "RecordIndex",
+];
+
+/// Called on something, or named by their path, these change a file or a record.
+const CHANGES: [&str; 26] = [
+    "append",
+    "complete",
+    "create",
+    "create_new",
+    "end",
+    "options",
+    "register",
+    "register_verified",
+    "release",
+    "reserve",
+    "revoke",
+    "revoke_approved",
+    "send",
+    "send_by",
+    "set_len",
+    "set_modified",
+    "set_permissions",
+    "set_times",
+    "settle",
+    "store",
+    "submit",
+    "truncate",
+    "write",
+    "write_all",
+    "write_fmt",
+    "write_vectored",
+];
+
+/// The name of the type, the function and the functions in it, around each token.
+fn scopes(tokens: &[Token]) -> Vec<String> {
+    let (mut open, mut next): (Vec<String>, String) = (Vec::new(), String::new());
+    let mut all = Vec::new();
+    let mut brackets = 0;
+    for (i, token) in tokens.iter().enumerate() {
+        let is_start = i == 0 || ["}", ";", "]", "{"].iter().any(|t| tokens[i - 1].is(t));
+        if token.is("impl") && is_start {
+            let head = tokens[i..].iter().take_while(|t| !t.is("{"));
+            let head: Vec<&str> = head.map(|t| t.text.as_str()).collect();
+            let of = head.iter().position(|t| *t == "for").unwrap_or(0);
+            let names = head[of + 1..].iter().scan(0, |depth, t| {
+                *depth += i32::from(*t == "<") - i32::from(*t == ">");
+                Some((*depth == 0 && *t != ">").then_some(*t))
+            });
+            next = names.flatten().last().unwrap_or_default().to_owned();
+        } else if token.is("fn") && tokens.get(i + 1).is_some_and(|t| !t.is("(")) {
+            next = tokens[i + 1].text.clone();
+        }
+        brackets += i32::from(token.is("(") || token.is("["));
+        brackets -= i32::from(token.is(")") || token.is("]"));
+        if token.is("{") {
+            open.push(std::mem::take(&mut next));
+        }
+        let names = open.iter().chain([&next]).filter(|name| !name.is_empty());
+        all.push(names.cloned().collect::<Vec<_>>().join("::"));
+        if token.is("}") {
+            open.pop();
+        } else if token.is(";") && brackets == 0 {
+            next.clear();
+        }
+    }
+    all
+}
+
+/// Whatever can change a file or a record, by the function in which it is, in order.
+/// Without a function it is called by the kind of the item, such as `use`.
+fn changes(file: &str, tokens: &[Token]) -> Vec<String> {
+    let tokens = without_tests(tokens);
+    let scopes = scopes(&tokens);
+    let is = |at: usize, text: &str| tokens.get(at).is_some_and(|t| t.is(text));
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut import = None;
+    for (i, token) in tokens.iter().enumerate() {
+        let name = token.text.as_str();
+        if token.kind == support::source::Kind::Literal {
+            continue;
+        }
+        if token.is("use") {
+            import = Some(i);
+        }
+        // All behind `fs` in an import is of it, whatever else it is called.
+        let of_fs = match import {
+            Some(start) => tokens[start..i].iter().any(|t| t.is("fs")),
+            None => i > 2 && is(i - 1, ":") && is(i - 2, ":") && is(i - 3, "fs"),
+        };
+        let is_word = name.starts_with(|c: char| c.is_alphabetic() || c == '_');
+        let is_path = i > 1 && is(i - 1, ":") && is(i - 2, ":");
+        let is_read = is(i + 1, ":") && is(i + 2, ":") && is(i + 3, "open") && name == "File";
+        let what = if import.is_some() {
+            // Not even under no name: what it is called here is what is looked for.
+            let is_hidden = name == "as" || name == "*";
+            let is_change = of_fs && is_word && !READS.contains(&name) && name != "File";
+            let is_change = is_change && !WRITERS.contains(&name);
+            (is_hidden || is_change || CHANGES.contains(&name)).then(|| format!("use {name}"))
+        } else if (of_fs && is_word && !READS.contains(&name) && !is_read)
+            || (name == "File" && !is_read && !of_fs)
+            // Code from a file that nobody looks at here.
+            || (name == "include" && is(i + 1, "!"))
+            || (name == "path" && is(i + 1, "=") && is(i - 1, "["))
+            // `RecordFile::Revocations` names a record and is no store.
+            || (WRITERS.contains(&name) && !(is_path && is(i - 3, "RecordFile")))
+            // A macro of this name writes a text.
+            || (CHANGES.contains(&name) && i > 0 && (is(i - 1, ".") || is_path))
+        {
+            Some(name.to_owned())
+        } else {
+            None
+        };
+        if token.is(";") {
+            import = None;
+        }
+        if let Some(what) = what {
+            let scope = match scopes[i].as_str() {
+                "" => "(no function)",
+                scope => scope,
+            };
+            match found.last_mut().filter(|(last, _)| last == scope) {
+                Some((_, all)) => *all += &format!(" {what}"),
+                None => found.push((scope.to_owned(), what)),
+            }
+        }
+    }
+    let found = found.into_iter();
+    found
+        .map(|(scope, what)| format!("{file} {scope}: {what}"))
+        .collect()
+}
+
+/// The part of the code between the brackets of each call of this method.
+fn within<'a>(tokens: &'a [Token], method: &str) -> Vec<&'a [Token]> {
+    let starts = (0..tokens.len())
+        .filter(|i| support::source::starts_with(&tokens[*i..], &[".", method, "("]));
+    starts
+        .map(|start| {
+            let mut depth = 0;
+            let length = tokens[start + 2..].iter().take_while(|t| {
+                depth += i32::from(t.is("(")) - i32::from(t.is(")"));
+                depth > 0
+            });
+            let length = length.count();
+            &tokens[start + 2..start + 2 + length]
+        })
+        .collect()
+}
+
+/// Every place that can change a file or a record, and why it may.
+const MAY_CHANGE: [(&str, &str); 48] = [
+    (
+        "alone.rs (no function): File",
+        "The lock of the program, held open. Never written to.",
+    ),
+    (
+        "alone.rs Alone::with: OpenOptions write create truncate",
+        "Makes that file, which is none of the records.",
+    ),
+    (
+        "alone.rs keep_others_out: OpenOptions OpenOptions OpenOptions OpenOptions",
+        "Says how a file is shared; opens none.",
+    ),
+    (
+        "alone.rs keep_others_from_writing: OpenOptions OpenOptions OpenOptions OpenOptions",
+        "The same.",
+    ),
+    (
+        "assembly.rs Places::tidy: create_dir remove_dir_all",
+        "The folder in which `gh` runs, and what was left in it.",
+    ),
+    (
+        "assembly.rs (no function): RequestLog FileIdempotencyStore FileAuditStore FileRegistry",
+        "The exception: the stores without the index, until PD-P3-DA-ASSEMBLY-03.",
+    ),
+    (
+        "assembly.rs Stores::open: Revocations RequestLog FileIdempotencyStore FileAuditStore FileRegistry",
+        "The same exception.",
+    ),
+    (
+        "assembly.rs Assembly::send: send",
+        "The same exception. Nothing that is on is started with it.",
+    ),
+    (
+        "gh_runner.rs Folder::new: create_dir",
+        "The folder of one call of `gh`.",
+    ),
+    (
+        "gh_runner.rs Folder::drop: remove_dir_all",
+        "The same one, when the call is over.",
+    ),
+    (
+        "gh_runner.rs Started::drop: end",
+        "Ends the program that was started.",
+    ),
+    (
+        "gh_runner.rs read: send",
+        "Hands on what the program printed, to another thread.",
+    ),
+    (
+        "notice.rs notify: OpenOptions append create write_all",
+        "What the Owner is told, in a file of its own.",
+    ),
+    (
+        "policy.rs (no function): RequestLog",
+        "Counts the requests of today; only reads.",
+    ),
+    (
+        "record_files.rs (no function): Revocations",
+        "The name of a record.",
+    ),
+    (
+        "record_files.rs RecordFiles::registry: Revocations FileRegistry FileRegistry",
+        "Only to read: nobody vouches for a grant.",
+    ),
+    (
+        "record_files.rs RecordFiles::read: Revocations FileIdempotencyStore RequestLog",
+        "Only to read, see `s_p3_04_15_comparing_changes_nothing`.",
+    ),
+    (
+        "record_index.rs (no function): File RecordIndex File",
+        "Types and fields of the index.",
+    ),
+    (
+        "record_index.rs RecordIndex: RecordIndex",
+        "The index itself.",
+    ),
+    (
+        "record_index.rs RecordIndex::open: File write_all",
+        "How a line of the index is written.",
+    ),
+    (
+        "record_index.rs RecordIndex::audit: FileAuditStore",
+        "Opened for the step that writes to it.",
+    ),
+    (
+        "record_index.rs RecordIndex::operations: FileIdempotencyStore",
+        "The same.",
+    ),
+    (
+        "record_index.rs RecordIndex::send: RequestLog send_by write",
+        "A step: stores one request.",
+    ),
+    (
+        "record_index.rs RecordIndex::register: write Revocations FileRegistry register_verified",
+        "A step: registers one grant.",
+    ),
+    (
+        "record_index.rs RecordIndex::revoke: write Revocations revoke_approved",
+        "A step: one line about a revocation.",
+    ),
+    (
+        "record_index.rs RecordIndex::settle: write",
+        "A step: one settlement.",
+    ),
+    (
+        "record_index.rs RecordIndex::lock: OpenOptions append",
+        "Opens the index, which is the lock.",
+    ),
+    (
+        "record_index.rs RecordIndex::settle_index: OpenOptions append",
+        "Has a record written to the disk, without a change.",
+    ),
+    (
+        "record_index.rs RecordIndex::add_entry: write",
+        "One line of the index.",
+    ),
+    (
+        "record_index.rs RecordIndex::own_registry: FileRegistry Revocations",
+        "Only to read.",
+    ),
+    (
+        "record_index.rs (no function): RecordIndex FileAuditStore",
+        "Types and fields of the index.",
+    ),
+    (
+        "record_index.rs IndexedAudit::next_decision_id: store",
+        "Asks for a number.",
+    ),
+    (
+        "record_index.rs IndexedAudit::append: write store append",
+        "A step: one event.",
+    ),
+    (
+        "record_index.rs (no function): RecordIndex FileIdempotencyStore",
+        "Types and fields of the index.",
+    ),
+    (
+        "record_index.rs IndexedOperations::end: FileIdempotencyStore store write",
+        "A step: ends one operation.",
+    ),
+    (
+        "record_index.rs IndexedOperations::state: store",
+        "Only reads.",
+    ),
+    (
+        "record_index.rs IndexedOperations::reserve: store write reserve",
+        "A step: reserves one operation.",
+    ),
+    (
+        "record_index.rs IndexedOperations::complete: end complete",
+        "Through `end`.",
+    ),
+    (
+        "record_index.rs IndexedOperations::release: end release",
+        "Through `end`.",
+    ),
+    (
+        "record_index.rs IndexedOperations::in_flight: store",
+        "Only reads.",
+    ),
+    (
+        "record_index.rs add: OpenOptions append write_all",
+        "Writes the line of a settlement, in its step.",
+    ),
+    (
+        "request_log.rs (no function): RequestLog",
+        "The store of the requests.",
+    ),
+    (
+        "request_log.rs RequestLog: RequestLog",
+        "The same.",
+    ),
+    (
+        "request_log.rs RequestLog::create: OpenOptions append create_new",
+        "Makes the file, for the first start.",
+    ),
+    (
+        "request_log.rs RequestLog::send: send_by",
+        "Without the index, for `assembly.rs`; the exception again.",
+    ),
+    (
+        "request_log.rs RequestLog::send_by: store",
+        "Hands `store` to the index.",
+    ),
+    (
+        "request_log.rs RequestLog::store: OpenOptions append",
+        "One line, in the step of the index.",
+    ),
+    (
+        "request_log.rs write: File write_all",
+        "Writes that line.",
+    ),
+];
+
+/// Nobody writes to a record but with the index. Whatever could is named above, one by one,
+/// so nobody is added without being seen.
+#[test]
+fn s_p3_04_19_records_are_written_with_the_index_only() {
+    let files = source_files();
+    let found: Vec<String> = files.iter().flat_map(|(f, t)| changes(f, t)).collect();
+    assert_eq!(found, MAY_CHANGE.map(|(place, _)| place));
+    assert!(MAY_CHANGE.iter().all(|(_, why)| !why.is_empty()));
+
+    let (_, tokens) = files.iter().find(|(f, _)| f == "record_index.rs").unwrap();
+    let tokens = without_tests(tokens);
+    let count = |tokens: &[Token]| -> usize {
+        let of_a_store = [
+            "append",
+            "complete",
+            "register_verified",
+            "release",
+            "reserve",
+            "revoke_approved",
+        ];
+        let called = (1..tokens.len()).filter(|i| tokens[i - 1].is("."));
+        let called = called.filter(|i| of_a_store.iter().any(|name| tokens[*i].is(name)));
+        // `OpenOptions::append(true)` opens something.
+        let changes = called.filter(|i| !tokens[i + 2].is("true")).count();
+        let calls = |name: &str, next: &str| {
+            let of = [name, "(", next];
+            let all = (0..tokens.len()).filter(|i| tokens[*i].is(of[0]));
+            all.filter(|i| support::source::starts_with(&tokens[*i..], &of))
+                .filter(|i| *i == 0 || !tokens[*i - 1].is("fn"))
+                .count()
+        };
+        changes + calls("add", "&") + calls("store", ")") + calls("act", "store")
+    };
+    let steps = within(&tokens, "write");
+    assert_eq!(steps.len(), 7);
+    let named = ["Requests", "Grants", "Revocations", "Settlements", "Audit"];
+    let named = named.iter().chain(&["Operations", "Operations"]);
+    for (step, file) in steps.iter().zip(named) {
+        let begin = ["(", "RecordFile", ":", ":", file, ","];
+        assert!(support::source::starts_with(step, &begin), "{file}");
+        assert_eq!(count(step), 1, "{file}");
+    }
+    // The two that end an operation go through `end`, which is one of the steps, and sending
+    // is what one of the steps is a part of.
+    let ends: usize = within(&tokens, "end").iter().map(|end| count(end)).sum();
+    assert_eq!((ends, within(&tokens, "send_by").len()), (2, 1));
+    assert_eq!(count(&tokens), steps.len() + ends);
+    // Any other way, put in any of the files, is noticed.
+    for code in [
+        "fn x(p: &Path) { fs::write(p, \"\"); }",
+        "fn x(p: &Path) { std::fs::write(p, \"\"); }",
+        "fn x(p: &Path) { let w = fs::write; w(p, \"\"); }",
+        "fn x(p: &Path) { fs::copy(p, q); }",
+        "fn x(p: &Path) { fs::rename(p, q); }",
+        "fn x(p: &Path) { fs::remove_file(p); }",
+        "fn x(p: &Path) { fs::hard_link(p, q); }",
+        "fn x(p: &Path) { OpenOptions::new().append(true).open(p); }",
+        "fn x(p: &Path) { File::create(p); }",
+        "fn x(p: &Path) { fs::File::create(p); }",
+        "fn x(p: &Path) { File::options().write(true).open(p); }",
+        "fn x(file: &mut File) { }",
+        "fn x(log: &mut dyn AuditStorePort) { log.append(&event); }",
+        "fn x() { AuditStorePort::append(a, e); }",
+        "fn x() { <_ as AuditStorePort>::append(a, e); }",
+        "fn x() { let act = AuditStorePort::append; act(a, e); }",
+        "fn x() { let a = FileAuditStore::open(path); }",
+        "fn x(o: &mut O) { o.reserve(&key, 1, now); }",
+        "fn x(l: &L) { l.send(&mut ports, &request); }",
+        "type Other = RequestLog<'static>;",
+        "use eluslot_authority::adapters::audit_file::FileAuditStore as Other;",
+        "use eluslot_authority::adapters::audit_file as other;",
+        "use eluslot_authority::ports::{AuditStorePort as _, ClockPort};",
+        "use eluslot_authority::ports::*;",
+        "use std::{fs as other};",
+        "use std::fs::write;",
+        "use std::fs::{self, copy};",
+        "use std::fs::*;",
+        "pub use crate::request_log::*;",
+        "mod x { impl Other { fn x(p: &Path) { fs::write(p, \"\"); } } }",
+        "const X: fn(&Path, &str) = fs::write;",
+        "include!(\"../other.rs\");",
+        "#[path = \"../other.rs\"] mod other;",
+    ] {
+        assert!(!changes("x.rs", &tokenize(code)).is_empty(), "{code}");
+        for (file, tokens) in &files {
+            let more = [&tokens[..], &tokenize(code)].concat();
+            assert_ne!(
+                changes(file, &more),
+                changes(file, tokens),
+                "{file}: {code}"
+            );
+        }
+    }
+    // Inside of a function that is on the list already, too.
+    let (_, tokens) = files.iter().find(|(f, _)| f == "notice.rs").unwrap();
+    let whole: Vec<String> = tokens.iter().map(text_of).collect();
+    let whole = whole.join(" ");
+    let from = "let mut options = OpenOptions : : new ( ) ;";
+    let more = whole.replacen(from, &format!("fs::write(path, line); {from}"), 1);
+    assert_ne!(more, whole);
+    let same = changes("notice.rs", &tokenize(&whole));
+    assert_ne!(changes("notice.rs", &tokenize(&more)), same);
+    for code in [
+        "fn x(p: &Path) { fs::read(p); fs::read_to_string(p); File::open(p); fs::File::open(p); }",
+        "use std::fs::{self, File};",
+        "fn x(f: &mut fmt::Formatter<'_>) { write!(f, \"\") }",
+        "fn reserve() { }",
+    ] {
+        assert_eq!(changes("x.rs", &tokenize(code)), [""; 0], "{code}");
     }
 }
