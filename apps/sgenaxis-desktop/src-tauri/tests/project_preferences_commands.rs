@@ -2,6 +2,7 @@
 #[path = "../src/dto.rs"] mod dto;
 #[path = "../src/git_index_commit.rs"] mod git_index_commit;
 #[path = "../src/tool_path.rs"] mod tool_path;
+#[path = "../src/work_tags.rs"] mod work_tags;
 use dispatch::DispatchHost;
 use eluslot_adapters::FakeFileSystem;
 use eluslot_ports::FileSystemPort;
