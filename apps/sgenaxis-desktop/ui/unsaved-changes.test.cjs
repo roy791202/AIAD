@@ -623,7 +623,7 @@ test("opening another document asks before it replaces the present one", async (
 test("saving the design: a failure is a failure, and only what was written counts as saved", async () => {
   const run = async (invoke) => {
     const box = {
-      designDoc: { a: 1 }, designDirty: true, savedDesign: null, cachedProjectRoot: "C:/a", UIDESIGN_DESIGN_REL: "d", invoke: async (n, a) => { if (n === "uidesign_load_design") throw "read .sgendesign: not found: x"; return invoke(box, a); },
+      designDoc: { selection: "a" }, designDirty: true, savedDesign: null, cachedProjectRoot: "C:/a", UIDESIGN_DESIGN_REL: "d", invoke: async (n, a) => { if (n === "uidesign_load_design") throw "read .sgendesign: not found: x"; return invoke(box, a); },
       setUidesignPathDisplay() {}, setUidesignStatus() {}, setUidesignStatusBadge() {}, renderDesignCanvas() {}, toast() {},
     };
     vm.createContext(box);
@@ -636,7 +636,7 @@ test("saving the design: a failure is a failure, and only what was written count
   assert.deepEqual(await run(() => ({})), [false, false]);
   assert.deepEqual(await run(() => { throw new Error("full"); }), [true, true]);
   assert.deepEqual(await run(() => ({ product_pass: true })), [true, true]);
-  assert.deepEqual(await run((box) => { box.designDoc.a = 2; return {}; }), [true, false]);
+  assert.deepEqual(await run((box) => { box.designDoc.selection = "b"; return {}; }), [true, false]);
 });
 
 test("leaving a field of the form without a change is no change", () => {
@@ -659,11 +659,11 @@ test("leaving a field of the form without a change is no change", () => {
 });
 
 test("what the page asks about: the editor its design, the main window scene, preferences and settings", async () => {
-  const registered = (standalone, root, designError) => {
+  const registered = (standalone, root, designError, designBlocked = null) => {
     const list = [], saved = [];
     const box = {
       isUiDesignStandalone: () => standalone, designDirty: true, sceneDirty: true, cachedProjectRoot: root, toast() {}, setStatus() {}, saveUidesign: async () => { if (designError) throw designError; saved.push("design"); },
-      saveSceneSgsToProject: async () => saved.push("scene"), keepArchDraft() {}, forgetArchDraft() {}, discardSceneChanges() {}, discardDesignChanges() {},
+      designBlocked, saveSceneBundleToProject: async () => saved.push("bundle"), saveSceneSgsToProject: async () => saved.push("scene"), keepArchDraft() {}, forgetArchDraft() {}, discardSceneChanges() {}, discardDesignChanges() {},
       window: {
         UnsavedChanges: { register: (s) => list.push(s), start: async () => {} },
         ProjectPreferencesUI: { hasUnsaved: () => true, save: async () => saved.push("preferences") },
@@ -680,6 +680,11 @@ test("what the page asks about: the editor its design, the main window scene, pr
   assert.deepEqual(editor.saved, ["design"]);
   await assert.rejects(registered(true, "", "project_root not bound").list[0].save(), /還沒有開啟專案/);
   await assert.rejects(registered(true, "", "disk full").list[0].save(), (err) => err === "disk full");
+  for (const kind of ["bundle", "ess"]) {
+    const scene = registered(false, "C:/a", null, { kind });
+    await scene.list[0].save();
+    assert.deepEqual(scene.saved, [kind === "bundle" ? "bundle" : "scene"], "a scene with a design that is not loaded goes back where it came from");
+  }
   const main = registered(false, "C:/a");
   assert.deepEqual(main.list.map((s) => [s.id, s.isDirty()]), [["scene", true], ["preferences", true], ["settings", true]]);
   await main.list[0].save();
