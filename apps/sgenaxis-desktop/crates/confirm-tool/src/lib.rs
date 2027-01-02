@@ -6,12 +6,14 @@
 //! of this, and its own list of commands is not touched.
 #![deny(unsafe_code)]
 pub mod asked;
+mod bash;
 pub mod commands;
 pub mod credential;
 pub mod folders;
 pub mod gh_runner;
 mod loaded;
 mod platform;
+mod powershell;
 pub mod record;
 pub mod references;
 pub mod rules;

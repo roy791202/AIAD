@@ -18,7 +18,7 @@ const LISTED: &str = "3: the workflows refer only to files in the approved folde
 const UNTOUCHED: &str = "3: the pull request changes nothing in these folders";
 const AS_MAIN: &str = "3: these folders are the same in the head, the target branch and main";
 const SINCE: &str = "3: no commit on the target branch touched them since the head left it";
-const LOADED: &str = "3: what programs load from the root without being told to is that of main";
+const LOADED: &str = "3: what lies in the root, where programs look by themselves, is that of main";
 const PASSED: &str = "ci: 4: every required check has ended with success";
 const SAME: &str = "5: nothing changed while it was read";
 const NAMED: &str = "ci: the policy file names the checks and the confirmation";
@@ -498,6 +498,8 @@ fn s_p3_01_29_pull_request_leaves_the_sources_alone() {
     let file = |site: &mut Site, file: Value| site.at(&path)[0] = file;
     for name in [
         "scripts/check.py",
+        // The folder itself, as a file or as a link.
+        "scripts",
         "scripts/not-referred-to.txt",
         "Scripts/check.py",
         "scripts/lib/new.py",
@@ -516,7 +518,7 @@ fn s_p3_01_29_pull_request_leaves_the_sources_alone() {
         }
     }
     for name in [
-        "scripts.md",
+        "CHANGELOG.md",
         "docs/scripts/check.py",
         "docs/文件/說明.md",
         "apps/new/x.py",
@@ -583,7 +585,7 @@ fn s_p3_01_29_sources_are_those_of_main() {
         "apps/shop/src/lib.rs",
         "docs/board.json",
         "docs/new.md",
-        "README.md",
+        "CHANGELOG.md",
     ] {
         let mut site = Site::good();
         *site.at(&tree_path(HEAD)) = tree(HEAD, &changed(path));
@@ -1210,6 +1212,24 @@ fn s_p3_01_29_jobs_on_the_next_page() {
     let mut site = with(&jobs, last(job_of(11, "tests")));
     site.at(&first)["total_count"] = json!(250);
     assert_only(&site, PASSED, UNCLEAR, "said another number before");
+    let mut site = with(&jobs, last(job_of(11, "tests")));
+    site.at(&second)["jobs"] = json!([jobs[0]]);
+    assert_only(&site, PASSED, UNCLEAR, "the first page once more");
+    let mut site = with(&jobs[..50], last(job_of(11, "tests")));
+    assert_only(&site, PASSED, UNCLEAR, "half a page is missing");
+    site.at(&second)["jobs"] = json!([]);
+    assert_only(&site, PASSED, UNCLEAR, "half a page, and no more");
+    for total in [json!(null), json!("101"), json!(-1), json!(0), json!(100)] {
+        let mut site = with(&jobs, last(job_of(11, "tests")));
+        site.at(&first)["total_count"] = total.clone();
+        assert_eq!(site.check().ended.code, 1, "{total}");
+    }
+    // Exactly one page: no other one is asked for.
+    let mut whole = jobs.clone();
+    whole[99] = job_of(11, "tests");
+    let mut site = with(&whole, Value::Null);
+    site.at(&first)["total_count"] = json!(100);
+    assert_eq!(site.check().ended.code, 0);
     // The same name on both pages: which one counts?
     jobs[0]["name"] = json!("tests");
     let site = with(&jobs, last(job_of(11, "tests")));
@@ -1243,6 +1263,25 @@ fn s_p3_01_31_what_programs_load_by_themselves() {
         "node_modules/x/index.js",
         ".gitattributes",
         "pluggy/__init__.py",
+        // Windows starts programs by name from there, and there are more names than a list has.
+        "pwsh.exe",
+        "powershell.cmd",
+        "wix.bat",
+        "git.com",
+        "python",
+        "sitecustomize.py",
+        "README.md",
+        "LICENSE",
+        "changelog.md",
+        "CHANGELOG.MD",
+        "CHANGELOG.md.cmd",
+        "CHANGELOG.md/x",
+        "APPS/x",
+        "Docs/x",
+        "apps",
+        "docs",
+        "fixtures/x.txt",
+        "requirements.txt",
     ] {
         let file = json!({ "filename": name, "status": "added" });
         let told = format!("- {name} is new or changed\n");
@@ -1267,6 +1306,37 @@ fn s_p3_01_31_what_programs_load_by_themselves() {
     let mut site = Site::good();
     *site.at(&tree_path(HEAD)) = tree(HEAD, &FILES[..6]);
     assert_only(&site, LOADED, UNCLEAR, "gone");
+    // A folder of `main` with data, and one that nobody has said anything about.
+    for (name, is_data) in [("fixtures/x", true), (".github/x", true), ("lib/x", false)] {
+        let mut old = FILES.to_vec();
+        old.push((name, "8"));
+        let mut new = FILES.to_vec();
+        new.push((name, "9"));
+        let mut site = Site::good();
+        *site.at(&tree_path(NOW)) = tree(NOW, &old);
+        *site.at(&tree_path(HEAD)) = tree(HEAD, &new);
+        site.at(&changed)[0] = json!({ "filename": name, "status": "modified" });
+        if is_data {
+            assert_eq!(site.check().ended.code, 0, "{name}");
+        } else {
+            assert_only(&site, LOADED, UNCLEAR, name);
+        }
+    }
+    // Renamed, away from there or to there.
+    for (new, old) in [("docs/x.py", "x.py"), ("x.py", "docs/x.py")] {
+        let mut site = Site::good();
+        site.at(&changed)[0] =
+            json!({ "filename": new, "status": "renamed", "previous_filename": old });
+        assert_only(&site, LOADED, UNCLEAR, new);
+    }
+    // One of the texts, as something else.
+    for mode in ["100755", "120000", "160000"] {
+        let mut site = Site::good();
+        let link = json!({ "path": "CHANGELOG.md", "mode": mode, "sha": HEAD });
+        let entries = site.at(&tree_path(HEAD))["tree"].as_array_mut().unwrap();
+        entries.push(link);
+        assert_only(&site, LOADED, UNCLEAR, mode);
+    }
     // It can lead to a folder.
     for mode in ["120000", "160000"] {
         let mut site = Site::good();

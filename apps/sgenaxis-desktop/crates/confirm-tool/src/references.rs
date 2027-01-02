@@ -58,30 +58,19 @@ pub fn direct(text: &str, paths: &Paths) -> Direct {
     found.direct
 }
 
-/// What these programs load from places that they are told in these variables.
-const LOADED: [&str; 17] = [
-    "PATH",
-    "PYTHONPATH",
-    "PYTHONHOME",
-    "PYTHONSTARTUP",
-    "PYTEST_ADDOPTS",
-    "PYTEST_PLUGINS",
-    "NODE_PATH",
-    "NODE_OPTIONS",
-    "BASH_ENV",
-    "ENV",
-    "LD_PRELOAD",
-    "LD_LIBRARY_PATH",
-    "PSMODULEPATH",
-    "RUSTC",
-    "RUSTC_WRAPPER",
-    "RUSTFLAGS",
-    "PATHEXT",
+/// The variables that a workflow may set. Programs load nothing because of them, except for
+/// the two that name a program: what these are set to is looked at like any other path.
+pub(crate) const HARMLESS: [&str; 9] = [
+    "BOARD_PATH",
+    "BASE_SHA",
+    "PR_TITLE",
+    "HEAD_REF",
+    "PR_LABELS",
+    "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+    "FILE_COMMIT_PROBE_PATH",
+    "FILE_COMMIT_CHECKPOINT_PROBE_PATH",
+    "ELUSLOT_PACKAGING_TEST_ROOT",
 ];
-
-pub(crate) fn is_loaded_from(variable: &str) -> bool {
-    LOADED.contains(&&*variable.to_uppercase())
-}
 
 /// Actions of others that read no file of the repository unless they are told to, and the
 /// settings for which that holds.
@@ -328,7 +317,7 @@ impl Finder<'_> {
             None | Some(Node::Empty) => {}
             Some(Node::Map(entries)) => {
                 for entry in entries {
-                    if is_loaded_from(&entry.key) {
+                    if !HARMLESS.contains(&&*entry.key) {
                         self.is_unclear(entry.line);
                     }
                 }

@@ -2,7 +2,9 @@
 use eluslot_confirm_tool::folders::{Folders, BUILT_IN};
 use eluslot_confirm_tool::references::{direct, Direct, Paths};
 
-const FILES: [&str; 18] = [
+const FILES: [&str; 19] = [
+    // A name that is an option as well.
+    "-c",
     ".github/workflows/called.yml",
     ".github/actions/own/action.yml",
     "apps/shop/Cargo.toml",
@@ -113,7 +115,10 @@ fn s_p3_01_31_what_the_lines_start_or_name() {
             vec!["scripts/check.py", "setup.py"],
         ),
         ("python setup.py & echo x", vec!["setup.py"]),
-        ("A=1 python scripts/check.py", vec!["scripts/check.py"]),
+        (
+            "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python scripts/check.py",
+            vec!["scripts/check.py"],
+        ),
         (
             "python scripts/check.py \\\n  docs/board.json",
             vec!["docs/board.json", "scripts/check.py"],
@@ -144,7 +149,7 @@ fn s_p3_01_31_what_the_lines_start_or_name() {
             "python scripts/check.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
             vec!["scripts/check.py"],
         ),
-        ("$x = 'docs/board.json'", vec!["docs/board.json"]),
+        ("$normal = 'docs/board.json'", vec!["docs/board.json"]),
         (
             "if (-not (Test-Path setup.py)) { throw 'none' }",
             vec!["setup.py"],
@@ -252,6 +257,9 @@ fn s_p3_01_31_the_folder_of_a_step_counts() {
     assert_refers(&step("ubuntu", run), &["scripts/check.py"], run);
     let run = "run: node --test ui/*.cjs\nworking-directory: apps/shop";
     assert_refers(&step("ubuntu", run), &["apps/shop/ui"], run);
+    // Modules are looked for in the folder of the step.
+    let run = "run: python -m pytest -o pythonpath=. a.py\nworking-directory: docs";
+    assert!(paths(&step("ubuntu", run)).contains(&"docs"));
     let run = "run: echo *.json\nworking-directory: apps/shop";
     assert_refers(&step("ubuntu", run), &["apps/shop"], run);
     for folder in ["${{ github.workspace }}", "..", "/x"] {
@@ -274,7 +282,7 @@ fn s_p3_01_31_the_folder_of_a_step_counts() {
 
 #[test]
 fn s_p3_01_31_variables_settings_and_actions() {
-    let env = |value: &str| format!("run: echo x\nenv:\n  FILE: {value}");
+    let env = |value: &str| format!("run: echo x\nenv:\n  BOARD_PATH: {value}");
     assert_refers(
         &step("ubuntu", &env("docs/board.json")),
         &["docs/board.json"],
@@ -359,7 +367,6 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
             "python scripts/check.py \\\n  x\npython setup.py",
             &both[..],
         ),
-        ("echo a#b; python setup.py", &both[1..]),
         ("echo '#'; python setup.py", &both[1..]),
         ("echo \"#\"; python setup.py", &both[1..]),
         ("python setup.py\r\necho x", &both[1..]),
@@ -368,9 +375,8 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
     }
     for (line, to) in [
         ("# x \\\npython setup.py", &both[1..]),
-        ("return python setup.py", &both[1..]),
-        ("$x = python setup.py", &both[1..]),
-        ("echo a#b; python setup.py", &both[1..]),
+        ("# x `\npython setup.py", &both[1..]),
+        ("$normal = python setup.py", &both[1..]),
         ("exit 1", &[]),
         ("throw 'x'", &[]),
     ] {
@@ -390,6 +396,73 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
         "cat <<\npython setup.py",
         "cat <\\\n<END",
         "cat <<-END",
+        "cat <<",
+        "<<",
+        "python setup.py <<END",
+        // Forms that nobody needs here are not looked at any closer.
+        "echo a#b",
+        "echo 2>&1#x; python docs/board.json",
+        "echo >&2#x; python docs/board.json",
+        "echo 2>&1; echo >&3",
+        "echo x > setup.py",
+        "echo x >> setup.py",
+        "echo x &> /dev/null",
+        "echo x |& python setup.py",
+        "echo {a,b}",
+        "make>&2",
+        "make>&1",
+        "echo '2'>&1",
+        "echo 'HEAD_REF=apps/x\\nPATH=docs' >> $GITHUB_ENV",
+        "node --test *",
+        "node --test -c",
+        "echo HEAD_REF=x >> '$GITHUB_ENV'",
+        "echo HEAD_REF=x 2>> $GITHUB_ENV",
+        "echo HEAD_REF=x >> setup.py",
+        ">> $GITHUB_ENV",
+        "scripts/run.sh HEAD_REF=x >> $GITHUB_ENV",
+        "echo 'HEAD_REF=x\\nPATH=docs' >> $GITHUB_ENV",
+        "export HEAD_REF=1 true",
+        "'if' true",
+        "echo \"`true`\"",
+        "echo \"a\\\"; true \"b\"",
+        "echo \"${HEAD_REF@P}\"",
+        "echo '${{ github.sha }}'",
+        "# ${{ github.sha }}",
+        "cargo test -p $HEAD_REF",
+        "python -m unittest discover -s tests -p $HEAD_REF",
+        "python -m pytest -c tests/test_a.py",
+        "python tests/*.py",
+        "bash scripts/*.sh",
+        "scripts/*.sh",
+        "echo HEAD_REF=x > $GITHUB_ENV",
+        "echo HEAD_REF=x y >> $GITHUB_ENV",
+        "echo -e 'HEAD_REF=x\nPATH=docs' >> $GITHUB_ENV",
+        "echo \"HEAD_REF=$PR_TITLE\" >> $GITHUB_ENV",
+        "python setup.py $GITHUB_PATH",
+        "A=1",
+        "A=1 python setup.py",
+        "HEAD_REF+=x",
+        "'HEAD_REF'=x",
+        "export HEAD_REF=1 PATH=docs",
+        "set -k",
+        "set -a",
+        "[ -v 'a[$x]' ]",
+        "[ $HEAD_REF ]",
+        "[ -f $HEAD_REF ]",
+        "[ \"$A\" \"$B\" ]",
+        "[[ a = a ]]",
+        "test -f setup.py",
+        "cargo test $HEAD_REF",
+        "cargo test --target-dir docs",
+        "python -X a setup.py",
+        "python -m pytest -p x tests/test_a.py",
+        "python -m pytest -o pythonpath=.. tests/test_a.py",
+        "pip install x.whl",
+        "pip install x==1.zip",
+        "node *",
+        "@setup.py",
+        "echo ~",
+        "echo '##[add-path]docs'",
         "cat <<< x",
         "{#x; make",
         "echo ${x:-\"}\"} ; make",
@@ -409,11 +482,63 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
     }
     for line in [
         "echo x `\npython setup.py",
-        "# x `",
         "<# x #> make",
         "<#\nx\n#> make",
         "<#\npython setup.py",
+        "return python setup.py",
         "return make",
+        "echo \"a`\"; make\"",
+        "echo \"x`n\"",
+        "'x' python setup.py",
+        "$normal 'x'",
+        "echo $function:make",
+        "$global:normal = 'x'",
+        "if ('a' -replace 'b') { }",
+        "echo 'x\u{2019}; python docs/board.json # '",
+        "echo '${{ github.sha }}'",
+        "# ${{ github.sha }}",
+        "python set?p.py",
+        // Every way to set a variable that is not one of a few.
+        "$env:PYTHONPATH=\"$PWD\"",
+        "$env:PATH='x;'+$env:PATH",
+        "$env:PATH = 'x'",
+        "${env:X}=\"x\"",
+        "${env:HEAD_REF} = 'x'",
+        "$normal,$env:PATH = 'x','y'",
+        "$a = 'x'",
+        "$LASTEXITCODE = 0",
+        "$env:X='x'",
+        "$normal='x'",
+        "[string]$normal = 'x'",
+        "$normal = $env:PR_TITLE",
+        "'HEAD_REF=x','PATH=y' >> $env:GITHUB_ENV",
+        "'HEAD_REF=x' > $env:GITHUB_ENV",
+        "'HEAD_REF=x' >> $env:GITHUB_PATH",
+        "\"HEAD_REF=$env:PR_TITLE\" >> $env:GITHUB_ENV",
+        "echo HEAD_REF=x >> $env:GITHUB_ENV",
+        "set-variable normal x",
+        "echo x -OutVariable normal",
+        "$normal | ForEach-Object Delete",
+        "$normal | ForEach-Object { make }",
+        "$normal | Where-Object { (make) }",
+        "if (make) { }",
+        "if (1) { make }",
+        "if (1) { } else { make }",
+        "(make).Path",
+        "(Resolve-Path setup.py).Delete",
+        "python setup.py 2>&1",
+        "python setup.py & make",
+        "python setup.py && make",
+        "echo a,b",
+        "echo @normal",
+        "echo 'a'b",
+        "echo a'b'",
+        "echo 'a''b'",
+        "echo \"$normal[0]\"; $normal[0]",
+        "echo a#b",
+        "& python setup.py",
+        "if (1) { echo x",
+        "echo x }",
         "throw make",
         "exit make",
         "$x=make",
@@ -506,11 +631,44 @@ fn s_p3_01_31_the_workflows_of_this_repository() {
     let listed = String::from_utf8(listed.stdout).unwrap();
     let all = Paths::new(listed.lines());
     let mut outside = Vec::new();
-    for name in ["ai-dev-guard.yml", "pr-gate.yml", "rust-gate.yml"] {
+    // All that they refer to, so that nothing is left out or read into them.
+    let app = "apps/sgenaxis-desktop";
+    let of_app = |path: &str| format!("{app}/{path}");
+    let tests = [
+        "test_added_test_disables",
+        "test_ai_hooks",
+        "test_ci_main_push",
+        "test_pd_live_cli_smoke_01",
+        "test_pd_m2_e2e_loop_01",
+        "test_pd_mcp_live_smoke_01",
+        "test_pd_rel_02_wix",
+        "test_pd_release_rec_01",
+    ];
+    let mut of_rust = vec![
+        of_app("Cargo.toml"),
+        of_app("src-tauri/Cargo.toml"),
+        "scripts/prepare_packaging_test_fixture.py".to_owned(),
+        "tests".to_owned(),
+    ];
+    of_rust.extend(tests.map(|name| format!("tests/{name}.py")));
+    for (name, expected) in [
+        (
+            "ai-dev-guard.yml",
+            vec![
+                ".github/ai-dev-guard/guard.ps1".to_owned(),
+                of_app("package-lock.json"),
+                of_app("package.json"),
+                of_app("ui"),
+                "docs/board.json".to_owned(),
+            ],
+        ),
+        ("pr-gate.yml", vec!["scripts/pd_ci_pr_gate.py".to_owned()]),
+        ("rust-gate.yml", of_rust),
+    ] {
         let text = std::fs::read_to_string(root.join(".github/workflows").join(name)).unwrap();
         let found = direct(&text, &all);
         assert!(found.unclear.is_empty(), "{name}: {:?}", found.unclear);
-        assert!(!found.paths.is_empty(), "{name}");
+        assert_eq!(paths(&found), expected, "{name}");
         for path in paths(&found) {
             let is_in = |folder: &String| path == folder || path.starts_with(&format!("{folder}/"));
             if !path.starts_with("apps/") && !folders.iter().any(is_in) {

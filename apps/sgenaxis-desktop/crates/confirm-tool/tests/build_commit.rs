@@ -167,6 +167,17 @@ fn s_p3_01_30_no_commit_if_changes_are_left_out() {
     }
 }
 
+/// Then a later build would not notice another commit.
+#[test]
+fn s_p3_01_30_no_commit_without_the_log_of_git() {
+    let site = Repository::new("log");
+    let log = site.0.join(".git/logs/HEAD");
+    fs::remove_file(&log).unwrap();
+    assert_eq!(commit_of(&site.0), None);
+    fs::create_dir(&log).unwrap();
+    assert_eq!(commit_of(&site.0), None);
+}
+
 /// A copy within another repository is not that repository.
 #[test]
 fn s_p3_01_30_no_commit_of_a_copy() {

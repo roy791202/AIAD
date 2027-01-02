@@ -1,8 +1,10 @@
-//! The commands in a step of a workflow, for Bash and PowerShell. It knows a few programs
-//! and what they load; any other one, and any way of writing that hides what is started,
-//! is unclear.
-use crate::references::{is_loaded_from, joined, Finder};
+//! The commands in a step of a workflow. A text is accepted only if all of it is made of
+//! what the two small grammars have (`bash.rs`, `powershell.rs`), and if it starts nothing
+//! but the programs below, with the options below. Everything else is unclear.
+use crate::references::{joined, Finder, HARMLESS};
 use crate::yaml::Text;
+use crate::{bash, powershell};
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dialect {
@@ -10,254 +12,114 @@ pub(crate) enum Dialect {
     PowerShell,
 }
 
-struct Word {
-    text: String,
-    is_quoted: bool,
-    /// Right behind it comes `(`, so something is called.
-    is_called: bool,
+/// A variable in it is `$` and its name.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Word {
+    pub(crate) line: usize,
+    pub(crate) text: String,
+    /// Where the first quotes are.
+    quoted_from: Option<usize>,
+    pub(crate) is_single: bool,
+    pub(crate) is_behind_bracket: bool,
 }
 
-/// The words between two signs that end a command.
-#[derive(Default)]
-struct Part {
-    words: Vec<Word>,
-    /// `&` of PowerShell stands in front of it.
-    is_invoked: bool,
-    /// It goes on with what came out of brackets.
-    is_rest: bool,
-}
-
-/// What can build a command, start something in a text, or a text of several lines. And
-/// `<# … #>`, a comment that ends within a line.
-const HIDDEN: [&str; 16] = [
-    "${{",
-    "`",
-    "$(",
-    "<<",
-    "<(",
-    ">(",
-    "@'",
-    "@\"",
-    "$'",
-    "<#",
-    "#>",
-    "--%",
-    "{#",
-    "}#",
-    "::add-path",
-    "::set-env",
-];
-/// What later steps load is changed through this file.
-const SEARCH_PATH: &str = "GITHUB_PATH";
-/// And what they get as variables through this one.
-const VARIABLES: &str = "GITHUB_ENV";
-
-/// Words in front of a command.
-const BASH_LEAD: [&str; 11] = [
-    "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "export",
-];
-const POWERSHELL_LEAD: [&str; 13] = [
-    "if", "else", "elseif", "while", "do", "try", "catch", "finally", "-not", "!",
-    // They run what is behind them.
-    "return", "throw", "exit",
-];
-
-/// They start nothing and load nothing.
-const BASH_HARMLESS: [&str; 12] = [
-    "echo", "exit", "return", "true", "false", "test", "[", "[[", "]", "]]", "set", "mkdir",
-];
-const POWERSHELL_HARMLESS: [&str; 14] = [
-    "echo",
-    "set",
-    "mkdir",
-    "write-host",
-    "write-output",
-    "foreach-object",
-    "where-object",
-    "select-object",
-    "convertfrom-json",
-    "convertto-json",
-    "test-path",
-    "resolve-path",
-    "join-path",
-    "out-null",
-];
-
-impl Dialect {
-    fn lead(self) -> &'static [&'static str] {
-        match self {
-            Self::Bash => &BASH_LEAD,
-            Self::PowerShell => &POWERSHELL_LEAD,
+impl Word {
+    pub(crate) fn new(line: usize) -> Self {
+        Self {
+            line,
+            ..Self::default()
         }
     }
 
-    fn harmless(self) -> &'static [&'static str] {
-        match self {
-            Self::Bash => &BASH_HARMLESS,
-            Self::PowerShell => &POWERSHELL_HARMLESS,
-        }
+    /// Quotes begin here.
+    pub(crate) fn opens(&mut self) {
+        self.quoted_from.get_or_insert(self.text.len());
+    }
+
+    /// Without quotes and variables.
+    pub(crate) fn is_literal(&self) -> bool {
+        self.quoted_from.is_none() && !self.text.contains('$')
+    }
+
+    /// The name in `NAME=…`, if the shell takes it for that.
+    pub(crate) fn set_variable(&self) -> Option<&str> {
+        let (name, _) = self.text.split_once('=')?;
+        let is_name = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && name.starts_with(|c: char| !c.is_ascii_digit())
+            && self.quoted_from.map_or(true, |from| from > name.len());
+        is_name.then_some(name)
     }
 }
 
-/// A sign that looks like a blank, a quote or an option, and that the shells take for
-/// something else, each in its own way.
-fn is_odd(c: char) -> bool {
-    !c.is_ascii() && (c.is_whitespace() || ('\u{2010}'..='\u{201f}').contains(&c))
+#[derive(Debug)]
+pub(crate) struct Started {
+    pub(crate) line: usize,
+    /// The first one is the program.
+    pub(crate) words: Vec<Word>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Script {
+    pub(crate) commands: Vec<Started>,
+    /// What is set, compared or said, rather than started.
+    pub(crate) values: Vec<Word>,
+    pub(crate) unclear: BTreeSet<usize>,
+}
+
+/// Within quotes, apart from the signs that end them or start something.
+pub(crate) fn is_plain_in_quotes(c: char) -> bool {
+    (' '..='~').contains(&c) || (!c.is_ascii() && c.is_alphanumeric())
+}
+
+/// Whether nothing is loaded because of what the variable is set to.
+pub(crate) fn sets_harmless(name: &str) -> bool {
+    HARMLESS.contains(&name)
 }
 
 /// What the lines start or name goes to `found`. They run in `folder`.
 pub(crate) fn read(found: &mut Finder<'_>, dialect: Dialect, folder: &str, lines: &Text) {
-    let (mut before, mut before_at) = (String::new(), None);
+    // The platform puts something else there before a shell reads it, wherever it stands.
     for (i, line) in lines.text.split('\n').enumerate() {
-        let number = lines.line + i;
-        let mut whole = std::mem::take(&mut before) + line;
-        if dialect == Dialect::PowerShell {
-            whole = without_properties(&whole);
+        if line.contains("${{") {
+            found.is_unclear(lines.line + i);
         }
-        let is_hidden = HIDDEN.iter().any(|sign| whole.contains(sign))
-            || whole.contains(is_odd)
-            || whole.to_lowercase().contains("#requires")
-            || whole.contains(SEARCH_PATH);
-        if let (Dialect::Bash, Some(part)) = (dialect, whole.strip_suffix('\\')) {
-            // The line goes on, unless this is the end of a comment. Within quotes and behind
-            // another `\` it means something else, and that is unclear.
-            if let Some((_, false)) = commands(part, dialect) {
-                before = part.to_owned();
-                // Not lost if the next line is not one that is read.
-                before_at.get_or_insert(number);
-                continue;
-            }
-        }
-        before_at = None;
-        let commands = commands(&whole, dialect).filter(|_| !is_hidden);
-        let Some((commands, _)) = commands else {
-            found.is_unclear(number);
-            continue;
-        };
-        if whole.contains(VARIABLES) && !is_plainly_set(&commands) {
-            found.is_unclear(number);
-        }
-        let mut reader = Reader {
-            found,
-            dialect,
-            folder,
-            line: number,
-        };
-        commands
-            .into_iter()
-            .for_each(|command| reader.command(command));
     }
-    if let Some(line) = before_at {
-        found.is_unclear(line);
-    }
-}
-
-/// `$($name.property)` is a value like `$name`: nothing is started in it.
-fn without_properties(line: &str) -> String {
-    let mut parts = line.split("$($");
-    let mut plain = parts.next().unwrap_or_default().to_owned();
-    for part in parts {
-        let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.';
-        let rest = part.trim_start_matches(is_name);
-        plain.push_str(match rest.strip_prefix(')') {
-            Some(_) => "$",
-            None => "$($",
-        });
-        plain.push_str(rest.strip_prefix(')').unwrap_or(part));
-    }
-    plain
-}
-
-/// Whether the names of all variables that are set there can be read.
-fn is_plainly_set(commands: &[Part]) -> bool {
-    let words = commands.iter().flat_map(|command| &command.words);
-    let mut names = words.filter_map(|word| Some(word.text.split_once('=')?.0));
-    let is_plain = |name: &str| {
-        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    let script = match dialect {
+        Dialect::Bash => bash::read(&lines.text, lines.line),
+        Dialect::PowerShell => powershell::read(&lines.text, lines.line),
     };
-    names.clone().next().is_some() && names.all(is_plain)
+    script
+        .unclear
+        .iter()
+        .for_each(|line| found.is_unclear(*line));
+    let mut reader = Reader {
+        found,
+        dialect,
+        folder,
+        line: lines.line,
+    };
+    for word in &script.values {
+        reader.named(word);
+    }
+    for command in &script.commands {
+        reader.line = command.line;
+        reader.command(&command.words);
+    }
 }
 
-/// What is on the line, and whether it ends with a comment. `None` if a quote is not closed
-/// on the line, or if it is not clear what it says.
-fn commands(line: &str, dialect: Dialect) -> Option<(Vec<Part>, bool)> {
-    let line = line.replace("2>&1", " ").replace(">&2", " ");
-    let mut commands = vec![Part::default()];
-    let (mut word, mut is_comment) = (None::<Word>, false);
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        let is_sign = c.is_whitespace() || "|&;(){}<>".contains(c);
-        if !is_sign && !(c == '#' && word.is_none()) {
-            let word = word.get_or_insert(Word {
-                text: String::new(),
-                is_quoted: false,
-                is_called: false,
-            });
-            match c {
-                '\'' | '"' => {
-                    word.is_quoted = true;
-                    loop {
-                        match chars.next()? {
-                            end if end == c => break,
-                            '\\' if c == '"' && dialect == Dialect::Bash => return None,
-                            inner => word.text.push(inner),
-                        }
-                    }
-                }
-                '\\' if dialect == Dialect::Bash => return None,
-                '$' if chars.peek() == Some(&'{') => {
-                    word.text.push('$');
-                    loop {
-                        let inner = chars.next()?;
-                        word.text.push(inner);
-                        if inner == '}' {
-                            break;
-                        }
-                        // It can hold more than a name, with quotes and brackets of its own.
-                        if "'\"${\\".contains(inner) && !word.text.ends_with("${") {
-                            return None;
-                        }
-                    }
-                }
-                _ => word.text.push(c),
-            }
-            continue;
-        }
-        let is_behind_a_word = word.is_some();
-        let last = commands.last_mut()?;
-        if let Some(mut word) = word.take() {
-            word.is_called = c == '(';
-            last.words.push(word);
-        }
-        match c {
-            '#' => {
-                is_comment = true;
-                break;
-            }
-            _ if c.is_whitespace() || "<>".contains(c) => {}
-            '&' if dialect == Dialect::PowerShell && chars.peek() != Some(&'&') => {
-                // Otherwise it would start the command in the background.
-                if is_behind_a_word || !last.words.is_empty() {
-                    return None;
-                }
-                last.is_invoked = true;
-            }
-            _ => {
-                if c == '&' || c == '|' {
-                    chars.next_if_eq(&c);
-                }
-                commands.push(Part {
-                    is_rest: c == ')',
-                    ..Part::default()
-                });
-            }
-        }
-    }
-    if let Some(word) = word {
-        commands.last_mut()?.words.push(word);
-    }
-    Some((commands, is_comment))
-}
+/// Options of `cargo` that take nothing, and those that take the next word.
+const CARGO: [&str; 9] = [
+    "--workspace",
+    "--all",
+    "--locked",
+    "--lib",
+    "--release",
+    "--all-features",
+    "--all-targets",
+    "--no-run",
+    "--message-format=json",
+];
+const CARGO_WITH: [&str; 5] = ["-p", "--package", "--example", "--test", "--features"];
 
 struct Reader<'f, 'p> {
     found: &'f mut Finder<'p>,
@@ -271,178 +133,196 @@ impl Reader<'_, '_> {
         self.found.is_unclear(self.line);
     }
 
+    fn is_clear_if(&mut self, is_known: bool) {
+        if !is_known {
+            self.is_unclear();
+        }
+    }
+
     fn must_be_there(&mut self, path: &str) {
+        // Which one is found first cannot be told.
+        self.is_clear_if(!path.contains(['*', '?', '[']));
         self.found.must_be_there(self.folder, path, self.line);
     }
 
-    fn command(&mut self, command: Part) {
-        let Part {
-            mut words,
-            is_invoked,
-            is_rest,
-        } = command;
-        for (i, word) in words.iter().enumerate() {
-            // Where tests look for modules: which ones they load is theirs to say, so it
-            // belongs to what the Owner confirms. And a pattern for names in the folder that
-            // is given.
-            let before = i.checked_sub(1).map_or("", |before| &words[before].text);
-            let is_place = before == "-o" && word.text.starts_with("pythonpath=");
-            let is_pattern = before == "-p" && words.iter().any(|word| word.text == "discover");
-            if is_place || is_pattern {
-                continue;
-            }
-            self.found.named(self.folder, &word.text, self.line);
-            if word.is_called && !self.dialect.lead().contains(&&*word.text) {
-                self.is_unclear();
-            }
-            // `NAME=…` for what comes later, wherever it is written to.
-            let name = word.text.split('=').next().unwrap_or_default();
-            if word.text.contains('=') && is_loaded_from(name) {
-                self.is_unclear();
-            }
+    fn named(&mut self, word: &Word) {
+        self.found.named(self.folder, &word.text, word.line);
+        // The platform reads what is printed, and it keeps files for what steps set.
+        let text = word.text.to_lowercase();
+        let is_read = text.contains("::") || text.contains("##[");
+        // And what somebody outside writes can come with any other variable of PowerShell.
+        let mut of_env = text.split("$env:").skip(1);
+        if is_read || text.contains("$github_") || of_env.any(|name| name != "runner_temp") {
+            self.found.is_unclear(word.line);
         }
-        while !is_invoked && self.is_lead(&words) {
-            words.remove(0);
-        }
-        if words.is_empty() {
-            if is_invoked {
-                self.is_unclear();
-            }
+    }
+
+    fn command(&mut self, words: &[Word]) {
+        let Some((name, args)) = words.split_first() else {
             return;
-        }
-        let first = &words[0];
-        if self.dialect == Dialect::PowerShell && !is_invoked {
-            let is_property = is_rest && first.text.starts_with('.') && words.len() == 1;
-            let is_number = first.text.parse::<i64>().is_ok();
-            let is_variable = first.text.starts_with('$');
-            let is_compared = is_rest && first.text.starts_with('-');
-            if first.is_quoted || is_number || is_variable || is_property || is_compared {
-                // A value, not a command, unless something is set to what a command gives.
-                if words
-                    .iter()
-                    .any(|word| !word.is_quoted && word.text.contains('='))
-                {
-                    self.is_unclear();
-                }
-                return;
+        };
+        for (i, word) in words.iter().enumerate() {
+            // The root, where tests look for modules: `pytest` below. And a pattern for names
+            // in the folder that is given.
+            let before = i.checked_sub(1).map_or("", |before| &words[before].text);
+            let is_root = before == "-o" && word.text == "pythonpath=.";
+            let is_pattern = before == "-p" && words.iter().any(|word| word.text == "discover");
+            if !is_root && !is_pattern {
+                self.named(word);
             }
         }
-        let name = match self.dialect {
-            Dialect::Bash => first.text.clone(),
-            Dialect::PowerShell => first.text.to_lowercase(),
+        let texts: Vec<&str> = args.iter().map(|word| &*word.text).collect();
+        let is_known = match self.dialect {
+            Dialect::Bash => self.builtin(&name.text, args, &texts),
+            Dialect::PowerShell => self.cmdlet(&name.text.to_lowercase(), args),
         };
-        let args: Vec<&str> = words[1..].iter().map(|word| &*word.text).collect();
-        self.program(&name, &first.text, &args);
-    }
-
-    /// Whether the first word is not yet the command: a word of the shell, or what a
-    /// variable is set to.
-    fn is_lead(&mut self, words: &[Word]) -> bool {
-        let Some(first) = words.first().filter(|word| !word.is_quoted) else {
-            return false;
-        };
-        if self.dialect.lead().contains(&&*first.text) {
-            return true;
-        }
-        match self.dialect {
-            Dialect::Bash => first.text.split_once('=').is_some_and(|(name, _)| {
-                let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
-                !name.is_empty() && name.chars().all(is_part)
-            }),
-            Dialect::PowerShell => {
-                let is_set = words.get(1).is_some_and(|word| word.text == "=");
-                let name = first.text.strip_prefix('$').filter(|_| is_set);
-                let is_taken = name.is_some_and(|name| {
-                    let name = name.to_lowercase();
-                    name.strip_prefix("env:").is_some_and(is_loaded_from)
-                });
-                if is_taken {
-                    self.is_unclear();
-                }
-                first.text == "=" || name.is_some()
-            }
+        if !is_known {
+            self.program(&name.text, &texts);
         }
     }
 
-    fn program(&mut self, name: &str, written: &str, args: &[&str]) {
-        let is_option = |arg: &&str| arg.starts_with('-');
-        let is_only_asked = !args.is_empty()
-            && args
-                .iter()
-                .all(|arg| ["--version", "--verbose", "-V"].contains(arg));
+    /// Whether it is one of Bash itself that starts and loads nothing.
+    fn builtin(&mut self, name: &str, args: &[Word], texts: &[&str]) -> bool {
         match name {
-            "python" | "python3" | "node" | "npm" | "cargo" | "rustc" | "dotnet"
-                if is_only_asked => {}
-            _ if self.dialect.harmless().contains(&name) => {}
+            "echo" | "exit" | "true" | "false" => {}
+            "set" => {
+                let known = [
+                    "-e", "-u", "-x", "-eu", "-eux", "-euo", "-euxo", "-o", "pipefail",
+                ];
+                self.is_clear_if(!args.is_empty() && texts.iter().all(|arg| known.contains(arg)));
+            }
+            // Some of its operators run what is in a text, so the form has to be certain.
+            "[" => {
+                let unary = ["f", "d", "e", "s", "n", "z"];
+                let binary = ["=", "==", "!=", "-eq", "-ne", "-gt", "-lt", "-ge", "-le"];
+                let is_one = |word: &Word| !word.text.contains('$') || word.quoted_from == Some(0);
+                let count = usize::from(texts.first() == Some(&"!"));
+                let is_known = match &texts[count..] {
+                    [operator, _, "]"] => operator
+                        .strip_prefix('-')
+                        .is_some_and(|operator| unary.contains(&operator)),
+                    [_, operator, _, "]"] => binary.contains(operator),
+                    _ => false,
+                };
+                self.is_clear_if(is_known && args.iter().all(is_one));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether it is one of PowerShell itself that starts and loads nothing.
+    fn cmdlet(&mut self, name: &str, args: &[Word]) -> bool {
+        let options: &[&str] = match name {
+            "echo" | "write-output" | "write-host" | "convertfrom-json" => &[],
+            "select-object" => &["-first", "-last"],
+            "test-path" | "resolve-path" | "join-path" => &["-path", "-literalpath"],
+            _ => return false,
+        };
+        let mut given = args.iter().filter(|word| word.text.starts_with('-'));
+        let is_known =
+            given.all(|word| word.is_literal() && options.contains(&&*word.text.to_lowercase()));
+        self.is_clear_if(is_known);
+        true
+    }
+
+    fn program(&mut self, name: &str, args: &[&str]) {
+        let is_only_asked = match name {
+            "python" | "python3" | "node" | "npm" | "cargo" | "dotnet" => args == ["--version"],
+            "rustc" => matches!(args, ["--version"] | ["--version", "--verbose"]),
+            _ => false,
+        };
+        match name {
+            _ if is_only_asked => {}
             "python" | "python3" => self.python(args),
             "pip" | "pip3" => self.pip(args),
             "npm" => {
-                let is_known = args
-                    .first()
-                    .is_some_and(|arg| ["ci", "install", "test"].contains(arg));
                 // Its scripts are in there.
                 self.must_be_there("package.json");
-                if !is_known || args[1..].iter().any(|arg| *arg != "--if-present") {
-                    self.is_unclear();
-                }
+                let is_known =
+                    matches!(args, ["ci" | "install" | "test"] | ["test", "--if-present"]);
+                self.is_clear_if(is_known);
             }
-            "node" => {
-                let files = args.iter().filter(|arg| !is_option(arg));
-                let options = args.iter().filter(|arg| is_option(arg));
-                if files.clone().count() == 0 || options.clone().any(|arg| *arg != "--test") {
-                    self.is_unclear();
+            "node" => match args {
+                // All of a pattern, but it must not find a name that is an option.
+                ["--test", files @ ..] if !files.is_empty() => {
+                    for file in files {
+                        self.is_clear_if(!file.starts_with(['-', '*', '?', '[']));
+                        self.found.must_be_there(self.folder, file, self.line);
+                    }
                 }
-                files.for_each(|file| self.must_be_there(file));
-            }
-            "cargo" => {
-                let known = ["build", "test", "clippy", "fmt", "check", "run"];
-                let is_known = args.first().is_some_and(|arg| known.contains(arg));
-                let is_told = args.iter().any(|arg| {
-                    ["--config", "--manifest-path=", "-Z", "-C"]
-                        .iter()
-                        .any(|s| arg.starts_with(s))
-                });
-                let of = args.iter().position(|arg| *arg == "--manifest-path");
-                let of = of.map(|at| args.get(at + 1).copied().unwrap_or_default());
-                self.must_be_there(of.unwrap_or("Cargo.toml"));
-                if !is_known || is_told {
-                    self.is_unclear();
-                }
-            }
+                _ => self.is_unclear(),
+            },
+            "cargo" => self.cargo(args),
             "dotnet" => {
-                let is_known = args.len() > 2 && args[..2] == ["tool", "install"];
-                let known = ["--global", "--version"];
-                let mut options = args.iter().filter(|arg| is_option(arg));
-                if !is_known || options.any(|arg| !known.contains(arg)) {
-                    self.is_unclear();
-                }
+                let is_plain = |arg: &str| {
+                    arg.starts_with(|c: char| c.is_ascii_alphanumeric())
+                        && arg.chars().all(|c| c.is_ascii_alphanumeric() || c == '.')
+                };
+                let is_known = matches!(args, ["tool", "install", "--global", tool, "--version", version]
+                    if is_plain(tool) && is_plain(version));
+                self.is_clear_if(is_known);
             }
-            "bash" | "sh" | "pwsh" | "powershell" => {
-                let known = ["-e", "-u", "-x", "-noprofile", "-noninteractive", "-file"];
-                let count = args.iter().take_while(|arg| is_option(arg)).count();
-                let (options, rest) = args.split_at(count);
-                let is_known = |arg: &&str| known.contains(&&*arg.to_lowercase());
-                match rest.first().filter(|_| options.iter().all(is_known)) {
-                    Some(file) => self.must_be_there(file),
-                    None => self.is_unclear(),
-                }
+            "bash" | "sh" => self.shell(args, &["-e", "-u", "-x"]),
+            "pwsh" | "powershell" => {
+                self.shell(args, &["-noprofile", "-noninteractive", "-file"]);
             }
             "." | "source" => match args {
                 [file] => self.must_be_there(file),
                 _ => self.is_unclear(),
             },
-            _ if written.contains(['/', '\\']) => self.must_be_there(written),
+            _ if name.contains(['/', '\\']) => self.must_be_there(name),
             _ => self.is_unclear(),
         }
     }
 
-    fn python(&mut self, mut args: &[&str]) {
-        while let [option, rest @ ..] = args {
-            args = match *option {
-                "-I" | "-B" | "-u" | "-s" | "-E" => rest,
-                "-X" | "-W" if !rest.is_empty() => &rest[1..],
-                _ => break,
+    /// A file, behind options that are known. What follows is for the file.
+    fn shell(&mut self, args: &[&str], known: &[&str]) {
+        let count = args.iter().take_while(|arg| arg.starts_with('-')).count();
+        let (options, rest) = args.split_at(count);
+        // Those of PowerShell are words, in any case.
+        let is_known = |arg: &str| {
+            known.contains(&arg) || (arg.len() > 2 && known.contains(&&*arg.to_lowercase()))
+        };
+        let is_known = options.iter().all(|arg| is_known(arg));
+        match rest.first().filter(|_| is_known) {
+            Some(file) => self.must_be_there(file),
+            None => self.is_unclear(),
+        }
+    }
+
+    fn cargo(&mut self, args: &[&str]) {
+        let known = ["build", "test", "clippy", "fmt", "check"];
+        let Some((_, mut rest)) = args.split_first().filter(|(name, _)| known.contains(name))
+        else {
+            return self.is_unclear();
+        };
+        let mut manifest = "Cargo.toml";
+        let mut is_known = true;
+        loop {
+            rest = match rest {
+                [] => break,
+                ["--manifest-path", path, rest @ ..] => {
+                    manifest = path;
+                    rest
+                }
+                [option, name, rest @ ..] if CARGO_WITH.contains(option) => {
+                    is_known &= !name.contains('$') && !name.starts_with('-');
+                    rest
+                }
+                [option, rest @ ..] => {
+                    is_known &= CARGO.contains(option);
+                    rest
+                }
             };
+        }
+        self.must_be_there(manifest);
+        self.is_clear_if(is_known);
+    }
+
+    fn python(&mut self, mut args: &[&str]) {
+        while let ["-I" | "-B" | "-u" | "-s" | "-E", rest @ ..] = args {
+            args = rest;
         }
         match args {
             ["-m", "pip", rest @ ..] => self.pip(rest),
@@ -450,60 +330,58 @@ impl Reader<'_, '_> {
             ["-m", "unittest", "discover", "-s", folder, rest @ ..] => {
                 self.must_be_there(folder);
                 let is_known = matches!(rest, [] | ["-v"] | ["-p", _] | ["-p", _, "-v"]);
-                if !is_known {
-                    self.is_unclear();
-                }
+                self.is_clear_if(is_known && !rest.iter().any(|arg| arg.contains('$')));
             }
             [file, ..] if !file.starts_with('-') => self.must_be_there(file),
             _ => self.is_unclear(),
         }
     }
 
-    /// Packages from outside. What is taken from the repository has a name there, or is the
-    /// folder itself.
+    /// Packages from outside, by name and version, or the folder itself.
     fn pip(&mut self, args: &[&str]) {
-        let is_plain = |arg: &&str| {
-            arg.chars()
-                .all(|c| c.is_ascii_alphanumeric() || "-_=.<>[],".contains(c))
-                && !arg.starts_with(['-', '.'])
+        let is_plain = |arg: &str| {
+            let (name, version) = arg.split_once("==").unwrap_or((arg, "1"));
+            let is_in_name = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+            name.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && name.chars().all(is_in_name)
+                && version.starts_with(|c: char| c.is_ascii_digit())
+                && version.chars().all(|c| c.is_ascii_digit() || c == '.')
         };
         match args {
+            ["install", "."] => self.must_be_there("."),
             ["install", packages @ ..] if !packages.is_empty() => {
-                if !packages.iter().all(is_plain) {
-                    self.is_unclear();
-                }
+                self.is_clear_if(packages.iter().all(|arg| is_plain(arg)));
             }
             _ => self.is_unclear(),
         }
     }
 
     /// Without the name of a file or a folder it would look for tests everywhere.
-    fn pytest(&mut self, args: &[&str]) {
-        let (mut count, mut rest) = (0, args.iter());
-        while let Some(arg) = rest.next() {
-            match *arg {
-                "-q" | "-v" | "-x" | "--tb=short" => {}
-                "-o" => {
-                    let folder = rest.next().and_then(|arg| arg.strip_prefix("pythonpath="));
-                    if folder
-                        .and_then(|folder| joined(self.folder, folder))
-                        .is_none()
-                    {
-                        self.is_unclear();
+    fn pytest(&mut self, mut args: &[&str]) {
+        let mut count = 0;
+        loop {
+            args = match args {
+                [] => break,
+                ["-q" | "-v" | "-x" | "--tb=short", rest @ ..] => rest,
+                // The root. What is new there is looked at by a rule of its own.
+                ["-o", "pythonpath=.", rest @ ..] if self.folder.is_empty() => rest,
+                ["-o", folder, rest @ ..] => {
+                    match folder.strip_prefix("pythonpath=") {
+                        Some(folder) if joined(self.folder, folder).is_some() => {
+                            self.must_be_there(folder);
+                        }
+                        _ => self.is_unclear(),
                     }
+                    rest
                 }
-                "-k" => {
-                    rest.next();
-                }
-                file if !file.starts_with('-') => {
+                [file, rest @ ..] => {
                     count += 1;
+                    self.is_clear_if(!file.starts_with('-'));
                     self.must_be_there(file);
+                    rest
                 }
-                _ => self.is_unclear(),
-            }
+            };
         }
-        if count == 0 {
-            self.is_unclear();
-        }
+        self.is_clear_if(count > 0);
     }
 }

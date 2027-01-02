@@ -43490,7 +43490,8 @@
             "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_changed_sources",
             "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_sources_that_git_does_not_keep",
             "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_if_changes_are_left_out",
-            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_a_copy"
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_a_copy",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_without_the_log_of_git"
           ],
           "status": "Red"
         },
@@ -43511,7 +43512,9 @@
             "confirm-tool/tests/rules.rs::s_p3_01_31_workflows_that_are_run_by_others",
             "confirm-tool/tests/rules.rs::s_p3_01_31_without_a_list_nothing_is_shown",
             "confirm-tool/tests/references.rs::s_p3_01_31_lines_are_read_as_the_shells_do",
-            "confirm-tool/tests/rules.rs::s_p3_01_31_what_programs_load_by_themselves"
+            "confirm-tool/tests/rules.rs::s_p3_01_31_what_programs_load_by_themselves",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_bash_calls_is_left_out",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_powershell_calls_is_left_out"
           ],
           "status": "Red"
         }
@@ -48445,7 +48448,7 @@
       "light": "Green",
       "createdAt": "2026-12-27T11:30:00+08:00",
       "startedAt": "2027-01-02T17:58:20+08:00",
-      "updatedAt": "2027-01-02T22:49:55+08:00",
+      "updatedAt": "2027-01-03T02:32:08+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -48503,6 +48506,11 @@
           "at": "2027-01-02T22:49:55+08:00",
           "by": "dev-agent",
           "text": "驗證退回後的補強（PR #496）：工具的 commit 只在原始碼全部由預期的 repo 管理且未改動時才記錄；workflow 內容的判讀更保守，看不清楚就是無法確認；程式會自己載入的根目錄檔案也要與 main 相同，否則是無法確認；補上驗證者指出的測試；執行器測試改成各自使用專用資料夾，負載高時也穩定，工具本身的時間與大小限制沒有放寬。仍待獨立驗證。"
+        },
+        {
+          "at": "2027-01-03T02:32:08+08:00",
+          "by": "dev-agent",
+          "text": "第二次驗證退回後改寫（PR #496）：根目錄的每一項都要與 main 相同，只有少數純文字檔例外；workflow 的指令只接受固定的小文法、列出的程式與選項，其他一律是無法確認；三個必要的 workflow 仍然全部看得懂，測試固定它們引用的檔案；新增以真正的 Bash 與 PowerShell 對照的隨機測試，程式都是替身。仍待獨立驗證。"
         }
       ],
       "history": [

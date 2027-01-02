@@ -326,7 +326,7 @@ const IN_THE_LIST: &str = "3: the workflows refer only to files in the approved 
 const NOT_TOUCHED: &str = "3: the pull request changes nothing in these folders";
 const AS_MAIN: &str = "3: these folders are the same in the head, the target branch and main";
 const SINCE: &str = "3: no commit on the target branch touched them since the head left it";
-const LOADED: &str = "3: what programs load from the root without being told to is that of main";
+const LOADED: &str = "3: what lies in the root, where programs look by themselves, is that of main";
 
 /// The workflows, and whatever they refer to.
 fn sources_are_the_same(
@@ -386,7 +386,7 @@ fn sources_are_the_same(
 
     let differing = || {
         let main = main.as_ref()?;
-        let loaded = Loaded::of(main);
+        let loaded = Loaded::of(main, &kept);
         let of_main = loaded.all_of(main);
         let touched = changed.iter().chain(&since).flatten();
         let touched = touched.filter(|path| loaded.has(path)).cloned();

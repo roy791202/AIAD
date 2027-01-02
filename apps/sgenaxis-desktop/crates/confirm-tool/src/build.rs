@@ -21,29 +21,27 @@ fn main() {
     for source in SOURCES {
         println!("cargo:rerun-if-changed={}", root.join(source).display());
     }
-    // Is written to whenever another commit is checked out or made. Without it nobody would
-    // notice that.
-    let log = git(
-        &root,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "logs/HEAD",
-        ],
-    );
-    let log = log.filter(|log| Path::new(log).is_file());
-    if let Some(log) = &log {
+    if let Some(log) = log_of(&root) {
         println!("cargo:rerun-if-changed={log}");
     }
-    let commit = log.and_then(|_| commit_of(&root)).unwrap_or_default();
+    let commit = commit_of(&root).unwrap_or_default();
     println!("cargo:rustc-env=CONFIRM_TOOL_COMMIT={commit}");
+}
+
+/// Is written to whenever another commit is checked out or made.
+fn log_of(root: &Path) -> Option<String> {
+    let path = ["--path-format=absolute", "--git-path", "logs/HEAD"];
+    let log = git(root, &[&["rev-parse"][..], &path].concat())?;
+    Path::new(&log).is_file().then_some(log)
 }
 
 /// The commit that all sources are of, just as they are on the disk. `None` if one of them
 /// is new, changed, not kept by Git, or if it is not certain that Git would tell.
 pub fn commit_of(root: &Path) -> Option<String> {
     let root = root.canonicalize().ok()?;
+    // Without it nobody would notice another commit, and the one of an earlier build would
+    // stay.
+    log_of(&root)?;
     // It has to be the repository itself, not a copy that lies in another one.
     let top = git(&root, &["rev-parse", "--show-toplevel"])?;
     if Path::new(&top).canonicalize().ok()? != root {
