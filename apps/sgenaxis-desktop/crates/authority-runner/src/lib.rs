@@ -10,6 +10,7 @@
 #![deny(unsafe_code)]
 pub mod clock;
 pub mod comparison;
+pub mod enablement;
 pub mod fingerprint;
 pub mod gh_runner;
 pub mod local_stop;

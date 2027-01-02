@@ -326,10 +326,18 @@ fn s_p3_05_7_unproven_revocation_refused() {
         assert!(after.starts_with(&before) && after.len() > before.len());
     }
     assert_eq!(fs::read(&files.grants).unwrap(), grants);
-    // What nobody vouches for is not repeated in the record.
+    // What nobody vouches for is not repeated in the record. The ID of a line is left out: it
+    // is random, so it may look like a part of the time.
     let text = fs::read_to_string(&files.revocations).unwrap();
-    for word in ["遺失", "proof-", "secret", "2026"] {
-        assert!(!text.contains(word), "{word}");
+    for line in text.lines().skip(1) {
+        let value: serde_json::Value = serde_json::from_str(line).unwrap();
+        let id = value["id"].as_str().unwrap();
+        let is_random = id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        assert!(is_random, "{id}");
+        let rest = line.replacen(id, "", 1);
+        for word in ["遺失", "proof-", "secret", "2026"] {
+            assert!(!rest.contains(word), "{word}: {line}");
+        }
     }
 }
 
