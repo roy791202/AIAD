@@ -801,6 +801,11 @@ test("a close that is over is not asked about and closes nothing", async () => {
     assert.deepEqual([w.open, w.dialogs.length], [true, 0]);
     delete p.close["ui-editor"];
   }
+  // Over while the page looks what it has.
+  s.isDirty = () => { p.close["ui-editor"] = undefined; return true; };
+  await w.pressX();
+  assert.deepEqual([w.open, w.dialogs.length], [true, 0]);
+  s.isDirty = () => s.dirty;
   // The same while the page asks: the answer changes nothing, and the page says why.
   for (const answer of ["discard", "save"]) {
     s.dirty = true;
@@ -861,6 +866,11 @@ test("the question of a wizard is one on screen, until the wizard stays or goes"
   w.api.stay();
   await settle();
   assert.deepEqual([told(p, 3), p.close], [["stay 1"], {}]);
+  // The wizard stays before the number of the close is there.
+  void w.pressX();
+  w.api.stay();
+  await settle();
+  assert.deepEqual(p.close, {});
   // Unsaved changes that keep the window end the close too, also if they ask at the same time.
   w.source("design");
   void w.pressX();

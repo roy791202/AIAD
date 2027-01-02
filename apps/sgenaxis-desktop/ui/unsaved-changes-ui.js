@@ -13,9 +13,6 @@
   // ended, and keep() takes that back when the program did not end after all.
 
   const EVENT = "eluslot-unsaved";
-  // The host closes the window: it also has to get past the listeners of a page that was loaded
-  // before this one, and asks by itself when this page does not say that it has "heard".
-  const CLOSE = "eluslot-window-close";
   const LOCK = "eluslot-unsaved-question";
   const LIST_MS = 3000;
   const SAVE_MS = 60000;
@@ -30,7 +27,9 @@
   let asking = 0; // how many questions of choose() are open
   let ready = null; // the answer that lets this window go
   let closing = false;
-  let stopListening = null;
+  let closeNumber = null; // the number that the host gave to the close that is being looked after
+  let hearing = Promise.resolve(null);
+  let telling = Promise.resolve();
 
   const register = (source) => {
     const at = sources.findIndex((known) => known.id === source.id);
@@ -45,7 +44,24 @@
   const ownLabel = () => appWindow()?.label || MAIN;
   const nameOf = (label) => WINDOWS[label] || label;
 
-  const tellHost = (state) => global.__TAURI__.event.emit(CLOSE, { window: ownLabel(), state });
+  // The host closes the window (`window_close.rs`): only it also gets past the listeners of a page
+  // that was loaded before this one, and it asks by itself when this page does not answer. It
+  // gives the number of the close, or null when what is said does not count (any more).
+  const invokeHost = (state, number) =>
+    global.__TAURI__.core.invoke("window_close_told", { args: { state, number } });
+  function tellHost(state, number = null) {
+    const answer = telling.then(() => invokeHost(state, number));
+    telling = answer.catch(() => null);
+    return answer;
+  }
+
+  // The browser is about to stop the page for a question or a message of its own. That has to be
+  // on its way before; the timer runs when the page does again.
+  function browserAsks() {
+    if (!appWindow()) return;
+    telling = invokeHost("blocked", null).catch(() => null);
+    setTimeout(() => tellHost("unblocked").catch(() => {}), 0);
+  }
 
   async function otherWindows() {
     const all = global.__TAURI__?.window?.getAllWindows;
@@ -295,8 +311,20 @@
       }
       let found = await collect(action, only);
       if (!found.length) return NOTHING;
-      dialog = openQuestion(SAVE_QUESTION);
-      try {
+      const close = closeNumber;
+      if (close !== null && (await tellHost("busy", close)) === null) return STAY;
+      let kept = false;
+      const over = async () => {
+        dialog.close();
+        dialog = null;
+        kept = close !== null && (await tellHost("free", close).catch(() => null)) === null;
+        if (kept) tell("已選擇保留視窗，沒有關閉。");
+      };
+      const result = await question().finally(over);
+      return kept ? STAY : result;
+
+      async function question() {
+        dialog = openQuestion(SAVE_QUESTION);
         for (let problems = []; ;) {
           const answer = await dialog.ask(found, problems);
           if (answer === "cancel") return STAY;
@@ -307,9 +335,6 @@
           if (!found.length) return { ...NOTHING, answer: "saved" };
           if (!problems.length) problems = ["仍有未存檔的內容。"];
         }
-      } finally {
-        dialog.close();
-        dialog = null;
       }
     });
   }
@@ -336,41 +361,60 @@
   /** For a wizard that keeps the window: whether it may go as far as we are concerned. */
   async function mayClose() {
     const result = await confirm(closeAction());
-    ready = result.answer === "stay" ? null : result;
+    if (result.answer === "stay") await stay();
+    else ready = result;
     return !!ready;
   }
-  const stay = () => { ready = null; };
+
+  /** The window is kept: this close is over. */
+  async function stay() {
+    ready = null;
+    await hearing;
+    const number = closeNumber;
+    closeNumber = null;
+    if (number !== null) await tellHost("stay", number).catch(() => {});
+  }
 
   async function closeFailed(err) {
     tell("視窗沒有關閉：" + reasonOf(err));
-    await tellHost("failed").catch(() => {});
+    await tellHost("failed", closeNumber).catch(() => {});
   }
 
   // The main window ends the program, also when other windows are open.
   async function end(result) {
     try {
       await result.commit("exit");
+      if ((await tellHost("go", closeNumber)) === null) {
+        result.undo();
+        return;
+      }
       if (ownLabel() === MAIN && (await otherWindows()).length) {
         await global.__TAURI__.core.invoke("host_request_shutdown");
         return;
       }
-      // Closed again without a listener: that needs no more than the permission to close.
-      if (stopListening) await stopListening();
-      stopListening = null;
-      await tellHost("go");
+      // The host lets it go now: that needs no more than the permission to close.
       await appWindow().close();
     } catch (err) {
       result.undo();
       await closeFailed(err);
-      if (!stopListening) await listenForClose();
     }
   }
 
   async function onWindowClose(event) {
     event.preventDefault();
-    tellHost("heard").catch(() => {});
+    await lookAfter("heard");
+  }
+
+  async function lookAfter(state) {
+    const answer = tellHost(state).catch(() => null);
+    hearing = answer.then((number) => { closeNumber = number; });
+    // Over already, or the host asks: then it comes again if it is still wanted.
+    if ((await answer) === null) return;
     // An open wizard asks about itself first and then closes the window again.
-    if (!ready && global.ProjectWizardUI?.keepsWindow?.()) return;
+    if (!ready && global.ProjectWizardUI?.keepsWindow?.()) {
+      await tellHost("busy", closeNumber).catch(() => {});
+      return;
+    }
     if (closing) {
       if (dialog) dialog.focus();
       return;
@@ -388,10 +432,6 @@
     }
   }
 
-  async function listenForClose() {
-    stopListening = await appWindow().onCloseRequested(onWindowClose);
-  }
-
   // F5, or anything else that loads the page again: the browser asks before that is lost.
   function onLeave(event) {
     let open;
@@ -400,14 +440,22 @@
     } catch (_err) {
       open = true; // nobody knows
     }
-    if (open) event.preventDefault();
+    if (!open) return;
+    event.preventDefault();
+    browserAsks();
   }
 
   async function start() {
     global.addEventListener?.("beforeunload", onLeave);
     if (!appWindow()) return;
+    for (const name of ["alert", "confirm", "prompt"]) {
+      const own = global[name];
+      if (own) global[name] = (...args) => { browserAsks(); return own.apply(global, args); };
+    }
     await global.__TAURI__.event.listen(EVENT, onMessage);
-    await listenForClose();
+    await appWindow().onCloseRequested(onWindowClose);
+    // The window may have been closed while the page was loading.
+    void lookAfter("ready");
   }
 
   const api = { register, confirm, choose, mayClose, stay, start, notify: null };

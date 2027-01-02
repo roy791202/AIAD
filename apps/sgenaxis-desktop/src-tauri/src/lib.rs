@@ -81,10 +81,6 @@ pub fn run() {
         .manage(AppState::new())
         .manage(host_state)
         .manage(window_close::CloseRequests::default())
-        .setup(|app| {
-            window_close::listen(app.handle());
-            Ok(())
-        })
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 wizard_calls::release_window(&webview.state::<HostState>(), webview.label());
@@ -104,6 +100,7 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            window_close::window_close_told,
             commands::list_commands,
             commands::get_board,
             commands::load_local_board,
