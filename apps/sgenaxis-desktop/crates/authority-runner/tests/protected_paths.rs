@@ -41,6 +41,7 @@ fn root() -> PathBuf {
 }
 
 /// The file as it is delivered, but it lets `example/repo` through: then only the paths decide.
+/// That takes identities too, which the delivered file leaves open.
 fn delivered() -> Value {
     let text = fs::read_to_string(root().join(FILE)).unwrap();
     let mut file: Value = serde_json::from_str(&text).unwrap();
@@ -51,6 +52,8 @@ fn delivered() -> Value {
             "post_merge": [], "acceptance": [], "review": [],
         },
     }]);
+    file["identities"]["owner"]["account_id"] = json!(300);
+    file["identities"]["engine"]["account_id"] = json!(400);
     file
 }
 
@@ -516,6 +519,84 @@ fn s_p3_03_9_spelling_is_no_way_around() {
     ] {
         let site = Site::new(&listing(json!([entry])), Change::Modify(ORDINARY));
         assert_denied(&site, None, "missing:policy", &entry);
+    }
+}
+
+/// One file for each entry that the list adds to those of the engine, without the one that is
+/// tested everywhere else here.
+const ADDED: [(&str, &str); 9] = [
+    (
+        "apps/sgenaxis-desktop/Cargo.toml",
+        "apps/sgenaxis-desktop/Cargo.toml",
+    ),
+    (
+        "apps/sgenaxis-desktop/Cargo.lock",
+        "apps/sgenaxis-desktop/Cargo.lock",
+    ),
+    (
+        "apps/sgenaxis-desktop/crates/Cargo.toml",
+        "apps/sgenaxis-desktop/crates/Cargo.toml",
+    ),
+    (
+        "apps/sgenaxis-desktop/crates/sgenaxis-adapters/examples/",
+        "apps/sgenaxis-desktop/crates/sgenaxis-adapters/examples/more/probe.rs",
+    ),
+    (
+        "apps/sgenaxis-desktop/src-tauri/build.rs",
+        "apps/sgenaxis-desktop/src-tauri/build.rs",
+    ),
+    (
+        "apps/sgenaxis-desktop/src-tauri/Cargo.toml",
+        "apps/sgenaxis-desktop/src-tauri/Cargo.toml",
+    ),
+    (
+        "apps/sgenaxis-desktop/src-tauri/Cargo.lock",
+        "apps/sgenaxis-desktop/src-tauri/Cargo.lock",
+    ),
+    (
+        "docs/product-plan/delegated-authority/",
+        "docs/product-plan/delegated-authority/07-tasks.md",
+    ),
+    (
+        "docs/product-plan/delegated-authority-p3/",
+        "docs/product-plan/delegated-authority-p3/09-open-decisions.md",
+    ),
+];
+
+/// D-P3-22. Each entry by itself: with it nothing gets through, and without it all of it does.
+#[test]
+fn s_p3_03_9_every_added_entry_protects() {
+    for (entry, path) in ADDED {
+        let mut others = delivered()["protected_paths"].clone();
+        let listed = others.as_array_mut().unwrap();
+        let before = listed.len();
+        listed.retain(|other| other != entry);
+        assert_eq!(listed.len(), before - 1, "{entry} is not in the list");
+        for change in [
+            Change::Add(path),
+            Change::Modify(path),
+            Change::Remove(path),
+            Change::Rename(path, ORDINARY),
+            Change::Rename(ORDINARY, path),
+        ] {
+            let site = Site::new(&delivered(), change);
+            assert_denied(&site, None, PROTECTED, &format!("{change:?}"));
+            let site = Site::new(&listing(others.clone()), change);
+            assert_merged(&site, &format!("without {entry}: {change:?}"));
+        }
+    }
+    // What is next to them is as free as before.
+    for path in [
+        "apps/sgenaxis-desktop/src-tauri/src/main.rs",
+        "apps/sgenaxis-desktop/crates/sgenaxis-adapters/src/lib.rs",
+        "apps/sgenaxis-desktop/crates/sgenaxis-adapters/Cargo.toml",
+        "apps/sgenaxis-desktop/ui/app.js",
+        "docs/product-plan/delegated-authority-notes.md",
+        "docs/product-plan/README.md",
+    ] {
+        for change in [Change::Add(path), Change::Modify(path)] {
+            assert_merged(&Site::new(&delivered(), change), path);
+        }
     }
 }
 

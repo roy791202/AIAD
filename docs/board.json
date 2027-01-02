@@ -46256,12 +46256,12 @@
       "light": "Green",
       "createdAt": "2026-12-24T10:00:00+08:00",
       "startedAt": "2026-12-27T03:29:08+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "updatedAt": "2027-01-02T08:52:30+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
       "ci": "Pending",
-      "prUrl": "https://github.com/roy791202/AIAD/pull/436",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/487",
       "estimate": {
         "hours": 5
       },
@@ -46316,6 +46316,21 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：S-P3-08-2 由本卡補做（另一張 PR）。D-P3-23＝A：第一階段由 Owner 人工確認並留開啟紀錄；提供檢查表、紀錄格式與測試，任何 repo 的 mode 是 on 就要有相符、欄位齊全、每一項都通過的紀錄。同一張 PR 把 Owner 核准的新增受保護項目加進政策檔（D-P3-22），加上 identities 並把 version 改為 2，改寫 s_p3_08_9_delivered_file_lists_no_repository：交付的檔案仍不得啟用任何 repo，受保護項目必須含規定的全部項目；version 1、version 2 缺 identities、version 1 帶 identities 都不放行。補做完成並經獨立驗證之前，S-P3-08-2 不可標 Green，本卡不可結案。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T08:52:30+08:00",
+          "by": "dev-agent",
+          "text": "T15 補做（PR #487；先前的部分是 PR #436）：政策檔 version 改為 2，加上必填的 identities；交付的 identities 是尚未填寫的值，這時任何 repo 都不能是 on 或 observe，否則整份檔案無效。受保護項目加入 Owner 核准的 9 項。新增開啟檢查表 settings/ENABLEMENT.md、開啟紀錄 settings/enablement.json（空的）與檢查 enablement.rs；執行中的程式不讀也不用這份紀錄。s_p3_08_9_delivered_file_lists_no_repository 依 09 §9.6 改寫。沒有啟用任何 repo，沒有改 .feature 或規格。"
+        },
+        {
+          "at": "2027-01-02T08:52:30+08:00",
+          "by": "dev-agent",
+          "text": "順帶修正一個偶爾會失敗的測試 s_p3_05_7_unproven_revocation_refused：紀錄的隨機編號可能剛好含有要找的字，改為排除編號後逐行檢查，要找的內容不變。"
+        },
+        {
+          "at": "2027-01-02T08:52:30+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先寫測試並看到失敗，再實作；逐一改壞條件與交付的檔案，測試都抓到。S-P3-08-2 待獨立驗證，仍不標 Green；實際的身分與開啟紀錄由 Owner 之後填寫。身分彼此不重複由 T25 檢查。"
         }
       ],
       "history": [
