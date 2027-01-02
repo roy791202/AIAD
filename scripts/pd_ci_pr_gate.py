@@ -18,6 +18,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +41,11 @@ PR_TEST_SUBSET = {
     "tests/test_validate_board_copies.py": 2,
     # PD-GUARD-HARDEN-01: the checks do not depend on settings or same-named files in the PR.
     "tests/test_guard_isolated_checks.py": 88,
+    # PD-GUARD-BOARD-SCOPE-01: a Task PR changes only the board cards that belong to it.
+    "tests/test_ai_dev_guard_board_scope.py": 300,
 }
+# The same card; runs beside the subset because both take minutes.
+BOARD_FORMAT_TEST = {"tests/test_ai_dev_guard_board_format.py": 79}
 SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 
 # Isolated: Python and pytest are loaded without looking into the repository.
@@ -55,9 +60,17 @@ def _environment() -> dict[str, str]:
     return env
 
 
-def _run(cmd: list[str], label: str) -> int:
+def _run(cmd: list[str], label: str, *, output: Path | None = None) -> int:
+    """Run ``cmd``. With ``output`` what it says goes there first and is printed when it has ended."""
     print(f"PD-CI-01 {label}:", " ".join(cmd), flush=True)
-    proc = subprocess.run(cmd, cwd=str(ROOT), env=_environment(), check=False)
+    if output is None:
+        proc = subprocess.run(cmd, cwd=str(ROOT), env=_environment(), check=False)
+    else:
+        with output.open("wb") as said:
+            proc = subprocess.run(cmd, cwd=str(ROOT), env=_environment(), check=False, stdout=said, stderr=subprocess.STDOUT)
+        sys.stdout.flush()
+        sys.stdout.buffer.write(output.read_bytes())
+        sys.stdout.flush()
     if proc.returncode != 0:
         print(f"PD-CI-01 {label} FAIL (exit {proc.returncode})", file=sys.stderr, flush=True)
         return 1
@@ -81,8 +94,8 @@ def _too_few(tests: dict[str, int], report: Path) -> list[str]:
     ]
 
 
-def _run_tests(tests: dict[str, int], label: str, *python_options: str) -> int:
-    """Run ``tests`` with the settings given here and no others."""
+def _run_tests(tests: dict[str, int], label: str, *python_options: str, beside: bool = False) -> int:
+    """Run ``tests`` with the settings given here and no others. ``beside``: while another run prints."""
     with tempfile.TemporaryDirectory() as folder:
         settings, report = Path(folder) / "pytest.ini", Path(folder) / "report.xml"
         settings.write_text("[pytest]\n", encoding="utf-8")
@@ -93,7 +106,7 @@ def _run_tests(tests: dict[str, int], label: str, *python_options: str) -> int:
             "-o", f"pythonpath={shlex.quote(ROOT.as_posix())}",
             f"--junitxml={report}", *tests, "-q", "--tb=short",
         ]
-        if _run(cmd, label) != 0:
+        if _run(cmd, label, output=Path(folder) / "output.txt" if beside else None) != 0:
             return 1
         missing = _too_few(tests, report)
     for line in missing:
@@ -110,14 +123,17 @@ def main() -> int:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
-    missing = [p for p in PR_TEST_SUBSET if not (ROOT / p).is_file()]
+    missing = [p for p in {**PR_TEST_SUBSET, **BOARD_FORMAT_TEST} if not (ROOT / p).is_file()]
     if missing:
         for p in missing:
             print(f"FAIL: missing test {p}", file=sys.stderr)
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
-    if _run_tests(PR_TEST_SUBSET, "test-subset") != 0:
+    with ThreadPoolExecutor(1) as pool:
+        board_format = pool.submit(_run_tests, BOARD_FORMAT_TEST, "board-format", beside=True)
+        subset = _run_tests(PR_TEST_SUBSET, "test-subset")
+    if subset != 0 or board_format.result() != 0:
         print("PD-CI-01 PR gate FAIL", file=sys.stderr)
         return 1
 
