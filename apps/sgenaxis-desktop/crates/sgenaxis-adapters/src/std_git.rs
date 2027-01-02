@@ -49,6 +49,11 @@ impl StdGit {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
+            // Reading must not write the index: the lock for it would stop the user's own git.
+            .args(["-c", "diff.autoRefreshIndex=false"])
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            // Stronger than the arguments of `diff`.
+            .env_remove("GIT_DIFF_OPTS")
             .args(args)
             .output()
             .map_err(|e| PortError::Git(format!("{}: {e}", self.program)))?;
@@ -96,7 +101,15 @@ impl GitPort for StdGit {
             "--literal-pathspecs",
             "-c",
             "core.quotePath=false",
+            "-c",
+            "diff.suppressBlankEmpty=false",
+            "-c",
+            "diff.relative=false",
             "diff",
+            "-U3",
+            "--inter-hunk-context=0",
+            "--diff-algorithm=myers",
+            "--indent-heuristic",
             "--no-ext-diff",
             "--no-textconv",
             "--no-color",
@@ -109,7 +122,7 @@ impl GitPort for StdGit {
                 args.push(p);
             }
         }
-        self.run(repo, &args)
+        Ok(without_unchanged(&self.run(repo, &args)?))
     }
 
     fn branches(&self, repo: &str) -> Result<Vec<GitBranch>, PortError> {
@@ -156,6 +169,10 @@ impl GitPort for StdGit {
 
     fn conflicts(&self, repo: &str) -> Result<GitConflictState, PortError> {
         read_conflicts(self, repo)
+    }
+
+    fn index_entry(&self, repo: &str, path: &str) -> Result<Option<String>, PortError> {
+        index_entry(self, repo, path)
     }
 
     fn confirm_conflict(&self, repo: &str, path: &str) -> Result<(), PortError> {
@@ -629,6 +646,53 @@ fn name_note(rel: &str) -> Option<&'static str> {
 
 fn refuse<T>(reason: &str) -> Result<T, PortError> {
     Err(PortError::Other(reason.into()))
+}
+
+/// Without the files of which only the time has changed: git names them, but shows nothing.
+fn without_unchanged(diff: &str) -> String {
+    let mut shown = String::new();
+    let mut header = "";
+    for line in diff.split_inclusive('\n') {
+        if line.starts_with("diff --git ") {
+            header = line;
+        } else {
+            shown.push_str(std::mem::take(&mut header));
+            shown.push_str(line);
+        }
+    }
+    shown
+}
+
+/// See [`GitPort::index_entry`].
+fn index_entry(git: &StdGit, repo: &str, rel: &str) -> Result<Option<String>, PortError> {
+    let args = ["--literal-pathspecs", "ls-files", "-s", "-z", "--", rel];
+    let listed = git.run_bytes(repo, &args)?;
+    Ok(stage_entries(&listed)
+        .into_iter()
+        .find(|entry| entry.path == rel.as_bytes() && entry.stage == "0")
+        .map(|entry| entry.version))
+}
+
+/// One line of `git ls-files -s -z`.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct StageEntry {
+    /// Mode and object.
+    pub version: String,
+    pub stage: String,
+    pub path: Vec<u8>,
+}
+
+pub(crate) fn stage_entries(listed: &[u8]) -> Vec<StageEntry> {
+    let parse = |entry: &[u8]| {
+        let tab = entry.iter().position(|byte| *byte == b'\t')?;
+        let (version, stage) = std::str::from_utf8(&entry[..tab]).ok()?.rsplit_once(' ')?;
+        Some(StageEntry {
+            version: version.to_string(),
+            stage: stage.to_string(),
+            path: entry[tab + 1..].to_vec(),
+        })
+    };
+    listed.split(|byte| *byte == 0).filter_map(parse).collect()
 }
 
 /// See [`GitPort::confirm_conflict`]; also right before a file is staged.

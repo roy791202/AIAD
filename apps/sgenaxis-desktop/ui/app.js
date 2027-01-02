@@ -2848,6 +2848,7 @@
       digest: payload.digest,
       patch: payload.patch,
       contentHash: payload.contentHash,
+      indexEntry: payload.indexEntry,
     };
     const box = document.getElementById("git-approve");
     const title = document.getElementById("git-approve-title");
@@ -3007,11 +3008,11 @@
             (payload.path || "") +
             "（單一 pathspec）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與衝突儲存分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以暫存標記衝突已解決。已暫存路徑為成功 no-op。拒絕則無突變。"
           : op === "unstage-file"
-          ? "核准後經 git_write_unstage_file → GitWritePort；於儲存庫根執行 git reset -- " +
+          ? "核准後經 git_write_unstage_file → GitWritePort；只把暫存區裡的 " +
             (payload.path || "") +
-            "（單一 pathspec，mixed reset：該路徑索引回到 HEAD，不改工作區內容）。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
+            " 還原成 HEAD（git update-index），不改工作區內容，也不影響其他檔案。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
           : op === "stage-hunk"
-          ? "核准後經 git_write_stage_hunk → GitWritePort；stdin 執行 git apply --cached --check 再 git apply --cached。只處理核對的文字 Hunk 與內容 hash。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已套用的相同 Hunk 為成功 no-op。拒絕則無突變。"
+          ? "核准後經 git_write_stage_hunk → GitWritePort；在暫存區的副本執行 git apply --cached，結果和顯示的相同才寫入暫存區。只處理核對的文字 Hunk；檔案或暫存區在顯示之後已變更就不暫存。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已經在暫存區的 Hunk 會直接說明，不當成成功。拒絕則無突變。"
           : op === "remote-remove"
           ? "核准後經 git_write_remote_remove → GitWritePort；只移除本機遠端設定 " +
             (payload.name || "") +
@@ -3387,7 +3388,10 @@
         const ignoreEl = document.getElementById("git-approve-ignore");
         const ignore = ignoreEl && ignoreEl.value != null ? ignoreEl.value : "";
         const digest = pendingGitWrite.digest;
+        const page = window.EluSlotGitUxMock;
         hideGitApprove();
+        // The box can hold more than the page; a failed save keeps it.
+        if (page) page.ignoreEdited(ignore);
         const dto = await saveGitFile(
           "git_write_ignore",
           { repo: repo, ignore: ignore, expected_digest: digest, approved: true },
@@ -3398,15 +3402,17 @@
           }
         );
         if (dto && dto.ok) {
+          if (page) page.ignoreSaved(ignore);
           toast(".gitignore 已儲存");
           await cmdGitRefresh();
           showGitPushStatus(dto.message, false);
         } else {
+          toast(".gitignore 失敗");
+          await cmdGitRefresh();
           showGitPushStatus(
             ".gitignore 失敗：" + ((dto && dto.message) || "unknown"),
             true
           );
-          toast(".gitignore 失敗");
         }
       } else if (op === "stash-apply" || op === "stash-pop" || op === "stash-drop") {
         const stash = pendingGitWrite.stash;
@@ -3860,6 +3866,7 @@
             path: path,
             patch: patch,
             contentHash: contentHash,
+            indexEntry: pendingGitWrite.indexEntry || "",
             approved: true,
           },
         });
@@ -3894,7 +3901,7 @@
           ok
             ? "已取消暫存 " +
                 path +
-                "（經 GitWritePort；git reset -- path；未提交／未推送／未 hard reset）"
+                "（經 GitWritePort；只有這個檔案；未提交／未推送／未 hard reset）"
             : "取消暫存失敗：" +
                 ((dto && dto.message) || "unknown") +
                 "（工作區依 Git 真實結果保留；未清除衝突）",
@@ -4767,8 +4774,13 @@
         unstageFile: function (path) {
           showGitApprove("unstage-file", { path: path || "" });
         },
-        stageHunk: function (path, patch, contentHash) {
-          showGitApprove("stage-hunk", { path: path, patch: patch, contentHash: contentHash });
+        stageHunk: function (path, patch, contentHash, indexEntry) {
+          showGitApprove("stage-hunk", {
+            path: path,
+            patch: patch,
+            contentHash: contentHash,
+            indexEntry: indexEntry,
+          });
         },
         unsetUpstream: function (local) {
           const branchEl = document.getElementById("git-ux-branch");

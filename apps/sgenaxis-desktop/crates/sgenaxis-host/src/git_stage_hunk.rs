@@ -3,8 +3,8 @@
 //! `--force`. Distinct from stage-file and conflict-save.
 //! In-progress merge/rebase/cherry-pick/revert fails honestly.
 //! Empty / truncated / binary / rename patches fail honestly.
-//! Patch drift (check fails) refuses with no mutation.
-//! An already-applied matching hunk is a success no-op.
+//! A file or an index that changed since the hunk was shown refuses with no mutation,
+//! and so does a hunk that is staged already.
 
 use eluslot_ports::{GitWriteApproval, GitWritePort};
 
@@ -99,12 +99,20 @@ pub fn perform_git_stage_hunk(
     path: &str,
     patch: &str,
     content_hash: &str,
+    index_entry: &str,
     approved: bool,
 ) -> GitStageHunkResult {
     if !approved {
         return GitStageHunkResult::refuse("approval denied; no mutation");
     }
-    match write.stage_hunk(repo, path, patch, content_hash, GitWriteApproval::granted()) {
+    match write.stage_hunk(
+        repo,
+        path,
+        patch,
+        content_hash,
+        index_entry,
+        GitWriteApproval::granted(),
+    ) {
         Ok(()) => GitStageHunkResult::ok(),
         Err(e) => GitStageHunkResult::refuse(e.to_string()),
     }
@@ -115,21 +123,23 @@ mod tests {
     use super::*;
     use eluslot_adapters::FakeGitWrite;
 
+    const ENTRY: &str = "100644 1";
     const TEXT_HUNK: &str =
         "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n";
 
     #[test]
-    fn approved_stage_hunk_succeeds_including_already_applied_noop() {
+    fn an_approved_hunk_is_staged_once() {
         let w = FakeGitWrite::new();
-        let ok = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", true);
+        let ok = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", ENTRY, true);
         assert!(ok.ok);
         assert_eq!(ok.op, "stage-hunk");
         let rec = w.last_stage_hunk("/r").expect("recorded");
         assert_eq!(rec.0, "a.txt");
         assert_eq!(w.local_commit_count("/r"), 0);
         assert_eq!(w.push_count("/r"), 0);
-        let again = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", true);
-        assert!(again.ok);
+        let again = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", ENTRY, true);
+        assert!(!again.ok, "nothing was staged this time");
+        assert!(again.message.contains("已經在暫存區"), "{}", again.message);
         assert_eq!(w.local_commit_count("/r"), 0);
     }
 
@@ -156,7 +166,7 @@ mod tests {
     #[test]
     fn unapproved_refuses_without_mutation() {
         let w = FakeGitWrite::new();
-        let denied = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", false);
+        let denied = perform_git_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", ENTRY, false);
         assert!(!denied.ok);
         assert!(w.last_stage_hunk("/r").is_none());
     }
@@ -164,12 +174,12 @@ mod tests {
     #[test]
     fn invalid_paths_and_patches_refuse_without_mutation() {
         let w = FakeGitWrite::new();
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", "."] {
-            let failed = perform_git_stage_hunk(&w, "/r", path, TEXT_HUNK, "abc", true);
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
+            let failed = perform_git_stage_hunk(&w, "/r", path, TEXT_HUNK, "abc", ENTRY, true);
             assert!(!failed.ok, "{path}");
             assert!(w.last_stage_hunk("/r").is_none(), "{path}");
         }
-        let empty_patch = perform_git_stage_hunk(&w, "/r", "a.txt", "", "abc", true);
+        let empty_patch = perform_git_stage_hunk(&w, "/r", "a.txt", "", "abc", ENTRY, true);
         assert!(!empty_patch.ok);
         let binary = perform_git_stage_hunk(
             &w,
@@ -177,6 +187,7 @@ mod tests {
             "a.txt",
             "GIT binary patch\nliteral 1\n",
             "abc",
+            ENTRY,
             true,
         );
         assert!(!binary.ok);
@@ -188,7 +199,7 @@ mod tests {
     fn in_progress_conflict_fails_honestly() {
         let w = FakeGitWrite::new();
         w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
-        let failed = perform_git_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", true);
+        let failed = perform_git_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", ENTRY, true);
         assert!(!failed.ok);
         assert!(failed.message.contains("OPERATION_IN_PROGRESS"));
         assert!(w.last_stage_hunk("/r").is_none());

@@ -54,13 +54,15 @@ impl Repo {
         worktree_diff(&StdGit::new(), repo, path.map(str::to_string)).unwrap()
     }
 
-    fn stage(&self, patch: &str, digest: &str) -> Result<(), String> {
+    /// Stages this hunk of what was shown.
+    fn stage(&self, shown: &GitDiffDto, hunk: usize) -> Result<(), String> {
         let repo = self.0.to_str().unwrap();
         let done = StdGitWrite::new().stage_hunk(
             repo,
             "a.txt",
-            patch,
-            digest,
+            &shown.hunks[hunk].patch,
+            shown.content_hash.as_deref().unwrap(),
+            shown.index_entry.as_deref().unwrap(),
             GitWriteApproval::granted(),
         );
         done.map_err(|e| e.to_string())
@@ -105,16 +107,18 @@ fn every_hunk_alone_goes_to_its_own_place() {
         assert_eq!(shown.hunks.len(), 3);
         let parts: String = shown.hunks.iter().map(|hunk| hunk.text.as_str()).collect();
         assert!(shown.diff_text.ends_with(&parts));
-        let digest = shown.content_hash.unwrap();
-        for (hunk, change) in shown.hunks.iter().zip(changes) {
-            repo.stage(&hunk.patch, &digest).unwrap();
+        for (hunk, change) in changes.into_iter().enumerate() {
+            repo.stage(&shown, hunk).unwrap();
             assert_eq!(repo.index(), text(&[change]), "{change:?}");
             repo.git(&["reset", "-q"]);
         }
         // One after another, each from the diff of that moment, the last one first.
-        while let Some(hunk) = repo.diff(Some("a.txt")).hunks.pop() {
-            repo.stage(&hunk.patch, &digest).unwrap();
+        for left in (0..3).rev() {
+            let shown = repo.diff(Some("a.txt"));
+            assert_eq!(shown.hunks.len(), left + 1);
+            repo.stage(&shown, left).unwrap();
         }
+        assert!(repo.diff(Some("a.txt")).hunks.is_empty());
         assert_eq!(repo.index(), text(&changes));
         assert_eq!(repo.git(&["log", "--oneline"]).lines().count(), 1);
     }
@@ -134,8 +138,7 @@ fn lines_without_context_and_a_missing_last_newline_are_staged() {
         repo.write(after);
         let shown = repo.diff(Some("a.txt"));
         assert_eq!(shown.hunks.len(), 1, "{before:?}");
-        let digest = shown.content_hash.unwrap();
-        repo.stage(&shown.hunks[0].patch, &digest).unwrap();
+        repo.stage(&shown, 0).unwrap();
         assert_eq!(repo.index(), after, "{before:?}");
     }
 }
@@ -145,9 +148,8 @@ fn a_change_since_the_diff_was_shown_is_refused() {
     let repo = Repo::new("1\n");
     repo.write("2\n");
     let shown = repo.diff(Some("a.txt"));
-    let digest = shown.content_hash.unwrap();
     repo.write("2\n3\n");
-    let error = repo.stage(&shown.hunks[0].patch, &digest).unwrap_err();
+    let error = repo.stage(&shown, 0).unwrap_err();
     assert!(error.contains("檔案在顯示之後已變更"), "{error}");
     assert_eq!(repo.index(), "1\n");
 }
@@ -163,4 +165,46 @@ fn what_cannot_be_staged_by_hunks_has_none() {
     repo.write("2\n");
     let all = repo.diff(None);
     assert!(all.diff_text.contains("+2") && all.hunks.is_empty() && all.content_hash.is_none());
+}
+
+#[test]
+fn a_change_of_the_index_since_the_diff_was_shown_is_refused() {
+    // Ten lines more before it, so that the hunk fits where it was shown and is wrong there.
+    let repo = Repo::new(&text(&[]));
+    repo.write(text(&[(40, "new\n")]));
+    let shown = repo.diff(Some("a.txt"));
+    let other = text(&[(3, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\n")]);
+    repo.write(&other);
+    repo.git(&["add", "a.txt"]);
+    repo.write(text(&[(40, "new\n")]));
+    let error = repo.stage(&shown, 0).unwrap_err();
+    assert!(error.contains("暫存區在顯示之後已變更"), "{error}");
+    assert_eq!(repo.index(), other);
+}
+
+#[test]
+fn hunks_are_the_same_with_every_setting_of_the_user() {
+    let plain = Repo::new(&text(&[]));
+    let changed = text(&[(3, "a\n\n"), (8, "b\n"), (30, ""), (59, "last")]);
+    plain.write(&changed);
+    let expected = plain.diff(Some("a.txt"));
+    assert_eq!(expected.hunks.len(), 3);
+    for (key, value) in [
+        ("diff.context", "0"),
+        ("diff.context", "20"),
+        ("diff.interHunkContext", "40"),
+        ("diff.suppressBlankEmpty", "true"),
+    ] {
+        let repo = Repo::new(&text(&[]));
+        repo.git(&["config", key, value]);
+        repo.write(&changed);
+        for left in (0..3).rev() {
+            let shown = repo.diff(Some("a.txt"));
+            if left == 2 {
+                assert_eq!(shown.diff_text, expected.diff_text, "{key}={value}");
+            }
+            repo.stage(&shown, left).unwrap();
+        }
+        assert_eq!(repo.index(), changed, "{key}={value}");
+    }
 }

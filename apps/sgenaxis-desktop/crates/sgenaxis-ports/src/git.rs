@@ -211,6 +211,12 @@ pub trait GitPort: Send + Sync {
         Ok(GitConflictState::default())
     }
 
+    /// Mode and blob of exactly this file in the index, as `git ls-files -s` names them.
+    /// `None` without an entry, or while the file is in conflict.
+    fn index_entry(&self, _repo: &str, _path: &str) -> Result<Option<String>, PortError> {
+        Ok(None)
+    }
+
     /// Confirms that `path`, from the top of the worktree, is an ordinary file that is in
     /// conflict now. The error says why not, for the user.
     fn confirm_conflict(&self, _repo: &str, path: &str) -> Result<(), PortError> {
@@ -595,7 +601,7 @@ pub trait GitWritePort: Send + Sync {
     /// Never `.` / `-A` / commit / push / `reset --hard` / `--force` / `-f` /
     /// `-D`. Never merge / rebase / pull / fetch. Distinct from
     /// [`Self::conflict_save`]: FILE-STAGE is worktree staging, not marking
-    /// conflicts resolved. Empty, option-like (`-…`), and `..` paths fail
+    /// conflicts resolved. Empty and `..` paths fail
     /// honestly with no mutation. In-progress merge/rebase/cherry-pick/revert
     /// with unmerged paths fails honestly (`OPERATION_IN_PROGRESS`). An
     /// already-staged path succeeds as a no-op. Missing paths fail honestly.
@@ -607,12 +613,12 @@ pub trait GitWritePort: Send + Sync {
     ) -> Result<(), PortError>;
 
     /// Unstage one selected path without touching worktree contents. Requires approval.
-    /// `git reset -- <path>` from the repo root (mixed pathspec reset: that path's
-    /// index → HEAD). Exactly one pathspec. Never `.` / commit / push /
+    /// Index → HEAD for exactly this path, and for the former path of a renamed file.
+    /// Refuses when a folder or a file of the same name has its place in the index. Never `.` / commit / push /
     /// `git add -A` / `git add -- .` / `reset --hard` / `--force` / `-f` / `-D`.
     /// Never merge / rebase / pull / fetch. Distinct from [`Self::unstage_all`]
     /// (`git reset -- .`) and from [`Self::conflict_abort`] (`--abort`). Empty,
-    /// option-like (`-…`), `..`, and `.` paths fail honestly with no mutation.
+    /// `..`, and `.` paths fail honestly with no mutation.
     /// In-progress merge/rebase/cherry-pick/revert with unmerged paths fails
     /// honestly (`OPERATION_IN_PROGRESS`). An already-unstaged path succeeds as
     /// a no-op. Untracked files remain untracked. Missing paths fail honestly.
@@ -624,23 +630,24 @@ pub trait GitWritePort: Send + Sync {
     ) -> Result<(), PortError>;
 
     /// Stage one selected text hunk without committing. Requires approval.
-    /// `git apply --cached --check -` then `git apply --cached -` with the patch
-    /// on stdin. Never commit / push / `git add -A` / `git add -- .` /
+    /// `content_hash` and `index_entry` are the file and its entry in the index
+    /// ([`GitPort::index_entry`]) that the hunk was shown with. Never commit / push / `git add -A` / `git add -- .` /
     /// `reset --hard` / `--force`. Never merge / rebase / pull / fetch.
     /// Distinct from [`Self::stage_file`] and [`Self::conflict_save`].
-    /// Empty, option-like (`-…`), `..`, and `.` paths fail honestly with no
-    /// mutation. Empty, truncated, binary, and rename patches fail honestly.
-    /// Content-hash mismatch or `git apply --cached --check` failure is patch
-    /// drift: refuse with no mutation (do not guess hunk positions).
+    /// Empty, `..`, and `.` paths fail honestly with no mutation. Empty,
+    /// truncated, binary, and rename patches fail honestly. When the file or its
+    /// entry is another one now, or the hunk does not fit exactly where it says,
+    /// nothing is staged. The check and the write are one step for other programs.
     /// In-progress merge/rebase/cherry-pick/revert with unmerged paths fails
-    /// honestly (`OPERATION_IN_PROGRESS`). An already-applied matching hunk
-    /// succeeds as a no-op when Git can reverse-check the cached patch.
+    /// honestly (`OPERATION_IN_PROGRESS`). A hunk that is staged already is
+    /// refused with that reason.
     fn stage_hunk(
         &self,
         repo: &str,
         path: &str,
         patch: &str,
         content_hash: &str,
+        index_entry: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError>;
 

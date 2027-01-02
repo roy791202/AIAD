@@ -351,10 +351,12 @@ pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
         })
 }
 
-/// Paths that would become flags or widen `git add` / `git reset` beyond one selected file.
+/// Paths that are not one file below the folder.
 pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
+
+pub(crate) const HUNK_ALREADY_STAGED: &str = "這個區塊已經在暫存區，這次沒有暫存任何內容。";
 
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
@@ -426,23 +428,16 @@ fn hunk_side_count(token: &str) -> Option<usize> {
     }
 }
 
-/// Paths that would become flags or widen `git add` beyond one conflicted file.
+/// Paths that are not one file below the folder. A name like `-A` is one: every call gives the
+/// path after `--`, and as a literal one.
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
-    let lower = t.to_ascii_lowercase();
     t.is_empty()
-        || t == "."
-        || t == ".."
         || t == "*"
-        || t.starts_with('-')
         || t.contains('\0')
         || t.contains('\n')
         || t.contains('\\')
         || t.split('/').any(|part| part == ".." || part == ".")
-        || matches!(
-            lower.as_str(),
-            "-a" | "-u" | "--all" | "--force" | "-f" | "--"
-        )
 }
 
 /// Text that a merge left in a file for somebody to resolve.
@@ -708,6 +703,7 @@ impl GitWritePort for GatedGitWrite {
         _path: &str,
         _patch: &str,
         _content_hash: &str,
+        _index_entry: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

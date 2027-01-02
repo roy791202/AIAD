@@ -522,6 +522,8 @@ pub struct GitDiffDto {
     pub diff_text: String,
     /// SHA-256 of the file from right before the diff; `None` when its hunks cannot be staged.
     pub content_hash: Option<String>,
+    /// Mode and blob of the file in the index that this diff was made from.
+    pub index_entry: Option<String>,
     /// The hunks that can be staged one by one.
     pub hunks: Vec<GitDiffHunkDto>,
 }
@@ -748,7 +750,7 @@ pub struct GitWriteStageFileArgs {
     pub approved: bool,
 }
 
-/// Args for approval-gated `git reset -- path` (FILE-UNSTAGE). Never commit/push/hard/`.`/force.
+/// Args for approval-gated index → HEAD for one path (FILE-UNSTAGE). Never commit/push/hard/`.`/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteUnstageFileArgs {
     pub repo: Option<String>,
@@ -769,6 +771,9 @@ pub struct GitWriteStageHunkArgs {
     /// Worktree content hash (sha256 or git blob oid). Empty / mismatch → drift.
     #[serde(alias = "contentHash")]
     pub content_hash: String,
+    /// Mode and blob of the file in the index that the diff was made from, as shown.
+    #[serde(alias = "indexEntry", default)]
+    pub index_entry: String,
     /// Must be `true` after UI confirm; `false` → no mutation.
     pub approved: bool,
 }

@@ -3588,7 +3588,7 @@ fn perform_git_write_unstage_file(
     )))
 }
 
-/// Approval-gated `git reset -- path` (FILE-UNSTAGE). Never commit/push/-A/`.`/force/reset --hard.
+/// Approval-gated index → HEAD for one path (FILE-UNSTAGE). Never commit/push/-A/`.`/force/reset --hard.
 /// Distinct from unstage-all and conflict-abort.
 #[tauri::command]
 pub fn git_write_unstage_file(
@@ -3624,6 +3624,7 @@ fn perform_git_write_stage_hunk(
     path: &str,
     patch: &str,
     content_hash: &str,
+    index_entry: &str,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     Ok(git_stage_hunk_result_dto(perform_git_stage_hunk(
@@ -3632,6 +3633,7 @@ fn perform_git_write_stage_hunk(
         path,
         patch,
         content_hash,
+        index_entry,
         approved,
     )))
 }
@@ -3660,6 +3662,7 @@ pub fn git_write_stage_hunk(
         &args.path,
         &args.patch,
         &args.content_hash,
+        &args.index_entry,
         args.approved,
     )
 }
@@ -3864,21 +3867,14 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+/// Not one file below the folder. A name like `-A` is one.
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t == "."
-        || t == ".."
-        || t == "*"
-        || t.starts_with('-')
+    t == "*"
         || t.contains('\0')
         || t.contains('\n')
         || t.contains('\\')
         || t.split('/').any(|part| part == ".." || part == ".")
-        || matches!(
-            lower.as_str(),
-            "-a" | "-u" | "--all" | "--force" | "-f" | "--"
-        )
 }
 
 fn git_files<'a>(root: &'a CompositionRoot, repo: &'a str) -> GitFiles<'a> {
@@ -3899,7 +3895,7 @@ fn perform_git_write_conflict_save(
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if conflict_path_out_of_scope(path) {
-        return Err("add-all/force/flag conflict paths are out of scope".into());
+        return Err("conflict paths outside the project are out of scope".into());
     }
     if path.trim().is_empty() {
         return Ok(GitWriteResultDto {
@@ -6275,25 +6271,25 @@ mod git_ui_tests {
 
         let w = FakeGitWrite::new();
         let denied =
-            perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", false).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", "100644 1", false).unwrap();
         assert!(!denied.ok);
         assert!(denied.local_preserved);
         assert!(w.last_stage_hunk("/r").is_none());
 
         w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
         let conflict =
-            perform_git_write_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", true).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(!conflict.ok);
         assert!(conflict.message.contains("OPERATION_IN_PROGRESS"));
         assert!(w.last_stage_hunk("/r").is_none());
 
         let w = FakeGitWrite::new();
         let invalid =
-            perform_git_write_stage_hunk(&w, "/r", "../x", TEXT_HUNK, "abc", true).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "../x", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(!invalid.ok);
         assert!(w.last_stage_hunk("/r").is_none());
 
-        let ok = perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", true).unwrap();
+        let ok = perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(ok.ok);
         assert_eq!(ok.op, "stage-hunk");
         assert_eq!(
@@ -6586,8 +6582,8 @@ mod git_ui_tests {
         assert!(!empty.ok);
         let widen = perform_git_write_conflict_save(&w, "/r", ".", never, true).unwrap_err();
         assert!(widen.contains("out of scope"));
-        let all = perform_git_write_conflict_save(&w, "/r", "-A", never, true).unwrap_err();
-        assert!(all.contains("out of scope"));
+        let above = perform_git_write_conflict_save(&w, "/r", "-d/../a", never, true).unwrap_err();
+        assert!(above.contains("out of scope"));
 
         let kept = || Ok(None);
         let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", kept, true).unwrap();

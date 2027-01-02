@@ -2025,7 +2025,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all stage paths are out of scope".into(),
+                "stage paths outside the project are out of scope".into(),
             ));
         }
         let mut st = self
@@ -2070,7 +2070,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all unstage paths are out of scope".into(),
+                "unstage paths outside the project are out of scope".into(),
             ));
         }
         let mut st = self
@@ -2104,6 +2104,7 @@ impl GitWritePort for FakeGitWrite {
         path: &str,
         patch: &str,
         content_hash: &str,
+        index_entry: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         if !approval.is_granted() {
@@ -2117,7 +2118,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all stage paths are out of scope".into(),
+                "stage paths outside the project are out of scope".into(),
             ));
         }
         if content_hash.trim().is_empty() {
@@ -2147,10 +2148,14 @@ impl GitWritePort for FakeGitWrite {
                     .into(),
             ));
         }
-        st.last_stage_hunk.insert(
-            key,
-            (rel.to_string(), patch.to_string(), content_hash.to_string()),
-        );
+        if index_entry.trim().is_empty() {
+            return Err(PortError::Git("empty index entry".into()));
+        }
+        let hunk = (rel.to_string(), patch.to_string(), content_hash.to_string());
+        if st.last_stage_hunk.get(&key) == Some(&hunk) {
+            return Err(PortError::Git(crate::git_write::HUNK_ALREADY_STAGED.into()));
+        }
+        st.last_stage_hunk.insert(key, hunk);
         Ok(())
     }
 
@@ -2171,7 +2176,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::conflict_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "add-all/force/flag conflict paths are out of scope".into(),
+                "conflict paths outside the project are out of scope".into(),
             ));
         }
         let mut st = self

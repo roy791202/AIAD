@@ -16,14 +16,24 @@ pub(crate) fn worktree_diff(
 ) -> Result<GitDiffDto, String> {
     // Taken before the diff: with a change in between, staging is refused, not wrong.
     let digest = path.as_deref().and_then(|path| file_digest(&repo, path));
+    let index_entry = match path.as_deref() {
+        Some(path) => git.index_entry(&repo, path).map_err(|e| e.to_string())?,
+        None => None,
+    };
     let diff_text = git
         .diff(&repo, path.as_deref())
         .map_err(|e| e.to_string())?;
+    let single = digest.is_some() && index_entry.is_some();
     Ok(GitDiffDto {
         repo,
         pathspec: path,
-        hunks: digest.as_ref().map_or_else(Vec::new, |_| hunks(&diff_text)),
+        hunks: if single {
+            hunks(&diff_text)
+        } else {
+            Vec::new()
+        },
         content_hash: digest,
+        index_entry,
         diff_text,
     })
 }

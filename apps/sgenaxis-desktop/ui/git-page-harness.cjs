@@ -99,6 +99,7 @@ async function harness({ dto = summary(), diff, write = () => ({ ok: true, messa
     get, view, click, saves, questions, host, copied,
     state: () => sandbox.EluSlotGitUxMock.getState(),
     refresh: sandbox.api.cmdGitRefresh,
+    boot: () => sandbox.EluSlotGitUxMock.boot("dirty"),
     type: (id, value) => {
       const target = get("#" + id);
       target.id = id;
