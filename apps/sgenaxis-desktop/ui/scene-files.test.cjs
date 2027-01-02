@@ -9,6 +9,9 @@ const vm = require("node:vm");
 const read = (name) => { try { return fs.readFileSync(path.join(__dirname, name), "utf8").replace(/\r\n/g, "\n"); } catch { return ""; } };
 const APP = read("app.js");
 const MODULE = read("scene-files-ui.js");
+// The designs here are not real ones.
+const DESIGN = read("design-files-ui.js") + "; DesignFiles.take = (doc) => ({ doc: { nodes: [], ...doc }, leftOut: [], kept: [], fixed: [] }); DesignFiles.hostForm = (d) => d; function isUiExclusiveNodeType() { return true; } function uiKindFieldNames() { return []; }" +
+  (APP.match(/  let designLeftOut = .*;/) || [""])[0] + (APP.match(/  let designNotes = .*;/) || [""])[0] + (APP.match(/  let designBlocked = .*;/) || [""])[0];
 const has = (from) => APP.includes(from);
 const fn = (name) => {
   const m = new RegExp("\\n  (async )?function " + name + "\\(").exec(APP);
@@ -202,7 +205,7 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
   const log = [], asked = [];
   const box = {
     console, JSON, setImmediate, cachedProjectRoot: "", designDoc: { nodes: [] }, lastBoard: null, boardFilter: "", archXmlPathHint: "", sgsPathHint: "", UIDESIGN_STANDALONE: null,
-    ARCH_XML_DEFAULT_NAME: "x", DESIGN_GRID_DEFAULT: 8, UIDESIGN_DESIGN_REL: "design/main.sgendesign",
+    ARCH_XML_DEFAULT_NAME: "x", SGB_ENTRY_DESIGN: "default.esui", normalizeDesignFormRootSize() {}, childDesignNodes: () => [], clampDesignNodeInForm() {}, DESIGN_GRID_DEFAULT: 8, UIDESIGN_DESIGN_REL: "design/main.sgendesign",
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); }, removeItem: (k) => { delete storage[k]; } },
     document: { getElementById: () => null, body: { classList: { toggle() {} } } },
     toast: (m) => log.push(m), setStatus: (m) => log.push(m), isUiDesignStandalone: () => false, rememberArchViewport() {}, archViewportKey: () => "", ensureArchDocUuids() {},
@@ -211,7 +214,7 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
     renderArchDag: () => { box.shown = [...box.arch()]; }, renderDesignCanvas: () => { box.shownDesign = [...box.designDoc.nodes]; }, fillDesignProps() {}, setDesignGridPx() {}, formRootNode: () => null, setDesignFormSize() {},
     retainUiExclusiveNodes: (d) => d, blankDesignDoc: () => ({ nodes: [] }), renderBoard: (b) => { box.lastBoard = b; }, isForbiddenDemoRoot: () => false, unboundProjectMessage: () => "unbound",
     sceneDocToSgsXml: () => JSON.stringify({ arch: box.arch(), design: box.designDoc.nodes, tasks: box.sceneBoardNow().tasks.length }),
-    sceneDocFromSgsXml: (t) => { try { const s = JSON.parse(t); return { arch: { nodes: s.arch, edges: [], meta: {} }, design: { nodes: s.design }, board: { tasks: Array(s.tasks).fill(0) }, meta: {} }; } catch { return null; } },
+    sceneDocFromSgsXml: (t) => { try { const s = JSON.parse(t); return { arch: { nodes: s.arch, edges: [], meta: {} }, design: { doc: { nodes: s.design }, leftOut: [], kept: [], fixed: [] }, board: { tasks: Array(s.tasks).fill(0) }, meta: {} }; } catch { return null; } },
     buildWorkSgJson: () => JSON.stringify({ format: "eluslot.es", board: box.sceneBoardNow() }), buildDesignSguiJson: () => JSON.stringify(box.designDoc),
     invoke: async (name, { args } = {}) => {
       if (name === "scene_load") { const text = disk.load(args.project_root, args.rel_path); if (disk.wait) await disk.wait; return { text }; }
@@ -228,15 +231,16 @@ function start(disk, storage, { root = "A", answer = {}, live = null } = {}) {
   box.sources = {};
   vm.createContext(box);
   if (MODULE) vm.runInContext(MODULE, box);
+  vm.runInContext(DESIGN, box);
   const line = (re) => (APP.match(re) || [""])[0];
   vm.runInContext(
     line(/  const SCENE_SGS_REL[\s\S]*?const SCENE_SGUI_REL = .*;/) + line(/  let sceneDirty = false;[\s\S]*?let designDirty = false;/) +
       line(/  const ARCH_LS_KEY = .*;/) + line(/  const ARCH_RECORD_LS_KEY = .*;/) + "let archDoc = { nodes: [], edges: [], meta: {} };" +
       "function blankArchDoc() { return { nodes: [], edges: [], meta: {} }; }" +
       "function applyArchDoc(d, o) { archDoc = d; if (!(o && o.quiet)) renderArchDag(); }" +
-      line(/  const sceneFiles = [\s\S]*?\n  \}\);\n/) +
+      line(/  const blockedNote = [\s\S]*?\n  \};\n/) + line(/  const sceneFiles = [\s\S]*?\n  \}\);\n/) +
       ["markSceneDirty", "clearSceneDirty", "updateSceneDirtyChrome", "withSceneDirtySuppressed", "invokeSceneSaveText", "invokeSceneLoadText", "readSceneFile", "confirmSceneOverwrite", "boardForScene",
-        "discardSceneChanges", "discardDesignChanges", "registerUnsavedSources", "mayReplaceDocument", "askWhichScene", "applyWorkSgJson", "applyDesignSguiJson", "applySceneBundleTexts", "sceneFromBundleTexts", "backupNote", "saveSceneBundleToProject", "loadSceneBundleFromProject",
+        "discardSceneChanges", "discardDesignChanges", "registerUnsavedSources", "mayReplaceDocument", "askWhichScene", "applyWorkSgJson", "applyDesignSguiJson", "applySceneBundleTexts", "sceneFromBundleTexts", "backupNote", "adoptDesign", "announceDesignNotes", "askAboutLosses", "designWasSaved", "askAboutBlockedDesign", "sceneWasSaved", "saveSceneBundleToProject", "loadSceneBundleFromProject",
         "downloadSceneSgb", "openSceneSgbPicker", "applySceneSgsXml", "saveSceneSgsToProject", "loadSceneSgsFromProject", "downloadSceneSgs", "openSceneSgsPicker", "readProjectScene", "restoreProjectScene", "tryLoadProjectSceneQuiet", "requireBoundProjectRoot",
         "readArchRecord", "writeArchRecord", "forgetArchDraft", "keepArchDraft", "persistArchDraft", "loadArchDraft", "bindPickedProjectRoot"].map(fn).join("\n") +
       ";this.sceneBoardNow = () => (typeof boardForScene === 'function' ? boardForScene() : lastBoard || { tasks: [] });" +
@@ -502,7 +506,8 @@ function designPage(files, answer) {
   box.window = box;
   vm.createContext(box);
   if (MODULE) vm.runInContext(MODULE, box);
-  vm.runInContext(((APP.match(/  const designFiles = [\s\S]*?\n  \}\);\n/) || [""])[0]) + ["confirmSceneOverwrite", "backupNote", "requireBoundProjectRoot", "readDesignFile", "saveUidesign", "cmdUidesignLoad"].map(fn).join("\n") + ";this.save = saveUidesign; this.load = cmdUidesignLoad;", box);
+  vm.runInContext(DESIGN, box);
+  vm.runInContext(((APP.match(/  const designFiles = [\s\S]*?\n  \}\);\n/) || [""])[0]) + ["confirmSceneOverwrite", "backupNote", "requireBoundProjectRoot", "readDesignFile", "adoptDesign", "announceDesignNotes", "askAboutLosses", "designWasSaved", "saveUidesign", "cmdUidesignLoad"].map(fn).join("\n") + ";this.save = saveUidesign; this.load = cmdUidesignLoad;", box);
   return { box, disk, asked };
 }
 
