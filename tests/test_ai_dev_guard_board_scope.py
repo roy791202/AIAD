@@ -364,6 +364,12 @@ def test_should_tell_a_missing_field_from_an_empty_one(repo: Path, gone: bool) -
     _refuses(_guard(repo, change, base=base), f"{EPIC}.parentId: 不是對應的 Task")
 
 
+def test_should_count_the_order_of_a_list_as_a_change(repo: Path) -> None:
+    base = _base()
+    closeout._card(base, OTHER)["acceptance"] = ["first", "second"]
+    _refuses(_guard(repo, _set(OTHER, acceptance=["second", "first"]), base=base), f"{OTHER}.acceptance: 不是對應的 Task")
+
+
 def test_should_pass_when_only_the_layout_of_the_board_changes(repo: Path) -> None:
     board = _in_review(_base())
     closeout._rebase_fixture(repo, board)

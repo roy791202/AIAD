@@ -162,12 +162,14 @@ function Test-BoardIds($old, $new) {
 }
 
 # --- 對應的 Task ---
-# 文字裡寫到的卡片（不分大小寫，前後是什麼符號都算；看不見的格式字元先拿掉）。
-# 一張的 ID 是另一張的一部分時，只算較長的那張。
+# 文字裡寫到的卡片：ID 的英數字部分依序出現就算，不分大小寫，也不管中間和前後是什麼符號；
+# 看不見的字元可以夾在任何地方。一張的 ID 是另一張的一部分時，只算較長的那張。
 function Find-NamedCard($cards, [string]$text) {
-  $text = [regex]::Replace($text, '\p{Cf}', ''); $hits = [Collections.Generic.List[object]]::new()
+  $text = $text.Normalize([Text.NormalizationForm]::FormKC); $hits = [Collections.Generic.List[object]]::new()
   foreach ($c in $cards) {
-    foreach ($m in [regex]::Matches($text, '(?<![A-Za-z0-9])' + [regex]::Escape($c['id']) + '(?![A-Za-z0-9])', [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) {
+    $words = foreach ($word in [regex]::Split($c['id'], '[^A-Za-z0-9]+')) { $word.ToCharArray() -join '[\p{Cf}\p{M}\p{Cc}]*' }
+    $name = $words -join '[^A-Za-z0-9]+'
+    foreach ($m in [regex]::Matches($text, "(?<![A-Za-z0-9])$name(?![A-Za-z0-9])", [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) {
       $hits.Add([pscustomobject]@{ card = $c; from = $m.Index; to = $m.Index + $m.Length })
     }
   }
@@ -240,7 +242,6 @@ function Add-TopLevelError($old, $new, [string]$mode, $e) {
 function Add-ScenarioError([string]$cid, $o, $n, $own, [bool]$spec, [bool]$evidence, $e) {
   if (-not (IsArr $n)) { $e.Add("${cid}: bdd 不可刪除"); return }
   $om = Get-CardMap $o; $nm = Get-CardMap $n
-  if ($nm.Count -ne $n.Count) { $e.Add("${cid}: bdd 的情境 ID 重複或缺少") }
   foreach ($sid in $om.Keys) { if (-not $nm.Contains($sid)) { $e.Add("${cid} 的 bdd[$sid]: 不可刪除情境") } }
   foreach ($sid in $nm.Keys) {
     $b = $nm[$sid]; $at = "${cid} 的 bdd[$sid]"

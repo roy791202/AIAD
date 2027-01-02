@@ -358,7 +358,12 @@ def test_should_notice_every_changed_character(repo: Path, kind: str, change: Ca
 
 AROUND = [
     "{}", "[{}]", "({})", "\"{}\"", "'{}'", "`{}`", "<{}>", "{{{}}}", "{}.", "{}!", "{}-work", "x_{}_y", "#{}", "{};",
-    "「{}」", "（{}）", "、{}。", "*{}*", "{}+", "@{}", "|{}|", "follow-up-{}", "{}=", "&{}&", "…{}…",
+    "x\u200b{}\u200bx", "x\u00ad{}", "{}\ufe0f", "「{}」", "（{}）", "、{}。", "*{}*", "{}+", "@{}", "|{}|", "follow-up-{}", "{}=", "&{}&", "…{}…",
+]
+
+OTHERS = [
+    OTHER, OTHER.lower(), OTHER.replace("T", "T\u200b"), OTHER.replace("02", "0\u00ad2"), OTHER.replace("02", "0\ufe0f2"),
+    OTHER.replace("-", "\u2011"), OTHER.replace("-", "_"), "".join(chr(ord(c) + 0xFEE0) for c in OTHER),
 ]
 
 
@@ -381,7 +386,7 @@ ConvertTo-Json @($wrong) -Compress -EscapeHandling EscapeNonAscii
 
 
 def test_should_refuse_two_tasks_whatever_is_around_them(tmp_path: Path) -> None:
-    names = [pair for around in AROUND for other in (OTHER, OTHER.lower()) for pair in _names_of_two(around, other)]
+    names = [pair for around in AROUND for other in OTHERS for pair in _names_of_two(around, other)]
     (tmp_path / "find.ps1").write_text(FIND, encoding="utf-8")
     (tmp_path / "names.json").write_text(json.dumps({"cards": scope._base()["items"], "names": names}), encoding="utf-8")
     out = subprocess.run([PWSH, "-NoProfile", "-File", str(tmp_path / "find.ps1"), str(ROOT / GUARD_DIR), str(tmp_path / "names.json")],
