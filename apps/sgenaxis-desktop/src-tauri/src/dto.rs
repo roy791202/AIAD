@@ -345,7 +345,7 @@ pub struct WorkItemGateArgs {
 pub struct BatchWorkTagsArgs {
     /// One or more existing work item ids（批次）.
     pub work_item_ids: Vec<String>,
-    /// BDD tag ids（可多個；空白＋tdd 空白 → 非法）.
+    /// BDD tag ids, added to those the items have（空＝不變；與 tdd 皆空 → 非法）.
     #[serde(default)]
     pub bdd: Vec<String>,
     /// TDD tag ids（可多個）.

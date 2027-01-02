@@ -41,6 +41,11 @@ description = "Allows cancel_run"
 commands.allow = ["cancel_run"]
 
 [[permission]]
+identifier = "allow-batch-work-tags"
+description = "PD-REMAIN-WORK-TAGS-01: labels for work items in this session; writes no file"
+commands.allow = ["batch_work_tags"]
+
+[[permission]]
 identifier = "allow-edit"
 description = "PD-REMAIN-EDIT-01: the edit menu of the main window (select, undo and redo a selection)"
 commands.allow = [
@@ -155,6 +160,7 @@ permissions = [
   "allow-start-run",
   "allow-poll-chunks",
   "allow-cancel-run",
+  "allow-batch-work-tags",
   "allow-edit",
   "allow-get-evidence-summary",
   "allow-project-pd-report",
