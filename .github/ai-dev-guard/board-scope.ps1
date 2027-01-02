@@ -127,7 +127,7 @@ function Add-ValueError($value, $field, [string]$at, [string]$shape, [string]$le
 }
 # 讀進來以後會四捨五入的數字無法逐字比對，所以最多 15 位，而且不用指數
 function Add-NumberError($el, [string]$at, $ctx) {
-  if (-not [regex]::IsMatch($el.GetRawText(), '\A-?(?=(?:\.?[0-9]){1,15}\z)[0-9]+(\.[0-9]+)?\z')) { $ctx.errors.Add("${at}: 數字最多 15 位，不可用指數") }
+  if (-not [regex]::IsMatch($el.GetRawText(), '\A-?(?:\.?[0-9]){1,15}\z')) { $ctx.errors.Add("${at}: 數字最多 15 位，不可用指數") }
 }
 # 內容不限的物件：只查欄位名稱重複與數字
 function Add-FreeError($el, [string]$where, $ctx) {

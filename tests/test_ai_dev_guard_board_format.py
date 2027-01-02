@@ -248,6 +248,8 @@ def test_should_refuse_every_other_type_in_every_field(repo: Path) -> None:
     assert [name for name, (_, text) in answers.items() if STOPPED not in text] == []
     # It says where: the name of the field is in the message.
     assert [n for n, (_, text) in answers.items() if (f := n.split()[0].split(".")[-1]) not in text and "unknown" not in n] == []
+    numbers = {f"{shape}.{field}" for shape, fields in TABLE.items() for field, kind in fields.items() if kind == "number"}
+    assert [n for n, (_, text) in answers.items() if n.split()[0] in numbers and "必須是數字" not in text and not n.endswith("missing")] == []
 
 
 def test_should_accept_every_field_of_the_table(repo: Path) -> None:
