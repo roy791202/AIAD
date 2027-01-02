@@ -561,7 +561,7 @@ impl SettingsStore {
             self.waiting = None;
         }
         let same_mode = next.agent_active == self.settings.agent_active;
-        if ended.is_some() || !same_mode || self.other_target(&next).is_some() {
+        if !same_mode || self.other_target(&next).is_some() {
             self.live_turn += 1;
         }
         self.settings = next;

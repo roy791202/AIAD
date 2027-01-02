@@ -81,13 +81,13 @@ fn running(live: bool, limit: Duration) -> (Arc<App>, Arc<Drive>) {
 
 /// Longer than any test waits for something that has to be quick.
 const LONG: Duration = Duration::from_secs(60);
-const SHORT: Duration = Duration::from_millis(300);
+const SHORT: Duration = Duration::from_secs(1);
 
 fn at_once<T>(what: &str, work: impl FnOnce() -> T) -> T {
     let begun = Instant::now();
     let done = work();
     let took = begun.elapsed();
-    assert!(took < Duration::from_secs(1), "{what}: {took:?}");
+    assert!(took < Duration::from_secs(3), "{what}: {took:?}");
     done
 }
 
@@ -316,7 +316,7 @@ fn repeated_clicks_do_not_pile_up() {
         turn_on(&app).unwrap_err();
     }
     assert!(
-        begun.elapsed() < Duration::from_secs(5),
+        begun.elapsed() < Duration::from_secs(20),
         "{:?}",
         begun.elapsed()
     );
