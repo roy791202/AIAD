@@ -38,6 +38,7 @@ mod project_file_open;
 mod project_output;
 mod tool_path;
 mod wizard_calls;
+mod work_tags;
 #[cfg(all(test, windows))]
 mod wizard_calls_tests;
 #[cfg(all(test, windows))]

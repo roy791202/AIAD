@@ -207,6 +207,7 @@
   let boardFilter = "overview";
   let lastBoard = null;
   let selectedTaskId = null;
+  let selectedTaskIds = []; // all of them; selectedTaskId is the one in the inspector
   /** Last Command-sourced arch projection (PD-REMAIN-ARCH-UI-01); never UI-static live. */
   let lastArchProj = null;
   let selectedArchModuleId = null;
@@ -412,7 +413,15 @@
   }
 
   function boardForScene() {
-    if (lastBoard && Array.isArray(lastBoard.tasks) && lastBoard.tasks.length) return lastBoard;
+    if (lastBoard && Array.isArray(lastBoard.tasks) && lastBoard.tasks.length) {
+      if (lastBoard === sceneBoard) return lastBoard;
+      // The tags from the host are for this session only, so no file gets them.
+      return Object.assign({}, lastBoard, {
+        tasks: lastBoard.tasks.map(function (t) {
+          return Object.assign({}, t, { bdd: [], tdd: [] });
+        }),
+      });
+    }
     return sceneBoard || lastBoard || { tasks: [], active_run_id: null };
   }
 
@@ -2031,18 +2040,17 @@
         visible.forEach(function (t) {
           const zone = t.zone || "gray";
           const tid = t.id || "";
+          const isSelected = !!tid && selectedTaskIds.indexOf(tid) !== -1;
           const tr = document.createElement("tr");
           tr.className =
-            "board-task zone-" +
-            zone +
-            (selectedTaskId && tid === selectedTaskId ? " is-selected selected" : "");
+            "board-task zone-" + zone + (isSelected ? " is-selected selected" : "");
           tr.setAttribute("role", "row");
           tr.tabIndex = 0;
           tr.dataset.taskId = tid;
           tr.dataset.status = zone;
           tr.setAttribute(
             "aria-selected",
-            selectedTaskId && tid === selectedTaskId ? "true" : "false"
+            isSelected ? "true" : "false"
           );
           const statusLabel = ZONE_STATUS_LABEL[zone] || zone;
           tr.innerHTML =
@@ -2186,6 +2194,7 @@
 
   function selectWorkItem(taskId, title) {
     selectedTaskId = taskId || null;
+    selectedTaskIds = selectedTaskId ? [selectedTaskId] : [];
     const selTitle = document.getElementById("inspector-sel-title");
     const selBody = document.getElementById("inspector-sel-body");
     if (selTitle) selTitle.textContent = title || taskId || "工項";
@@ -2440,6 +2449,7 @@
   /**
    * PD-REMAIN-WORK-TAGS-01: UI → batch_work_tags → DispatchHost → board projection.
    * No adapter／OS. Illegal → readable toast. Browser without IPC → NOT RUN.
+   * 標籤只是標示：加到原有的標籤，只保留到程式關閉或切換專案；不影響驗收需要的證據。
    */
   function splitTagInput(raw) {
     if (raw == null) return [];
@@ -2459,40 +2469,34 @@
       setStatus("work.tags — NOT RUN（無 IPC）");
       return;
     }
-    let ids = selectedTaskId ? [selectedTaskId] : [];
-    if (!ids.length) {
-      const prompted = window.prompt(
-        "工項 id（逗號分隔；或先在看板選取工項）",
-        ""
-      );
-      if (prompted === null) {
-        setStatus("work.tags — 已取消");
-        return;
-      }
-      ids = splitTagInput(prompted);
-    }
-    if (!ids.length) {
-      const msg = "非法批次標籤：未指定工項";
+    const say = function (msg) {
       toast(msg);
       setStatus(msg);
-      return;
+    };
+    const onBoard = boardTasks(lastBoard).map(function (t) {
+      return t && t.id;
+    });
+    let ids = selectedTaskIds.filter(function (id) {
+      return onBoard.indexOf(id) !== -1;
+    });
+    if (!ids.length) {
+      const typed = window.prompt("工項編號（逗號分隔；也可以先在看板選取工項）", "");
+      if (typed === null) return;
+      ids = Array.from(new Set(splitTagInput(typed)));
+      if (!ids.length) {
+        say("沒有指定工項，沒有變更。");
+        return;
+      }
     }
-    const bddRaw = window.prompt("BDD 標籤（逗號分隔，可空）", "");
-    if (bddRaw === null) {
-      setStatus("work.tags — 已取消");
-      return;
-    }
-    const tddRaw = window.prompt("TDD 標籤（逗號分隔，可空）", "");
-    if (tddRaw === null) {
-      setStatus("work.tags — 已取消");
-      return;
-    }
+    const forItems = "，加到 " + ids.length + " 個工項（逗號分隔；留空表示不變）";
+    const bddRaw = window.prompt("BDD 標籤" + forItems, "");
+    if (bddRaw === null) return;
+    const tddRaw = window.prompt("TDD 標籤" + forItems, "");
+    if (tddRaw === null) return;
     const bdd = splitTagInput(bddRaw);
     const tdd = splitTagInput(tddRaw);
     if (!bdd.length && !tdd.length) {
-      const msg = "非法批次標籤：至少需一個 BDD 或 TDD 標籤";
-      toast(msg);
-      setStatus(msg);
+      say("沒有輸入標籤，沒有變更。");
       return;
     }
     try {
@@ -2504,21 +2508,14 @@
         },
       });
       renderBoard(board);
-      const summary =
-        "已標籤 " +
-        ids.join(",") +
-        (bdd.length ? " BDD=" + bdd.join(",") : "") +
-        (tdd.length ? " TDD=" + tdd.join(",") : "");
-      toast(summary);
-      setStatus("batch_work_tags → board gen=" + (board.generation || "?"));
       showPanel("board", { quiet: true });
-      if (selectedTaskId) {
-        refreshEvidenceSummary(selectedTaskId);
-      }
+      say(
+        "已為 " +
+          ids.length +
+          " 個工項加上標籤。標籤只在這次開啟期間保留，不會存進專案；切換專案後會清除。"
+      );
     } catch (err) {
-      const msg = "批次標籤失敗：" + String(err);
-      toast(msg);
-      setStatus(msg);
+      say("沒有加上標籤：" + String(err));
     }
   }
 
@@ -16414,6 +16411,7 @@
       });
       if (hit && hit.title) title = hit.title;
       selectWorkItem(primary, title);
+      selectedTaskIds = ids.slice();
       document.querySelectorAll(".board-task").forEach(function (el) {
         const on = ids.indexOf(el.dataset.taskId) !== -1;
         el.classList.toggle("is-selected", on);

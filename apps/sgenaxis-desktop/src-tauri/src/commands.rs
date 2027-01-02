@@ -574,6 +574,7 @@ pub(crate) fn load_local_board_core(
             Err(msg) => {
                 let empty = {
                     let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+                    dispatch.work_tags_of_project("");
                     dispatch.replace_projection_tasks(Vec::new())
                 };
                 return Ok(LoadLocalBoardResult {
@@ -630,7 +631,10 @@ pub(crate) fn load_local_board_core(
             let empty = count == 0;
             let board = {
                 let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
-                dispatch.replace_projection_tasks(records)
+                dispatch.work_tags_of_project(&project_root);
+                dispatch.replace_projection_tasks(records);
+                dispatch.work_tags_of_loaded_board();
+                dispatch.get_board()
             };
             // 02-ui-ux §3 S2／S3.
             let mut message = if empty {
@@ -655,6 +659,7 @@ pub(crate) fn load_local_board_core(
         Err(e) => {
             let empty = {
                 let mut dispatch = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+                dispatch.work_tags_of_project(&project_root);
                 dispatch.replace_projection_tasks(Vec::new())
             };
             Ok(LoadLocalBoardResult {
@@ -933,20 +938,24 @@ pub fn complete_work_item(
 /// PD-REMAIN-WORK-TAGS-01 — batch BDD／TDD tags → DispatchHost／board projection.
 #[tauri::command]
 pub fn batch_work_tags(
-    state: State<'_, AppState>,
+    app: State<'_, AppState>,
+    host: State<'_, HostState>,
     args: BatchWorkTagsArgs,
 ) -> Result<BoardView, String> {
-    let mut host = state.host.lock().map_err(|_| poison_dispatch())?;
-    host.batch_work_tags(args)
+    let root = host.inner.lock().map_err(|_| TAGS_UNAVAILABLE)?;
+    batch_work_tags_core(&app.host, &root, args)
 }
 
-#[cfg(test)]
+const TAGS_UNAVAILABLE: &str = "程式內部發生錯誤，請重新啟動後再試。沒有變更任何工項。";
+
+/// Lock order as in [`load_local_board`]: first the host, then the dispatch.
 pub(crate) fn batch_work_tags_core(
     dispatch_host: &std::sync::Mutex<DispatchHost>,
-    _root: &CompositionRoot,
+    root: &CompositionRoot,
     args: BatchWorkTagsArgs,
 ) -> Result<BoardView, String> {
-    let mut host = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+    let mut host = dispatch_host.lock().map_err(|_| TAGS_UNAVAILABLE)?;
+    host.work_tags_of_project(root.host_settings().bound_project_root().unwrap_or_default());
     host.batch_work_tags(args)
 }
 
