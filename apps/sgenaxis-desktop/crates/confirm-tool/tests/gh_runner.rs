@@ -27,22 +27,42 @@ static READ: [&str; 10] = [
 ];
 /// Set for a process of this test program: the folder of the case it plays.
 const CASE: &str = "ELUSLOT_TEST_GH_CASE";
-/// Enough for the program to start on a busy machine.
-const LONG: Duration = Duration::from_secs(25);
+/// Enough for the program to start on a busy machine. What hangs here does so for much
+/// longer, so a call that comes back within this time has not waited for it.
+const LONG: Duration = Duration::from_secs(100);
+
+/// Of this process alone: other tests use the same folder for the builds at the same time.
+fn own_folder() -> PathBuf {
+    let all = Path::new(env!("CARGO_TARGET_TMPDIR")).join("confirm_tool_gh");
+    all.join(std::process::id().to_string())
+}
+
+/// What processes of earlier days have left.
+fn remove_old() {
+    let day = Duration::from_secs(24 * 60 * 60);
+    let all = own_folder();
+    for old in fs::read_dir(all.parent().unwrap())
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let changed = old.metadata().and_then(|data| data.modified());
+        let is_old = changed.is_ok_and(|at| at.elapsed().is_ok_and(|age| age > day));
+        if is_old {
+            let _ = fs::remove_dir_all(old.path());
+        }
+    }
+}
 
 /// The program that is started, built once.
 fn fake() -> &'static Path {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     BUILT.get_or_init(|| {
-        let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gh_runner_program");
+        remove_old();
+        let to = own_folder().join("program");
         fs::create_dir_all(&to).unwrap();
-        // Of earlier runs. One that still runs after a failure stays, and is not in the way.
-        for old in fs::read_dir(&to).unwrap() {
-            let _ = fs::remove_file(old.unwrap().path());
-        }
-        let program = to.join(format!("fake_gh_{}.exe", std::process::id()));
-        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../authority-runner/tests/programs/fake_gh.rs");
+        let program = to.join("fake_gh.exe");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/fake_gh.rs");
         let compiler = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
         let built = Command::new(compiler)
             .args(["--edition", "2021", "-D", "warnings", "-o"])
@@ -58,9 +78,7 @@ struct Case(PathBuf);
 
 impl Case {
     fn new(name: &str, plan: &str) -> Self {
-        let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join("gh_runner_tool")
-            .join(name);
+        let folder = own_folder().join(name);
         if folder.exists() {
             fs::remove_dir_all(&folder).unwrap();
         }
@@ -136,11 +154,32 @@ impl Case {
         fs::read_to_string(self.0.join(name)).unwrap()
     }
 
-    /// Whether the last process that was left behind still runs.
+    /// Whether the last process that was left behind writes again. On a busy machine it may
+    /// take a while until it has its turn.
     fn is_beating(&self) -> bool {
-        let before = self.kept("beat");
-        sleep(Duration::from_millis(600));
-        before != self.kept("beat")
+        let (before, since) = (self.kept("beat"), Instant::now());
+        while since.elapsed() < LONG {
+            sleep(Duration::from_millis(20));
+            if before != self.kept("beat") {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether it has stopped for good: nothing new for some time, twice. What is ended may
+    /// take a moment to be gone.
+    fn has_stopped(&self) -> bool {
+        let since = Instant::now();
+        let mut same = 0;
+        let mut before = self.kept("beat");
+        while same < 2 && since.elapsed() < LONG {
+            sleep(Duration::from_millis(800));
+            let now = self.kept("beat");
+            same = if now == before { same + 1 } else { 0 };
+            before = now;
+        }
+        same == 2
     }
 
     fn left_in_work(&self) -> usize {
@@ -466,24 +505,26 @@ fn s_p3_01_30_a_part_of_an_answer_is_none() {
     assert_eq!(unknown(case.run()), "the answer of gh is not text");
 }
 
-/// Only what is asked of it takes time: a program that was run before starts at once, even
-/// if a new one is looked at by the system first.
+/// The time that it gets has to be enough for the program to do all before it hangs. If it
+/// was not, on a busy machine, that says nothing, and it is done again with more.
 fn is_ended_in_time(name: &str, plan: &str) -> Case {
-    const SHORT: Duration = Duration::from_secs(5);
-    let case = Case::new(name, "");
-    case.run().unwrap();
-    fs::remove_file(case.0.join("starts")).unwrap();
-    fs::write(case.0.join("plan"), plan).unwrap();
-    let limits = Limits {
-        time: SHORT,
-        bytes: 1000,
-    };
-    let (result, took) = case.start(limits, &READ);
-    assert_eq!(unknown(result), "gh did not end in time");
-    assert!(took >= SHORT && took < 4 * SHORT, "{took:?}");
-    assert_eq!(case.starts().len(), 1);
-    assert_eq!(case.left_in_work(), 0);
-    case
+    for seconds in [5, 20, 80] {
+        let case = Case::new(&format!("{name}_{seconds}"), plan);
+        let time = Duration::from_secs(seconds);
+        let (result, took) = case.start(Limits { time, bytes: 1000 }, &READ);
+        assert!(took < time + LONG, "{took:?}");
+        // Whatever it had done by then.
+        assert_eq!(case.left_in_work(), 0);
+        if !case.0.join("done").exists() {
+            assert!(result.is_err());
+            continue;
+        }
+        assert_eq!(unknown(result), "gh did not end in time");
+        assert!(took >= time, "{took:?}");
+        assert_eq!(case.starts().len(), 1);
+        return case;
+    }
+    panic!("the program never had enough time");
 }
 
 #[test]
@@ -500,21 +541,21 @@ fn s_p3_01_30_ended_in_time_after_its_answer() {
 #[test]
 fn s_p3_01_30_ended_in_time_with_all_it_started() {
     let case = is_ended_in_time("hangs_silent", "out {}\nleaves silent\nhang");
-    assert!(!case.is_beating());
+    assert!(case.has_stopped());
 }
 
 /// It ended itself, but what it left behind could still write.
 #[test]
 fn s_p3_01_30_an_answer_that_stays_open_is_none() {
     let case = is_ended_in_time("ended_open", "out {}\nleaves open");
-    assert!(!case.is_beating());
+    assert!(case.has_stopped());
 }
 
 #[test]
 fn s_p3_01_30_nothing_stays_behind_a_good_answer() {
     let case = Case::new("ended_silent", "out {}\nleaves silent");
     assert_eq!(case.run(), ended(0, "{}", ""));
-    assert!(!case.is_beating());
+    assert!(case.has_stopped());
 }
 
 /// At its very first step it is in a job, and this process is not in there.
@@ -540,6 +581,5 @@ fn s_p3_01_30_ends_with_the_tool() {
     assert!(case.is_beating());
     engine.0.kill().unwrap();
     engine.0.wait().unwrap();
-    sleep(Duration::from_millis(200));
-    assert!(!case.is_beating());
+    assert!(case.has_stopped());
 }

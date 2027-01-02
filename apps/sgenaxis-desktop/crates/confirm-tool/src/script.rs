@@ -27,27 +27,47 @@ struct Part {
     is_rest: bool,
 }
 
-/// What can build a command, or a text of several lines.
-const HIDDEN: [&str; 9] = ["${{", "`", "$(", "<<", "<(", ">(", "@'", "@\"", "$'"];
+/// What can build a command, start something in a text, or a text of several lines. And
+/// `<# … #>`, a comment that ends within a line.
+const HIDDEN: [&str; 16] = [
+    "${{",
+    "`",
+    "$(",
+    "<<",
+    "<(",
+    ">(",
+    "@'",
+    "@\"",
+    "$'",
+    "<#",
+    "#>",
+    "--%",
+    "{#",
+    "}#",
+    "::add-path",
+    "::set-env",
+];
 /// What later steps load is changed through this file.
 const SEARCH_PATH: &str = "GITHUB_PATH";
+/// And what they get as variables through this one.
+const VARIABLES: &str = "GITHUB_ENV";
 
-const LEAD: [&str; 15] = [
-    "if", "then", "else", "elif", "elseif", "fi", "do", "done", "while", "!", "-not", "try",
-    "catch", "finally", "export",
+/// Words in front of a command.
+const BASH_LEAD: [&str; 11] = [
+    "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "!", "export",
+];
+const POWERSHELL_LEAD: [&str; 13] = [
+    "if", "else", "elseif", "while", "do", "try", "catch", "finally", "-not", "!",
+    // They run what is behind them.
+    "return", "throw", "exit",
 ];
 
 /// They start nothing and load nothing.
-const HARMLESS: [&str; 24] = [
+const BASH_HARMLESS: [&str; 12] = [
+    "echo", "exit", "return", "true", "false", "test", "[", "[[", "]", "]]", "set", "mkdir",
+];
+const POWERSHELL_HARMLESS: [&str; 14] = [
     "echo",
-    "exit",
-    "throw",
-    "return",
-    "true",
-    "false",
-    "test",
-    "[",
-    "[[",
     "set",
     "mkdir",
     "write-host",
@@ -61,31 +81,62 @@ const HARMLESS: [&str; 24] = [
     "resolve-path",
     "join-path",
     "out-null",
-    "]",
-    "]]",
 ];
+
+impl Dialect {
+    fn lead(self) -> &'static [&'static str] {
+        match self {
+            Self::Bash => &BASH_LEAD,
+            Self::PowerShell => &POWERSHELL_LEAD,
+        }
+    }
+
+    fn harmless(self) -> &'static [&'static str] {
+        match self {
+            Self::Bash => &BASH_HARMLESS,
+            Self::PowerShell => &POWERSHELL_HARMLESS,
+        }
+    }
+}
+
+/// A sign that looks like a blank, a quote or an option, and that the shells take for
+/// something else, each in its own way.
+fn is_odd(c: char) -> bool {
+    !c.is_ascii() && (c.is_whitespace() || ('\u{2010}'..='\u{201f}').contains(&c))
+}
 
 /// What the lines start or name goes to `found`. They run in `folder`.
 pub(crate) fn read(found: &mut Finder<'_>, dialect: Dialect, folder: &str, lines: &Text) {
-    let mut before = String::new();
+    let (mut before, mut before_at) = (String::new(), None);
     for (i, line) in lines.text.split('\n').enumerate() {
         let number = lines.line + i;
         let mut whole = std::mem::take(&mut before) + line;
         if dialect == Dialect::PowerShell {
             whole = without_properties(&whole);
         }
-        if let Some(part) = whole.strip_suffix('\\') {
-            if dialect == Dialect::Bash {
+        let is_hidden = HIDDEN.iter().any(|sign| whole.contains(sign))
+            || whole.contains(is_odd)
+            || whole.to_lowercase().contains("#requires")
+            || whole.contains(SEARCH_PATH);
+        if let (Dialect::Bash, Some(part)) = (dialect, whole.strip_suffix('\\')) {
+            // The line goes on, unless this is the end of a comment. Within quotes and behind
+            // another `\` it means something else, and that is unclear.
+            if let Some((_, false)) = commands(part, dialect) {
                 before = part.to_owned();
+                // Not lost if the next line is not one that is read.
+                before_at.get_or_insert(number);
                 continue;
             }
         }
-        let is_hidden = HIDDEN.iter().any(|sign| whole.contains(sign));
+        before_at = None;
         let commands = commands(&whole, dialect).filter(|_| !is_hidden);
-        let Some(commands) = commands.filter(|_| !whole.contains(SEARCH_PATH)) else {
+        let Some((commands, _)) = commands else {
             found.is_unclear(number);
             continue;
         };
+        if whole.contains(VARIABLES) && !is_plainly_set(&commands) {
+            found.is_unclear(number);
+        }
         let mut reader = Reader {
             found,
             dialect,
@@ -96,8 +147,8 @@ pub(crate) fn read(found: &mut Finder<'_>, dialect: Dialect, folder: &str, lines
             .into_iter()
             .for_each(|command| reader.command(command));
     }
-    if !before.is_empty() {
-        found.is_unclear(lines.line);
+    if let Some(line) = before_at {
+        found.is_unclear(line);
     }
 }
 
@@ -117,11 +168,22 @@ fn without_properties(line: &str) -> String {
     plain
 }
 
-/// `None` if a quote is not closed on the line, or if it is not clear what it says.
-fn commands(line: &str, dialect: Dialect) -> Option<Vec<Part>> {
+/// Whether the names of all variables that are set there can be read.
+fn is_plainly_set(commands: &[Part]) -> bool {
+    let words = commands.iter().flat_map(|command| &command.words);
+    let mut names = words.filter_map(|word| Some(word.text.split_once('=')?.0));
+    let is_plain = |name: &str| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    names.clone().next().is_some() && names.all(is_plain)
+}
+
+/// What is on the line, and whether it ends with a comment. `None` if a quote is not closed
+/// on the line, or if it is not clear what it says.
+fn commands(line: &str, dialect: Dialect) -> Option<(Vec<Part>, bool)> {
     let line = line.replace("2>&1", " ").replace(">&2", " ");
     let mut commands = vec![Part::default()];
-    let mut word: Option<Word> = None;
+    let (mut word, mut is_comment) = (None::<Word>, false);
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
         let is_sign = c.is_whitespace() || "|&;(){}<>".contains(c);
@@ -151,6 +213,10 @@ fn commands(line: &str, dialect: Dialect) -> Option<Vec<Part>> {
                         if inner == '}' {
                             break;
                         }
+                        // It can hold more than a name, with quotes and brackets of its own.
+                        if "'\"${\\".contains(inner) && !word.text.ends_with("${") {
+                            return None;
+                        }
                     }
                 }
                 _ => word.text.push(c),
@@ -164,7 +230,10 @@ fn commands(line: &str, dialect: Dialect) -> Option<Vec<Part>> {
             last.words.push(word);
         }
         match c {
-            '#' => break,
+            '#' => {
+                is_comment = true;
+                break;
+            }
             _ if c.is_whitespace() || "<>".contains(c) => {}
             '&' if dialect == Dialect::PowerShell && chars.peek() != Some(&'&') => {
                 // Otherwise it would start the command in the background.
@@ -187,7 +256,7 @@ fn commands(line: &str, dialect: Dialect) -> Option<Vec<Part>> {
     if let Some(word) = word {
         commands.last_mut()?.words.push(word);
     }
-    Some(commands)
+    Some((commands, is_comment))
 }
 
 struct Reader<'f, 'p> {
@@ -223,7 +292,7 @@ impl Reader<'_, '_> {
                 continue;
             }
             self.found.named(self.folder, &word.text, self.line);
-            if word.is_called && !LEAD.contains(&&*word.text) {
+            if word.is_called && !self.dialect.lead().contains(&&*word.text) {
                 self.is_unclear();
             }
             // `NAME=…` for what comes later, wherever it is written to.
@@ -243,13 +312,18 @@ impl Reader<'_, '_> {
         }
         let first = &words[0];
         if self.dialect == Dialect::PowerShell && !is_invoked {
-            let starts = |signs: &str| first.text.starts_with(|c| signs.contains(c));
             let is_property = is_rest && first.text.starts_with('.') && words.len() == 1;
-            if first.is_quoted || starts("$0123456789") || is_property {
-                // A value, not a command.
-                return;
-            }
-            if is_rest && first.text.starts_with('-') {
+            let is_number = first.text.parse::<i64>().is_ok();
+            let is_variable = first.text.starts_with('$');
+            let is_compared = is_rest && first.text.starts_with('-');
+            if first.is_quoted || is_number || is_variable || is_property || is_compared {
+                // A value, not a command, unless something is set to what a command gives.
+                if words
+                    .iter()
+                    .any(|word| !word.is_quoted && word.text.contains('='))
+                {
+                    self.is_unclear();
+                }
                 return;
             }
         }
@@ -267,7 +341,7 @@ impl Reader<'_, '_> {
         let Some(first) = words.first().filter(|word| !word.is_quoted) else {
             return false;
         };
-        if LEAD.contains(&&*first.text) {
+        if self.dialect.lead().contains(&&*first.text) {
             return true;
         }
         match self.dialect {
@@ -299,7 +373,7 @@ impl Reader<'_, '_> {
         match name {
             "python" | "python3" | "node" | "npm" | "cargo" | "rustc" | "dotnet"
                 if is_only_asked => {}
-            _ if HARMLESS.contains(&name) => {}
+            _ if self.dialect.harmless().contains(&name) => {}
             "python" | "python3" => self.python(args),
             "pip" | "pip3" => self.pip(args),
             "npm" => {

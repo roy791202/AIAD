@@ -43,6 +43,8 @@ pub struct Site {
     pub later: BTreeMap<String, Value>,
     /// Printed just like this.
     pub raw: BTreeMap<String, String>,
+    /// With another exit code than 0, although the answer looks like any other.
+    pub exits: BTreeMap<String, i32>,
     pub folders: Value,
     pub built_of: String,
 }
@@ -186,6 +188,7 @@ impl Site {
             answers: BTreeMap::new(),
             later: BTreeMap::new(),
             raw: BTreeMap::new(),
+            exits: BTreeMap::new(),
             folders: json!({
                 "version": 1,
                 "repositories": [{ "name": "example/repo", "folders": ["scripts"] }],
@@ -308,6 +311,7 @@ impl Site {
                 let raw = self.raw.clone();
                 Ok(Box::new(Recorded {
                     raw,
+                    exits: self.exits.clone(),
                     answers,
                     later,
                     paths,
@@ -328,6 +332,7 @@ impl Site {
 }
 
 struct Recorded {
+    exits: BTreeMap<String, i32>,
     raw: BTreeMap<String, String>,
     answers: BTreeMap<String, Value>,
     later: BTreeMap<String, Value>,
@@ -351,7 +356,7 @@ impl CommandRunner for Recorded {
         // An error of the platform repeats what it was given, at worst.
         Ok(match answer {
             Some(answer) => CommandOutput {
-                exit_code: Some(0),
+                exit_code: Some(self.exits.get(&path).copied().unwrap_or(0)),
                 stdout: self.raw.get(&path).cloned().unwrap_or(answer.to_string()),
                 stderr: String::new(),
             },

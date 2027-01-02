@@ -10,6 +10,7 @@ pub mod commands;
 pub mod credential;
 pub mod folders;
 pub mod gh_runner;
+mod loaded;
 mod platform;
 pub mod record;
 pub mod references;

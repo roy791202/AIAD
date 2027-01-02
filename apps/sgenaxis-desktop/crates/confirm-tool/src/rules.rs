@@ -3,6 +3,7 @@
 use crate::asked::Asked;
 use crate::credential::Credential;
 use crate::folders::{is_within, Folders};
+use crate::loaded::Loaded;
 use crate::platform::{Job, Platform, Pull, Run, Tree};
 use crate::references::{direct, Direct, Paths};
 use crate::text::{folded, is_commit, is_plain_path, WORKFLOWS};
@@ -325,6 +326,7 @@ const IN_THE_LIST: &str = "3: the workflows refer only to files in the approved 
 const NOT_TOUCHED: &str = "3: the pull request changes nothing in these folders";
 const AS_MAIN: &str = "3: these folders are the same in the head, the target branch and main";
 const SINCE: &str = "3: no commit on the target branch touched them since the head left it";
+const LOADED: &str = "3: what programs load from the root without being told to is that of main";
 
 /// The workflows, and whatever they refer to.
 fn sources_are_the_same(
@@ -341,7 +343,7 @@ fn sources_are_the_same(
             None => vec!["the list of folders does not have this repository".to_owned()],
             Some(_) => Vec::new(),
         };
-        for rule in [IN_THE_LIST, NOT_TOUCHED, AS_MAIN, SINCE] {
+        for rule in [IN_THE_LIST, NOT_TOUCHED, AS_MAIN, SINCE, LOADED] {
             items.about(None, rule, State::Unclear, about.clone());
         }
         return;
@@ -356,32 +358,57 @@ fn sources_are_the_same(
     };
     items.about(None, IN_THE_LIST, is_listed, about);
 
-    let is_kept = |paths: Vec<String>| !paths.iter().any(|path| is_within(path, &kept));
+    let is_kept = |paths: &[String]| !paths.iter().any(|path| is_within(path, &kept));
     let changed = platform.changed_files(number, pull);
-    items.add(None, NOT_TOUCHED, state(changed.map(is_kept)));
+    items.add(None, NOT_TOUCHED, state(changed.as_deref().map(is_kept)));
 
-    let is_as_main = main.and_then(|main| {
-        let main = content(&main, &kept)?;
-        let mut is_same = true;
-        for commit in BTreeSet::from([&pull.head, &heads.target]) {
-            if *commit != heads.main {
-                is_same &= content(&platform.tree(commit)?, &kept)? == main;
-            }
-        }
-        Some(is_same)
-    });
-    items.add(None, AS_MAIN, state(is_as_main));
-
-    let is_since = || {
-        let left_at = platform.merge_base(&heads.target, &pull.head)?;
-        for commit in platform.commits_between(&left_at, &heads.target)? {
-            if !is_kept(platform.files_of(&commit)?) {
-                return Some(false);
-            }
-        }
-        Some(true)
+    // The head and the target branch, without `main` itself.
+    let others = BTreeSet::from([&pull.head, &heads.target]);
+    let others = others.into_iter().filter(|commit| **commit != heads.main);
+    let others: Option<Vec<Tree>> = others.map(|commit| platform.tree(commit)).collect();
+    let is_as_main = || {
+        let of_main = content(main.as_ref()?, &kept)?;
+        let others = others.as_ref()?.iter();
+        let others = others.map(|tree| content(tree, &kept));
+        let others: Vec<_> = others.collect::<Option<_>>()?;
+        Some(others.iter().all(|other| *other == of_main))
     };
-    items.add(None, SINCE, state(is_since()));
+    items.add(None, AS_MAIN, state(is_as_main()));
+
+    let since = || {
+        let left_at = platform.merge_base(&heads.target, &pull.head)?;
+        let commits = platform.commits_between(&left_at, &heads.target)?;
+        let files = commits.iter().map(|commit| platform.files_of(commit));
+        Some(files.collect::<Option<Vec<_>>>()?.concat())
+    };
+    let since = since();
+    items.add(None, SINCE, state(since.as_deref().map(is_kept)));
+
+    let differing = || {
+        let main = main.as_ref()?;
+        let loaded = Loaded::of(main);
+        let of_main = loaded.all_of(main);
+        let touched = changed.iter().chain(&since).flatten();
+        let touched = touched.filter(|path| loaded.has(path)).cloned();
+        let mut all: BTreeSet<String> = touched.collect();
+        for tree in others.as_ref()? {
+            let other = loaded.all_of(tree);
+            let paths = of_main.keys().chain(other.keys());
+            all.extend(paths.filter(|p| of_main.get(*p) != other.get(*p)).cloned());
+        }
+        (changed.is_some() && since.is_some()).then_some(all)
+    };
+    // What such a file does to the checks cannot be told, so it is not said to be wrong.
+    let differing = differing();
+    let is_same = differing.as_ref().is_some_and(BTreeSet::is_empty);
+    let about = differing.iter().flatten();
+    let about = about.map(|path| format!("{} is new or changed", told(path)));
+    items.about(
+        None,
+        LOADED,
+        state(is_same.then_some(true)),
+        about.collect(),
+    );
 }
 
 /// All files in these folders. `None` if one of the folders is not there, or if a link or a

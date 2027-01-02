@@ -18,6 +18,7 @@ const LISTED: &str = "3: the workflows refer only to files in the approved folde
 const UNTOUCHED: &str = "3: the pull request changes nothing in these folders";
 const AS_MAIN: &str = "3: these folders are the same in the head, the target branch and main";
 const SINCE: &str = "3: no commit on the target branch touched them since the head left it";
+const LOADED: &str = "3: what programs load from the root without being told to is that of main";
 const PASSED: &str = "ci: 4: every required check has ended with success";
 const SAME: &str = "5: nothing changed while it was read";
 const NAMED: &str = "ci: the policy file names the checks and the confirmation";
@@ -39,7 +40,12 @@ fn assert_only(site: &Site, rule: &str, state: &str, case: &str) -> Ran {
     assert_eq!(said(&ran, rule), state, "{case}\n{}", ran.ended.out);
     let out = &ran.ended.out;
     let others = |line: &&str| line.starts_with("does not hold") || line.starts_with("cannot tell");
-    let others: Vec<&str> = out.lines().filter(others).collect();
+    // What cannot be read for the one rule about files cannot be for the last one either.
+    let is_about_files = [UNTOUCHED, AS_MAIN, SINCE].contains(&rule) && state == UNCLEAR;
+    let others = out.lines().filter(others);
+    let others: Vec<&str> = others
+        .filter(|line| !is_about_files || !line.ends_with(LOADED))
+        .collect();
     assert_eq!(others.len(), 1, "{case}\n{out}");
     assert_eq!(ran.ended.code, 1, "{case}");
     let gate = rule.starts_with("ci: ");
@@ -107,6 +113,7 @@ holds          {LISTED}
 holds          {UNTOUCHED}
 holds          {AS_MAIN}
 holds          {SINCE}
+holds          {LOADED}
 holds          {SAME}
 
 ci: would write success to confirmed/ci: v1 pr=7 base=main runs=11.1
@@ -209,6 +216,7 @@ fn s_p3_01_30_nothing_else_can_be_asked_for() {
     let good = site.args();
     let mut wrong: Vec<Vec<std::ffi::OsString>> = vec![vec![], good[..4].to_vec()];
     for more in [
+        "--apply",
         "--write",
         "--confirm",
         "--yes",
@@ -510,8 +518,8 @@ fn s_p3_01_29_pull_request_leaves_the_sources_alone() {
     for name in [
         "scripts.md",
         "docs/scripts/check.py",
-        "scripts2/x.py",
-        "文件/說明.md",
+        "docs/文件/說明.md",
+        "apps/new/x.py",
     ] {
         let mut site = Site::good();
         file(&mut site, json!({ "filename": name, "status": "modified" }));
@@ -575,7 +583,7 @@ fn s_p3_01_29_sources_are_those_of_main() {
         "apps/shop/src/lib.rs",
         "docs/board.json",
         "docs/new.md",
-        "scripts2/x.py",
+        "README.md",
     ] {
         let mut site = Site::good();
         *site.at(&tree_path(HEAD)) = tree(HEAD, &changed(path));
@@ -618,6 +626,15 @@ fn s_p3_01_29_sources_are_those_of_main() {
                 answer["tree"].as_array_mut().unwrap().push(link);
                 *s.at(&tree_path(HEAD)) = answer;
             }),
+            ("a folder that is a file", &|s| {
+                let mut files: Vec<_> = FILES
+                    .iter()
+                    .copied()
+                    .filter(|f| !f.0.contains("scr"))
+                    .collect();
+                files.push(("scripts", "8"));
+                *s.at(&tree_path(HEAD)) = tree(HEAD, &files);
+            }),
         ],
     );
 }
@@ -648,6 +665,10 @@ fn s_p3_01_29_another_target_has_the_sources_of_main() {
     let mut files = FILES;
     files[3].1 = "8";
     assert_only(&on_release(&files), AS_MAIN, NOT, "main went on");
+    // The head has those of `main`, and only the target branch has others.
+    let mut site = on_release(&FILES);
+    *site.at(&tree_path(NOW)) = tree(NOW, &files);
+    assert_only(&site, AS_MAIN, NOT, "the target branch went on");
 }
 
 #[test]
@@ -770,6 +791,9 @@ fn s_p3_01_29_every_required_check_succeeded() {
                 *s.at(&path) = json!({ "total_count": 2, "jobs": [job_of(11, "tests"), job] });
             }),
             ("more jobs", &|s| s.at(&path)["total_count"] = json!(2)),
+            ("gh failed", &|s| {
+                s.exits.insert(path.clone(), 1);
+            }),
         ],
     );
 }
@@ -953,7 +977,7 @@ fn s_p3_01_31_without_a_list_nothing_is_shown() {
     let mut site = Site::good();
     site.folders["repositories"][0]["name"] = json!("example/other");
     let ran = site.check();
-    for rule in [LISTED, UNTOUCHED, AS_MAIN, SINCE] {
+    for rule in [LISTED, UNTOUCHED, AS_MAIN, SINCE, LOADED] {
         assert_eq!(said(&ran, rule), UNCLEAR);
     }
     let why = "- the list of folders does not have this repository\n";
@@ -1132,4 +1156,152 @@ fn s_p3_01_30_a_record_without_gates_shows_nothing() {
         },
     };
     assert!(!record.is_all_shown());
+}
+
+/// Each answer counts only if `gh` says that it went well.
+#[test]
+fn s_p3_01_29_an_answer_of_a_failed_call_is_none() {
+    let paths: Vec<String> = Site::good().answers.into_keys().collect();
+    for path in paths {
+        for code in [1, 4] {
+            let mut site = Site::good();
+            // The one that is asked only to compare it with the target branch is there too.
+            site.exits.insert(path.clone(), code);
+            let ended = site.check().ended;
+            assert_ne!(ended.code, 0, "{path}\n{}", ended.out);
+            let successes = ended.out.matches("would write success").count();
+            let of_one_gate = path.contains("/jobs?");
+            assert_eq!(successes, usize::from(of_one_gate), "{path}\n{}", ended.out);
+        }
+    }
+}
+
+#[test]
+fn s_p3_01_29_jobs_on_the_next_page() {
+    let (first, second) = (jobs_path(11), jobs_path(11).replace("&page=1", "&page=2"));
+    let mut jobs: Vec<Value> = (0..100)
+        .map(|i| {
+            let mut job = job_of(11, &format!("other {i}"));
+            job["id"] = json!(1000 + i);
+            job
+        })
+        .collect();
+    let with = |jobs: &[Value], last: Value| {
+        let mut site = Site::good();
+        *site.at(&first) = json!({ "total_count": 101, "jobs": jobs });
+        site.answers.insert(second.clone(), last);
+        site
+    };
+    let last = |job: Value| json!({ "total_count": 101, "jobs": [job] });
+    assert_eq!(with(&jobs, last(job_of(11, "tests"))).check().ended.code, 0);
+
+    let mut failed = job_of(11, "tests");
+    failed["conclusion"] = json!("failure");
+    assert_only(&with(&jobs, last(failed)), PASSED, NOT, "failed there");
+    for (case, answer) in [
+        ("not read", Value::Null),
+        ("empty", json!({ "total_count": 101, "jobs": [] })),
+        ("says another number", {
+            json!({ "total_count": 102, "jobs": [job_of(11, "tests")] })
+        }),
+    ] {
+        assert_only(&with(&jobs, answer), PASSED, UNCLEAR, case);
+    }
+    let mut site = with(&jobs, last(job_of(11, "tests")));
+    site.at(&first)["total_count"] = json!(250);
+    assert_only(&site, PASSED, UNCLEAR, "said another number before");
+    // The same name on both pages: which one counts?
+    jobs[0]["name"] = json!("tests");
+    let site = with(&jobs, last(job_of(11, "tests")));
+    assert_only(&site, PASSED, UNCLEAR, "on both");
+}
+
+/// Settings in the root and the like: nothing refers to them, and programs take them anyway.
+#[test]
+fn s_p3_01_31_what_programs_load_by_themselves() {
+    let changed = list_of("pulls/7/files");
+    let commit = list_of(&format!("commits/{NOW}"));
+    for name in [
+        "pytest.ini",
+        "conftest.py",
+        "new.py",
+        "New.PY",
+        "setup.py",
+        "module.pyd",
+        "pyproject.toml",
+        "PyProject.toml",
+        "tox.ini",
+        "setup.cfg",
+        ".cargo/config.toml",
+        "Cargo.toml",
+        "rust-toolchain.toml",
+        "nuget.config",
+        "NuGet.Config",
+        "global.json",
+        ".config/dotnet-tools.json",
+        "package.json",
+        "node_modules/x/index.js",
+        ".gitattributes",
+        "pluggy/__init__.py",
+    ] {
+        let file = json!({ "filename": name, "status": "added" });
+        let told = format!("- {name} is new or changed\n");
+        let mut site = Site::good();
+        site.at(&changed)[0] = file.clone();
+        let ran = assert_only(&site, LOADED, UNCLEAR, name);
+        assert!(ran.ended.out.contains(&told), "{}", ran.ended.out);
+        // Changed and changed back on the target branch.
+        let mut site = Site::good();
+        *site.at(&commit) = json!({ "sha": NOW, "files": [file] });
+        assert_only(&site, LOADED, UNCLEAR, name);
+        // There, although no list of changes says so.
+        let mut files = FILES.to_vec();
+        files.retain(|(path, _)| *path != name);
+        files.push((name, "8"));
+        let mut site = Site::good();
+        *site.at(&tree_path(HEAD)) = tree(HEAD, &files);
+        let ran = assert_only(&site, LOADED, UNCLEAR, name);
+        assert!(ran.ended.out.contains(&told), "{}", ran.ended.out);
+    }
+    // One of `main` that is gone.
+    let mut site = Site::good();
+    *site.at(&tree_path(HEAD)) = tree(HEAD, &FILES[..6]);
+    assert_only(&site, LOADED, UNCLEAR, "gone");
+    // It can lead to a folder.
+    for mode in ["120000", "160000"] {
+        let mut site = Site::good();
+        let link = json!({ "path": "pluggy", "mode": mode, "sha": HEAD });
+        let entries = site.at(&tree_path(HEAD))["tree"].as_array_mut().unwrap();
+        entries.push(link);
+        assert_only(&site, LOADED, UNCLEAR, mode);
+    }
+    // The first document of all.
+    let mut files = FILES.to_vec();
+    files.retain(|(path, _)| !path.starts_with("docs/"));
+    let mut site = Site::good();
+    for commit in [HEAD, NOW] {
+        *site.at(&tree_path(commit)) = tree(commit, &files);
+    }
+    assert_eq!(site.check().ended.code, 0);
+    // A list that is not whole.
+    for path in [&changed, &commit, &tree_path(HEAD), &tree_path(NOW)] {
+        let mut site = Site::good();
+        *site.at(path) = Value::Null;
+        assert_eq!(said(&site.check(), LOADED), UNCLEAR, "{path}");
+    }
+    // Nobody looks for them there, or they are what is checked.
+    for name in [
+        "CHANGELOG.md",
+        "docs/pytest.ini",
+        "docs/new.py",
+        "apps/shop/Cargo.toml",
+        "apps/shop/new.py",
+    ] {
+        let mut files = FILES.to_vec();
+        files.push((name, "8"));
+        let mut site = Site::good();
+        *site.at(&tree_path(HEAD)) = tree(HEAD, &files);
+        site.at(&changed)[0] = json!({ "filename": name, "status": "added" });
+        assert_eq!(site.check().ended.code, 0, "{name}");
+    }
 }

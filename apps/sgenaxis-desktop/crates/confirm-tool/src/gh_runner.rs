@@ -213,7 +213,7 @@ mod on_windows {
         fn drop(&mut self) {
             // What was ended may keep it busy for a moment. No credential is ever in there,
             // so one that stays does no harm.
-            for _ in 0..50 {
+            for _ in 0..500 {
                 if fs::remove_dir_all(&self.0).is_ok() {
                     return;
                 }

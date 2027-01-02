@@ -345,6 +345,97 @@ fn s_p3_01_31_variables_settings_and_actions() {
     }
 }
 
+/// Comments, quotes and lines that go on: what is run must not be taken for something else.
+#[test]
+fn s_p3_01_31_lines_are_read_as_the_shells_do() {
+    let both = ["scripts/check.py", "setup.py"];
+    for (line, to) in [
+        // A comment does not go on, whatever it ends with.
+        ("# x \\\npython setup.py", &both[1..]),
+        ("echo x # y \\\npython setup.py", &both[1..]),
+        ("echo x;# don't \\\npython setup.py", &both[1..]),
+        ("echo x \\\n# y \\\npython setup.py", &both[1..]),
+        (
+            "python scripts/check.py \\\n  x\npython setup.py",
+            &both[..],
+        ),
+        ("echo a#b; python setup.py", &both[1..]),
+        ("echo '#'; python setup.py", &both[1..]),
+        ("echo \"#\"; python setup.py", &both[1..]),
+        ("python setup.py\r\necho x", &both[1..]),
+    ] {
+        assert_refers(&script("ubuntu", line), to, line);
+    }
+    for (line, to) in [
+        ("# x \\\npython setup.py", &both[1..]),
+        ("return python setup.py", &both[1..]),
+        ("$x = python setup.py", &both[1..]),
+        ("echo a#b; python setup.py", &both[1..]),
+        ("exit 1", &[]),
+        ("throw 'x'", &[]),
+    ] {
+        assert_refers(&script("windows", line), to, line);
+    }
+    // The text ends before the line does, so nobody has looked at it.
+    let found = step("ubuntu", "run: make \\");
+    assert!(!found.unclear.is_empty(), "{found:?}");
+    // Unclear as a path, but the quote ends there and the command behind it is seen.
+    let found = script("ubuntu", "echo 'a\\'; python setup.py");
+    assert_eq!(paths(&found), ["setup.py"]);
+    for line in [
+        "echo x \\\\\npython setup.py",
+        "echo 'x \\\npython setup.py",
+        "echo \"x \\\npython setup.py\"",
+        "echo 'a\nb'",
+        "cat <<\npython setup.py",
+        "cat <\\\n<END",
+        "cat <<-END",
+        "cat <<< x",
+        "{#x; make",
+        "echo ${x:-\"}\"} ; make",
+        "echo ${x#y}${z/'}'/}",
+        "echo ${x:-$y}",
+        "echo\u{a0}# x; make",
+        "echo x\u{3000}y",
+        "try echo x",
+        "write-host x",
+        "return-x",
+        "echo $NAME=x >> $GITHUB_ENV",
+        "echo $NAME >> $GITHUB_ENV",
+        "echo ::add-path::docs",
+    ] {
+        let found = script("ubuntu", line);
+        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+    }
+    for line in [
+        "echo x `\npython setup.py",
+        "# x `",
+        "<# x #> make",
+        "<#\nx\n#> make",
+        "<#\npython setup.py",
+        "return make",
+        "throw make",
+        "exit make",
+        "$x=make",
+        "$x += make",
+        "$x.y=make",
+        "7z x",
+        "fi make",
+        "python --% x",
+        "echo --% x",
+        "echo \u{201c}a # b\u{201d}; make",
+        "echo x \u{2013}y",
+        "#Requires -Modules x",
+        "echo @\"\nx\n\"@",
+        "test x",
+        "\"$name=x\" >> $env:GITHUB_ENV",
+        "$name >> $env:GITHUB_ENV",
+    ] {
+        let found = script("windows", line);
+        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+    }
+}
+
 /// YAML has many ways to write the same; only the usual ones are taken.
 #[test]
 fn s_p3_01_31_other_forms_of_yaml_are_unclear() {

@@ -36,6 +36,11 @@ fn count(files: &[SourceFile], what: &[&str]) -> Vec<String> {
     hits
 }
 
+fn literals(tokens: &[Token]) -> impl Iterator<Item = &str> {
+    let literals = tokens.iter().filter(|token| token.kind == Kind::Literal);
+    literals.map(|token| token.text.trim_matches('"'))
+}
+
 fn has(tokens: &[Token], name: &str) -> bool {
     tokens.iter().any(|token| token.is(name))
 }
@@ -64,29 +69,74 @@ fn s_p3_01_30_one_file_starts_one_program() {
     let of = |name: &str| &files.iter().find(|(file, _)| file == name).unwrap().1;
     let main: Vec<&str> = of("main.rs").iter().map(|token| &*token.text).collect();
     assert!(main.join(" ").contains("std : : process : : ExitCode"));
-    // The one of the build asks for nothing but what is there.
-    let asked: Vec<&str> = of(BUILD)
-        .iter()
-        .filter(|token| token.kind == Kind::Literal)
-        .map(|token| token.text.trim_matches('"'))
-        .filter(|text| !text.contains(['/', ':', '.']))
-        .collect();
-    assert_eq!(
-        asked,
-        [
-            "src",
-            "settings",
-            "rev-parse",
-            "--git-path",
-            "status",
-            "--porcelain",
-            "--",
-            "rev-parse",
-            "HEAD",
-            "",
-            "git"
-        ]
-    );
+    // The one of the build starts Git alone, and asks for nothing but what is there.
+    let calls = count(&files, &["Command", ":", ":", "new", "("]);
+    assert_eq!(calls, [BUILD, STARTER]);
+    let asked: Vec<&str> = literals(of(BUILD)).collect();
+    assert!(asked.contains(&"git"));
+    let writes = [
+        "add", "commit", "checkout", "config", "fetch", "push", "reset", "gc",
+    ];
+    assert!(!asked.iter().any(|text| writes.contains(text)));
+}
+
+/// Nothing connects anywhere but `gh`. So there is no code for it, here or in a package that
+/// only this crate would use.
+#[test]
+fn s_p3_01_30_no_network_but_that_of_gh() {
+    for (file, tokens) in &source_files() {
+        for name in [
+            "net",
+            "TcpStream",
+            "TcpListener",
+            "UdpSocket",
+            "ToSocketAddrs",
+            "connect",
+            "http",
+            "ureq",
+            "reqwest",
+            "hyper",
+            "WinHttp",
+            "WinSock",
+            "Networking",
+            "extern",
+        ] {
+            assert!(!has(tokens, name), "{file}: {name}");
+        }
+    }
+    let package = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
+    let package = package.unwrap();
+    let mut used = Vec::new();
+    let mut is_listed = false;
+    for line in package.lines() {
+        if line.starts_with('[') {
+            is_listed = line.contains("dependencies");
+        } else if let (true, Some((name, _))) = (is_listed, line.split_once('=')) {
+            used.push(name.trim());
+        }
+    }
+    let expected = [
+        "eluslot-authority",
+        "eluslot-authority-runner",
+        "serde_json",
+        "windows-sys",
+    ];
+    assert_eq!(used, expected);
+    assert!(!package.contains("WinHttp") && !package.contains("WinSock"));
+}
+
+/// Three options, and each needs a value. No other one is prepared anywhere.
+#[test]
+fn s_p3_01_30_three_options_and_no_more() {
+    let files = source_files();
+    let (_, asked) = files.iter().find(|(file, _)| file == "asked.rs").unwrap();
+    let mut options: Vec<&str> = literals(asked).filter(|t| t.starts_with("--")).collect();
+    options.sort_unstable();
+    assert_eq!(options, ["--pull-request", "--repository", "--work"]);
+    // Nobody else looks at what was given.
+    assert_eq!(count(&files, &["args_os"]), ["main.rs"]);
+    assert!(count(&files, &["env", ":", ":", "args", "("]).is_empty());
+    assert!(count(&files, &["env", ":", ":", "var"]).is_empty());
 }
 
 /// The writing part is another card. Until then there is no command for it, no option, and
@@ -168,6 +218,18 @@ fn s_p3_01_30_nothing_here_writes() {
             other[2] = method;
             assert!(!is_allowed("gh", &other), "{method}");
         }
+        // Two that belong together, at every place.
+        for more in [
+            ["-f", "state=success"],
+            ["--method", "POST"],
+            ["--input", "x"],
+        ] {
+            for at in 0..=good.len() {
+                let mut other = good.clone();
+                other.splice(at..at, more);
+                assert!(!is_allowed("gh", &other), "{more:?} {at}");
+            }
+        }
         for more in ["-f", "--input", "state=success", "-XPOST"] {
             for at in 0..=good.len() {
                 let mut other = good.clone();
@@ -178,6 +240,8 @@ fn s_p3_01_30_nothing_here_writes() {
     }
     for path in [
         &*status,
+        &*format!("{status}?per_page=100&page=1"),
+        &*format!("repos/example/repo/commits/{COMMIT}/statuses?per_page=100&page=1"),
         "graphql",
         "user",
         "repos/example/repo",
