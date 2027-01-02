@@ -28339,6 +28339,57 @@
       ]
     },
     {
+      "id": "PD-WRITE-PLACES-01",
+      "level": "Task",
+      "title": "專案輸出：寫入前先確認位置，寫入失敗不留空資料夾",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2026-12-27T11:50:40+08:00",
+      "startedAt": "2026-12-27T11:33:02+08:00",
+      "updatedAt": "2027-01-02T08:34:52+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/483",
+      "estimate": {
+        "hours": 3
+      },
+      "notes": [
+        {
+          "at": "2026-12-27T11:50:40+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。專案偏好設定與專案報告使用和設計檔相同的位置確認；設計檔只放在 design 資料夾；寫入失敗時不留下空資料夾。補上建立預覽命令的測試，並更新原生精靈驗證腳本。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux、網路磁碟上的專案。"
+        },
+        {
+          "at": "2027-01-02T07:02:03+08:00",
+          "by": "dev-agent",
+          "text": "已合併 main（f205a8b5，含 #474、#476、#478）。衝突結果儲存失敗時，也會拿掉為它新建的空資料夾（先寫測試看到失敗再修正）。合併後重跑：src-tauri、Rust workspace、UI 測試都通過，clippy 沒有新的警告；實際程式 21/21、原生精靈驗證腳本 13/13。"
+        },
+        {
+          "at": "2027-01-02T07:17:02+08:00",
+          "by": "dev-agent",
+          "text": "再合併 main（31a72341，含 #479；只有看板衝突，兩張卡都保留）。合併後重跑：src-tauri、eluslot-host、eluslot-adapters、UI 測試都通過，clippy 沒有新的警告，實際程式 21/21；整個 workspace 是在前一次合併後跑的，這次由 CI 執行。"
+        },
+        {
+          "at": "2027-01-02T08:34:52+08:00",
+          "by": "dev-agent",
+          "text": "再合併 main（eceb0837，含 #482）。報告位置與 design 資料夾的規則改用 #482 的版本，它的測試沒有修改；本卡保留：偏好設定與文件清單的位置確認、版本控制資料夾的確認、寫入失敗不留空資料夾、報告位置不能用時先用中文說明。合併後重跑：src-tauri 774 項、UI 27 個測試檔通過，clippy 沒有新的警告，實際程式 21/21；整個 Rust workspace 由 CI 執行。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-12-27T11:50:40+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-PREVIEW-OUTPUT-01",
       "level": "Task",
       "title": "UI 設計工具：預覽輸出位置先確認再寫入",

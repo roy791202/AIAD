@@ -458,3 +458,54 @@ fn a_link_among_the_folders_of_the_copies_stops_the_save() {
         assert_eq!(inside, 1, "only .git");
     }
 }
+
+/// Real files that cannot be written.
+struct NoWrite;
+
+impl FileSystemPort for NoWrite {
+    fn exists(&self, path: &str) -> Result<bool, PortError> {
+        StdFileSystem.exists(path)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        StdFileSystem.read_to_string(path)
+    }
+    fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        StdFileSystem.read(path)
+    }
+    fn write_atomic(&self, _: &str, _: &[u8]) -> Result<(), PortError> {
+        Err(PortError::Other("disk full".into()))
+    }
+    fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+        StdFileSystem.create_dir_all(path)
+    }
+    fn is_file(&self, path: &str) -> Result<bool, PortError> {
+        StdFileSystem.is_file(path)
+    }
+    fn remove_file(&self, path: &str) -> Result<(), PortError> {
+        StdFileSystem.remove_file(path)
+    }
+}
+
+#[test]
+fn a_save_that_fails_leaves_no_new_folder() {
+    let rel = "in/deep/a.txt";
+    let repo = Repo::conflict(&[rel]);
+    fs::remove_dir_all(repo.0.join("in")).unwrap();
+    let files = GitFiles {
+        git: &StdGit::new(),
+        fs: &NoWrite,
+        current_root: Some(repo.path()),
+        repo: repo.path(),
+    };
+    let error = files.save_conflict(rel, None, Some("done\n")).unwrap_err();
+    assert!(error.contains("disk full"), "{error}");
+    assert!(!repo.0.join("in").exists());
+
+    // A folder that was there before stays.
+    fs::create_dir(repo.0.join("in")).unwrap();
+    files.save_conflict(rel, None, Some("done\n")).unwrap_err();
+    assert!(repo.0.join("in").exists() && !repo.0.join("in/deep").exists());
+
+    assert_eq!(repo.save(rel, None, Some("done\n")).unwrap(), None);
+    assert_eq!(repo.read(rel), b"done\n");
+}
