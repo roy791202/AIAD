@@ -20,6 +20,8 @@ const OTHER_WINDOWS: &[&str] = &[
     "uidesign_build_preview",
     "uidesign_load_design",
     "uidesign_save_design",
+    // PD-WINDOW-RELOAD-CLOSE-01: a window answers for its own close, and only for that.
+    "window_close_told",
 ];
 
 fn built(file: &str) -> Value {
