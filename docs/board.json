@@ -44232,7 +44232,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "high-tier",
       "tdd": "None",
@@ -44398,6 +44398,14 @@
             "authority-runner/tests/assembly.rs::s_p3_06_11_tidies_only_its_own_and_only_alone"
           ],
           "status": "Red"
+        },
+        {
+          "id": "S-P3-06-12",
+          "title": "The program does one explicit action and tells by its exit code what came of it",
+          "given": "a command of the program that is complete, or one that is incomplete or not known",
+          "when": "it is run by hand",
+          "then": "it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, checked only, not sent, not started, uncertain, and stopped for the Owner. Any other code, also that of a program that was killed, counts as uncertain",
+          "status": "None"
         }
       ],
       "notes": [
@@ -44430,6 +44438,11 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：新增情境 S-P3-06-10、-11（T25）。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：新增情境 S-P3-06-12（T40）。"
         }
       ],
       "history": [
@@ -46347,7 +46360,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-24T10:00:00+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -46406,6 +46419,11 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-02：前置加上 T39；T36 已拆成 T36、T39，T15 的補做已合併（#487）。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：前置加上 T40。授權在 T40 合併之後才簽發；使用由 main 建置的程式，由獨立驗證者對測試 repo 執行 send、check（D-P3-39）；第一次真實合併之前再問 Owner 一次。規格見 09 §9.9。"
         }
       ],
       "history": [
@@ -47304,7 +47322,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -47326,6 +47344,11 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：D-P3-10 已決：60 分鐘；測試期寫檔並以非 0 結束碼結束。相依加上 T35。完成定義加上：先通過五份紀錄的核對，才可呼叫 reconcile 或改變紀錄；不通過時只通知；已人工結案的操作不再 reconcile、不再通知；稽核已有失敗紀錄的操作不 reconcile，只通知；與送出共用「同時只跑一個」的限制。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：通知的格式與 T25 相同；check 指令由 T40 接上，本卡交付函式與測試。規格見 09 §9.4、§9.9。"
         }
       ],
       "history": [
@@ -47346,7 +47369,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-25T23:06:18+08:00",
-      "updatedAt": "2027-01-02T11:29:10+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -47372,6 +47395,11 @@
           "at": "2027-01-02T11:29:10+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-01：相依加上 T37。結案紀錄的寫入經過 T37，總表寫好才回報結案成功。規格見 07「2027-01-02 的補充」與 09 §9。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：settle 指令由 T40 接上，本卡交付函式與測試。規格見 09 §9.9。"
         }
       ],
       "history": [
@@ -47496,6 +47524,11 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PRE-T13-SPEC-01：拆成三張，本卡只做組裝與啟動核對，紀錄核對在 T34、接線在 T35。完成定義加上：對每個 mode 不是 off 的 repo 檢查憑證，任一不通過就不啟動；憑證只來自 T02 的來源、格式不符不啟動 gh，測試與正式的憑證不可相同；啟動時只查設定內的身分：引擎、Owner、驗證 App 互不相同，審查者可以是 Owner，acceptance 與兩個確認來源是同一個 App；PR 作者在每次判定時核對（status.rs 已有）；gh 用固定的完整路徑，不由設定指定；登錄檔的 repo 清單與政策取自同一次讀到的政策檔；啟動時清理引擎自己留下的暫存工作資料夾；同時只跑一個，與定期檢查共用同一個限制；確定被拒後最多再試 2 次，次數由稽核算出。涵蓋情境加上 S-P3-06-10、S-P3-06-11。S-P3-02-5 在本卡接上檢查並經獨立驗證後才可標 Green。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：T35、T37 接上之前，有任何 repo 是 on 就不啟動。達到再試上限時照 D-P3-10 的測試期做法寫檔通知，寫不出去要回報，算停下等 Owner，由 T40 轉成結束碼。規格見 09 §9.4、§9.9。"
         },
         {
           "at": "2027-01-02T14:01:37+08:00",
@@ -48265,13 +48298,13 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
       "ci": "None",
       "estimate": {
-        "hours": 6
+        "hours": 7
       },
       "scenarioIds": [
         "S-P3-04-15",
@@ -48299,6 +48332,11 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-02：D-P3-32 已決（Owner 2027-01-02）：已結案的操作再次提出時拒絕，並在稽核留一筆 DENIED。等不到鎖的結果照 09 §9.1 的表：送出前不送出並補「未送出」，補不上就等人工結案；送出後維持 InFlight，先 reconcile，不重送；各有測試。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：create 指令由 T40 接上。核對接好之後，由本卡解除 T25「有 repo 是 on 就不啟動」的限制。start 接受總表的位置，並分辨只核對與要執行：只核對時不判定、不 reconcile、不補寫總表、不寫稽核與通知，只回報有哪些事要做。send 結束前重新讀取該操作的紀錄與稽核：執行端拒絕而釋放失敗時，回報還不確定；其他照情形表。分辨七份檔案全部不存在與只缺少一部分。工時 6 h 改為 7 h。規格見 09 §9.9。"
         }
       ],
       "history": [
@@ -48319,7 +48357,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48351,6 +48389,11 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-02：Owner 2027-01-02 同意拆成兩張，D-P3-34 已決。本卡只檢查：執行器、唯讀的指令清單、規則、資料夾清單、查核紀錄與受保護項目；沒有任何寫入指令，也沒有要求寫入的選項。寫入改由 T39（PD-P3-DA-CONFIRM-TOOL-02）。T15 的補做已合併（#487）。PR 說明附上清單內檔案另外載入什麼的列表。S-P3-01-31 與 T39 共用，本卡合併時只標 Red。工時 10 h 改為 8 h。規格見 09 §9.8。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：01-29 的逐條規則由本卡測試，寫入由 T39 測試；情境 S-P3-01-29 仍由 T39 標示。見 06 的 01-29。"
         }
       ],
       "history": [
@@ -48468,7 +48511,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48494,6 +48537,11 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-02：D-P3-33 已決（Owner 2027-01-02）：不辨認執行的人，只以 Owner 在平台上的核准為準；有停止檔時也能用。允許改檔加上 authority/settings/ENABLEMENT.md，補充內容見 09 §9.6。T28 合併之後這需要 guard-change，由 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：register、revoke 指令由 T40 接上，本卡交付函式與測試。ENABLEMENT.md 另外要寫：必備項目加上 T40、授權在 T40 合併之後才簽發、程式改版就要重新簽發；指令照 09 §9.9 的寫法。"
         }
       ],
       "history": [
@@ -48514,7 +48562,7 @@
       "status": "Backlog",
       "light": "Gray",
       "createdAt": "2027-01-02T13:41:00+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "None",
@@ -48531,6 +48579,11 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "相依：T36。從 T36 拆出（Owner 2027-01-02 同意）。允許改檔：crates/confirm-tool/ 的 src/ 與 tests/；引擎、政策檔、資料夾清單與 guard 都不改。完成定義：加上唯一一種寫入指令與要求寫入的選項；同一次執行先檢查全部，寫入前再讀一次；都成立寫 success，查到不符寫 failure，無法確認不寫；寫入的結果分成已寫入、未寫入、不明，不明時不再試；測試只用假的執行器，寫入最多一次。S-P3-01-31 與 T36 共用：T36 測判斷，本卡測要求寫入時仍不寫。受保護項目，由 Owner 合併；guard 已列入時需要 guard-change。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9.8。"
+        },
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "PD-P3-PROGRAM-SPEC-01：驗收時重測 S-P3-01-30：加上寫入之後，沒有要求寫入時仍然不寫。01-29 的逐條規則由 T36 測試，本卡測寫入。"
         }
       ],
       "history": [
@@ -48540,6 +48593,42 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-RECORD-INDEX-SPEC-02 建立；灰燈待派，不自動開工。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-DA-PROGRAM-01",
+      "level": "Task",
+      "title": "T40 執行引擎的程式：一次一個明確的動作，預設不送出，以結束碼說明結果",
+      "parentId": "S-P3-06",
+      "status": "Backlog",
+      "light": "Gray",
+      "createdAt": "2027-01-02T18:00:13+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "None",
+      "ci": "None",
+      "estimate": {
+        "hours": 5
+      },
+      "scenarioIds": [
+        "S-P3-06-12"
+      ],
+      "notes": [
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "相依：T22、T23、T25、T35、T37、T38。D-P3-35～39 已決（Owner 2027-01-02）。允許改檔：authority-runner/src/main.rs 與對應測試；需要時 authority-runner/Cargo.toml；兩個 crate 的結構測試（只加上這個執行檔）；不改 authority/src/、政策檔、ENABLEMENT.md 與 .github/。完成定義：send、check、register、revoke、settle、create 六個指令；每個指令都要紀錄資料夾與總表的位置；send 沒有明確選項就沒有任何作用；結束碼 0 與 10～14，1 和其他一律當作還不確定；情形表的每一列只有一個碼，每一種結果都有碼，沒有列出的用 12 並回報；只用測試用憑證；只呼叫既有函式，不含判斷規則。受保護項目，由 Owner 合併；guard 已列入時需要 guard-change。T13 的授權在本卡合併之後才簽發。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9.9。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "from": "(new)",
+          "to": "Backlog",
+          "by": "dev-agent",
+          "note": "PD-P3-PROGRAM-SPEC-01 建立；灰燈待派，不自動開工。"
         }
       ]
     },
@@ -48613,6 +48702,42 @@
       "history": [
         {
           "at": "2027-01-02T13:41:00+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "Owner 2027-01-02 的決定寫成規格；送獨立審查。"
+        }
+      ]
+    },
+    {
+      "id": "PD-P3-PROGRAM-SPEC-01",
+      "level": "Task",
+      "title": "DOC：P3 補充規格：執行引擎的程式、指令與結束碼",
+      "parentId": "S-P3-06",
+      "status": "In Review",
+      "light": "Green",
+      "createdAt": "2027-01-02T18:00:13+08:00",
+      "startedAt": "2027-01-02T18:00:13+08:00",
+      "updatedAt": "2027-01-02T18:00:13+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/494",
+      "estimate": {
+        "hours": 2
+      },
+      "scenarioIds": [],
+      "notes": [
+        {
+          "at": "2027-01-02T18:00:13+08:00",
+          "by": "dev-agent",
+          "text": "只改 docs/：P3 的 03～09、S-P3-06 的 .feature、看板。把 D-P3-35～39 寫成規格，新增 T40 與情境 S-P3-06-12；T22、T23、T35、T38 的指令改由 T40 接上；補上 T25 的啟動限制與通知、01-29 的測試分工、T39 驗收時重測 01-30。D-P3-39 已決：測試期由獨立驗證者執行 send、check，其餘由 Owner 執行。規格細節列在 09 §9.7 第 28～31 列，隨本 PR 請 Owner 核准。合計 45 張、184 h；到 T13 為止 38 張、162 h。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature 與其他卡片的備註，需要 spec-change 標籤，由 Owner 核准。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T18:00:13+08:00",
           "from": "(new)",
           "to": "In Review",
           "by": "dev-agent",
