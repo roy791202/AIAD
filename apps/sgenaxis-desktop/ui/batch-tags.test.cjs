@@ -129,7 +129,7 @@ const SCENE = () => ({ active_run_id: null, tasks: [
 /** The window with the board of the host, and then a scene with more in it. */
 function openScene(answers, opts) {
   const w = open(["a", "b"], answers, opts);
-  Object.assign(w.box, { designDoc: { meta: {}, nodes: [] }, archDoc: {}, archDocToXml: () => "<eluslotArch/>", Date: class { toISOString() { return "now"; } } });
+  Object.assign(w.box, { designDoc: {}, designBlocked: null, designToXml: () => "", archDoc: {}, archDocToXml: () => "<eluslotArch/>", Date: class { toISOString() { return "now"; } } });
   vm.runInContext(slice("  function escapeXml(", "  /** SSOT 存取格式：XML") + slice("  function stripXmlDeclaration(", "  function designNodeToXml(") + slice("  function sceneDocToSgsXml(", "  function sceneDocFromSgsXml("), w.box);
   w.box.sceneBoard = SCENE();
   w.box.renderBoard(w.box.sceneBoard);
