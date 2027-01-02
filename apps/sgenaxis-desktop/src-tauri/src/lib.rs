@@ -42,6 +42,8 @@ mod wizard_calls;
 mod wizard_calls_tests;
 #[cfg(all(test, windows))]
 mod wizard_identity_tests;
+#[cfg(test)]
+mod work_tags_tests;
 
 /// Pure Property + Dirty + Evaluation core (no OS).
 pub use eluslot_core as core;

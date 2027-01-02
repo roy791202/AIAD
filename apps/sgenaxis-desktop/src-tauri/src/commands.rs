@@ -940,6 +940,16 @@ pub fn batch_work_tags(
     host.batch_work_tags(args)
 }
 
+#[cfg(test)]
+pub(crate) fn batch_work_tags_core(
+    dispatch_host: &std::sync::Mutex<DispatchHost>,
+    _root: &CompositionRoot,
+    args: BatchWorkTagsArgs,
+) -> Result<BoardView, String> {
+    let mut host = dispatch_host.lock().map_err(|_| poison_dispatch())?;
+    host.batch_work_tags(args)
+}
+
 // ── PD-REMAIN-EDIT-01 (path C: UI → Command → DispatchHost → Core EditSession) ─
 
 #[tauri::command]
