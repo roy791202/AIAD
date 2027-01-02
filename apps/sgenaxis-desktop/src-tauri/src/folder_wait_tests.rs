@@ -205,6 +205,19 @@ fn settings_are_saved_and_the_app_closes_while_the_folder_does_not_answer() {
     }
 }
 
+/// Live is on in the file, so the same changes are refused as when it is on here.
+#[test]
+fn until_the_folder_is_checked_no_change_is_stored_that_live_does_not_allow() {
+    for (app, drive) in [starting(LONG), running(true, LONG)] {
+        let before = file(&app);
+        let change = json!({ "activate": null, "endpoint": "" });
+        let said = app.change_agent(change).unwrap_err();
+        assert!(said.contains("MCP 端點不可空白"), "{said}");
+        assert_eq!(file(&app), before);
+        drive.answers();
+    }
+}
+
 /// The answer comes after Live was turned off, or is for something else.
 #[test]
 fn a_late_answer_does_not_turn_live_on_or_start_anything() {
