@@ -75,3 +75,10 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     Given a grant or a request that names the repository in another case or Unicode form than the platform reports
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
+
+  # Detail for the Owner to approve with PD-P3-RECORD-INDEX-SPEC-01: the entry for the Owner (09-open-decisions.md)
+  @S-P3-05-11
+  Scenario: Grants and revocations are registered only by an explicit act of the Owner
+    Given a grant or a revocation that the Owner approved in a pull request, and records that match their index
+    When the Owner runs the entry for it, also while the engine is running
+    Then it is registered from the approved content, and success is reported only once the index is written. Without a valid proof nothing takes effect, and a normal start registers nothing

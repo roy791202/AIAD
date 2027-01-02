@@ -192,3 +192,17 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     Given a PR for which any rule of the confirmation cannot be shown to hold, or whose target branch was ever changed
     When the verifier runs the tool
     Then no success is written, and the reason is told without any credential
+
+  # Decided by the Owner 2027-01-02: D-P3-28, D-P3-30 and D-P3-31 (09-open-decisions.md)
+  @S-P3-01-30
+  Scenario: The confirmation tool only checks unless it is asked to write
+    Given a PR for which every rule of the confirmation holds, and a run that does not ask for writing
+    When the verifier runs the tool
+    Then nothing is written to the platform, the result of every rule is printed, and no file and no output holds the credential
+
+  # Decided by the Owner 2027-01-02: D-P3-29 (09-open-decisions.md)
+  @S-P3-01-31
+  Scenario: A workflow that refers to files outside the approved folders is not confirmed
+    Given a required workflow that refers to a file outside the folders that the Owner approved, or whose references cannot be told
+    When the verifier runs the tool and asks it to write
+    Then no success is written, and the result says which rule does not hold

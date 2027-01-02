@@ -121,3 +121,17 @@ Feature: Post-merge, reconcile and idempotency against real PR state (P3-B)
     Given a normal start with a record file missing, or an act of creation where any record file exists
     When it is run
     Then it refuses, and no file is created or changed
+
+  # Decided by the Owner 2027-01-02: D-P3-27, an index of the record files (09-open-decisions.md)
+  @S-P3-04-18
+  Scenario: Record files that do not match their index stop everything
+    Given a record file that is shorter than its index says or differs from it, or an index that is missing or damaged
+    When the assembly starts, or is about to send or to reconcile
+    Then nothing is sent, no record file is changed and the Owner is told which file does not match
+
+  # Detail for the Owner to approve with PD-P3-RECORD-INDEX-SPEC-01: after an interruption (09-open-decisions.md)
+  @S-P3-04-19
+  Scenario: An interruption between a record and its index can be continued
+    Given complete record lines that were written right before an interruption, and an index without them
+    When the assembly starts again
+    Then the index is brought up to date, no record file is changed, and the records are still compared with each other before anything is sent
