@@ -134,6 +134,10 @@ impl FileSystemPort for StdFileSystem {
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         fs::remove_file(path).map_err(|e| map_io(e, path))
     }
+
+    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
+        crate::std_folder_identity::folder_identity(Path::new(path)).map_err(|e| map_io(e, path))
+    }
 }
 
 #[cfg(test)]

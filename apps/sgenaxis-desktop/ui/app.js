@@ -2703,6 +2703,7 @@
       if (btnCancel) btnCancel.disabled = true;
       const liveGate =
         msg.indexOf("Live 未核准") >= 0 ||
+        msg.indexOf("沒有啟動工具") >= 0 ||
         msg.indexOf("路徑無效") >= 0 ||
         msg.indexOf("agent_active") >= 0;
       const busy =
@@ -2720,6 +2721,12 @@
       setAgentStatus(
         liveGate ? "Agent：Live 已拒絕" : "Agent：錯誤／待對帳"
       );
+      // PD-SETTINGS-LIVE-SWITCH-01: the host may have ended Live; show what it has now.
+      try {
+        await refreshProjectBinding();
+      } catch (_) {
+        /* the reason above stays */
+      }
     }
   }
 

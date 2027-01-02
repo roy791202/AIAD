@@ -201,6 +201,9 @@ impl FileSystemPort for Blocked {
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         self.files.remove_file(path)
     }
+    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
+        self.files.folder_identity(path)
+    }
 }
 
 /// PD-SETTINGS-LIVE-SWITCH-01: off has no exception.

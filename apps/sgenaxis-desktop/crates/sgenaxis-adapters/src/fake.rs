@@ -23,6 +23,7 @@ pub struct FakeFileSystem {
     inner: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     write_ops: Arc<Mutex<u64>>,
     mkdir_ops: Arc<Mutex<u64>>,
+    folders: Arc<Mutex<HashMap<String, Result<String, PortError>>>>,
 }
 
 impl FakeFileSystem {
@@ -38,6 +39,13 @@ impl FakeFileSystem {
     pub fn seed(&self, path: &str, contents: impl AsRef<[u8]>) {
         let mut map = self.inner.lock().expect("fake fs lock");
         map.insert(Self::key(path), contents.as_ref().to_vec());
+    }
+
+    /// What [`FileSystemPort::folder_identity`] gives for `path` from now on. Without it every
+    /// path is a folder of its own, also if nothing is in it.
+    pub fn set_folder_identity(&self, path: &str, identity: Result<&str, PortError>) {
+        let mut folders = self.folders.lock().expect("fake fs folders lock");
+        folders.insert(Self::key(path), identity.map(String::from));
     }
 
     /// Number of [`FileSystemPort::write_atomic`] calls since construction.
@@ -154,6 +162,16 @@ impl FileSystemPort for FakeFileSystem {
         } else {
             Err(PortError::NotFound(path.into()))
         }
+    }
+
+    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
+        let folders = self
+            .folders
+            .lock()
+            .map_err(|e| PortError::Other(e.to_string()))?;
+        let key = Self::key(path);
+        let as_usual = || Ok(format!("folder:{}", key.to_ascii_lowercase()));
+        folders.get(&key).cloned().unwrap_or_else(as_usual)
     }
 }
 

@@ -2,7 +2,8 @@
 //!
 //! Whether a tool may really be run is decided by the settings of the host at that moment. They
 //! stay locked until the tool is started, so Live cannot end in between: a start is either
-//! before that, or refused. [`DispatchHost`] is given the tool for this one start only.
+//! before that, or refused. Last of all the host looks whether the project folder is still the one
+//! for which the user turned Live on. [`DispatchHost`] is given the tool for this one start only.
 
 use eluslot_host::{same_project, CompositionRoot};
 
@@ -46,14 +47,14 @@ pub(crate) fn start_checked<A: Start>(
     start: fn(&mut DispatchHost, A) -> Result<StartRunResult, String>,
 ) -> Result<StartRunResult, String> {
     // Locked until the run is started; always the settings before the dispatch.
-    let root = host.inner.lock().map_err(|_| poison_host())?;
-    let live = check(&root, &mut args)?;
+    let mut root = host.inner.lock().map_err(|_| poison_host())?;
     let mut dispatch = app.host.lock().map_err(|_| poison_dispatch())?;
+    let live = check(&mut root, &mut args)?;
     dispatch.start_with(live, |dispatch| start(dispatch, args))
 }
 
 /// Binds the project. Gives the tool if it is to be run for real, and refuses if it may not.
-fn check<A: Start>(root: &CompositionRoot, args: &mut A) -> Result<Option<LiveTool>, String> {
+fn check<A: Start>(root: &mut CompositionRoot, args: &mut A) -> Result<Option<LiveTool>, String> {
     let settings = root.host_settings();
     let asked = resolve_bound_project_root(args.project_root().as_deref(), settings)?;
     let (dry_run, provider) = (args.dry_run(), args.provider());
@@ -70,8 +71,11 @@ fn check<A: Start>(root: &CompositionRoot, args: &mut A) -> Result<Option<LiveTo
         ));
     }
     *args.project_root() = Some(bound.to_string());
-    Ok(Some(match provider {
+    let tool = match provider {
         ProviderDto::Cli => LiveTool::Cli(settings.cli_settings_for_exec()),
         ProviderDto::Mcp => LiveTool::Mcp(settings.agent.mcp.clone()),
-    }))
+    };
+    root.check_live_folder()
+        .map_err(|ended| format!("沒有啟動工具：{ended}"))?;
+    Ok(Some(tool))
 }

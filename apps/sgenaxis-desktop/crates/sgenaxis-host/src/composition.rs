@@ -170,6 +170,11 @@ impl CompositionRoot {
         self.settings.end_live_now()
     }
 
+    /// See [`SettingsStore::check_live_folder`].
+    pub fn check_live_folder(&mut self) -> Result<(), String> {
+        self.settings.check_live_folder(self.ports.fs.as_ref())
+    }
+
     /// See [`SettingsStore::check_file_known`].
     pub fn check_settings_file_known(&self) -> Result<(), HostError> {
         self.settings.check_file_known()

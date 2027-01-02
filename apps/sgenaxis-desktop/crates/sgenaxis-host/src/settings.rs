@@ -157,6 +157,11 @@ pub struct HostSettings {
     /// When true, selected CLI path + MCP endpoint must be activatable to persist.
     #[serde(default)]
     pub agent_active: bool,
+    /// PD-SETTINGS-LIVE-SWITCH-01: the project folder for which the user turned Live on, as
+    /// [`FileSystemPort::folder_identity`] tells it from others. Only [`SettingsStore`] sets it;
+    /// empty without Live.
+    #[serde(default)]
+    pub live_folder: String,
 }
 
 impl Default for HostSettings {
@@ -175,6 +180,7 @@ impl HostSettings {
             board_path: String::new(),
             agent: AgentSettingsDocument::defaults(),
             agent_active: false,
+            live_folder: String::new(),
         }
     }
 
@@ -268,6 +274,7 @@ impl HostSettings {
     pub fn revoke_agent_live(&mut self) {
         self.agent_active = false;
         self.agent.cli.live_approved = false;
+        self.live_folder.clear();
     }
 
     /// CLI settings for EXEC with `live_approved` mirrored from `agent_active`.
@@ -335,6 +342,31 @@ pub fn same_project(one: &str, other: &str) -> bool {
     plain(one) == plain(other)
 }
 
+fn live_ended(why: &str) -> String {
+    format!("Live 已關閉，因為{why}。要再使用，請確認專案與工具後，到設定重新開啟 Live。")
+}
+
+fn unknown_folder(error: &PortError) -> &'static str {
+    match error {
+        PortError::NotFound(_) => "找不到專案資料夾",
+        _ => "無法確認專案資料夾",
+    }
+}
+
+/// Why the project folder is not the one for which the user turned Live on. Without Live or a
+/// project there is nothing to ask: no tool is started then.
+fn live_folder_problem(fs: &dyn FileSystemPort, settings: &HostSettings) -> Option<&'static str> {
+    let project = settings.bound_project_root().filter(|_| settings.agent_active)?;
+    if settings.live_folder.is_empty() {
+        return Some("還沒有確認過這個專案資料夾");
+    }
+    match fs.folder_identity(project) {
+        Ok(folder) if folder == settings.live_folder => None,
+        Ok(_) => Some("專案資料夾已經不是開啟 Live 時的那一個"),
+        Err(e) => Some(unknown_folder(&e)),
+    }
+}
+
 impl SettingsStore {
     pub fn path(&self) -> &str {
         &self.path
@@ -385,6 +417,10 @@ impl SettingsStore {
         if store.settings.agent_active {
             if let Some(problem) = live_problem(fs, &store.settings) {
                 store.turn_live_off(&problem);
+            } else if let Some(why) = live_folder_problem(fs, &store.settings) {
+                store.settings.revoke_agent_live();
+                store.differs_from_file = true;
+                store.live_notice = Some(live_ended(why));
             }
         }
         store
@@ -447,12 +483,25 @@ impl SettingsStore {
         }
     }
 
-    /// PD-SETTINGS-LIVE-SWITCH-01: the user turned Live on for one project and one tool. With
-    /// another one it is off, in the same change; gives the notice that says so.
-    fn end_live_with_its_target(&self, next: &mut HostSettings) -> Option<String> {
-        if !(self.settings.agent_active && next.agent_active) {
-            return None;
+    /// PD-SETTINGS-LIVE-SWITCH-01: the user turns Live on for one project folder and one tool.
+    /// With another one it is off, in the same change; gives the notice that says so.
+    fn settle_live(
+        &self,
+        fs: &dyn FileSystemPort,
+        next: &mut HostSettings,
+    ) -> Result<Option<String>, HostError> {
+        next.live_folder.clear();
+        if !next.agent_active {
+            return Ok(None);
         }
+        if !self.settings.agent_active {
+            if let Some(project) = next.bound_project_root() {
+                let folder = fs.folder_identity(project);
+                next.live_folder = folder.map_err(|e| HostError::LiveFolder(unknown_folder(&e).into()))?;
+            }
+            return Ok(None);
+        }
+        next.live_folder.clone_from(&self.settings.live_folder);
         let (before, after) = (&self.settings.agent.cli, &next.agent.cli);
         let why = if !same_project(&self.settings.project_root, &next.project_root) {
             "換了專案"
@@ -460,13 +509,29 @@ impl SettingsStore {
             || before.selected_config() != after.selected_config()
         {
             "換了工具或它的執行檔"
+        } else if let Some(why) = live_folder_problem(fs, next) {
+            why
         } else {
-            return None;
+            return Ok(None);
         };
         next.revoke_agent_live();
-        Some(format!(
-            "Live 已關閉，因為{why}。要再使用，請到設定重新開啟 Live。"
-        ))
+        Ok(Some(live_ended(why)))
+    }
+
+    /// PD-SETTINGS-LIVE-SWITCH-01: before a tool is started. If the project folder is not the one
+    /// for which the user turned Live on, Live ends; gives the notice that says so.
+    pub fn check_live_folder(&mut self, fs: &dyn FileSystemPort) -> Result<(), String> {
+        let Some(why) = live_folder_problem(fs, &self.settings) else {
+            return Ok(());
+        };
+        let mut next = self.settings.clone();
+        next.revoke_agent_live();
+        // Off in any case. What could not be stored is found again at the next start.
+        if self.update_unasked(fs, next).is_err() {
+            self.end_live_now();
+        }
+        self.live_notice = Some(live_ended(why));
+        Err(live_ended(why))
     }
 
     /// PD-SETTINGS-LIVE-SWITCH-01: Live is off at once for this session, without the file. The
@@ -491,7 +556,7 @@ impl SettingsStore {
         mut next: HostSettings,
     ) -> Result<(), HostError> {
         self.check_file_known()?;
-        let live_ended = self.end_live_with_its_target(&mut next);
+        let live_ended = self.settle_live(fs, &mut next)?;
         // The settings in memory change only when they are on the disk.
         next.validate_with_fs(fs)?;
         if self.copy_first {
@@ -518,7 +583,7 @@ impl SettingsStore {
         if !self.differs_from_file {
             return self.update_and_save(fs, next);
         }
-        let live_ended = self.end_live_with_its_target(&mut next);
+        let live_ended = self.settle_live(fs, &mut next)?;
         next.validate_with_fs(fs)?;
         self.settings = next;
         self.live_notice = live_ended.or(self.live_notice.take());
@@ -585,6 +650,7 @@ mod tests {
             board_path: String::new(),
             agent: AgentSettingsDocument::defaults(),
             agent_active: false,
+            live_folder: String::new(),
         };
         assert!(bad.validate().is_err());
     }

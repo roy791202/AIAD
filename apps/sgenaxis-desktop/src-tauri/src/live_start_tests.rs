@@ -5,15 +5,15 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use eluslot_adapters::{FakeFileSystem, FakeProcess};
-use eluslot_ports::{PortError, ProcessId, ProcessOutput, ProcessPort};
+use eluslot_adapters::{FakeFileSystem, FakeProcess, StdFileSystem};
+use eluslot_ports::{FileSystemPort, PortError, ProcessId, ProcessOutput, ProcessPort};
 use serde_json::json;
 
 use super::agent_paths_tests::{args, main_window};
 use super::start_settings_tests::{boot, stored};
 use super::*;
 use crate::dto::ChunkDto;
-use crate::tool_path::test_folder::TempFolder;
+use crate::tool_path::{link_folder, test_folder::TempFolder};
 
 /// The project that the settings of the tests are bound to.
 const PROJECT: &str = "/work/one";
@@ -108,6 +108,10 @@ fn live_app() -> App {
     stored(&files, "codex", &tool);
     let host = boot(&files);
     assert!(host.inner.lock().unwrap().host_settings().agent_active);
+    app_of(temp, files, tool, host)
+}
+
+fn app_of(temp: TempFolder, files: FakeFileSystem, tool: String, host: HostState) -> App {
     let tools = Tools {
         fake: FakeProcess::new(),
         started: Arc::default(),
@@ -328,6 +332,142 @@ fn live_is_for_the_open_project_only() {
     }
 }
 
+/// Files in memory, but the folders of the computer.
+#[derive(Clone)]
+struct RealFolders(FakeFileSystem);
+
+impl FileSystemPort for RealFolders {
+    fn exists(&self, path: &str) -> Result<bool, PortError> {
+        self.0.exists(path)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, PortError> {
+        self.0.read_to_string(path)
+    }
+    fn read(&self, path: &str) -> Result<Vec<u8>, PortError> {
+        self.0.read(path)
+    }
+    fn write_atomic(&self, path: &str, contents: &[u8]) -> Result<(), PortError> {
+        self.0.write_atomic(path, contents)
+    }
+    fn create_dir_all(&self, path: &str) -> Result<(), PortError> {
+        self.0.create_dir_all(path)
+    }
+    fn is_file(&self, path: &str) -> Result<bool, PortError> {
+        self.0.is_file(path)
+    }
+    fn remove_file(&self, path: &str) -> Result<(), PortError> {
+        self.0.remove_file(path)
+    }
+    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
+        StdFileSystem::new().folder_identity(path)
+    }
+}
+
+/// The ways in which another folder comes to the path of the project.
+type Replace = (&'static str, fn(&Path));
+const REPLACES: [Replace; 3] = [
+    ("the link leads to another folder", |temp| {
+        #[cfg(windows)]
+        fs::remove_dir(temp.join("project")).unwrap();
+        #[cfg(unix)]
+        fs::remove_file(temp.join("project")).unwrap();
+        link_folder(&temp.join("project"), &temp.join("other"));
+    }),
+    ("a new folder", |temp| {
+        fs::rename(temp.join("project"), temp.join("old")).unwrap();
+        fs::create_dir(temp.join("project")).unwrap();
+    }),
+    ("no folder", |temp| fs::rename(temp.join("project"), temp.join("old")).unwrap()),
+];
+
+#[test]
+fn no_tool_is_started_in_another_folder_at_the_path_of_the_project() {
+    for (name, run) in ROUTES {
+        for (at, (how, replace)) in REPLACES.into_iter().enumerate() {
+            let temp = TempFolder::new();
+            let (real, other) = (temp.0.join("real"), temp.0.join("other"));
+            let project = temp.0.join("project");
+            fs::create_dir(&real).unwrap();
+            fs::create_dir(&other).unwrap();
+            match at {
+                0 => link_folder(&project, &real),
+                _ => fs::create_dir(&project).unwrap(),
+            }
+            let files = RealFolders(FakeFileSystem::new());
+            let tool = temp.program("codex");
+            stored(&files.0, "codex", &tool);
+            let host = boot(&files);
+            let app = app_of(temp, files.0.clone(), tool, host);
+            let path = project.to_str().unwrap();
+            app.change_project(path).unwrap();
+            app.change_agent(json!({ "activate": true })).unwrap();
+
+            // Work in the folder is no reason.
+            let one = run(&app, ProviderDto::Cli, false, None).unwrap();
+            fs::write(project.join("new.txt"), b"").unwrap();
+            fs::rename(project.join("new.txt"), project.join("renamed.txt")).unwrap();
+            app.finish(one.run_id);
+            let two = run(&app, ProviderDto::Cli, false, Some(path)).unwrap();
+
+            // A job that is running goes on.
+            replace(&app.temp.0);
+            app.finish(two.run_id);
+            assert_eq!(app.started().len(), 2);
+            let restarted = boot(&files);
+            assert!(!restarted.inner.lock().unwrap().host_settings().agent_active);
+            let said = run(&app, ProviderDto::Cli, false, None).unwrap_err();
+            assert!(said.contains("沒有啟動工具：Live 已關閉"), "{name}, {how}: {said}");
+            app.nothing_is_wired();
+            {
+                let root = app.host.inner.lock().unwrap();
+                assert!(!root.host_settings().agent_active, "{how}");
+                assert!(said.ends_with(&root.start_notice().unwrap()));
+            }
+            for (_, again) in ROUTES {
+                for provider in [ProviderDto::Cli, ProviderDto::Mcp] {
+                    let said = again(&app, provider, false, Some(path)).unwrap_err();
+                    assert!(said.contains("Live 未核准"), "{said}");
+                }
+            }
+            assert_eq!(app.started().len(), 2, "{name}, {how}");
+            // The user can say yes to the folder that is there now.
+            let on = app.change_agent(json!({ "activate": true }));
+            if how == "no folder" {
+                assert!(on.unwrap_err().contains("找不到專案資料夾"));
+            } else {
+                on.unwrap();
+                let three = run(&app, ProviderDto::Cli, false, None).unwrap();
+                app.finish(three.run_id);
+                assert_eq!(app.started().len(), 3);
+            }
+            if at == 0 {
+                fs::remove_dir(&project).or_else(|_| fs::remove_file(&project)).unwrap();
+            }
+        }
+    }
+}
+
+/// The start waits for the work of another command; the folder is looked at after that.
+#[test]
+fn the_folder_is_looked_at_last() {
+    for (name, run) in ROUTES {
+        let app = live_app();
+        let dispatch = app.app.host.lock().unwrap();
+        std::thread::scope(|scope| {
+            let late = scope.spawn(|| run(&app, ProviderDto::Cli, false, None));
+            // It has the settings now.
+            while app.host.inner.try_lock().is_ok() {
+                std::thread::yield_now();
+            }
+            app.files.set_folder_identity(PROJECT, Ok("another one"));
+            drop(dispatch);
+            let said = late.join().unwrap().unwrap_err();
+            assert!(said.contains("Live 已關閉"), "{name}: {said}");
+        });
+        assert!(app.started().is_empty());
+    }
+}
+
 #[test]
 fn without_a_project_nothing_is_started() {
     for (_, run) in ROUTES {
@@ -418,7 +558,11 @@ fn product(text: &str) -> String {
 }
 
 fn sources() -> Vec<(String, String)> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    sources_in("src")
+}
+
+fn sources_in(folder: &str) -> Vec<(String, String)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(folder);
     let files = fs::read_dir(folder).unwrap().map(|file| file.unwrap().path());
     let named = files.map(|path| {
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
@@ -515,4 +659,47 @@ fn only_the_dispatch_has_what_starts_a_tool() {
         let mut made = code.lines().filter(|l| l.contains("LiveTool::") && !l.ends_with(") => {"));
         assert!(file == "live_start.rs" || made.next().is_none(), "{file}");
     }
+}
+
+/// Everything in the program itself that can start another program, and why it needs no
+/// `start_checked`. If this fails, something new does: an AI tool is started only by the
+/// dispatch, for a command that goes through `start_checked`.
+#[test]
+fn all_that_starts_a_program_is_known() {
+    let known = [
+        // Runs `cargo` for a test of the candidate; no command gets there.
+        ("dispatch.rs", "guard_run_capture_process", ".start("),
+        // The report of this repository, in Python.
+        ("pd_report_call.rs", "", "Command"),
+        ("pd_report_call.rs", "", "process::"),
+        ("pd_report_call.rs", "run_pd_report", "Command"),
+        // Only the number of this process, for a name.
+        ("pd_report_call.rs", "reserve_output_dir", "process::"),
+        // Passes a start of the dispatch on, after it looked at the program.
+        ("tool_path.rs", "start", ".start("),
+    ];
+    let mut sources = sources();
+    // Only in the tests.
+    let lib = &sources.iter().find(|(name, _)| name == "lib.rs").unwrap().1;
+    assert!(!lib.contains("mod mcp_stdio"));
+    sources.retain(|(name, _)| name != "mcp_stdio.rs");
+    sources.extend(sources_in("../crates/sgenaxis-host/src"));
+    let mut found = BTreeSet::new();
+    for (file, text) in &sources {
+        let mut inside = String::new();
+        for line in code(text).lines() {
+            if let Some((_, rest)) = line.split_once("fn ") {
+                inside = rest.split(['(', '<']).next().unwrap().to_owned();
+            }
+            for what in ["Command", "process::", "ports.process", ".start(", ".spawn(", "::start("] {
+                let is_word = what != "Command" || names_call(line, what);
+                let is_other = what == ".start(" && line.contains("span.start()");
+                if line.contains(what) && is_word && !is_other {
+                    found.insert((file.clone(), inside.clone(), what));
+                }
+            }
+        }
+    }
+    let known = known.map(|(file, inside, what)| (file.to_owned(), inside.to_owned(), what));
+    assert_eq!(found, known.into());
 }

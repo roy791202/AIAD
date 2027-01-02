@@ -22,6 +22,7 @@ const APP_PART = [
   slice("  async function cmdFileSave() {", "  /**\n   * PD-REMAIN-FILE-QUIT-01"),
   slice("  async function bindPickedProjectRoot(", "  /** Require bound settings.project_root"),
   slice("  function bootSettingsUxMockIfPresent()", "  async function cmdGitRefresh()"),
+  slice("  async function cmdStartDryRun() {", "  async function cmdCancelRun() {"),
   slice("  function setSettingsStatus(", "  function cmdProjectSettings()"),
   slice("  function runCommand(", '  document.querySelectorAll(".menu-wrap")'),
   "function wireCommands() {\n" + slice('  document.querySelectorAll("[data-cmd]")', "  // Empty-state / cross-panel buttons") + "\n}",
@@ -145,6 +146,7 @@ function start(disk, options) {
       if (wasLive && a.activate && !s.agent_active) s.start_notice = ENDED;
       return plain(s);
     }
+    if (command === "start_run") return opts.start(s);
     throw new Error("unexpected command " + command);
   };
   const toasts = [];
@@ -161,6 +163,10 @@ function start(disk, options) {
     documentIdentityController: { invalidate() {} }, unboundProjectMessage: () => "",
     closeMenus() {}, showPanel: (id) => panels.push(id),
     cachedProjectRoot: "", cachedBoardPath: "", cachedAgentActive: false,
+    // For a start of a run.
+    activeRunId: null, btnCancel: null, runPollGeneration: 0, selectedTaskId: null, lastDispatchedWorkItemId: null,
+    requireBoundProjectRoot: () => disk.host.project_root, selectedProvider: () => "cli", clearLog() {}, appendLog() {},
+    setRunClassification: (kind, text) => toasts.push(kind + ": " + text), setAgentStatus() {}, renderBoard() {}, pollRunStream() {},
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -1046,4 +1052,34 @@ test("text in and on the accent colour can be read in every theme, also with an 
   const ground = rule && /background: var\((--color-[a-z]+)\)/.exec(rule[1]);
   assert.ok(ground, "the notice has a fixed colour");
   assert.ok(contrast(hex(new RegExp(ground[1] + ": (#\\w+);").exec(app)[1]), [255, 255, 255]) >= 4.5, "button of the notice");
+});
+
+test("a start that ends Live shows at once that it is off, and why", async () => {
+  const why = "Live 已關閉，因為專案資料夾已經不是開啟 Live 時的那一個。";
+  const h = start(newDisk({ agent_active: true, run_mode: "live" }), {
+    start: (s) => {
+      Object.assign(s, { agent_active: false, run_mode: "dry-run", start_notice: why });
+      throw "沒有啟動工具：" + why;
+    },
+  });
+  await h.openPage();
+  assert.equal(h.live().on, "true");
+  await h.sandbox.cmdStartDryRun();
+  await h.settle();
+  assert.ok(h.toasts.includes("failed: Live 拒絕（可讀）：沒有啟動工具：" + why), h.toasts.join("\n"));
+  assert.deepEqual([h.live().on, noticeShown(h)], ["false", why]);
+  assert.deepEqual(writes(h).map((c) => [c.command, c.args.args.dry_run]), [["start_run", false]]);
+});
+
+test("a start that fails for another reason leaves Live on, also if the host does not answer then", async () => {
+  let gone = false;
+  const h = start(newDisk({ agent_active: true, run_mode: "live" }), {
+    start: () => { gone = true; throw "lease"; },
+    fail: (command) => gone && command === "host_get_settings" && "gone",
+  });
+  await h.openPage();
+  await h.sandbox.cmdStartDryRun();
+  await h.settle();
+  assert.equal(h.live().on, "true");
+  assert.ok(h.toasts.some((t) => t.startsWith("failed: ") && t.includes("lease")), h.toasts.join("\n"));
 });
