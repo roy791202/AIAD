@@ -939,8 +939,10 @@ test("one click starts one run, for real also while the folder is still checked"
     h.sandbox.invoke = (command, args) => { if (command === "start_run") asked.push(args.args.dry_run); return real(command, args); };
     const first = h.sandbox.cmdStartDryRun();
     await h.settle();
-    await h.sandbox.cmdStartDryRun();
-    await h.sandbox.cmdStartDryRun();
+    for (let i = 0; i < 2; i++) {
+      h.sandbox.cmdStartDryRun();
+      await h.settle();
+    }
     assert.deepEqual(asked, [dry]);
     assert.equal(h.messages().includes("正在確認專案資料夾，接著啟動工具"), !dry);
     assert.match(h.messages(), /正在啟動，請稍候/);
