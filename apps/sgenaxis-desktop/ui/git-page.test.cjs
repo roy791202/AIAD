@@ -269,6 +269,46 @@ test("an unsaved ignore list stays over a refresh, other pages and other project
   assert.equal(ignoreText(h), "second draft\n");
 });
 
+test("a project that git cannot read does not show the draft of another one", async () => {
+  const h = await ignorePage();
+  h.type("git-ux-ignore", "mine/\n");
+  const unread = { status: "not_run" };
+  h.host.dto = unread;
+  await h.refresh();
+  assert.equal(h.textarea("git-ux-ignore").readonly, true);
+  assert.equal(h.textarea("git-ux-ignore-kept").value, "mine/\n", "still the same project");
+  h.bind("C:/work/empty");
+  await h.refresh();
+  assert.equal(h.get("#git-ux-path").textContent, "C:/work/empty");
+  assert.ok(!h.view().includes("mine/"));
+  assert.match(h.view(), /讀不到 Git 狀態/);
+  assert.equal(h.button("SETTINGS-IGNORE").disabled, true);
+  h.bind(REPO);
+  h.host.dto = ignored(REPO, "one/\n", "i1");
+  await h.refresh();
+  assert.equal(ignoreText(h), "mine/\n");
+});
+
+test("after a project change the page is about the new project, and an open approval about its own", async () => {
+  const h = await ignorePage();
+  h.type("git-ux-ignore", "mine/\n");
+  h.get("#git-ux-ignore").value = "mine/\n";
+  h.click("SETTINGS-IGNORE");
+  const second = "C:/work/second";
+  h.bind(second);
+  h.host.dto = ignored(second, "second/\n", "s1");
+  await h.refresh();
+  assert.equal(h.asked.at(-1), second);
+  await h.approve();
+  assert.deepEqual([h.saves[0].repo, h.saves[0].expected_digest], [REPO, "i1"]);
+  assert.equal(ignoreText(h), "second/\n");
+  assert.ok(!/尚未儲存/.test(h.view()));
+  h.bind(REPO);
+  h.host.dto = ignored(REPO, "mine/\n", "i2");
+  await h.refresh();
+  assert.ok(!/尚未儲存/.test(h.view()), "the draft was saved");
+});
+
 test("while typing the page says that the ignore list is not saved", async () => {
   const h = await ignorePage();
   const line = () => h.get("#git-ux-ignore-state").textContent, discard = h.get("#git-ux-ignore-discard");

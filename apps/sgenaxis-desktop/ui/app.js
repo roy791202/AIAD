@@ -2835,7 +2835,8 @@
     const payload = extra && typeof extra === "object" ? extra : { branch: extra };
     pendingGitWrite = {
       op: op,
-      repo: payload.repo,
+      // What is approved is for this project, also when another one is opened meanwhile.
+      repo: payload.repo || gitRepoArg(),
       branch: payload.branch,
       stash: payload.stash,
       message: payload.message,
@@ -3264,7 +3265,7 @@
       return;
     }
     const op = pendingGitWrite.op;
-    const repo = gitRepoArg();
+    const repo = pendingGitWrite.repo;
     try {
       if (op === "commit") {
         const msgEl = document.getElementById("git-approve-message");
@@ -3391,7 +3392,7 @@
         const page = window.EluSlotGitUxMock;
         hideGitApprove();
         // The box can hold more than the page; a failed save keeps it.
-        if (page) page.ignoreEdited(ignore);
+        if (page) page.ignoreEdited(ignore, repo);
         const dto = await saveGitFile(
           "git_write_ignore",
           { repo: repo, ignore: ignore, expected_digest: digest, approved: true },
@@ -3402,7 +3403,7 @@
           }
         );
         if (dto && dto.ok) {
-          if (page) page.ignoreSaved(ignore);
+          if (page) page.ignoreSaved(ignore, repo);
           toast(".gitignore 已儲存");
           await cmdGitRefresh();
           showGitPushStatus(dto.message, false);
@@ -4123,7 +4124,7 @@
           return files.find((f) => f.path === path);
         });
         const ok = !!(dto && dto.ok);
-        if (ok && window.EluSlotGitUxMock) window.EluSlotGitUxMock.draftSaved(path, args.contents);
+        if (ok && window.EluSlotGitUxMock) window.EluSlotGitUxMock.draftSaved(path, args.contents, repo);
         toast(ok ? "Conflict save 完成" : "Conflict save 失敗（未假裝成功）");
         await cmdGitRefresh();
         showGitPushStatus(
@@ -4279,11 +4280,7 @@
     const empty = document.getElementById("git-empty");
     const diffBody = document.getElementById("git-diff-body");
     const diffTitle = document.getElementById("git-diff-title");
-    const repoEl = document.getElementById("git-repo");
 
-    if (repoEl && dto.repo && !repoEl.value.trim()) {
-      repoEl.value = dto.repo;
-    }
     if (branchEl) {
       branchEl.textContent = "分支：" + (dto.branch || "（分離 HEAD／未知）");
     }
@@ -4425,6 +4422,7 @@
       document.getElementById("git-ux-root")
     ) {
       window.EluSlotGitUxMock.applyLive({
+        root: gitRepoArg(),
         entries: [],
         recent_commits: [],
         ahead: 0,
@@ -5015,8 +5013,6 @@
       cachedProjectRoot = trimmed;
       if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
       updateToolbarBinding(cachedProjectRoot);
-      const repoEl = document.getElementById("git-repo");
-      if (repoEl && !repoEl.value.trim()) repoEl.value = cachedProjectRoot;
       const statusEl = document.getElementById("status-project");
       if (statusEl) statusEl.textContent = "專案：" + cachedProjectRoot;
     } else {

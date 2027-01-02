@@ -63,12 +63,13 @@ async function harness({ dto = summary(), diff, write = () => ({ ok: true, messa
   const saves = [];
   const questions = [];
   const copied = [];
+  const asked = [];
   const sandbox = {
     navigator: { clipboard: { writeText: async (text) => { clipboard?.(); copied.push(text); } } },
     document, console, setTimeout, clearTimeout,
     cachedProjectRoot: REPO,
     invoke: async (command, payload) => {
-      if (command === "git_workbench_summary") return host.dto;
+      if (command === "git_workbench_summary") { asked.push(payload.repo); return host.dto; }
       if (command === "git_workbench_diff") return host.diff(payload);
       assert.match(command, /^git_write_(conflict_save|ignore|stage_hunk|stage_file|unstage_file)$/);
       saves.push({ command, ...payload.args });
@@ -96,9 +97,10 @@ async function harness({ dto = summary(), diff, write = () => ({ ok: true, messa
     listeners.click.forEach((fn) => fn({ target }));
   };
   return {
-    get, view, click, saves, questions, host, copied,
+    get, view, click, saves, questions, host, copied, asked,
     state: () => sandbox.EluSlotGitUxMock.getState(),
     refresh: sandbox.api.cmdGitRefresh,
+    bind: (root) => { sandbox.cachedProjectRoot = root; },
     boot: () => sandbox.EluSlotGitUxMock.boot("dirty"),
     type: (id, value) => {
       const target = get("#" + id);
