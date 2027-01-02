@@ -24,15 +24,15 @@ const REDO = [
 const BODY = { tagName: "BODY" };
 
 /** One window: the real key handler and commands. `host` has the history of the selection. */
-function open({ standalone = false, mode = "designer", embedded = false, dialog = false, host = { undo: 0, redo: 0 } } = {}) {
-  const calls = [], said = [];
+function open({ standalone = false, mode = "designer", embedded = false, dialog = false, approve = false, host = { undo: 0, redo: 0 } } = {}) {
+  const calls = [], said = [], closed = [];
   let listener;
   const box = {
     console, Promise, String, Array, Object, JSON, Set, inspector: null, CMD_LABELS: {}, pendingGitWrite: null,
     isUiDesignStandalone: () => standalone,
     isUiDesignWindowOpen: () => standalone || embedded,
     uidesignChromeMode: mode,
-    closeMenus() {}, showPanel() {}, selectWorkItem() {}, boardTasks: () => [], lastBoard: null,
+    closeMenus: () => closed.push(1), showPanel() {}, selectWorkItem() {}, boardTasks: () => [], lastBoard: null,
     toast: (m) => said.push(m), setStatus: () => {},
     cachedProjectRoot: "C:\\p", activeRunId: null, UIDESIGN_DESIGN_REL: "design/main.sgendesign", DESIGN_GRID_DEFAULT: 8,
     designDoc: { nodes: ["full"], meta: {} }, designDirty: false,
@@ -47,7 +47,12 @@ function open({ standalone = false, mode = "designer", embedded = false, dialog 
     document: {
       addEventListener: (type, fn) => { assert.equal(type, "keydown"); listener = fn; },
       getElementById: () => null, querySelectorAll: () => [],
-      querySelector: (sel) => { assert.match(sel, /^dialog/); return dialog ? {} : null; },
+      // The two boxes that can ask: a dialog, and the Git approval that is part of its panel.
+      querySelector: (sel) => {
+        if (sel === "dialog[open]") return dialog ? {} : null;
+        assert.equal(sel, "#panel-git:not([hidden]) #git-approve:not([hidden])");
+        return approve ? {} : null;
+      },
     },
   };
   vm.createContext(box);
@@ -71,7 +76,7 @@ function open({ standalone = false, mode = "designer", embedded = false, dialog 
     await settle();
     return own;
   };
-  return { box, calls, said, press, host, nodes: () => box.designDoc.nodes.length };
+  return { box, calls, said, closed, press, host, nodes: () => box.designDoc.nodes.length };
 }
 
 test("main: the keys undo and redo the selection, and do nothing at either end", async () => {
@@ -131,7 +136,52 @@ test("editor: newer changes are not undone", async () => {
   w.box.designDoc.nodes.push("new");
   await w.press(UNDO[0]);
   assert.deepEqual([...w.box.designDoc.nodes], ["new"]);
-  assert.match(w.said[0], /文件或專案已變更/);
+  assert.deepEqual(w.said, [], "by key it is nothing to undo");
+  assert.ok(w.box.runCommand);
+  w.box.runCommand("uidesign.recovery.undo");
+  assert.match(w.said[0], /文件或專案已變更/, "the button still says why");
+  assert.deepEqual([...w.box.designDoc.nodes], ["new"]);
+});
+
+test("editor: while a run is on, the keys say nothing and the design can be undone afterwards", async () => {
+  const w = open({ standalone: true });
+  w.box.clear();
+  w.box.activeRunId = 7;
+  await w.press(UNDO[0]);
+  assert.deepEqual([w.nodes(), w.said], [0, []]);
+  w.box.activeRunId = null;
+  await w.press(UNDO[0]);
+  assert.equal(w.nodes(), 1);
+});
+
+test("nothing is undone behind the Git approval; the embedded editor is in front of it", async () => {
+  const w = open({ approve: true, host: { undo: 1, redo: 1 } });
+  for (const key of [...UNDO, ...REDO]) assert.equal(await w.press(key), false);
+  assert.deepEqual([w.calls, w.said], [[], []]);
+  const e = open({ approve: true, embedded: true });
+  e.box.clear();
+  await e.press(UNDO[0]);
+  assert.equal(e.nodes(), 1);
+  // The box is where the selector looks for it.
+  const html = read("index.html");
+  const panel = html.slice(html.indexOf('id="panel-git"'), html.indexOf('id="panel-settings"'));
+  assert.match(panel, /id="git-approve" hidden/);
+});
+
+test("with Alt the keys are characters, not undo", async () => {
+  for (const key of [...UNDO, ...REDO]) {
+    const w = open({ host: { undo: 1, redo: 1 } });
+    assert.equal(await w.press({ ...key, altKey: true }), true);
+    assert.deepEqual([w.calls, w.said, w.closed], [[], [], []]);
+  }
+});
+
+test("the keys close an open menu, as the other shortcuts do", async () => {
+  for (const key of [UNDO[0], REDO[0], REDO[3]]) {
+    const w = open();
+    await w.press(key);
+    assert.equal(w.closed.length, 1);
+  }
 });
 
 test("preview: the keys do nothing", async () => {
