@@ -16479,16 +16479,20 @@
    * Without anything to undo (or redo) nothing happens.
    */
   function undoByKey(ev, redo) {
-    if (isTextField(ev.target)) return;
+    // Ctrl+Alt is AltGr: that types a character.
+    if (ev.altKey || isTextField(ev.target)) return;
     ev.preventDefault();
     closeMenus();
     if (document.querySelector("dialog[open]")) return;
     if (isUiDesignWindowOpen()) {
-      const can = redo ? UidesignRecovery.canRedo : UidesignRecovery.canUndo;
-      if (uidesignChromeMode !== "designer" || !can(designRecoveryHistory)) return;
+      if (uidesignChromeMode !== "designer") return;
+      // Asked first, because the command says why it cannot and gives the history up.
+      if (UidesignRecovery.obstacle(designRecoveryHistory, designRecoveryLive(), redo ? "redo" : "undo")) return;
       runCommand(redo ? "uidesign.recovery.redo" : "uidesign.recovery.undo");
       return;
     }
+    // The Git approval is no dialog element. On another panel nobody sees it.
+    if (document.querySelector("#panel-git:not([hidden]) #git-approve:not([hidden])")) return;
     if (!invoke) return;
     // One key after the other, so that each of them sees what the one before has left.
     editKeyTurn = editKeyTurn.then(async function () {

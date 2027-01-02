@@ -140,6 +140,8 @@ test("editor: newer changes are not undone", async () => {
   assert.ok(w.box.runCommand);
   w.box.runCommand("uidesign.recovery.undo");
   assert.match(w.said[0], /文件或專案已變更/, "the button still says why");
+  w.box.runCommand("uidesign.recovery.undo");
+  assert.match(w.said[1], /目前沒有可復原/);
   assert.deepEqual([...w.box.designDoc.nodes], ["new"]);
 });
 
