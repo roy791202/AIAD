@@ -8,7 +8,8 @@ use eluslot_authority::adapters::seam::{CommandRunner, Secret, SecretSource};
 use eluslot_authority::ports::PortError;
 use serde_json::Value;
 
-const REPOSITORY: &str = "roy791202/AIAD";
+/// Also the one in which grants and revocations are approved.
+pub(crate) const REPOSITORY: &str = "roy791202/AIAD";
 const BRANCH: &str = "heads/main";
 const FILE: &str = "apps/sgenaxis-desktop/crates/authority/settings/merge_policy.json";
 
