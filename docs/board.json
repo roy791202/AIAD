@@ -49131,7 +49131,7 @@
       "lightReason": "開發者自測通過，等獨立驗證。",
       "createdAt": "2027-01-02T08:37:58+08:00",
       "startedAt": "2027-01-02T01:49:43+08:00",
-      "updatedAt": "2027-01-02T16:49:43+08:00",
+      "updatedAt": "2027-01-03T02:34:40+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -49152,6 +49152,11 @@
           "at": "2027-01-02T16:49:43+08:00",
           "by": "dev-agent",
           "text": "Git 頁會跟著目前專案切換；已經開著的核准框只用於開啟當時的專案。編輯 .gitignore 時立即標示尚未儲存。實際 App 的檢查全部通過。READY_FOR_TDD。"
+        },
+        {
+          "at": "2027-01-03T02:34:40+08:00",
+          "by": "dev-agent",
+          "text": "第二次獨立驗證退回，已修正，READY_FOR_TDD。取消暫存改用 git reset，只含選取的檔案，所以 skip-worktree 保留，稀疏簽出範圍外的檔案不會顯示成已刪除。App 每一種寫入暫存區的操作都和 git 在成對的儲存庫上比對，包含 skip-worktree、assume-unchanged、intent-to-add、稀疏簽出與稀疏暫存區、檔案與資料夾互換、改名。先前中斷留下的暫存區副本會清掉；唯讀的暫存區檔案與專案外的路徑有中文原因；核准框寫出專案。未測：macOS、Linux 實跑、需要登入的遠端。"
         }
       ],
       "history": [
@@ -49168,6 +49173,13 @@
           "to": "In Review",
           "by": "dev-agent",
           "note": "依驗證結果重做，先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        },
+        {
+          "at": "2027-01-03T02:34:40+08:00",
+          "from": "In Review",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "依第二次驗證結果修正，先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
         }
       ]
     }

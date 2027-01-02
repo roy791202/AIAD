@@ -3123,7 +3123,7 @@
           : op === "unstage-file"
           ? "核准後經 git_write_unstage_file → GitWritePort；只把暫存區裡的 " +
             (payload.path || "") +
-            " 還原成 HEAD（git update-index），不改工作區內容，也不影響其他檔案。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
+            " 還原成 HEAD（git reset），不改工作區內容，也不影響其他檔案。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。與全部取消暫存／衝突中止分開。進行中 merge／rebase／cherry-pick／revert（未合併路徑）誠實失敗（OPERATION_IN_PROGRESS），不以取消暫存清除衝突。已取消暫存路徑為成功 no-op。拒絕則無突變。"
           : op === "stage-hunk"
           ? "核准後經 git_write_stage_hunk → GitWritePort；在暫存區的副本執行 git apply --cached，結果和顯示的相同才寫入暫存區。只處理核對的文字 Hunk；檔案或暫存區在顯示之後已變更就不暫存。不提交、不推送、不加 -A、不加 -- .、不做 reset --hard／--force。binary／rename／截斷 Hunk 與 patch drift 誠實拒絕（不猜測位置）。進行中 merge／rebase／cherry-pick／revert 誠實失敗（OPERATION_IN_PROGRESS）。已經在暫存區的 Hunk 會直接說明，不當成成功。拒絕則無突變。"
           : op === "remote-remove"
