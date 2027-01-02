@@ -200,7 +200,7 @@ Feature: Real GitHub platform state is authoritative (read-only) (P3-A)
     When the verifier runs the tool
     Then nothing is written to the platform, the result of every rule is printed, and no file and no output holds the credential
 
-  # Decided by the Owner 2027-01-02: D-P3-29. Pending Owner decision D-P3-34: only direct references are checked by the tool (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-29 and D-P3-34, only direct references are checked by the tool (09-open-decisions.md)
   @S-P3-01-31
   Scenario: A workflow that refers to files outside the approved folders is not confirmed
     Given a required workflow that directly refers to a file outside the folders that the Owner approved, or whose references cannot be told
