@@ -5,7 +5,7 @@
 //! or unclear is a [`Mismatch`], which says which comparison failed; then nothing may be sent
 //! or settled until the Owner has looked at it. Only for merges: nothing else is let through.
 //!
-//! Nothing uses this yet; it is put in front of every start, merge and periodic check by
+//! Only how often an operation was turned down is used so far; the rest is put in front of every start, merge and periodic check by
 //! PD-P3-DA-ASSEMBLY-03.
 use crate::record_files::{Current, RecordFile, RecordFiles, Records};
 use crate::settlement::{Settlement, SettlementKind};
@@ -153,6 +153,23 @@ pub fn standings(
         settled: None,
     });
     settled(&records, &said, operations.collect())
+}
+
+/// How often the executor turned this operation down for certain, from the audit. Every time it
+/// was reserved and released again has to be in there; otherwise nobody can tell.
+pub(crate) fn rejections(files: &RecordFiles, key: &str) -> Result<usize, Mismatch> {
+    let records = files.read()?;
+    let said = Said::all(&records)?;
+    let rejections = said.get(key).map_or(0, |said| said.rejections);
+    let is_reserved = usize::from(records.operations.current.contains_key(key));
+    if rejections + is_reserved != reservations(&records, key) {
+        return Err(Mismatch::about(
+            Comparison::OperationsAndAudit,
+            key,
+            "the audit does not tell how often it was turned down",
+        ));
+    }
+    Ok(rejections)
 }
 
 /// What one event says. An event of the engine names its cause only by its texts, so they are

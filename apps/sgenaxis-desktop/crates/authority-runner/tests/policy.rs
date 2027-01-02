@@ -1129,7 +1129,7 @@ fn s_p3_06_5_policy_command_is_checked() {
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 13);
+    assert_eq!(files.len(), 15);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -1150,6 +1150,8 @@ fn s_p3_08_10_reads_no_other_file() {
             assert!(!name.starts_with("include"), "{file}: {name}");
             assert!(!name.contains("Fake") && !name.contains("InMemory"));
             let with_files = [
+                "alone.rs",
+                "assembly.rs",
                 "gh_runner.rs",
                 "local_stop.rs",
                 "record_files.rs",

@@ -6,8 +6,11 @@
 //! repository that is not listed, a value that is not known and the local stop all end in a
 //! denied request.
 //!
-//! Only `gh_runner` starts a program, and nothing here uses it yet.
+//! `assembly` puts it all together, and only from what is real. Only `gh_runner` starts a
+//! program.
 #![deny(unsafe_code)]
+pub mod alone;
+pub mod assembly;
 pub mod clock;
 pub mod comparison;
 pub mod enablement;

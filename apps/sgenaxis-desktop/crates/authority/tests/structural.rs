@@ -604,8 +604,9 @@ fn named_executor(files: &[SourceFile]) -> Vec<String> {
     found
 }
 
-/// Only its own file names it, so it has no second name there or anywhere else that the other
-/// checks would overlook. Another file that is to use it has to be reviewed here.
+/// Only its own file and the one that puts the engine together name it, so it has no second
+/// name there or anywhere else that the other checks would overlook. Another file that is to
+/// use it has to be reviewed here.
 #[test]
 fn s_p3_04_15_only_one_file_names_the_executor() {
     let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority-runner/src");
@@ -617,6 +618,10 @@ fn s_p3_04_15_only_one_file_names_the_executor() {
         "adapters/github/merge.rs: struct GitHubMergeExecutor <",
         "adapters/github/merge.rs: > GitHubMergeExecutor <",
         "adapters/github/merge.rs: for GitHubMergeExecutor <",
+        // Something has to hand it to the engine. It is brought in by its own name, and made
+        // once, as one of the ports of `execute` (PD-P3-DA-ASSEMBLY-01).
+        "assembly.rs: : GitHubMergeExecutor ;",
+        "assembly.rs: mut GitHubMergeExecutor :",
     ];
     assert_eq!(named_executor(&files), own);
     for code in [
@@ -630,6 +635,7 @@ fn s_p3_04_15_only_one_file_names_the_executor() {
         for file in [
             "adapters/github/merge.rs",
             "app/execute.rs",
+            "assembly.rs",
             "comparison.rs",
         ] {
             let mut more = files.clone();

@@ -72,7 +72,7 @@ impl PolicyPort for RunningPolicy<'_> {
 }
 
 /// SHA-256 of the file as it is stored, in small letters.
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     let hash = Sha256::digest(bytes);
     hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
