@@ -126,7 +126,7 @@ write: not asked for
 
 /// Shared with the engine, which compares the text as a whole.
 #[test]
-fn s_p3_01_30_written_as_the_engine_expects() {
+fn s_p3_01_29_written_as_the_engine_expects() {
     let samples = include_str!("../../authority/tests/samples/confirmations.json");
     let samples: Value = serde_json::from_str(samples).unwrap();
     for sample in samples["good"].as_array().unwrap() {
@@ -184,7 +184,7 @@ fn s_p3_01_30_written_as_the_engine_expects() {
 }
 
 #[test]
-fn s_p3_01_30_too_long_is_not_cut() {
+fn s_p3_01_29_too_long_is_not_cut() {
     for (length, state) in [(104, HOLDS), (105, UNCLEAR)] {
         let mut site = Site::good();
         // "v1 pr=7 base= runs=11.1" and "12.1" are 23 characters, the name fills up the rest.
@@ -337,7 +337,7 @@ fn s_p3_01_30_without_the_basics_nothing_is_checked() {
 }
 
 #[test]
-fn s_p3_01_30_a_tool_of_an_unknown_commit_shows_nothing() {
+fn s_p3_01_29_a_tool_of_an_unknown_commit_shows_nothing() {
     for built_of in ["", "main", &TOOL[..39]] {
         let mut site = Site::good();
         site.built_of = built_of.into();
@@ -349,7 +349,7 @@ fn s_p3_01_30_a_tool_of_an_unknown_commit_shows_nothing() {
 // --- Step 1 and 2 ------------------------------------------------------------------------------
 
 #[test]
-fn s_p3_01_30_pull_request_is_open() {
+fn s_p3_01_29_pull_request_is_open() {
     cases(
         OPEN,
         NOT,
@@ -361,7 +361,7 @@ fn s_p3_01_30_pull_request_is_open() {
 }
 
 #[test]
-fn s_p3_01_30_target_was_never_changed() {
+fn s_p3_01_29_target_was_never_changed() {
     for list in ["events", "timeline"] {
         let path = list_of(&format!("issues/7/{list}"));
         for event in [
@@ -400,7 +400,7 @@ fn s_p3_01_30_target_was_never_changed() {
 }
 
 #[test]
-fn s_p3_01_30_each_run_belongs_to_this_pull_request_alone() {
+fn s_p3_01_29_each_run_belongs_to_this_pull_request_alone() {
     let other = |site: &mut Site, state: &str| {
         let mut other = site.pull().clone();
         (other["number"], other["state"]) = (json!(6), json!(state));
@@ -462,7 +462,7 @@ fn s_p3_01_30_each_run_belongs_to_this_pull_request_alone() {
 // --- Step 3 ------------------------------------------------------------------------------------
 
 #[test]
-fn s_p3_01_30_history_was_never_rewritten() {
+fn s_p3_01_29_history_was_never_rewritten() {
     for kind in ["force_push", "branch_deletion"] {
         let path = activity_path("main", kind);
         let entry = |branch: &str, kind: &str| json!([{ "id": 1, "ref": format!("refs/heads/{branch}"), "activity_type": kind }]);
@@ -485,7 +485,7 @@ fn s_p3_01_30_history_was_never_rewritten() {
 }
 
 #[test]
-fn s_p3_01_30_pull_request_leaves_the_sources_alone() {
+fn s_p3_01_29_pull_request_leaves_the_sources_alone() {
     let path = list_of("pulls/7/files");
     let file = |site: &mut Site, file: Value| site.at(&path)[0] = file;
     for name in [
@@ -547,7 +547,7 @@ fn s_p3_01_30_pull_request_leaves_the_sources_alone() {
 }
 
 #[test]
-fn s_p3_01_30_sources_are_those_of_main() {
+fn s_p3_01_29_sources_are_those_of_main() {
     let changed = |path: &str| {
         let mut files = FILES.to_vec();
         match files.iter_mut().find(|(name, _)| *name == path) {
@@ -624,7 +624,7 @@ fn s_p3_01_30_sources_are_those_of_main() {
 
 /// The target branch can be another one than `main`; both have to be the same there.
 #[test]
-fn s_p3_01_30_another_target_has_the_sources_of_main() {
+fn s_p3_01_29_another_target_has_the_sources_of_main() {
     let main = "6666666666666666666666666666666666666666";
     let on_release = |files: &[(&str, &str)]| {
         let mut site = Site::good();
@@ -651,7 +651,7 @@ fn s_p3_01_30_another_target_has_the_sources_of_main() {
 }
 
 #[test]
-fn s_p3_01_30_target_did_not_touch_the_sources_since() {
+fn s_p3_01_29_target_did_not_touch_the_sources_since() {
     let commit = list_of(&format!("commits/{NOW}"));
     let files = |files: Value| json!({ "sha": NOW, "files": files });
     for file in [
@@ -716,7 +716,7 @@ fn s_p3_01_30_target_did_not_touch_the_sources_since() {
 // --- Step 4 and 5 ------------------------------------------------------------------------------
 
 #[test]
-fn s_p3_01_30_every_required_check_succeeded() {
+fn s_p3_01_29_every_required_check_succeeded() {
     let path = jobs_path(11);
     let ended = |site: &mut Site, status: &str, how: Value| {
         let job = &mut site.at(&jobs_path(11))["jobs"][0];
@@ -776,7 +776,7 @@ fn s_p3_01_30_every_required_check_succeeded() {
 
 /// The engine goes by the run that started last, so this is about the same one.
 #[test]
-fn s_p3_01_30_the_latest_run_counts() {
+fn s_p3_01_29_the_latest_run_counts() {
     let with = |change: &dyn Fn(&mut Value)| {
         let mut site = Site::good();
         let mut later = run_of(20, CI);
@@ -837,7 +837,7 @@ fn s_p3_01_30_the_latest_run_counts() {
 }
 
 #[test]
-fn s_p3_01_30_a_gate_needs_its_checks_and_its_confirmation() {
+fn s_p3_01_29_a_gate_needs_its_checks_and_its_confirmation() {
     for field in ["ci", "ci_confirmation"] {
         let mut policy = policy();
         policy["repositories"][0]["evidence_sources"][field] = json!([]);
@@ -852,7 +852,7 @@ fn s_p3_01_30_a_gate_needs_its_checks_and_its_confirmation() {
 }
 
 #[test]
-fn s_p3_01_30_nothing_changed_meanwhile() {
+fn s_p3_01_29_nothing_changed_meanwhile() {
     let pull = format!("{REPO}/pulls/7");
     let head = format!("{REPO}/git/ref/heads/main");
     let later = |path: &str, change: &dyn Fn(&mut Value)| {
@@ -1024,7 +1024,7 @@ fn s_p3_01_31_without_a_list_nothing_is_shown() {
 // --- Answers that are not what was asked for -----------------------------------------------
 
 #[test]
-fn s_p3_01_30_lists_are_whole_and_say_everything_once() {
+fn s_p3_01_29_lists_are_whole_and_say_everything_once() {
     let more = Value::Array(vec![json!({ "event": "labeled" }); 101]);
     let path = list_of("issues/7/events");
     cases(
@@ -1061,7 +1061,7 @@ fn s_p3_01_30_lists_are_whole_and_say_everything_once() {
 }
 
 #[test]
-fn s_p3_01_30_commits_of_the_target_are_limited_and_end_there() {
+fn s_p3_01_29_commits_of_the_target_are_limited_and_end_there() {
     let commits = |count: usize| {
         let mut site = Site::good();
         let mut all: Vec<String> = (1..count).map(|i| format!("{i:040x}")).collect();
@@ -1094,7 +1094,7 @@ fn s_p3_01_30_commits_of_the_target_are_limited_and_end_there() {
 
 /// Started in the same second, and one of them was run again: which was the last one?
 #[test]
-fn s_p3_01_30_runs_of_the_same_second() {
+fn s_p3_01_29_runs_of_the_same_second() {
     for attempt in [1, 2] {
         let mut site = Site::good();
         let mut old = run_of(5, CI);
@@ -1109,7 +1109,7 @@ fn s_p3_01_30_runs_of_the_same_second() {
 
 /// Also if something does not hold: a text that is cut, or too long, says nothing.
 #[test]
-fn s_p3_01_30_too_long_is_not_written_as_failure_either() {
+fn s_p3_01_29_too_long_is_not_written_as_failure_either() {
     let mut site = Site::good();
     let base = "b".repeat(118);
     site.pull()["base"]["ref"] = json!(base);
