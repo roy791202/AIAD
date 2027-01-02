@@ -652,6 +652,11 @@ fn s_p3_08_2_checklist_names_what_is_checked() {
         "engine-not-set",
         "`rust-windows`",
         "重新簽發",
+        "`In Review`",
+        "[PD-EXAMPLE-ENABLE-01]",
+        "另一個帳號",
+        "Approve",
+        "最後一個 commit",
     ] {
         assert!(steps.contains(said), "{said}");
     }
