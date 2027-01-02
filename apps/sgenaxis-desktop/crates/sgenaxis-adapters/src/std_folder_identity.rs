@@ -1,13 +1,13 @@
 //! PD-SETTINGS-LIVE-SWITCH-01: which folder is at a path now, as the file system knows it.
 
 use std::fs::Metadata;
-use std::io::{Error, ErrorKind, Result};
+use std::io::{Error, Result};
 use std::path::Path;
 
 fn check_folder(about: &Metadata) -> Result<()> {
     match about.is_dir() {
         true => Ok(()),
-        false => Err(Error::new(ErrorKind::Other, "not a folder")),
+        false => Err(Error::other("not a folder")),
     }
 }
 
