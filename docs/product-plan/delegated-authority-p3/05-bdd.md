@@ -174,7 +174,7 @@ Feature: Real GitHub platform state is authoritative (read-only)
     When the verifier runs the tool
     Then nothing is written to the platform, the result of every rule is printed, and no file and no output holds the credential
 
-  # Decided by the Owner 2027-01-02: D-P3-29. Pending Owner decision D-P3-34: only direct references are checked by the tool (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-29 and D-P3-34, only direct references are checked by the tool (09-open-decisions.md)
   Scenario: S-P3-01-31 A workflow that refers to files outside the approved folders is not confirmed
     Given a required workflow that directly refers to a file outside the folders that the Owner approved, or whose references cannot be told
     When the verifier runs the tool and asks it to write
@@ -444,7 +444,7 @@ Feature: Real authority source — issuance, verification, revocation
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
 
-  # Pending Owner decision D-P3-33: who runs it, and whether it works while the local stop is set (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-33, the approval counts and not who runs it, also while the local stop is set (09-open-decisions.md)
   Scenario: S-P3-05-11 Grants and revocations are registered only as the Owner approved them
     Given a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index
     When the entry for it is run, also while the engine is running or the local stop is set

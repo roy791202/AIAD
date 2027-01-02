@@ -76,7 +76,7 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
 
-  # Pending Owner decision D-P3-33: who runs it, and whether it works while the local stop is set (09-open-decisions.md)
+  # Decided by the Owner 2027-01-02: D-P3-33, the approval counts and not who runs it, also while the local stop is set (09-open-decisions.md)
   @S-P3-05-11
   Scenario: Grants and revocations are registered only as the Owner approved them
     Given a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index
