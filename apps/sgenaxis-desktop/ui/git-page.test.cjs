@@ -367,3 +367,20 @@ test("an ignore list draft can be copied when the file cannot be edited any more
   assert.deepEqual(h.copied, ["mine/\n"]);
   assert.ok(!/git-ux-ignore-kept/.test(h.view()));
 });
+
+test("the approval box names the project that it is for", async () => {
+  const h = await ignorePage();
+  h.type("git-ux-ignore", "mine/\n");
+  h.click("SETTINGS-IGNORE");
+  const box = h.get("#git-approve-project");
+  assert.equal(box.textContent, "專案：" + REPO);
+  // Another project is opened while the box is there.
+  h.bind("C:/work/other");
+  h.host.dto = ignored("C:/work/other", "two/\n", "i9");
+  await h.refresh();
+  assert.equal(box.textContent, "專案：" + REPO);
+  await h.approve();
+  assert.equal(h.saves[0].repo, REPO);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "index.html"), "utf8"),
+    /id="git-approve-project"/);
+});

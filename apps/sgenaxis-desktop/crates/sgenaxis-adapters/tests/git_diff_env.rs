@@ -1,13 +1,13 @@
-//! PD-GIT-PAGE-BUTTONS-01: the diff of the Git page with the variables that change a diff.
+//! PD-GIT-PAGE-BUTTONS-01: the Git page with the variables that change what git does.
 //! Alone in its program, because the variables are those of the whole process.
 
 use std::process::Command;
 
-use eluslot_adapters::StdGit;
-use eluslot_ports::GitPort;
+use eluslot_adapters::{StdGit, StdGitWrite};
+use eluslot_ports::{GitPort, GitWriteApproval, GitWritePort};
 
 #[test]
-fn variables_of_the_user_do_not_change_the_diff() {
+fn variables_of_the_user_do_not_change_the_result() {
     let folder = std::env::temp_dir().join(format!("eluslot-git-env-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     let git = |args: &[&str]| {
@@ -26,6 +26,17 @@ fn variables_of_the_user_do_not_change_the_diff() {
     std::env::set_var("GIT_DIFF_OPTS", "-u0");
     std::env::set_var("GIT_EXTERNAL_DIFF", "false");
     let shown = show();
+    // And an entry that is unstaged is the named one.
+    std::env::set_var("GIT_LITERAL_PATHSPECS", "1");
+    let write = StdGitWrite::new();
+    let approval = GitWriteApproval::granted();
+    write
+        .unstage_file(folder.to_str().unwrap(), "a.txt", approval)
+        .unwrap();
+    let left = StdGit::new()
+        .index_entry(folder.to_str().unwrap(), "a.txt")
+        .unwrap();
+    assert_eq!(left, None);
     std::fs::remove_dir_all(&folder).unwrap();
     assert_eq!(shown.unwrap(), expected);
 }

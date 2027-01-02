@@ -3895,7 +3895,7 @@ fn perform_git_write_conflict_save(
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if conflict_path_out_of_scope(path) {
-        return Err("conflict paths outside the project are out of scope".into());
+        return Err(eluslot_adapters::git_write::PATH_OUTSIDE_PROJECT.into());
     }
     if path.trim().is_empty() {
         return Ok(GitWriteResultDto {
@@ -6581,9 +6581,9 @@ mod git_ui_tests {
         let empty = perform_git_write_conflict_save(&w, "/r", "  ", never, true).unwrap();
         assert!(!empty.ok);
         let widen = perform_git_write_conflict_save(&w, "/r", ".", never, true).unwrap_err();
-        assert!(widen.contains("out of scope"));
+        assert!(widen.contains("專案內"));
         let above = perform_git_write_conflict_save(&w, "/r", "-d/../a", never, true).unwrap_err();
-        assert!(above.contains("out of scope"));
+        assert!(above.contains("專案內"));
 
         let kept = || Ok(None);
         let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", kept, true).unwrap();

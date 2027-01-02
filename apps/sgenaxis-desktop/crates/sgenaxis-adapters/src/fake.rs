@@ -2025,7 +2025,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "stage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         let mut st = self
@@ -2070,7 +2070,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "unstage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         let mut st = self
@@ -2118,7 +2118,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "stage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         if content_hash.trim().is_empty() {
@@ -2176,7 +2176,7 @@ impl GitWritePort for FakeGitWrite {
         }
         if crate::git_write::conflict_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "conflict paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         let mut st = self

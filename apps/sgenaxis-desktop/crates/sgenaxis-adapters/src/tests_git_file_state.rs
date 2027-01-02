@@ -749,6 +749,40 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_git_was_told_to_leave_alone_meanwhile_is_not_staged() {
+        for flag in ["--skip-worktree", "--assume-unchanged"] {
+            let repo = Repo::new();
+            repo.write("a.txt", "1\n");
+            repo.commit();
+            repo.write("a.txt", "2\n");
+            let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+            repo.git(&["update-index", flag, "a.txt"]);
+            let before = repo.index_bytes();
+            let digest = source_sha256(b"2\n");
+            let error = repo.stage_shown("a.txt", &patch, &digest, &repo.entry("a.txt"));
+            let error = error.expect_err(flag);
+            assert!(error.contains("暫存區在顯示之後已變更"), "{error}");
+            assert!(repo.index_bytes() == before, "{flag}");
+        }
+    }
+
+    #[test]
+    fn a_rename_is_not_unstaged_over_a_file_that_came_meanwhile() {
+        let repo = Repo::new();
+        repo.write("f", "1\n");
+        repo.commit();
+        fs::remove_file(repo.0.join("f")).unwrap();
+        repo.write("f/a", "1\n");
+        repo.write("f/b", "other\n");
+        repo.git(&["add", "-A"]);
+        let before = repo.index_bytes();
+        let git = StdGitWrite::new();
+        let done = crate::std_git_hunk::unstage_nested_rename(&git, repo.path(), "f/a", "f");
+        assert!(done.unwrap_err().to_string().contains("已變更"));
+        assert!(repo.index_bytes() == before);
+    }
+
+    #[test]
     fn nobody_else_writes_the_index_while_a_hunk_is_staged() {
         let repo = Repo::new();
         repo.write("a.txt", "1\n");
@@ -872,7 +906,7 @@ mod tests {
             let refused = repo
                 .stage_shown(rel, &patch, &digest, "100644 1")
                 .unwrap_err();
-            assert!(refused.contains("out of scope"), "{rel}: {refused}");
+            assert!(refused.contains("專案內"), "{rel}: {refused}");
         }
         assert_eq!(repo.staged_names(), "");
 
@@ -921,7 +955,7 @@ mod tests {
             ("diff.mnemonicPrefix", "true"),
             ("diff.external", "false"),
             ("diff.own.command", "false"),
-            ("diff.own.textconv", "sed s/1/9/"),
+            ("diff.own.textconv", "sed s/3/9/"),
             ("diff.relative", "true"),
             ("diff.suppressBlankEmpty", "true"),
             ("diff.wsErrorHighlight", "all"),

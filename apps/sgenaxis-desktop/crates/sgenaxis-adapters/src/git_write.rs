@@ -356,6 +356,9 @@ pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// A path that is refused before git is asked.
+pub const PATH_OUTSIDE_PROJECT: &str = "只接受專案內單一檔案的路徑，沒有變更。";
+
 pub(crate) const HUNK_ALREADY_STAGED: &str = "這個區塊已經在暫存區，這次沒有暫存任何內容。";
 
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).

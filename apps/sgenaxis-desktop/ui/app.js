@@ -2854,6 +2854,8 @@
     const box = document.getElementById("git-approve");
     const title = document.getElementById("git-approve-title");
     const lede = document.getElementById("git-approve-lede");
+    const project = document.getElementById("git-approve-project");
+    if (project) project.textContent = "專案：" + pendingGitWrite.repo;
     const msgWrap = document.getElementById("git-approve-msg-wrap");
     const remoteWrap = document.getElementById("git-approve-remote-wrap");
     const refWrap = document.getElementById("git-approve-refspec-wrap");

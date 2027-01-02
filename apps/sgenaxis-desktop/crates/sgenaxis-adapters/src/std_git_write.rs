@@ -57,9 +57,10 @@
 //!   with `OPERATION_IN_PROGRESS`. Empty / `..` paths fail honestly; a name like `-A`
 //!   is an ordinary one. Already-staged path → success no-op. Missing path fails
 //!   honestly. A file with a folder in its place: only its removal is staged.
-//! - Unstage-file: `git update-index --index-info` with what HEAD has for exactly this
-//!   path, and for the former path of a renamed file. Worktree and every other path
-//!   unchanged. Never commit / push / `git add` / `reset`. In-progress merge/rebase/
+//! - Unstage-file: `git reset` of exactly this path, without a folder of the same name, and
+//!   of the former path of a renamed file. Git keeps `skip-worktree` and sets it outside a
+//!   sparse checkout. Worktree and every other path unchanged. Never `.` / commit / push /
+//!   `git add` / `reset --hard`. In-progress merge/rebase/
 //!   cherry-pick/revert fails with `OPERATION_IN_PROGRESS`. Empty / `..` / `.` paths fail
 //!   honestly. Already-unstaged path → success no-op. Missing path fails honestly, and so
 //!   does one whose place in the index a folder or a file of the same name has.
@@ -471,7 +472,7 @@ impl StdGitWrite {
         }
         if crate::git_write::conflict_path_out_of_scope(path) {
             return Err(PortError::Other(
-                "conflict paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         Ok(())
@@ -542,27 +543,6 @@ impl StdGitWrite {
             (path == rel && kind != "tree").then(|| format!("{mode} {object}"))
         });
         Ok(found)
-    }
-
-    /// Sets exactly these paths in the index, `None` removes one. Nothing else changes.
-    fn set_entries(
-        &self,
-        repo: &str,
-        changes: &[(&str, Option<String>, String)],
-    ) -> Result<(), PortError> {
-        let removed = changes.iter().filter(|change| change.1.is_none());
-        let removed = removed.map(|(rel, _, old)| {
-            let id = old.split(' ').nth(1).unwrap_or("");
-            format!("0 {}\t{rel}\0", "0".repeat(id.len()))
-        });
-        let set = changes.iter().filter_map(|(rel, version, _)| {
-            version.as_ref().map(|version| format!("{version}\t{rel}\0"))
-        });
-        let input: String = removed.chain(set).collect();
-        if !input.is_empty() {
-            self.run_stdin(repo, &["update-index", "-z", "--index-info"], &input)?;
-        }
-        Ok(())
     }
 
     /// A file and a folder of the same name cannot both be in the index.
@@ -1283,17 +1263,18 @@ impl GitWritePort for StdGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "stage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         self.require_no_operation(repo)?;
         let git = StdGit::with_program(&self.program);
         let entry = git.index_entry(repo, rel)?;
         let found = Path::new(repo).join(rel).symlink_metadata();
-        if let Some(entry) = entry.as_ref().filter(|entry| !entry.starts_with("160000 ")) {
+        if entry.as_ref().is_some_and(|entry| !entry.starts_with("160000 ")) {
             if found.as_ref().is_ok_and(|found| found.is_dir()) {
                 // A folder has its place now: only the removed file is staged.
-                return self.set_entries(repo, &[(rel, None, entry.clone())]);
+                self.run(repo, &["update-index", "--force-remove", "--", rel])?;
+                return Ok(());
             }
         }
         if entry.is_none() && found.is_err() {
@@ -1318,7 +1299,7 @@ impl GitWritePort for StdGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "unstage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         self.require_no_operation(repo)?;
@@ -1334,21 +1315,36 @@ impl GitWritePort for StdGitWrite {
             let (now, head) = (git.index_entry(repo, path)?, self.head_entry(repo, path)?);
             known |= now.is_some() || head.is_some();
             if now != head {
-                changes.push((path, head, now.unwrap_or_default()));
+                changes.push((path, head.is_some()));
             }
         }
         if !known {
             return Err(missing(rel));
         }
-        let leaving = changes.iter().filter(|change| change.1.is_none());
+        // The ones that HEAD does not have leave the index; the others come back.
+        changes.sort_by_key(|change| change.1);
+        let leaving = changes.iter().filter(|change| !change.1);
         let leaving: Vec<&str> = leaving.map(|change| change.0).collect();
-        for (path, ..) in changes.iter().filter(|change| change.1.is_some()) {
+        for (path, _) in changes.iter().filter(|change| change.1) {
             self.require_place(repo, path, &leaving)?;
         }
         // These paths: index → HEAD. Worktree unchanged, and every other path too.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
-        self.set_entries(repo, &changes)?;
-        Ok(())
+        let files: Vec<&str> = changes.iter().map(|change| change.0).collect();
+        let inside = |file: &str, folder: &str| {
+            file.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+        };
+        match files[..] {
+            [] => Ok(()),
+            [added, removed] if inside(added, removed) || inside(removed, added) => {
+                std_git_hunk::unstage_nested_rename(self, repo, added, removed)
+            }
+            _ => {
+                let args = std_git_hunk::reset_only(&files);
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                self.run(repo, &args).map(|_| ())
+            }
+        }
     }
 
     fn stage_hunk(
@@ -1367,7 +1363,7 @@ impl GitWritePort for StdGitWrite {
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "stage paths outside the project are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         if content_hash.trim().is_empty() {
