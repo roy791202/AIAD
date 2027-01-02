@@ -55,6 +55,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::code_import::{preview_selected, ImportPreview, ImportPreviewRequest};
 use crate::dispatch::DispatchHost;
+use crate::live_start::start_checked;
 use crate::dto::{
     ArchProjectionDto, BatchWorkTagsArgs, BoardView, CommandDescriptor, EditProjectionDto,
     EvidenceSummaryDto, GetEvidenceSummaryArgs, GitBranchDto, GitCommitDto, GitConflictDto,
@@ -123,11 +124,11 @@ impl HostState {
     }
 }
 
-fn poison_dispatch() -> String {
+pub(crate) fn poison_dispatch() -> String {
     "dispatch lock poisoned".into()
 }
 
-fn poison_host() -> String {
+pub(crate) fn poison_host() -> String {
     "host lock poisoned".into()
 }
 
@@ -385,7 +386,7 @@ pub(crate) fn guard_owner_caller_allowed(
 }
 
 /// PD-WIRE-ROOT-01: explicit arg wins; else host settings; unbound → clear error (no `/demo/root`).
-fn resolve_bound_project_root(
+pub(crate) fn resolve_bound_project_root(
     explicit: Option<&str>,
     settings: &HostSettings,
 ) -> Result<String, String> {
@@ -735,42 +736,11 @@ pub fn preflight_live_agent_dispatch(
 pub fn start_run(
     state: State<'_, AppState>,
     host_state: State<'_, HostState>,
-    mut args: StartRunArgs,
+    args: StartRunArgs,
 ) -> Result<StartRunResult, String> {
     // PD-WIRE-ROOT-01 + PD-WIRE-AGENT-01 + PD-REMAIN-LIVE-SPAWN-01 + PD-REMAIN-LIVE-MCP-01:
-    // bind root＋Live gate；Live wires host settings into DispatchHost before EXEC
-    // (CLI→StdProcess／real-spawn；MCP→settings). Never UI→adapters.
-    let (cli_for_live, mcp_for_live) = {
-        let root = host_state.inner.lock().map_err(|_| poison_host())?;
-        let resolved =
-            resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
-        args.project_root = Some(resolved);
-        preflight_live_agent_dispatch(
-            root.host_settings(),
-            root.fs(),
-            args.dry_run,
-            args.provider,
-        )?;
-        let cli = if !args.dry_run && matches!(args.provider, ProviderDto::Cli) {
-            Some(root.host_settings().cli_settings_for_exec())
-        } else {
-            None
-        };
-        let mcp = if !args.dry_run && matches!(args.provider, ProviderDto::Mcp) {
-            Some(root.host_settings().agent.mcp.clone())
-        } else {
-            None
-        };
-        (cli, mcp)
-    };
-    let mut host = state.host.lock().map_err(|_| poison_dispatch())?;
-    if let Some(cli) = cli_for_live {
-        host.wire_cli_live(cli)?;
-    }
-    if let Some(mcp) = mcp_for_live {
-        host.apply_mcp_settings(mcp);
-    }
-    host.start_run(args)
+    // bind root＋Live gate, see `live_start`. Never UI→adapters.
+    start_checked(&state, &host_state, args, DispatchHost::start_run)
 }
 
 /// PD-GUARD-CMD-01: start gate — unapproved／invalid RED → `CODE:detail` in reasons.
@@ -885,11 +855,11 @@ pub fn guard_check_changes(
 #[tauri::command]
 pub fn start_implementation(
     state: State<'_, AppState>,
+    host_state: State<'_, HostState>,
     args: StartImplementationArgs,
 ) -> Result<StartRunResult, String> {
     authorize("start_implementation").map_err(|e| e.to_string())?;
-    let mut host = state.host.lock().map_err(|_| poison_dispatch())?;
-    host.start_implementation(args)
+    start_checked(&state, &host_state, args, DispatchHost::start_implementation)
 }
 
 #[tauri::command]
@@ -8023,6 +7993,10 @@ mod agent_paths_tests {
 #[cfg(test)]
 #[path = "start_settings_tests.rs"]
 mod start_settings_tests;
+
+#[cfg(test)]
+#[path = "live_start_tests.rs"]
+mod live_start_tests;
 
 #[cfg(test)]
 mod document_save_command_tests {

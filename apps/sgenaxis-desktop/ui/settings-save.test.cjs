@@ -816,6 +816,45 @@ test("a save that is still running does not turn Live on again", async () => {
   shows(h, false);
 });
 
+test("a second click while the mode changes does nothing, and after that the switch works again", async () => {
+  for (const on of [true, false]) {
+    for (const fails of [false, true]) {
+      let go;
+      const held = new Promise((done) => { go = done; });
+      const h = start(newDisk(on ? LIVE : undefined), { fail: (command) => fails && command === "host_set_agent_settings" && "no" });
+      await h.openPage();
+      const real = h.sandbox.invoke;
+      h.sandbox.invoke = async (command, args) => {
+        if (command === "host_set_agent_settings") await held;
+        return real(command, args);
+      };
+      const asked = [];
+      const counted = h.sandbox.invoke;
+      h.sandbox.invoke = (command, args) => {
+        if (command === "host_set_agent_settings") asked.push(args.args.activate);
+        return counted(command, args);
+      };
+      await h.liveSwitch();
+      if (!on) await h.pressIn("data-confirm");
+      assert.deepEqual(asked, [!on]);
+      for (let i = 0; i < 2; i++) {
+        await h.liveSwitch();
+        assert.equal(h.dialog(), "", "no question while the first click is on its way");
+      }
+      assert.deepEqual(asked, [!on], "one change for the first click only");
+      go();
+      await h.settle();
+      const now = fails ? on : !on;
+      shows(h, now);
+      assert.deepEqual(asked, [!on]);
+      if (fails) await h.pressIn("data-close");
+      await h.liveSwitch();
+      if (now) assert.deepEqual(asked, [!on, false], "off");
+      else assert.match(h.dialog(), /開啟 Live？/);
+    }
+  }
+});
+
 test("Live is not turned on for something else than the question said", async () => {
   for (const change of [(s) => { s.project_root = "C:/work/other"; }, (s) => { s.agent_cli.selected = "claude"; },
     (s) => { s.agent_cli.codex_path = "C:/other.exe"; }]) {

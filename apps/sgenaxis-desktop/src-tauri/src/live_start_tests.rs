@@ -1,0 +1,517 @@
+//! PD-SETTINGS-LIVE-SWITCH-01: no command starts a tool that the host does not allow now.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use eluslot_adapters::{FakeFileSystem, FakeProcess};
+use eluslot_ports::{PortError, ProcessId, ProcessOutput, ProcessPort};
+use serde_json::json;
+
+use super::agent_paths_tests::{args, main_window};
+use super::start_settings_tests::{boot, stored};
+use super::*;
+use crate::dto::ChunkDto;
+use crate::tool_path::test_folder::TempFolder;
+
+/// The project that the settings of the tests are bound to.
+const PROJECT: &str = "/work/one";
+
+type Route = fn(&App, ProviderDto, bool, Option<&str>) -> Result<StartRunResult, String>;
+
+/// Every command that starts a run. `every_command_that_starts_a_run_is_known` fails if one is
+/// missing here.
+const ROUTES: [(&str, Route); 2] = [
+    ("start_run", |app, provider, dry_run, project| {
+        let args = StartRunArgs {
+            provider,
+            dry_run,
+            work_item_id: Some("w-live".into()),
+            project_root: project.map(Into::into),
+            worktree_fingerprint: Some("fp:live".into()),
+            guard: None,
+        };
+        start_checked(&app.app, &app.host, args, DispatchHost::start_run)
+    }),
+    ("start_implementation", |app, provider, dry_run, project| {
+        let guard = json!({
+            "envelope": {
+                "id": "LIVE-01", "approved": true, "primary_module": "GUARD",
+                "integration_modules": [], "allowed_paths": ["packages/guard/**"],
+                "protected_paths": [], "module_path_prefixes": [["GUARD", "packages/guard"]]
+            },
+            "red": "behavioral",
+            "change_paths": []
+        });
+        let args = StartImplementationArgs {
+            guard: serde_json::from_value(guard).unwrap(),
+            provider,
+            dry_run,
+            work_item_id: Some("w-live".into()),
+            project_root: project.map(Into::into),
+            worktree_fingerprint: Some("fp:live".into()),
+        };
+        start_checked(&app.app, &app.host, args, DispatchHost::start_implementation)
+    }),
+];
+
+type OnStart = Box<dyn Fn() + Send>;
+
+/// Instead of the real programs: remembers what was started, and where.
+#[derive(Clone)]
+struct Tools {
+    fake: FakeProcess,
+    started: Arc<Mutex<Vec<(String, String)>>>,
+    on_start: Arc<Mutex<Option<OnStart>>>,
+}
+
+impl ProcessPort for Tools {
+    fn start(
+        &mut self,
+        program: &str,
+        args: &[&str],
+        cwd: Option<&str>,
+    ) -> Result<ProcessId, PortError> {
+        if let Some(act) = self.on_start.lock().unwrap().as_ref() {
+            act();
+        }
+        let what = (program.to_owned(), cwd.unwrap_or_default().to_owned());
+        self.started.lock().unwrap().push(what);
+        self.fake.start(program, args, cwd)
+    }
+    fn try_wait(&mut self, id: ProcessId) -> Result<Option<i32>, PortError> {
+        self.fake.try_wait(id)
+    }
+    fn cancel(&mut self, id: ProcessId) -> Result<(), PortError> {
+        self.fake.cancel(id)
+    }
+    fn try_read(&mut self, id: ProcessId) -> Result<ProcessOutput, PortError> {
+        self.fake.try_read(id)
+    }
+}
+
+struct App {
+    app: AppState,
+    host: HostState,
+    tools: Tools,
+    tool: String,
+    files: FakeFileSystem,
+    temp: TempFolder,
+}
+
+/// An app with Live on, for the tool `codex` and [`PROJECT`].
+fn live_app() -> App {
+    let temp = TempFolder::new();
+    let files = FakeFileSystem::new();
+    let tool = temp.program("codex");
+    stored(&files, "codex", &tool);
+    let host = boot(&files);
+    assert!(host.inner.lock().unwrap().host_settings().agent_active);
+    let tools = Tools {
+        fake: FakeProcess::new(),
+        started: Arc::default(),
+        on_start: Arc::default(),
+    };
+    let app = AppState::new();
+    let process = tools.clone();
+    app.host
+        .lock()
+        .unwrap()
+        .set_live_process(move || Box::new(process.clone()));
+    App {
+        app,
+        host,
+        tools,
+        tool,
+        files,
+        temp,
+    }
+}
+
+impl App {
+    /// A file that counts as a program, also for the settings.
+    fn program(&self, name: &str) -> String {
+        let path = self.temp.program(name);
+        self.files.seed(&path, b"");
+        path
+    }
+
+    fn started(&self) -> Vec<(String, String)> {
+        self.tools.started.lock().unwrap().clone()
+    }
+
+    /// The program ends, and its run is read to the end.
+    fn finish(&self, run: u64) {
+        let id = self.tools.fake.last_id().unwrap();
+        self.tools.fake.finish(id, 0).unwrap();
+        let mut host = self.app.host.lock().unwrap();
+        let chunks = host.poll_chunks(run).unwrap().chunks;
+        assert!(
+            chunks.iter().any(|c| matches!(
+                c,
+                ChunkDto::Exited { classification, .. } if classification == "success"
+            )),
+            "{chunks:?}"
+        );
+    }
+
+    fn change_agent(&self, change: serde_json::Value) -> Result<SettingsDto, String> {
+        let mut root = self.host.inner.lock().unwrap();
+        let args = args(&root, change);
+        store_agent_settings(&main_window(), &mut root, &args)
+    }
+
+    fn change_project(&self, project: &str) -> Result<SettingsDto, String> {
+        let mut root = self.host.inner.lock().unwrap();
+        store_settings(&mut root, "dark".into(), "en".into(), None, Some(project.into()))
+    }
+
+    fn nothing_is_wired(&self) {
+        let host = self.app.host.lock().unwrap();
+        let cli = host.cli_settings();
+        assert!(!cli.live_approved && cli.codex.path != self.tool, "{cli:?}");
+        let mcp = host.mcp_settings();
+        assert!(mcp.endpoint.is_empty() && mcp.secret_token.is_none());
+    }
+}
+
+/// The ways in which Live ends, and the project that is open then.
+type End = (&'static str, fn(&App), &'static str);
+const ENDS: [End; 5] = [
+    ("off", |app| drop(app.change_agent(json!({ "activate": false })).unwrap()), PROJECT),
+    (
+        "off, and not stored",
+        |app| {
+            // The other change is refused; off is not.
+            let change = json!({ "activate": false, "codex_path": "short-name" });
+            app.change_agent(change).unwrap_err();
+        },
+        PROJECT,
+    ),
+    ("project", |app| drop(app.change_project("/work/two").unwrap()), "/work/two"),
+    (
+        "tool",
+        |app| {
+            let claude = app.program("claude");
+            let change = json!({ "selected": "claude", "claude_path": claude });
+            app.change_agent(change).unwrap();
+        },
+        PROJECT,
+    ),
+    (
+        "path",
+        |app| {
+            let other = app.program("other");
+            app.change_agent(json!({ "codex_path": other })).unwrap();
+        },
+        PROJECT,
+    ),
+];
+
+#[test]
+fn no_command_starts_a_tool_after_live_ended() {
+    for (first, run) in ROUTES {
+        for (how, end, project) in ENDS {
+            let app = live_app();
+            let one = run(&app, ProviderDto::Cli, false, None).unwrap();
+            assert!(!one.dry_run);
+            let started = app.started();
+            assert_eq!(started, [(app.tool.clone(), PROJECT.to_string())]);
+            app.finish(one.run_id);
+            end(&app);
+            app.nothing_is_wired();
+            for (second, again) in ROUTES {
+                for provider in [ProviderDto::Cli, ProviderDto::Mcp] {
+                    for root in [None, Some(PROJECT), Some(project)] {
+                        let said = again(&app, provider, false, root).unwrap_err();
+                        assert!(said.contains("Live 未核准"), "{first}, {how}, {second}: {said}");
+                    }
+                }
+                assert_eq!(app.started(), started, "{first}, {how}, {second}");
+                // To simulate is always possible.
+                let dry = again(&app, ProviderDto::Cli, true, None).unwrap();
+                assert!(dry.dry_run);
+                app.app.host.lock().unwrap().poll_chunks(dry.run_id).unwrap();
+            }
+            assert_eq!(app.started(), started);
+        }
+    }
+}
+
+#[test]
+fn a_tool_is_wired_for_one_start_only() {
+    for (name, run) in ROUTES {
+        let app = live_app();
+        app.nothing_is_wired();
+        let one = run(&app, ProviderDto::Cli, false, None).unwrap();
+        app.nothing_is_wired();
+        // While it runs there is no second one, and that leaves nothing behind either.
+        for provider in [ProviderDto::Cli, ProviderDto::Mcp] {
+            let said = run(&app, provider, false, None).unwrap_err();
+            assert!(said.to_lowercase().contains("busy"), "{name}: {said}");
+            app.nothing_is_wired();
+        }
+        app.finish(one.run_id);
+        // There is no real MCP connection in this version.
+        let said = run(&app, ProviderDto::Mcp, false, None).unwrap_err();
+        assert!(said.contains("NOT RUN"), "{said}");
+        app.nothing_is_wired();
+        let two = run(&app, ProviderDto::Cli, false, None).unwrap();
+        app.finish(two.run_id);
+        assert_eq!(app.started().len(), 2);
+
+        // Without the host there is no start, whatever a command asks for.
+        let mut dispatch = app.app.host.lock().unwrap();
+        for provider in [ProviderDto::Cli, ProviderDto::Mcp] {
+            let args = StartRunArgs {
+                provider,
+                dry_run: false,
+                work_item_id: Some("w-live".into()),
+                project_root: Some(PROJECT.into()),
+                worktree_fingerprint: Some("fp:live".into()),
+                guard: None,
+            };
+            assert!(dispatch.start_run(args).unwrap_err().contains("NOT RUN"));
+        }
+        drop(dispatch);
+        assert_eq!(app.started().len(), 2);
+    }
+}
+
+#[test]
+fn a_running_job_goes_on_when_live_ends() {
+    for (_, run) in ROUTES {
+        for (how, end, _) in ENDS {
+            let app = live_app();
+            let one = run(&app, ProviderDto::Cli, false, None).unwrap();
+            end(&app);
+            let id = app.tools.fake.last_id().unwrap();
+            assert_eq!(app.tools.fake.clone().try_wait(id).unwrap(), None, "{how}");
+            app.tools.fake.push_stdout(id, "still here").unwrap();
+            let mut host = app.app.host.lock().unwrap();
+            let chunks = host.poll_chunks(one.run_id).unwrap().chunks;
+            drop(host);
+            let said = |c: &ChunkDto| matches!(c, ChunkDto::Chunk { text, .. } if text == "still here");
+            assert!(chunks.iter().any(said), "{how}: {chunks:?}");
+            app.finish(one.run_id);
+        }
+    }
+}
+
+#[test]
+fn live_is_for_the_open_project_only() {
+    for (name, run) in ROUTES {
+        let app = live_app();
+        for other in ["/work/two", "/work/one/inner", "/work", "/work/one2", "one"] {
+            let said = run(&app, ProviderDto::Cli, false, Some(other)).unwrap_err();
+            assert!(said.contains("Live 只用於目前開啟的專案"), "{name}: {said}");
+            app.nothing_is_wired();
+            let dry = run(&app, ProviderDto::Cli, true, Some(other)).unwrap();
+            app.app.host.lock().unwrap().poll_chunks(dry.run_id).unwrap();
+        }
+        assert!(app.started().is_empty());
+        for (count, same) in [PROJECT, "/work/one/", " /work/one "].iter().enumerate() {
+            let one = run(&app, ProviderDto::Cli, false, Some(same)).unwrap();
+            app.finish(one.run_id);
+            // In the folder that the user said yes to, as it is written there.
+            assert_eq!(app.started()[count], (app.tool.clone(), PROJECT.to_string()));
+        }
+
+        // The new project is not confirmed, and after that the old one is not any more.
+        app.change_project("/work/two").unwrap();
+        app.change_agent(json!({ "activate": true })).unwrap();
+        run(&app, ProviderDto::Cli, false, Some(PROJECT)).unwrap_err();
+        let two = run(&app, ProviderDto::Cli, false, Some("/work/two")).unwrap();
+        app.finish(two.run_id);
+        assert_eq!(app.started().last().unwrap().1, "/work/two");
+    }
+}
+
+#[test]
+fn without_a_project_nothing_is_started() {
+    for (_, run) in ROUTES {
+        let app = live_app();
+        {
+            let mut root = app.host.inner.lock().unwrap();
+            let mut next = root.host_settings().clone();
+            next.project_root = String::new();
+            root.set_host_settings(next).unwrap();
+        }
+        app.change_agent(json!({ "activate": true })).unwrap();
+        for project in [None, Some(PROJECT), Some("/")] {
+            run(&app, ProviderDto::Cli, false, project).unwrap_err();
+        }
+        assert!(app.started().is_empty());
+    }
+}
+
+/// Live cannot end between the check and the start: while the tool is started, nobody else has
+/// the settings. So it ends before, and then nothing is started, or after the start.
+#[test]
+fn live_does_not_end_between_the_check_and_the_start() {
+    for (name, run) in ROUTES {
+        let app = Arc::new(live_app());
+        let seen = Arc::new(Mutex::new(None));
+        let (inside, result) = (Arc::downgrade(&app), seen.clone());
+        *app.tools.on_start.lock().unwrap() = Some(Box::new(move || {
+            let app = inside.upgrade().unwrap();
+            *result.lock().unwrap() = Some(app.host.inner.try_lock().is_err());
+        }));
+        let one = run(&app, ProviderDto::Cli, false, None).unwrap();
+        assert_eq!(*seen.lock().unwrap(), Some(true), "{name}");
+        *app.tools.on_start.lock().unwrap() = None;
+        app.finish(one.run_id);
+
+        // A start that was asked for before, and comes after the end of Live.
+        let dispatch = app.app.host.lock().unwrap();
+        let settings = app.host.inner.lock().unwrap();
+        std::thread::scope(|scope| {
+            let late = scope.spawn(|| run(&app, ProviderDto::Cli, false, Some(PROJECT)));
+            let mut settings = settings;
+            let off = args(&settings, json!({ "activate": false }));
+            store_agent_settings(&main_window(), &mut settings, &off).unwrap();
+            drop(settings);
+            drop(dispatch);
+            let said = late.join().unwrap().unwrap_err();
+            assert!(said.contains("Live 未核准"), "{name}: {said}");
+        });
+        assert_eq!(app.started().len(), 1);
+    }
+}
+
+#[test]
+fn a_tool_that_is_gone_is_not_started() {
+    for (_, run) in ROUTES {
+        let app = live_app();
+        app.files.remove_file(&app.tool).unwrap();
+        let said = run(&app, ProviderDto::Cli, false, None).unwrap_err();
+        assert!(said.contains("路徑無效"), "{said}");
+        assert!(app.started().is_empty());
+    }
+}
+
+// --- The source ------------------------------------------------------------------------------
+
+/// Without comments and without what is in texts.
+fn code(text: &str) -> String {
+    let lines = text.lines().filter(|line| !line.trim_start().starts_with("//"));
+    let text = lines.collect::<Vec<_>>().join("\n").replace("\\\"", "");
+    text.split('"').step_by(2).collect::<Vec<_>>().join("\"\"")
+}
+
+/// Without the test modules that are in the file itself.
+fn product(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let mut parts = text.split("\n#[cfg(test)]\nmod ");
+    let mut left = parts.next().unwrap().to_owned();
+    for part in parts {
+        let header = part.lines().next().unwrap();
+        let after = match header.ends_with('{') {
+            true => part.split_once("\n}\n").map_or("", |(_, after)| after),
+            false => part,
+        };
+        left.push('\n');
+        left.push_str(after);
+    }
+    left
+}
+
+fn sources() -> Vec<(String, String)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let files = fs::read_dir(folder).unwrap().map(|file| file.unwrap().path());
+    let named = files.map(|path| {
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let text = match path.is_dir() {
+            true => panic!("{name}: look into folders too"),
+            false => fs::read_to_string(&path).unwrap(),
+        };
+        (name, product(&text))
+    });
+    named.filter(|(name, _)| !name.ends_with("_tests.rs")).collect()
+}
+
+/// The functions whose line starts with so many spaces, with their text.
+fn functions(text: &str, indent: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let lines: Vec<&str> = text.lines().collect();
+    for (at, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix(indent).filter(|r| !r.starts_with([' ', '/'])) else {
+            continue;
+        };
+        let Some((_, rest)) = rest.split_once("fn ") else {
+            continue;
+        };
+        let name = rest.split(['(', '<']).next().unwrap().to_owned();
+        let end = format!("{indent}}}");
+        let body = lines[at..].iter().take_while(|line| **line != end);
+        found.push((name, body.copied().collect::<Vec<_>>().join("\n")));
+    }
+    found
+}
+
+fn names_call(text: &str, name: &str) -> bool {
+    let is_part = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| {
+        !text[..at].ends_with(is_part) && !text[at + name.len()..].starts_with(is_part)
+    })
+}
+
+/// If this fails: a new way to start a run has to go through `start_checked`, and into `ROUTES`.
+#[test]
+fn every_command_that_starts_a_run_is_known() {
+    let sources = sources();
+    let dispatch = &sources.iter().find(|(name, _)| name == "dispatch.rs").unwrap().1;
+    // All of `DispatchHost` that comes to a start of EXEC in the end.
+    let methods = functions(dispatch, "    ");
+    let mut starts = BTreeSet::from(["exec.start_run".to_owned()]);
+    loop {
+        let more: Vec<String> = methods
+            .iter()
+            .filter(|(name, text)| {
+                let text = code(text);
+                let body = text.split_once('{').map_or("", |(_, body)| body);
+                !starts.contains(name) && starts.iter().any(|start| names_call(body, start))
+            })
+            .map(|(name, _)| name.clone())
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        starts.extend(more);
+    }
+    let known = ["exec.start_run", "start_run_ungated", "start_run", "start_implementation"];
+    assert_eq!(starts, known.map(String::from).into());
+
+    let mut commands = BTreeSet::new();
+    for (file, text) in &sources {
+        for (name, body) in functions(text, "") {
+            let text_only = code(&body);
+            let inner = text_only.split_once('{').map_or("", |(_, inner)| inner);
+            // `run` only registers the commands.
+            let is_list = file == "lib.rs" && name == "run";
+            if is_list || file == "dispatch.rs" || !known[1..].iter().any(|start| names_call(inner, start)) {
+                continue;
+            }
+            let at = text.find(&format!("fn {name}(")).unwrap();
+            assert!(text[..at].trim_end().ends_with("#[tauri::command]\npub"), "{file}: {name}");
+            assert!(body.contains("    start_checked(&state, &host_state, args, "), "{name}");
+            assert!(!body.contains(".lock()"), "{name}: {body}");
+            commands.insert(name);
+        }
+    }
+    assert_eq!(commands, ROUTES.map(|(name, _)| name.to_owned()).into());
+}
+
+#[test]
+fn only_the_dispatch_has_what_starts_a_tool() {
+    for (file, text) in sources() {
+        let code = code(&text);
+        for what in ["AgentRouter", "AgentAdapter", "StdProcess", "make_cli_adapter", "start_with("] {
+            let is_here = file == "dispatch.rs" || (file == "live_start.rs" && what == "start_with(");
+            assert!(is_here || !code.contains(what), "{file}: {what}");
+        }
+        // Only the check says that the host allowed it.
+        assert!(file == "live_start.rs" || !code.contains("LiveTool("), "{file}");
+    }
+}

@@ -316,6 +316,25 @@ pub struct SettingsStore {
     live_notice: Option<String>,
 }
 
+/// Whether both are the same project folder, only written in another way. Nothing is looked up; if
+/// it is not certain, they are two.
+pub fn same_project(one: &str, other: &str) -> bool {
+    fn plain(path: &str) -> String {
+        let path = path.trim();
+        let path = match cfg!(windows) {
+            true => path.replace('\\', "/").to_ascii_lowercase(),
+            false => path.to_owned(),
+        };
+        let folder = path.trim_end_matches('/');
+        // `/` and `C:/` are folders of their own; `C:` is something else.
+        match folder.is_empty() || folder.ends_with(':') {
+            true => path,
+            false => folder.to_owned(),
+        }
+    }
+    plain(one) == plain(other)
+}
+
 impl SettingsStore {
     pub fn path(&self) -> &str {
         &self.path
@@ -435,7 +454,7 @@ impl SettingsStore {
             return None;
         }
         let (before, after) = (&self.settings.agent.cli, &next.agent.cli);
-        let why = if self.settings.project_root != next.project_root {
+        let why = if !same_project(&self.settings.project_root, &next.project_root) {
             "換了專案"
         } else if before.selected != after.selected
             || before.selected_config() != after.selected_config()

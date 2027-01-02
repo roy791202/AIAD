@@ -53,6 +53,7 @@ use crate::dto::{
     StartRunResult, TaskView, UpsertTaskArgs, ZoneDto, ZoneTitles,
 };
 use crate::git_index_commit::IndexCommitCoordinator;
+use crate::live_start::{Kind, LiveTool};
 
 /// Sample ModuleSpec fixture (same bytes as sgenaxis-spec unit tests).
 const SAMPLE_MODULE_SPEC: &str =
@@ -62,6 +63,8 @@ const SAMPLE_MODULE_SPEC: &str =
 pub struct DispatchHost {
     engine: Engine,
     exec: AgentRouter,
+    /// Makes what starts the programs of Live runs.
+    live_process: Box<dyn Fn() -> Box<dyn ProcessPort> + Send>,
     /// WORK registry + execution leases (PD-EXEC-BIND-01／PD-WORK-01).
     work: WorkspaceService<FakePathProbe, FakeWorkspaceStore>,
     /// GUARD F-A exact-byte input reads, owned by the application host.
@@ -131,6 +134,14 @@ fn guard_session_nonce() -> u64 {
     let bytes = uuid::Uuid::new_v4();
     let mixed = u64::from_be_bytes(bytes.as_bytes()[..8].try_into().expect("UUID prefix is 8 bytes"));
     (mixed % (GUARD_JS_SAFE_INTEGER_MAX - 1)) + 1
+}
+
+/// Without an endpoint nothing is connected to.
+fn no_mcp() -> McpAgentSettings {
+    McpAgentSettings {
+        endpoint: String::new(),
+        ..McpAgentSettings::defaults()
+    }
 }
 
 const GUARD_JS_SAFE_INTEGER_MAX: u64 = (1u64 << 53) - 1;
@@ -306,7 +317,7 @@ impl DispatchHost {
     }
 
     /// Compose Fake Process + unavailable MCP transport.
-    /// DryRun never dials OS; Live CLI needs [`Self::wire_cli_live`] (StdProcess／test ProcessPort).
+    /// DryRun never dials OS; a Live tool comes with [`Self::start_with`] for one start.
     /// Live MCP remains unavailable with [`StubMcpClient`], including with `real-mcp` enabled.
     pub fn new() -> Self {
         Self::with_git_index_port(Arc::new(StdGitIndexCommit::new()))
@@ -327,13 +338,15 @@ impl DispatchHost {
     pub(crate) fn with_git_index_port(port: Arc<dyn GitIndexCommitPort>) -> Self {
         let exec = AgentRouter::new(
             CliAgentAdapter::with_defaults(Box::new(FakeProcess::new())),
-            McpAgentAdapter::with_defaults(Box::new(StubMcpClient)),
+            McpAgentAdapter::new(no_mcp(), Box::new(StubMcpClient)),
         );
         let probe = FakePathProbe::new();
         probe.accept_any_path();
         Self {
             engine: Engine::new(),
             exec,
+            // The path of the tool is checked again at every start (PD-AGENT-LAUNCH-CHECK-01).
+            live_process: Box::new(|| Box::new(crate::tool_path::CheckedStart(StdProcess::new()))),
             work: WorkspaceService::new(probe, FakeWorkspaceStore::new()),
             guard_input_fs: Box::new(StdFileSystem::new()),
             guard_red_process: Box::new(StdProcess::new()),
@@ -446,8 +459,37 @@ impl DispatchHost {
         Self::edit_dto_from(p, "ok", "已清除選取")
     }
 
-    /// PD-REMAIN-LIVE-MCP-01: apply host MCP settings before Live `start_run` (Command path).
-    pub fn apply_mcp_settings(&mut self, settings: McpAgentSettings) {
+    /// Runs `start` with the tool that the host allowed for it. Before and after that there is none,
+    /// so a later start needs the host again. A job that is running keeps its process.
+    pub(crate) fn start_with<T>(
+        &mut self,
+        live: Option<LiveTool>,
+        start: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let wired = match live.map(LiveTool::into_kind) {
+            Some(Kind::Cli(settings)) => {
+                let process = (self.live_process)();
+                self.wire_cli_live_process(settings, process)
+            }
+            Some(Kind::Mcp(settings)) => {
+                self.exec.mcp_mut().apply_settings(settings);
+                Ok(())
+            }
+            None => Ok(()),
+        };
+        let started = wired.and_then(|()| start(self));
+        self.unwire_live();
+        started
+    }
+
+    fn unwire_live(&mut self) {
+        self.exec.cli_mut().apply_settings(CliAgentSettings::defaults());
+        self.exec.mcp_mut().apply_settings(no_mcp());
+    }
+
+    /// PD-REMAIN-LIVE-MCP-01: as [`Self::start_with`] does, and it stays.
+    #[cfg(test)]
+    fn apply_mcp_settings(&mut self, settings: McpAgentSettings) {
         self.exec.mcp_mut().apply_settings(settings);
     }
 
@@ -456,14 +498,9 @@ impl DispatchHost {
         self.exec.mcp().settings()
     }
 
-    /// Apply CLI settings for DryRun (no ProcessPort swap). Secrets stay in settings, not board.
-    pub fn apply_cli_settings(&mut self, settings: CliAgentSettings) {
-        self.exec.cli_mut().apply_settings(settings);
-    }
-
     /// PD-REMAIN-LIVE-SPAWN-01: wire approved CLI + ProcessPort for true EXEC spawn.
     /// Unapproved／empty path → readable `NOT RUN` reject (no silent DryRun compose).
-    pub fn wire_cli_live_process(
+    fn wire_cli_live_process(
         &mut self,
         settings: CliAgentSettings,
         process: Box<dyn ProcessPort>,
@@ -485,11 +522,20 @@ impl DispatchHost {
         self.exec.replace_cli(cli).map_err(|e| e.to_string())
     }
 
-    /// Production Live CLI: StdProcess via EXEC `real-spawn` (never UI→adapter).
-    /// The path of the tool is checked again at every start (PD-AGENT-LAUNCH-CHECK-01).
-    pub fn wire_cli_live(&mut self, settings: CliAgentSettings) -> Result<(), String> {
-        let process = crate::tool_path::CheckedStart(StdProcess::new());
-        self.wire_cli_live_process(settings, Box::new(process))
+    /// As [`Self::start_with`] does, and it stays.
+    #[cfg(test)]
+    pub(crate) fn wire_cli_live(&mut self, settings: CliAgentSettings) -> Result<(), String> {
+        let process = (self.live_process)();
+        self.wire_cli_live_process(settings, process)
+    }
+
+    /// Instead of real programs.
+    #[cfg(test)]
+    pub(crate) fn set_live_process(
+        &mut self,
+        process: impl Fn() -> Box<dyn ProcessPort> + Send + 'static,
+    ) {
+        self.live_process = Box::new(process);
     }
 
     /// Read-only CLI settings currently wired into EXEC.
@@ -716,7 +762,7 @@ impl DispatchHost {
                     if !cli.live_approved {
                         return Err(
                             "Live 未核准：NOT RUN — live_approved／agent_active 未開；\
-                             請先 wire_cli_live（Command 路徑）；秘密不進投影"
+                             請先在設定開啟 Live；秘密不進投影"
                                 .into(),
                         );
                     }

@@ -14,7 +14,7 @@ use super::*;
 use crate::tool_path::link_folder;
 use crate::tool_path::test_folder::TempFolder;
 
-fn boot(files: &(impl FileSystemPort + Clone + 'static)) -> HostState {
+pub(super) fn boot(files: &(impl FileSystemPort + Clone + 'static)) -> HostState {
     let mut ports = BoxedPorts::fake();
     ports.fs = Box::new(files.clone());
     HostState::with_root(
@@ -28,7 +28,7 @@ fn page(root: &CompositionRoot) -> Value {
 }
 
 /// The settings file of an app in which `tool` was used live with the program `path`.
-fn stored(files: &FakeFileSystem, tool: &str, path: &str) -> Vec<u8> {
+pub(super) fn stored(files: &FakeFileSystem, tool: &str, path: &str) -> Vec<u8> {
     let host = boot(files);
     let mut root = host.inner.into_inner().unwrap();
     let mut next = root.host_settings().clone();

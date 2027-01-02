@@ -6,7 +6,7 @@ use eluslot_adapters::{BoxedPorts, FakeFileSystem};
 use eluslot_ports::{FileSystemPort, PathPort, PortError};
 use serde_json::{json, Value};
 
-use crate::settings::{HostSettings, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION};
+use crate::settings::{same_project, HostSettings, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION};
 use crate::{CompositionRoot, APP_NAME};
 
 const TOOLS: [(&str, &str, &str); 4] = [
@@ -629,6 +629,45 @@ fn live_stays_when_something_else_is_saved() {
                 with(pointer, json!(value)),
                 "after a restart"
             );
+        }
+    }
+}
+
+#[test]
+fn another_way_to_write_the_project_is_no_other_project() {
+    let windows = cfg!(windows);
+    for (one, other, same) in [
+        ("/work/one", "/work/one", true),
+        ("/work/one", "/work/one/", true),
+        ("/work/one", " /work/one// ", true),
+        ("/work/one", "/work/One", windows),
+        ("/work/one", "\\work\\one\\", windows),
+        ("C:/work/one", "c:\\Work\\ONE", windows),
+        ("C:/", "C:\\", windows),
+        ("/", "//", false),
+        // Not the same folder, or not certain.
+        ("C:/", "C:", false),
+        ("/", "", false),
+        ("/work/one", "/work/one.", false),
+        ("/work/one", "/work/one2", false),
+        ("/work/one", "/work/two/../one", false),
+        ("/work/one", "/work//one", false),
+        ("/work/k", "/work/\u{212a}", false),
+        ("/work/\u{e9}", "/work/\u{c9}", false),
+        ("", "/work/one", false),
+    ] {
+        assert_eq!(same_project(one, other), same, "{one:?} {other:?}");
+        assert_eq!(same_project(other, one), same, "{other:?} {one:?}");
+        if one == "/work/one" && !other.is_empty() {
+            for save in SAVES {
+                let files = live_files(&own());
+                let mut root = boot(&files);
+                let next = changed(&root, "/project_root", other);
+                save(&mut root, next).unwrap();
+                assert_eq!(root.host_settings().agent_active, same, "{other:?}");
+                assert_eq!(root.start_notice().is_none(), same, "{other:?}");
+                assert_eq!(root.host_settings().project_root, other);
+            }
         }
     }
 }

@@ -30,6 +30,7 @@ mod document_identity;
 mod dto;
 mod git_file_save;
 mod git_index_commit;
+mod live_start;
 #[cfg(test)]
 mod mcp_stdio;
 mod os_random;
