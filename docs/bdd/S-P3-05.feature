@@ -75,3 +75,10 @@ Feature: Real authority source — issuance, verification, revocation (P3-C)
     Given a grant or a request that names the repository in another case or Unicode form than the platform reports
     When it is registered or evaluated
     Then the grant is refused, and the request matches no grant and is DENIED
+
+  # Decided by the Owner 2027-01-02: D-P3-33, the approval counts and not who runs it, also while the local stop is set (09-open-decisions.md)
+  @S-P3-05-11
+  Scenario: Grants and revocations are registered only as the Owner approved them
+    Given a grant or a revocation with or without an approval of the Owner on the platform, and records that match their index
+    When the entry for it is run, also while the engine is running or the local stop is set
+    Then only approved content takes effect, and success is reported only once the index is written. Run again after an interruption, it reports the same registration as done. A normal start registers nothing
