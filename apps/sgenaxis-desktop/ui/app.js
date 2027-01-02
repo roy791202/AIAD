@@ -16538,6 +16538,49 @@
     return cmdEditInvoke("edit_clear", "清除選取");
   }
 
+  /** Fields whose text the browser can undo by itself. */
+  function isTextField(el) {
+    if (!el) return false;
+    if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+    return (
+      el.tagName === "INPUT" &&
+      !/^(button|checkbox|color|file|image|radio|range|reset|submit)$/.test(el.type)
+    );
+  }
+
+  let editKeyTurn = Promise.resolve();
+
+  /**
+   * 文字欄位復原文字；UI 編輯復原「清空文件」；主視窗復原看板選取。
+   * Without anything to undo (or redo) nothing happens.
+   */
+  function undoByKey(ev, redo) {
+    // Ctrl+Alt is AltGr: that types a character.
+    if (ev.altKey || isTextField(ev.target)) return;
+    ev.preventDefault();
+    closeMenus();
+    if (document.querySelector("dialog[open]")) return;
+    if (isUiDesignWindowOpen()) {
+      if (uidesignChromeMode !== "designer") return;
+      // Asked first, because the command says why it cannot and gives the history up.
+      if (UidesignRecovery.obstacle(designRecoveryHistory, designRecoveryLive(), redo ? "redo" : "undo")) return;
+      runCommand(redo ? "uidesign.recovery.redo" : "uidesign.recovery.undo");
+      return;
+    }
+    // The Git approval is no dialog element. On another panel nobody sees it.
+    if (document.querySelector("#panel-git:not([hidden]) #git-approve:not([hidden])")) return;
+    if (!invoke) return;
+    // One key after the other, so that each of them sees what the one before has left.
+    editKeyTurn = editKeyTurn.then(async function () {
+      try {
+        const now = await invoke("edit_get_projection");
+        if (redo ? now.can_redo : now.can_undo) await (redo ? cmdEditRedo() : cmdEditUndo());
+      } catch (err) {
+        setStatus((redo ? "重做" : "復原") + "沒有完成：" + String(err));
+      }
+    });
+  }
+
   function runCommand(cmd, panelHint) {
     try {
       if (cmd === "document.identity") { openDocumentIdentity(); return; }
@@ -16871,17 +16914,13 @@
       else if (uidesignChromeMode === "designer") runCommand("uidesign.save");
     }
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "z" || ev.key === "Z") && !ev.shiftKey) {
-      ev.preventDefault();
-      closeMenus();
-      runCommand("edit.undo");
+      undoByKey(ev, false);
     }
     if (
       ((ev.ctrlKey || ev.metaKey) && (ev.key === "y" || ev.key === "Y")) ||
       ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && (ev.key === "z" || ev.key === "Z"))
     ) {
-      ev.preventDefault();
-      closeMenus();
-      runCommand("edit.redo");
+      undoByKey(ev, true);
     }
   });
 

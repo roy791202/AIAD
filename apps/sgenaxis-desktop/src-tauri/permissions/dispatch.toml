@@ -41,6 +41,17 @@ description = "Allows cancel_run"
 commands.allow = ["cancel_run"]
 
 [[permission]]
+identifier = "allow-edit"
+description = "PD-REMAIN-EDIT-01: the edit menu of the main window (select, undo and redo a selection)"
+commands.allow = [
+  "edit_get_projection",
+  "edit_undo",
+  "edit_redo",
+  "edit_select_all",
+  "edit_clear",
+]
+
+[[permission]]
 identifier = "allow-get-evidence-summary"
 description = "PD-EVID-UI-01 read-only Inspector evidence summary"
 commands.allow = ["get_evidence_summary"]
@@ -144,6 +155,7 @@ permissions = [
   "allow-start-run",
   "allow-poll-chunks",
   "allow-cancel-run",
+  "allow-edit",
   "allow-get-evidence-summary",
   "allow-project-pd-report",
   "allow-guard-check-start",
