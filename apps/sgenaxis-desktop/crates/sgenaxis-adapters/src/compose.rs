@@ -15,7 +15,11 @@
 //! sgenaxis-core stays free of this crate; use-cases take `&dyn …Port`.
 //! ```
 
-use eluslot_ports::{DeployPort, FileSystemPort, GitPort, GitWritePort, PathPort, ProcessPort};
+use std::sync::Arc;
+
+use eluslot_ports::{
+    DeployPort, FileSystemPort, FolderIdentityPort, GitPort, GitWritePort, PathPort, ProcessPort,
+};
 
 use crate::fake::{FakeDeploy, FakeFileSystem, FakeGit, FakeGitWrite, FakePath, FakeProcess};
 use crate::git_write::GatedGitWrite;
@@ -92,6 +96,8 @@ impl HostPorts<StdFileSystem, StdPath, StdProcess, StdGit, StdGitWrite> {
 /// Dyn-dispatch bundle — proves Fake ↔ Std swap behind the same Port traits.
 pub struct BoxedPorts {
     pub fs: Box<dyn FileSystemPort>,
+    /// Shared, because a question to it can outlast who asked.
+    pub folders: Arc<dyn FolderIdentityPort>,
     pub path: Box<dyn PathPort>,
     pub process: Box<dyn ProcessPort>,
     pub git: Box<dyn GitPort>,
@@ -102,6 +108,7 @@ impl BoxedPorts {
     pub fn fake() -> Self {
         Self {
             fs: Box::new(FakeFileSystem::new()),
+            folders: Arc::new(FakeFileSystem::new()),
             path: Box::new(FakePath::new()),
             process: Box::new(FakeProcess::new()),
             git: Box::new(FakeGit::new()),
@@ -113,6 +120,7 @@ impl BoxedPorts {
     pub fn fake_with_approving_git_write() -> Self {
         Self {
             fs: Box::new(FakeFileSystem::new()),
+            folders: Arc::new(FakeFileSystem::new()),
             path: Box::new(FakePath::new()),
             process: Box::new(FakeProcess::new()),
             git: Box::new(FakeGit::new()),
@@ -124,6 +132,7 @@ impl BoxedPorts {
     pub fn std_fs_path_process_fake_git() -> Self {
         Self {
             fs: Box::new(StdFileSystem::new()),
+            folders: Arc::new(StdFileSystem::new()),
             path: Box::new(StdPath::new()),
             process: Box::new(StdProcess::new()),
             git: Box::new(FakeGit::new()),
@@ -135,6 +144,7 @@ impl BoxedPorts {
     pub fn std_with_git() -> Self {
         Self {
             fs: Box::new(StdFileSystem::new()),
+            folders: Arc::new(StdFileSystem::new()),
             path: Box::new(StdPath::new()),
             process: Box::new(StdProcess::new()),
             git: Box::new(StdGit::new()),
@@ -148,6 +158,7 @@ impl BoxedPorts {
     pub fn std_with_approving_git_write() -> Self {
         Self {
             fs: Box::new(StdFileSystem::new()),
+            folders: Arc::new(StdFileSystem::new()),
             path: Box::new(StdPath::new()),
             process: Box::new(StdProcess::new()),
             git: Box::new(StdGit::new()),

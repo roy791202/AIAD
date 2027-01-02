@@ -1706,12 +1706,15 @@
         return;
       }
     }
-    const cur = await invoke("host_get_settings");
-    const dto = await invoke("host_set_settings", {
-      uiTheme: cur.ui_theme || "system",
-      locale: cur.locale || "en",
-      boardPath: cur.board_path || null,
-      projectRoot: path,
+    let cur;
+    const dto = await inHostSettingsTurn(async function () {
+      cur = await invoke("host_get_settings");
+      return invoke("host_set_settings", {
+        uiTheme: cur.ui_theme || "system",
+        locale: cur.locale || "en",
+        boardPath: cur.board_path || null,
+        projectRoot: path,
+      });
     });
     if (leave && leave.commit) await leave.commit("memory");
     applyProjectBindingFromDto(dto);
@@ -1737,10 +1740,15 @@
   /** PD-START-INVALID-TOOL-01: what the host says about the settings that the app started with. */
   function showStartNotice(text) {
     startNotice = text || "";
+    if (!startNotice) closedStartNotice = ""; // the same words later are about something new
     const box = document.getElementById("start-notice");
     const said = document.getElementById("start-notice-text");
     if (!box || !said) return;
-    const hidden = !startNotice || startNotice === closedStartNotice;
+    // Each line says one thing; a closed one does not come back when another one is gone.
+    const closed = closedStartNotice.split("\n");
+    const hidden = startNotice.split("\n").every(function (line) {
+      return closed.includes(line);
+    });
     if (!hidden && said.textContent !== startNotice) said.textContent = startNotice;
     box.hidden = hidden;
   }
@@ -1764,12 +1772,29 @@
     }
     if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
     updateToolbarBinding(cachedProjectRoot);
+    followLiveCheck(!!dto.live_check);
     const rootInput = document.getElementById("settings-project-root");
     if (rootInput && dto.project_root != null) {
       rootInput.value = dto.project_root;
     }
     const page = window.EluSlotSettingsUxMock;
     if (page && page.applyHost) page.applyHost(dto);
+  }
+
+  let liveCheckTimer = null;
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: after the start the host looks at the project folder, and until
+   * then Live is off. Asks again until that is done, so the page shows what came of it.
+   */
+  function followLiveCheck(isRunning) {
+    if (!isRunning || liveCheckTimer) return;
+    liveCheckTimer = setTimeout(function () {
+      liveCheckTimer = null;
+      refreshProjectBinding().catch(function () {
+        followLiveCheck(true);
+      });
+    }, 500);
   }
 
   async function refreshProjectBinding() {
@@ -2660,6 +2685,22 @@
    * Live 未核准／路徑無效 → command 可讀拒絕；秘密不進投影；不直呼 adapters。
    */
   async function cmdStartDryRun() {
+    // The host can need some seconds for a start: one click is enough.
+    if (startOnItsWay) {
+      toast("正在啟動，請稍候");
+      return;
+    }
+    startOnItsWay = true;
+    try {
+      await startSelectedWork();
+    } finally {
+      startOnItsWay = false;
+    }
+  }
+
+  let startOnItsWay = false;
+
+  async function startSelectedWork() {
     if (activeRunId != null) {
       toast("Run #" + activeRunId + " 仍在執行或收尾，請等待結束");
       setStatus("派工 Busy：目前 Run 尚未結束");
@@ -2691,7 +2732,8 @@
     const provider = selectedProvider();
     const dryRun = !(
       settings &&
-      (settings.agent_active || settings.run_mode === "live")
+      // While the host still checks the folder, a start does that itself.
+      (settings.agent_active || settings.run_mode === "live" || settings.live_check)
     );
     const workItemId = selectedTaskId || "dispatch-demo";
     lastDispatchedWorkItemId = workItemId;
@@ -2713,6 +2755,7 @@
         workItemId +
         ", worktree_fingerprint } — UI→Command→DispatchHost→EXEC"
     );
+    if (!dryRun) setRunStatusLine("正在確認專案資料夾，接著啟動工具…", false);
     try {
       const result = await invoke("start_run", {
         args: {
@@ -2755,6 +2798,7 @@
       if (btnCancel) btnCancel.disabled = true;
       const liveGate =
         msg.indexOf("Live 未核准") >= 0 ||
+        msg.indexOf("沒有啟動工具") >= 0 ||
         msg.indexOf("路徑無效") >= 0 ||
         msg.indexOf("agent_active") >= 0;
       const busy =
@@ -2772,6 +2816,12 @@
       setAgentStatus(
         liveGate ? "Agent：Live 已拒絕" : "Agent：錯誤／待對帳"
       );
+      // PD-SETTINGS-LIVE-SWITCH-01: the host may have ended Live; show what it has now.
+      try {
+        await refreshProjectBinding();
+      } catch (_) {
+        /* the reason above stays */
+      }
     }
   }
 
@@ -4952,7 +5002,10 @@
     if (!window.EluSlotSettingsUxMock || !window.EluSlotSettingsUxMock.boot)
       return false;
     if (window.EluSlotSettingsUxMock.connect)
-      window.EluSlotSettingsUxMock.connect(invoke ? saveHostSettingsFields : null);
+      window.EluSlotSettingsUxMock.connect(
+        invoke ? saveHostSettingsFields : null,
+        invoke ? setHostLive : null
+      );
     window.EluSlotSettingsUxMock.boot();
     return true;
   }
@@ -16323,23 +16376,83 @@
     updateModeBadge(mode === "live");
   }
 
+  let hostSettingsTurn = Promise.resolve();
+
+  /** One change after the other: each sends back all agent settings, also Live, as it read them. */
+  function inHostSettingsTurn(change) {
+    const done = hostSettingsTurn.then(change);
+    hostSettingsTurn = done.catch(function () {});
+    return done;
+  }
+
+  /** All agent settings as the host has them, with `changes`. Without `activate` Live stays as it is. */
+  function agentArgsOf(dto, changes) {
+    const mcp = dto.agent_mcp;
+    return {
+      activate: null,
+      ...dto.agent_cli,
+      transport: mcp.transport,
+      server_name: mcp.server_name,
+      endpoint: mcp.endpoint,
+      approved_tools: mcp.approved_tools,
+      secret_token: null,
+      ...changes,
+    };
+  }
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: turns only Live on or off. It is turned on only for the tool, path
+   * and project in `shown`, the settings that the user said yes to.
+   */
+  async function setHostLive(live, shown) {
+    const change = async function (dto) {
+      const turn = live ? { activate: true, live_turn: shown.live_turn } : { activate: false };
+      await invoke("host_set_agent_settings", { args: agentArgsOf(dto, turn) });
+    };
+    const read = function () {
+      return invoke("host_get_settings");
+    };
+    let why = null;
+    try {
+      if (live) {
+        const dto = await inHostSettingsTurn(read);
+        const target = function (s) {
+          return JSON.stringify([s.agent_cli, s.project_root]);
+        };
+        if (target(dto) !== target(shown)) {
+          throw new Error("工具、路徑或專案剛剛已經改變，請再確認一次。");
+        }
+        // Not in turn: the host looks at the project folder first, and that can take some seconds.
+        // It changes nothing but Live, and only if `shown` is still what it has.
+        await change(dto);
+      } else {
+        await inHostSettingsTurn(async function () {
+          await change(await read());
+        });
+      }
+    } catch (err) {
+      why = err;
+    }
+    // The page shows what the host has now, also after a failure.
+    const now = await inHostSettingsTurn(read);
+    applySettingsDto(now);
+    if (why) throw why;
+    return now;
+  }
+
   /** Stores only the fields in `patch` ({ui_theme, locale, agent}); all other settings stay. */
-  async function saveHostSettingsFields(patch) {
+  function saveHostSettingsFields(patch) {
+    return inHostSettingsTurn(function () {
+      return writeHostSettingsFields(patch);
+    });
+  }
+
+  async function writeHostSettingsFields(patch) {
     let dto = await invoke("host_get_settings");
     try {
       if (patch.agent) {
-        const mcp = dto.agent_mcp;
         dto = await invoke("host_set_agent_settings", {
-          args: {
-            activate: !!dto.agent_active,
-            ...dto.agent_cli,
-            transport: mcp.transport,
-            server_name: mcp.server_name,
-            endpoint: mcp.endpoint,
-            approved_tools: mcp.approved_tools,
-            secret_token: null,
-            ...patch.agent,
-          },
+          args: agentArgsOf(dto, patch.agent),
         });
       }
       if (patch.ui_theme || patch.locale) {
@@ -16440,9 +16553,12 @@
     }
   }
 
+  function cmdAskLive() {
+    window.EluSlotSettingsUxMock.askLive();
+  }
+
   async function cmdRevokeLive() {
-    setRunModeRadios("dry-run");
-    await cmdSaveAgentSettings(false);
+    await window.EluSlotSettingsUxMock.turnLiveOff();
   }
 
   function cmdProjectSettings() {
@@ -16668,8 +16784,7 @@
         return;
       }
       if (cmd === "settings.activate") {
-        setRunModeRadios("live");
-        cmdSaveAgentSettings(true);
+        cmdAskLive();
         return;
       }
       if (cmd === "settings.draft") {
