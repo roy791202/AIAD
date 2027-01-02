@@ -78,6 +78,8 @@ use std::time::{Duration, Instant};
 use support::{qualified_merge_snapshot, HEAD};
 
 const NOW: &str = "2026-12-15T12:00:00Z";
+/// Of every grant here.
+const EXPIRES: &str = "2026-12-31T00:00:00Z";
 const MERGED: &str = "0000000000000000000000000000000000000001";
 const PROOF: &str = "pull/9/review/12/commit/1111111111111111111111111111111111111111";
 const SHORT: Duration = Duration::from_millis(150);
@@ -302,7 +304,7 @@ impl Site {
         assert_eq!(revoke, same().map(|()| Done::Now));
         let settled = index.settle(&settlement(7, SettlementKind::NotSent));
         assert_eq!(settled, same());
-        assert!(index.audit().is_err() && index.operations().is_err());
+        assert!(index.audit().is_err() && index.operations(&FixedClock::new(NOW)).is_err());
         assert_eq!(self.content(), before);
         why.comparison
     }
@@ -360,6 +362,8 @@ impl Site {
 enum At {
     Never,
     Evaluate,
+    /// Not that, but the grant has run out by the time that the lock is there.
+    Expired,
     /// Not that, but the operation was reserved by somebody else since anybody looked.
     Late,
     Store,
@@ -507,7 +511,12 @@ fn send_from(
     let mut merge = Merge(merge, &other);
     let policy = FakePolicy::new("", "");
     policy.set_answer(Ok(sample.policy.unwrap()));
-    let (mut audit, mut operations) = match (index.audit(), index.operations()) {
+    let now = match at {
+        At::Expired => EXPIRES,
+        _ => NOW,
+    };
+    let in_lock = FixedClock::new(now);
+    let (mut audit, mut operations) = match (index.audit(), index.operations(&in_lock)) {
         (Ok(audit), Ok(operations)) => (audit, operations),
         _ => return (Ok(ExecutorOutcome::Reconcile), 0),
     };
@@ -611,6 +620,14 @@ fn s_p3_04_18_index_has_a_place_of_its_own() {
     ];
     for place in places {
         let why = open(Path::new(place));
+        assert!(matches!(why, Some(Failure::Place(_))), "{place:?} {why:?}");
+    }
+    // On this disk, but by a name that could lead to another computer.
+    let path = site.index_file().to_str().unwrap().replace('/', "\\");
+    let share = format!(r"\\localhost\{}$\{}", &path[..1], &path[3..]);
+    let pipe = r"\\.\pipe\index.jsonl".to_owned();
+    for place in [share, pipe] {
+        let why = open(Path::new(&place));
         assert!(matches!(why, Some(Failure::Place(_))), "{place:?} {why:?}");
     }
     // Another name for the folder of the records is the same folder.
@@ -1209,7 +1226,8 @@ fn s_p3_04_19_lock_that_cannot_be_had_writes_nothing() {
     let site = Site::new("busy");
     site.append(allowed(8));
     let index = site.impatient(plainly());
-    let (mut audit, mut operations) = (index.audit().unwrap(), index.operations().unwrap());
+    let clock = FixedClock::new(NOW);
+    let (mut audit, mut operations) = (index.audit().unwrap(), index.operations(&clock).unwrap());
     let before = site.content();
     let approved = |_: &str, _: Option<&Grant>| Ok(Some(approval(1)));
     let not_sent = settlement(8, SettlementKind::NotSent);
@@ -1251,7 +1269,9 @@ fn s_p3_04_19_waits_ten_seconds_at_most() {
     let other = held(&site.index_file());
     let begin = Instant::now();
     assert_eq!(index.look(), Err(Failure::Busy));
-    assert!(begin.elapsed() >= Duration::from_secs(10));
+    let waited = begin.elapsed();
+    assert!(waited >= Duration::from_secs(10), "{waited:?}");
+    assert!(waited < Duration::from_secs(13), "{waited:?}");
     drop(other);
     // That it cannot be opened at all is another thing, and nobody waits for it.
     let mut rights = fs::metadata(site.index_file()).unwrap().permissions();
@@ -1371,11 +1391,13 @@ fn s_p3_04_19_reservation_looks_at_the_grant_again() {
         "never let through",
         "of another version",
         "let through by another version",
+        "let through by another grant",
         "not active",
     ] {
         let site = Site::new("looks_again");
         let index = site.index();
-        let mut operations = index.operations().unwrap();
+        let clock = FixedClock::new(NOW);
+        let mut operations = index.operations(&clock).unwrap();
         if change == "not active" {
             let draft = Grant {
                 status: GrantStatus::Draft,
@@ -1385,6 +1407,10 @@ fn s_p3_04_19_reservation_looks_at_the_grant_again() {
             assert_eq!(done, Ok(Done::Now));
             let mut event = allowed(8);
             event.grant_version = Some(2);
+            site.append(event);
+        } else if change == "let through by another grant" {
+            let mut event = allowed(8);
+            event.grant_id = Some("another-grant".into());
             site.append(event);
         } else if change != "never let through" {
             site.append(allowed(8));
@@ -1404,6 +1430,145 @@ fn s_p3_04_19_reservation_looks_at_the_grant_again() {
         assert!(reserved.is_err(), "{change}");
         assert_eq!(site.content(), before, "{change}");
     }
+}
+
+/// What the clock says when it is asked, or that it says nothing.
+struct Says(Mutex<Option<&'static str>>, AtomicUsize);
+
+impl Says {
+    fn new(now: Option<&'static str>) -> Self {
+        Self(Mutex::new(now), AtomicUsize::new(0))
+    }
+}
+
+impl ClockPort for Says {
+    fn now_utc(&self) -> Result<String, PortError> {
+        self.1.fetch_add(1, Ordering::SeqCst);
+        let now = self.0.lock().unwrap().map(str::to_owned);
+        now.ok_or_else(|| PortError::Unavailable("no time".into()))
+    }
+}
+
+/// Whether the operation can still be reserved at this time, having been judged at `before`.
+fn reserves(site: &Site, now: Option<&'static str>, before: &str) -> bool {
+    let (index, clock) = (site.index(), Says::new(now));
+    let whole = site.content();
+    let ours = OperationKey::for_request(&pull(8));
+    let reserved = index.operations(&clock).unwrap().reserve(&ours, 1, before);
+    if reserved.is_err() {
+        assert_eq!(site.content(), whole, "{now:?}");
+    } else {
+        assert_eq!(reserved, Ok(None));
+        site.restore(&whole);
+    }
+    assert_eq!(clock.1.load(Ordering::SeqCst), 1);
+    reserved.is_ok()
+}
+
+/// The time is the one in the lock, and the limits are those of the engine.
+#[test]
+fn s_p3_04_19_reservation_looks_at_the_time_again() {
+    let site = Site::new("time");
+    site.append(allowed(8));
+    let early = "2026-11-30T00:00:00Z";
+    for (now, before, is_reserved) in [
+        ("2026-11-30T23:59:59Z", early, false),
+        ("2026-12-01T00:00:00Z", early, true),
+        ("2026-12-01T00:00:01Z", early, true),
+        ("2026-12-30T23:59:59Z", NOW, true),
+        (EXPIRES, NOW, false),
+        ("2026-12-31T00:00:01Z", NOW, false),
+        // The clock went back, so nobody knows what time it is.
+        ("2026-12-15T11:59:59Z", NOW, false),
+        (NOW, NOW, true),
+        // Not as the clock of this program writes it.
+        ("2026-12-15T12:00:01.5Z", NOW, false),
+        ("soon", NOW, false),
+        ("", NOW, false),
+    ] {
+        assert_eq!(reserves(&site, Some(now), before), is_reserved, "{now}");
+    }
+    assert!(!reserves(&site, None, NOW));
+    for before in ["before", "2026-12-15", ""] {
+        assert!(!reserves(&site, Some(NOW), before), "{before}");
+    }
+}
+
+/// It counts when the wait begins, and no longer when it ends.
+#[test]
+fn s_p3_04_19_grant_that_runs_out_while_waiting_reserves_nothing() {
+    let site = Site::new("runs_out");
+    site.append(allowed(8));
+    let clock = Says::new(Some("2026-12-30T23:59:59Z"));
+    let index = site.index();
+    let mut operations = index.operations(&clock).unwrap();
+    let before = site.content();
+    let other = held(&site.index_file());
+    let ours = OperationKey::for_request(&pull(8));
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            thread::sleep(Duration::from_millis(300));
+            *clock.0.lock().unwrap() = Some(EXPIRES);
+            drop(other);
+        });
+        let reserved = operations.reserve(&ours, 1, "2026-12-30T23:59:58Z");
+        assert!(
+            matches!(reserved, Err(PortError::Rejected(_))),
+            "{reserved:?}"
+        );
+    });
+    assert_eq!(site.content(), before);
+
+    // And then nothing is sent, and the audit says so.
+    let site = Site::new("runs_out_and_is_not_sent");
+    let (result, calls) = send(&site, &site.index(), MergeAnswer::Merge, At::Expired);
+    assert!(matches!(result, Err(Refusal::Blocked(_))), "{result:?}");
+    assert_eq!(calls, 0);
+    assert_eq!(site.standing(7), Some(Standing::NotSent));
+    assert_eq!(site.look(), Ok(Found::Same));
+}
+
+/// Only for files that were just made, and only if all of them are fine.
+#[test]
+fn s_p3_04_18_first_entry_is_for_new_records_only() {
+    let site = filled("first");
+    let whole = site.content();
+    for file in RecordFile::ALL {
+        let why = first_entry(&site.paths()).unwrap_err();
+        assert!(matches!(why.comparison, Comparison::RecordAndIndex(_)));
+        let path = site.path(file);
+        let text = fs::read(&path).unwrap();
+        fs::write(&path, &text[..text.len() - 1]).unwrap();
+        let why = first_entry(&site.paths()).unwrap_err();
+        assert_eq!(why.comparison, Comparison::Readable(file));
+        fs::remove_file(&path).unwrap();
+        let why = first_entry(&site.paths()).unwrap_err();
+        assert_eq!(why.comparison, Comparison::Readable(file));
+        assert!(!path.exists());
+        site.restore(&whole);
+    }
+    // Only one of them has something in it.
+    let new = |file: RecordFile| match file {
+        RecordFile::Audit => 0,
+        _ => 1,
+    };
+    for filled in RecordFile::ALL {
+        for file in RecordFile::ALL.into_iter().filter(|file| *file != filled) {
+            let path = site.path(file);
+            site.drop_lines(&path, site.lines(&path).len() - new(file));
+        }
+        let why = first_entry(&site.paths()).unwrap_err();
+        assert_eq!(why.comparison, Comparison::RecordAndIndex(filled));
+        // One line is enough.
+        let path = site.path(filled);
+        site.drop_lines(&path, site.lines(&path).len() - new(filled) - 1);
+        let why = first_entry(&site.paths()).unwrap_err();
+        assert_eq!(why.comparison, Comparison::RecordAndIndex(filled));
+        site.drop_lines(&path, 1);
+        assert!(first_entry(&site.paths()).is_ok());
+        site.restore(&whole);
+    }
+    assert_eq!(site.content(), whole);
 }
 
 // --- What the Owner does --------------------------------------------------------------------

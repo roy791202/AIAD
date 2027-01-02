@@ -22,7 +22,7 @@ use crate::own_file::{has_one_name, is_plain_file};
 use crate::policy::digest;
 use crate::record_files::{RecordFile, RecordFiles, RecordPaths};
 use crate::request_log::RequestLog;
-use crate::settlement::Settlement;
+use crate::settlement::{is_time, Settlement};
 use eluslot_authority::adapters::audit_file::FileAuditStore;
 use eluslot_authority::adapters::idempotency_file::FileIdempotencyStore;
 use eluslot_authority::adapters::registry::revocation::{
@@ -31,18 +31,20 @@ use eluslot_authority::adapters::registry::revocation::{
 use eluslot_authority::adapters::registry::FileRegistry;
 use eluslot_authority::app::execute::ExecutePorts;
 use eluslot_authority::core::contracts::{
-    AuditEvent, AuthorityRequest, Decision, ExecutorOutcome, FieldValue, Grant, GrantStatus,
-    IdentityStatus, OperationKey, Refusal,
+    Action, AuditEvent, AuthorityRequest, Decision, ExecutorOutcome, FieldValue, Grant,
+    IdentityStatus, OperationKey, Refusal, RequestSnapshot,
 };
+use eluslot_authority::core::evaluator::evaluate_core;
 use eluslot_authority::ports::{
-    AuditStorePort, IdempotencyStorePort, IdentityPort, OperationRecord, PortError, RegistryPort,
+    AuditStorePort, ClockPort, IdempotencyStorePort, IdentityPort, OperationRecord, PortError,
+    RegistryPort,
 };
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write as _};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -113,7 +115,7 @@ pub enum Done {
     Before,
 }
 
-type Write = dyn Fn(&mut File, &str) -> io::Result<()> + Send + Sync;
+type Append = dyn Fn(&mut File, &str) -> io::Result<()> + Send + Sync;
 type Approved = Result<Option<Vec<(String, FieldValue)>>, PortError>;
 
 /// Keep one of these for as long as the program runs: it remembers what it has read.
@@ -123,7 +125,7 @@ pub struct RecordIndex {
     folder: PathBuf,
     file: PathBuf,
     wait: Duration,
-    write: Arc<Write>,
+    write: Arc<Append>,
     /// The index as it was read last; the file only grows.
     seen: RefCell<String>,
 }
@@ -146,7 +148,7 @@ impl RecordIndex {
         paths: &RecordPaths,
         index: &Path,
         wait: Duration,
-        write: Arc<Write>,
+        write: Arc<Append>,
     ) -> Result<Self, Failure> {
         let folder = place(paths, index)?;
         let name = index.file_name().unwrap_or_default();
@@ -187,13 +189,21 @@ impl RecordIndex {
         Ok(IndexedAudit { index: self, store })
     }
 
-    /// The operation records, each change of which is put on the index.
-    pub fn operations(&self) -> Result<IndexedOperations<'_>, Failure> {
+    /// The operation records, each change of which is put on the index. `clock` tells whether
+    /// a grant still counts when the operation is reserved.
+    pub fn operations<'a>(
+        &'a self,
+        clock: &'a dyn ClockPort,
+    ) -> Result<IndexedOperations<'a>, Failure> {
         let mut lock = self.lock()?;
         self.settle_index(&mut lock)?;
         let store = FileIdempotencyStore::open(&self.paths.operations);
         let store = store.map_err(Failure::Refused)?;
-        Ok(IndexedOperations { index: self, store })
+        Ok(IndexedOperations {
+            index: self,
+            clock,
+            store,
+        })
     }
 
     /// As [`RequestLog::send`], and the request is on the index before it is sent. `log` has to
@@ -442,8 +452,10 @@ impl RecordIndex {
         self.records.registry(names, revocations).map_err(cannot)
     }
 
-    /// Whether the grant that let the operation through is still the one that counts.
-    fn is_still_granted(&self, key: &str, version: u64) -> Result<bool, Mismatch> {
+    /// Whether the grant that let the operation through still counts at this time. That is
+    /// for the rules of the engine to say, so they are asked and not written down again here.
+    fn is_still_granted(&self, key: &str, version: u64, now: &str) -> Result<bool, Mismatch> {
+        let registry = self.own_registry()?;
         let events = self.records.read()?.events;
         let is_ours = |event: &&AuditEvent| {
             event.operation_key.as_str() == key && matches!(event.decision, Decision::Allowed(_))
@@ -451,24 +463,47 @@ impl RecordIndex {
         let Some(event) = events.iter().rev().find(is_ours) else {
             return Ok(false);
         };
-        let grants = self.records.read()?.grants;
-        let is_named = |grant: &&Grant| {
-            event.grant_id.as_ref() == Some(&grant.grant_id) && grant.version == version
+        let request = AuthorityRequest {
+            subject: event.subject.clone(),
+            action: Action::PrMerge,
+            resource: event.resource.clone(),
+            target: event.target.clone(),
+            pr_number: None,
+            head_sha: event.head_sha.clone(),
+            asset: None,
         };
-        let Some(grant) = grants.iter().find(is_named) else {
+        // The latest one of its scope, and whether it is revoked.
+        let Ok(Some(grant)) = registry.grant(&request) else {
             return Ok(false);
         };
-        let is_newer = |other: &Grant| {
-            (&other.subject, &other.resource, &other.target)
-                == (&grant.subject, &grant.resource, &grant.target)
-                && other.version > version
-        };
-        let revocations = self.records.read()?.revocations;
-        Ok(grant.status == GrantStatus::Active
+        let is_named = event.grant_id.as_ref() == Some(&grant.grant_id)
             && event.grant_version == Some(version)
-            && !grants.iter().any(is_newer)
-            && !is_revoked(&revocations, &grant.grant_id, version))
+            && grant.version == version;
+        Ok(is_named && counts(request, grant, now))
     }
+}
+
+/// Whether the engine has nothing to say against this grant at this time. All the other
+/// evidence was judged before and is left out here, so the answer is always a refusal, and
+/// it has to be for nothing but what was left out.
+fn counts(request: AuthorityRequest, grant: Grant, now: &str) -> bool {
+    let snapshot = RequestSnapshot {
+        request,
+        now: Some(now.to_owned()),
+        grant: Some(grant),
+        identity: None,
+        certification: None,
+        policy: None,
+        platform: None,
+    };
+    let Decision::Denied(why) = evaluate_core(&snapshot) else {
+        return false;
+    };
+    let left_out = ["identity", "certification", "policy", "platform"];
+    let left_out = left_out.map(|name| format!("{name} evidence is missing"));
+    why.reason
+        .split("; ")
+        .all(|reason| left_out.iter().any(|r| r == reason))
 }
 
 impl Lock {
@@ -540,10 +575,20 @@ const NAMES: [(RecordFile, &str); 6] = [
 ];
 
 /// The first line of an index for these records, as they are now. Only for the very first
-/// start, right after the six files were made; this makes no file.
+/// start, right after the six files were made, and refused if there is already something in
+/// one of them; this makes no file. That there was none of the seven before is for whoever
+/// makes them to check (PD-P3-DA-ASSEMBLY-03).
 pub fn first_entry(paths: &RecordPaths) -> Result<String, Mismatch> {
     let records = RecordFiles::new(paths.clone());
     records.read()?;
+    for file in RecordFile::ALL {
+        // The audit has no first line of its own.
+        let most = usize::from(file != RecordFile::Audit);
+        if records.text(file).matches('\n').count() > most {
+            let why = "there is something in it, so it was not just made";
+            return Err(Mismatch::of(Comparison::RecordAndIndex(file), why));
+        }
+    }
     Ok(Entry::of(&records, 1, NO_DIGEST.to_owned()).to_line())
 }
 
@@ -633,6 +678,7 @@ impl AuditStorePort for IndexedAudit<'_> {
 
 pub struct IndexedOperations<'a> {
     index: &'a RecordIndex,
+    clock: &'a dyn ClockPort,
     store: FileIdempotencyStore,
 }
 
@@ -659,12 +705,21 @@ impl IdempotencyStorePort for IndexedOperations<'_> {
         version: u64,
         reserved_at: &str,
     ) -> Result<Option<OperationRecord>, PortError> {
-        let (index, store) = (self.index, &mut self.store);
+        let (index, clock, store) = (self.index, self.clock, &mut self.store);
         let written = index.write(RecordFile::Operations, || {
-            // The Owner may have taken it back since it was let through.
-            let is_granted = index.is_still_granted(key.as_str(), version);
-            if store.state(key)?.is_none() && !is_granted.map_err(changed)? {
-                return Err(rejected("the grant does not count any more"));
+            if store.state(key)?.is_none() {
+                // It may have been taken back or have run out since it was let through, also
+                // while this program was waiting for the others.
+                let now = clock.now_utc()?;
+                let are_times = is_time(&now) && is_time(reserved_at);
+                // Times that are written like this sort by time.
+                if !are_times || *now < *reserved_at {
+                    return Err(rejected("it is not known what time it is"));
+                }
+                let is_granted = index.is_still_granted(key.as_str(), version, &now);
+                if !is_granted.map_err(changed)? {
+                    return Err(rejected("the grant does not count any more"));
+                }
             }
             store.reserve(key, version, reserved_at)
         });
