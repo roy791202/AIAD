@@ -471,6 +471,7 @@ function app(over = {}) {
   const wizardState = { open: false, gate: null, notices: [] };
   const box = {
     log, wizardState, console, String, Promise, Object, inspector: null, pendingGitWrite: null, CMD_LABELS: {},
+    isUiDesignStandalone: () => false,
     toast: (m) => log.push("toast " + m), setStatus: () => {}, closeMenus: () => {}, showPanel: () => {},
     bindPickedProjectRoot: async (pick, label) => { log.push(`bind ${label} ${pick.path}`); },
     invoke: async (name) => { log.push(name); return over[name] ? over[name]() : { status: "ok", path: "C:\\p", selection: "s" }; },

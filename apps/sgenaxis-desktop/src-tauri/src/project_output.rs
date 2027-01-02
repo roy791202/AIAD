@@ -9,7 +9,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use eluslot_host::{
-    build_preview_file, save_design_file, save_scene_text, DesignDoc, Replaces, SavedDocument,
+    build_preview_file, join_project_rel, save_design_file, save_scene_text, DesignDoc, Replaces,
+    SavedDocument, DESIGN_DIR,
 };
 use eluslot_ports::{FileSystemPort, PortError};
 
@@ -22,8 +23,9 @@ pub(crate) struct ProjectOutput<'a> {
     fs: &'a dyn FileSystemPort,
     /// The resolved project folder.
     root: PathBuf,
-    /// The folder of the project that the output may not leave, if it is not the project.
-    area: Option<PathBuf>,
+    /// The design folder as the paths name it, and the resolved one when the work began. What
+    /// is below the first must be inside the second.
+    design: Option<(PathBuf, PathBuf)>,
     /// The folders that did not exist before.
     made: Mutex<Vec<PathBuf>>,
 }
@@ -39,9 +41,30 @@ impl<'a> ProjectOutput<'a> {
         Ok(Self {
             fs,
             root,
-            area: None,
+            design: None,
             made: Mutex::default(),
         })
+    }
+
+    /// For designs and previews.
+    fn for_design(
+        fs: &'a dyn FileSystemPort,
+        current_root: Option<&str>,
+        requested_root: &str,
+    ) -> Result<Self, String> {
+        let mut output = Self::new(fs, current_root, requested_root)?;
+        let named = Path::new(requested_root.trim()).join(DESIGN_DIR);
+        // If it does not exist yet, it will be made here.
+        let place = named
+            .canonicalize()
+            .unwrap_or_else(|_| output.root.join(DESIGN_DIR));
+        output.design = Some((named, place));
+        Ok(output)
+    }
+
+    fn leaves_design(&self, folder: &Path, place: &Path) -> bool {
+        let design = self.design.as_ref();
+        design.is_some_and(|(named, own)| folder.starts_with(named) && !place.starts_with(own))
     }
 
     /// Runs `write`, and takes its new folders away when it fails.
@@ -72,16 +95,6 @@ impl<'a> ProjectOutput<'a> {
         if below.components().any(|part| part == Component::ParentDir) {
             return refuse("輸出位置含有「..」。");
         }
-        if let Some(area) = &self.area {
-            // While it does not exist, nothing below it does, so there is no link either.
-            let leaves = area
-                .canonicalize()
-                .is_ok_and(|area| !place.starts_with(area));
-            if leaves {
-                let name = area.file_name().unwrap_or_default().to_string_lossy();
-                return refuse(&format!("輸出位置不在專案的 {name} 資料夾內。"));
-            }
-        }
         Ok(())
     }
 
@@ -105,6 +118,9 @@ impl<'a> ProjectOutput<'a> {
                 Ok(place) => {
                     let below = folder.strip_prefix(existing).unwrap_or(Path::new(""));
                     self.confirm_place(&place, below)?;
+                    if self.leaves_design(existing, &place) {
+                        return refuse("輸出位置不在 design 資料夾內。");
+                    }
                     if !place.is_dir() {
                         return refuse("輸出位置不是資料夾。");
                     }
@@ -202,21 +218,8 @@ pub(crate) fn write_preview(
     doc: &DesignDoc,
     name: &str,
 ) -> Result<String, String> {
-    ProjectOutput::new(fs, current_root, requested_root)?
+    ProjectOutput::for_design(fs, current_root, requested_root)?
         .run(|fs| build_preview_file(fs, requested_root, doc, name).map_err(|e| e.to_string()))
-}
-
-/// The folder of the project for design documents.
-const DESIGN_FOLDER: &str = "design";
-
-/// `rel` names something below the design folder. A `..` in it is refused later.
-fn is_below_design(rel: &str) -> bool {
-    let rel = rel.trim().replace('\\', "/");
-    let mut parts = rel.split('/').filter(|part| !matches!(*part, "" | "."));
-    let is_design = parts.next().is_some_and(|first| {
-        first == DESIGN_FOLDER || (cfg!(windows) && first.eq_ignore_ascii_case(DESIGN_FOLDER))
-    });
-    is_design && parts.next().is_some()
 }
 
 /// Writes the design document `rel` over what `replaces` says; also gives its text.
@@ -228,12 +231,7 @@ pub(crate) fn write_design(
     replaces: Replaces,
     doc: &DesignDoc,
 ) -> Result<(SavedDocument, String), String> {
-    let mut output = ProjectOutput::new(fs, current_root, requested_root)?;
-    if !is_below_design(rel) {
-        return Err("無法寫入檔案：設計檔只能放在專案的 design 資料夾內。".into());
-    }
-    output.area = Some(output.root.join(DESIGN_FOLDER));
-    output.run(|fs| {
+    ProjectOutput::for_design(fs, current_root, requested_root)?.run(|fs| {
         save_design_file(fs, requested_root, rel, replaces, doc).map_err(|e| e.to_string())
     })
 }
@@ -269,44 +267,39 @@ pub(crate) fn write_preferences(
         .run(|fs| DispatchHost::project_policy_save(fs, current, requested_root, digest, draft))
 }
 
-/// The folder for a report, `out` in the current project, when `files` can be written there.
-pub(crate) fn report_folder(
+/// The files of a report can be written into `folder`, which is relative to the project.
+pub(crate) fn confirm_report<const N: usize>(
     fs: &dyn FileSystemPort,
-    current_root: Option<&str>,
-    out: &str,
-    files: &[&str],
-) -> Result<PathBuf, String> {
-    let root = current_root.unwrap_or_default();
-    let output = ProjectOutput::new(fs, current_root, root)?;
-    let folder = Path::new(root).join(out);
-    for file in files {
-        output
-            .confirm_file(&folder.join(file))
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(folder)
+    root: &str,
+    folder: &str,
+    names: [&str; N],
+) -> Result<(), String> {
+    let output = ProjectOutput::new(fs, Some(root), root)?;
+    let folder = join_project_rel(root, folder).map_err(|e| e.to_string())?;
+    names.iter().try_for_each(|name| {
+        let file = Path::new(&folder).join(name);
+        output.confirm_file(&file).map_err(|e| e.to_string())
+    })
 }
 
-/// Writes the files of a report into the `folder` of [`report_folder`].
-pub(crate) fn write_report(
+/// Writes the files of a report into `folder`, which is relative to the project, and gives
+/// their paths.
+pub(crate) fn write_report<const N: usize>(
     fs: &dyn FileSystemPort,
     current_root: Option<&str>,
-    folder: &Path,
-    files: &[(&str, &[u8])],
-) -> Result<(), String> {
-    ProjectOutput::new(fs, current_root, current_root.unwrap_or_default())?.run(|fs| {
-        let path = |path: &Path| {
-            path.to_str()
-                .map(str::to_owned)
-                .ok_or("路徑含有無法辨識的字元。")
-        };
-        fs.create_dir_all(&path(folder)?)
-            .map_err(|e| e.to_string())?;
-        for (name, content) in files {
-            fs.write_atomic(&path(&folder.join(name))?, content)
-                .map_err(|e| e.to_string())?;
+    requested_root: &str,
+    folder: &str,
+    files: [(&str, &[u8]); N],
+) -> Result<[String; N], String> {
+    ProjectOutput::new(fs, current_root, requested_root)?.run(|fs| {
+        let folder = join_project_rel(requested_root, folder).map_err(|e| e.to_string())?;
+        fs.create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let paths =
+            files.map(|(name, _)| Path::new(&folder).join(name).to_string_lossy().into_owned());
+        for (path, (_, contents)) in paths.iter().zip(files) {
+            fs.write_atomic(path, contents).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        Ok(paths)
     })
 }
 
@@ -635,6 +628,48 @@ mod tests {
         )
         .unwrap();
         assert!(shared.join("build").join("main.preview.html").is_file());
+    }
+
+    /// A folder below `design/` is a link to another place in the project.
+    #[test]
+    fn a_design_or_preview_never_leaves_the_design_folder() {
+        for target in ["", "src", "designs"] {
+            let temp = TempFolder::new();
+            let root = temp.folder("project");
+            let target = root.join(target);
+            fs::create_dir_all(&target).unwrap();
+            fs::create_dir(root.join("design")).unwrap();
+            link_folder(&root.join("design").join("build"), &target);
+            let reason = "不在 design 資料夾內";
+            refused(&temp, Some(&root), &root, WRITES[0].1, reason);
+            let save: Write = |fs, current, root| {
+                let rel = "design/build/main.sgendesign";
+                let none = replaces(None);
+                write_design(fs, current, root, rel, none, &DesignDoc::new_blank())
+                    .map(|(saved, _)| saved.path)
+            };
+            refused(&temp, Some(&root), &root, save, reason);
+        }
+    }
+
+    /// The same when the folder becomes a link while the file is saved.
+    #[test]
+    fn a_design_stays_in_its_folder_until_it_is_written() {
+        for (_, write) in &WRITES[..2] {
+            let temp = TempFolder::new();
+            let root = temp.folder("project");
+            let other = root.join("src");
+            fs::create_dir(&other).unwrap();
+            let system = FolderReplaced {
+                other: other.clone(),
+                done: Mutex::default(),
+            };
+            let text = root.to_str().unwrap();
+            let error = write(&system, Some(text), text).unwrap_err();
+            assert!(system.done.lock().unwrap().get());
+            assert!(error.contains("不在 design 資料夾內"), "{error}");
+            assert!(entries(&other).is_empty(), "nothing is written: {error}");
+        }
     }
 
     #[test]

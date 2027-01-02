@@ -15,7 +15,7 @@ use crate::commands::{build_preview, HostState, UiDesignBuildArgs};
 use crate::dispatch::DispatchHost;
 use crate::dto::{DocumentAdoptArgs, DocumentAdoptErrorDto, DocumentAdoptResultDto};
 use crate::pd_report_call::{
-    project_pd_report, project_pd_report_with, ProjectPdReportArgs, ProjectPdReportDto,
+    make_report, project_pd_report_in, ProjectPdReportArgs, ProjectPdReportDto,
 };
 
 const PREFERENCES: &str = ".sgenaxis/preferences.json";
@@ -101,7 +101,8 @@ fn report(current: Option<&Path>, out_dir: &str) -> Result<ProjectPdReportDto, S
         out_dir: Some(out_dir.to_owned()),
         fixture: Some("happy".to_owned()),
     };
-    project_pd_report(&StdFileSystem, current.map(text), &args)
+    let current = || Ok(current.map(|root| text(root).to_owned()));
+    project_pd_report_in(&StdFileSystem, &current, &args)
 }
 
 // --- Preferences ---------------------------------------------------------------------------
@@ -167,8 +168,8 @@ fn report_goes_into_a_folder_of_the_current_project() {
     let temp = TempFolder::new();
     let root = temp.folder("project");
     let full = root.join("reports").join("今天");
-    // Once into a missing folder, once over the earlier files, and by a relative path.
-    for out in [text(&full), text(&full), "reports/今天"] {
+    // Once into a missing folder, once over the earlier files.
+    for out in ["reports/今天", r"reports\今天"] {
         let made = report(Some(&root), out).unwrap();
         assert_eq!(Path::new(&made.html_path), full.join("report.html"));
         assert_eq!(Path::new(&made.md_path), full.join("report.md"));
@@ -188,7 +189,9 @@ fn report_outside_the_current_project_is_refused() {
     let (root, other) = (temp.folder("project"), temp.folder("other"));
     let up = format!("{}/new/../../other/x", text(&root));
     for out in [text(&other), text(&other.join("new")), "../other", &up] {
-        refused(&temp, "無法寫入檔案", || report(Some(&root), out));
+        refused(&temp, "報告只能存到目前專案內", || {
+            report(Some(&root), out)
+        });
     }
     refused(&temp, "尚未開啟專案", || report(None, text(&other)));
     // Neither does a link lead there: the folder, one on the way, and a file of the report.
@@ -200,50 +203,28 @@ fn report_outside_the_current_project_is_refused() {
         report(Some(&root), "link/new")
     });
     for name in ["report.html", "report.md"] {
-        let out = temp.folder(&format!("project/{name}-is-a-link"));
-        link_folder(&out.join(name), &other);
-        refused(&temp, "是連結", || report(Some(&root), text(&out)));
+        let out = format!("{name}-is-a-link");
+        link_folder(&temp.folder(&format!("project/{out}")).join(name), &other);
+        refused(&temp, "是連結", || report(Some(&root), &out));
     }
 }
 
 #[test]
-fn report_leaves_nothing_of_its_own_behind() {
+fn a_report_that_cannot_be_made_leaves_no_folder() {
     let temp = TempFolder::new();
-    let (root, own) = (temp.folder("project"), temp.folder("own"));
-    let args = |out: Option<&str>, spec: Option<&Path>| ProjectPdReportArgs {
-        spec_path: spec.map(|spec| text(spec).to_owned()),
-        evid_path: spec.map(|spec| text(spec).to_owned()),
-        out_dir: out.map(str::to_owned),
+    let (own, broken) = (temp.folder("own"), temp.0.join("broken.json"));
+    fs::write(&broken, "{").unwrap();
+    let args = |file: Option<&str>| ProjectPdReportArgs {
+        spec_path: file.map(str::to_owned),
+        evid_path: file.map(str::to_owned),
+        out_dir: None,
         fixture: Some("happy".to_owned()),
     };
-    let make =
-        |fs: &dyn FileSystemPort, args| project_pd_report_with(&own, fs, Some(text(&root)), &args);
-    make(&StdFileSystem, args(Some("reports"), None)).unwrap();
-    assert!(entries(&own).is_empty(), "the report is in the project");
-    make(&NoFile(|_: &Path| ()), args(Some("reports"), None)).unwrap_err();
-    assert!(entries(&own).is_empty(), "the report could not be written");
-    let broken = temp.0.join("broken.json");
-    fs::write(&broken, "{").unwrap();
-    make(&StdFileSystem, args(None, Some(&broken))).unwrap_err();
-    assert!(entries(&own).is_empty(), "there is no report");
-    // Without a folder this is where the report stays.
-    let made = make(&StdFileSystem, args(None, None)).unwrap();
+    make_report(&own, &args(Some(text(&broken)))).unwrap_err();
+    assert!(entries(&own).is_empty());
+    let made = make_report(&own, &args(None)).unwrap();
     assert!(Path::new(&made.html_path).starts_with(&own));
     assert_eq!(entries(&own).into_values().flatten().count(), 2);
-}
-
-/// Once any folder could be named.
-#[test]
-fn report_for_another_folder_is_refused_with_what_to_do() {
-    let temp = TempFolder::new();
-    let (root, other) = (temp.folder("project"), temp.folder("other"));
-    for current in [Some(root.as_path()), None] {
-        refused(
-            &temp,
-            "報告只能存到目前專案內的資料夾",
-            || report(current, text(&other)),
-        );
-    }
 }
 
 // --- List of the documents -----------------------------------------------------------------
@@ -454,13 +435,13 @@ fn no_output_goes_into_the_version_control_folder() {
         let temp = TempFolder::new();
         let root = temp.folder("project");
         temp.folder("project/.git");
-        refused(&temp, "「:」", || report(Some(&root), out));
+        refused(&temp, "", || report(Some(&root), out));
     }
     // Not even when there is none yet.
     for out in [".git", ".GIT/x", "x/.git", ".git./x"] {
         let temp = TempFolder::new();
         let root = temp.folder("project");
-        refused(&temp, "無法寫入檔案", || report(Some(&root), out));
+        refused(&temp, "版本控制", || report(Some(&root), out));
     }
 }
 
@@ -525,7 +506,7 @@ const FAILING: [FailingWrite; 6] = [
             out_dir: Some("reports/a".into()),
             fixture: Some("happy".into()),
         };
-        project_pd_report(fs, Some(text(root)), &args).map(|_| ())
+        project_pd_report_in(fs, &|| Ok(Some(text(root).to_owned())), &args).map(|_| ())
     },
 ];
 

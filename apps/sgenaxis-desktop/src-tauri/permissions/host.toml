@@ -186,6 +186,12 @@ commands.allow = [
   "host_create_project_with_preferences",
 ]
 
+# For the windows that only show the preferences; `allow-project-preferences` has it too.
+[[permission]]
+identifier = "allow-project-preferences-load"
+description = "Read the project preferences"
+commands.allow = ["host_project_preferences_load"]
+
 [[permission]]
 identifier = "allow-project-wizard"
 description = "M01-S3: six-step project wizard command bridge (begin/apply/prepare/commit/cancel; host snapshots owner authority, holds in-flight state keyed by opaque token)"
@@ -222,6 +228,22 @@ permissions = [
   "allow-list-artifacts",
   "allow-project-preferences",
   "allow-project-wizard",
+]
+
+# The UI editor and the UI preview get only this. A new command is for the main window unless
+# it is added here.
+[[set]]
+identifier = "uidesign-window"
+description = "PD-WINDOW-COMMANDS-01: what the windows ui-editor and ui-viewer use"
+permissions = [
+  "allow-host-get-settings",
+  "allow-project-preferences-load",
+  "allow-git-workbench",
+  "allow-load-local-board",
+  "allow-uidesign-save-design",
+  "allow-uidesign-load-design",
+  "allow-uidesign-build-preview",
+  "allow-uidesign-ask-agent",
 ]
 
 [[set]]

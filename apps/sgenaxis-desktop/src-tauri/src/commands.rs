@@ -29,7 +29,7 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 use serde::{Deserialize, Serialize};
 use eluslot_adapters::{
     fetch_name_out_of_scope, fetch_refspec_refusal, summarize_worktree, GitWorkbenchSummary,
-    StdFileOpen,
+    StdFileOpen, StdFileSystem,
 };
 use eluslot_core::{TaskRecord, Zone};
 use eluslot_exec::{
@@ -1050,13 +1050,12 @@ pub fn project_pd_report(
     host: State<'_, HostState>,
     args: crate::pd_report_call::ProjectPdReportArgs,
 ) -> Result<crate::pd_report_call::ProjectPdReportDto, String> {
-    // The other commands do not wait for the report.
-    let current = {
+    let current_root = || {
         let root = host.inner.lock().map_err(|_| poison_host())?;
-        root.host_settings().bound_project_root().map(str::to_owned)
+        let bound = root.host_settings().bound_project_root();
+        Ok(bound.map(str::to_string))
     };
-    let fs = eluslot_adapters::StdFileSystem;
-    crate::pd_report_call::project_pd_report(&fs, current.as_deref(), &args)
+    crate::pd_report_call::project_pd_report_in(&StdFileSystem, &current_root, &args)
 }
 
 // ── PD-HOST-01 ──────────────────────────────────────────────────────────────
