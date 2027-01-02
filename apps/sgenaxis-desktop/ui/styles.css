@@ -5592,6 +5592,13 @@ body.is-arch-marquee .arch-node {
   display: none;
 }
 
+/* Settings rewrites --accent at run time, and the text on it is white here. */
+.start-notice .tool-btn.primary,
+.start-notice .tool-btn.primary:hover {
+  background: var(--color-blue);
+  border-color: var(--color-blue);
+}
+
 .start-notice p {
   flex: 1;
   min-width: 0;

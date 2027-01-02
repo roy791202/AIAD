@@ -331,6 +331,12 @@
   const SCENE_SGML_REL = "scene/default.esml";
   const SCENE_SGUI_REL = "scene/default.esui";
   let sgbPathHint = SGB_DEFAULT_NAME;
+  /** What the editor did not take over from the design file `rel`; a save into it removes that. */
+  let designLeftOut = { rel: "", items: [] };
+  /** What the user should know about the design that was loaded last. */
+  let designNotes = [];
+  /** The design in the scene that cannot be used and must stay: { kind, rel, reason, leftOut, xml, ns }. */
+  let designBlocked = null;
   let sceneDirty = false;
   let sceneDirtySuppress = false;
   /** The architecture draft in localStorage is not what was saved last. */
@@ -629,7 +635,8 @@
           if (!(cachedProjectRoot || "").trim()) {
             throw new Error(noProject);
           }
-          await saveSceneSgsToProject({ quiet: false });
+          if (designBlocked && designBlocked.kind === "bundle") await saveSceneBundleToProject({ quiet: false });
+          else await saveSceneSgsToProject({ quiet: false });
         },
         discard: function (how) {
           if (how === "memory") discardSceneChanges();
@@ -704,11 +711,101 @@
     const arch = archDocFromXml(archText);
     if (!arch) throw new Error("default.esml parse failed");
     /* 內部仍走 DesignDoc；format 可為 eluslot.esui／sgenaxis.sgui／sgenaxis.design */
-    const design = JSON.parse(String(designText || ""));
-    if (!design || !Array.isArray(design.nodes)) {
-      throw new Error("invalid default.esui");
+    const scene = { meta: work.meta || {}, board: work.board || null, arch: arch, design: null, designBlocked: null, designRel: SCENE_SGUI_REL };
+    try {
+      scene.design = DesignFiles.take(DesignFiles.parse(String(designText || ""), SGB_ENTRY_DESIGN));
+    } catch (err) {
+      /* 工項與架構仍可使用；設計檔保持原樣。 */
+      scene.designBlocked = { kind: "bundle", rel: SCENE_SGUI_REL, reason: err.message, leftOut: [] };
     }
-    return { meta: work.meta || {}, board: work.board || null, arch: arch, design: design };
+    return scene;
+  }
+
+  /** A design that was read from the file `rel`, as the editor works with it. */
+  function adoptDesign(reading, rel) {
+    const taken = DesignFiles.adopt(reading, isUiExclusiveNodeType, uiKindFieldNames);
+    designLeftOut = { rel: rel || "", items: taken.leftOut };
+    designNotes = taken.notes;
+    return retainUiExclusiveNodes(taken.doc);
+  }
+
+  /** The design of the scene cannot be used: the editor is blank, and a save leaves it as it is. */
+  function blankForBlockedDesign() {
+    designLeftOut = { rel: designBlocked.rel, items: designBlocked.leftOut };
+    designNotes = [designBlocked.reason + "架構與工項已載入，存檔時也不會動到檔案裡的介面設計"];
+    return retainUiExclusiveNodes(blankDesignDoc());
+  }
+
+  /** After the message of a load: what is different from the file. */
+  function announceDesignNotes(tell) {
+    if (!designNotes.length) return;
+    const msg = "介面設計：" + designNotes.join("；") + "。";
+    designNotes = [];
+    toast(msg);
+    if (designBlocked) setUidesignStatus(msg, true);
+    tell(msg);
+  }
+
+  /** Before a save of the scene whose design must stay as it is in the file. */
+  async function askAboutBlockedDesign(kind) {
+    if (!designBlocked) return;
+    if (designBlocked.kind !== kind) {
+      throw new Error(
+        "場景裡的介面設計沒有載入，換成另一種場景檔會少了它，所以沒有存檔。請用「" +
+          (designBlocked.kind === "ess" ? "儲存場景到專案 (.ess)" : "儲存場景套件到專案") + "」。原因：" + designBlocked.reason
+      );
+    }
+    if (!designDirty) return;
+    const answer = await window.UnsavedChanges.choose({
+      title: "介面設計的變更存不進場景",
+      text: designBlocked.rel + " 裡的介面設計沒有載入，會保持原樣。要留下編輯器裡的變更，請按「取消」，再到介面設計存成 " + UIDESIGN_DESIGN_REL + "。",
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "rest", label: "只存架構與工項" },
+      ],
+      focus: "cancel",
+    });
+    if (answer !== "rest") throw new Error("已取消，檔案沒有變更。");
+  }
+
+  function sceneWasSaved(rel) {
+    const notSaved = designBlocked && designDirty ? { design: savedDesign } : null;
+    designWasSaved(rel);
+    persistArchDraft();
+    clearSceneDirty();
+    if (!notSaved) return;
+    savedDesign = notSaved.design;
+    designDirty = true;
+    markSceneDirty();
+  }
+  const blockedNote = function () {
+    return designBlocked ? "。介面設計沒有寫入，檔案裡原來的內容不變" : "";
+  };
+
+  /**
+   * Before a save into `rel`: lists what would be missing in the file. `written` is the
+   * design as a reader gets it back from what will be written.
+   */
+  async function askAboutLosses(rel, written) {
+    const removed = designLeftOut.rel === rel ? designLeftOut.items : [];
+    const lost = removed.concat(DesignFiles.differences(designDoc, written));
+    if (!lost.length) return;
+    const answer = await window.UnsavedChanges.choose({
+      title: "有內容存不進檔案，要繼續嗎？",
+      text: "存檔後，" + rel + " 不會有下列內容。",
+      items: lost.length > 20 ? lost.slice(0, 20).concat("另外 " + (lost.length - 20) + " 項") : lost,
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "save", label: "仍要存檔" },
+      ],
+      focus: "cancel",
+    });
+    if (answer !== "save") throw new Error("已取消，檔案沒有變更。");
+  }
+
+  /** The file has what the editor has. */
+  function designWasSaved(rel) {
+    if (designLeftOut.rel === rel) designLeftOut = { rel: "", items: [] };
   }
 
   /**
@@ -730,7 +827,8 @@
         applyArchDoc(scene.arch);
         persistArchDraft();
       }
-      shown = retainUiExclusiveNodes(scene.design);
+      designBlocked = scene.designBlocked;
+      shown = designBlocked ? blankForBlockedDesign() : adoptDesign(scene.design, scene.designRel);
       if (!shown.meta) shown.meta = {};
       if (keepDesign) return;
       designDoc = shown;
@@ -739,10 +837,12 @@
           ? Number(designDoc.meta.gridSize)
           : DESIGN_GRID_DEFAULT;
       setDesignGridPx(g, { quiet: true });
-      const root = formRootNode();
-      if (root && root.props) {
-        setDesignFormSize(root.props.w, root.props.h, { quiet: true });
+      normalizeDesignFormRootSize();
+      const form = formRootNode();
+      if (designDoc.meta.formSize == null && form && form.props) {
+        designDoc.meta.formSize = designFormSizeToken(form.props.w, form.props.h);
       }
+      childDesignNodes().forEach(clampDesignNodeInForm);
       renderDesignCanvas();
       fillDesignProps();
     });
@@ -783,6 +883,7 @@
     }
     if (fileName) sgbPathHint = String(fileName);
     const scene = sceneFromBundleTexts(workText, archText, designText);
+    if (scene.designBlocked) throw new Error(scene.designBlocked.reason);
     sceneFiles.keep("bundle");
     applySceneSgsXml(scene);
   }
@@ -794,13 +895,18 @@
       typeof archDocToXml === "function"
         ? archDocToXml(archDoc)
         : '<?xml version="1.0"?><eluslotArch/>';
-    const saved = await sceneFiles.save("bundle", [
+    const designText = buildDesignSguiJson();
+    await askAboutBlockedDesign("bundle");
+    const files = [
       { rel: SCENE_SG_REL, text: buildWorkSgJson() },
       { rel: SCENE_SGML_REL, text: archXml },
-      { rel: SCENE_SGUI_REL, text: buildDesignSguiJson() },
-    ]);
-    persistArchDraft();
-    clearSceneDirty();
+    ];
+    if (!designBlocked) {
+      await askAboutLosses(SCENE_SGUI_REL, JSON.parse(designText));
+      files.push({ rel: SCENE_SGUI_REL, text: designText });
+    }
+    const saved = await sceneFiles.save("bundle", files);
+    sceneWasSaved(SCENE_SGUI_REL);
     if (!quiet) {
       toast("已儲存場景套件到專案 scene/");
       setStatus(
@@ -808,9 +914,9 @@
           SCENE_SG_REL +
           "＋" +
           SCENE_SGML_REL +
-          "＋" +
-          SCENE_SGUI_REL +
-          backupNote(saved.backups)
+          (designBlocked ? "" : "＋" + SCENE_SGUI_REL) +
+          backupNote(saved.backups) +
+          blockedNote()
       );
     }
   }
@@ -825,14 +931,15 @@
       toast("已載入專案場景套件");
       setStatus("場景套件：已自專案 scene/ 載入");
     }
+    announceDesignNotes(setStatus);
   }
 
   async function downloadSceneSgb() {
     try {
       await saveSceneBundleToProject({ quiet: false });
     } catch (err) {
-      toast("儲存場景套件失敗：" + String(err));
-      setStatus("場景套件存檔失敗：" + String(err));
+      toast("儲存場景套件失敗：" + String((err && err.message) || err));
+      setStatus("場景套件存檔失敗：" + String((err && err.message) || err));
     }
   }
 
@@ -841,8 +948,8 @@
     try {
       await loadSceneBundleFromProject({ quiet: false });
     } catch (err) {
-      toast("開啟專案場景套件失敗：" + String(err));
-      setStatus("場景套件載入失敗：" + String(err));
+      toast("開啟專案場景套件失敗：" + String((err && err.message) || err));
+      setStatus("場景套件載入失敗：" + String((err && err.message) || err));
     }
   }
 
@@ -931,43 +1038,57 @@
     return xml;
   }
 
-  function designNodeToXml(n) {
+  function designNodeToXml(n, around) {
     if (!n || typeof n !== "object") return "";
+    const extra = DesignFiles.extraToXml(n, "node", "        ", around);
     let xml =
       "      <node" +
-      archAttr("id", n.id || "") +
-      archAttr("type", n.type || "") +
-      archAttr("parentId", n.parentId == null ? "" : String(n.parentId)) +
+      DesignFiles.attribute("id", n.id || "") +
+      DesignFiles.attribute("type", n.type || "") +
+      (n.parentId == null ? "" : DesignFiles.attribute("parentId", n.parentId)) +
+      extra.attrs +
       ">\n";
-    const props = n.props && typeof n.props === "object" ? n.props : {};
-    xml += "        <props";
-    Object.keys(props).forEach(function (k) {
-      const v = props[k];
-      if (v == null || typeof v === "object") return;
-      xml += archAttr(k, String(v));
-    });
-    xml += " />\n";
-    Object.keys(props).forEach(function (k) {
-      const v = props[k];
-      if (v == null || typeof v !== "object") return;
-      xml +=
-        "        <prop" +
-        archAttr("name", k) +
-        ' encoding="json"><![CDATA[' +
-        JSON.stringify(v) +
-        "]]></prop>\n";
-    });
-    if (n.bddHint) xml += xmlTextEl("bddHint", n.bddHint);
-    if (n.tddHint) xml += xmlTextEl("tddHint", n.tddHint);
+    xml += DesignFiles.valuesToXml(n, "        ");
+    if (n.bddHint) xml += "        " + DesignFiles.textElement("bddHint", String(n.bddHint));
+    if (n.tddHint) xml += "        " + DesignFiles.textElement("tddHint", String(n.tddHint));
     if (Array.isArray(n.behaviorHints) && n.behaviorHints.length) {
       xml += "        <behaviorHints>\n";
       n.behaviorHints.forEach(function (h) {
-        xml += "          <hint>" + escapeXml(String(h)) + "</hint>\n";
+        xml += "          " + DesignFiles.textElement("hint", String(h));
       });
       xml += "        </behaviorHints>\n";
     }
-    xml += "      </node>\n";
+    xml += extra.inside + "      </node>\n";
     return xml;
+  }
+
+  function designToXml(design) {
+    const extra = DesignFiles.extraToXml(design, "design", "    ", "");
+    const dm = design.meta || {};
+    const metaExtra = DesignFiles.extraToXml(dm, "meta", "      ", extra.around);
+    let xml = '  <design format="eluslot.esui" encoding="xml"' + extra.attrs + ">\n";
+    xml +=
+      "    <meta" +
+      (dm.title == null ? "" : DesignFiles.attribute("title", dm.title)) +
+      DesignFiles.attribute("updatedAt", dm.updatedAt || new Date().toISOString()) +
+      (dm.targetStack == null ? "" : DesignFiles.attribute("targetStack", dm.targetStack)) +
+      (dm.gridSize == null ? "" : DesignFiles.attribute("gridSize", dm.gridSize)) +
+      (dm.formSize == null ? "" : DesignFiles.attribute("formSize", dm.formSize)) +
+      metaExtra.attrs +
+      ">\n" +
+      (dm.guides ? "      " + DesignFiles.jsonElement("guides", "", dm.guides) : "") +
+      metaExtra.inside +
+      "    </meta>\n";
+    xml += "    <nodes" + extra.nodes.attrs + ">\n";
+    (design.nodes || []).forEach(function (n) {
+      xml += designNodeToXml(n, extra.around);
+    });
+    xml += extra.nodes.inside + "    </nodes>\n";
+    if (design.selection) {
+      xml += "    " + xmlTextEl("selection", design.selection);
+    }
+    /* 設計檔不能代表驗收（UIP-B4-12）。 */
+    return xml + "    <product_pass>false</product_pass>\n" + extra.inside + "  </design>\n";
   }
 
   function sceneDocToSgsXml() {
@@ -981,7 +1102,7 @@
     );
     let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
     xml +=
-      '<eluslotScene format="eluslot.ess" formatVersion="1" encoding="xml">\n';
+      '<eluslotScene format="eluslot.ess" formatVersion="1" encoding="xml"' + (designBlocked ? designBlocked.ns : "") + ">\n";
     xml +=
       "  <meta" +
       archAttr("savedAt", new Date().toISOString()) +
@@ -1012,32 +1133,8 @@
         .join("\n") +
       (archXml.endsWith("\n") ? "" : "\n");
     xml += "  </architecture>\n";
-    xml += '  <design format="eluslot.esui" encoding="xml">\n';
-    const dm = design.meta || {};
-    xml +=
-      "    <meta" +
-      archAttr("title", dm.title || "") +
-      archAttr("updatedAt", dm.updatedAt || new Date().toISOString()) +
-      archAttr("targetStack", dm.targetStack || "") +
-      archAttr(
-        "gridSize",
-        dm.gridSize != null ? String(dm.gridSize) : ""
-      ) +
-      archAttr("formSize", dm.formSize || "") +
-      " />\n";
-    xml += "    <nodes>\n";
-    (design.nodes || []).forEach(function (n) {
-      xml += designNodeToXml(n);
-    });
-    xml += "    </nodes>\n";
-    if (design.selection) {
-      xml += xmlTextEl("selection", design.selection);
-    }
-    xml +=
-      "    <product_pass>" +
-      (design.product_pass ? "true" : "false") +
-      "</product_pass>\n";
-    xml += "  </design>\n";
+    /* 沒有載入的介面設計照檔案裡的原文寫回。 */
+    xml += designBlocked ? "  " + designBlocked.xml + "\n" : designToXml(design);
     xml += "</eluslotScene>\n";
     return xml;
   }
@@ -1100,93 +1197,12 @@
     };
   }
 
-  function designFromSgsDesign(designEl) {
-    const metaEl = designEl && designEl.querySelector(":scope > meta");
-    const doc = {
-      format: "eluslot.esui",
-      formatVersion: 1,
-      meta: {
-        title: metaEl ? archXmlAttr(metaEl, "title", "Untitled Form") : "Untitled Form",
-        updatedAt: metaEl ? archXmlAttr(metaEl, "updatedAt", "") : "",
-        targetStack: metaEl
-          ? archXmlAttr(metaEl, "targetStack", "vanilla-tauri")
-          : "vanilla-tauri",
-        gridSize: metaEl
-          ? Number(archXmlAttr(metaEl, "gridSize", String(DESIGN_GRID_DEFAULT))) ||
-            DESIGN_GRID_DEFAULT
-          : DESIGN_GRID_DEFAULT,
-        formSize: metaEl ? archXmlAttr(metaEl, "formSize", "800x600") : "800x600",
-        encoding: "xml",
-      },
-      nodes: [],
-      selection: "node-form-root",
-      product_pass: false,
-    };
-    if (!designEl) return doc;
-    designEl.querySelectorAll(":scope > nodes > node").forEach(function (nel) {
-      const node = {
-        id: archXmlAttr(nel, "id", ""),
-        type: archXmlAttr(nel, "type", "Form"),
-        parentId: (function () {
-          const p = archXmlAttr(nel, "parentId", "");
-          return p === "" ? null : p;
-        })(),
-        props: {},
-        bddHint: "",
-        tddHint: "",
-        behaviorHints: [],
-      };
-      const propsEl = nel.querySelector(":scope > props");
-      if (propsEl && propsEl.attributes) {
-        Array.prototype.forEach.call(propsEl.attributes, function (attr) {
-          const name = attr.name;
-          const raw = attr.value;
-          if (raw === "true" || raw === "false") {
-            node.props[name] = raw === "true";
-          } else if (raw !== "" && !Number.isNaN(Number(raw)) && /^-?\d+(\.\d+)?$/.test(raw)) {
-            node.props[name] = Number(raw);
-          } else {
-            node.props[name] = raw;
-          }
-        });
-      }
-      nel.querySelectorAll(':scope > prop[encoding="json"]').forEach(function (pel) {
-        const name = archXmlAttr(pel, "name", "");
-        if (!name) return;
-        try {
-          node.props[name] = JSON.parse((pel.textContent || "").trim() || "null");
-        } catch (_e) {
-          /* ignore */
-        }
-      });
-      const bddEl = nel.querySelector(":scope > bddHint");
-      const tddEl = nel.querySelector(":scope > tddHint");
-      if (bddEl) node.bddHint = (bddEl.textContent || "").trim();
-      if (tddEl) node.tddHint = (tddEl.textContent || "").trim();
-      nel.querySelectorAll(":scope > behaviorHints > hint").forEach(function (h) {
-        node.behaviorHints.push((h.textContent || "").trim());
-      });
-      if (node.id && isUiExclusiveNodeType(node.type)) {
-        node.scope = "ui";
-        node.uiExclusive = true;
-        doc.nodes.push(node);
-      }
-    });
-    const selEl = designEl.querySelector(":scope > selection");
-    if (selEl) doc.selection = (selEl.textContent || "").trim() || doc.selection;
-    const ppEl = designEl.querySelector(":scope > product_pass");
-    if (ppEl) {
-      doc.product_pass = (ppEl.textContent || "").trim() === "true";
-    }
-    if (!doc.nodes.length) {
-      return blankDesignDoc();
-    }
-    return doc;
-  }
-
   function sceneDocFromSgsXml(xmlText) {
     const raw = String(xmlText || "").trim();
     if (!raw) return null;
+    if (DesignFiles.hasDtd(raw)) {
+      throw new Error("場景檔含有文件類型宣告（DTD），為了安全沒有使用。檔案保持原樣。");
+    }
     let docXml;
     try {
       docXml = new DOMParser().parseFromString(raw, "application/xml");
@@ -1202,6 +1218,8 @@
     if (!root || (rootTag !== "eluslotscene" && rootTag !== "sgenaxisscene")) {
       return null;
     }
+    const reading = DesignFiles.newReading();
+    DesignFiles.checkVersion(root.getAttribute("formatVersion"), reading);
     const metaEl = root.querySelector(":scope > meta");
     const workEl = root.querySelector(":scope > work");
     const archWrap = root.querySelector(":scope > architecture");
@@ -1218,6 +1236,32 @@
       new XMLSerializer().serializeToString(archRoot);
     const arch = archDocFromXml(archXml);
     if (!arch) return null;
+    const extras = DesignFiles.sceneExtras(docXml, root);
+    let design = null;
+    let blocked = null;
+    try {
+      design = DesignFiles.fromXml(designEl);
+      design.leftOut.push(...extras);
+      design.fixed.unshift(...reading.fixed);
+    } catch (err) {
+      /* 工項與架構仍可使用；設計這一段保持原文。 */
+      blocked = {
+        kind: "ess",
+        rel: SCENE_SGS_REL,
+        reason: err.message,
+        leftOut: extras,
+        xml: DesignFiles.sectionOf(raw, "design"),
+        ns: Array.from(root.attributes)
+          .filter(function (a) {
+            return a.name === "xmlns" || a.name.startsWith("xmlns:");
+          })
+          .map(function (a) {
+            return DesignFiles.attribute(a.name, a.value);
+          })
+          .join(""),
+      };
+      if (!blocked.xml) throw err;
+    }
     return {
       meta: {
         boardFilter: metaEl
@@ -1227,24 +1271,33 @@
       },
       board: boardFromSgsWork(workEl),
       arch: arch,
-      design: designFromSgsDesign(designEl),
+      design: design,
+      designBlocked: blocked,
+      designRel: SCENE_SGS_REL,
     };
   }
 
   async function saveSceneSgsToProject(opts) {
     const quiet = opts && opts.quiet;
     requireBoundProjectRoot();
-    const saved = await sceneFiles.save("ess", [{ rel: SCENE_SGS_REL, text: sceneDocToSgsXml() }]);
+    await askAboutBlockedDesign("ess");
+    const text = sceneDocToSgsXml();
+    const written = sceneDocFromSgsXml(text);
+    if (!written) {
+      throw new Error("場景裡有 XML 存不下的特殊字元，寫出的檔案會打不開，所以沒有存檔。請移除特殊字元後再存。");
+    }
+    await askAboutLosses(SCENE_SGS_REL, written.design ? written.design.doc : designDoc);
+    const saved = await sceneFiles.save("ess", [{ rel: SCENE_SGS_REL, text: text }]);
     const dto = saved.result;
-    persistArchDraft();
-    clearSceneDirty();
+    sceneWasSaved(SCENE_SGS_REL);
     sgsPathHint = SCENE_SGS_REL;
     if (!quiet) {
       toast("已儲存場景到專案 " + SCENE_SGS_REL);
       setStatus(
         "場景 XML 已寫入專案：" +
           ((dto && dto.path) || SCENE_SGS_REL) +
-          backupNote(saved.backups)
+          backupNote(saved.backups) +
+          blockedNote()
       );
     }
     return dto;
@@ -1260,14 +1313,15 @@
       toast("已載入專案場景 .ess");
       setStatus("場景 XML：已自專案 " + SCENE_SGS_REL + " 載入");
     }
+    announceDesignNotes(setStatus);
   }
 
   async function downloadSceneSgs() {
     try {
       await saveSceneSgsToProject({ quiet: false });
     } catch (err) {
-      toast("儲存 .ess 失敗：" + String(err));
-      setStatus("場景 XML 存檔失敗：" + String(err));
+      toast("儲存 .ess 失敗：" + String((err && err.message) || err));
+      setStatus("場景 XML 存檔失敗：" + String((err && err.message) || err));
     }
   }
 
@@ -1278,13 +1332,14 @@
         const failed = await restoreProjectScene();
         if (failed) throw new Error(failed);
         toast("已載入專案場景");
+        announceDesignNotes(setStatus);
         return;
       }
       if (!(await mayReplaceDocument("scene"))) return;
       await loadSceneSgsFromProject({ quiet: false });
     } catch (err) {
-      toast("開啟專案 .ess 失敗：" + String(err));
-      setStatus("場景 XML 載入失敗：" + String(err));
+      toast("開啟專案 .ess 失敗：" + String((err && err.message) || err));
+      setStatus("場景 XML 載入失敗：" + String((err && err.message) || err));
     }
   }
 
@@ -1316,6 +1371,8 @@
     if (text === null) return { texts: texts, scene: null };
     const scene = sceneDocFromSgsXml(text);
     if (!scene) throw new Error("場景檔的內容無法解析（需 eluslotScene XML）。");
+    /* 舊副檔名的檔案不會被存檔蓋掉。 */
+    if (texts[SCENE_SGS_REL] === null) scene.designRel = "scene/default.sgs";
     return { texts: texts, scene: scene };
   }
 
@@ -1333,6 +1390,7 @@
     let kind = from && from.root === root && from.kind === "bundle" ? "bundle" : "ess";
     sceneFiles.begin(kind);
     sceneBoard = null;
+    designBlocked = null;
     try {
       let found = await readProjectScene(kind);
       if (!found.scene && kind === "bundle") {
@@ -1368,6 +1426,7 @@
     if (sceneDirty && !(opts && opts.replace)) {
       /* 只有原本沒開專案時會這樣：場景是還沒存過的內容，不可被取代。 */
       sceneFiles.keep("ess");
+      designBlocked = null;
       const msg = "已保留目前未存檔的場景。";
       toast(msg);
       setStatus(msg);
@@ -1376,6 +1435,7 @@
     const failed = await restoreProjectScene({ replace: true, showBoard: true });
     if (failed) toast(failed);
     setStatus(failed || "已載入專案場景");
+    if (!failed) announceDesignNotes(setStatus);
   }
 
   /**
@@ -1646,12 +1706,15 @@
         return;
       }
     }
-    const cur = await invoke("host_get_settings");
-    const dto = await invoke("host_set_settings", {
-      uiTheme: cur.ui_theme || "system",
-      locale: cur.locale || "en",
-      boardPath: cur.board_path || null,
-      projectRoot: path,
+    let cur;
+    const dto = await inHostSettingsTurn(async function () {
+      cur = await invoke("host_get_settings");
+      return invoke("host_set_settings", {
+        uiTheme: cur.ui_theme || "system",
+        locale: cur.locale || "en",
+        boardPath: cur.board_path || null,
+        projectRoot: path,
+      });
     });
     if (leave && leave.commit) await leave.commit("memory");
     applyProjectBindingFromDto(dto);
@@ -1677,10 +1740,15 @@
   /** PD-START-INVALID-TOOL-01: what the host says about the settings that the app started with. */
   function showStartNotice(text) {
     startNotice = text || "";
+    if (!startNotice) closedStartNotice = ""; // the same words later are about something new
     const box = document.getElementById("start-notice");
     const said = document.getElementById("start-notice-text");
     if (!box || !said) return;
-    const hidden = !startNotice || startNotice === closedStartNotice;
+    // Each line says one thing; a closed one does not come back when another one is gone.
+    const closed = closedStartNotice.split("\n");
+    const hidden = startNotice.split("\n").every(function (line) {
+      return closed.includes(line);
+    });
     if (!hidden && said.textContent !== startNotice) said.textContent = startNotice;
     box.hidden = hidden;
   }
@@ -1704,12 +1772,29 @@
     }
     if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
     updateToolbarBinding(cachedProjectRoot);
+    followLiveCheck(!!dto.live_check);
     const rootInput = document.getElementById("settings-project-root");
     if (rootInput && dto.project_root != null) {
       rootInput.value = dto.project_root;
     }
     const page = window.EluSlotSettingsUxMock;
     if (page && page.applyHost) page.applyHost(dto);
+  }
+
+  let liveCheckTimer = null;
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: after the start the host looks at the project folder, and until
+   * then Live is off. Asks again until that is done, so the page shows what came of it.
+   */
+  function followLiveCheck(isRunning) {
+    if (!isRunning || liveCheckTimer) return;
+    liveCheckTimer = setTimeout(function () {
+      liveCheckTimer = null;
+      refreshProjectBinding().catch(function () {
+        followLiveCheck(true);
+      });
+    }, 500);
   }
 
   async function refreshProjectBinding() {
@@ -2600,6 +2685,22 @@
    * Live 未核准／路徑無效 → command 可讀拒絕；秘密不進投影；不直呼 adapters。
    */
   async function cmdStartDryRun() {
+    // The host can need some seconds for a start: one click is enough.
+    if (startOnItsWay) {
+      toast("正在啟動，請稍候");
+      return;
+    }
+    startOnItsWay = true;
+    try {
+      await startSelectedWork();
+    } finally {
+      startOnItsWay = false;
+    }
+  }
+
+  let startOnItsWay = false;
+
+  async function startSelectedWork() {
     if (activeRunId != null) {
       toast("Run #" + activeRunId + " 仍在執行或收尾，請等待結束");
       setStatus("派工 Busy：目前 Run 尚未結束");
@@ -2631,7 +2732,8 @@
     const provider = selectedProvider();
     const dryRun = !(
       settings &&
-      (settings.agent_active || settings.run_mode === "live")
+      // While the host still checks the folder, a start does that itself.
+      (settings.agent_active || settings.run_mode === "live" || settings.live_check)
     );
     const workItemId = selectedTaskId || "dispatch-demo";
     lastDispatchedWorkItemId = workItemId;
@@ -2653,6 +2755,7 @@
         workItemId +
         ", worktree_fingerprint } — UI→Command→DispatchHost→EXEC"
     );
+    if (!dryRun) setRunStatusLine("正在確認專案資料夾，接著啟動工具…", false);
     try {
       const result = await invoke("start_run", {
         args: {
@@ -2695,6 +2798,7 @@
       if (btnCancel) btnCancel.disabled = true;
       const liveGate =
         msg.indexOf("Live 未核准") >= 0 ||
+        msg.indexOf("沒有啟動工具") >= 0 ||
         msg.indexOf("路徑無效") >= 0 ||
         msg.indexOf("agent_active") >= 0;
       const busy =
@@ -2712,6 +2816,12 @@
       setAgentStatus(
         liveGate ? "Agent：Live 已拒絕" : "Agent：錯誤／待對帳"
       );
+      // PD-SETTINGS-LIVE-SWITCH-01: the host may have ended Live; show what it has now.
+      try {
+        await refreshProjectBinding();
+      } catch (_) {
+        /* the reason above stays */
+      }
     }
   }
 
@@ -4869,7 +4979,10 @@
     if (!window.EluSlotSettingsUxMock || !window.EluSlotSettingsUxMock.boot)
       return false;
     if (window.EluSlotSettingsUxMock.connect)
-      window.EluSlotSettingsUxMock.connect(invoke ? saveHostSettingsFields : null);
+      window.EluSlotSettingsUxMock.connect(
+        invoke ? saveHostSettingsFields : null,
+        invoke ? setHostLive : null
+      );
     window.EluSlotSettingsUxMock.boot();
     return true;
   }
@@ -13670,8 +13783,9 @@
       input.type = "text";
       input.setAttribute("data-ui-prop", key);
       input.setAttribute("aria-label", key);
-      input.value =
-        node.properties[key] == null ? "" : String(node.properties[key]);
+      const value = node.properties[key];
+      input.value = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+      input.shownValue = input.value;
       input.addEventListener("change", applyPropsFromInputs);
       label.appendChild(input);
       host.appendChild(label);
@@ -14901,7 +15015,9 @@
     if (!n.props) n.props = {};
     const setVal = function (id, v) {
       const el = document.getElementById(id);
-      if (el) el.value = v == null ? "" : v;
+      if (!el) return;
+      el.value = v == null ? "" : v;
+      el.shownValue = el.value;
     };
     setVal("desName", n.props.name || n.type);
     setVal("desType", n.type);
@@ -15098,7 +15214,17 @@
     const behEl = document.getElementById("desBehavior");
     const bddEl = document.getElementById("desBdd");
     const tddEl = document.getElementById("desTdd");
-    if (nameEl) n.props.name = nameEl.value;
+    const kindEls = Array.from(document.querySelectorAll("#desKindProps [data-ui-prop]"));
+    // A field shows some values in another way, such as without line ends. Only what the
+    // user changed goes back, so a save without an edit changes nothing.
+    const edited = function (el) {
+      return !!el && el.value !== el.shownValue;
+    };
+    if (![nameEl, xEl, yEl, wEl, hEl, zEl, behEl, bddEl, tddEl].concat(kindEls).some(edited)) {
+      designDoc.product_pass = false;
+      return;
+    }
+    if (nameEl && (edited(nameEl) || !n.props.name)) n.props.name = nameEl.value;
     if (xEl && xEl.value !== "") n.props.x = Number(xEl.value);
     if (yEl && yEl.value !== "") n.props.y = Number(yEl.value);
     if (n.type === "Form") {
@@ -15113,14 +15239,12 @@
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
     const kindInputs = Object.create(null);
-    document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
-      function (el) {
-        const key = el.getAttribute("data-ui-prop") || "";
-        if (key) kindInputs[key] = el.value;
-      }
-    );
+    kindEls.forEach(function (el) {
+      const key = el.getAttribute("data-ui-prop") || "";
+      if (key && edited(el)) kindInputs[key] = el.value;
+    });
     applyValidatedKindProps(n, kindInputs);
-    if (behEl) {
+    if (edited(behEl)) {
       n.behaviorHints = behEl.value
         .split(",")
         .map(function (s) {
@@ -15128,11 +15252,11 @@
         })
         .filter(Boolean);
     }
-    if (bddEl) n.bddHint = bddEl.value;
-    if (tddEl) n.tddHint = tddEl.value;
+    if (edited(bddEl)) n.bddHint = bddEl.value;
+    if (edited(tddEl)) n.tddHint = tddEl.value;
     if (n.type === "Form" && nameEl) {
       if (!designDoc.meta) designDoc.meta = {};
-      designDoc.meta.title = nameEl.value || designDoc.meta.title;
+      if (edited(nameEl)) designDoc.meta.title = nameEl.value || designDoc.meta.title;
       designDoc.meta.formSize = designFormSizeToken(n.props.w, n.props.h);
       childDesignNodes().forEach(function (c) {
         clampDesignNodeInForm(c);
@@ -15416,7 +15540,7 @@
     try {
       await saveUidesign();
     } catch (err) {
-      setUidesignStatus("儲存失敗：" + String((err && err.message) || err), true);
+      setUidesignStatus("儲存失敗：" + DesignFiles.reason(err), true);
       toast("儲存失敗");
     }
   }
@@ -15456,12 +15580,15 @@
   });
 
   async function saveUidesign() {
-    const saving = JSON.stringify(designDoc);
+    const before = JSON.stringify(designDoc);
+    const saving = JSON.stringify(DesignFiles.hostForm(designDoc));
     if (!designFiles.isReady()) designFiles.keep("design");
+    await askAboutLosses(UIDESIGN_DESIGN_REL, JSON.parse(saving));
     const saved = await designFiles.save("design", [{ rel: UIDESIGN_DESIGN_REL, text: saving }]);
     const dto = saved.result;
-    savedDesign = saving;
-    designDirty = JSON.stringify(designDoc) !== saving;
+    designWasSaved(UIDESIGN_DESIGN_REL);
+    savedDesign = before;
+    designDirty = JSON.stringify(designDoc) !== before;
     if (dto && dto.path) setUidesignPathDisplay(dto.path);
     setUidesignStatus(
       ((dto && dto.message) || "已儲存 .sgendesign（非產品 PASS）") + backupNote(saved.backups),
@@ -15492,8 +15619,7 @@
         return;
       }
       designFiles.loaded("design", { [UIDESIGN_DESIGN_REL]: dto.text });
-      designDoc = retainUiExclusiveNodes(dto.doc);
-      designDoc.product_pass = false;
+      designDoc = adoptDesign(DesignFiles.take(dto.doc), UIDESIGN_DESIGN_REL);
       if (!designDoc.meta) designDoc.meta = {};
       normalizeDesignFormRootSize();
       designDirty = false;
@@ -15514,8 +15640,11 @@
       );
       setUidesignStatusBadge("狀態：已載入（非驗收 PASS）", "ok");
       toast("已開啟 .sgendesign");
+      announceDesignNotes(function (msg) {
+        setUidesignStatus("已載入（非產品 PASS）。" + msg, false);
+      });
     } catch (err) {
-      setUidesignStatus("開啟失敗：" + String(err), true);
+      setUidesignStatus("開啟失敗：" + DesignFiles.reason(err), true);
       toast("開啟失敗");
     }
   }
@@ -16222,23 +16351,83 @@
     updateModeBadge(mode === "live");
   }
 
+  let hostSettingsTurn = Promise.resolve();
+
+  /** One change after the other: each sends back all agent settings, also Live, as it read them. */
+  function inHostSettingsTurn(change) {
+    const done = hostSettingsTurn.then(change);
+    hostSettingsTurn = done.catch(function () {});
+    return done;
+  }
+
+  /** All agent settings as the host has them, with `changes`. Without `activate` Live stays as it is. */
+  function agentArgsOf(dto, changes) {
+    const mcp = dto.agent_mcp;
+    return {
+      activate: null,
+      ...dto.agent_cli,
+      transport: mcp.transport,
+      server_name: mcp.server_name,
+      endpoint: mcp.endpoint,
+      approved_tools: mcp.approved_tools,
+      secret_token: null,
+      ...changes,
+    };
+  }
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: turns only Live on or off. It is turned on only for the tool, path
+   * and project in `shown`, the settings that the user said yes to.
+   */
+  async function setHostLive(live, shown) {
+    const change = async function (dto) {
+      const turn = live ? { activate: true, live_turn: shown.live_turn } : { activate: false };
+      await invoke("host_set_agent_settings", { args: agentArgsOf(dto, turn) });
+    };
+    const read = function () {
+      return invoke("host_get_settings");
+    };
+    let why = null;
+    try {
+      if (live) {
+        const dto = await inHostSettingsTurn(read);
+        const target = function (s) {
+          return JSON.stringify([s.agent_cli, s.project_root]);
+        };
+        if (target(dto) !== target(shown)) {
+          throw new Error("工具、路徑或專案剛剛已經改變，請再確認一次。");
+        }
+        // Not in turn: the host looks at the project folder first, and that can take some seconds.
+        // It changes nothing but Live, and only if `shown` is still what it has.
+        await change(dto);
+      } else {
+        await inHostSettingsTurn(async function () {
+          await change(await read());
+        });
+      }
+    } catch (err) {
+      why = err;
+    }
+    // The page shows what the host has now, also after a failure.
+    const now = await inHostSettingsTurn(read);
+    applySettingsDto(now);
+    if (why) throw why;
+    return now;
+  }
+
   /** Stores only the fields in `patch` ({ui_theme, locale, agent}); all other settings stay. */
-  async function saveHostSettingsFields(patch) {
+  function saveHostSettingsFields(patch) {
+    return inHostSettingsTurn(function () {
+      return writeHostSettingsFields(patch);
+    });
+  }
+
+  async function writeHostSettingsFields(patch) {
     let dto = await invoke("host_get_settings");
     try {
       if (patch.agent) {
-        const mcp = dto.agent_mcp;
         dto = await invoke("host_set_agent_settings", {
-          args: {
-            activate: !!dto.agent_active,
-            ...dto.agent_cli,
-            transport: mcp.transport,
-            server_name: mcp.server_name,
-            endpoint: mcp.endpoint,
-            approved_tools: mcp.approved_tools,
-            secret_token: null,
-            ...patch.agent,
-          },
+          args: agentArgsOf(dto, patch.agent),
         });
       }
       if (patch.ui_theme || patch.locale) {
@@ -16339,9 +16528,12 @@
     }
   }
 
+  function cmdAskLive() {
+    window.EluSlotSettingsUxMock.askLive();
+  }
+
   async function cmdRevokeLive() {
-    setRunModeRadios("dry-run");
-    await cmdSaveAgentSettings(false);
+    await window.EluSlotSettingsUxMock.turnLiveOff();
   }
 
   function cmdProjectSettings() {
@@ -16567,8 +16759,7 @@
         return;
       }
       if (cmd === "settings.activate") {
-        setRunModeRadios("live");
-        cmdSaveAgentSettings(true);
+        cmdAskLive();
         return;
       }
       if (cmd === "settings.draft") {
@@ -17287,7 +17478,10 @@
           }
           return restoreProjectScene().then(function (message) {
             return wireBootLoadProjections({ reason: "boot", quiet: true }).then(function () {
-              if (!message) return;
+              if (!message) {
+                announceDesignNotes(setStatus);
+                return;
+              }
               toast(message);
               setStatus(message);
             });

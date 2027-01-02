@@ -37,7 +37,7 @@ use eluslot_exec::{
     CliToolConfig, CliToolKind, McpAgentSettings, McpTransportKind,
 };
 use eluslot_host::{
-    ask_agent_draft, authorize, load_board_file, load_design_text, parse_design_json,
+    ask_agent_draft, authorize, design_from_value, load_board_file, load_design_text, parse_design_json,
     has_scene, load_scene_text, perform_git_push_tag, perform_git_rename_branch, perform_git_rename_remote,
     perform_git_set_upstream, perform_git_stage_all, perform_git_stage_file, perform_git_switch,
     perform_git_stage_hunk, perform_git_unstage_all, perform_git_unstage_file,
@@ -47,14 +47,15 @@ use eluslot_host::{
     GitStageFileResult, GitStageHunkResult, GitSwitchResult, GitTagPushResult, GitUnstageAllResult,
     GitUnstageFileResult,
     GitUnsetUpstreamResult,
-    GuardDecisionView, GuardPacketDto,
-    HostSettings, LifecyclePhase, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
+    FolderChecks, FolderFound, GuardDecisionView, GuardPacketDto,
+    HostSettings, LifecyclePhase, LiveCheck, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
 use eluslot_ports::{FileOpenPort, FileSystemPort, GitStatusKind, GitWriteApproval, GitWritePort};
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::code_import::{preview_selected, ImportPreview, ImportPreviewRequest};
 use crate::dispatch::DispatchHost;
+use crate::live_start::start_checked;
 use crate::dto::{
     ArchProjectionDto, BatchWorkTagsArgs, BoardView, CommandDescriptor, EditProjectionDto,
     EvidenceSummaryDto, GetEvidenceSummaryArgs, GitBranchDto, GitCommitDto, GitConflictDto,
@@ -103,6 +104,8 @@ impl Default for AppState {
 /// HOST composition root (lifecycle + settings). Separate from CMD board state.
 pub struct HostState {
     pub inner: Mutex<CompositionRoot>,
+    /// PD-SETTINGS-LIVE-SWITCH-01: never asked with one of the locks held.
+    pub(crate) folders: FolderChecks,
     /// M01-S3: server-side in-flight wizard sessions keyed by opaque token
     /// (option A). The UI round-trips the token and never sees binding internals.
     pub wizard: Mutex<eluslot_host::project_wizard::WizardSessionStore>,
@@ -118,17 +121,41 @@ impl HostState {
     fn with_root(mut root: CompositionRoot) -> Self {
         root.check_live_tool(&crate::tool_path::check_tool_path);
         Self {
+            folders: FolderChecks::new(root.ports.folders.clone()),
             inner: Mutex::new(root),
             wizard: Mutex::new(eluslot_host::project_wizard::WizardSessionStore::new()),
         }
     }
+
+    /// PD-SETTINGS-LIVE-SWITCH-01: once after the start, in a thread of its own. Until then Live
+    /// is off; a command that comes earlier does not wait for this.
+    pub(crate) fn check_live_after_start(&self) {
+        let asked = match self.inner.lock() {
+            Ok(root) if root.live_waits() => root.live_check(),
+            _ => None,
+        };
+        let Some(asked) = asked else { return };
+        let found = self.folders.ask(&asked.project);
+        if let Ok(mut root) = self.inner.lock() {
+            // The page shows why Live is off.
+            let _ = root.finish_live_check(&asked, &found);
+        }
+    }
 }
 
-fn poison_dispatch() -> String {
+/// For a command that can wait: the window goes on meanwhile.
+async fn off_the_main_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let done = tauri::async_runtime::spawn_blocking(work).await;
+    done.map_err(|e| format!("程式發生錯誤：{e}"))?
+}
+
+pub(crate) fn poison_dispatch() -> String {
     "dispatch lock poisoned".into()
 }
 
-fn poison_host() -> String {
+pub(crate) fn poison_host() -> String {
     "host lock poisoned".into()
 }
 
@@ -382,7 +409,7 @@ pub(crate) fn guard_owner_caller_allowed(
 }
 
 /// PD-WIRE-ROOT-01: explicit arg wins; else host settings; unbound → clear error (no `/demo/root`).
-fn resolve_bound_project_root(
+pub(crate) fn resolve_bound_project_root(
     explicit: Option<&str>,
     settings: &HostSettings,
 ) -> Result<String, String> {
@@ -729,45 +756,14 @@ pub fn preflight_live_agent_dispatch(
 }
 
 #[tauri::command]
-pub fn start_run(
-    state: State<'_, AppState>,
-    host_state: State<'_, HostState>,
-    mut args: StartRunArgs,
-) -> Result<StartRunResult, String> {
+pub async fn start_run(app: AppHandle, args: StartRunArgs) -> Result<StartRunResult, String> {
     // PD-WIRE-ROOT-01 + PD-WIRE-AGENT-01 + PD-REMAIN-LIVE-SPAWN-01 + PD-REMAIN-LIVE-MCP-01:
-    // bind root＋Live gate；Live wires host settings into DispatchHost before EXEC
-    // (CLI→StdProcess／real-spawn；MCP→settings). Never UI→adapters.
-    let (cli_for_live, mcp_for_live) = {
-        let root = host_state.inner.lock().map_err(|_| poison_host())?;
-        let resolved =
-            resolve_bound_project_root(args.project_root.as_deref(), root.host_settings())?;
-        args.project_root = Some(resolved);
-        preflight_live_agent_dispatch(
-            root.host_settings(),
-            root.fs(),
-            args.dry_run,
-            args.provider,
-        )?;
-        let cli = if !args.dry_run && matches!(args.provider, ProviderDto::Cli) {
-            Some(root.host_settings().cli_settings_for_exec())
-        } else {
-            None
-        };
-        let mcp = if !args.dry_run && matches!(args.provider, ProviderDto::Mcp) {
-            Some(root.host_settings().agent.mcp.clone())
-        } else {
-            None
-        };
-        (cli, mcp)
-    };
-    let mut host = state.host.lock().map_err(|_| poison_dispatch())?;
-    if let Some(cli) = cli_for_live {
-        host.wire_cli_live(cli)?;
-    }
-    if let Some(mcp) = mcp_for_live {
-        host.apply_mcp_settings(mcp);
-    }
-    host.start_run(args)
+    // bind root＋Live gate, see `live_start`. Never UI→adapters.
+    off_the_main_thread(move || {
+        let (state, host_state) = (app.state::<AppState>(), app.state::<HostState>());
+        start_checked(&state, &host_state, args, DispatchHost::start_run)
+    })
+    .await
 }
 
 /// PD-GUARD-CMD-01: start gate — unapproved／invalid RED → `CODE:detail` in reasons.
@@ -880,13 +876,16 @@ pub fn guard_check_changes(
 
 /// PD-GUARD-CMD-01: GUARD must allow before EXEC DryRun; reject → Err(`CODE:detail`).
 #[tauri::command]
-pub fn start_implementation(
-    state: State<'_, AppState>,
+pub async fn start_implementation(
+    app: AppHandle,
     args: StartImplementationArgs,
 ) -> Result<StartRunResult, String> {
     authorize("start_implementation").map_err(|e| e.to_string())?;
-    let mut host = state.host.lock().map_err(|_| poison_dispatch())?;
-    host.start_implementation(args)
+    off_the_main_thread(move || {
+        let (state, host_state) = (app.state::<AppState>(), app.state::<HostState>());
+        start_checked(&state, &host_state, args, DispatchHost::start_implementation)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1101,12 +1100,18 @@ pub struct SettingsDto {
     pub agent_mcp: McpProjectionDto,
     /// PD-START-INVALID-TOOL-01: what the user has to know about the settings at the start.
     pub start_notice: Option<String>,
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live is off until the project folder is checked.
+    pub live_check: bool,
+    /// For [`SetAgentSettingsArgs::live_turn`].
+    pub live_turn: u64,
 }
 
 impl SettingsDto {
     fn of(root: &CompositionRoot) -> Self {
         Self {
             start_notice: root.start_notice(),
+            live_check: root.live_waits(),
+            live_turn: root.live_turn(),
             ..Self::from(root.host_settings())
         }
     }
@@ -1142,13 +1147,20 @@ impl From<&HostSettings> for SettingsDto {
                 has_secret: p.mcp.has_secret,
             },
             start_notice: None,
+            live_check: false,
+            live_turn: 0,
         }
     }
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct SetAgentSettingsArgs {
-    pub activate: bool,
+    /// Live on or off. Left out: it stays as it is, as far as the change allows that.
+    pub activate: Option<bool>,
+    /// With `activate: true`: turn on Live and change nothing else, and only if the mode, project
+    /// and tool are still those of the [`SettingsDto`] with this number.
+    #[serde(default)]
+    pub live_turn: Option<u64>,
     pub selected: String,
     pub claude_path: String,
     pub cursor_agent_path: String,
@@ -1292,7 +1304,7 @@ fn settings_reason(error: eluslot_host::HostError) -> String {
     use eluslot_host::HostError;
     match error {
         HostError::Lifecycle(_) => "程式正在關閉".into(),
-        HostError::SettingsUnread => error.to_string(),
+        HostError::SettingsUnread | HostError::LiveFolder(_) => error.to_string(),
         HostError::Settings(detail) => format!("設定的內容不正確（{detail}）"),
         other => format!("無法寫入設定檔（{other}）"),
     }
@@ -1662,48 +1674,118 @@ pub fn wizard_cancel(
 /// `activate=true` → Live（rejects invalid paths）；`false` → DryRun（`revoke_agent_live`）.
 /// Only for the main window; see `allow-host-set-agent-settings`.
 #[tauri::command]
-pub fn host_set_agent_settings(
+pub async fn host_set_agent_settings(
     window: WebviewWindow,
-    state: State<'_, HostState>,
     args: SetAgentSettingsArgs,
 ) -> Result<SettingsDto, String> {
     authorize("host_set_agent_settings").map_err(|e| e.to_string())?;
     let caller = Caller::of(&window).map_err(|_| ONLY_MAIN_WINDOW.to_string())?;
-    let mut root = state.inner.lock().map_err(|_| poison_host())?;
-    store_agent_settings(&caller, &mut root, &args)
+    off_the_main_thread(move || set_agent_settings(&caller, &window.state::<HostState>(), &args))
+        .await
 }
 
 const ONLY_MAIN_WINDOW: &str = "只有主視窗可以變更工具設定。設定沒有儲存。";
+const LIVE_CHANGED: &str = "Live、工具、路徑或專案剛剛已經改變，請再確認一次";
 
-fn store_agent_settings(
+fn set_agent_settings(
+    caller: &Caller,
+    host: &HostState,
+    args: &SetAgentSettingsArgs,
+) -> Result<SettingsDto, String> {
+    let begun = {
+        let mut root = host.inner.lock().map_err(|_| poison_host())?;
+        begin_agent_settings(caller, &mut root, args)?
+    };
+    let asked = match begun {
+        AgentSettingsStep::Stored(shown) => return Ok(*shown),
+        AgentSettingsStep::AskFolder(asked) => asked,
+    };
+    let found = host.folders.ask(&asked.project);
+    let mut root = host.inner.lock().map_err(|_| poison_host())?;
+    turn_live_on(&mut root, args, &asked, found)
+}
+
+enum AgentSettingsStep {
+    Stored(Box<SettingsDto>),
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live can be turned on, if the project folder can be told from
+    /// others. That is asked without the lock.
+    AskFolder(LiveCheck),
+}
+
+fn begin_agent_settings(
     caller: &Caller,
     root: &mut CompositionRoot,
     args: &SetAgentSettingsArgs,
-) -> Result<SettingsDto, String> {
+) -> Result<AgentSettingsStep, String> {
     if !caller.is_product_window() {
         return Err(ONLY_MAIN_WINDOW.into());
     }
-    let mut next = root.host_settings().clone();
-    apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
-    check_tool_paths(
-        &root.host_settings().agent.cli,
-        &next.agent.cli,
-        args.activate,
-    )
-    .map_err(not_saved)?;
-    if args.activate {
-        if !is_mcp_endpoint_activatable(&next.agent.mcp.endpoint) {
-            return Err(not_saved(
-                "MCP 端點不可空白，也不可為 :8788 或 :8787".into(),
-            ));
+    if args.activate == Some(true) && !root.host_settings().agent_active {
+        if args.live_turn.is_some_and(|turn| turn != root.live_turn()) {
+            return Err(not_saved(LIVE_CHANGED.into()));
         }
+        agent_settings_of(root, args)?;
+        if let Some(asked) = root.live_check() {
+            return Ok(AgentSettingsStep::AskFolder(asked));
+        }
+    }
+    // PD-SETTINGS-LIVE-SWITCH-01: off is off for the next start of a tool, stored or not.
+    let ended = args.activate == Some(false) && root.end_live_now();
+    let stored = agent_settings_of(root, args).and_then(|next| save_settings(root, next));
+    match stored {
+        Err(reason) if ended => Err(format!(
+            "Live 現在已經關閉，但沒有存進設定檔；重新啟動程式後可能又會開啟。\
+             下次成功儲存設定時會一起存入。原因：{reason}"
+        )),
+        stored => stored.map(|shown| AgentSettingsStep::Stored(Box::new(shown))),
+    }
+}
+
+/// Only if nothing of what the user said yes to has changed since the folder was asked for.
+fn turn_live_on(
+    root: &mut CompositionRoot,
+    args: &SetAgentSettingsArgs,
+    asked: &LiveCheck,
+    found: FolderFound,
+) -> Result<SettingsDto, String> {
+    if root.live_check().as_ref() != Some(asked) {
+        return Err(not_saved(LIVE_CHANGED.into()));
+    }
+    let folder = found.map_err(|why| not_saved(why.into()))?;
+    let mut next = agent_settings_of(root, args)?;
+    next.live_folder = folder;
+    save_settings(root, next)
+}
+
+/// The settings that `args` ask for, if they may be stored.
+fn agent_settings_of(
+    root: &CompositionRoot,
+    args: &SetAgentSettingsArgs,
+) -> Result<HostSettings, String> {
+    root.check_settings_file_known()
+        .map_err(|e| not_saved(settings_reason(e)))?;
+    let now = root.host_settings();
+    let mut next = now.clone();
+    if args.activate != Some(true) || args.live_turn.is_none() {
+        apply_agent_args(&mut next.agent, args).map_err(not_saved)?;
+    }
+    // While Live waits for the check of its folder, it is off here and on in the file.
+    let on = args.activate.unwrap_or(now.agent_active);
+    let live = on || (args.activate.is_none() && root.live_waits());
+    check_tool_paths(&now.agent.cli, &next.agent.cli, live).map_err(not_saved)?;
+    if live && !is_mcp_endpoint_activatable(&next.agent.mcp.endpoint) {
+        return Err(not_saved(
+            "MCP 端點不可空白，也不可為 :8788 或 :8787".into(),
+        ));
+    }
+    if on {
         next.try_activate_agent(root.fs())
             .map_err(|e| not_saved(settings_reason(e)))?;
     } else {
         // Draft／切回 DryRun：清 agent_active + live_approved；路徑仍可持久化。
         next.revoke_agent_live();
     }
-    save_settings(root, next)
+    Ok(next)
 }
 
 /// Checks the paths that change, and for Live the one that will be used. The others stay as they
@@ -4452,6 +4534,7 @@ pub struct UiDesignDocArgs {
 pub struct UiDesignSaveArgs {
     pub project_root: Option<String>,
     pub rel_path: Option<String>,
+    #[serde(deserialize_with = "whole_design")]
     pub doc: DesignDoc,
     /// The text of the file that this save replaces; none if there is no file yet. With
     /// another text in the file nothing is written.
@@ -4524,6 +4607,12 @@ pub struct UiDesignAskDto {
     pub message: Option<String>,
     /// When no IPC／offline — UI may surface NOT RUN.
     pub status: String,
+}
+
+/// A field of the window that the design has no place for is an error, not left out.
+fn whole_design<'de, D: serde::Deserializer<'de>>(from: D) -> Result<DesignDoc, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    design_from_value(&value).map_err(serde::de::Error::custom)
 }
 
 fn uidesign_rel(args_rel: Option<&str>) -> String {
@@ -7648,6 +7737,21 @@ mod agent_paths_tests {
         serde_json::from_value(args.into()).unwrap()
     }
 
+    /// The steps of the command, with one lock for all.
+    pub(super) fn store_agent_settings(
+        caller: &Caller,
+        root: &mut CompositionRoot,
+        args: &SetAgentSettingsArgs,
+    ) -> Result<SettingsDto, String> {
+        match begin_agent_settings(caller, root, args)? {
+            AgentSettingsStep::Stored(shown) => Ok(*shown),
+            AgentSettingsStep::AskFolder(asked) => {
+                let found = FolderChecks::new(root.ports.folders.clone()).ask(&asked.project);
+                turn_live_on(root, args, &asked, found)
+            }
+        }
+    }
+
     fn save(root: &mut CompositionRoot, change: serde_json::Value) -> Result<SettingsDto, String> {
         let args = args(root, change);
         store_agent_settings(&main_window(), root, &args)
@@ -7791,11 +7895,19 @@ mod agent_paths_tests {
                 .unwrap()
                 .agent_active
         );
+        // PD-SETTINGS-LIVE-SWITCH-01: the user said yes to the first program only.
+        let dto = save(&mut root, json!({ "claude_path": two })).unwrap();
+        assert!(!dto.agent_active);
+        assert_eq!((dto.run_mode, dto.agent_cli.claude_path), ("dry-run".into(), two));
+        assert!(dto.start_notice.unwrap().contains("Live 已關閉"));
         assert!(
-            save(&mut root, json!({ "claude_path": two }))
+            save(&mut root, json!({ "activate": true, "codex_path": one }))
                 .unwrap()
                 .agent_active
         );
+        let dto = bind(&mut root, Some("/work/other"));
+        assert!(!dto.agent_active);
+        assert!(dto.start_notice.unwrap().contains("專案"));
         assert!(
             !save(&mut root, json!({ "activate": false }))
                 .unwrap()
@@ -7992,6 +8104,14 @@ mod agent_paths_tests {
 mod start_settings_tests;
 
 #[cfg(test)]
+#[path = "live_start_tests.rs"]
+mod live_start_tests;
+
+#[cfg(test)]
+#[path = "folder_wait_tests.rs"]
+mod folder_wait_tests;
+
+#[cfg(test)]
 mod document_save_command_tests {
     use super::*;
     use eluslot_adapters::StdFileSystem;
@@ -8037,6 +8157,46 @@ mod document_save_command_tests {
             std::fs::write(&file, "old").unwrap();
             assert_eq!(save(Some("old"), Some(true)).unwrap().as_deref(), Some(copy));
             assert_eq!(std::fs::read(root.join(copy)).unwrap(), b"old");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Everything the window has in the design gets into the file, or the save is refused.
+    #[test]
+    fn a_design_from_the_window_loses_nothing() {
+        let root = std::env::temp_dir().join(format!("eluslot-design-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("design")).unwrap();
+        let settings = HostSettings {
+            project_root: root.to_string_lossy().into_owned(),
+            ..HostSettings::default()
+        };
+        let file = root.join("design/main.sgendesign");
+        let mut doc = serde_json::to_value(DesignDoc::new_blank()).unwrap();
+        doc["meta"]["gridSize"] = json!(0);
+        doc["nodes"][0]["properties"] = json!({ "min": -1.5, "max": 10, "text": "5", "on": true, "list": ["a", { "b": null }] });
+        let save = |doc: &serde_json::Value| -> Result<UiDesignSaveDto, String> {
+            let args = serde_json::from_value(json!({ "doc": doc })).map_err(|e| e.to_string())?;
+            save_design(&StdFileSystem, &settings, &args)
+        };
+        let saved = save(&doc).unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(saved.text, text);
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap(), doc);
+        std::fs::remove_file(&file).unwrap();
+        for (place, value) in [
+            ("/later", json!(1)),
+            ("/meta/later", json!(1)),
+            ("/nodes/0/later", json!(1)),
+            ("/nodes/0/properties", json!([])),
+            ("/nodes/0/behaviorHints", json!([1])),
+            ("/product_pass", json!(true)),
+        ] {
+            let mut changed = doc.clone();
+            let (parent, key) = place.rsplit_once('/').unwrap();
+            changed.pointer_mut(parent).unwrap()[key] = value;
+            let error = save(&changed).unwrap_err();
+            assert!(error.contains(place) || error.contains("product_pass"), "{place}: {error}");
+            assert!(!file.exists());
         }
         std::fs::remove_dir_all(&root).unwrap();
     }

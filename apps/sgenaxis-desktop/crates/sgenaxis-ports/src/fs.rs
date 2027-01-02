@@ -34,3 +34,12 @@ pub trait FileSystemPort: Send + Sync {
     /// Remove a regular file. Missing path → [`PortError::NotFound`].
     fn remove_file(&self, path: &str) -> Result<(), PortError>;
 }
+
+/// PD-SETTINGS-LIVE-SWITCH-01: tells folders apart. It is no part of [`FileSystemPort`], because
+/// the folder can be on a drive that does not answer for minutes.
+pub trait FolderIdentityPort: Send + Sync {
+    /// Tells the folder at `path`, links followed, from every other one. What is in the folder
+    /// and how the path is written make no difference; a new folder in its place does. It is
+    /// only for comparing. Missing path → [`PortError::NotFound`].
+    fn folder_identity(&self, path: &str) -> Result<String, PortError>;
+}

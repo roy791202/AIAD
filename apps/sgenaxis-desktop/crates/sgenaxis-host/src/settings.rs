@@ -12,6 +12,7 @@ use eluslot_exec::{
 use eluslot_ports::{FileSystemPort, PortError, ProcessPort};
 
 use crate::error::HostError;
+use crate::folder_check::FolderFound;
 use crate::settings_start::{live_problem, read_settings, tool_problem, StoredSettings};
 
 /// Schema version for forward-compatible migrations.
@@ -157,6 +158,11 @@ pub struct HostSettings {
     /// When true, selected CLI path + MCP endpoint must be activatable to persist.
     #[serde(default)]
     pub agent_active: bool,
+    /// PD-SETTINGS-LIVE-SWITCH-01: the project folder for which the user turned Live on, as
+    /// [`eluslot_ports::FolderIdentityPort`] tells it from others. Only [`SettingsStore`] sets it;
+    /// empty without Live.
+    #[serde(default)]
+    pub live_folder: String,
 }
 
 impl Default for HostSettings {
@@ -175,6 +181,7 @@ impl HostSettings {
             board_path: String::new(),
             agent: AgentSettingsDocument::defaults(),
             agent_active: false,
+            live_folder: String::new(),
         }
     }
 
@@ -268,6 +275,7 @@ impl HostSettings {
     pub fn revoke_agent_live(&mut self) {
         self.agent_active = false;
         self.agent.cli.live_approved = false;
+        self.live_folder.clear();
     }
 
     /// CLI settings for EXEC with `live_approved` mirrored from `agent_active`.
@@ -314,6 +322,45 @@ pub struct SettingsStore {
     unread: bool,
     file_notice: Option<String>,
     live_notice: Option<String>,
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live is on in the file, for this folder, and off here until
+    /// somebody has looked whether that folder is still there.
+    waiting: Option<String>,
+    /// Another one whenever Live goes on or off, or has another project or tool. What was asked
+    /// before that is no longer asked.
+    live_turn: u64,
+}
+
+/// Whether both are the same project folder, only written in another way. Nothing is looked up; if
+/// it is not certain, they are two.
+pub fn same_project(one: &str, other: &str) -> bool {
+    fn plain(path: &str) -> String {
+        let path = path.trim();
+        let path = match cfg!(windows) {
+            true => path.replace('\\', "/").to_ascii_lowercase(),
+            false => path.to_owned(),
+        };
+        let folder = path.trim_end_matches('/');
+        // `/` and `C:/` are folders of their own; `C:` is something else.
+        match folder.is_empty() || folder.ends_with(':') {
+            true => path,
+            false => folder.to_owned(),
+        }
+    }
+    plain(one) == plain(other)
+}
+
+const FOLDER_NOT_CONFIRMED: &str = "還沒有確認過這個專案資料夾";
+
+fn live_ended(why: &str) -> String {
+    format!("Live 已關閉，因為{why}。要再使用，請確認專案與工具後，到設定重新開啟 Live。")
+}
+
+/// PD-SETTINGS-LIVE-SWITCH-01: a question which folder is at the project path, and the state of
+/// Live for which it was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveCheck {
+    pub project: String,
+    turn: u64,
 }
 
 impl SettingsStore {
@@ -340,6 +387,8 @@ impl SettingsStore {
             unread: false,
             file_notice: None,
             live_notice: None,
+            waiting: None,
+            live_turn: 0,
         };
         match read_settings(fs, &store.path) {
             StoredSettings::Missing => {
@@ -366,6 +415,15 @@ impl SettingsStore {
         if store.settings.agent_active {
             if let Some(problem) = live_problem(fs, &store.settings) {
                 store.turn_live_off(&problem);
+            } else if store.settings.bound_project_root().is_some() {
+                let folder = std::mem::take(&mut store.settings.live_folder);
+                store.settings.revoke_agent_live();
+                if folder.is_empty() {
+                    store.differs_from_file = true;
+                    store.live_notice = Some(live_ended(FOLDER_NOT_CONFIRMED));
+                } else {
+                    store.waiting = Some(folder);
+                }
             }
         }
         store
@@ -373,7 +431,7 @@ impl SettingsStore {
 
     /// Live is off until the user turns it on again; the file keeps what it has.
     fn turn_live_off(&mut self, problem: &str) {
-        self.settings.revoke_agent_live();
+        self.end_live_now();
         self.differs_from_file = true;
         self.live_notice = Some(format!(
             "Live 已先關閉。{problem}。其他設定沒有變，請到設定修正後再開啟 Live。"
@@ -382,7 +440,7 @@ impl SettingsStore {
 
     /// A further check of the program that Live would start.
     pub fn check_live_tool(&mut self, check: &dyn Fn(&str) -> Result<(), String>) {
-        if !self.settings.agent_active {
+        if !self.live_waits() && !self.settings.agent_active {
             return;
         }
         if let Err(reason) = check(&self.settings.agent.cli.selected_config().path) {
@@ -390,7 +448,7 @@ impl SettingsStore {
         }
     }
 
-    /// What the user has to know about the settings that the app started with.
+    /// What the user has to know about the settings that the app started with, and why Live is off.
     pub fn start_notice(&self) -> Option<String> {
         let notices: Vec<&str> = [&self.file_notice, &self.live_notice]
             .into_iter()
@@ -428,27 +486,174 @@ impl SettingsStore {
         }
     }
 
-    pub fn update_and_save(
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live is on in the file, but not here yet: first
+    /// [`Self::finish_live_check`] has to say that the folder is the same.
+    pub fn live_waits(&self) -> bool {
+        self.waiting.is_some()
+    }
+
+    /// See the field.
+    pub fn live_turn(&self) -> u64 {
+        self.live_turn
+    }
+
+    /// The settings as they are in the file: while Live waits, it is on there.
+    pub fn stored_settings(&self) -> HostSettings {
+        self.as_stored(&self.settings)
+    }
+
+    fn as_stored(&self, settings: &HostSettings) -> HostSettings {
+        let mut stored = settings.clone();
+        if let Some(folder) = &self.waiting {
+            stored.agent_active = true;
+            stored.agent.cli.live_approved = true;
+            stored.live_folder.clone_from(folder);
+        }
+        stored
+    }
+
+    /// Why Live does not go on with `next`: it was turned on for something else.
+    fn other_target(&self, next: &HostSettings) -> Option<&'static str> {
+        let (before, after) = (&self.settings.agent.cli, &next.agent.cli);
+        if !same_project(&self.settings.project_root, &next.project_root) {
+            Some("換了專案")
+        } else if before.selected != after.selected
+            || before.selected_config() != after.selected_config()
+        {
+            Some("換了工具或它的執行檔")
+        } else {
+            None
+        }
+    }
+
+    /// PD-SETTINGS-LIVE-SWITCH-01: the user turns Live on for one project folder and one tool.
+    /// With another one it is off, in the same change; gives the notice that says so. Here no
+    /// folder is looked at: who turns Live on brings what [`crate::FolderChecks`] found.
+    fn settle_live(&self, next: &mut HostSettings) -> Result<Option<String>, HostError> {
+        let was_on = self.live_waits() || self.settings.agent_active;
+        if was_on && next.agent_active == self.settings.agent_active {
+            next.live_folder.clone_from(&self.settings.live_folder);
+            let ended = self.other_target(next).map(live_ended);
+            if ended.is_some() {
+                next.revoke_agent_live();
+            }
+            return Ok(ended);
+        }
+        if !next.agent_active || next.bound_project_root().is_none() {
+            next.live_folder.clear();
+        } else if next.live_folder.is_empty() {
+            return Err(HostError::LiveFolder(FOLDER_NOT_CONFIRMED.into()));
+        }
+        Ok(None)
+    }
+
+    /// `next`, which [`Self::settle_live`] has seen, as it has to be in the file.
+    fn settled_as_stored(&self, next: &HostSettings, ended: &Option<String>) -> HostSettings {
+        match ended.is_some() || next.agent_active {
+            true => next.clone(),
+            false => self.as_stored(next),
+        }
+    }
+
+    /// From now on `next` is in force.
+    fn replace(&mut self, next: HostSettings, ended: &Option<String>) {
+        if ended.is_some() || next.agent_active {
+            self.waiting = None;
+        }
+        let same_mode = next.agent_active == self.settings.agent_active;
+        if !same_mode || self.other_target(&next).is_some() {
+            self.live_turn += 1;
+        }
+        self.settings = next;
+    }
+
+    /// What to ask [`crate::FolderChecks`] before Live is turned on, or a tool is started.
+    pub fn live_check(&self) -> Option<LiveCheck> {
+        let project = self.settings.bound_project_root()?.to_owned();
+        let turn = self.live_turn;
+        Some(LiveCheck { project, turn })
+    }
+
+    /// PD-SETTINGS-LIVE-SWITCH-01: the answer. Only the folder for which the user turned Live on
+    /// is good; with any other answer Live ends, and the notice that says so is given. An answer
+    /// that comes after a change of Live changes nothing.
+    pub fn finish_live_check(
         &mut self,
         fs: &dyn FileSystemPort,
-        next: HostSettings,
-    ) -> Result<(), HostError> {
+        asked: &LiveCheck,
+        found: &FolderFound,
+    ) -> Result<(), String> {
+        if asked.turn != self.live_turn {
+            return Err("設定剛剛已經改變，請再試一次。".into());
+        }
+        let expected = self.waiting.as_ref().unwrap_or(&self.settings.live_folder);
+        let why = match found {
+            Ok(folder) if folder == expected && !folder.is_empty() => {
+                self.settings = self.stored_settings();
+                self.waiting = None;
+                return Ok(());
+            }
+            Ok(_) => "專案資料夾已經不是開啟 Live 時的那一個",
+            Err(why) => why,
+        };
+        if self.live_waits() {
+            // As at every start of the app: the file stays until the user saves something.
+            self.end_live_now();
+            self.differs_from_file = true;
+        } else {
+            let mut next = self.settings.clone();
+            next.revoke_agent_live();
+            // Off in any case. What could not be stored is found again at the next start.
+            if self.update_unasked(fs, next).is_err() {
+                self.end_live_now();
+            }
+        }
+        self.live_notice = Some(live_ended(why));
+        Err(live_ended(why))
+    }
+
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live is off at once for this session, without the file. The
+    /// next save stores it. Gives whether it was on, or about to be.
+    pub fn end_live_now(&mut self) -> bool {
+        let was_on = self.settings.agent_active || self.live_waits();
+        self.settings.revoke_agent_live();
+        self.waiting = None;
+        self.live_turn += 1;
+        was_on
+    }
+
+    /// Nothing may be stored over a file that the app does not know.
+    pub fn check_file_known(&self) -> Result<(), HostError> {
         if self.unread {
             return Err(HostError::SettingsUnread);
         }
+        Ok(())
+    }
+
+    pub fn update_and_save(
+        &mut self,
+        fs: &dyn FileSystemPort,
+        mut next: HostSettings,
+    ) -> Result<(), HostError> {
+        self.check_file_known()?;
+        let live_ended = self.settle_live(&mut next)?;
+        let stored = self.settled_as_stored(&next, &live_ended);
         // The settings in memory change only when they are on the disk.
-        next.validate_with_fs(fs)?;
+        stored.validate_with_fs(fs)?;
         if self.copy_first {
             self.copy_file(fs)?;
             self.copy_first = false;
         }
-        self.write(fs, &next)?;
+        self.write(fs, &stored)?;
         self.differs_from_file = false;
         self.file_notice = None;
-        if next.agent != self.settings.agent || next.agent_active != self.settings.agent_active {
-            self.live_notice = None;
+        if live_ended.is_some()
+            || next.agent != self.settings.agent
+            || next.agent_active != self.settings.agent_active
+        {
+            self.live_notice.clone_from(&live_ended);
         }
-        self.settings = next;
+        self.replace(next, &live_ended);
         Ok(())
     }
 
@@ -457,13 +662,15 @@ impl SettingsStore {
     pub fn update_unasked(
         &mut self,
         fs: &dyn FileSystemPort,
-        next: HostSettings,
+        mut next: HostSettings,
     ) -> Result<(), HostError> {
         if !self.differs_from_file {
             return self.update_and_save(fs, next);
         }
-        next.validate_with_fs(fs)?;
-        self.settings = next;
+        let live_ended = self.settle_live(&mut next)?;
+        self.settled_as_stored(&next, &live_ended).validate_with_fs(fs)?;
+        self.replace(next, &live_ended);
+        self.live_notice = live_ended.or(self.live_notice.take());
         Ok(())
     }
 }
@@ -527,6 +734,7 @@ mod tests {
             board_path: String::new(),
             agent: AgentSettingsDocument::defaults(),
             agent_active: false,
+            live_folder: String::new(),
         };
         assert!(bad.validate().is_err());
     }
