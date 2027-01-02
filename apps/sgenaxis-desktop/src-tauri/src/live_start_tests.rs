@@ -459,6 +459,8 @@ fn the_folder_is_looked_at_last() {
             while app.host.inner.try_lock().is_ok() {
                 std::thread::yield_now();
             }
+            // Time enough to look too early.
+            std::thread::sleep(std::time::Duration::from_millis(200));
             app.files.set_folder_identity(PROJECT, Ok("another one"));
             drop(dispatch);
             let said = late.join().unwrap().unwrap_err();
