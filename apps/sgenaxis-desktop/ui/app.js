@@ -331,6 +331,10 @@
   const SCENE_SGML_REL = "scene/default.esml";
   const SCENE_SGUI_REL = "scene/default.esui";
   let sgbPathHint = SGB_DEFAULT_NAME;
+  /** What the editor did not take over from the design file `rel`; a save into it removes that. */
+  let designLeftOut = { rel: "", items: [] };
+  /** What the user should know about the design that was loaded last. */
+  let designNotes = [];
   let sceneDirty = false;
   let sceneDirtySuppress = false;
   /** The architecture draft in localStorage is not what was saved last. */
@@ -704,11 +708,51 @@
     const arch = archDocFromXml(archText);
     if (!arch) throw new Error("default.esml parse failed");
     /* 內部仍走 DesignDoc；format 可為 eluslot.esui／sgenaxis.sgui／sgenaxis.design */
-    const design = JSON.parse(String(designText || ""));
-    if (!design || !Array.isArray(design.nodes)) {
-      throw new Error("invalid default.esui");
-    }
-    return { meta: work.meta || {}, board: work.board || null, arch: arch, design: design };
+    const design = DesignFiles.check(DesignFiles.parse(String(designText || ""), SGB_ENTRY_DESIGN));
+    return { meta: work.meta || {}, board: work.board || null, arch: arch, design: design, designRel: SCENE_SGUI_REL };
+  }
+
+  /** A design that was read from the file `rel`, as the editor works with it. */
+  function adoptDesign(doc, rel) {
+    const taken = DesignFiles.adopt(doc, isUiExclusiveNodeType, uiKindFieldNames);
+    designLeftOut = { rel: rel || "", items: taken.leftOut };
+    designNotes = taken.notes;
+    return retainUiExclusiveNodes(taken.doc);
+  }
+
+  /** After the message of a load: what is different from the file. */
+  function announceDesignNotes(tell) {
+    if (!designNotes.length) return;
+    const msg = "介面設計：" + designNotes.join("；") + "。";
+    designNotes = [];
+    toast(msg);
+    tell(msg);
+  }
+
+  /**
+   * Before a save into `rel`: lists what would be missing in the file. `written` is the
+   * design as a reader gets it back from what will be written.
+   */
+  async function askAboutLosses(rel, written) {
+    const removed = designLeftOut.rel === rel ? designLeftOut.items : [];
+    const lost = removed.concat(DesignFiles.differences(designDoc, written));
+    if (!lost.length) return;
+    const answer = await window.UnsavedChanges.choose({
+      title: "有內容存不進檔案，要繼續嗎？",
+      text: "存檔後，" + rel + " 不會有下列內容。",
+      items: lost.length > 20 ? lost.slice(0, 20).concat("另外 " + (lost.length - 20) + " 項") : lost,
+      buttons: [
+        { id: "cancel", label: "取消" },
+        { id: "save", label: "仍要存檔" },
+      ],
+      focus: "cancel",
+    });
+    if (answer !== "save") throw new Error("已取消，檔案沒有變更。");
+  }
+
+  /** The file has what the editor has. */
+  function designWasSaved(rel) {
+    if (designLeftOut.rel === rel) designLeftOut = { rel: "", items: [] };
   }
 
   /**
@@ -730,7 +774,7 @@
         applyArchDoc(scene.arch);
         persistArchDraft();
       }
-      shown = retainUiExclusiveNodes(scene.design);
+      shown = adoptDesign(scene.design, scene.designRel);
       if (!shown.meta) shown.meta = {};
       if (keepDesign) return;
       designDoc = shown;
@@ -739,10 +783,8 @@
           ? Number(designDoc.meta.gridSize)
           : DESIGN_GRID_DEFAULT;
       setDesignGridPx(g, { quiet: true });
-      const root = formRootNode();
-      if (root && root.props) {
-        setDesignFormSize(root.props.w, root.props.h, { quiet: true });
-      }
+      normalizeDesignFormRootSize();
+      childDesignNodes().forEach(clampDesignNodeInForm);
       renderDesignCanvas();
       fillDesignProps();
     });
@@ -794,11 +836,15 @@
       typeof archDocToXml === "function"
         ? archDocToXml(archDoc)
         : '<?xml version="1.0"?><eluslotArch/>';
+    sceneFiles.check();
+    const designText = buildDesignSguiJson();
+    await askAboutLosses(SCENE_SGUI_REL, JSON.parse(designText));
     const saved = await sceneFiles.save("bundle", [
       { rel: SCENE_SG_REL, text: buildWorkSgJson() },
       { rel: SCENE_SGML_REL, text: archXml },
-      { rel: SCENE_SGUI_REL, text: buildDesignSguiJson() },
+      { rel: SCENE_SGUI_REL, text: designText },
     ]);
+    designWasSaved(SCENE_SGUI_REL);
     persistArchDraft();
     clearSceneDirty();
     if (!quiet) {
@@ -825,6 +871,7 @@
       toast("已載入專案場景套件");
       setStatus("場景套件：已自專案 scene/ 載入");
     }
+    announceDesignNotes(setStatus);
   }
 
   async function downloadSceneSgb() {
@@ -935,34 +982,17 @@
     if (!n || typeof n !== "object") return "";
     let xml =
       "      <node" +
-      archAttr("id", n.id || "") +
-      archAttr("type", n.type || "") +
-      archAttr("parentId", n.parentId == null ? "" : String(n.parentId)) +
+      DesignFiles.attribute("id", n.id || "") +
+      DesignFiles.attribute("type", n.type || "") +
+      (n.parentId == null ? "" : DesignFiles.attribute("parentId", n.parentId)) +
       ">\n";
-    const props = n.props && typeof n.props === "object" ? n.props : {};
-    xml += "        <props";
-    Object.keys(props).forEach(function (k) {
-      const v = props[k];
-      if (v == null || typeof v === "object") return;
-      xml += archAttr(k, String(v));
-    });
-    xml += " />\n";
-    Object.keys(props).forEach(function (k) {
-      const v = props[k];
-      if (v == null || typeof v !== "object") return;
-      xml +=
-        "        <prop" +
-        archAttr("name", k) +
-        ' encoding="json"><![CDATA[' +
-        JSON.stringify(v) +
-        "]]></prop>\n";
-    });
-    if (n.bddHint) xml += xmlTextEl("bddHint", n.bddHint);
-    if (n.tddHint) xml += xmlTextEl("tddHint", n.tddHint);
+    xml += DesignFiles.valuesToXml(n, "        ");
+    if (n.bddHint) xml += "        " + DesignFiles.textElement("bddHint", String(n.bddHint));
+    if (n.tddHint) xml += "        " + DesignFiles.textElement("tddHint", String(n.tddHint));
     if (Array.isArray(n.behaviorHints) && n.behaviorHints.length) {
       xml += "        <behaviorHints>\n";
       n.behaviorHints.forEach(function (h) {
-        xml += "          <hint>" + escapeXml(String(h)) + "</hint>\n";
+        xml += "          " + DesignFiles.textElement("hint", String(h));
       });
       xml += "        </behaviorHints>\n";
     }
@@ -1016,27 +1046,24 @@
     const dm = design.meta || {};
     xml +=
       "    <meta" +
-      archAttr("title", dm.title || "") +
-      archAttr("updatedAt", dm.updatedAt || new Date().toISOString()) +
-      archAttr("targetStack", dm.targetStack || "") +
-      archAttr(
-        "gridSize",
-        dm.gridSize != null ? String(dm.gridSize) : ""
-      ) +
-      archAttr("formSize", dm.formSize || "") +
-      " />\n";
+      (dm.title == null ? "" : DesignFiles.attribute("title", dm.title)) +
+      DesignFiles.attribute("updatedAt", dm.updatedAt || new Date().toISOString()) +
+      (dm.targetStack == null ? "" : DesignFiles.attribute("targetStack", dm.targetStack)) +
+      (dm.gridSize == null ? "" : DesignFiles.attribute("gridSize", dm.gridSize)) +
+      (dm.formSize == null ? "" : DesignFiles.attribute("formSize", dm.formSize)) +
+      ">\n" +
+      (dm.guides ? "      " + DesignFiles.jsonElement("guides", "", dm.guides) : "") +
+      "    </meta>\n";
     xml += "    <nodes>\n";
     (design.nodes || []).forEach(function (n) {
       xml += designNodeToXml(n);
     });
     xml += "    </nodes>\n";
     if (design.selection) {
-      xml += xmlTextEl("selection", design.selection);
+      xml += "    " + xmlTextEl("selection", design.selection);
     }
-    xml +=
-      "    <product_pass>" +
-      (design.product_pass ? "true" : "false") +
-      "</product_pass>\n";
+    /* 設計檔不能代表驗收（UIP-B4-12）。 */
+    xml += "    <product_pass>false</product_pass>\n";
     xml += "  </design>\n";
     xml += "</eluslotScene>\n";
     return xml;
@@ -1101,87 +1128,54 @@
   }
 
   function designFromSgsDesign(designEl) {
+    if (designEl) DesignFiles.checkElement(designEl);
     const metaEl = designEl && designEl.querySelector(":scope > meta");
+    const text = function (name, fallback) {
+      return metaEl && metaEl.hasAttribute(name) ? metaEl.getAttribute(name) : fallback;
+    };
+    const grid = Number(archXmlAttr(metaEl, "gridSize", DESIGN_GRID_DEFAULT));
+    const guidesEl = metaEl && metaEl.querySelector(":scope > guides");
+    const version = archXmlAttr(designEl, "formatVersion", "1");
     const doc = {
-      format: "eluslot.esui",
+      format: archXmlAttr(designEl, "format", "eluslot.esui"),
       formatVersion: 1,
       meta: {
-        title: metaEl ? archXmlAttr(metaEl, "title", "Untitled Form") : "Untitled Form",
-        updatedAt: metaEl ? archXmlAttr(metaEl, "updatedAt", "") : "",
-        targetStack: metaEl
-          ? archXmlAttr(metaEl, "targetStack", "vanilla-tauri")
-          : "vanilla-tauri",
-        gridSize: metaEl
-          ? Number(archXmlAttr(metaEl, "gridSize", String(DESIGN_GRID_DEFAULT))) ||
-            DESIGN_GRID_DEFAULT
-          : DESIGN_GRID_DEFAULT,
-        formSize: metaEl ? archXmlAttr(metaEl, "formSize", "800x600") : "800x600",
-        encoding: "xml",
+        title: text("title", "Untitled Form"),
+        updatedAt: text("updatedAt", ""),
+        targetStack: text("targetStack", "vanilla-tauri"),
+        gridSize: Number.isFinite(grid) ? grid : DESIGN_GRID_DEFAULT,
+        formSize: text("formSize", "800x600"),
+        guides: guidesEl ? DesignFiles.parse(guidesEl.textContent, "guides") : { v: [], h: [] },
       },
       nodes: [],
       selection: "node-form-root",
       product_pass: false,
     };
+    if (version !== "1") throw DesignFiles.newer(version);
     if (!designEl) return doc;
+    const hint = function (nel, name) {
+      const el = nel.querySelector(":scope > " + name);
+      return el ? DesignFiles.readText(el) : "";
+    };
     designEl.querySelectorAll(":scope > nodes > node").forEach(function (nel) {
       const node = {
         id: archXmlAttr(nel, "id", ""),
-        type: archXmlAttr(nel, "type", "Form"),
-        parentId: (function () {
-          const p = archXmlAttr(nel, "parentId", "");
-          return p === "" ? null : p;
-        })(),
+        type: archXmlAttr(nel, "type", ""),
+        parentId: archXmlAttr(nel, "parentId", null),
         props: {},
-        bddHint: "",
-        tddHint: "",
-        behaviorHints: [],
+        bddHint: hint(nel, "bddHint"),
+        tddHint: hint(nel, "tddHint"),
+        behaviorHints: Array.from(nel.querySelectorAll(":scope > behaviorHints > hint")).map(DesignFiles.readText),
       };
-      const propsEl = nel.querySelector(":scope > props");
-      if (propsEl && propsEl.attributes) {
-        Array.prototype.forEach.call(propsEl.attributes, function (attr) {
-          const name = attr.name;
-          const raw = attr.value;
-          if (raw === "true" || raw === "false") {
-            node.props[name] = raw === "true";
-          } else if (raw !== "" && !Number.isNaN(Number(raw)) && /^-?\d+(\.\d+)?$/.test(raw)) {
-            node.props[name] = Number(raw);
-          } else {
-            node.props[name] = raw;
-          }
-        });
-      }
-      nel.querySelectorAll(':scope > prop[encoding="json"]').forEach(function (pel) {
-        const name = archXmlAttr(pel, "name", "");
-        if (!name) return;
-        try {
-          node.props[name] = JSON.parse((pel.textContent || "").trim() || "null");
-        } catch (_e) {
-          /* ignore */
-        }
-      });
-      const bddEl = nel.querySelector(":scope > bddHint");
-      const tddEl = nel.querySelector(":scope > tddHint");
-      if (bddEl) node.bddHint = (bddEl.textContent || "").trim();
-      if (tddEl) node.tddHint = (tddEl.textContent || "").trim();
-      nel.querySelectorAll(":scope > behaviorHints > hint").forEach(function (h) {
-        node.behaviorHints.push((h.textContent || "").trim());
-      });
-      if (node.id && isUiExclusiveNodeType(node.type)) {
-        node.scope = "ui";
-        node.uiExclusive = true;
-        doc.nodes.push(node);
-      }
+      DesignFiles.valuesFromXml(nel, node);
+      doc.nodes.push(node);
     });
     const selEl = designEl.querySelector(":scope > selection");
     if (selEl) doc.selection = (selEl.textContent || "").trim() || doc.selection;
+    /* 是否驗收不由檔案決定；標示為 true 時由 adoptDesign 改回並告知（UIP-B4-12）。 */
     const ppEl = designEl.querySelector(":scope > product_pass");
-    if (ppEl) {
-      doc.product_pass = (ppEl.textContent || "").trim() === "true";
-    }
-    if (!doc.nodes.length) {
-      return blankDesignDoc();
-    }
-    return doc;
+    doc.product_pass = !!ppEl && (ppEl.textContent || "").trim() === "true";
+    return DesignFiles.check(doc);
   }
 
   function sceneDocFromSgsXml(xmlText) {
@@ -1202,6 +1196,8 @@
     if (!root || (rootTag !== "eluslotscene" && rootTag !== "sgenaxisscene")) {
       return null;
     }
+    const version = archXmlAttr(root, "formatVersion", "1");
+    if (version !== "1") throw DesignFiles.newer(version);
     const metaEl = root.querySelector(":scope > meta");
     const workEl = root.querySelector(":scope > work");
     const archWrap = root.querySelector(":scope > architecture");
@@ -1228,13 +1224,22 @@
       board: boardFromSgsWork(workEl),
       arch: arch,
       design: designFromSgsDesign(designEl),
+      designRel: SCENE_SGS_REL,
     };
   }
 
   async function saveSceneSgsToProject(opts) {
     const quiet = opts && opts.quiet;
     requireBoundProjectRoot();
-    const saved = await sceneFiles.save("ess", [{ rel: SCENE_SGS_REL, text: sceneDocToSgsXml() }]);
+    sceneFiles.check();
+    const text = sceneDocToSgsXml();
+    const written = sceneDocFromSgsXml(text);
+    if (!written) {
+      throw new Error("場景裡有 XML 存不下的特殊字元，寫出的檔案會打不開，所以沒有存檔。請移除特殊字元後再存。");
+    }
+    await askAboutLosses(SCENE_SGS_REL, written.design);
+    const saved = await sceneFiles.save("ess", [{ rel: SCENE_SGS_REL, text: text }]);
+    designWasSaved(SCENE_SGS_REL);
     const dto = saved.result;
     persistArchDraft();
     clearSceneDirty();
@@ -1260,6 +1265,7 @@
       toast("已載入專案場景 .ess");
       setStatus("場景 XML：已自專案 " + SCENE_SGS_REL + " 載入");
     }
+    announceDesignNotes(setStatus);
   }
 
   async function downloadSceneSgs() {
@@ -1278,6 +1284,7 @@
         const failed = await restoreProjectScene();
         if (failed) throw new Error(failed);
         toast("已載入專案場景");
+        announceDesignNotes(setStatus);
         return;
       }
       if (!(await mayReplaceDocument("scene"))) return;
@@ -1316,6 +1323,8 @@
     if (text === null) return { texts: texts, scene: null };
     const scene = sceneDocFromSgsXml(text);
     if (!scene) throw new Error("場景檔的內容無法解析（需 eluslotScene XML）。");
+    /* 舊副檔名的檔案不會被存檔蓋掉。 */
+    if (texts[SCENE_SGS_REL] === null) scene.designRel = "scene/default.sgs";
     return { texts: texts, scene: scene };
   }
 
@@ -1376,6 +1385,7 @@
     const failed = await restoreProjectScene({ replace: true, showBoard: true });
     if (failed) toast(failed);
     setStatus(failed || "已載入專案場景");
+    if (!failed) announceDesignNotes(setStatus);
   }
 
   /**
@@ -13697,6 +13707,7 @@
       input.setAttribute("aria-label", key);
       input.value =
         node.properties[key] == null ? "" : String(node.properties[key]);
+      input.shownValue = input.value;
       input.addEventListener("change", applyPropsFromInputs);
       label.appendChild(input);
       host.appendChild(label);
@@ -14926,7 +14937,9 @@
     if (!n.props) n.props = {};
     const setVal = function (id, v) {
       const el = document.getElementById(id);
-      if (el) el.value = v == null ? "" : v;
+      if (!el) return;
+      el.value = v == null ? "" : v;
+      el.shownValue = el.value;
     };
     setVal("desName", n.props.name || n.type);
     setVal("desType", n.type);
@@ -15123,7 +15136,17 @@
     const behEl = document.getElementById("desBehavior");
     const bddEl = document.getElementById("desBdd");
     const tddEl = document.getElementById("desTdd");
-    if (nameEl) n.props.name = nameEl.value;
+    const kindEls = Array.from(document.querySelectorAll("#desKindProps [data-ui-prop]"));
+    // A field shows some values in another way, such as without line ends. Only what the
+    // user changed goes back, so a save without an edit changes nothing.
+    const edited = function (el) {
+      return !!el && el.value !== el.shownValue;
+    };
+    if (![nameEl, xEl, yEl, wEl, hEl, zEl, behEl, bddEl, tddEl].concat(kindEls).some(edited)) {
+      designDoc.product_pass = false;
+      return;
+    }
+    if (nameEl && (edited(nameEl) || !n.props.name)) n.props.name = nameEl.value;
     if (xEl && xEl.value !== "") n.props.x = Number(xEl.value);
     if (yEl && yEl.value !== "") n.props.y = Number(yEl.value);
     if (n.type === "Form") {
@@ -15138,14 +15161,12 @@
     if (zEl && zEl.value !== "") n.props.zIndex = Number(zEl.value);
     ensureUiKindProperties(n);
     const kindInputs = Object.create(null);
-    document.querySelectorAll("#desKindProps [data-ui-prop]").forEach(
-      function (el) {
-        const key = el.getAttribute("data-ui-prop") || "";
-        if (key) kindInputs[key] = el.value;
-      }
-    );
+    kindEls.forEach(function (el) {
+      const key = el.getAttribute("data-ui-prop") || "";
+      if (key && edited(el)) kindInputs[key] = el.value;
+    });
     applyValidatedKindProps(n, kindInputs);
-    if (behEl) {
+    if (edited(behEl)) {
       n.behaviorHints = behEl.value
         .split(",")
         .map(function (s) {
@@ -15153,11 +15174,11 @@
         })
         .filter(Boolean);
     }
-    if (bddEl) n.bddHint = bddEl.value;
-    if (tddEl) n.tddHint = tddEl.value;
+    if (edited(bddEl)) n.bddHint = bddEl.value;
+    if (edited(tddEl)) n.tddHint = tddEl.value;
     if (n.type === "Form" && nameEl) {
       if (!designDoc.meta) designDoc.meta = {};
-      designDoc.meta.title = nameEl.value || designDoc.meta.title;
+      if (edited(nameEl)) designDoc.meta.title = nameEl.value || designDoc.meta.title;
       designDoc.meta.formSize = designFormSizeToken(n.props.w, n.props.h);
       childDesignNodes().forEach(function (c) {
         clampDesignNodeInForm(c);
@@ -15441,7 +15462,7 @@
     try {
       await saveUidesign();
     } catch (err) {
-      setUidesignStatus("儲存失敗：" + String((err && err.message) || err), true);
+      setUidesignStatus("儲存失敗：" + DesignFiles.reason(err), true);
       toast("儲存失敗");
     }
   }
@@ -15483,8 +15504,10 @@
   async function saveUidesign() {
     const saving = JSON.stringify(designDoc);
     if (!designFiles.isReady()) designFiles.keep("design");
+    await askAboutLosses(UIDESIGN_DESIGN_REL, JSON.parse(saving));
     const saved = await designFiles.save("design", [{ rel: UIDESIGN_DESIGN_REL, text: saving }]);
     const dto = saved.result;
+    designWasSaved(UIDESIGN_DESIGN_REL);
     savedDesign = saving;
     designDirty = JSON.stringify(designDoc) !== saving;
     if (dto && dto.path) setUidesignPathDisplay(dto.path);
@@ -15517,8 +15540,7 @@
         return;
       }
       designFiles.loaded("design", { [UIDESIGN_DESIGN_REL]: dto.text });
-      designDoc = retainUiExclusiveNodes(dto.doc);
-      designDoc.product_pass = false;
+      designDoc = adoptDesign(dto.doc, UIDESIGN_DESIGN_REL);
       if (!designDoc.meta) designDoc.meta = {};
       normalizeDesignFormRootSize();
       designDirty = false;
@@ -15539,8 +15561,11 @@
       );
       setUidesignStatusBadge("狀態：已載入（非驗收 PASS）", "ok");
       toast("已開啟 .sgendesign");
+      announceDesignNotes(function (msg) {
+        setUidesignStatus("已載入（非產品 PASS）。" + msg, false);
+      });
     } catch (err) {
-      setUidesignStatus("開啟失敗：" + String(err), true);
+      setUidesignStatus("開啟失敗：" + DesignFiles.reason(err), true);
       toast("開啟失敗");
     }
   }
@@ -17273,7 +17298,10 @@
           }
           return restoreProjectScene().then(function (message) {
             return wireBootLoadProjections({ reason: "boot", quiet: true }).then(function () {
-              if (!message) return;
+              if (!message) {
+                announceDesignNotes(setStatus);
+                return;
+              }
               toast(message);
               setStatus(message);
             });

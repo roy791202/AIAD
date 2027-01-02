@@ -590,7 +590,7 @@ test("switching: one question, and the old content goes only after the new proje
 test("opening a project for the first time does not replace a scene that was never saved", async () => {
   for (const dirty of [true, false]) {
     const log = [];
-    const box = { invoke() {}, cachedProjectRoot: "C:/a", sceneDirty: dirty, SCENE_SGS_REL: "s", toast: (m) => log.push(m), setStatus() {}, sceneFiles: { keep() {} }, restoreProjectScene: async () => { log.push("load"); } };
+    const box = { invoke() {}, cachedProjectRoot: "C:/a", sceneDirty: dirty, SCENE_SGS_REL: "s", toast: (m) => log.push(m), setStatus() {}, sceneFiles: { keep() {} }, announceDesignNotes() {}, restoreProjectScene: async () => { log.push("load"); } };
     vm.createContext(box);
     vm.runInContext(slice("  async function tryLoadProjectSceneQuiet(", "  /**\n   * PD-REMAIN-FILE-SAVE-01") + ";this.run = tryLoadProjectSceneQuiet;", box);
     await box.run();
@@ -629,7 +629,7 @@ test("saving the design: a failure is a failure, and only what was written count
     vm.createContext(box);
     box.window = box;
     box.confirmSceneOverwrite = async () => false;
-    vm.runInContext(read("scene-files-ui.js") + slice("  async function readDesignFile(", "  async function cmdUidesignLoad(") + slice("  function backupNote(", "  /** Puts back") + ";this.run = saveUidesign;", box);
+    vm.runInContext(read("scene-files-ui.js") + read("design-files-ui.js") + 'let designLeftOut = { rel: "", items: [] };' + slice("  async function askAboutLosses(", "  /**\n   * Puts a loaded scene") + slice("  async function readDesignFile(", "  async function cmdUidesignLoad(") + slice("  function backupNote(", "  /** Puts back") + ";this.run = saveUidesign;", box);
     const error = await box.run().then(() => null, (e) => String(e));
     return [box.designDirty, !!error];
   };

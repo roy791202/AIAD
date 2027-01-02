@@ -30,6 +30,9 @@ const SRC = [
   slice("  function snapGuidePos(", "  function renderUserGuides("),
   slice("  function applyPropsFromInputs(", "  function addPaletteNode("),
   slice("  async function cmdUidesignLoad(", "  async function cmdUidesignBuild("),
+  fs.readFileSync(path.join(__dirname, "design-files-ui.js"), "utf8"),
+  slice("  let designLeftOut = ", "  let sceneDirty = false;"),
+  slice("  function adoptDesign(", "  async function askAboutLosses("),
   slice("  function applyDesignRecoveryState(", "  function updateDesignRecoveryButtons("),
 ].join("\n");
 
@@ -64,6 +67,8 @@ function makeEnv(doc, opts) {
   ctx.getDesignGridPx = () => ctx.__grid;
   ctx.setDesignGridPx = () => {};
   ctx.retainUiExclusiveNodes = (d) => d;
+  ctx.isUiExclusiveNodeType = () => true;
+  ctx.uiKindFieldNames = () => [];
   ctx.ensureUiKindProperties = (n) => { if (!n.properties) n.properties = {}; };
   // 種類數值欄驗證（UIP-B5）不是本檔測的範圍；畫面無 #desKindProps 欄位時本就無作用，替身空實作。
   ctx.applyValidatedKindProps = () => {};
