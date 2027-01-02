@@ -119,6 +119,10 @@ test("the board of the host is saved without the tags of this session", () => {
   assert.deepEqual(w.shown(), ["a[B-1][T-1]"]);
   w.box.renderBoard(w.box.lastBoard);
   assert.deepEqual(w.shown(), ["a[B-1][T-1]"], "drawn again, as after choosing a filter");
+  w.box.renderBoard({ tasks: [{ id: "a", title: "A", bdd: [], tdd: ["T-1"] }, { id: "b", title: "B" }] });
+  assert.deepEqual(w.shown(), ["a[][T-1]", "b[][]"], "a kind alone");
+  w.box.renderBoard({ tasks: [{ id: "a", title: "A" }] });
+  assert.deepEqual(w.shown(), ["a[][]"], "what the host says last");
 });
 
 const SCENE = () => ({ active_run_id: null, tasks: [
