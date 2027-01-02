@@ -1750,6 +1750,16 @@ pub fn host_request_shutdown(
     Ok(dto)
 }
 
+/// PD-WINDOW-RELOAD-CLOSE-01: the main window is closed although its page does not answer.
+pub(crate) fn end_program(app: &AppHandle) {
+    let state = tauri::Manager::state::<HostState>(app);
+    // A thread that hangs may hold the lock; the program ends all the same.
+    if let Ok(mut root) = state.inner.try_lock() {
+        let _ = root.shutdown();
+    }
+    app.exit(0);
+}
+
 // ── PD-GIT-UI-01 (read-only) ────────────────────────────────────────────────
 
 fn kind_label(kind: GitStatusKind) -> &'static str {

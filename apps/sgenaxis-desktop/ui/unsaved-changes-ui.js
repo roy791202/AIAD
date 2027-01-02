@@ -13,6 +13,9 @@
   // ended, and keep() takes that back when the program did not end after all.
 
   const EVENT = "eluslot-unsaved";
+  // The host closes the window: it also has to get past the listeners of a page that was loaded
+  // before this one, and asks by itself when this page does not say that it has "heard".
+  const CLOSE = "eluslot-window-close";
   const LOCK = "eluslot-unsaved-question";
   const LIST_MS = 3000;
   const SAVE_MS = 60000;
@@ -41,6 +44,8 @@
   const appWindow = () => global.__TAURI__?.window?.getCurrentWindow?.() || null;
   const ownLabel = () => appWindow()?.label || MAIN;
   const nameOf = (label) => WINDOWS[label] || label;
+
+  const tellHost = (state) => global.__TAURI__.event.emit(CLOSE, { window: ownLabel(), state });
 
   async function otherWindows() {
     const all = global.__TAURI__?.window?.getAllWindows;
@@ -336,6 +341,11 @@
   }
   const stay = () => { ready = null; };
 
+  async function closeFailed(err) {
+    tell("視窗沒有關閉：" + reasonOf(err));
+    await tellHost("failed").catch(() => {});
+  }
+
   // The main window ends the program, also when other windows are open.
   async function end(result) {
     try {
@@ -347,16 +357,18 @@
       // Closed again without a listener: that needs no more than the permission to close.
       if (stopListening) await stopListening();
       stopListening = null;
+      await tellHost("go");
       await appWindow().close();
     } catch (err) {
       result.undo();
-      tell("視窗沒有關閉：" + reasonOf(err));
+      await closeFailed(err);
       if (!stopListening) await listenForClose();
     }
   }
 
   async function onWindowClose(event) {
     event.preventDefault();
+    tellHost("heard").catch(() => {});
     // An open wizard asks about itself first and then closes the window again.
     if (!ready && global.ProjectWizardUI?.keepsWindow?.()) return;
     if (closing) {
@@ -370,7 +382,7 @@
       ready = null;
       await end(result);
     } catch (err) {
-      tell("視窗沒有關閉：" + reasonOf(err));
+      await closeFailed(err);
     } finally {
       closing = false;
     }
@@ -380,7 +392,19 @@
     stopListening = await appWindow().onCloseRequested(onWindowClose);
   }
 
+  // F5, or anything else that loads the page again: the browser asks before that is lost.
+  function onLeave(event) {
+    let open;
+    try {
+      open = ownDirty().length > 0 || !!global.ProjectWizardUI?.isOpen?.();
+    } catch (_err) {
+      open = true; // nobody knows
+    }
+    if (open) event.preventDefault();
+  }
+
   async function start() {
+    global.addEventListener?.("beforeunload", onLeave);
     if (!appWindow()) return;
     await global.__TAURI__.event.listen(EVENT, onMessage);
     await listenForClose();

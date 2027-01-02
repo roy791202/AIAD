@@ -80,15 +80,28 @@ pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
         .manage(host_state)
+        .manage(window_close::CloseRequests::default())
+        .setup(|app| {
+            window_close::listen(app.handle());
+            Ok(())
+        })
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 wizard_calls::release_window(&webview.state::<HostState>(), webview.label());
+                webview
+                    .state::<window_close::CloseRequests>()
+                    .loaded(webview.label());
             }
         })
-        .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::Destroyed) {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => window_close::requested(window, api),
+            WindowEvent::Destroyed => {
                 wizard_calls::release_window(&window.state::<HostState>(), window.label());
+                window
+                    .state::<window_close::CloseRequests>()
+                    .gone(window.label());
             }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_commands,

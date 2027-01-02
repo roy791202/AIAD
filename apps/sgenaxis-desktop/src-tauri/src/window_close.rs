@@ -2,7 +2,11 @@
 //! closes: it knows also a page that was loaded again, hangs or has lost its listener.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
+use tauri::{AppHandle, CloseRequestApi, Listener, Manager, Window};
 
 /// What the page of a window makes of a close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -21,26 +25,207 @@ pub enum Wanted {
     Nothing,
 }
 
+/// How far the close of a window is. Without an entry nobody wants to close it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    /// The page has not answered yet.
+    Waiting(u64),
+    /// The host asks; `heard`: meanwhile the page has answered after all.
+    Asking { number: u64, heard: bool },
+    /// The page has nothing to ask any more.
+    Go,
+}
+
 #[derive(Default)]
-pub struct CloseRequests(Mutex<HashMap<String, u64>>);
+struct Requests {
+    last: u64,
+    windows: HashMap<String, State>,
+}
+
+#[derive(Default)]
+pub struct CloseRequests(Mutex<Requests>);
 
 impl CloseRequests {
-    pub fn wanted(&self, _window: &str) -> Wanted {
-        Wanted::Nothing
+    fn lock(&self) -> MutexGuard<'_, Requests> {
+        // No state is left half written, so a panic elsewhere must not keep a window open.
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
-    pub fn told(&self, _window: &str, _told: Told) -> Option<u64> {
+
+    /// Somebody wants to close the window.
+    pub fn wanted(&self, window: &str) -> Wanted {
+        let mut r = self.lock();
+        match r.windows.get(window) {
+            Some(State::Go) => Wanted::Close,
+            Some(_) => Wanted::Nothing,
+            None => {
+                r.last += 1;
+                let number = r.last;
+                r.windows.insert(window.to_owned(), State::Waiting(number));
+                Wanted::Wait(number)
+            }
+        }
+    }
+
+    /// The page says what it makes of it. With a number the host has to ask now.
+    pub fn told(&self, window: &str, told: Told) -> Option<u64> {
+        let mut r = self.lock();
+        let asking = match r.windows.get(window) {
+            Some(State::Asking { number, .. }) => Some(*number),
+            _ => None,
+        };
+        match (told, asking) {
+            (Told::Go, _) => {
+                r.windows.insert(window.to_owned(), State::Go);
+            }
+            (Told::Heard, Some(number)) => {
+                let state = State::Asking {
+                    number,
+                    heard: true,
+                };
+                r.windows.insert(window.to_owned(), state);
+            }
+            (Told::Heard, None) => {
+                r.windows.remove(window);
+            }
+            (Told::Failed, asking) => {
+                let number = asking.unwrap_or(r.last + 1);
+                r.last = r.last.max(number);
+                let state = State::Asking {
+                    number,
+                    heard: false,
+                };
+                r.windows.insert(window.to_owned(), state);
+                return asking.is_none().then_some(number);
+            }
+        }
         None
     }
-    pub fn late(&self, _window: &str, _number: u64) -> bool {
-        false
+
+    /// The time for an answer is over: whether the host has to ask.
+    pub fn late(&self, window: &str, number: u64) -> bool {
+        let mut r = self.lock();
+        if r.windows.get(window) != Some(&State::Waiting(number)) {
+            return false;
+        }
+        let state = State::Asking {
+            number,
+            heard: false,
+        };
+        r.windows.insert(window.to_owned(), state);
+        true
     }
-    pub fn answered(&self, _window: &str, _number: u64, _close: bool) -> bool {
-        false
+
+    /// The answer to the question of the host: whether the window closes now.
+    pub fn answered(&self, window: &str, number: u64, close: bool) -> bool {
+        let mut r = self.lock();
+        let Some(State::Asking { number: n, heard }) = r.windows.get(window).copied() else {
+            return false;
+        };
+        if n != number {
+            return false;
+        }
+        r.windows.remove(window);
+        close && !heard
     }
-    pub fn loaded(&self, _window: &str) {}
+
+    /// The window loads a page: what the one before agreed to does not count any more.
+    pub fn loaded(&self, window: &str) {
+        let mut r = self.lock();
+        if r.windows.get(window) == Some(&State::Go) {
+            r.windows.remove(window);
+        }
+    }
+
     pub fn gone(&self, window: &str) {
-        self.0.lock().unwrap().remove(window);
+        self.lock().windows.remove(window);
     }
+}
+
+// ── The windows of the program ───────────────────────────────────────────────
+
+/// Payload `{ window, state }`, from `unsaved-changes-ui.js`.
+const EVENT: &str = "eluslot-window-close";
+const PAGE_ANSWERS_WITHIN: Duration = Duration::from_secs(5);
+const MAIN: &str = "main";
+
+#[derive(serde::Deserialize)]
+struct Message {
+    window: String,
+    state: Told,
+}
+
+pub fn listen(app: &AppHandle) {
+    let handle = app.clone();
+    app.listen_any(EVENT, move |event| {
+        let Ok(message) = serde_json::from_str::<Message>(event.payload()) else {
+            return;
+        };
+        let requests = handle.state::<CloseRequests>();
+        if let Some(number) = requests.told(&message.window, message.state) {
+            ask(handle.clone(), message.window, number);
+        }
+    });
+}
+
+pub fn requested(window: &Window, api: &CloseRequestApi) {
+    let label = window.label().to_owned();
+    match window.state::<CloseRequests>().wanted(&label) {
+        Wanted::Nothing => {}
+        Wanted::Close => {
+            api.prevent_close();
+            let _ = window.destroy();
+        }
+        Wanted::Wait(number) => {
+            let app = window.app_handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(PAGE_ANSWERS_WITHIN);
+                if app.state::<CloseRequests>().late(&label, number) {
+                    ask(app, label, number);
+                }
+            });
+        }
+    }
+}
+
+/// 「是」 is the button that Enter takes, so it is the one that loses nothing.
+fn question(window: &str, others: bool) -> String {
+    let (name, closes) = match window {
+        "ui-editor" => ("UI 編輯視窗", "關閉這個視窗"),
+        "ui-viewer" => ("UI 預覽視窗", "關閉這個視窗"),
+        _ if others => ("主視窗", "結束程式，其他視窗也會關閉"),
+        _ => ("主視窗", "結束程式"),
+    };
+    format!(
+        "{name}沒有回應或無法自行關閉，不能確認是否有未存檔的內容。\n\n要保留視窗嗎？\n\n\
+         是：保留，什麼都不變。\n否：{closes}，未存檔的內容會消失。"
+    )
+}
+
+fn ask(app: AppHandle, label: String, number: u64) {
+    let Some(window) = app.get_webview_window(&label) else {
+        app.state::<CloseRequests>().gone(&label);
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        let others = app.webview_windows().len() > 1;
+        let answer = AsyncMessageDialog::new()
+            .set_parent(&window)
+            .set_level(MessageLevel::Warning)
+            .set_title("EluSlot")
+            .set_description(question(&label, others))
+            .set_buttons(MessageButtons::YesNo)
+            .show()
+            .await;
+        let close = answer == MessageDialogResult::No;
+        if !app.state::<CloseRequests>().answered(&label, number, close) {
+            return;
+        }
+        if label == MAIN {
+            crate::commands::end_program(&app);
+        } else {
+            let _ = window.destroy();
+        }
+    });
 }
 
 #[cfg(test)]
@@ -143,5 +328,33 @@ mod tests {
         r.told(W, Told::Go);
         r.gone(W);
         waiting(&r);
+    }
+
+    #[test]
+    fn the_question_says_which_window_and_what_is_lost() {
+        for (window, others, name, closes) in [
+            (
+                "ui-editor",
+                true,
+                "UI 編輯視窗沒有回應",
+                "否：關閉這個視窗，未存檔",
+            ),
+            (
+                "ui-viewer",
+                true,
+                "UI 預覽視窗沒有回應",
+                "否：關閉這個視窗，未存檔",
+            ),
+            ("main", false, "主視窗沒有回應", "否：結束程式，未存檔"),
+            (
+                "main",
+                true,
+                "主視窗沒有回應",
+                "否：結束程式，其他視窗也會關閉，未存檔",
+            ),
+        ] {
+            let text = question(window, others);
+            assert!(text.contains(name) && text.contains(closes), "{text}");
+        }
     }
 }
