@@ -53,6 +53,7 @@ use crate::dto::{
     StartRunResult, TaskView, UpsertTaskArgs, ZoneDto, ZoneTitles,
 };
 use crate::git_index_commit::IndexCommitCoordinator;
+use crate::work_tags::{Tags, WorkTags};
 
 /// Sample ModuleSpec fixture (same bytes as sgenaxis-spec unit tests).
 const SAMPLE_MODULE_SPEC: &str =
@@ -88,8 +89,8 @@ pub struct DispatchHost {
     evid_binding: VersionBinding,
     /// work_item_id → required BDD ids (empty → Inspector shows NOT RUN).
     required_bdd: BTreeMap<String, Vec<String>>,
-    /// work_item_id → TDD tag ids (PD-REMAIN-WORK-TAGS-01 board projection).
-    required_tdd: BTreeMap<String, Vec<String>>,
+    /// Labels of the user (PD-REMAIN-WORK-TAGS-01 board projection); never a requirement.
+    work_tags: WorkTags,
     /// Last Provider terminal per work item (Success ≠ product green).
     provider_by_work: BTreeMap<String, ProviderTerminal>,
     /// FLOW lamp SM per work item (PD-FLOW-01／PD-FLOW-EVID-GATE-01).
@@ -363,7 +364,7 @@ impl DispatchHost {
             evid: EvidenceStore::new(),
             evid_binding: VersionBinding::new("demo-spec", "demo-wt"),
             required_bdd: BTreeMap::new(),
-            required_tdd: BTreeMap::new(),
+            work_tags: WorkTags::default(),
             provider_by_work: BTreeMap::new(),
             flows: BTreeMap::new(),
             spec: SpecStore::new(),
@@ -1027,26 +1028,23 @@ impl DispatchHost {
         }
     }
 
-    /// BDD-PD-REMAIN-WORK-TAGS-01: batch-write BDD／TDD tags into WORK／board projection.
-    ///
-    /// Illegal ids／tags → readable `Err` (never silent). Does **not** change zone／green.
+    /// BDD-PD-REMAIN-WORK-TAGS-01: adds labels to items of the board projection, for this
+    /// session. Illegal → readable `Err`, nothing changed. What an item needs stays as it is.
     pub fn batch_work_tags(&mut self, args: BatchWorkTagsArgs) -> Result<BoardView, String> {
-        let ids = normalize_work_item_ids(&args.work_item_ids)?;
-        let bdd = normalize_tag_list("BDD", &args.bdd)?;
-        let tdd = normalize_tag_list("TDD", &args.tdd)?;
-        if bdd.is_empty() && tdd.is_empty() {
-            return Err("非法批次標籤：至少需一個 BDD 或 TDD 標籤".into());
-        }
-        for id in &ids {
-            if !self.engine.task_ids().iter().any(|t| t == id) {
-                return Err(format!("未知工項：{id}"));
-            }
-        }
-        for id in &ids {
-            self.required_bdd.insert(id.clone(), bdd.clone());
-            self.required_tdd.insert(id.clone(), tdd.clone());
-        }
+        let known = self.engine.task_ids().into_iter().collect();
+        self.work_tags.add(&known, &args)?;
         Ok(self.board_view())
+    }
+
+    /// The project that is open now; the labels belong to it.
+    pub(crate) fn work_tags_of_project(&mut self, root: &str) {
+        self.work_tags.of_project(root);
+    }
+
+    /// The board was read: labels of items that are gone go as well.
+    pub(crate) fn work_tags_of_loaded_board(&mut self) {
+        let known = self.engine.task_ids().into_iter().collect();
+        self.work_tags.keep(&known);
     }
 
     /// Test／demo seam: bind required BDDs for a work item (not exposed as UI write).
@@ -1569,16 +1567,7 @@ impl DispatchHost {
         let mut tasks = Vec::new();
         for id in self.engine.task_ids() {
             if let Some(rec) = eluslot_core::task_from_store(self.engine.property_store(), &id) {
-                let bdd = self
-                    .required_bdd
-                    .get(&rec.id)
-                    .cloned()
-                    .unwrap_or_default();
-                let tdd = self
-                    .required_tdd
-                    .get(&rec.id)
-                    .cloned()
-                    .unwrap_or_default();
+                let Tags { bdd, tdd } = self.work_tags.get(&rec.id);
                 tasks.push(TaskView {
                     id: rec.id,
                     title: rec.title,
@@ -1619,48 +1608,6 @@ fn require_arg_field(name: &str, value: Option<&str>) -> Result<String, String> 
         Some(s) => Ok(s.to_string()),
         None => Err(format!("start_run missing binding field: {name}")),
     }
-}
-
-/// PD-REMAIN-WORK-TAGS-01: non-empty trimmed work item ids (deduped, stable order).
-fn normalize_work_item_ids(raw: &[String]) -> Result<Vec<String>, String> {
-    if raw.is_empty() {
-        return Err("非法批次標籤：未指定工項".into());
-    }
-    let mut out = Vec::new();
-    for id in raw {
-        let s = id.trim();
-        if s.is_empty() {
-            return Err("非法批次標籤：工項 id 空白".into());
-        }
-        if !out.iter().any(|x| x == s) {
-            out.push(s.to_string());
-        }
-    }
-    Ok(out)
-}
-
-/// PD-REMAIN-WORK-TAGS-01: trim／dedupe tags; reject blank／control／comma-embedded.
-fn normalize_tag_list(kind: &str, raw: &[String]) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    for t in raw {
-        let s = t.trim();
-        if s.is_empty() {
-            return Err(format!("非法{kind}標籤：空白"));
-        }
-        if s.chars().any(|c| c.is_control() || c == ',' || c.is_whitespace()) {
-            return Err(format!("非法{kind}標籤：{s}"));
-        }
-        if !s
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '/')
-        {
-            return Err(format!("非法{kind}標籤：{s}"));
-        }
-        if !out.iter().any(|x| x == s) {
-            out.push(s.to_string());
-        }
-    }
-    Ok(out)
 }
 
 fn parse_zone(s: &str) -> Result<Zone, String> {
@@ -4882,8 +4829,9 @@ mod tests {
             assert_eq!(t.tdd, vec!["TDD-REMAIN-TAGS-01".to_string()]);
         }
         let evid = host.get_evidence_summary("wi-a");
-        assert_eq!(evid.lines.len(), 1);
-        assert_eq!(evid.lines[0].bdd_id, "BDD-PD-REMAIN-WORK-TAGS-01");
+        // Owner 2027-01-02: a tag is a label and not what the item needs as evidence.
+        let tag = "BDD-PD-REMAIN-WORK-TAGS-01";
+        assert!(evid.lines.iter().all(|line| line.bdd_id != tag));
     }
 
     /// BDD-PD-REMAIN-WORK-TAGS-01: illegal／unknown → readable errors.

@@ -40,10 +40,13 @@ mod project_output;
 mod tool_path;
 mod window_close;
 mod wizard_calls;
+mod work_tags;
 #[cfg(all(test, windows))]
 mod wizard_calls_tests;
 #[cfg(all(test, windows))]
 mod wizard_identity_tests;
+#[cfg(test)]
+mod work_tags_tests;
 
 /// Pure Property + Dirty + Evaluation core (no OS).
 pub use eluslot_core as core;
