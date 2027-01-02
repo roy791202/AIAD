@@ -80,3 +80,10 @@ Feature: Real adapters add no bypass surface (governance, cross-cutting)
     Given an assembly that is running
     When a second one, or a separate periodic check, is started
     Then the second one sends nothing and ends with a failing exit code
+
+  # Decided by the Owner 2027-01-02: D-P3-35 to D-P3-38, one program that is started by hand (09-open-decisions.md)
+  @S-P3-06-12
+  Scenario: The program does one explicit action and tells by its exit code what came of it
+    Given a command of the program that is complete, or one that is incomplete or not known
+    When it is run by hand
+    Then it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, not done, not started, uncertain, and up to the Owner
