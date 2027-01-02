@@ -62,7 +62,11 @@ impl Site {
             })
         };
         let file = json!({
-            "version": 1, "protected_paths": ["docs/rules/"],
+            "version": 2, "protected_paths": ["docs/rules/"],
+            "identities": {
+                "owner": { "name": "owner", "account_id": 300 },
+                "engine": { "name": "agent", "account_id": 400 },
+            },
             "repositories": [repository(REPOSITORY), repository("example/other")],
         });
         Self(file.to_string())

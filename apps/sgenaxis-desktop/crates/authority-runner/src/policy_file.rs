@@ -14,6 +14,25 @@ pub struct MergePolicy {
     pub repositories: Vec<RepositoryPolicy>,
     /// In addition to what the engine protects by itself.
     pub protected_paths: Vec<String>,
+    pub identities: Identities,
+}
+
+/// Who is meant by the names in a grant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identities {
+    /// Whoever issues it.
+    pub owner: Identity,
+    /// Whoever it is issued to.
+    pub engine: Identity,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    /// As it is written in a grant.
+    pub name: String,
+    /// What counts on the platform. 0 as long as nobody has filled it in, which is only
+    /// valid while every repository is off.
+    pub account_id: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,9 +66,9 @@ impl fmt::Display for InvalidPolicy {
     }
 }
 
-type Checked<T> = Result<T, InvalidPolicy>;
+pub(crate) type Checked<T> = Result<T, InvalidPolicy>;
 
-fn invalid<T>(at: &str, why: &'static str) -> Checked<T> {
+pub(crate) fn invalid<T>(at: &str, why: &'static str) -> Checked<T> {
     let at = at.to_owned();
     Err(InvalidPolicy { at, why })
 }
@@ -69,9 +88,9 @@ impl MergePolicy {
         let fields = object(
             &whole,
             file,
-            &["version", "repositories", "protected_paths"],
+            &["version", "repositories", "protected_paths", "identities"],
         )?;
-        if fields["version"].as_u64() != Some(1) {
+        if fields["version"].as_u64() != Some(2) {
             return invalid("version", "is not known");
         }
         let repositories = each(&fields["repositories"], "repositories", repository)?;
@@ -84,7 +103,9 @@ impl MergePolicy {
         if names.collect::<BTreeSet<String>>().len() < repositories.len() {
             return invalid("repositories", "names one twice");
         }
+        let is_all_off = repositories.iter().all(|r| r.mode == Mode::Off);
         Ok(Self {
+            identities: identities(&fields["identities"], is_all_off)?,
             repositories,
             protected_paths,
         })
@@ -94,6 +115,33 @@ impl MergePolicy {
     pub fn repository(&self, name: &str) -> Option<&RepositoryPolicy> {
         self.repositories.iter().find(|r| r.name == name)
     }
+}
+
+/// The names as they are delivered.
+const NOT_SET: [&str; 2] = ["owner-not-set", "engine-not-set"];
+
+fn identities(value: &Value, may_be_open: bool) -> Checked<Identities> {
+    let of = |who: &str, value: &Value| {
+        let at = format!("identities.{who}");
+        let fields = object(value, &at, &["name", "account_id"])?;
+        let number = &fields["account_id"];
+        let name = text(&fields["name"], &format!("{at}.name"))?;
+        let is_open = may_be_open && number.as_u64() == Some(0);
+        let account_id = if is_open {
+            0
+        } else {
+            account(number, &format!("{at}.account_id"))?
+        };
+        if !is_open && NOT_SET.contains(&name.as_str()) {
+            return invalid(&format!("{at}.name"), "is not filled in");
+        }
+        Ok(Identity { name, account_id })
+    };
+    let fields = object(value, "identities", &["owner", "engine"])?;
+    Ok(Identities {
+        owner: of("owner", &fields["owner"])?,
+        engine: of("engine", &fields["engine"])?,
+    })
 }
 
 fn repository(value: &Value, at: &str) -> Checked<RepositoryPolicy> {
@@ -202,7 +250,11 @@ fn check(value: &Value, at: &str, event: &str) -> Checked<RequiredCheck> {
 }
 
 /// An object with these fields and no other.
-fn object<'a>(value: &'a Value, at: &str, names: &[&str]) -> Checked<&'a Map<String, Value>> {
+pub(crate) fn object<'a>(
+    value: &'a Value,
+    at: &str,
+    names: &[&str],
+) -> Checked<&'a Map<String, Value>> {
     let Some(fields) = value.as_object() else {
         return invalid(at, "is not an object");
     };
@@ -213,7 +265,7 @@ fn object<'a>(value: &'a Value, at: &str, names: &[&str]) -> Checked<&'a Map<Str
 }
 
 /// Every entry of a list, none of them twice.
-fn each<T: PartialEq>(
+pub(crate) fn each<T: PartialEq>(
     value: &Value,
     at: &str,
     read: impl Fn(&Value, &str) -> Checked<T>,
@@ -268,7 +320,7 @@ fn is_exact(text: &str) -> bool {
     is_clear_text(text) && text.trim() == text && !text.contains('*')
 }
 
-fn is_repository(name: &str) -> bool {
+pub(crate) fn is_repository(name: &str) -> bool {
     let is_plain = |part: &str| {
         part.contains(|c: char| c != '.')
             && part
