@@ -8,10 +8,12 @@ passes, and checks the exit code and the reported errors.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -32,6 +34,7 @@ PWSH = shutil.which("pwsh")
 if PWSH is None:
     pytest.skip("pwsh (PowerShell 7) not installed: AI Dev Guard tests NOT RUN", allow_module_level=True)  # ci:allow-test-disable: pwsh presence guard (CI ubuntu has pwsh)
 
+WORKERS = 4  # for many boards at once, each with its own copy of the repository
 GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
 
 
@@ -121,7 +124,7 @@ def repo(tmp_path: Path) -> Path:
     (r / GUARD_DIR).mkdir(parents=True)
     (r / "docs").mkdir()
     (r / "scripts").mkdir()
-    for name in ("guard.ps1", "validate-board.ps1"):
+    for name in ("guard.ps1", "validate-board.ps1", "board-scope.ps1"):
         shutil.copy2(ROOT / GUARD_DIR / name, r / GUARD_DIR / name)
     shutil.copy2(ROOT / "scripts" / "check_added_test_disables.py", r / "scripts" / "check_added_test_disables.py")
     (r / "README.md").write_text("fixture\n", encoding="utf-8")
@@ -143,8 +146,50 @@ def _rebase_fixture(repo: Path, board: dict) -> None:
     _commit(repo, "base2")
 
 
-def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-closeout",
-               ref: str = "chore/closeout", base_sha: str | None = None) -> subprocess.CompletedProcess:
+# One PowerShell process runs the guard for all cases: most of the time of a case went into starting one.
+# Every request brings its folder and its complete environment, and guard.ps1 runs in a scope of its own.
+WORKER = r"""
+$ErrorActionPreference = 'Stop'
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $request = $line | ConvertFrom-Json -AsHashtable
+  foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) { if (-not $request.env.Contains($name)) { [Environment]::SetEnvironmentVariable($name, $null) } }
+  foreach ($name in $request.env.Keys) { [Environment]::SetEnvironmentVariable($name, $request.env[$name]) }
+  Set-Location -LiteralPath $request.cwd; [Environment]::CurrentDirectory = $request.cwd
+  # No boards: the one that is there. Otherwise one after the other in its place.
+  $contents = @($null); if ($request.boards) { $contents = @($request.boards) }
+  $answers = @(foreach ($content in $contents) {
+    if ($null -ne $content) { [IO.File]::WriteAllText($request.board, $content) }
+    $text = [Collections.Generic.List[string]]::new(); $global:LASTEXITCODE = 0
+    try { & $request.guard *>&1 | ForEach-Object { $text.Add([string]$_) }; $code = $LASTEXITCODE } catch { $text.Add([string]$_); $code = 1 }
+    @{ code = $code; text = $text -join "`n" }
+  })
+  [Console]::Out.WriteLine((ConvertTo-Json -InputObject $answers -Compress -EscapeHandling EscapeNonAscii))
+}
+"""
+_workers: dict[int, subprocess.Popen] = {}
+
+
+def _ask_worker(request: dict, number: int = 0) -> list[dict]:
+    worker = _workers.get(number)
+    if worker is None:
+        worker = _workers[number] = subprocess.Popen(
+            [PWSH, "-NoProfile", "-Command", WORKER],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", cwd=ROOT,
+        )
+        atexit.register(_stop_worker, worker)
+    worker.stdin.write(json.dumps(request) + "\n")
+    worker.stdin.flush()
+    line = worker.stdout.readline()
+    assert line, "the PowerShell that runs the guard has ended"
+    return json.loads(line)
+
+
+def _stop_worker(worker: subprocess.Popen) -> None:
+    worker.stdin.close()  # ends its loop, and it does not hold on to the folder of a test
+    worker.wait(timeout=30)
+
+
+def _guard_env(repo: Path, title: str, labels: str, ref: str, base_sha: str | None) -> dict[str, str]:
     env = os.environ.copy()
     env.update(
         BOARD_PATH=str(BOARD).replace("\\", "/"),
@@ -153,8 +198,40 @@ def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-
         HEAD_REF=ref,
         PR_LABELS=labels,
     )
-    guard = str(repo / GUARD_DIR / "guard.ps1").replace("'", "''")
-    script = f"[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); & '{guard}'; exit $LASTEXITCODE"
+    return env
+
+
+def _run_boards(repo: Path, boards: dict[str, dict], *, title: str, labels: str, ref: str) -> dict[str, tuple[int, str]]:
+    """Run guard.ps1 with each of these boards in place of the committed one; exit code and output by name."""
+    env = _guard_env(repo, title, labels, ref, None)
+    texts = [json.dumps(board) for board in boards.values()]
+    count = min(WORKERS, len(texts))
+
+    def part(number: int) -> list[dict]:
+        copy = Path(shutil.copytree(repo, repo.parent / f"part{number}", dirs_exist_ok=True))
+        return _ask_worker({
+            "cwd": str(copy), "guard": str(copy / GUARD_DIR / "guard.ps1"), "env": env,
+            "board": str(copy / BOARD), "boards": texts[number::count],
+        }, number)
+
+    answers: list[dict] = [{}] * len(texts)
+    with ThreadPoolExecutor(count) as pool:
+        for number, some in enumerate(pool.map(part, range(count))):
+            answers[number::count] = some
+    assert len(answers) == len(boards)
+    return {name: (answer["code"], answer["text"]) for name, answer in zip(boards, answers)}
+
+
+def _run_guard(repo: Path, *, title: str = CLOSEOUT_TITLE, labels: str = "board-closeout",
+               ref: str = "chore/closeout", base_sha: str | None = None,
+               own_process: str | None = None) -> subprocess.CompletedProcess:
+    """Run guard.ps1. ``own_process``: in a new PowerShell, after this statement."""
+    env = _guard_env(repo, title, labels, ref, base_sha)
+    guard = str(repo / GUARD_DIR / "guard.ps1")
+    if own_process is None:
+        answer = _ask_worker({"cwd": str(repo), "guard": guard, "env": env})[0]
+        return subprocess.CompletedProcess([guard], answer["code"], answer["text"], "")
+    script = f"{own_process}; & '{guard.replace(chr(39), chr(39) * 2)}'; exit $LASTEXITCODE"
     return subprocess.run(
         [PWSH, "-NoProfile", "-Command", script],
         cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -392,7 +469,7 @@ def test_should_pass_when_guard_changed_with_guard_change_label(repo: Path) -> N
 
 # --- PD-CI-GUARD-HARDEN-01 D4: approvedBy must be non-empty and not a dev agent ------------------
 
-@pytest.mark.parametrize("value", ["dev-agent", "開發代理 (Claude)", "", "   ", 123])
+@pytest.mark.parametrize("value", ["dev-agent", "開發代理 (Claude)", "", "   "])
 def test_should_fail_when_closeout_sets_invalid_approved_by(repo: Path, value: object) -> None:
     board = _close(_base_board())
     _card(board, TASK)["approvedBy"] = value
@@ -400,6 +477,15 @@ def test_should_fail_when_closeout_sets_invalid_approved_by(repo: Path, value: o
     p = _run_guard(repo)
     assert p.returncode == 1, _out(p)
     assert f"{TASK}: 結案時 approvedBy 必須是非空字串，且不可以是開發代理" in _out(p)
+
+
+def test_should_fail_when_closeout_sets_an_approved_by_that_is_no_text(repo: Path) -> None:
+    board = _close(_base_board())
+    _card(board, TASK)["approvedBy"] = 123
+    _head(repo, board)
+    p = _run_guard(repo)
+    assert p.returncode == 1, _out(p)
+    assert f"{TASK}.approvedBy: 必須是文字" in _out(p)
 
 
 def test_should_fail_when_closeout_removes_approved_by(repo: Path) -> None:
@@ -702,7 +788,7 @@ def test_should_fail_when_story_pr_adds_card(repo: Path) -> None:
     assert "PD-T-99: Story 驗收 PR 不可新增卡片" in _out(p)
 
 
-@pytest.mark.parametrize(("field", "value"), [("title", "renamed"), ("parentId", None), ("storyPoints", 3)])
+@pytest.mark.parametrize(("field", "value"), [("title", "renamed"), ("parentId", None), ("estimate", {"storyPoints": 3})])
 def test_should_fail_when_story_pr_changes_disallowed_story_field(repo: Path, field: str, value: object) -> None:
     board = _accept(_story_repo(repo))
     _card(board, SA)[field] = value
@@ -890,7 +976,7 @@ def test_should_fail_when_story_only_child_is_deployment(repo: Path) -> None:
 
 
 # N-2 (review round 2): card IDs are case-sensitive everywhere on the Story path.
-# Test-Board allows two IDs that differ only in case, so the maps must not merge them.
+# The board format refuses two IDs that differ only in case, in every kind of PR.
 
 def test_should_fail_when_story_pr_changes_card_with_case_twin(repo: Path) -> None:
     base = _story_base()
@@ -900,7 +986,7 @@ def test_should_fail_when_story_pr_changes_card_with_case_twin(repo: Path) -> No
     _head(repo, board)
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
-    assert f"{OTHER}: Story 驗收 PR 不可修改未列在標題的卡片（改了：title）" in _out(p)
+    assert f"{OTHER.lower()}.id: ID 重複（不分大小寫）" in _out(p)
 
 
 def test_should_fail_when_story_descendant_case_twin_not_done(repo: Path) -> None:
@@ -909,7 +995,7 @@ def test_should_fail_when_story_descendant_case_twin_not_done(repo: Path) -> Non
     _head(repo, _accept(_story_repo(repo, base)))
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
-    assert f"{SA}: base 的子孫卡 {CHILD.lower()} 是 In Review，Story 驗收前所有子孫卡必須是 Done" in _out(p)
+    assert f"{CHILD.lower()}.id: ID 重複（不分大小寫）" in _out(p)
 
 
 def test_should_fail_when_story_has_only_case_twin_of_named_story(repo: Path) -> None:
@@ -921,14 +1007,15 @@ def test_should_fail_when_story_has_only_case_twin_of_named_story(repo: Path) ->
     _head(repo, board)
     p = _run_story(repo)
     assert p.returncode == 1, _out(p)
-    assert f"{SA.lower()}: Story 驗收 PR 不可修改未列在標題的卡片" in _out(p)
+    assert f"{SA.lower()}.id: ID 重複（不分大小寫）" in _out(p)
 
 
 # --- PD-GUARD-BOARD-ONLY-01: normal-mode board-only PRs are diffed against the base board ----------
 # A normal-mode PR (no board-closeout label, not release/hotfix) whose changed files are exactly
 # docs/board.json and that maps to an In Review+Green Task may only touch THAT Task: notes/history
 # append-only, never move it to Done, never add/delete/modify any other card, top-level only
-# updatedAt (Test-BoardTaskUpdate). Code PRs (any non-board file changed) are unaffected (D1).
+# updatedAt (Test-BoardTaskUpdate). Code PRs (any non-board file changed): see
+# test_ai_dev_guard_board_scope.py.
 
 def _run_normal(repo: Path, title: str = f"chore(board): progress ({TASK})",
                 **kw: object) -> subprocess.CompletedProcess:
@@ -970,15 +1057,17 @@ def test_should_pass_when_board_only_changes_top_level_updated_at(repo: Path) ->
     assert p.returncode == 0, _out(p)
 
 
-# D1: code PRs (a non-board file changed) are NOT subject to the new base diff
+# Code PRs (a non-board file changed) have a check of their own. Until PD-GUARD-BOARD-SCOPE-01
+# they had none (D1); the Owner changed that on 2027-01-01.
 
-def test_should_not_apply_base_diff_when_code_pr_also_edits_board(repo: Path) -> None:
+def test_should_fail_when_code_pr_also_closes_another_card(repo: Path) -> None:
     board = _close(_base_board(), OTHER)  # moves OTHER to Done via the board
     (repo / "README.md").write_text("changed\n", encoding="utf-8")
     _head(repo, board)
     p = _run_normal(repo, title=f"feat: work ({TASK})")
-    assert p.returncode == 0, _out(p)
-    assert "不可修改對應以外的卡片" not in _out(p)
+    assert p.returncode == 1, _out(p)
+    assert f"{OTHER}.status: 不是對應的 Task" in _out(p)
+    assert "不可修改對應以外的卡片" not in _out(p)  # the message of board-only PRs
 
 
 # attack surface H: board-only PR that mutates ANOTHER card

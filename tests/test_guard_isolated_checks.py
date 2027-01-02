@@ -195,7 +195,7 @@ def _load(name: str):
 
 
 def _tests_of(gate) -> dict[str, int]:
-    return {**gate.PR_TEST_SUBSET, **gate.SKILLS_TEST}
+    return {**gate.PR_TEST_SUBSET, **gate.BOARD_FORMAT_TEST, **gate.SKILLS_TEST}
 
 
 @pytest.fixture()
@@ -236,7 +236,7 @@ def test_should_pass_the_gate_with_all_tests(project: Path) -> None:
     code, said = _gate(project)
     gate = _load("pd_ci_pr_gate")
     assert code == 0, said
-    for tests in (gate.PR_TEST_SUBSET, gate.SKILLS_TEST):
+    for tests in (gate.PR_TEST_SUBSET, gate.BOARD_FORMAT_TEST, gate.SKILLS_TEST):
         assert f"{sum(tests.values())} passed" in said, said
 
 
@@ -270,11 +270,19 @@ def test_should_run_the_same_tests_whatever_else_is_in_the_project(project: Path
     assert f"1 failed, {sum(gate.PR_TEST_SUBSET.values()) - 1} passed" in said, said
 
 
-@pytest.mark.parametrize("which", ["first", "skills"])
+@pytest.mark.parametrize("which", ["PR_TEST_SUBSET", "BOARD_FORMAT_TEST"])
+def test_should_fail_the_gate_when_one_of_two_runs_at_once_fails(project: Path, which: str) -> None:
+    name, count = next(iter(getattr(_load("pd_ci_pr_gate"), which).items()))
+    _small_tests(project / name, count, "assert n")
+    code, said = _gate(project)
+    assert code != 0, said
+    assert f"{name}::test_small[0]" in said, said
+
+
+@pytest.mark.parametrize("which", ["PR_TEST_SUBSET", "BOARD_FORMAT_TEST", "SKILLS_TEST"])
 def test_should_fail_the_gate_when_tests_are_missing(project: Path, which: str) -> None:
     gate = _load("pd_ci_pr_gate")
-    tests = gate.PR_TEST_SUBSET if which == "first" else gate.SKILLS_TEST
-    name, count = next(iter(tests.items()))
+    name, count = next(iter(getattr(gate, which).items()))
     _small_tests(project / name, count - 1)
     code, said = _gate(project)
     assert code != 0, said
@@ -300,9 +308,9 @@ def test_should_start_every_gate_step_isolated(monkeypatch: pytest.MonkeyPatch) 
     gate = _load("pd_ci_pr_gate")
     monkeypatch.setattr(gate, "_too_few", lambda *_: [], raising=False)
     assert gate.main() == 0
-    assert len(started) == 4
-    assert _load("pd_ci_os_matrix_stub")._run_pr_gate() == "PASS"
     assert len(started) == 5
+    assert _load("pd_ci_os_matrix_stub")._run_pr_gate() == "PASS"
+    assert len(started) == 6
     for cmd in started:
         assert cmd[:2] == [sys.executable, "-I"], cmd
 
