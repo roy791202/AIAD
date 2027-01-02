@@ -19,14 +19,19 @@ use eluslot_authority::app::execute::{execute, ExecutePorts};
 use eluslot_authority::app::reconcile::{reconcile, ReconcilePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
+use eluslot_authority_runner::enablement;
 use eluslot_authority_runner::local_stop::LocalStop;
 use eluslot_authority_runner::policy::{RunningPolicy, RunningProgram};
+use eluslot_authority_runner::policy_file::{MergePolicy, MAX_BYTES};
 use eluslot_authority_runner::request_log::RequestLog;
 use eluslot_authority_runner::trusted_file::TrustedFile;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use support::source::{
+    files_under, source_files, starts_with, tokenize, without_tests, Kind, Token,
+};
 use support::{qualified_merge_snapshot, HEAD};
 
 const COMMIT: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -50,7 +55,13 @@ fn listing(repositories: &[(&str, &str)]) -> Value {
         })
     };
     let entries: Vec<Value> = repositories.iter().map(entry).collect();
-    json!({ "version": 1, "repositories": entries, "protected_paths": ["docs/rules/"] })
+    json!({
+        "version": 2, "repositories": entries, "protected_paths": ["docs/rules/"],
+        "identities": {
+            "owner": { "name": "owner", "account_id": 300 },
+            "engine": { "name": "agent", "account_id": 400 },
+        },
+    })
 }
 
 fn with_mode(mode: &str) -> String {
@@ -383,8 +394,8 @@ fn s_p3_08_1_unclear_is_off() {
 // --- 08-2: turning it on ---------------------------------------------------------------------
 
 /// The change that turns it on is one that a person has to merge, even where merging is on
-/// for the repository that the file is in. What the health of the program has to be like is
-/// not decided here.
+/// for the repository that the file is in. What has to be on record with it is checked
+/// further below.
 #[test]
 fn s_p3_08_2_turning_on_takes_a_person() {
     let clock = FixedClock::new(NOW);
@@ -392,6 +403,7 @@ fn s_p3_08_2_turning_on_takes_a_person() {
     let changed = |path: &str| Some(vec!["docs/notes.md".to_owned(), path.to_owned()]);
     for path in [
         FILE,
+        "apps/sgenaxis-desktop/crates/authority/settings/enablement.json",
         "apps/sgenaxis-desktop/crates/authority/settings/another.json",
         "apps/sgenaxis-desktop/crates/authority/src/core/evaluator.rs",
     ] {
@@ -414,6 +426,347 @@ fn s_p3_08_2_turning_on_takes_a_new_grant() {
     assert_eq!((program.merge.calls().len(), program.stored()), (0, 0));
     program.granted_for = with_mode("on");
     program.assert_sent(&pull(REPOSITORY, 1), "a new grant");
+}
+
+/// All that has to have passed before a repository is turned on.
+const CHECKS: [&str; 7] = [
+    "required_checks_green",
+    "structure_tests_clean",
+    "prerequisites_done",
+    "s_p3_07_5_passed",
+    "s_p3_07_6_passed",
+    "no_open_operations",
+    "verifier_conclusion",
+];
+
+/// When the records here are looked at.
+const TODAY: &str = "2028-12-30";
+
+/// Made up, like every number in it.
+fn record(repository: &str) -> Value {
+    let passed = json!({ "result": "pass", "evidence": ["pull/7", format!("commit/{COMMIT}")] });
+    let mut record = json!({
+        "repository": repository, "date": "2026-12-15", "checks": {}, "owner_approval": "pull/8",
+    });
+    for check in CHECKS {
+        record["checks"][check] = passed.clone();
+    }
+    record
+}
+
+fn records(records: &[Value]) -> Value {
+    json!({ "version": 1, "records": records })
+}
+
+/// Where the policy, which turns these on, and the records do not go together.
+fn refused(on: &[&str], records: impl ToString) -> Option<String> {
+    let on: Vec<_> = on.iter().map(|name| (*name, "on")).collect();
+    let listed = [
+        &on[..],
+        &[("example/off", "off"), ("example/seen", "observe")],
+    ]
+    .concat();
+    let policy = MergePolicy::parse(listing(&listed).to_string().as_bytes()).unwrap();
+    let result = enablement::check(&policy, records.to_string().as_bytes(), TODAY);
+    result.err().map(|why| why.at)
+}
+
+/// Every repository that is on needs a record of its own, with every field, in which every
+/// check has passed. The approval of the Owner is the one on the platform: the record only
+/// says where it is.
+#[test]
+fn s_p3_08_2_enable_requires_green_and_owner() {
+    let good = records(&[record(REPOSITORY)]);
+    assert_eq!(refused(&[REPOSITORY], &good), None);
+    // What is off or observed needs none, and a record alone turns nothing on.
+    assert_eq!(refused(&[], records(&[])), None);
+    assert_eq!(refused(&[], &good), None);
+
+    let of_none = Some(REPOSITORY.to_owned());
+    assert_eq!(refused(&[REPOSITORY], records(&[])), of_none);
+    for other in [OURS, "example/repo2", "Example/repo", "example/REPO"] {
+        let of_other = records(&[record(other)]);
+        assert_eq!(refused(&[REPOSITORY], &of_other), of_none, "{other}");
+    }
+    let both = [REPOSITORY, "example/two"];
+    assert_eq!(refused(&both, &good).as_deref(), Some("example/two"));
+    let two = records(&[record(REPOSITORY), record("example/two")]);
+    assert_eq!(refused(&both, &two), None);
+
+    // Every object without one of its fields, with null for it, and with one more.
+    let mut fields = 0;
+    let of_checks = CHECKS.map(|check| format!("/records/0/checks/{check}"));
+    let objects = ["", "/records/0", "/records/0/checks"].map(str::to_owned);
+    for object in objects.iter().chain(&of_checks) {
+        let whole = good.pointer(object).unwrap().as_object().unwrap().clone();
+        for key in whole.keys() {
+            fields += 1;
+            let mut file = good.clone();
+            let place = file.pointer_mut(object).unwrap();
+            place[key] = json!(null);
+            assert!(refused(&[REPOSITORY], &file).is_some(), "{object}/{key}");
+            let place = file.pointer_mut(object).unwrap();
+            place.as_object_mut().unwrap().remove(key);
+            assert!(refused(&[REPOSITORY], &file).is_some(), "{object}/{key}");
+        }
+        let mut file = good.clone();
+        file.pointer_mut(object).unwrap()["note"] = json!("x");
+        assert!(refused(&[REPOSITORY], &file).is_some(), "{object}");
+    }
+    assert_eq!(fields, 2 + 4 + 7 + 7 * 2);
+}
+
+/// A check that did not pass, or a field that says nothing certain, also in a second record.
+#[test]
+fn s_p3_08_2_every_field_of_the_record_counts() {
+    let commit = |commit: &str| json!([format!("commit/{commit}")]);
+    let evidence = [
+        json!([]),
+        json!("pull/7"),
+        json!([7]),
+        json!([""]),
+        json!(["pull/0"]),
+        json!(["pull/07"]),
+        json!(["pull/+7"]),
+        json!(["pull/"]),
+        json!(["pull/7/"]),
+        json!(["#7"]),
+        json!(["it is green"]),
+        json!(["pull/7", "pull/7"]),
+        json!(["pull/7", "x"]),
+        commit(""),
+        commit("main"),
+        commit(&COMMIT[1..]),
+        commit(&COMMIT.to_uppercase()),
+        commit(&"0".repeat(40)),
+    ];
+    let mut cases: Vec<(String, Vec<Value>)> = vec![
+        ("/version".into(), vec![json!(0), json!(2), json!("1")]),
+        ("/records".into(), vec![json!({}), json!("x")]),
+        ("/records/0".into(), vec![json!([]), json!(REPOSITORY)]),
+        (
+            "/records/0/repository".into(),
+            vec![json!("repo"), json!("example/*"), json!(""), json!(7)],
+        ),
+        (
+            "/records/0/date".into(),
+            [
+                "",
+                "2026-12",
+                "2026-12-5",
+                "2026-13-01",
+                "2026-00-10",
+                "2026-12-00",
+                "2026-12-32",
+                "2026-11-31",
+                "2026-02-29",
+                "15.12.2026",
+                " 2026-12-15",
+                "2026-12-15T00:00:00Z",
+                "YYYY-MM-DD",
+                "2028-12-31",
+                "2029-01-01",
+            ]
+            .map(|date| json!(date))
+            .into_iter()
+            .chain([json!(20261215)])
+            .collect(),
+        ),
+        (
+            "/records/0/owner_approval".into(),
+            [
+                json!(""),
+                json!("yes"),
+                json!("pull/0"),
+                json!("pull/"),
+                json!(format!("commit/{COMMIT}")),
+                json!(["pull/8"]),
+                json!(true),
+            ]
+            .to_vec(),
+        ),
+    ];
+    for check in CHECKS {
+        let place = format!("/records/0/checks/{check}");
+        let results = ["fail", "Pass", "pass ", "", "skipped", "unknown"];
+        let mut results: Vec<Value> = results.iter().map(|result| json!(result)).collect();
+        results.push(json!(true));
+        cases.push((format!("{place}/result"), results));
+        cases.push((format!("{place}/evidence"), evidence.to_vec()));
+        cases.push((place, vec![json!("pass"), json!([])]));
+    }
+    for (address, values) in cases {
+        for value in values {
+            let mut file = records(&[record(REPOSITORY), record("example/two")]);
+            *file.pointer_mut(&address).unwrap() = value.clone();
+            for on in [REPOSITORY, "example/two"] {
+                assert!(refused(&[on], &file).is_some(), "{address} = {value}");
+            }
+        }
+    }
+    let good = records(&[record(REPOSITORY)]).to_string();
+    for date in ["2028-02-29", "2027-01-01", "2026-12-31", TODAY] {
+        let file = good.replace("2026-12-15", date);
+        assert_eq!(refused(&[REPOSITORY], file), None, "{date}");
+    }
+    // Each time that it is turned on takes a pull request of its own.
+    let mut again = record(REPOSITORY);
+    again["date"] = json!("2026-12-31");
+    let twice = records(&[record(REPOSITORY), again.clone()]);
+    assert!(refused(&[REPOSITORY], twice).is_some());
+    again["owner_approval"] = json!("pull/9");
+    let twice = records(&[record(REPOSITORY), again]);
+    assert_eq!(refused(&[REPOSITORY], twice), None);
+    let filled = |size: usize| format!("{good}{}", " ".repeat(size - good.len()));
+    assert_eq!(refused(&[REPOSITORY], filled(MAX_BYTES)), None);
+    for file in [
+        String::new(),
+        "[]".into(),
+        good[1..].into(),
+        good.replacen("\"pass\"", "\"fail\",\"result\":\"pass\"", 1),
+        filled(MAX_BYTES + 1),
+    ] {
+        assert!(refused(&[REPOSITORY], &file).is_some(), "{file:.40}");
+    }
+    let policy = MergePolicy::parse(with_mode("on").as_bytes()).unwrap();
+    assert!(enablement::check(&policy, b"\xff", TODAY).is_err());
+    // Without a day to compare with, no record counts.
+    for today in ["", "x", "9999-99-99", NOW] {
+        let result = enablement::check(&policy, good.as_bytes(), today);
+        assert!(result.is_err(), "{today}");
+    }
+}
+
+/// What the Owner reads and fills in, and what is checked, are the same.
+#[test]
+fn s_p3_08_2_checklist_names_what_is_checked() {
+    let settings = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/settings");
+    let text = fs::read_to_string(settings.join("ENABLEMENT.md")).unwrap();
+    // What has to be said where the values are filled in, and every task that comes first.
+    let (_, steps) = text.split_once("## 3.").unwrap();
+    for said in [
+        "這個 repo 是公開的",
+        "- [ ] 我",
+        "gh api users/",
+        "owner-not-set",
+        "engine-not-set",
+        "`rust-windows`",
+        "重新簽發",
+        "`In Review`",
+        "[PD-EXAMPLE-ENABLE-01]",
+        "另一個帳號",
+        "Approve",
+        "最後一個 commit",
+    ] {
+        assert!(steps.contains(said), "{said}");
+    }
+    for task in [
+        "T06b",
+        "T11",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T25",
+        "T26",
+        "T28",
+        "T31",
+        "T32",
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "workflow",
+        "secrets",
+        "管理",
+        "到期日",
+    ] {
+        assert!(text.contains(task), "{task}");
+    }
+    for check in CHECKS {
+        let item = format!("| `{check}` |");
+        assert_eq!(text.matches(&item).count(), 1, "{check}");
+    }
+    let (_, sample) = text.split_once("```json").unwrap();
+    let (sample, _) = sample.split_once("```").unwrap();
+    // As it is, it says nothing; every one of these has to be filled in.
+    let values = [
+        ("<OWNER/REPO>", REPOSITORY),
+        ("<YYYY-MM-DD>", "2026-12-15"),
+        ("<PR>", "7"),
+        ("<SHA>", COMMIT),
+        ("not_checked", "pass"),
+    ];
+    for left_out in 0..=values.len() {
+        let mut filled = sample.to_owned();
+        for (i, (place, value)) in values.iter().enumerate() {
+            if i != left_out {
+                filled = filled.replace(place, value);
+            }
+        }
+        let is_whole = left_out == values.len();
+        assert_eq!(refused(&[REPOSITORY], filled).is_none(), is_whole);
+    }
+}
+
+/// Every place where the mode is named. Whatever the type is called there, its value cannot be
+/// written without this word.
+fn names_of_on(tokens: &[Token]) -> impl Iterator<Item = &Token> {
+    tokens.iter().filter(|token| token.is("On"))
+}
+
+/// Nothing but the file on `main` turns anything on: no other place of the program makes the
+/// mode or the switch of the engine, names the file or looks at the records.
+#[test]
+fn s_p3_08_2_program_has_no_way_to_turn_it_on() {
+    let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/src");
+    let engine = files_under(&engine).into_iter();
+    let engine = engine.map(|(file, tokens)| (format!("engine/{file}"), tokens));
+    let (mut modes, mut switches, mut files, mut checks) = (vec![], vec![], vec![], vec![]);
+    for (file, tokens) in source_files().into_iter().chain(engine) {
+        let tokens = without_tests(&tokens);
+        modes.extend(names_of_on(&tokens).map(|_| file.clone()));
+        for (i, token) in tokens.iter().enumerate() {
+            let is_at = |expected: &[&str]| starts_with(&tokens[i..], expected);
+            if is_at(&["dispatch_enabled", ":"]) && !is_at(&["dispatch_enabled", ":", "bool"]) {
+                switches.push(file.clone());
+            }
+            if token.kind == Kind::Literal && token.text.contains("merge_policy") {
+                files.push(file.clone());
+            }
+            let is_named = token.text.contains("enablement");
+            if is_named && !file.starts_with("enablement") {
+                checks.push(file.clone());
+            }
+        }
+    }
+    // The first two compare with it. The last one names it, and reads it from the file.
+    let expected = [
+        "enablement.rs",
+        "policy.rs",
+        "policy_file.rs",
+        "policy_file.rs",
+    ];
+    assert_eq!(modes, expected);
+    // By whatever name the type goes.
+    for source in [
+        "let mode = Mode::On;",
+        "use crate::policy_file::Mode as M; let mode = M::On;",
+        "type M = Mode; let mode = <M>::On;",
+        "use Mode::*; let mode = On;",
+        "use Mode::{Off, On as Start};",
+        "impl Mode { fn start() -> Self { Self::On } }",
+        "let mode = Mode :: /* */ r#On;",
+    ] {
+        assert_eq!(names_of_on(&tokenize(source)).count(), 1, "{source}");
+    }
+    let other = "// Mode::On\nlet text = \"Mode::On\"; let mode = Mode::Once;";
+    assert_eq!(names_of_on(&tokenize(other)).count(), 0);
+    assert_eq!(switches, ["policy.rs", "engine/adapters/policy_fake.rs"]);
+    // Both only to read it: see `is_allowed`.
+    assert_eq!(files, ["trusted_file.rs", "engine/adapters/github/cmd.rs"]);
+    // The name of the module.
+    assert_eq!(checks, ["lib.rs"]);
 }
 
 // --- 08-3: turning it off --------------------------------------------------------------------
