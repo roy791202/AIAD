@@ -269,6 +269,17 @@ test("an unsaved ignore list stays over a refresh, other pages and other project
   assert.equal(ignoreText(h), "second draft\n");
 });
 
+test("while typing the page says that the ignore list is not saved", async () => {
+  const h = await ignorePage();
+  const line = () => h.get("#git-ux-ignore-state").textContent, discard = h.get("#git-ux-ignore-discard");
+  h.type("git-ux-ignore", "x");
+  assert.match(line(), /尚未儲存/);
+  assert.equal(discard.hidden, false);
+  h.type("git-ux-ignore", "one/\n");
+  assert.equal(line(), "");
+  assert.equal(discard.hidden, true);
+});
+
 test("an ignore list draft goes when it is saved, discarded or the stored text again", async () => {
   for (const [stored, back] of [["one/\n", "one/\n"], ["one/\r\ntwo/\r\n", "one/\ntwo/\n"]]) {
     const h = await ignorePage({ dto: ignored(REPO, stored, "i1") });

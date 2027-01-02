@@ -89,8 +89,8 @@ function editIgnore(text){const before=ignoreDraft(),lines=function(s){return s.
 /** A saved draft goes; what was typed during the save does not. */
 function ignoreSaved(text){if(ignoreDraft()?.draft===text)dropIgnoreDraft();}
 function ignoreAction(action){const d=ignoreDraft();if(!d)return;const done=function(why){state.ignoreDrafts=state.ignoreDrafts.filter(function(x){return x!==d;});render();toast(why);};if(action==='discard'){done('.gitignore 的修改已捨棄');return}const failed=function(){toast('無法複製，草稿還在；請手動選取複製。');};if(!navigator.clipboard?.writeText){failed();return}navigator.clipboard.writeText(d.draft).then(function(){done('.gitignore 的修改已複製');},failed);}
-function ignoreCard(){const d=ignoreDraft(),note=state.ignoreNote,part=function(value,label){return btn('SETTINGS-IGNORE',label,`data-value="${value}"`);};
- return `<h3>.gitignore</h3>${note?`<p class="conflictReason" role="status">${esc(note)}</p>`:''}<textarea id="git-ux-ignore" aria-label="忽略規則"${note?' readonly':''}>${areaText(d&&!note?d.draft:state.ignore)}</textarea>${d&&!note?'<p class="conflictlabel editing" role="status">編輯中・尚未儲存</p>':''}<div class="row">${btn('SETTINGS-IGNORE',null,note?'disabled':'')}${d&&!note?part('discard','捨棄修改'):''}</div>${d&&note?`<p class="muted">這份修改沒有儲存，複製或捨棄後才會移除。</p><textarea id="git-ux-ignore-kept" aria-label=".gitignore 未儲存的修改" readonly>${areaText(d.draft)}</textarea><div class="row">${part('copy','複製修改')}${part('discard','捨棄修改')}</div>`:''}`;}
+function ignoreCard(){const d=ignoreDraft(),note=state.ignoreNote,part=function(value,label,more){return btn('SETTINGS-IGNORE',label,`data-value="${value}" ${more||''}`);};
+ return `<h3>.gitignore</h3>${note?`<p class="conflictReason" role="status">${esc(note)}</p>`:''}<textarea id="git-ux-ignore" aria-label="忽略規則"${note?' readonly':''}>${areaText(d&&!note?d.draft:state.ignore)}</textarea><p id="git-ux-ignore-state" role="status">${d&&!note?phaseLabel.editing:''}</p><div class="row">${btn('SETTINGS-IGNORE',null,note?'disabled':'')}${note?'':part('discard','捨棄修改',`id="git-ux-ignore-discard"${d?'':' hidden'}`)}</div>${d&&note?`<p class="muted">這份修改沒有儲存，複製或捨棄後才會移除。</p><textarea id="git-ux-ignore-kept" aria-label=".gitignore 未儲存的修改" readonly>${areaText(d.draft)}</textarea><div class="row">${part('copy','複製修改')}${part('discard','捨棄修改')}</div>`:''}`;}
 function applyLiveConflictOverlay(){const c=state.conflict;if(!c||!c.active){state.unresolved=0;return;}const paths={};c.files.forEach(function(f){paths[f.path]=true;});state.files.forEach(function(f){if(paths[f.path])f.conflicted=true;});state.unresolved=c.files.length;if(c.selected&&!state.files.some(function(f){return f.path===state.selected;}))state.selected=c.selected;}
 function ensureLiveDiff(path){if(!path||!liveHooks||!liveHooks.fetchDiff)return;const shown=state.liveDiffByPath=state.liveDiffByPath||{};if(Object.prototype.hasOwnProperty.call(shown,path))return;shown[path]=undefined;const give=function(t){shown[path]=t||{};if(state&&state.live&&state.liveDiffByPath===shown&&state.selected===path)render();};Promise.resolve(liveHooks.fetchDiff(path)).then(give,function(){give();});}
 function initLive(){state={repoPath:'',scenario:'live',view:'changes',branch:'',files:[],selected:null,area:'dirty',message:'',amend:false,split:false,version:1,head:null,ahead:0,behind:0,upstream:null,conflict:null,unresolved:0,edited:false,draft:'',author:'',email:'',remoteEntries:[],remote:'',url:'',tested:false,ignore:'',branches:[],tags:[],stashes:[],history:[],historySelected:null,historyFocus:'all',logs:['Live 模式：真實 Git 投影（git_workbench_summary）。此工作台為唯讀，寫入走核准流程。'],failed:null,live:true,liveDiffByPath:{},kept:[],ignoreDrafts:[],readable:false};}
@@ -360,7 +360,12 @@ function ensureGitUxListeners() {
         state.message = e.target.value;
         state.version++;
       }
-      if (e.target.id === "git-ux-ignore" && state.live) editIgnore(e.target.value);
+      if (e.target.id === "git-ux-ignore" && state.live) {
+        editIgnore(e.target.value);
+        const line = $("#git-ux-ignore-state"), discard = $("#git-ux-ignore-discard");
+        if (line) line.textContent = ignoreDraft() ? phaseLabel.editing : "";
+        if (discard) discard.hidden = !ignoreDraft();
+      }
       if (e.target.id === "git-ux-result") {
         editConflict(e.target.value);
         const save = $("#git-ux-view [data-op=\"CONFLICT-SAVE\"]");
