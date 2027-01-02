@@ -158,8 +158,7 @@ fn s_p3_01_30_nothing_here_writes() {
                 "-X",
                 "graphql",
             ];
-            let is_option = options.contains(&text) && (file, text) != (&"script.rs".into(), "-X");
-            assert!(!is_option, "{file}: {text}");
+            assert!(!options.contains(&text), "{file}: {text}");
             assert!(!text.contains("statuses/"), "{file}: {text}");
             let is_asked = text.starts_with("--write") || text.starts_with("--confirm");
             assert!(!is_asked, "{file}: {text}");

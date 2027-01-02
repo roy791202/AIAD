@@ -5,8 +5,8 @@ use crate::credential::Credential;
 use crate::folders::{is_within, Folders};
 use crate::loaded::Loaded;
 use crate::platform::{Job, Platform, Pull, Run, Tree};
-use crate::references::{direct, Direct, Paths};
-use crate::text::{folded, is_commit, is_plain_path, WORKFLOWS};
+use crate::references::{direct, Paths};
+use crate::text::{is_commit, is_plain_path, WORKFLOWS};
 use eluslot_authority::adapters::github::status::{RequiredCheck, RequiredStatus};
 use eluslot_authority::adapters::seam::{CommandRunner, SecretSource};
 use eluslot_authority_runner::policy_file::MergePolicy;
@@ -427,8 +427,7 @@ fn content(tree: &Tree, folders: &[&str]) -> Option<BTreeMap<String, (String, St
         .then_some(files)
 }
 
-/// Whether the workflows refer only to what is in the folders, and where they do not. Those
-/// that they run are looked at as well.
+/// Whether the workflows refer only to what is in the folders, and where they do not.
 fn are_listed(
     platform: &Platform<'_>,
     main: &Tree,
@@ -437,40 +436,27 @@ fn are_listed(
     folders: &[String],
 ) -> (State, Vec<String>) {
     let paths = Paths::new(main.files.keys().map(String::as_str));
-    let mut open: Vec<String> = workflows.iter().map(|file| (*file).to_owned()).collect();
-    let (mut seen, mut worst, mut about) = (BTreeSet::new(), State::Holds, Vec::new());
-    while let Some(file) = open.pop() {
-        if !seen.insert(file.clone()) {
-            continue;
-        }
-        let text = platform.workflow(&file, &heads.main);
-        let Some(Direct {
-            paths,
-            workflows,
-            unclear,
-        }) = text.map(|text| direct(&text, &paths))
-        else {
+    let (mut worst, mut about) = (State::Holds, Vec::new());
+    for file in workflows {
+        let text = platform.workflow(file, &heads.main);
+        let Some(found) = text.map(|text| direct(&text, &paths)) else {
             worst = worst.max(State::Unclear);
             about.push(format!("{file} cannot be read"));
             continue;
         };
-        open.extend(workflows);
-        for line in unclear {
+        for line in found.unclear {
             worst = worst.max(State::Unclear);
             about.push(format!(
                 "{file} line {line}: it is not clear what this refers to"
             ));
         }
-        for (line, path) in paths {
-            let is_checked = path.starts_with(CHECKED) || folded(&path) == "apps";
+        for (line, path) in found.paths {
+            let is_checked = path.starts_with(CHECKED);
             if is_checked || is_within(&path, folders) || is_within(&path, &[WORKFLOWS]) {
                 continue;
             }
             worst = State::DoesNotHold;
-            about.push(format!(
-                "{file} line {line}: {} is outside the list",
-                told(&path)
-            ));
+            about.push(format!("{file} line {line}: {path} is outside the list"));
         }
     }
     about.sort();
@@ -479,9 +465,9 @@ fn are_listed(
 
 /// A name of a file, unless it has signs that could be taken for something else.
 fn told(path: &str) -> &str {
-    match path {
-        "" => "the repository as a whole",
-        path if is_plain_path(path) => path,
-        _ => "a file",
+    if is_plain_path(path) {
+        path
+    } else {
+        "a file"
     }
 }

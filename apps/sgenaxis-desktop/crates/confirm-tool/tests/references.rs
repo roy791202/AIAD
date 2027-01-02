@@ -1,22 +1,37 @@
-//! 01-31: which files a workflow refers to directly. What is not understood is unclear.
+//! 01-31: which files a workflow refers to directly. What is not understood is unclear, and
+//! only the forms of the three required workflows are understood.
 use eluslot_confirm_tool::folders::{Folders, BUILT_IN};
 use eluslot_confirm_tool::references::{direct, Direct, Paths};
+use eluslot_confirm_tool::shapes::{
+    Shell, ACTIONS, APP, CONDITION, HOST, OF_JOB, OF_RUN, OF_USES, OF_WORKFLOW, ROOT, SHAPES,
+    SYSTEMS, VARIABLES,
+};
+use std::path::{Path, PathBuf};
 
-const FILES: [&str; 19] = [
-    // A name that is an option as well.
+const FILES: [&str; 28] = [
+    // Names that are options as well.
     "-c",
+    "-c.py",
+    ".github/ai-dev-guard/guard.ps1",
     ".github/workflows/called.yml",
     ".github/actions/own/action.yml",
-    "apps/shop/Cargo.toml",
-    "apps/shop/package.json",
-    "apps/shop/ui/a.test.cjs",
+    "apps/sgenaxis-desktop/Cargo.toml",
+    "apps/sgenaxis-desktop/package-lock.json",
+    "apps/sgenaxis-desktop/package.json",
+    "apps/sgenaxis-desktop/ui/a.test.cjs",
+    "apps/sgenaxis-desktop/src-tauri/Cargo.toml",
     "scripts/check.py",
+    "scripts/folder.py/__main__.py",
     "scripts/run.ps1",
     "scripts/run.sh",
+    "scripts/twice.py",
+    "scripts/Twice.py",
     "tests/test_a.py",
     "tests/test_b.py",
+    "tests/more/test_c.py",
     "tools/board/more.py",
     "docs/board.json",
+    "docs/pip.py",
     "package.json",
     "Cargo.toml",
     "setup.py",
@@ -45,7 +60,16 @@ fn step(system: &str, step: &str) -> Direct {
 }
 
 fn script(system: &str, line: &str) -> Direct {
-    step(system, &format!("run: |\n  {}", line.replace('\n', "\n  ")))
+    script_in("", system, line)
+}
+
+fn script_in(folder: &str, system: &str, line: &str) -> Direct {
+    let folder = match folder {
+        "" => String::new(),
+        folder => format!("working-directory: {folder}\n"),
+    };
+    let line = line.replace('\n', "\n  ");
+    step(system, &format!("{folder}run: |\n  {line}"))
 }
 
 fn assert_refers(found: &Direct, to: &[&str], case: &str) {
@@ -53,109 +77,101 @@ fn assert_refers(found: &Direct, to: &[&str], case: &str) {
     assert_eq!(paths(found), to, "{case}");
 }
 
+/// With a good value for each part that may differ.
+fn filled(line: &str) -> String {
+    line.replace("<script>", "scripts/check.py")
+        .replace("<tests>", "tests/test_a.py")
+        .replace("<test>", "test_a.py")
+        .replace("<name>", "eluslot-exec")
+        .replace("<version>", "5.0.2")
+}
+
+fn system_of(shell: Shell) -> &'static str {
+    match shell {
+        Shell::Bash => "ubuntu",
+        Shell::PowerShell => "windows",
+    }
+}
+
 #[test]
 fn s_p3_01_31_what_the_lines_start_or_name() {
-    for (line, to) in [
-        ("python scripts/check.py", vec!["scripts/check.py"]),
+    for (folder, system, line, to) in [
         (
-            "python -I scripts/check.py --more x",
-            vec!["scripts/check.py"],
+            "",
+            "ubuntu",
+            "python -I scripts/check.py",
+            &["scripts/check.py"][..],
+        ),
+        ("", "ubuntu", "python -I setup.py", &["setup.py"]),
+        ("", "ubuntu", "pip install \"pytest==9.1.1\"", &[]),
+        (
+            "",
+            "windows",
+            "./.github/ai-dev-guard/guard.ps1",
+            &[".github/ai-dev-guard/guard.ps1"],
         ),
         (
-            "python -I ./scripts/../scripts/check.py",
-            vec!["scripts/check.py"],
-        ),
-        ("python3 SCRIPTS/Check.py", vec!["scripts/check.py"]),
-        ("python setup.py", vec!["setup.py"]),
-        (
-            "python scripts/check.py --out docs/board.json",
-            vec!["docs/board.json", "scripts/check.py"],
+            "",
+            "windows",
+            "python -I -m unittest discover -s tests -p test_a.py -v",
+            &["tests", "tests/test_a.py"],
         ),
         (
-            "python scripts/check.py --in=docs/board.json",
-            vec!["docs/board.json", "scripts/check.py"],
-        ),
-        ("python -m unittest discover -s tests -v", vec!["tests"]),
-        (
-            "python -m unittest discover -s tests -p 'test_*.py'",
-            vec!["tests"],
+            "",
+            "windows",
+            "python -I -m pytest -o pythonpath=. tests/test_a.py tests/test_b.py -q",
+            &["tests", "tests/test_a.py", "tests/test_b.py"],
         ),
         (
-            "python -m pytest -q tests/test_a.py tests/test_b.py",
-            vec!["tests/test_a.py", "tests/test_b.py"],
+            "",
+            "windows",
+            "python -I scripts/check.py --output $fixture",
+            &["scripts/check.py"],
         ),
         (
-            "python -m pytest -q -o pythonpath=. tests/test_a.py",
-            vec!["tests/test_a.py"],
+            "",
+            "windows",
+            "cargo --version\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n",
+            &[],
         ),
-        ("python -m pip install pytest==8.3.4", vec![]),
-        ("python --version", vec![]),
-        ("cargo test --locked", vec!["Cargo.toml"]),
         (
-            "cargo test --manifest-path apps/shop/Cargo.toml",
-            vec!["apps/shop/Cargo.toml"],
+            APP,
+            "ubuntu",
+            "npm test --if-present\n\nnode --test ui/*test.cjs",
+            &[
+                APP,
+                "apps/sgenaxis-desktop/package.json",
+                "apps/sgenaxis-desktop/ui",
+            ],
         ),
-        ("npm ci", vec!["package.json"]),
-        ("echo done", vec![]),
-        ("echo docs/board.json", vec!["docs/board.json"]),
-        ("echo docs/*.json", vec!["docs"]),
-        ("echo *.json", vec![""]),
-        ("# python docs/board.json", vec![]),
+        (
+            APP,
+            "windows",
+            "cargo test --workspace --locked",
+            &[APP, "apps/sgenaxis-desktop/Cargo.toml"],
+        ),
+        (
+            HOST,
+            "windows",
+            "cargo test --lib --locked",
+            &[HOST, "apps/sgenaxis-desktop/src-tauri/Cargo.toml"],
+        ),
     ] {
-        for system in ["windows", "ubuntu"] {
-            assert_refers(&script(system, line), &to, line);
-        }
+        assert_refers(&script_in(folder, system, line), to, line);
     }
-    for (line, to) in [
-        ("bash scripts/run.sh", vec!["scripts/run.sh"]),
-        ("scripts/run.sh a b", vec!["scripts/run.sh"]),
-        ("source scripts/run.sh", vec!["scripts/run.sh"]),
-        (
-            "set -e; python scripts/check.py && python setup.py",
-            vec!["scripts/check.py", "setup.py"],
-        ),
-        ("python setup.py & echo x", vec!["setup.py"]),
-        (
-            "PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python scripts/check.py",
-            vec!["scripts/check.py"],
-        ),
-        (
-            "python scripts/check.py \\\n  docs/board.json",
-            vec!["docs/board.json", "scripts/check.py"],
-        ),
-        (
-            "if [ -f setup.py ]; then python setup.py; fi",
-            vec!["setup.py"],
-        ),
-        ("python 'with blank/x.py'", vec!["with blank/x.py"]),
-    ] {
-        let found = script("ubuntu", line);
-        if line.contains("blank") {
-            // The name is found as a whole only where it is started.
-            assert!(paths(&found).contains(&"with blank/x.py"), "{found:?}");
-        } else {
-            assert_refers(&found, &to, line);
-        }
-    }
-    for (line, to) in [
-        ("./scripts/run.ps1", vec!["scripts/run.ps1"]),
-        (".\\scripts\\run.ps1 -Strict", vec!["scripts/run.ps1"]),
-        ("& ./scripts/run.ps1", vec!["scripts/run.ps1"]),
-        (
-            "pwsh -NoProfile -File scripts/run.ps1",
-            vec!["scripts/run.ps1"],
-        ),
-        (
-            "python scripts/check.py; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
-            vec!["scripts/check.py"],
-        ),
-        ("$normal = 'docs/board.json'", vec!["docs/board.json"]),
-        (
-            "if (-not (Test-Path setup.py)) { throw 'none' }",
-            vec!["setup.py"],
-        ),
-    ] {
-        assert_refers(&script("windows", line), &to, line);
+    // What is named or looked for has to be there.
+    let text = |line: &str| {
+        format!("jobs:\n  a:\n    runs-on: windows-latest\n    steps:\n      - run: |\n          {line}\n")
+    };
+    for shape in SHAPES.iter().filter(|shape| shape.folder == ROOT) {
+        let found = direct(&text(&filled(shape.line)), &Paths::new(["x"].into_iter()));
+        let is_plain = shape.loads.is_empty() && !shape.line.contains("<script>");
+        let is_of_bash = shape.shell == Shell::Bash;
+        assert_eq!(
+            found.unclear.is_empty(),
+            is_plain && !is_of_bash,
+            "{shape:?}"
+        );
     }
 }
 
@@ -198,6 +214,49 @@ fn s_p3_01_31_what_cannot_be_told() {
         "echo 'PYTHONPATH=docs' >> $GITHUB_ENV",
         "echo \"$(python setup.py)\"",
         "eval python setup.py",
+        // Forms that the workflows do not need, harmless or not.
+        "python scripts/check.py",
+        "python3 -I scripts/check.py",
+        "python -I SCRIPTS/check.py",
+        "python -I scripts/twice.py",
+        "python -I scripts/folder.py",
+        "python -I scripts",
+        "python .",
+        "python -I .",
+        "scripts",
+        "./scripts",
+        "python -I ./scripts/check.py",
+        "python -I scripts//check.py",
+        "python -I docs/../scripts/check.py",
+        "python -I docs/board.json",
+        "python -I -c.py",
+        "python -I scripts/check.py x",
+        "python -I scripts/check.py ",
+        "python -I setup.py\n python -I scripts/check.py",
+        "python  -I scripts/check.py",
+        "python -I\tscripts/check.py",
+        "python -I -B scripts/check.py",
+        "python -I 'scripts/check.py'",
+        "python -I 文件/x.py",
+        "python -m pip install pytest==9.1.1",
+        "pip install pytest==9.1.1",
+        "pip install \"pytest==9.1.1;x\"",
+        "pip install \"pytest==x\"",
+        "pip install \"more==9.1.1\"",
+        "python -I -m pip install more==9.1.1",
+        "echo done",
+        "true",
+        "exit 0",
+        "# python -I scripts/check.py",
+        "powershell scripts/run.ps1",
+        "powershell scripts/check.py ';make'",
+        "pwsh -File scripts/run.ps1",
+        "pwsh -More -File scripts/run.ps1",
+        "bash scripts/run.sh",
+        "bash --more scripts/run.sh",
+        "./scripts/run.ps1",
+        "./.github/ai-dev-guard/guard.ps1 x",
+        "./.github/ai-dev-guard/../ai-dev-guard/guard.ps1",
     ] {
         for system in ["windows", "ubuntu"] {
             let found = script(system, line);
@@ -216,179 +275,6 @@ fn s_p3_01_31_what_cannot_be_told() {
         "bash",
         "source",
         "gone.sh",
-    ] {
-        let found = script("ubuntu", line);
-        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
-    }
-    for line in [
-        "& $file",
-        "echo \"$(python setup.py)\"",
-        "echo \"$($x.Run('y'))\"",
-        "& 'scripts/gone.ps1'",
-        "iex 'x'",
-        "Invoke-Expression x",
-        "Start-Process python",
-        "$env:PYTHONPATH = 'docs'",
-        "$env:Path = 'docs'",
-        "[IO.File]::ReadAllText('x')",
-        "$x.Run('y')",
-        "python setup.py `",
-        "function f { python setup.py }",
-        "pwsh -Command x",
-        "pwsh -EncodedCommand x",
-        "@'",
-    ] {
-        let found = script("windows", line);
-        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
-    }
-    // A system without a known shell, and a shell of its own.
-    assert!(!script("${{ matrix.os }}", "echo x").unclear.is_empty());
-    for shell in ["cmd", "python", "bash {0}"] {
-        let found = step("ubuntu", &format!("run: echo x\nshell: {shell}"));
-        assert!(!found.unclear.is_empty(), "{shell}");
-    }
-}
-
-#[test]
-fn s_p3_01_31_the_folder_of_a_step_counts() {
-    let run = "run: cargo test\nworking-directory: apps/shop";
-    assert_refers(&step("ubuntu", run), &["apps/shop/Cargo.toml"], run);
-    let run = "run: python ../../scripts/check.py\nworking-directory: ./apps/shop/";
-    assert_refers(&step("ubuntu", run), &["scripts/check.py"], run);
-    let run = "run: node --test ui/*.cjs\nworking-directory: apps/shop";
-    assert_refers(&step("ubuntu", run), &["apps/shop/ui"], run);
-    // Modules are looked for in the folder of the step.
-    let run = "run: python -m pytest -o pythonpath=. a.py\nworking-directory: docs";
-    assert!(paths(&step("ubuntu", run)).contains(&"docs"));
-    let run = "run: echo *.json\nworking-directory: apps/shop";
-    assert_refers(&step("ubuntu", run), &["apps/shop"], run);
-    for folder in ["${{ github.workspace }}", "..", "/x"] {
-        let found = step(
-            "ubuntu",
-            &format!("run: echo x\nworking-directory: {folder}"),
-        );
-        assert!(!found.unclear.is_empty(), "{folder}");
-    }
-    let all = "defaults:\n  run:\n    working-directory: apps/shop\n    shell: bash\njobs:
-  a:
-    runs-on: windows-latest
-    steps:
-      - run: cargo test
-      - run: cargo test
-        working-directory: .
-";
-    assert_refers(&of(all), &["Cargo.toml", "apps/shop/Cargo.toml"], all);
-}
-
-#[test]
-fn s_p3_01_31_variables_settings_and_actions() {
-    let env = |value: &str| format!("run: echo x\nenv:\n  BOARD_PATH: {value}");
-    assert_refers(
-        &step("ubuntu", &env("docs/board.json")),
-        &["docs/board.json"],
-        "env",
-    );
-    assert_refers(
-        &step("ubuntu", &env("\"docs/board.json\"")),
-        &["docs/board.json"],
-        "env",
-    );
-    assert_refers(&step("ubuntu", &env("${{ secrets.ONE }}")), &[], "env");
-    let named = env("${{ github.event.x == '' && 'docs/board.json' }}");
-    assert!(paths(&step("ubuntu", &named)).contains(&"docs/board.json"));
-    for value in [
-        "${{ env.OTHER }}",
-        "${{ needs.a.outputs.b }}",
-        "${{ fromJSON('x') }}",
-    ] {
-        let found = step("ubuntu", &env(value));
-        assert!(!found.unclear.is_empty(), "{value}");
-    }
-    for name in [
-        "PYTHONPATH",
-        "PATH",
-        "NODE_OPTIONS",
-        "BASH_ENV",
-        "RUSTC_WRAPPER",
-    ] {
-        let text = format!("run: echo x\nenv:\n  {name}: x");
-        assert!(!step("ubuntu", &text).unclear.is_empty(), "{name}");
-        let text = format!("env:\n  {name}: x\njobs:\n  a:\n    runs-on: ubuntu-latest\n");
-        assert!(!of(&text).unclear.is_empty(), "{name}");
-    }
-    let checkout = "uses: actions/checkout@v4";
-    assert_refers(&step("ubuntu", checkout), &[], checkout);
-    let known = "uses: actions/checkout@v4\nwith:\n  fetch-depth: 0";
-    assert_refers(&step("ubuntu", known), &[], known);
-    let own = "uses: ./.github/actions/own";
-    assert_refers(&step("ubuntu", own), &[".github/actions/own"], own);
-    for action in [
-        "someone/else@v1",
-        "actions/checkout",
-        "actions/checkout@",
-        "actions/checkout@${{ github.ref }}",
-        "actions/checkout/more@v4",
-        "docker://x",
-        "./.github/actions/gone",
-        "actions/checkout@v4\nwith:\n  ref: main",
-        "actions/checkout@v4\nwith:\n  repository: a/b",
-        "actions/setup-python@v5\nwith:\n  python-version-file: setup.py",
-    ] {
-        let found = step("ubuntu", &format!("uses: {action}"));
-        assert!(!found.unclear.is_empty(), "{action}");
-    }
-    let called = of("jobs:\n  a:\n    uses: ./.github/workflows/called.yml\n");
-    assert_refers(&called, &[".github/workflows/called.yml"], "called");
-    assert_eq!(called.workflows.len(), 1);
-    for other in [
-        "a/b/.github/workflows/called.yml@v1",
-        "./.github/workflows/gone.yml",
-        "./scripts/check.py",
-    ] {
-        let found = of(&format!("jobs:\n  a:\n    uses: {other}\n"));
-        assert!(
-            !found.unclear.is_empty() && found.workflows.is_empty(),
-            "{other}"
-        );
-    }
-}
-
-/// Comments, quotes and lines that go on: what is run must not be taken for something else.
-#[test]
-fn s_p3_01_31_lines_are_read_as_the_shells_do() {
-    let both = ["scripts/check.py", "setup.py"];
-    for (line, to) in [
-        // A comment does not go on, whatever it ends with.
-        ("# x \\\npython setup.py", &both[1..]),
-        ("echo x # y \\\npython setup.py", &both[1..]),
-        ("echo x;# don't \\\npython setup.py", &both[1..]),
-        ("echo x \\\n# y \\\npython setup.py", &both[1..]),
-        (
-            "python scripts/check.py \\\n  x\npython setup.py",
-            &both[..],
-        ),
-        ("echo '#'; python setup.py", &both[1..]),
-        ("echo \"#\"; python setup.py", &both[1..]),
-        ("python setup.py\r\necho x", &both[1..]),
-    ] {
-        assert_refers(&script("ubuntu", line), to, line);
-    }
-    for (line, to) in [
-        ("# x \\\npython setup.py", &both[1..]),
-        ("# x `\npython setup.py", &both[1..]),
-        ("$normal = python setup.py", &both[1..]),
-        ("exit 1", &[]),
-        ("throw 'x'", &[]),
-    ] {
-        assert_refers(&script("windows", line), to, line);
-    }
-    // The text ends before the line does, so nobody has looked at it.
-    let found = step("ubuntu", "run: make \\");
-    assert!(!found.unclear.is_empty(), "{found:?}");
-    // Unclear as a path, but the quote ends there and the command behind it is seen.
-    let found = script("ubuntu", "echo 'a\\'; python setup.py");
-    assert_eq!(paths(&found), ["setup.py"]);
-    for line in [
         "echo x \\\\\npython setup.py",
         "echo 'x \\\npython setup.py",
         "echo \"x \\\npython setup.py\"",
@@ -479,11 +365,31 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
         "echo $NAME=x >> $GITHUB_ENV",
         "echo $NAME >> $GITHUB_ENV",
         "echo ::add-path::docs",
+        "FILE_COMMIT_PROBE_PATH=\"$HEAD_REF\"",
+        "HEAD_REF=x python -I scripts/check.py",
     ] {
-        let found = script("ubuntu", line);
-        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+        for folder in ["", APP] {
+            let found = script_in(folder, "ubuntu", line);
+            assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+        }
     }
     for line in [
+        "& $file",
+        "echo \"$(python setup.py)\"",
+        "echo \"$($x.Run('y'))\"",
+        "& 'scripts/gone.ps1'",
+        "iex 'x'",
+        "Invoke-Expression x",
+        "Start-Process python",
+        "$env:PYTHONPATH = 'docs'",
+        "$env:Path = 'docs'",
+        "[IO.File]::ReadAllText('x')",
+        "$x.Run('y')",
+        "python setup.py `",
+        "function f { python setup.py }",
+        "pwsh -Command x",
+        "pwsh -EncodedCommand x",
+        "@'",
         "echo x `\npython setup.py",
         "<# x #> make",
         "<#\nx\n#> make",
@@ -561,41 +467,423 @@ fn s_p3_01_31_lines_are_read_as_the_shells_do() {
         "test x",
         "\"$name=x\" >> $env:GITHUB_ENV",
         "$name >> $env:GITHUB_ENV",
+        "python -I -m pytest -o pythonpath=. -q",
+        "python -I -m pytest -o pythonpath=. tests -q",
+        "python -I -m pytest -o pythonpath=. tests/more/test_c.py -q",
+        "python -I -m pytest -o pythonpath=. setup.py -q",
+        "python -I -m pytest -o pythonpath=. tests/test_a.py setup.py -q",
+        "python -I -m pytest -o pythonpath=. tests/test_a.py tests/gone.py -q",
+        "python -I -m pytest -o pythonpath=docs tests/test_a.py -q",
+        "python -m pytest -o pythonpath=. tests/test_a.py -q",
+        "python -I -m unittest discover -s tests -p test_*.py -v",
+        "python -I -m unittest discover -s tests -p gone.py -v",
+        "python -I -m unittest discover -s tests -p more/test_c.py -v",
+        "python -I -m unittest discover -s docs -p pip.py -v",
+        "dotnet tool install --global more --version 5.0.2",
+        "dotnet tool install --global wix --version $normal",
+        "$fixture = 'x'",
+        "$env:FILE_COMMIT_PROBE_PATH = 'x'",
+        "\"FILE_COMMIT_PROBE_PATH=x\" >> $env:GITHUB_ENV",
     ] {
-        let found = script("windows", line);
-        assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+        for folder in ["", APP, HOST] {
+            let found = script_in(folder, "windows", line);
+            assert!(!found.unclear.is_empty(), "{line}: {found:?}");
+        }
+    }
+    // A system or a shell that the workflows do not have.
+    let line = "python -I scripts/check.py";
+    for system in ["${{ matrix.os }}", "macos", "self-hosted", "ubuntu-22.04"] {
+        assert!(!script(system, line).unclear.is_empty(), "{system}");
+    }
+    for shell in ["cmd", "python", "bash {0}", "sh", "powershell", "Bash"] {
+        for system in ["ubuntu", "windows"] {
+            let found = step(system, &format!("run: {line}\nshell: {shell}"));
+            assert!(!found.unclear.is_empty(), "{shell}");
+        }
+    }
+}
+
+#[test]
+fn s_p3_01_31_the_folder_of_a_step_counts() {
+    // Each line only in the folder and the shell in which it is needed.
+    for shape in SHAPES {
+        for folder in [ROOT, APP, HOST] {
+            for shell in [Shell::Bash, Shell::PowerShell] {
+                let found = script_in(folder, system_of(shell), &filled(shape.line));
+                let is_needed = SHAPES.iter().any(|other| {
+                    (other.line, other.folder, other.shell) == (shape.line, folder, shell)
+                });
+                let case = format!("{shape:?} {folder} {shell:?}: {found:?}");
+                assert_eq!(found.unclear.is_empty(), is_needed, "{case}");
+                // The folder itself is looked at as well.
+                assert!(folder == ROOT || paths(&found).contains(&folder), "{case}");
+            }
+        }
+    }
+    for folder in [
+        "docs",
+        "apps",
+        "tests",
+        "scripts",
+        ".",
+        "./",
+        "./apps/sgenaxis-desktop",
+        "apps/sgenaxis-desktop/",
+        "Apps/sgenaxis-desktop",
+        "apps/sgenaxis-desktop/ui",
+        "${{ github.workspace }}",
+        "..",
+        "/x",
+    ] {
+        for shape in SHAPES {
+            let found = script_in(folder, system_of(shape.shell), &filled(shape.line));
+            assert!(!found.unclear.is_empty(), "{folder}: {shape:?}");
+        }
+    }
+    let all = "defaults:\n  run:\n    working-directory: docs\njobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: python -I setup.py
+";
+    assert!(of(all).unclear.contains(&1));
+}
+
+#[test]
+fn s_p3_01_31_variables_settings_and_actions() {
+    let env = |name: &str, value: &str| {
+        step(
+            "ubuntu",
+            &format!("run: python -I setup.py\nenv:\n  {name}: {value}"),
+        )
+    };
+    for (name, value, file) in VARIABLES {
+        let mut to = vec!["setup.py"];
+        to.splice(0..0, file);
+        assert_refers(&env(name, value), &to, name);
+        for other in [
+            "scripts/check.py",
+            "x",
+            "${{ github.event.x }}",
+            "${{ secrets.ONE }}",
+            "[x]",
+        ] {
+            assert!(!env(name, other).unclear.is_empty(), "{name}: {other}");
+        }
+    }
+    assert!(!env(
+        "FILE_COMMIT_PROBE_PATH",
+        "${{ github.event.pull_request.head.ref }}"
+    )
+    .unclear
+    .is_empty());
+    for name in [
+        "PYTHONPATH",
+        "PATH",
+        "NODE_OPTIONS",
+        "BASH_ENV",
+        "RUSTC_WRAPPER",
+        "board_path",
+    ] {
+        assert!(!env(name, "docs/board.json").unclear.is_empty(), "{name}");
+        let text = "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: python -I setup.py\n";
+        assert!(!of(&format!("env:\n  {name}: x\n{text}")).unclear.is_empty());
+        assert!(!of(&text.replace(
+            "    steps",
+            &format!("    env:\n      {name}: x\n    steps")
+        ))
+        .unclear
+        .is_empty());
+    }
+    let found = step("ubuntu", "run: python -I setup.py\nenv: x");
+    assert!(!found.unclear.is_empty());
+    for (action, setting) in ACTIONS {
+        let plain = format!("uses: {action}");
+        assert_refers(&step("ubuntu", &plain), &[], action);
+        let Some(setting) = setting else { continue };
+        for (with, is_known) in [
+            (format!("{setting}: 20"), true),
+            (format!("{setting}: '3.12'"), true),
+            (format!("{setting}: x"), false),
+            (format!("{setting}: [1]"), false),
+            (format!("{setting}: 1\n  more: 1"), false),
+            ("ref: 1".to_owned(), false),
+        ] {
+            let found = step("ubuntu", &format!("{plain}\nwith:\n  {with}"));
+            assert_eq!(found.unclear.is_empty(), is_known, "{action} {with}");
+        }
+    }
+    for action in [
+        "someone/else@v1",
+        "actions/checkout",
+        "actions/checkout@",
+        "actions/checkout@v3",
+        "actions/checkout@v4x",
+        "actions/checkout@${{ github.ref }}",
+        "actions/checkout/more@v4",
+        "docker://x",
+        "./.github/actions/own",
+        "./.github/actions/gone",
+        "dtolnay/rust-toolchain@stable\nwith:\n  toolchain: 1",
+        "actions/checkout@v4\nenv:\n  BOARD_PATH: docs/board.json",
+        "actions/checkout@v4\nrun: python -I setup.py",
+        "actions/checkout@v4\nwith: x",
+    ] {
+        let found = step("ubuntu", &format!("uses: {action}"));
+        assert!(!found.unclear.is_empty(), "{action}");
+    }
+    for (condition, is_known) in [
+        (CONDITION, true),
+        ("always()", false),
+        ("", false),
+        ("[x]", false),
+    ] {
+        for what in ["uses: actions/checkout@v4", "run: python -I setup.py"] {
+            let found = step("ubuntu", &format!("{what}\nif: {condition}"));
+            assert_eq!(found.unclear.is_empty(), is_known, "{what} {condition}");
+        }
+    }
+    // Another workflow cannot be followed, so nothing is said about it.
+    for other in [
+        "./.github/workflows/called.yml",
+        "a/b/.github/workflows/called.yml@v1",
+    ] {
+        let found = of(&format!("jobs:\n  a:\n    uses: {other}\n"));
+        assert!(!found.unclear.is_empty(), "{other}");
+    }
+}
+
+/// A line is taken as a whole: one sign or one word more or less, and it is not known.
+#[test]
+fn s_p3_01_31_lines_are_read_as_the_shells_do() {
+    let more = [
+        "x",
+        "-c",
+        "--",
+        ";",
+        "&",
+        "|",
+        "#",
+        "$x",
+        "'",
+        "\"",
+        "`",
+        "\\",
+        ">x",
+        "2>&1",
+        "",
+        "docs/pip.py",
+    ];
+    for shape in SHAPES {
+        let line = filled(shape.line);
+        let assert_unclear = |line: &str| {
+            let found = script_in(shape.folder, system_of(shape.shell), line);
+            assert!(!found.unclear.is_empty(), "{line:?}: {found:?}");
+        };
+        let words: Vec<&str> = line.split(' ').collect();
+        for at in 0..words.len() {
+            let mut fewer = words.clone();
+            fewer.remove(at);
+            let rest = fewer.join(" ");
+            // Nothing at all is a known line, and so is the script without what follows it.
+            let is_known = rest.is_empty() || SHAPES.iter().any(|s| filled(s.line) == rest);
+            assert!(!is_known || words.len() == 1, "{rest}");
+            if !rest.is_empty() {
+                assert_unclear(&rest);
+            }
+        }
+        for at in 0..=words.len() {
+            // How far in the first line is says nothing.
+            for word in more.iter().filter(|word| at > 0 || !word.is_empty()) {
+                let mut others = words.clone();
+                others.insert(at, word);
+                assert_unclear(&others.join(" "));
+            }
+        }
+        // Behind, in front of and within every word.
+        for (at, _) in line.char_indices() {
+            for sign in [
+                ";", "&", "|", "'", "\"", "`", "\\", "$", "#", ">", "(", "\t", "\u{a0}",
+            ] {
+                let mut other = line.clone();
+                other.insert_str(at, sign);
+                assert_unclear(&other);
+            }
+        }
+        // Programs and files are written just like this.
+        for changed in [line.to_uppercase(), line.to_lowercase()] {
+            if changed != line {
+                assert_unclear(&changed);
+            }
+        }
+        for behind in [" ", ";", " \\", " `", "\\", " #x", " && make"] {
+            assert_unclear(&format!("{line}{behind}"));
+        }
+        // And each other line next to it is looked at for itself.
+        let found = script_in(
+            shape.folder,
+            system_of(shape.shell),
+            &format!("{line}\nmake\n{line}"),
+        );
+        assert_eq!(found.unclear.len(), 1, "{line}: {found:?}");
+    }
+    // The end of the file or of the line is no difference.
+    let found = script("ubuntu", "python -I setup.py\r\npython -I scripts/check.py");
+    assert_refers(&found, &["scripts/check.py", "setup.py"], "CRLF");
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
+}
+
+fn workflow(name: &str) -> String {
+    let path = root().join(".github/workflows").join(name);
+    std::fs::read_to_string(path).unwrap().replace("\r\n", "\n")
+}
+
+/// Nothing is accepted that none of the three has. Whoever takes a form out of a workflow
+/// takes it out of the tool as well.
+#[test]
+fn s_p3_01_31_every_shape_is_needed() {
+    let all = ["ai-dev-guard.yml", "pr-gate.yml", "rust-gate.yml"].map(workflow);
+    let all = all.join("\n");
+    let lines: Vec<&str> = all
+        .lines()
+        .map(|line| line.trim_start().trim_start_matches("- "))
+        .collect();
+    let has = |line: &str| lines.contains(&line);
+    for shape in SHAPES {
+        let (file, step) = shape.needed_by;
+        let text = workflow(file);
+        let (_, step) = text
+            .split_once(&format!("- name: {step}\n"))
+            .unwrap_or_else(|| panic!("{shape:?}"));
+        let step = step.split("\n      - ").next().unwrap();
+        let mut of_step = step.lines().map(|line| line.trim_start());
+        let is_there = of_step.any(|line| {
+            shape
+                .files_of(line.strip_prefix("run: ").unwrap_or(line))
+                .is_some()
+        });
+        assert!(is_there, "{shape:?}");
+        let folder = step
+            .lines()
+            .find_map(|line| line.trim_start().strip_prefix("working-directory: "));
+        assert_eq!(folder.unwrap_or_default(), shape.folder, "{shape:?}");
+    }
+    for (i, shape) in SHAPES.iter().enumerate() {
+        let is_twice = SHAPES[..i]
+            .iter()
+            .any(|s| (s.line, s.folder, s.shell) == (shape.line, shape.folder, shape.shell));
+        assert!(!is_twice, "{shape:?}");
+    }
+    for (system, shell, _) in SYSTEMS {
+        // The steps of a job that runs on it.
+        let is_there = all.split("\n    runs-on: ").skip(1).any(|job| {
+            job.starts_with(&format!("{system}\n"))
+                && job.split("\n      - ").any(|step| {
+                    let of_step = step
+                        .lines()
+                        .find_map(|line| line.trim_start().strip_prefix("shell: "));
+                    step.contains("run: ") && of_step == shell
+                })
+        });
+        assert!(is_there, "{system} {shell:?}");
+    }
+    let keys = [
+        (0, &OF_WORKFLOW[..]),
+        (4, &OF_JOB),
+        (8, &OF_RUN),
+        (8, &OF_USES),
+    ];
+    for (indent, keys) in keys {
+        for key in keys {
+            let is_there = all.lines().any(|line| {
+                let line = line.replacen("      - ", "        ", 1);
+                let rest = line.strip_prefix(&" ".repeat(indent));
+                rest.is_some_and(|rest| rest.starts_with(&format!("{key}:")))
+            });
+            assert!(is_there, "{key}");
+        }
+    }
+    assert!(has(&format!("if: {CONDITION}")));
+    for (action, setting) in ACTIONS {
+        assert!(has(&format!("uses: {action}")));
+        assert!(setting.map_or(true, |s| lines
+            .iter()
+            .any(|line| line.starts_with(&format!("{s}: ")))));
+    }
+    for (name, value, _) in VARIABLES {
+        assert!(
+            has(&format!("{name}: {value}")) || has(&format!("{name}: '{value}'")),
+            "{name}"
+        );
     }
 }
 
 /// YAML has many ways to write the same; only the usual ones are taken.
 #[test]
 fn s_p3_01_31_other_forms_of_yaml_are_unclear() {
-    let good = "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo x\n";
-    assert_eq!(of(good), Direct::default());
-    assert_eq!(of(&good.replace('\n', "\r\n")), Direct::default());
+    let good =
+        "jobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: python -I setup.py\n";
+    assert_refers(&of(good), &["setup.py"], good);
+    assert_refers(&of(&good.replace('\n', "\r\n")), &["setup.py"], "CRLF");
     for (from, to) in [
         (
-            "- run: echo x",
-            "- run: echo x\n        env:\n          A: &a x",
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n        env:\n          A: &a x",
         ),
         (
-            "- run: echo x",
-            "- run: echo x\n        working-directory: \"a\\x2fb\"",
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n        working-directory: \"a\\x2fb\"",
         ),
-        ("- run: echo x", "- run: >\n          echo x"),
-        ("- run: echo x", "- run: |\n\n          echo x"),
-        ("- run: echo x", "- \"run\": echo x"),
-        ("- run: echo x", "- run: &a echo x"),
-        ("- run: echo x", "- run: *a"),
-        ("- run: echo x", "- run: !!str echo x"),
-        ("- run: echo x", "- { run: echo x }"),
-        ("- run: echo x", "- run: \"echo \\x41\""),
-        ("- run: echo x", "- run: echo x\n          more"),
-        ("- run: echo x", "- run: echo x\n        run: echo y"),
-        ("- run: echo x", "- run: echo x\n        more: y"),
-        ("- run: echo x", "- <<: x"),
-        ("- run: echo x", "- - run: echo x"),
-        ("- run: echo x", "- x"),
+        (
+            "- run: python -I setup.py",
+            "- run: >\n          python -I setup.py",
+        ),
+        (
+            "- run: python -I setup.py",
+            "- run: |\n\n          python -I setup.py",
+        ),
+        ("- run: python -I setup.py", "- \"run\": python -I setup.py"),
+        ("- run: python -I setup.py", "- run: &a python -I setup.py"),
+        ("- run: python -I setup.py", "- run: *a"),
+        (
+            "- run: python -I setup.py",
+            "- run: !!str python -I setup.py",
+        ),
+        ("- run: python -I setup.py", "- { run: python -I setup.py }"),
+        ("- run: python -I setup.py", "- run: \"echo \\x41\""),
+        (
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n          more",
+        ),
+        (
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n        run: echo y",
+        ),
+        (
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n        more: y",
+        ),
+        ("- run: python -I setup.py", "- <<: x"),
+        ("- run: python -I setup.py", "- - run: python -I setup.py"),
+        ("- run: python -I setup.py", "- x"),
+        ("- run: python -I setup.py", "- run: python -I setup.py # x"),
+        (
+            "- run: python -I setup.py",
+            "- run: |-\n          python -I setup.py",
+        ),
+        (
+            "- run: python -I setup.py",
+            "- run: | # x\n          python -I setup.py",
+        ),
+        ("- run: python -I setup.py", "- run: [python -I setup.py]"),
+        ("- run: python -I setup.py", "- run: 'python' -I 'setup.py'"),
+        (
+            "- run: python -I setup.py",
+            "- run: python -I setup.py\n      - x",
+        ),
         ("    steps:", "    container: x\n    steps:"),
         ("    steps:", "    services: x\n    steps:"),
         ("jobs:", "more: x\njobs:"),
@@ -603,10 +891,22 @@ fn s_p3_01_31_other_forms_of_yaml_are_unclear() {
         ("jobs:", "%YAML 1.2\njobs:"),
         ("jobs:", "x:"),
         ("  a:", "\ta:"),
-        ("echo x", "echo x\u{2028}y"),
+        ("python -I setup.py", "python -I setup.py\u{2028}y"),
     ] {
         let text = good.replace(from, to);
         assert!(!of(&text).unclear.is_empty(), "{text}");
+    }
+    for (name, is_known) in [
+        ("x y", true),
+        ("'x'", true),
+        ("x # y", false),
+        ("'x' # y", false),
+        ("'x''y'", false),
+        ("\"x\"y\"", false),
+        ("\"x\\ty\"", false),
+    ] {
+        let found = step("ubuntu", &format!("run: python -I setup.py\nname: {name}"));
+        assert_eq!(found.unclear.is_empty(), is_known, "{name}");
     }
     for text in [
         "",
@@ -623,7 +923,7 @@ fn s_p3_01_31_other_forms_of_yaml_are_unclear() {
 /// refer to lies outside of the folders: the Owner decides about it before the tool is used.
 #[test]
 fn s_p3_01_31_the_workflows_of_this_repository() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let root = root();
     let folders = Folders::parse(BUILT_IN).unwrap();
     let folders = folders.of("roy791202/AIAD").unwrap();
     for folder in folders {
@@ -653,8 +953,11 @@ fn s_p3_01_31_the_workflows_of_this_repository() {
     let mut of_rust = vec![
         of_app("Cargo.toml"),
         of_app("src-tauri/Cargo.toml"),
+        app.to_owned(),
+        of_app("src-tauri"),
         "scripts/prepare_packaging_test_fixture.py".to_owned(),
         "tests".to_owned(),
+        "tests/test_rust_baseline_gate.py".to_owned(),
     ];
     of_rust.extend(tests.map(|name| format!("tests/{name}.py")));
     for (name, expected) in [
@@ -662,6 +965,7 @@ fn s_p3_01_31_the_workflows_of_this_repository() {
             "ai-dev-guard.yml",
             vec![
                 ".github/ai-dev-guard/guard.ps1".to_owned(),
+                app.to_owned(),
                 of_app("package-lock.json"),
                 of_app("package.json"),
                 of_app("ui"),
@@ -671,9 +975,11 @@ fn s_p3_01_31_the_workflows_of_this_repository() {
         ("pr-gate.yml", vec!["scripts/pd_ci_pr_gate.py".to_owned()]),
         ("rust-gate.yml", of_rust),
     ] {
-        let text = std::fs::read_to_string(root.join(".github/workflows").join(name)).unwrap();
+        let text = workflow(name);
         let found = direct(&text, &all);
         assert!(found.unclear.is_empty(), "{name}: {:?}", found.unclear);
+        let mut expected = expected;
+        expected.sort_unstable();
         assert_eq!(paths(&found), expected, "{name}");
         for path in paths(&found) {
             let is_in = |folder: &String| path == folder || path.starts_with(&format!("{folder}/"));

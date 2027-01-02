@@ -43555,7 +43555,9 @@
             "confirm-tool/tests/references.rs::s_p3_01_31_lines_are_read_as_the_shells_do",
             "confirm-tool/tests/rules.rs::s_p3_01_31_what_programs_load_by_themselves",
             "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_bash_calls_is_left_out",
-            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_powershell_calls_is_left_out"
+            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_powershell_calls_is_left_out",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_no_text_writes_anywhere_else",
+            "confirm-tool/tests/references.rs::s_p3_01_31_every_shape_is_needed"
           ],
           "status": "Red"
         }
@@ -48527,7 +48529,7 @@
       "light": "Green",
       "createdAt": "2026-12-27T11:30:00+08:00",
       "startedAt": "2027-01-02T17:58:20+08:00",
-      "updatedAt": "2027-01-03T02:32:08+08:00",
+      "updatedAt": "2027-01-03T04:43:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
       "tdd": "Green",
@@ -48590,6 +48592,11 @@
           "at": "2027-01-03T02:32:08+08:00",
           "by": "dev-agent",
           "text": "第二次驗證退回後改寫（PR #496）：根目錄的每一項都要與 main 相同，只有少數純文字檔例外；workflow 的指令只接受固定的小文法、列出的程式與選項，其他一律是無法確認；三個必要的 workflow 仍然全部看得懂，測試固定它們引用的檔案；新增以真正的 Bash 與 PowerShell 對照的隨機測試，程式都是替身。仍待獨立驗證。"
+        },
+        {
+          "at": "2027-01-03T04:43:47+08:00",
+          "by": "dev-agent",
+          "text": "第三次驗證退回後縮小範圍（PR #496）：workflow 的內容只接受三個必要的 workflow 目前用到的寫法，整理成一張表（src/shapes.rs），每一項註明是哪一個步驟需要，測試確認沒有多餘的項目；步驟的工作資料夾也算引用；其他一律是無法確認，需要新寫法時在自己的 PR 擴充。隨機對照測試只執行工具看得懂的內容，執行前另外檢查不會寫到測試資料夾以外。仍待獨立驗證。"
         }
       ],
       "history": [

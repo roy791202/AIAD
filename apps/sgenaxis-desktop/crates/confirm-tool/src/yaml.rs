@@ -1,6 +1,6 @@
 //! The part of YAML that workflows are usually written in. Everything else is an error, so
 //! that nothing is read in another way than the platform reads it: no anchors, tags, folded
-//! texts, quoted keys or keys that are there twice.
+//! texts, quoted keys, keys that are there twice, or comments behind a value.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Node {
@@ -83,17 +83,13 @@ impl Reader {
         let mut nodes = Vec::new();
         while let Some((_, line)) = self.next()?.filter(|(i, l)| *i == indent && is_item(l)) {
             let rest = line[1..].trim_start();
-            if rest.is_empty() || rest.starts_with('#') || is_item(rest) {
+            if rest.is_empty() || is_item(rest) {
                 return Err(self.at + 1);
             }
-            if key_of(rest).is_some() {
-                // The entries of a map start behind the sign of the item.
-                let inner = indent + line.len() - rest.len();
-                self.lines[self.at] = " ".repeat(inner) + rest;
-                nodes.push(self.map(inner)?);
-            } else {
-                nodes.push(self.value(rest, indent)?);
-            }
+            // The entries of a map start behind the sign of the item.
+            let inner = indent + line.len() - rest.len();
+            self.lines[self.at] = " ".repeat(inner) + rest;
+            nodes.push(self.map(inner)?);
         }
         self.ends(indent)?;
         Ok(Node::List(nodes))
@@ -107,13 +103,9 @@ impl Reader {
             if entries.iter().any(|entry| entry.key == key) {
                 return Err(line);
             }
-            let node = if rest.is_empty() || rest.starts_with('#') {
+            let node = if rest.is_empty() {
                 self.at += 1;
-                // A list may start right below its key.
-                match self.next()? {
-                    Some((i, l)) if i == indent && is_item(&l) => self.list(i)?,
-                    _ => self.node(indent + 1)?,
-                }
+                self.node(indent + 1)?
             } else {
                 self.value(rest, indent)?
             };
@@ -135,14 +127,10 @@ impl Reader {
     fn value(&mut self, rest: &str, indent: usize) -> Parsed<Node> {
         let line = self.at + 1;
         self.at += 1;
-        let header = rest.split(" #").next().unwrap_or(rest).trim_end();
-        if ["|", "|-", "|+"].contains(&header) {
+        if rest == "|" {
             return Ok(Node::Text(self.block(indent)?));
         }
-        if header == "{}" {
-            return Ok(Node::Empty);
-        }
-        if let Some(inner) = header.strip_prefix('[') {
+        if let Some(inner) = rest.strip_prefix('[') {
             let inner = inner.strip_suffix(']').ok_or(line)?;
             let items = inner.split(',').map(|item| scalar(item.trim(), line));
             return Ok(Node::List(items.collect::<Parsed<_>>()?));
@@ -189,32 +177,18 @@ fn key_of(line: &str) -> Option<(&str, &str)> {
     (is_key && (rest.is_empty() || rest.starts_with(' '))).then(|| (key, rest.trim_start()))
 }
 
-/// One value on one line.
+/// One value on one line, with nothing behind it.
 fn scalar(text: &str, line: usize) -> Parsed<Node> {
-    let is_over = |rest: &str| rest.trim().is_empty() || rest.starts_with(" #");
-    let text = if let Some(inner) = text.strip_prefix('\'') {
-        let (inner, rest) = inner.split_once('\'').ok_or(line)?;
-        is_over(rest).then_some(inner)
-    } else if let Some(inner) = text.strip_prefix('"') {
-        let (inner, rest) = inner.split_once('"').ok_or(line)?;
-        (is_over(rest) && !inner.contains('\\')).then_some(inner)
-    } else {
-        let plain = text.split(" #").next().unwrap_or(text).trim_end();
-        let is_plain = !plain.starts_with(|c| "&*!{}[]%@`|>?,".contains(c))
-            && !plain.contains(": ")
-            && !plain.ends_with(':');
-        is_plain.then_some(plain)
+    let quoted = |quote: char| {
+        let inner = text.strip_prefix(quote)?.strip_suffix(quote)?;
+        (!inner.contains([quote, '\\'])).then_some(inner)
     };
+    let is_plain = !text.starts_with(|c| "'\"#&*!{}[]%@`|>?,".contains(c))
+        && !text.contains(": ")
+        && !text.contains(" #")
+        && !text.ends_with(':');
+    let plain = is_plain.then_some(text);
+    let text = plain.or_else(|| quoted('\'')).or_else(|| quoted('"'));
     let text = text.ok_or(line)?.to_owned();
     Ok(Node::Text(Text { line, text }))
-}
-
-impl Node {
-    pub(crate) fn get(&self, key: &str) -> Option<&Node> {
-        let Self::Map(entries) = self else {
-            return None;
-        };
-        let entry = entries.iter().find(|entry| entry.key == key);
-        entry.map(|entry| &entry.node)
-    }
 }

@@ -913,22 +913,24 @@ fn s_p3_01_29_nothing_changed_meanwhile() {
 #[test]
 fn s_p3_01_31_references_in_approved_folders() {
     for (step, path) in [
-        ("python -I docs/board.json", "docs/board.json"),
-        ("python setup.py", "setup.py"),
-        ("python scripts/../setup.py", "setup.py"),
-        ("pip install .", "the repository as a whole"),
+        ("python -I setup.py", "setup.py"),
+        (
+            "python -I scripts/check.py\n        env:\n          BOARD_PATH: docs/board.json",
+            "docs/board.json",
+        ),
     ] {
         let mut site = Site::good();
         let text = WORKFLOW.replace("python -I scripts/check.py", step);
         site.set_workflow(SCAN, &text);
         let ran = assert_only(&site, LISTED, NOT, step);
-        let line = format!("- {SCAN} line 9: {path} is outside the list\n");
+        let number = if path == "setup.py" { 9 } else { 11 };
+        let line = format!("- {SCAN} line {number}: {path} is outside the list\n");
         assert!(ran.ended.out.contains(&line), "{}", ran.ended.out);
     }
     for step in [
         "make",
         "python $SCRIPT",
-        "python scripts/gone.py",
+        "python -I scripts/gone.py",
         "./scripts/x.sh",
     ] {
         let mut site = Site::good();
@@ -941,7 +943,14 @@ fn s_p3_01_31_references_in_approved_folders() {
     }
     // What is checked does not count.
     let mut site = Site::good();
-    let text = WORKFLOW.replace("python -I scripts/check.py", "python apps/shop/src/lib.rs");
+    let mut files = FILES.to_vec();
+    files.push(("apps/shop/src/main.py", "7"));
+    *site.at(&tree_path(HEAD)) = tree(HEAD, &files);
+    *site.at(&tree_path(NOW)) = tree(NOW, &files);
+    let text = WORKFLOW.replace(
+        "python -I scripts/check.py",
+        "python -I apps/shop/src/main.py",
+    );
     site.set_workflow(CI, &text);
     assert_eq!(site.check().ended.code, 0);
     *site.at(&format!("{REPO}/contents/{CI}?ref={NOW}")) = Value::Null;
@@ -949,29 +958,19 @@ fn s_p3_01_31_references_in_approved_folders() {
     assert!(ran.ended.out.contains(&format!("- {CI} cannot be read\n")));
 }
 
-/// A workflow that is run by another one is looked at as well, and a loop ends.
+/// What another workflow does is not followed, so it cannot be told.
 #[test]
 fn s_p3_01_31_workflows_that_are_run_by_others() {
-    let called = ".github/workflows/called.yml";
-    let caller = format!("jobs:\n  tests:\n    uses: ./{called}\n");
-    let mut files = FILES.to_vec();
-    files.push((called, "7"));
-    let with = |text: &str| {
+    for caller in [
+        format!("jobs:\n  tests:\n    uses: ./{SCAN}\n"),
+        WORKFLOW.replace("actions/checkout@v4", "./.github/actions/own"),
+    ] {
         let mut site = Site::good();
-        *site.at(&tree_path(HEAD)) = tree(HEAD, &files);
-        *site.at(&tree_path(NOW)) = tree(NOW, &files);
         site.set_workflow(CI, &caller);
-        site.set_workflow(called, text);
-        site
-    };
-    assert_eq!(with(WORKFLOW).check().ended.code, 0);
-    assert_eq!(with(&caller).check().ended.code, 0);
-    let outside = WORKFLOW.replace("scripts/check.py", "setup.py");
-    let ran = assert_only(&with(&outside), LISTED, NOT, "called");
-    assert!(ran
-        .ended
-        .out
-        .contains("called.yml line 9: setup.py is outside the list"));
+        let ran = assert_only(&site, LISTED, UNCLEAR, &caller);
+        let line = format!("- {CI} line ");
+        assert!(ran.ended.out.contains(&line), "{}", ran.ended.out);
+    }
 }
 
 #[test]

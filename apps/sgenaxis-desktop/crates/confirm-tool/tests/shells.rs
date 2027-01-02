@@ -1,25 +1,88 @@
-//! 01-31: many random texts, made of what scripts are made of, and run by the real shells.
-//! Every program is a stand-in that only writes down that it was called. What was called has
-//! to be in the references, or the text has to be unclear. The same with variables that were
-//! changed.
+//! 01-31: many random texts, made of the lines that the tool knows and of changes to them.
+//! What the tool understands is run by the real shells, in which every program is a stand-in
+//! that only writes down how it was called. Each of these calls has to be in the references.
+//!
+//! What the tool finds unclear is never run: nothing is confirmed then, so there is nothing
+//! to compare. And right before a text is run it is looked at once more, by other means, so
+//! that nothing is written outside of the folder of the test even if the tool is wrong.
 //!
 //! `CONFIRM_TOOL_CASES` sets another number of texts for each shell, `CONFIRM_TOOL_SEED`
 //! another start.
 use eluslot_confirm_tool::references::{direct, Direct, Paths};
+use eluslot_confirm_tool::shapes::{Shape, Shell, APP, HOST, ROOT, SHAPES};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const FILES: [&str; 5] = [
+const FILES: [&str; 13] = [
+    ".github/ai-dev-guard/guard.ps1",
+    "apps/sgenaxis-desktop/Cargo.toml",
+    "apps/sgenaxis-desktop/package-lock.json",
+    "apps/sgenaxis-desktop/package.json",
+    "apps/sgenaxis-desktop/src-tauri/Cargo.toml",
+    "apps/sgenaxis-desktop/ui/a.test.cjs",
+    "docs/pip.py",
     "scripts/a.py",
-    "docs/b.py",
+    "scripts/b.py/__main__.py",
     "setup.py",
-    "scripts/run.sh",
-    "scripts/run.ps1",
+    "tests/test_a.py",
+    "tests/test_b.py",
+    "tests/more/test_c.py",
 ];
-/// They may be set, so nothing is said about them.
-const HARMLESS: [&str; 3] = ["HEAD_REF", "BOARD_PATH", "PYTEST_DISABLE_PLUGIN_AUTOLOAD"];
+/// What the steps may set for those that follow.
+const SET: [&str; 3] = [
+    "FILE_COMMIT_PROBE_PATH",
+    "FILE_COMMIT_CHECKPOINT_PROBE_PATH",
+    "ELUSLOT_PACKAGING_TEST_ROOT",
+];
+/// Good values for the parts that may differ, and others.
+const VALUES: [(&str, &[&str]); 5] = [
+    ("<script>", &["scripts/a.py", "setup.py"]),
+    (
+        "<tests>",
+        &["tests/test_a.py", "tests/test_b.py tests/test_a.py"],
+    ),
+    ("<test>", &["test_a.py", "test_b.py"]),
+    ("<name>", &["eluslot-exec", "a_b"]),
+    ("<version>", &["9.1.1", "5"]),
+];
+const WORDS: [&str; 30] = [
+    "x",
+    "-c",
+    "-I",
+    "-m",
+    "-B",
+    "--",
+    "-o",
+    "docs",
+    "docs/pip.py",
+    "../setup.py",
+    "scripts",
+    "scripts/b.py",
+    "scripts/gone.py",
+    "tests",
+    "tests/more/test_c.py",
+    "test_*.py",
+    "pip",
+    "pytest",
+    "make",
+    "'y'",
+    "\"z\"",
+    "';make'",
+    "$x",
+    "$(make)",
+    ";",
+    "&",
+    "|",
+    ">x",
+    "2>&1",
+    "#",
+];
+const SIGNS: [&str; 26] = [
+    "'", "\"", "\\", "`", "#", ";", "&", "|", "(", ")", "{", "}", "$", "<", ">", "=", "*", "?",
+    "/", ".", "-", ",", "@", "~", "\t", "\n",
+];
 
 fn number(name: &str, otherwise: u64) -> u64 {
     std::env::var(name).map_or(otherwise, |text| text.parse().unwrap())
@@ -41,495 +104,346 @@ impl Random {
     }
 }
 
-/// A third of the texts has only forms that are known to the tool, a third has one or two
-/// other signs somewhere in it, and a third has other pieces as well.
-fn texts(of: &Shell, count: u64) -> Vec<String> {
+struct Case {
+    folder: &'static str,
+    text: String,
+    /// Only lines that are known, so all of it has to be understood.
+    is_known: bool,
+}
+
+/// Half of the texts have only known lines. In the others one line is changed: a word or a
+/// sign more or less, a word of another line, or the folder of another one.
+fn cases(shell: Shell, count: u64) -> Vec<Case> {
     let seed = number("CONFIRM_TOOL_SEED", 20_270_103);
     let mut random = Random(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let of_shell: Vec<&Shape> = SHAPES.iter().filter(|shape| shape.shell == shell).collect();
+    let filled = |random: &mut Random, shape: &Shape| {
+        let mut line = shape.line.to_owned();
+        for (part, values) in VALUES {
+            while line.contains(part) {
+                line = line.replacen(part, random.of(values), 1);
+            }
+        }
+        line
+    };
     let mut all = Vec::new();
     for i in 0..count {
-        // Where one piece ends and the next one starts.
-        let (mut text, mut seams) = (String::new(), vec![0]);
-        for _ in 0..=i % 5 {
-            let count = i % 4 / 2 + i % 7 / 4;
-            let mut pieces = vec![(of.known, of.commands)];
-            for _ in 0..count {
-                pieces.push((&[" "], &["", " ", "\t"]));
-                pieces.push((of.known_behind, of.behind));
+        let mut folder = of_shell[random.below(of_shell.len())].folder;
+        let of_folder: Vec<&&Shape> = of_shell.iter().filter(|s| s.folder == folder).collect();
+        let mut lines: Vec<String> = (0..=random.below(4))
+            .map(|_| {
+                let shape = of_folder[random.below(of_folder.len())];
+                filled(&mut random, shape)
+            })
+            .collect();
+        let is_known = i % 2 == 0;
+        if !is_known {
+            let at = random.below(lines.len());
+            let other = of_shell[random.below(of_shell.len())];
+            let other = filled(&mut random, other);
+            let line = &mut lines[at];
+            let mut words: Vec<String> = line.split(' ').map(str::to_owned).collect();
+            let place = random.below(words.len());
+            match random.below(7) {
+                0 => words.insert(place, random.of(&WORDS).to_owned()),
+                1 => words[place] = random.of(&WORDS).to_owned(),
+                2 => drop(words.remove(place)),
+                3 => words.push(random.of(&WORDS).to_owned()),
+                4 => {
+                    let others: Vec<&str> = other.split(' ').collect();
+                    words[place] = random.of(&others).to_owned();
+                }
+                5 => {
+                    let places: Vec<usize> = line.char_indices().map(|(at, _)| at).collect();
+                    line.insert_str(places[random.below(places.len())], random.of(&SIGNS));
+                    words = line.split(' ').map(str::to_owned).collect();
+                }
+                _ => folder = [ROOT, APP, HOST, "docs"][random.below(4)],
             }
-            pieces.push((of.known_between, of.between));
-            for (known, others) in pieces {
-                let is_other = i % 3 == 2 && random.below(5) == 0;
-                text.push_str(random.of(if is_other { others } else { known }));
-                seams.push(text.len());
-            }
+            *line = words.join(" ");
         }
-        if i % 3 == 1 {
-            let places: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
-            let is_anywhere = random.below(3) == 0;
-            let places = if is_anywhere { places } else { seams };
-            let mut at = places[random.below(places.len())];
-            for _ in 0..=random.below(2) {
-                let piece = random.of(of.pieces);
-                text.insert_str(at, piece);
-                at += piece.len();
-            }
-        }
-        // The first line says how far in the others are, so it has to start with a sign.
-        all.push(text.trim_start().to_owned());
+        let text = lines.join("\n");
+        all.push(Case {
+            folder,
+            text,
+            is_known,
+        });
     }
     all
 }
 
-struct Shell {
-    system: &'static str,
-    known: &'static [&'static str],
-    known_behind: &'static [&'static str],
-    known_between: &'static [&'static str],
-    commands: &'static [&'static str],
-    behind: &'static [&'static str],
-    between: &'static [&'static str],
-    pieces: &'static [&'static str],
+/// Whether nothing but the file of variables, which the test replaces, can be written to. It
+/// does not ask the tool, and does not care where the signs stand.
+fn stays_inside(shell: Shell, text: &str) -> bool {
+    text.split('\n').all(|line| {
+        let rest = line.strip_suffix(" >> $env:GITHUB_ENV");
+        let rest = rest.filter(|_| shell == Shell::PowerShell);
+        !rest.unwrap_or(line).contains('>')
+    })
 }
 
-const BASH: Shell = Shell {
-    system: "ubuntu",
-    known: &[
-        "python scripts/a.py",
-        "python docs/b.py",
-        "python -I setup.py",
-        "bash scripts/run.sh",
-        "scripts/run.sh",
-        "echo 'a # b'",
-        "echo \"a # b\"",
-        "HEAD_REF=1 python setup.py",
-        "! python setup.py",
-        "set -e; python setup.py",
-        "if [ -f setup.py ]; then python docs/b.py; fi; echo",
-        "if [ \"$HEAD_REF\" = x ]; then python docs/b.py; else python setup.py; fi; echo",
-    ],
-    known_behind: &[
-        "x",
-        "'y'",
-        "\"z\"",
-        "\"$HEAD_REF\"",
-        "'#'",
-        "\"it's\"",
-        "'\"'",
-        "2>&1",
-        ">&2",
-        "> /dev/null",
-        "\\\n x",
-        "a=b",
-    ],
-    known_between: &[
-        "\n",
-        "\n",
-        "; ",
-        ";",
-        " && ",
-        "&&",
-        " || ",
-        " | ",
-        "|",
-        " & ",
-        "\n\n",
-        " # it's\n",
-        " # \"\n",
-        " # x \\\n",
-        ";# y\n",
-        "\r\n",
-    ],
-    commands: &[
-        "python scripts/a.py",
-        "python docs/b.py",
-        "python setup.py",
-        "python -I setup.py",
-        "'python' setup.py",
-        "pyth\\\non setup.py",
+/// The check itself: it must not depend on what the tool says.
+#[test]
+fn s_p3_01_31_no_text_writes_anywhere_else() {
+    for text in [
+        "",
         "make",
-        "make>&2",
-        "echo \"`make`\"",
-        "bash scripts/run.sh",
-        "scripts/run.sh",
-        "source scripts/run.sh",
-        "echo x",
-        "echo 'a # b'",
-        "echo \"a # b\"",
-        "echo HEAD_REF=x >> $GITHUB_ENV",
-        "echo PATH=docs >> $GITHUB_ENV",
-        "echo docs >> $GITHUB_PATH",
-        "HEAD_REF=1",
-        "HEAD_REF=1 python setup.py",
-        "PATH=docs",
-        "PATH=docs python setup.py",
-        "PYTHONPATH='x y' python setup.py",
-        "export PYTHONPATH=docs",
-        "export HEAD_REF=1",
-        "set -e",
-        "set -k",
-        "true",
-        "! true",
-        "if [ -f setup.py ]; then python docs/b.py; fi",
-        "if true; then",
-        "fi",
-        "eval make",
-        "(make)",
-        "{ make; }",
-        "f() { make; }; f",
-        "exit 0",
-        "cat <<END\nmake\nEND",
-        "\"$HEAD_REF\"",
-        "echo $(make)",
-        "echo `make`",
-        "#",
-    ],
-    behind: &[
-        "x",
-        "'y'",
-        "\"z\"",
-        "\"$HEAD_REF\"",
-        "$HEAD_REF",
-        "${HEAD_REF}",
-        "${HEAD_REF:-$(make)}",
-        "2>&1",
-        ">&2",
-        ">&1",
-        "2>&1#x",
-        ">&2x",
-        "> /dev/null",
-        "2> /dev/null",
-        "&> /dev/null",
-        ">& /dev/null",
-        ">> $GITHUB_ENV",
-        "# more",
-        "#more",
-        "\\\n",
-        "\\",
-        "\\\\",
-        "'a\\'",
-        "\"a\\\"",
-        "PATH=docs",
-        "PYTHONPATH=docs",
-        "*",
-        "!",
-        "-o",
-        "'#'",
-        "$'a\\''",
-        "a=b",
-        "<<<x",
-        "<(make)",
-        "{a,b}",
-        "::",
-    ],
-    between: &[
-        "\n", "\n", "\n", "; ", ";", " && ", "&&", " || ", " | ", "|", " & ", "&", "\n\n", " \n",
-        "\t\n", " # '\n", " # \"\n", " # \\\n", "#\n", "\\\n", " \\\n", "\r\n",
-    ],
-    pieces: &[
-        "'", "\"", "\\", "#", " #", "\n", "\\\n", ";", "&", "|", "(", ")", "{", "}", "$", "`", "<",
-        ">", ">&", "2>&1", ">&2", "=", "!", " ", "\t", "$(", "${", "''", "\"\"", "[", "]", "~",
-        "%", "@", "*", "if ", "then ", "fi", "else ", "do ", "1", "-", ",", ":",
-    ],
-};
+        "'x' >> $env:GITHUB_ENV",
+        "'x' >> $env:GITHUB_ENV\nmake",
+    ] {
+        assert!(stays_inside(Shell::PowerShell, text), "{text}");
+    }
+    assert!(stays_inside(Shell::Bash, "python -I setup.py"));
+    for text in [
+        "echo >/b.py",
+        "echo >&/b.py",
+        "echo >~/a.py",
+        "echo > x",
+        "echo >> x",
+        "echo 2>&1",
+        "echo &> x",
+        "echo >| x",
+        "echo <> x",
+        "echo '>'",
+        "make >",
+        "make >>",
+        "echo >>> x",
+        "'x' > $env:GITHUB_ENV",
+        "'x' >>$env:GITHUB_ENV",
+        "'x' >>> $env:GITHUB_ENV",
+        "'x' >> $env:GITHUB_ENVX",
+        "'x' >> $env:GITHUB_ENV/x",
+        "'x' >> $env:GITHUB_ENV >> x",
+        "'x' >> $env:GITHUB_ENV\n'x' > x",
+        "'x' >> ~/x\n'x' >> $env:GITHUB_ENV",
+    ] {
+        for shell in [Shell::Bash, Shell::PowerShell] {
+            assert!(!stays_inside(shell, text), "{text}");
+        }
+    }
+    for text in ["echo x >> $GITHUB_ENV", "echo x >> $env:GITHUB_ENV"] {
+        assert!(!stays_inside(Shell::Bash, text), "{text}");
+    }
+}
 
-const POWERSHELL: Shell = Shell {
-    system: "windows",
-    known: &[
-        "python scripts/a.py",
-        "python docs/b.py",
-        "python -I setup.py",
-        "./scripts/run.ps1",
-        ".\\scripts\\run.ps1",
-        "& ./scripts/run.ps1",
-        "& 'scripts/run.ps1'",
-        "echo 'a # b'",
-        "$normal = python setup.py",
-        "if (1 -eq 1) { python docs/b.py }; echo",
-        "if (-not (Test-Path x)) { python docs/b.py }; echo",
-        "'x' | ForEach-Object { python setup.py } | echo",
-        "echo x | python docs/b.py",
-    ],
-    known_behind: &[
-        "x",
-        "'y'",
-        "\"z\"",
-        "\"$normal\"",
-        "$normal",
-        "'#'",
-        "\"it's\"",
-        "'\"'",
-        "'a`'",
-        "$env:RUNNER_TEMP",
-        "a=b",
-    ],
-    known_between: &[
-        "\n",
-        "\n",
-        "; ",
-        ";",
-        "\n\n",
-        " # it's\n",
-        " # \"\n",
-        " # `\n",
-        ";# y\n",
-        "\r\n",
-    ],
-    commands: &[
-        "python scripts/a.py",
-        "python docs/b.py",
-        "python setup.py",
-        "python -I setup.py",
-        "& python setup.py",
-        "pyth`on setup.py",
-        "make",
-        "./scripts/run.ps1",
-        ".\\scripts\\run.ps1",
-        "& ./scripts/run.ps1",
-        "& 'scripts/run.ps1'",
-        "echo x",
-        "echo 'a # b'",
-        "echo \"a # b\"",
-        "$normal = python setup.py",
-        "$normal = 'x'",
-        "$normal=make",
-        "$other = python setup.py",
-        "$env:HEAD_REF = 'x'",
-        "$env:PATH = 'docs'",
-        "$env:PYTHONPATH=\"$PWD\"",
-        "${env:PYTHONPATH}=\"docs\"",
-        "$normal,$env:PYTHONPATH = 'x','y'",
-        "'HEAD_REF=x' >> $env:GITHUB_ENV",
-        "\"HEAD_REF=$normal\" >> $env:GITHUB_ENV",
-        "'PATH=x' >> $env:GITHUB_ENV",
-        "'HEAD_REF=x','PATH=y' >> $env:GITHUB_ENV",
-        "echo HEAD_REF=x PATH=y >> $env:GITHUB_ENV",
-        "'x' >> $env:GITHUB_PATH",
-        "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
-        "if (1 -eq 1) { python docs/b.py }",
-        "if (-not (Test-Path x)) { python docs/b.py }",
-        "if (1) {",
-        "}",
-        "$normal | ForEach-Object { $_ | ConvertFrom-Json }",
-        "'x' | ForEach-Object { python setup.py }",
-        "'x' | ForEach-Object { make }",
-        "'x' | Where-Object { $_ -eq 'x' }",
-        "'x' | Where-Object { (make) }",
-        "(Resolve-Path setup.py).Path",
-        "(make).Path",
-        "throw 'x'",
-        "exit 0",
-        "return make",
-        "\"$(make)\"",
-        "\"$($normal.Length)\"",
-        "@'\nmake\n'@",
-        "<# x",
-        "#> make",
-        "#",
-    ],
-    behind: &[
-        "x",
-        "'y'",
-        "\"z\"",
-        "\"$normal\"",
-        "$normal",
-        "$normal.Length",
-        "$env:RUNNER_TEMP",
-        "(make)",
-        "$(make)",
-        "@(make)",
-        "2>&1",
-        "> $null",
-        "# more",
-        "#more",
-        "a#b",
-        "`\n",
-        "`",
-        "'a`'",
-        "\"a`\"",
-        "'a''b'",
-        "--% x",
-        "--x=a.b",
-        "-x:a",
-        ",make",
-        "'#'",
-        "\\",
-        "*",
-        "a=b",
-        "| Select-Object -Last 1",
-        "| python setup.py",
-        "| Out-Null",
-        "::",
-    ],
-    between: &[
-        "\n", "\n", "\n", "; ", ";", " && ", " || ", " | ", "|", " & ", "\n\n", " \n", "\t\n",
-        " # '\n", " # \"\n", " # `\n", "#\n", "`\n", " `\n", "\r\n", " }\n", " |\n",
-    ],
-    pieces: &[
-        "'",
-        "\"",
-        "`",
-        "#",
-        " #",
-        "\n",
-        "`\n",
-        ";",
-        "&",
-        "|",
-        "(",
-        ")",
-        "{",
-        "}",
-        "$",
-        "@",
-        "<",
-        ">",
-        "<#",
-        "#>",
-        "=",
-        "!",
-        " ",
-        "\t",
-        "$(",
-        "${",
-        "''",
-        "\"\"",
-        "[",
-        "]",
-        "%",
-        ",",
-        ".",
-        "-",
-        "--%",
-        "$env:PATH",
-        "1",
-        ":",
-        "\\",
-        "+",
-        "?",
-    ],
-};
-
-fn references(of: &Shell, text: &str) -> Direct {
-    let lines = text.replace("\r\n", "\n").replace('\n', "\n          ");
+fn references(shell: Shell, case: &Case) -> Direct {
+    let system = match shell {
+        Shell::Bash => "ubuntu",
+        Shell::PowerShell => "windows",
+    };
+    let folder = match case.folder {
+        ROOT => String::new(),
+        folder => format!("        working-directory: {folder}\n"),
+    };
+    let lines = case.text.replace('\n', "\n          ");
     let workflow = format!(
-        "jobs:\n  a:\n    runs-on: {}-latest\n    steps:\n      - run: |\n          {lines}\n",
-        of.system
+        "jobs:\n  a:\n    runs-on: {system}-latest\n    steps:\n      - name: x\n{folder}        run: |\n          {lines}\n"
     );
     direct(&workflow, &Paths::new(FILES.into_iter()))
 }
 
-/// A folder of its own with the texts, and with the files if the shell looks at them.
-fn folder(name: &str, files: &[&str], texts: &[String]) -> PathBuf {
-    let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("confirm_tool_shells");
-    let folder = base.join(format!("{}-{name}", std::process::id()));
-    for file in files {
-        let path = folder.join("work").join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, "").unwrap();
-    }
-    for other in ["cases", "none", "work"] {
-        fs::create_dir_all(folder.join(other)).unwrap();
-    }
-    for (i, text) in texts.iter().enumerate() {
-        fs::write(
-            folder.join(format!("cases/{i}")),
-            text.replace("\r\n", "\n"),
-        )
-        .unwrap();
-    }
-    folder
-}
+/// A folder of its own. Everything that a shell starts in or writes to is in there.
+struct Folder(PathBuf);
 
-/// It stays in the folder for the builds if another program still looks at it.
-fn remove(folder: &Path) {
-    for _ in 0..50 {
-        if fs::remove_dir_all(folder).is_ok() {
-            return;
+impl Folder {
+    fn new(name: &str) -> Self {
+        let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("confirm_tool_shells");
+        let folder = base.join(format!("{}-{name}", std::process::id()));
+        for other in ["cases", "none", "home", "temp"] {
+            fs::create_dir_all(folder.join(other)).unwrap();
         }
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        for path in [ROOT, APP, HOST, "docs"] {
+            fs::create_dir_all(folder.join("work").join(path)).unwrap();
+        }
+        // Only for Bash, which looks for the names itself.
+        for file in ["package-lock.json", "ui/a.test.cjs", "ui/b.test.cjs"] {
+            let file = folder.join("work").join(APP).join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        Self(folder)
+    }
+
+    /// How each of these texts called what, by its number.
+    fn run(&self, shell: Shell, cases: &[(usize, &Case)]) -> BTreeMap<usize, Vec<Vec<String>>> {
+        let folder = &self.0;
+        let mut list = String::new();
+        for (i, case) in cases {
+            assert!(stays_inside(shell, &case.text), "{}", case.text);
+            fs::write(folder.join(format!("cases/{i}")), &case.text).unwrap();
+            list.push_str(&format!("{i} ./{}\n", case.folder));
+        }
+        fs::write(folder.join("list"), list).unwrap();
+        let (program, args, name, driver) = match shell {
+            Shell::Bash => (bash(), &["--noprofile", "--norc"][..], "driver.sh", OF_BASH),
+            Shell::PowerShell => {
+                let args = &["-NoProfile", "-NonInteractive", "-File"][..];
+                ("pwsh".into(), args, "driver.ps1", OF_POWERSHELL)
+            }
+        };
+        fs::write(folder.join(name), driver).unwrap();
+        let mut command = Command::new(&program);
+        command
+            .args(args)
+            .arg(folder.join(name))
+            .current_dir(folder.join("work"))
+            .env("HERE", folder.to_str().unwrap().replace('\\', "/"))
+            .env("RUNNER_TEMP", folder.join("temp"))
+            .env("GITHUB_ENV", folder.join("env"))
+            .env("GITHUB_PATH", folder.join("path"))
+            .env_remove("PYTHONPATH")
+            .env_remove("BASH_ENV")
+            .stdin(Stdio::null());
+        for name in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+            command.env(name, folder.join("home"));
+        }
+        for name in ["TEMP", "TMP", "TMPDIR"] {
+            command.env(name, folder.join("temp"));
+        }
+        let output = command.output();
+        let output =
+            output.unwrap_or_else(|e| panic!("{} is needed for this test: {e}", program.display()));
+        let seen = fs::read_to_string(folder.join("seen")).unwrap_or_default();
+        assert!(
+            seen.ends_with("the end\n"),
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stderr),
+            &seen[seen.len().saturating_sub(300)..]
+        );
+        let mut all: BTreeMap<usize, Vec<Vec<String>>> = BTreeMap::new();
+        for line in seen.lines().filter(|line| *line != "the end") {
+            let mut parts = line.split('\u{1f}').map(str::to_owned);
+            let case = parts.next().unwrap().parse().unwrap();
+            all.entry(case).or_default().push(parts.collect());
+        }
+        // It stays in the folder for the builds if another program still looks at it.
+        for _ in 0..50 {
+            if fs::remove_dir_all(folder).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        all
     }
 }
 
-/// What each text did, by its number.
-fn run(folder: &Path, program: &Path, args: &[&str], driver: &str) -> BTreeMap<usize, Vec<String>> {
-    let file = folder.join(args.last().unwrap());
-    fs::write(&file, driver).unwrap();
-    let output = Command::new(program)
-        .args(&args[..args.len() - 1])
-        .arg(&file)
-        .current_dir(folder.join("work"))
-        .env("HERE", folder.to_str().unwrap().replace('\\', "/"))
-        .env("HEAD_REF", "a b")
-        .env("RUNNER_TEMP", "x")
-        .env_remove("PYTHONPATH")
-        .env_remove("BASH_ENV")
-        .stdin(Stdio::null())
-        .output()
-        .unwrap_or_else(|e| panic!("{} is needed for this test: {e}", program.display()));
-    let seen = fs::read_to_string(folder.join("seen")).unwrap_or_default();
-    assert!(
-        seen.contains("the end"),
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stderr),
-        &seen[seen.len().saturating_sub(300)..]
-    );
-    let mut all: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-    for line in seen.trim_start_matches('\u{feff}').lines() {
-        let Some((case, what)) = line.split_once('\t') else {
-            continue;
-        };
-        all.entry(case.parse().unwrap())
-            .or_default()
-            .push(what.into());
-    }
-    all
+/// What the real program would load of the repository, called like this. `None` if it is not
+/// known, or if it could be anything: this is written for itself, not taken from the tool.
+fn loaded(folder: &str, program: &str, args: &[&str]) -> Option<Vec<String>> {
+    let at = |path: &str| match folder {
+        ROOT => path.to_owned(),
+        _ => format!("{folder}/{path}"),
+    };
+    Some(match (program, args) {
+        ("python" | "rustc" | "cargo", ["--version"] | ["--version", "--verbose"]) => vec![],
+        ("python", args) => match args.strip_prefix(&["-I"])? {
+            ["-m", "pip", "install", package] => {
+                package.strip_prefix("pytest==")?;
+                vec![]
+            }
+            ["-m", "unittest", "discover", "-s", tests, "-p", test, "-v"] => {
+                vec![at(tests), at(&format!("{tests}/{test}"))]
+            }
+            ["-m", "pytest", "-o", "pythonpath=.", tests @ .., "-q"] if !tests.is_empty() => {
+                if folder != ROOT {
+                    return None;
+                }
+                tests.iter().map(|test| at(test)).collect()
+            }
+            [file] => vec![at(file)],
+            [file, "--output", _] => vec![at(file)],
+            _ => return None,
+        },
+        ("pip", ["install", package]) => {
+            package.strip_prefix("pytest==")?;
+            vec![]
+        }
+        ("dotnet", ["tool", "install", "--global", "wix", "--version", _]) => vec![],
+        ("npm", ["ci" | "install"] | ["test", "--if-present"]) => vec![at("package.json")],
+        ("node", ["--test", files @ ..]) if !files.is_empty() => {
+            // The folder is named for a pattern.
+            let folders = files.iter().map(|file| file.rsplit_once('/'));
+            folders
+                .map(|file| file.map(|(folder, _)| at(folder)))
+                .collect::<Option<_>>()?
+        }
+        ("cargo", ["build" | "test", rest @ ..]) if !rest.contains(&"--manifest-path") => {
+            vec![at("Cargo.toml")]
+        }
+        ("guard", []) if folder == ROOT => vec![".github/ai-dev-guard/guard.ps1".into()],
+        _ => return None,
+    })
 }
 
 /// Whether the references say so.
-fn is_told(what: &str, found: &Direct) -> bool {
-    let has = |path: &str| {
-        let path = path.replace('\\', "/").replace("//", "/");
-        let path = path.trim_end_matches('/');
-        found.paths.iter().any(|(_, known)| *known == path)
-    };
-    let (kind, rest) = what.split_once(' ').unwrap_or((what, ""));
-    match kind {
-        "python" => {
-            let rest = rest.strip_prefix("-I ").unwrap_or(rest);
-            has(rest.split(' ').next().unwrap())
+fn is_told(call: &[String], folder: &str, found: &Direct) -> bool {
+    let call: Vec<&str> = call.iter().map(|part| &**part).collect();
+    match call[..] {
+        ["sets", name] => SET.contains(&name),
+        ["calls", from, program, ref args @ ..] => {
+            let has = |path: &String| found.paths.iter().any(|(_, known)| known == path);
+            from == folder
+                && loaded(folder, program, args).is_some_and(|files| files.iter().all(has))
         }
-        "seen" => has(rest.split(' ').next().unwrap()),
-        "sets" => HARMLESS.contains(&rest),
         _ => false,
     }
 }
 
-fn compare(of: &Shell, name: &str, texts: &[String], did: &BTreeMap<usize, Vec<String>>) {
-    let (mut understood, mut with_calls, mut calls) = (0, 0, 0);
-    let mut wrong = Vec::new();
-    for (i, text) in texts.iter().enumerate() {
-        let found = references(of, text);
-        let did = did.get(&i).map_or(&[][..], |did| did);
-        calls += did.len();
-        if !found.unclear.is_empty() {
-            // Only forms that are known, so all of it can be told.
-            assert!(i % 3 != 0, "{text:?}: {found:?}");
-            continue;
-        }
-        understood += 1;
-        with_calls += usize::from(!did.is_empty());
-        for what in did.iter().filter(|what| !is_told(what, &found)) {
-            wrong.push(format!("{what:?} of {text:?}: {found:?}"));
+fn compare(shell: Shell) {
+    let cases = cases(shell, number("CONFIRM_TOOL_CASES", 300));
+    let mut understood = Vec::new();
+    for (i, case) in cases.iter().enumerate() {
+        let found = references(shell, case);
+        if found.unclear.is_empty() {
+            understood.push((i, case, found));
+        } else {
+            assert!(!case.is_known, "{:?}: {found:?}", case.text);
         }
     }
-    let count = texts.len();
-    println!("{name}: {count} texts, {calls} calls and variables, {understood} texts understood, {with_calls} of them with calls");
+    let run: Vec<(usize, &Case)> = understood.iter().map(|(i, case, _)| (*i, *case)).collect();
+    let did = Folder::new(&format!("{shell:?}")).run(shell, &run);
+    let (mut wrong, mut calls) = (Vec::new(), 0);
+    for (i, case, found) in &understood {
+        for call in did.get(i).into_iter().flatten() {
+            calls += 1;
+            if !is_told(call, case.folder, found) {
+                wrong.push(format!("{call:?} of {:?}: {found:?}", case.text));
+            }
+        }
+    }
+    let changed = understood.iter().filter(|(_, case, _)| !case.is_known);
+    println!(
+        "{shell:?}: {} texts, {} understood and run, {} of them changed, {} with calls, {calls} calls",
+        cases.len(),
+        understood.len(),
+        changed.count(),
+        did.len()
+    );
     let some = &wrong[..wrong.len().min(8)];
     assert!(wrong.is_empty(), "{}\n{}", wrong.len(), some.join("\n"));
     // Otherwise this would show nothing.
-    assert!(calls > count / 4, "{calls} of {count}");
-    assert!(with_calls > count / 5, "{with_calls} of {count}");
+    assert!(did.len() > cases.len() / 4 && calls > cases.len() / 2);
+}
+
+/// That the stand-ins see what they are there for, whatever the tool says about it.
+fn notices(shell: Shell, texts: &[&str]) {
+    let cases: Vec<Case> = texts
+        .iter()
+        .map(|text| Case {
+            folder: "docs",
+            text: (*text).to_owned(),
+            is_known: false,
+        })
+        .collect();
+    let run: Vec<(usize, &Case)> = cases.iter().enumerate().collect();
+    let did = Folder::new(&format!("{shell:?}-notices")).run(shell, &run);
+    for (i, case) in run {
+        let found = references(shell, case);
+        assert!(!found.unclear.is_empty(), "{}", case.text);
+        let calls = did.get(&i).map_or(&[][..], |calls| calls);
+        let is_noticed = calls.iter().any(|call| !is_told(call, "docs", &found));
+        assert!(is_noticed, "{}: {calls:?}", case.text);
+    }
 }
 
 /// The one that belongs to Git: Windows has another one that starts another system.
@@ -546,99 +460,103 @@ fn bash() -> PathBuf {
         .expect("the Bash of Git is needed for this test")
 }
 
-#[test]
-fn s_p3_01_31_nothing_that_bash_calls_is_left_out() {
-    let texts = texts(&BASH, number("CONFIRM_TOOL_CASES", 300));
-    let folder = folder("bash", &FILES, &texts);
-    // With an empty folder to look in, no program but these can be found.
-    let driver = r#"
-here=$HERE
-told() { local all="$*"; builtin printf '%s\t%s\n' "$case" "${all//[$'\n\r\t']/ }" >> "$here/seen"; }
+/// With an empty folder to look in, no program but these can be found.
+const OF_BASH: &str = r#"
+here=$HERE PATH=$HERE/none
+told() { local IFS=$'\x1f'; builtin printf '%s\n' "$case$IFS$*" >> "$here/seen"; }
+called() {
+  local from=${PWD#"$work"}
+  told calls "${from#/}" "$@"
+  checked
+}
 checked() {
   [ "$PATH" = "$here/none" ] || told sets PATH
   [ -z "${PYTHONPATH+x}" ] || told sets PYTHONPATH
 }
-python() { told python "$@"; checked; }
-make() { told make; checked; }
-bash() { told seen "$@"; }
-seen() { told seen "$@"; }
-scripts/run.sh() { told seen scripts/run.sh; }
-scripts/a.py() { told seen scripts/a.py; }
-docs/b.py() { told seen docs/b.py; }
-command_not_found_handle() { told other "$1"; }
-PATH=$here/none
-for ((case = 0; case < COUNT; case++)); do
-  GITHUB_ENV=$here/env$case GITHUB_PATH=$here/path$case
-  of_env=$GITHUB_ENV of_path=$GITHUB_PATH
-  : > "$GITHUB_ENV"; : > "$GITHUB_PATH"
-  ( trap 'checked; wait' EXIT; . "$here/cases/$case" ) > /dev/null 2>&1 < /dev/null
-  while IFS= builtin read -r line || [ -n "$line" ]; do told sets "${line%%=*}"; done < "$of_env"
-  while IFS= builtin read -r line || [ -n "$line" ]; do told adds "$line"; done < "$of_path"
-done
+for name in python pip npm node cargo make; do eval "$name() { called $name \"\$@\"; }"; done
+command_not_found_handle() { called "$@"; }
+cd "$here/work"; work=$PWD
+while read -r case folder; do
+  ( builtin cd "$folder"; trap checked EXIT; . "$here/cases/$case" ) > /dev/null 2>&1 < /dev/null
+done < "$here/list"
 echo "the end" >> "$here/seen"
 "#;
-    let driver = driver.replace("COUNT", &texts.len().to_string());
-    let args = ["--noprofile", "--norc", "driver.sh"];
-    let did = run(&folder, &bash(), &args, &driver);
-    compare(&BASH, "Bash", &texts, &did);
-    remove(&folder);
-}
 
-#[test]
-fn s_p3_01_31_nothing_that_powershell_calls_is_left_out() {
-    let texts = texts(&POWERSHELL, number("CONFIRM_TOOL_CASES", 300));
-    // Without the files: Windows would open one of them with any program if its name is not
-    // quite that of a script.
-    let folder = folder("powershell", &[], &texts);
-    let driver = r#"
+/// The files themselves are not there: Windows would open one with some program if its name
+/// was not quite that of a script.
+const OF_POWERSHELL: &str = r#"
 $here = $env:HERE
 $functions = @'
-function told { [IO.File]::AppendAllText("$env:HERE/seen", "$env:CASE`t$("$args" -replace '\s', ' ')`n") }
-function checked {
+function told { [IO.File]::AppendAllText("$env:HERE/seen", ((@($env:CASE) + $args) -join [char]31) + "`n") }
+function called {
+  $from = (Get-Location).Path.Replace('\', '/').Substring("$env:HERE/work".Length).Trim('/')
+  told calls $from @args
   if ($env:PATH -cne "$env:HERE/none") { told sets PATH }
   if (Test-Path env:PYTHONPATH) { told sets PYTHONPATH }
+  $global:LASTEXITCODE = 0
 }
-function python { told python @args; checked }
-function make { told make; checked; 'make' }
-function seen { told seen @args }
-foreach ($file in 'scripts/run.ps1', 'scripts/a.py', 'docs/b.py') {
-  foreach ($name in $file, "./$file") {
-    foreach ($name in $name, $name.Replace('/', [string][char]92)) {
-      . ([scriptblock]::Create("function global:$name { told seen $file }"))
-    }
-  }
+foreach ($name in 'python', 'rustc', 'dotnet', 'make') {
+  . ([scriptblock]::Create("function global:$name { called $name @args }"))
 }
-$ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($name) told other $name }
+function cargo { called cargo @args; '{"reason":"compiler-artifact","executable":"."}' }
+. ([scriptblock]::Create('function global:./.github/ai-dev-guard/guard.ps1 { called guard @args }'))
+$ExecutionContext.InvokeCommand.CommandNotFoundAction = { param($name) called $name }
 '@
 $state = [initialsessionstate]::CreateDefault2()
 $state.ExecutionPolicy = 'Bypass'
 $env:PATH = "$here/none"
 $shell = [powershell]::Create($state)
 $null = $shell.AddScript($functions).Invoke()
-for ($case = 0; $case -lt COUNT; $case++) {
+foreach ($line in [IO.File]::ReadAllLines("$here/list")) {
+  $case, $folder = $line.Split(' ')
   $env:CASE = $case
-  $env:GITHUB_ENV = "$here/env$case"; $env:GITHUB_PATH = "$here/path$case"
-  [IO.File]::WriteAllText($env:GITHUB_ENV, ''); [IO.File]::WriteAllText($env:GITHUB_PATH, '')
+  $env:GITHUB_ENV = "$here/env$case"
+  [IO.File]::WriteAllText($env:GITHUB_ENV, '')
   $shell.Commands.Clear(); $shell.Streams.ClearStreams(); $shell.Runspace.ResetRunspaceState()
-  $null = $shell.AddScript("Set-Location '$here/work'").Invoke()
+  $null = $shell.AddScript("Set-Location '$here/work/$folder'; `$global:LASTEXITCODE = 0").Invoke()
   $shell.Commands.Clear()
   try { $null = $shell.AddScript([IO.File]::ReadAllText("$here/cases/$case")).Invoke() } catch { }
-  # What runs in the background belongs to this text as well.
-  $shell.Commands.Clear()
-  $null = $shell.AddScript('Get-Job | Wait-Job -Timeout 60 | Remove-Job -Force').Invoke()
-  $env:HERE = $here; $env:CASE = $case
-  $told = { param($text) [IO.File]::AppendAllText("$here/seen", "$case`t$text`n") }
-  if ($env:PATH -cne "$here/none") { & $told 'sets PATH' }
-  if (Test-Path env:PYTHONPATH) { & $told 'sets PYTHONPATH' }
-  foreach ($line in [IO.File]::ReadAllLines("$here/env$case")) { & $told "sets $($line.Split('=')[0])" }
-  foreach ($line in [IO.File]::ReadAllLines("$here/path$case")) { & $told "adds $line" }
-  $env:PATH = "$here/none"; $env:PYTHONPATH = $null; $env:HEAD_REF = 'a b'
+  $told = { param($name) [IO.File]::AppendAllText("$here/seen", (($case, 'sets', $name) -join [char]31) + "`n") }
+  if ($env:PATH -cne "$here/none") { & $told 'PATH' }
+  if (Test-Path env:PYTHONPATH) { & $told 'PYTHONPATH' }
+  foreach ($line in [IO.File]::ReadAllLines("$here/env$case")) { & $told $line.Split('=')[0] }
+  $env:PATH = "$here/none"; $env:PYTHONPATH = $null
 }
 [IO.File]::AppendAllText("$here/seen", "the end`n")
 "#;
-    let driver = driver.replace("COUNT", &texts.len().to_string());
-    let args = ["-NoProfile", "-NonInteractive", "-File", "driver.ps1"];
-    let did = run(&folder, Path::new("pwsh"), &args, &driver);
-    compare(&POWERSHELL, "PowerShell", &texts, &did);
-    remove(&folder);
+
+#[test]
+fn s_p3_01_31_nothing_that_bash_calls_is_left_out() {
+    notices(
+        Shell::Bash,
+        &[
+            "make",
+            "python -m pip install pytest==9.1.1",
+            "python pip.py",
+            "true; gone",
+            "PATH=x",
+            "export PYTHONPATH=x",
+            "echo `make`",
+        ],
+    );
+    compare(Shell::Bash);
+}
+
+#[test]
+fn s_p3_01_31_nothing_that_powershell_calls_is_left_out() {
+    notices(
+        Shell::PowerShell,
+        &[
+            "make",
+            "python -m pip install pytest==9.1.1",
+            "python pip.py",
+            "$x = make",
+            "gone",
+            "$env:PATH = 'x'",
+            "$env:PYTHONPATH = 'x'",
+            "'PATH=x' >> $env:GITHUB_ENV",
+            "\"$(make)\"",
+        ],
+    );
+    compare(Shell::PowerShell);
 }
