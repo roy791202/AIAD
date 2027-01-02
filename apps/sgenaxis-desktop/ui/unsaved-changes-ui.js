@@ -25,10 +25,9 @@
   let number = 0;
   let dialog = null; // the open question
   let asking = 0; // how many questions of choose() are open
-  let ready = null; // the answer that lets this window go
-  let closing = false;
-  let closeNumber = null; // the number that the host gave to the close that is being looked after
-  let hearing = Promise.resolve(null);
+  // The one decision about closing: { number, over, end }. `number` is the newest close that the
+  // host gave it, `over` says that its answer is given, and `end` comes after that.
+  let deciding = null;
   let telling = Promise.resolve();
 
   const register = (source) => {
@@ -311,17 +310,12 @@
       }
       let found = await collect(action, only);
       if (!found.length) return NOTHING;
-      const close = closeNumber;
-      if (close !== null && (await tellHost("busy", close)) === null) return STAY;
-      let kept = false;
-      const over = async () => {
+      if (!(await onScreen())) return STAY;
+      const result = await question().finally(() => {
         dialog.close();
         dialog = null;
-        kept = close !== null && (await tellHost("free", close).catch(() => null)) === null;
-        if (kept) tell("已選擇保留視窗，沒有關閉。");
-      };
-      const result = await question().finally(over);
-      return kept ? STAY : result;
+      });
+      return (await offScreen()) ? result : STAY;
 
       async function question() {
         dialog = openQuestion(SAVE_QUESTION);
@@ -343,6 +337,7 @@
     const own = found.filter((w) => w.own).flatMap((w) => w.items.map((i) => i.id));
     return {
       answer: "discard",
+      found,
       async commit(how) {
         discardOwn(own, how);
         await Promise.all(found.filter((w) => !w.own && !w.silent).map((w) =>
@@ -358,77 +353,162 @@
 
   const closeAction = () => (ownLabel() === MAIN ? "quit" : "window");
 
-  /** For a wizard that keeps the window: whether it may go as far as we are concerned. */
-  async function mayClose() {
-    const result = await confirm(closeAction());
-    if (result.answer === "stay") await stay();
-    else ready = result;
-    return !!ready;
+  /**
+   * Tells the host something about the newest close. Gives null if that close is over, and
+   * undefined if there is none (結束 of the menu).
+   */
+  async function tellNewest(state) {
+    for (;;) {
+      const number = deciding ? deciding.number : null;
+      if (number === null) return undefined;
+      const answer = await tellHost(state, number);
+      if (answer !== null || !deciding || deciding.number === number) return answer;
+    }
   }
 
-  /** The window is kept: this close is over. */
-  async function stay() {
-    ready = null;
-    await hearing;
-    const number = closeNumber;
-    closeNumber = null;
-    if (number !== null) await tellHost("stay", number).catch(() => {});
+  // A question of this page takes as long as it takes. Both give false if the close is over.
+  async function onScreen() {
+    for (;;) {
+      const asked = Date.now();
+      if ((await tellNewest("busy")) === null) return false;
+      // If the page hung meanwhile, the answer is an old one.
+      if (Date.now() - asked < 1000) return true;
+    }
+  }
+  async function offScreen() {
+    const counts = (await tellNewest("free").catch(() => null)) !== null;
+    if (!counts) tell("已選擇保留視窗，沒有關閉。");
+    return counts;
+  }
+
+  /** Runs `work` as the decision, or comes back to the one that is running. */
+  async function alone(work, number = null) {
+    if (deciding) {
+      focusQuestion();
+      return;
+    }
+    let ended;
+    const mine = { number, over: false, end: new Promise((resolve) => { ended = resolve; }) };
+    deciding = mine;
+    let goes = false;
+    try {
+      goes = (await work()) === true;
+    } finally {
+      // 結束 that came to nothing: the closes that it took over stay as well.
+      if (!mine.over) {
+        mine.over = true;
+        if (!goes) await tellNewest("stay").catch(() => {});
+      }
+      if (!goes) global.ProjectWizardUI?.goOn?.();
+      deciding = null;
+      ended();
+    }
+  }
+
+  function focusQuestion() {
+    if (dialog) dialog.focus();
+    else global.ProjectWizardUI?.focus?.();
+  }
+
+  async function askWizard() {
+    const wizard = global.ProjectWizardUI;
+    if (!wizard?.isOpen?.()) return "nothing";
+    if (!(await onScreen())) return "stay";
+    const answer = await wizard.confirmQuit();
+    return (await offScreen()) ? answer : "stay";
+  }
+
+  /**
+   * Everything that is asked before the window closes (`action` "window") or the program ends
+   * ("quit"), in this order: unsaved work, the wizard. Nobody else decides about it, and there
+   * is no answer before all of it is answered: null to stay, or what confirm() gives, and
+   * `asked`, whether there was any question.
+   */
+  async function askAll(action) {
+    const wizard = global.ProjectWizardUI;
+    // While it creates the project it stays, and a question that it has open comes first.
+    if (wizard?.stays?.()) return null;
+    if (wizard?.isAsking?.() && (await askWizard()) === "stay") return null;
+    for (;;) {
+      const result = await confirm(action);
+      if (result.answer === "stay") return null;
+      const answer = await askWizard();
+      if (answer === "stay") return null;
+      const asked = result.answer !== "clean" || answer === "discard";
+      // Meanwhile another window may have got something that nobody was asked about.
+      if (answer !== "discard" || (await isCovered(action, result))) return { ...result, asked };
+    }
+  }
+
+  async function isCovered(action, result) {
+    const key = (w, item) => w.window + "\n" + item.id;
+    const known = new Set((result.found || []).flatMap((w) => w.items.map((item) => key(w, item))));
+    return (await collect(action)).every((w) => w.items.every((item) => known.has(key(w, item))));
   }
 
   async function closeFailed(err) {
     tell("視窗沒有關閉：" + reasonOf(err));
-    await tellHost("failed", closeNumber).catch(() => {});
+    deciding.over = true;
+    await tellNewest("failed").catch(() => {});
+    return false;
   }
 
   // The main window ends the program, also when other windows are open.
   async function end(result) {
     try {
       await result.commit("exit");
-      if ((await tellHost("go", closeNumber)) === null) {
+      const counts = (await tellNewest("go")) !== null;
+      deciding.over = true;
+      if (!counts) {
         result.undo();
-        return;
+        return false;
       }
       if (ownLabel() === MAIN && (await otherWindows()).length) {
         await global.__TAURI__.core.invoke("host_request_shutdown");
-        return;
+        return true;
       }
       // The host lets it go now: that needs no more than the permission to close.
       await appWindow().close();
+      return true;
     } catch (err) {
       result.undo();
-      await closeFailed(err);
+      throw err;
+    }
+  }
+
+  async function decide() {
+    try {
+      const result = await askAll(closeAction());
+      if (result) return await end(result);
+      deciding.over = true;
+      await tellNewest("stay").catch(() => {});
+      return false;
+    } catch (err) {
+      return closeFailed(err);
     }
   }
 
   async function onWindowClose(event) {
     event.preventDefault();
-    await lookAfter("heard");
+    await wanted("heard");
   }
 
-  async function lookAfter(state) {
-    const answer = tellHost(state).catch(() => null);
-    hearing = answer.then((number) => { closeNumber = number; });
-    // Over already, or the host asks: then it comes again if it is still wanted.
-    if ((await answer) === null) return;
-    // An open wizard asks about itself first and then closes the window again.
-    if (!ready && global.ProjectWizardUI?.keepsWindow?.()) {
-      await tellHost("busy", closeNumber).catch(() => {});
-      return;
-    }
-    if (closing) {
-      if (dialog) dialog.focus();
-      return;
-    }
-    closing = true;
-    try {
-      if (!ready && !(await mayClose())) return;
-      const result = ready;
-      ready = null;
-      await end(result);
-    } catch (err) {
-      await closeFailed(err);
-    } finally {
-      closing = false;
+  /** Somebody wants to close the window. While there is a decision, it only gets the number. */
+  async function wanted(state) {
+    for (;;) {
+      const number = await tellHost(state).catch(() => null);
+      // Over already, or the host asks: then it comes again if it is still wanted.
+      if (number === null) return;
+      if (!deciding) return alone(decide, number);
+      if (!deciding.over) {
+        deciding.number = number;
+        focusQuestion();
+        await tellHost("busy", number).catch(() => {});
+        return;
+      }
+      // Its answer was about the close before this one.
+      await deciding.end;
+      state = "heard";
     }
   }
 
@@ -455,10 +535,10 @@
     await global.__TAURI__.event.listen(EVENT, onMessage);
     await appWindow().onCloseRequested(onWindowClose);
     // The window may have been closed while the page was loading.
-    void lookAfter("ready");
+    void wanted("ready");
   }
 
-  const api = { register, confirm, choose, mayClose, stay, start, notify: null };
+  const api = { register, confirm, choose, alone, askAll, start, notify: null };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.UnsavedChanges = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -54,6 +54,11 @@ eluslot-evid = { path = "../crates/sgenaxis-evid" }
 # PD-SPEC-01: ModuleSpec / contract load; approved revisions immutable
 eluslot-spec = { path = "../crates/sgenaxis-spec" }
 
+# PD-WINDOW-RELOAD-CLOSE-01: hears when the renderer of a window ends. The version that Tauri
+# already uses.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "=0.39.1"
+
 [profile.release]
 panic = "abort"
 codegen-units = 1

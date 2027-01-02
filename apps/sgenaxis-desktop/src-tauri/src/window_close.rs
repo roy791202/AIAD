@@ -9,8 +9,10 @@ use std::sync::{mpsc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel};
+use tauri::webview::PlatformWebview;
 use tauri::{
-    AppHandle, CloseRequestApi, Emitter, EventTarget, Manager, State, WebviewWindow, Window,
+    AppHandle, CloseRequestApi, Emitter, EventTarget, Manager, State, Webview, WebviewWindow,
+    Window,
 };
 
 /// What a page says.
@@ -74,7 +76,12 @@ struct Request {
 #[derive(Default)]
 struct Page {
     ready: bool,
+    /// Questions and messages of the browser that stop it.
     blocked: u32,
+    /// Its renderer is gone.
+    ended: bool,
+    /// The program hears when that happens.
+    followed: bool,
     request: Option<Request>,
 }
 
@@ -87,7 +94,8 @@ struct Windows {
 /// Half a second each, in which the program itself was able to work.
 const TICK: Duration = Duration::from_millis(500);
 const ANSWER_TICKS: u32 = 10;
-const LOAD_TICKS: u32 = 30;
+/// For a page that loads, or that the browser stops: somebody may be reading.
+const SLOW_TICKS: u32 = 30;
 
 #[derive(Default)]
 pub struct CloseRequests(Mutex<Windows>);
@@ -170,15 +178,26 @@ impl CloseRequests {
         })
     }
 
-    /// Another [`TICK`] is over. `None`: nobody waits for this request any more.
+    /// Another [`TICK`] is over. `None`: this request is over.
     pub fn tick(&self, window: &str, number: u64) -> Option<Do> {
         self.with(window, |page, _| {
-            let limit = if page.ready { ANSWER_TICKS } else { LOAD_TICKS };
+            let limit = match page {
+                Page { ended: true, .. } => 0,
+                Page {
+                    ready: true,
+                    blocked: 0,
+                    ..
+                } => ANSWER_TICKS,
+                _ => SLOW_TICKS,
+            };
             let r = page.request.as_mut().filter(|r| r.number == number)?;
             let counts = match r.stage {
-                Stage::Asked | Stage::Heard | Stage::Busy { again: true } => page.blocked == 0,
-                Stage::Busy { again: false } | Stage::System { .. } => false,
-                Stage::Decided => return None,
+                Stage::Asked | Stage::Heard | Stage::Busy { again: true } => true,
+                Stage::Busy { again: false } => page.ended,
+                Stage::System { .. } => false,
+                Stage::Decided if page.ended => return Some(Do::Close),
+                // A page that is loaded now has not agreed to anything.
+                Stage::Decided => false,
             };
             if counts {
                 r.waited += 1;
@@ -221,6 +240,7 @@ impl CloseRequests {
         self.with(window, |page, _| {
             page.ready = false;
             page.blocked = 0;
+            page.ended = false;
             let Some(r) = &mut page.request else { return };
             r.waited = 0;
             r.stage = match r.stage {
@@ -228,6 +248,28 @@ impl CloseRequests {
                 _ => Stage::Asked,
             };
         });
+    }
+
+    /// The renderer of the page is gone, and with it everything that the page had open.
+    pub fn ended(&self, window: &str) {
+        self.with(window, |page, _| {
+            page.ended = true;
+            page.blocked = 0;
+            if let Some(Request {
+                stage: Stage::System { back },
+                ..
+            }) = &mut page.request
+            {
+                *back = false;
+            }
+        });
+    }
+
+    /// True once for each window.
+    fn to_follow(&self, window: &str) -> bool {
+        self.with(window, |page, _| {
+            !std::mem::replace(&mut page.followed, true)
+        })
     }
 
     pub fn gone(&self, window: &str) {
@@ -265,6 +307,52 @@ pub fn requested(window: &Window, api: &CloseRequestApi) {
     perform(window.app_handle(), window.label(), act);
 }
 
+/// The window loads a page.
+pub fn loads(webview: &Webview) {
+    let requests = webview.state::<CloseRequests>();
+    requests.loaded(webview.label());
+    if requests.to_follow(webview.label()) {
+        let (app, label) = (webview.app_handle().clone(), webview.label().to_owned());
+        // Without this the window can still be closed, only later.
+        let _ = webview.with_webview(move |view| {
+            when_ended(&view, move || app.state::<CloseRequests>().ended(&label));
+        });
+    }
+}
+
+#[cfg(windows)]
+fn when_ended(view: &PlatformWebview, then: impl Fn() + 'static) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+    };
+    let handler = webview2_com::ProcessFailedEventHandler::create(Box::new(move |_, args| {
+        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+        if let Some(args) = args {
+            // SAFETY: the arguments of this event, in the thread of the window.
+            unsafe { args.ProcessFailedKind(&mut kind)? };
+        }
+        let ends = [
+            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+        ];
+        if ends.contains(&kind) {
+            then();
+        }
+        Ok(())
+    }));
+    // SAFETY: `with_webview` runs this in the thread of the window. The webview keeps the handler.
+    unsafe {
+        if let Ok(core) = view.controller().CoreWebView2() {
+            let _ = core.add_ProcessFailed(&handler, &mut 0);
+        }
+    }
+}
+
+/// Elsewhere such a page counts as one that does not answer.
+#[cfg(not(windows))]
+fn when_ended(_: &PlatformWebview, _: impl Fn() + 'static) {}
+
 fn perform(app: &AppHandle, label: &str, act: Do) {
     match act {
         Do::Nothing => {}
@@ -275,6 +363,10 @@ fn perform(app: &AppHandle, label: &str, act: Do) {
             });
         }
         Do::Ask(number) => ask(app.clone(), label.to_owned(), number),
+        // The user agreed to end the program; the page would do it if it was there.
+        Do::Close if label == MAIN && app.webview_windows().len() > 1 => {
+            crate::commands::end_program(app);
+        }
         Do::Close => {
             if let Some(window) = app.get_webview_window(label) {
                 let _ = window.destroy();
@@ -390,7 +482,7 @@ mod tests {
         let n = press(&r);
         assert_eq!(r.told(W, Told::Heard, None), (Some(n), Do::Nothing));
         assert!(says(&r, Told::Go, n));
-        assert_eq!(r.tick(W, n), None);
+        assert_eq!(time(&r, n), None);
         assert_eq!(r.wanted(W), Do::Close);
         assert_eq!(r.wanted(W), Do::Close, "if it did not work the first time");
     }
@@ -414,7 +506,7 @@ mod tests {
         assert_eq!(time(&r, n), None);
         assert_eq!(r.answered(W, n, true), Do::Close);
         assert_eq!(r.answered(W, n, true), Do::Nothing, "one answer");
-        assert_eq!(r.tick(W, n), None);
+        assert_eq!(time(&r, n), None);
     }
 
     #[test]
@@ -507,14 +599,34 @@ mod tests {
     }
 
     #[test]
-    fn while_the_browser_asks_no_time_counts() {
+    fn while_the_browser_asks_there_is_more_time_but_not_for_ever() {
+        for (before, limit) in [(0, ANSWER_TICKS), (1, SLOW_TICKS), (2, SLOW_TICKS)] {
+            let r = open();
+            for _ in 0..before {
+                r.told(W, Told::Blocked, None);
+            }
+            // To keep it is no end of that: the next close is asked about as well.
+            for _ in 0..2 {
+                let n = press(&r);
+                assert_eq!(time(&r, n), Some(limit));
+                assert_eq!(r.answered(W, n, false), Do::Nothing);
+            }
+            let n = press(&r);
+            time(&r, n);
+            assert_eq!(r.answered(W, n, true), Do::Close);
+        }
         let r = open();
         r.told(W, Told::Blocked, None);
         r.told(W, Told::Blocked, None);
         let n = press(&r);
-        assert_eq!(time(&r, n), None);
+        let most = |r: &CloseRequests, n| {
+            for _ in 1..SLOW_TICKS {
+                assert_eq!(r.tick(W, n), Some(Do::Nothing));
+            }
+        };
+        most(&r, n);
         r.told(W, Told::Unblocked, None);
-        assert_eq!(time(&r, n), None, "one of two");
+        most(&r, n);
         let back = r.told(W, Told::Unblocked, None);
         assert_eq!(back, (None, Do::AskPage), "it may not have heard of it");
         r.told(W, Told::Unblocked, None);
@@ -524,7 +636,7 @@ mod tests {
         let n = press(&r);
         r.tick(W, n);
         r.told(W, Told::Blocked, None);
-        assert_eq!(time(&r, n), None);
+        most(&r, n);
         r.told(W, Told::Heard, None);
         let back = r.told(W, Told::Unblocked, None);
         assert_eq!(back, (None, Do::Nothing), "it has heard of it");
@@ -555,7 +667,7 @@ mod tests {
     fn a_page_that_never_gets_ready_is_asked_about_later() {
         let r = CloseRequests::default();
         let n = press(&r);
-        assert_eq!(time(&r, n), Some(LOAD_TICKS));
+        assert_eq!(time(&r, n), Some(SLOW_TICKS));
         assert_eq!(r.answered(W, n, true), Do::Close);
     }
 
@@ -570,11 +682,151 @@ mod tests {
             assert_eq!(r.told(W, Told::Ready, None).0, Some(n));
             assert_eq!(time(&r, n), Some(ANSWER_TICKS));
         }
+        // The time starts again with each page.
+        let r = open();
+        let n = press(&r);
+        r.told(W, Told::Go, Some(n));
+        r.loaded(W);
+        assert_eq!(time(&r, n), Some(SLOW_TICKS));
+        assert_eq!(r.answered(W, n, true), Do::Close);
         // The system goes on asking; the page that had answered is gone.
         let (r, n) = asking();
         r.told(W, Told::Heard, None);
         r.loaded(W);
         assert_eq!(r.answered(W, n, true), Do::Close);
+    }
+
+    #[test]
+    fn when_the_renderer_ends_nobody_waits_for_the_page() {
+        for before in [
+            None,
+            Some(Told::Heard),
+            Some(Told::Busy),
+            Some(Told::Blocked),
+        ] {
+            for close_first in [true, false] {
+                let r = open();
+                let mut n = 0;
+                if close_first {
+                    n = press(&r);
+                }
+                if let Some(told) = before {
+                    r.told(W, told, Some(n));
+                }
+                r.ended(W);
+                if !close_first {
+                    n = press(&r);
+                }
+                assert_eq!(time(&r, n), Some(1), "{before:?} {close_first}");
+                assert_eq!(r.answered(W, n, false), Do::Nothing);
+                let next = press(&r);
+                assert_eq!(time(&r, next), Some(1));
+                assert_eq!(r.answered(W, next, true), Do::Close);
+            }
+        }
+        // It had agreed.
+        let r = open();
+        let n = press(&r);
+        r.told(W, Told::Go, Some(n));
+        r.ended(W);
+        assert_eq!(r.tick(W, n), Some(Do::Close));
+        // The page that had answered the system is gone.
+        let (r, n) = asking();
+        r.told(W, Told::Heard, None);
+        r.ended(W);
+        assert_eq!(r.answered(W, n, true), Do::Close);
+        // A page that is loaded afterwards is one like any other.
+        let r = open();
+        r.ended(W);
+        r.loaded(W);
+        r.told(W, Told::Ready, None);
+        let n = press(&r);
+        assert_eq!(time(&r, n), Some(ANSWER_TICKS));
+    }
+
+    #[test]
+    fn the_end_of_a_renderer_is_followed_once_for_each_window() {
+        let r = open();
+        assert!(r.to_follow(W) && !r.to_follow(W) && r.to_follow("main"));
+        r.loaded(W);
+        assert!(!r.to_follow(W));
+        r.gone(W);
+        assert!(r.to_follow(W), "another window of that name");
+    }
+
+    /// The tests of the page (`ui/window-close.test.cjs`) use a host written again there. It has
+    /// answered the same as this one.
+    #[test]
+    fn the_host_in_the_tests_of_the_page_answers_like_this_one() {
+        let text = include_str!("../../ui/window-close-traces.json");
+        let traces: Vec<Vec<String>> = serde_json::from_str(text).unwrap();
+        assert!(traces.len() >= 100);
+        for (at, trace) in traces.iter().enumerate() {
+            let r = CloseRequests::default();
+            for (i, line) in trace.iter().enumerate() {
+                let (what, expected) = line.split_once(" =").unwrap();
+                let word: Vec<&str> = what.split(' ').collect();
+                let number = || word[word.len() - 1].parse::<u64>().unwrap();
+                let found = match word[0] {
+                    "wanted" => shown(r.wanted(W)),
+                    "loaded" => {
+                        r.loaded(W);
+                        String::new()
+                    }
+                    "crashed" => {
+                        r.ended(W);
+                        String::new()
+                    }
+                    "tick" => {
+                        let n = word[1].parse().unwrap();
+                        let acts = (0..number()).map(|_| r.tick(W, n).map_or("over".into(), shown));
+                        acts.into_iter().find(|a| !a.is_empty()).unwrap_or_default()
+                    }
+                    "answered" => shown(r.answered(W, word[1].parse().unwrap(), word[2] == "true")),
+                    _ => {
+                        let told = serde_json::from_value(word[1].into()).unwrap();
+                        let (n, act) = r.told(W, told, Some(number()));
+                        format!("{} {}", n.map_or("-".into(), |n| n.to_string()), shown(act))
+                    }
+                };
+                assert_eq!(found.trim(), expected.trim(), "{at}:{i} {trace:?}");
+            }
+        }
+    }
+
+    fn shown(act: Do) -> String {
+        match act {
+            Do::Nothing => String::new(),
+            Do::Watch(n) => format!("watch {n}"),
+            Do::AskPage => "page".into(),
+            Do::Ask(n) => format!("ask {n}"),
+            Do::Close => "close".into(),
+        }
+    }
+
+    /// What needs a window of the system is tried in the App. Here: every close is first
+    /// stopped, and a page speaks for its own window only.
+    #[test]
+    fn every_close_is_stopped_first_and_a_page_speaks_for_its_own_window() {
+        let source = include_str!("window_close.rs").replace("\r\n", "\n");
+        let body = |name: &str| {
+            let text = source.split(&format!("pub fn {name}(")).nth(1).unwrap();
+            text.split("\n}\n").next().unwrap().to_owned()
+        };
+        let lines = |body: &str| {
+            let code = body.lines().map(str::trim).filter(|l| !l.starts_with("//"));
+            code.map(str::to_owned).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&body("requested"))[1], "api.prevent_close();");
+        let told = body("window_close_told");
+        assert!(told.contains("window: WebviewWindow,"));
+        assert!(told.contains("requests.told(window.label(), args.state, args.number)"));
+        assert!(told.contains("perform(window.app_handle(), window.label(), act)"));
+        assert!(!told.contains("MAIN") && !told.contains('"'));
+        let app = include_str!("lib.rs");
+        assert!(app.contains(
+            "WindowEvent::CloseRequested { api, .. } => window_close::requested(window, api),"
+        ));
     }
 
     #[test]
@@ -614,7 +866,7 @@ mod tests {
         assert_eq!(r.answered(W, n, true), Do::Nothing);
         assert_eq!(
             time(&r, press(&r)),
-            Some(LOAD_TICKS),
+            Some(SLOW_TICKS),
             "nor that it is ready"
         );
     }

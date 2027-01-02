@@ -91,9 +91,7 @@ pub fn run() {
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 wizard_calls::release_window(&webview.state::<HostState>(), webview.label());
-                webview
-                    .state::<window_close::CloseRequests>()
-                    .loaded(webview.label());
+                window_close::loads(webview);
             }
         })
         .on_window_event(|window, event| match event {
