@@ -968,6 +968,20 @@ test("Live is not turned on for something else than the question said", async ()
   }
 });
 
+test("Live is not turned on if the host ended it while the question was open", async () => {
+  const h = start(newDisk());
+  await h.openPage();
+  await h.liveSwitch();
+  h.disk.turn++; // the same tool and project, but what the page showed is over
+  await h.pressIn("data-confirm");
+  shows(h, false);
+  assert.match(h.dialog(), /Live 沒有開啟[\s\S]*剛剛已經改變/);
+  await h.pressIn("data-close");
+  await h.liveSwitch();
+  await h.pressIn("data-confirm");
+  shows(h, true);
+});
+
 test("the mode follows a project switch and a failed save", async () => {
   const h = start(newDisk(LIVE), { fail: (command) => command === "host_set_agent_settings" && "no" });
   await h.openPage();
