@@ -16,6 +16,7 @@ use eluslot_authority::adapters::secret_fake::FakeSecretSource;
 use eluslot_authority::app::evaluate::{evaluate, EvaluatePorts};
 use eluslot_authority::core::contracts::*;
 use eluslot_authority::ports::*;
+use eluslot_authority_runner::clock::SystemClock;
 use eluslot_authority_runner::enablement;
 use eluslot_authority_runner::local_stop::LocalStop;
 use eluslot_authority_runner::policy::{RunningPolicy, RunningValues};
@@ -598,6 +599,23 @@ fn s_p3_08_9_open_identities_turn_nothing_on() {
     }
 }
 
+/// A number that is filled in belongs to a name that is filled in as well.
+#[test]
+fn s_p3_08_9_number_with_an_open_name_is_invalid() {
+    for who in ["owner", "engine"] {
+        for name in ["owner-not-set", "engine-not-set"] {
+            for mode in ["off", "on"] {
+                let mut file = file_of(&[repository("example/repo", mode)]);
+                *at(&mut file, &format!("/identities/{who}/name")) = json!(name);
+                let bytes = file.to_string().into_bytes();
+                let why = MergePolicy::parse(&bytes).unwrap_err();
+                assert_eq!(why.at, format!("identities.{who}.name"), "{name} {mode}");
+                assert_denies(&bytes, name);
+            }
+        }
+    }
+}
+
 #[test]
 fn s_p3_08_9_nothing_is_listed_twice() {
     // The platform makes no difference between small and capital letters in a name.
@@ -771,7 +789,8 @@ fn may_be_delivered(policy: &[u8], records: &[u8]) -> Result<(), String> {
     if policy.repositories.iter().any(|r| r.mode == Mode::Observe) {
         return Err("a repository is observed".into());
     }
-    enablement::check(&policy, records).map_err(|why| why.to_string())
+    let now = SystemClock.now_utc().unwrap();
+    enablement::check(&policy, records, &now[..10]).map_err(|why| why.to_string())
 }
 
 /// The file that is delivered lets nobody merge, and protects all that it has to. One that
@@ -810,7 +829,7 @@ fn s_p3_08_9_delivered_file_lists_no_repository() {
         turned_on["repositories"] = json!([repository("example/new", mode)]);
         refused(&turned_on, mode);
         for who in ["owner", "engine"] {
-            turned_on["identities"][who]["account_id"] = json!(300);
+            turned_on["identities"][who] = json!({ "name": "x", "account_id": 300 });
         }
         refused(&turned_on, mode);
     }

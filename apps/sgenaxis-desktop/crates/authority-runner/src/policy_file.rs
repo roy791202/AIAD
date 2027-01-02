@@ -117,20 +117,25 @@ impl MergePolicy {
     }
 }
 
+/// The names as they are delivered.
+const NOT_SET: [&str; 2] = ["owner-not-set", "engine-not-set"];
+
 fn identities(value: &Value, may_be_open: bool) -> Checked<Identities> {
     let of = |who: &str, value: &Value| {
         let at = format!("identities.{who}");
         let fields = object(value, &at, &["name", "account_id"])?;
         let number = &fields["account_id"];
+        let name = text(&fields["name"], &format!("{at}.name"))?;
         let is_open = may_be_open && number.as_u64() == Some(0);
-        Ok(Identity {
-            name: text(&fields["name"], &format!("{at}.name"))?,
-            account_id: if is_open {
-                0
-            } else {
-                account(number, &format!("{at}.account_id"))?
-            },
-        })
+        let account_id = if is_open {
+            0
+        } else {
+            account(number, &format!("{at}.account_id"))?
+        };
+        if !is_open && NOT_SET.contains(&name.as_str()) {
+            return invalid(&format!("{at}.name"), "is not filled in");
+        }
+        Ok(Identity { name, account_id })
     };
     let fields = object(value, "identities", &["owner", "engine"])?;
     Ok(Identities {

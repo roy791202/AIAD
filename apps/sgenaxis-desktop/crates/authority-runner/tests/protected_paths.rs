@@ -52,8 +52,8 @@ fn delivered() -> Value {
             "post_merge": [], "acceptance": [], "review": [],
         },
     }]);
-    file["identities"]["owner"]["account_id"] = json!(300);
-    file["identities"]["engine"]["account_id"] = json!(400);
+    file["identities"]["owner"] = json!({ "name": "owner", "account_id": 300 });
+    file["identities"]["engine"] = json!({ "name": "agent", "account_id": 400 });
     file
 }
 

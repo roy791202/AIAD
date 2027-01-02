@@ -29,7 +29,9 @@ use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use support::source::{files_under, source_files, starts_with, without_tests, Kind};
+use support::source::{
+    files_under, source_files, starts_with, tokenize, without_tests, Kind, Token,
+};
 use support::{qualified_merge_snapshot, HEAD};
 
 const COMMIT: &str = "abcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -437,6 +439,9 @@ const CHECKS: [&str; 7] = [
     "verifier_conclusion",
 ];
 
+/// When the records here are looked at.
+const TODAY: &str = "2028-12-30";
+
 /// Made up, like every number in it.
 fn record(repository: &str) -> Value {
     let passed = json!({ "result": "pass", "evidence": ["pull/7", format!("commit/{COMMIT}")] });
@@ -462,7 +467,7 @@ fn refused(on: &[&str], records: impl ToString) -> Option<String> {
     ]
     .concat();
     let policy = MergePolicy::parse(listing(&listed).to_string().as_bytes()).unwrap();
-    let result = enablement::check(&policy, records.to_string().as_bytes());
+    let result = enablement::check(&policy, records.to_string().as_bytes(), TODAY);
     result.err().map(|why| why.at)
 }
 
@@ -533,6 +538,7 @@ fn s_p3_08_2_every_field_of_the_record_counts() {
         commit("main"),
         commit(&COMMIT[1..]),
         commit(&COMMIT.to_uppercase()),
+        commit(&"0".repeat(40)),
     ];
     let mut cases: Vec<(String, Vec<Value>)> = vec![
         ("/version".into(), vec![json!(0), json!(2), json!("1")]),
@@ -558,6 +564,8 @@ fn s_p3_08_2_every_field_of_the_record_counts() {
                 " 2026-12-15",
                 "2026-12-15T00:00:00Z",
                 "YYYY-MM-DD",
+                "2028-12-31",
+                "2029-01-01",
             ]
             .map(|date| json!(date))
             .into_iter()
@@ -597,7 +605,7 @@ fn s_p3_08_2_every_field_of_the_record_counts() {
         }
     }
     let good = records(&[record(REPOSITORY)]).to_string();
-    for date in ["2028-02-29", "2027-01-01", "2026-12-31"] {
+    for date in ["2028-02-29", "2027-01-01", "2026-12-31", TODAY] {
         let file = good.replace("2026-12-15", date);
         assert_eq!(refused(&[REPOSITORY], file), None, "{date}");
     }
@@ -621,7 +629,12 @@ fn s_p3_08_2_every_field_of_the_record_counts() {
         assert!(refused(&[REPOSITORY], &file).is_some(), "{file:.40}");
     }
     let policy = MergePolicy::parse(with_mode("on").as_bytes()).unwrap();
-    assert!(enablement::check(&policy, b"\xff").is_err());
+    assert!(enablement::check(&policy, b"\xff", TODAY).is_err());
+    // Without a day to compare with, no record counts.
+    for today in ["", "x", "9999-99-99", NOW] {
+        let result = enablement::check(&policy, good.as_bytes(), today);
+        assert!(result.is_err(), "{today}");
+    }
 }
 
 /// What the Owner reads and fills in, and what is checked, are the same.
@@ -629,6 +642,42 @@ fn s_p3_08_2_every_field_of_the_record_counts() {
 fn s_p3_08_2_checklist_names_what_is_checked() {
     let settings = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/settings");
     let text = fs::read_to_string(settings.join("ENABLEMENT.md")).unwrap();
+    // What has to be said where the values are filled in, and every task that comes first.
+    let (_, steps) = text.split_once("## 3.").unwrap();
+    for said in [
+        "這個 repo 是公開的",
+        "- [ ] 我",
+        "gh api users/",
+        "owner-not-set",
+        "engine-not-set",
+        "`rust-windows`",
+        "重新簽發",
+    ] {
+        assert!(steps.contains(said), "{said}");
+    }
+    for task in [
+        "T06b",
+        "T11",
+        "T20",
+        "T21",
+        "T22",
+        "T23",
+        "T25",
+        "T26",
+        "T28",
+        "T31",
+        "T32",
+        "T33",
+        "T34",
+        "T35",
+        "T36",
+        "workflow",
+        "secrets",
+        "管理",
+        "到期日",
+    ] {
+        assert!(text.contains(task), "{task}");
+    }
     for check in CHECKS {
         let item = format!("| `{check}` |");
         assert_eq!(text.matches(&item).count(), 1, "{check}");
@@ -655,6 +704,12 @@ fn s_p3_08_2_checklist_names_what_is_checked() {
     }
 }
 
+/// Every place where the mode is named. Whatever the type is called there, its value cannot be
+/// written without this word.
+fn names_of_on(tokens: &[Token]) -> impl Iterator<Item = &Token> {
+    tokens.iter().filter(|token| token.is("On"))
+}
+
 /// Nothing but the file on `main` turns anything on: no other place of the program makes the
 /// mode or the switch of the engine, names the file or looks at the records.
 #[test]
@@ -665,12 +720,9 @@ fn s_p3_08_2_program_has_no_way_to_turn_it_on() {
     let (mut modes, mut switches, mut files, mut checks) = (vec![], vec![], vec![], vec![]);
     for (file, tokens) in source_files().into_iter().chain(engine) {
         let tokens = without_tests(&tokens);
+        modes.extend(names_of_on(&tokens).map(|_| file.clone()));
         for (i, token) in tokens.iter().enumerate() {
             let is_at = |expected: &[&str]| starts_with(&tokens[i..], expected);
-            let named = ["On", "*", "{"].map(|name| is_at(&["Mode", ":", ":", name]));
-            if named.contains(&true) {
-                modes.push(file.clone());
-            }
             if is_at(&["dispatch_enabled", ":"]) && !is_at(&["dispatch_enabled", ":", "bool"]) {
                 switches.push(file.clone());
             }
@@ -683,8 +735,28 @@ fn s_p3_08_2_program_has_no_way_to_turn_it_on() {
             }
         }
     }
-    // Reads it from the file, and compares with it.
-    assert_eq!(modes, ["enablement.rs", "policy.rs", "policy_file.rs"]);
+    // The first two compare with it. The last one names it, and reads it from the file.
+    let expected = [
+        "enablement.rs",
+        "policy.rs",
+        "policy_file.rs",
+        "policy_file.rs",
+    ];
+    assert_eq!(modes, expected);
+    // By whatever name the type goes.
+    for source in [
+        "let mode = Mode::On;",
+        "use crate::policy_file::Mode as M; let mode = M::On;",
+        "type M = Mode; let mode = <M>::On;",
+        "use Mode::*; let mode = On;",
+        "use Mode::{Off, On as Start};",
+        "impl Mode { fn start() -> Self { Self::On } }",
+        "let mode = Mode :: /* */ r#On;",
+    ] {
+        assert_eq!(names_of_on(&tokenize(source)).count(), 1, "{source}");
+    }
+    let other = "// Mode::On\nlet text = \"Mode::On\"; let mode = Mode::Once;";
+    assert_eq!(names_of_on(&tokenize(other)).count(), 0);
     assert_eq!(switches, ["policy.rs", "engine/adapters/policy_fake.rs"]);
     // Both only to read it: see `is_allowed`.
     assert_eq!(files, ["trusted_file.rs", "engine/adapters/github/cmd.rs"]);

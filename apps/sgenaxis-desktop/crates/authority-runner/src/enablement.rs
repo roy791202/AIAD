@@ -26,9 +26,13 @@ struct Record {
     approval: String,
 }
 
-/// Whether every record is complete, and every repository that is on has one.
-pub fn check(policy: &MergePolicy, records: &[u8]) -> Checked<()> {
-    let records = parse(records)?;
+/// Whether every record is complete, and every repository that is on has one. `today` is the
+/// day in UTC.
+pub fn check(policy: &MergePolicy, records: &[u8], today: &str) -> Checked<()> {
+    if !is_date(today) {
+        return invalid("today", "is not known");
+    }
+    let records = parse(records, today)?;
     let on = policy.repositories.iter().filter(|r| r.mode == Mode::On);
     for repository in on {
         if !records.iter().any(|r| r.repository == repository.name) {
@@ -38,7 +42,7 @@ pub fn check(policy: &MergePolicy, records: &[u8]) -> Checked<()> {
     Ok(())
 }
 
-fn parse(bytes: &[u8]) -> Checked<Vec<Record>> {
+fn parse(bytes: &[u8], today: &str) -> Checked<Vec<Record>> {
     let file = "the records";
     if bytes.len() > MAX_BYTES {
         return invalid(file, "are too large");
@@ -51,10 +55,12 @@ fn parse(bytes: &[u8]) -> Checked<Vec<Record>> {
         return invalid("version", "is not known");
     }
     // Turned on again later, it gets another record, with another pull request.
-    each(&fields["records"], "records", record)
+    each(&fields["records"], "records", |value, at| {
+        record(value, at, today)
+    })
 }
 
-fn record(value: &Value, at: &str) -> Checked<Record> {
+fn record(value: &Value, at: &str, today: &str) -> Checked<Record> {
     let names = ["repository", "date", "checks", "owner_approval"];
     let fields = object(value, at, &names)?;
     let text = |name: &str, is_valid: fn(&str) -> bool, why| {
@@ -64,7 +70,11 @@ fn record(value: &Value, at: &str) -> Checked<Record> {
             |text| Ok(text.to_owned()),
         )
     };
-    text("date", is_date, "is not a day written as YYYY-MM-DD")?;
+    let date = text("date", is_date, "is not a day written as YYYY-MM-DD")?;
+    // Days written like this sort by time.
+    if date.as_str() > today {
+        return invalid(&format!("{at}.date"), "is still to come");
+    }
     let place = format!("{at}.checks");
     let checks = object(&fields["checks"], &place, &CHECKS)?;
     for (name, value) in checks {
@@ -89,7 +99,8 @@ fn passed(value: &Value, at: &str) -> Checked<()> {
     let evidence = each(&fields["evidence"], &at, |value, at| {
         let is_known = |text: &&str| {
             let commit = text.strip_prefix("commit/");
-            is_pull(text) || commit.is_some_and(is_commit)
+            is_pull(text)
+                || commit.is_some_and(|commit| is_commit(commit) && commit.contains(|c| c != '0'))
         };
         let text = value.as_str().filter(is_known);
         text.map_or_else(
