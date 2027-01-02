@@ -49,6 +49,11 @@ impl StdGit {
         let output = Command::new(&self.program)
             .arg("-C")
             .arg(repo)
+            // Reading must not write the index: the lock for it would stop the user's own git.
+            .args(["-c", "diff.autoRefreshIndex=false"])
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            // Stronger than the arguments of `diff`.
+            .env_remove("GIT_DIFF_OPTS")
             .args(args)
             .output()
             .map_err(|e| PortError::Git(format!("{}: {e}", self.program)))?;
@@ -68,8 +73,9 @@ impl StdGit {
 impl GitPort for StdGit {
     fn status(&self, repo: &str) -> Result<GitStatus, PortError> {
         // Porcelain v1 + branch header; read-only.
-        let out = self.run(repo, &["status", "--porcelain=v1", "-b"])?;
-        Ok(parse_porcelain_status(&out))
+        // With -z the names come as they are.
+        let out = self.run_bytes(repo, &["status", "--porcelain=v1", "-b", "-z"])?;
+        Ok(parse_porcelain_status(&String::from_utf8_lossy(&out)))
     }
 
     fn log(&self, repo: &str, limit: usize) -> Result<Vec<GitCommit>, PortError> {
@@ -90,7 +96,27 @@ impl GitPort for StdGit {
     }
 
     fn diff(&self, repo: &str, pathspec: Option<&str>) -> Result<String, PortError> {
-        let mut args: Vec<&str> = vec!["diff", "--no-ext-diff", "--"];
+        // Settings of the user do not change the form: a hunk of this text can be staged.
+        let mut args: Vec<&str> = vec![
+            "--literal-pathspecs",
+            "-c",
+            "core.quotePath=false",
+            "-c",
+            "diff.suppressBlankEmpty=false",
+            "-c",
+            "diff.relative=false",
+            "diff",
+            "-U3",
+            "--inter-hunk-context=0",
+            "--diff-algorithm=myers",
+            "--indent-heuristic",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            "--",
+        ];
         if let Some(p) = pathspec {
             if !p.is_empty() {
                 args.push(p);
@@ -145,6 +171,10 @@ impl GitPort for StdGit {
         read_conflicts(self, repo)
     }
 
+    fn index_entry(&self, repo: &str, path: &str) -> Result<Option<String>, PortError> {
+        index_entry(self, repo, path)
+    }
+
     fn confirm_conflict(&self, repo: &str, path: &str) -> Result<(), PortError> {
         confirm_conflict(self, repo, path)
     }
@@ -158,39 +188,30 @@ impl GitPort for StdGit {
     }
 }
 
+/// Reads `git status --porcelain=v1 -b -z`.
 fn parse_porcelain_status(text: &str) -> GitStatus {
-    let mut branch = None;
-    let mut entries = Vec::new();
-    let mut upstream = None;
-
-    for line in text.lines() {
-        if line.is_empty() {
-            continue;
-        }
+    let mut found = GitStatus::default();
+    let mut lines = text.split('\0');
+    while let Some(line) = lines.next() {
         if let Some(rest) = line.strip_prefix("## ") {
-            let (name, up) = parse_branch_header(rest);
-            branch = Some(name);
-            upstream = up;
+            let (name, upstream) = parse_branch_header(rest);
+            found.branch = Some(name);
+            found.upstream = upstream;
             continue;
         }
-        if line.len() < 3 {
+        let (Some(code), Some(path)) = (line.get(..2), line.get(3..)) else {
             continue;
-        }
-        let xy = &line[..2];
-        let path_part = line[3..].trim();
-        if path_part.is_empty() {
-            continue;
-        }
-        let path = rename_path(path_part);
-        let kind = status_kind(xy);
-        entries.push(GitStatusEntry { path, kind });
+        };
+        // The former path of a renamed or copied file is an entry of its own.
+        let from = code.contains(['R', 'C']).then(|| lines.next()).flatten();
+        found.entries.push(GitStatusEntry {
+            path: path.to_string(),
+            kind: status_kind(code),
+            code: code.to_string(),
+            from: from.map(str::to_string),
+        });
     }
-
-    GitStatus {
-        branch,
-        entries,
-        upstream,
-    }
+    found
 }
 
 fn parse_branch_header(rest: &str) -> (String, Option<GitUpstream>) {
@@ -234,15 +255,6 @@ fn parse_ahead_behind(rest: &str) -> (usize, usize) {
         }
     }
     (ahead, behind)
-}
-
-fn rename_path(path_part: &str) -> String {
-    // `old -> new` or quoted forms; take the destination when renaming.
-    if let Some((_, new)) = path_part.split_once(" -> ") {
-        new.trim().trim_matches('"').to_string()
-    } else {
-        path_part.trim_matches('"').to_string()
-    }
 }
 
 fn status_kind(xy: &str) -> GitStatusKind {
@@ -460,8 +472,8 @@ const MAX_STAGE_BYTES: usize = 256 * 1024;
 fn read_conflicts(git: &StdGit, repo: &str) -> Result<GitConflictState, PortError> {
     // With -z the names come as they are, also those with other letters than ASCII.
     let out = git.run_bytes(repo, &["status", "--porcelain=v1", "-b", "-z"])?;
-    let out = String::from_utf8_lossy(&out).replace('\0', "\n");
-    let mut files = parse_unmerged_files(&out);
+    let out = String::from_utf8_lossy(&out);
+    let mut files = parse_unmerged_files(&out.replace('\0', "\n"));
     let marker = conflict_kind_from_markers(git, repo);
     if files.is_empty() && marker.is_none() {
         return Ok(GitConflictState::default());
@@ -636,6 +648,38 @@ fn refuse<T>(reason: &str) -> Result<T, PortError> {
     Err(PortError::Other(reason.into()))
 }
 
+/// See [`GitPort::index_entry`].
+fn index_entry(git: &StdGit, repo: &str, rel: &str) -> Result<Option<String>, PortError> {
+    let args = ["--literal-pathspecs", "ls-files", "-s", "-z", "--", rel];
+    let listed = git.run_bytes(repo, &args)?;
+    Ok(stage_entries(&listed)
+        .into_iter()
+        .find(|entry| entry.path == rel.as_bytes() && entry.stage == "0")
+        .map(|entry| entry.version))
+}
+
+/// One line of `git ls-files -s -z`.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct StageEntry {
+    /// Mode and object.
+    pub version: String,
+    pub stage: String,
+    pub path: Vec<u8>,
+}
+
+pub(crate) fn stage_entries(listed: &[u8]) -> Vec<StageEntry> {
+    let parse = |entry: &[u8]| {
+        let tab = entry.iter().position(|byte| *byte == b'\t')?;
+        let (version, stage) = std::str::from_utf8(&entry[..tab]).ok()?.rsplit_once(' ')?;
+        Some(StageEntry {
+            version: version.to_string(),
+            stage: stage.to_string(),
+            path: entry[tab + 1..].to_vec(),
+        })
+    };
+    listed.split(|byte| *byte == 0).filter_map(parse).collect()
+}
+
 /// See [`GitPort::confirm_conflict`]; also right before a file is staged.
 pub(crate) fn confirm_conflict(git: &StdGit, repo: &str, rel: &str) -> Result<(), PortError> {
     if conflict_path_out_of_scope(rel) || rel.starts_with('/') || rel.contains(':') {
@@ -729,13 +773,8 @@ mod parse_tests {
 
     #[test]
     fn porcelain_parses_branch_and_entries() {
-        let text = "\
-## feature/x...origin/feature/x
- M src/a.rs
-A  new.txt
-?? scratch.md
-R  old.rs -> renamed.rs
-";
+        let text = "## feature/x...origin/feature/x\0 M src/a.rs\0A  new.txt\0?? scratch.md\0\
+                    R  renamed.rs\0old.rs\0";
         let st = parse_porcelain_status(text);
         assert_eq!(st.branch.as_deref(), Some("feature/x"));
         assert_eq!(st.entries.len(), 4);

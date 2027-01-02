@@ -360,6 +360,12 @@ pub struct BatchWorkTagsArgs {
 pub struct GitEntryDto {
     pub path: String,
     pub kind: String,
+    /// The two letters of `git status --porcelain`: the index, then the worktree.
+    #[serde(default)]
+    pub code: String,
+    /// The former path of a renamed file.
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// One local branch for the branches view (read-only).
@@ -514,6 +520,21 @@ pub struct GitDiffDto {
     pub repo: String,
     pub pathspec: Option<String>,
     pub diff_text: String,
+    /// SHA-256 of the file from right before the diff; `None` when its hunks cannot be staged.
+    pub content_hash: Option<String>,
+    /// Mode and blob of the file in the index that this diff was made from.
+    pub index_entry: Option<String>,
+    /// The hunks that can be staged one by one.
+    pub hunks: Vec<GitDiffHunkDto>,
+}
+
+/// One hunk of a diff.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GitDiffHunkDto {
+    /// As git shows it.
+    pub text: String,
+    /// For `git_write_stage_hunk`.
+    pub patch: String,
 }
 
 /// Args for approval-gated commit (PD-GIT-WRITE-UI-01).
@@ -729,7 +750,7 @@ pub struct GitWriteStageFileArgs {
     pub approved: bool,
 }
 
-/// Args for approval-gated `git reset -- path` (FILE-UNSTAGE). Never commit/push/hard/`.`/force.
+/// Args for approval-gated index → HEAD for one path (FILE-UNSTAGE). Never commit/push/hard/`.`/force.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct GitWriteUnstageFileArgs {
     pub repo: Option<String>,
@@ -750,6 +771,9 @@ pub struct GitWriteStageHunkArgs {
     /// Worktree content hash (sha256 or git blob oid). Empty / mismatch → drift.
     #[serde(alias = "contentHash")]
     pub content_hash: String,
+    /// Mode and blob of the file in the index that the diff was made from, as shown.
+    #[serde(alias = "indexEntry", default)]
+    pub index_entry: String,
     /// Must be `true` after UI confirm; `false` → no mutation.
     pub approved: bool,
 }

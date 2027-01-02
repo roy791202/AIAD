@@ -249,6 +249,7 @@ mod tests {
                 entries: vec![GitStatusEntry {
                     path: "src/a.rs".into(),
                     kind: GitStatusKind::Modified,
+                    ..Default::default()
                 }],
                 upstream: None,
             },

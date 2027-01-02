@@ -65,7 +65,7 @@ pub use git_rename::{perform_git_rename_branch, GitRenameResult};
 pub use git_set_upstream::{perform_git_set_upstream, GitSetUpstreamResult};
 pub use git_stage_all::{perform_git_stage_all, GitStageAllResult};
 pub use git_stage_file::{perform_git_stage_file, GitStageFileResult};
-pub use git_stage_hunk::{perform_git_stage_hunk, GitStageHunkResult};
+pub use git_stage_hunk::{perform_git_stage_hunk, single_hunks, DiffHunk, GitStageHunkResult};
 pub use git_switch::{
     occupying_run_id, perform_git_switch, GitSwitchResult, ACTIVE_LEASE_BLOCKS_SWITCH,
 };

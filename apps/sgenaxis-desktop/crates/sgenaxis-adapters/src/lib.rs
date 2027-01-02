@@ -46,6 +46,8 @@ pub mod std_git_write;
 #[cfg(feature = "std-adapters")]
 pub mod std_git_index_commit;
 #[cfg(feature = "std-adapters")]
+mod std_git_hunk;
+#[cfg(feature = "std-adapters")]
 pub mod std_path;
 #[cfg(feature = "std-adapters")]
 pub mod std_process;

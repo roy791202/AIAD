@@ -30,6 +30,8 @@ struct SystemInvoker;
 impl GitCommandInvoker for SystemInvoker {
     fn invoke(&self, program: &str, args: &[String], stdin: Option<&[u8]>) -> Result<CommandResult, InvocationError> {
         let mut cmd = Command::new(program);
+        // Reading must not write the index, where another program can be at work.
+        cmd.env("GIT_OPTIONAL_LOCKS", "0");
         cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
         if stdin.is_some() { cmd.stdin(Stdio::piped()); }
         let mut child = cmd.spawn().map_err(|e| InvocationError::Spawn(e.to_string()))?;

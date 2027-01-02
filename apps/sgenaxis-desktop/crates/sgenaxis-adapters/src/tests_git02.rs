@@ -1887,7 +1887,7 @@ mod std_write_temp {
         w.conflict_save(repo, ".", GitWriteApproval::granted())
             .expect_err("dot add is out of scope");
         w.conflict_save(repo, "-A", GitWriteApproval::granted())
-            .expect_err("add -A is out of scope");
+            .expect_err("no such file is in conflict, and it is no option");
         w.conflict_continue(repo, GitWriteApproval::granted())
             .expect_err("unmerged continue must fail");
 
@@ -2531,7 +2531,7 @@ mod std_write_temp {
             "denied must leave untracked: {denied_st}"
         );
 
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
             w.stage_file(repo, path, GitWriteApproval::granted())
                 .expect_err("invalid path must refuse");
         }
@@ -2656,7 +2656,7 @@ mod std_write_temp {
             "denied must leave untracked: {denied_st}"
         );
 
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
             w.unstage_file(repo, path, GitWriteApproval::granted())
                 .expect_err("invalid path must refuse");
         }
@@ -2760,6 +2760,15 @@ mod std_write_temp {
         let _ = fs::remove_dir_all(&conflict);
     }
 
+    fn index_entry(repo: &str, rel: &str) -> String {
+        let out = Command::new("git")
+            .args(["-C", repo, "ls-files", "-s", "--", rel])
+            .output()
+            .unwrap();
+        let line = String::from_utf8(out.stdout).unwrap();
+        line.split(' ').take(2).collect::<Vec<_>>().join(" ")
+    }
+
     fn first_hunk_patch(full: &str) -> String {
         let mut out = String::new();
         let mut hunks = 0;
@@ -2810,9 +2819,11 @@ mod std_write_temp {
             "first hunk must not include second change: {patch}"
         );
         let hash = eluslot_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
+        // Mode and blob in the index that the diff was made from.
+        let entry = index_entry(repo, "a.txt");
         let w = StdGitWrite::new();
 
-        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::denied())
+        w.stage_hunk(repo, "a.txt", &patch, &hash, &entry, GitWriteApproval::denied())
             .expect_err("denied stage-hunk must not mutate");
         let denied_st = porcelain(repo);
         assert!(
@@ -2820,18 +2831,19 @@ mod std_write_temp {
             "denied must leave dirty a.txt: {denied_st}"
         );
 
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", ".", "-u"] {
-            w.stage_hunk(repo, path, &patch, &hash, GitWriteApproval::granted())
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
+            w.stage_hunk(repo, path, &patch, &hash, &entry, GitWriteApproval::granted())
                 .expect_err("invalid path must refuse");
         }
 
-        w.stage_hunk(repo, "a.txt", "", &hash, GitWriteApproval::granted())
+        w.stage_hunk(repo, "a.txt", "", &hash, &entry, GitWriteApproval::granted())
             .expect_err("empty patch");
         w.stage_hunk(
             repo,
             "a.txt",
             "GIT binary patch\nliteral 1\nMc$`\n",
             &hash,
+            &entry,
             GitWriteApproval::granted(),
         )
         .expect_err("binary patch");
@@ -2840,6 +2852,7 @@ mod std_write_temp {
             "a.txt",
             "diff --git a/a.txt b/b.txt\nrename from a.txt\nrename to b.txt\n@@ -1 +1 @@\n-old\n+new\n",
             &hash,
+            &entry,
             GitWriteApproval::granted(),
         )
         .expect_err("rename patch");
@@ -2848,6 +2861,7 @@ mod std_write_temp {
             "a.txt",
             "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,8 +1,8 @@\n-one\n",
             &hash,
+            &entry,
             GitWriteApproval::granted(),
         )
         .expect_err("truncated hunk");
@@ -2859,6 +2873,7 @@ mod std_write_temp {
                 "a.txt",
                 &patch,
                 &drifted_hash,
+                &entry,
                 GitWriteApproval::granted(),
             )
             .expect_err("hash mismatch is drift");
@@ -2889,6 +2904,7 @@ mod std_write_temp {
                 "a.txt",
                 &patch,
                 &hash_now,
+                &entry,
                 GitWriteApproval::granted(),
             )
             .expect_err("apply check fail is drift");
@@ -2914,7 +2930,7 @@ mod std_write_temp {
 
         fs::write(work.join("a.txt"), &dirty).unwrap();
         let hash = eluslot_spec::packet::source_sha256(&fs::read(work.join("a.txt")).unwrap());
-        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
+        w.stage_hunk(repo, "a.txt", &patch, &hash, &entry, GitWriteApproval::granted())
             .expect("approved git apply --cached");
         let staged = porcelain(repo);
         assert!(
@@ -2943,8 +2959,8 @@ mod std_write_temp {
         assert_eq!(head_of(repo), head_seed, "stage-hunk must never commit");
         assert_ne!(head_seed, head_before);
 
-        w.stage_hunk(repo, "a.txt", &patch, &hash, GitWriteApproval::granted())
-            .expect("already-applied matching hunk is success no-op");
+        w.stage_hunk(repo, "a.txt", &patch, &hash, &entry, GitWriteApproval::granted())
+            .expect_err("already there, and not staged by this call");
         assert_eq!(head_of(repo), head_seed);
 
         let conflict = make_merge_conflict();
@@ -2955,6 +2971,7 @@ mod std_write_temp {
                 "a.txt",
                 TEXT_HUNK_FALLBACK,
                 "deadbeef",
+                "100644 1",
                 GitWriteApproval::granted(),
             )
             .expect_err("conflict must fail honestly");

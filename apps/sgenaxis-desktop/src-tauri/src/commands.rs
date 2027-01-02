@@ -50,7 +50,7 @@ use eluslot_host::{
     FolderChecks, FolderFound, GuardDecisionView, GuardPacketDto,
     HostSettings, LifecyclePhase, LiveCheck, Replaces, DEFAULT_REL_PATH as UIDESIGN_DEFAULT_REL, DEFAULT_SGS_REL,
 };
-use eluslot_ports::{FileOpenPort, FileSystemPort, GitPort, GitStatusKind, GitWriteApproval, GitWritePort};
+use eluslot_ports::{FileOpenPort, FileSystemPort, GitStatusKind, GitWriteApproval, GitWritePort};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::code_import::{preview_selected, ImportPreview, ImportPreviewRequest};
@@ -74,6 +74,7 @@ use crate::dto::{
     SpecReviseArgs, SpecRevisionDto, SpecTrySetContractArgs, StartImplementationArgs, StartRunArgs,
     StartRunResult, UpsertTaskArgs, WorkItemGateArgs,
 };
+use crate::git_diff::worktree_diff;
 use crate::git_file_save::GitFiles;
 use crate::git_index_commit::{
     IndexCommitErrorDto, IndexCommitOutcomeDto, IndexCommitPreviewDto, IndexCommitRequestDto,
@@ -1857,6 +1858,8 @@ fn workbench_dto(summary: &GitWorkbenchSummary, writes_enabled: bool) -> GitWork
             .map(|e| GitEntryDto {
                 path: e.path.clone(),
                 kind: kind_label(e.kind).into(),
+                code: e.code.clone(),
+                from: e.from.clone(),
             })
             .collect(),
         recent_commits: summary
@@ -2103,22 +2106,10 @@ pub fn git_workbench_diff(
     pathspec: Option<String>,
 ) -> Result<GitDiffDto, String> {
     authorize("git_workbench_diff").map_err(|e| e.to_string())?;
-    let path = pathspec
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string);
+    let path = pathspec.filter(|s| !s.trim().is_empty());
     let root = state.inner.lock().map_err(|_| poison_host())?;
     let repo = resolve_repo(repo, root.host_settings())?;
-    let git: &dyn GitPort = root.git();
-    let diff_text = git
-        .diff(&repo, path.as_deref())
-        .map_err(|e| e.to_string())?;
-    Ok(GitDiffDto {
-        repo,
-        pathspec: path,
-        diff_text,
-    })
+    worktree_diff(root.git(), repo, path)
 }
 
 /// Read-only preview of the already-staged Index; never stages or mutates Git state.
@@ -3679,7 +3670,7 @@ fn perform_git_write_unstage_file(
     )))
 }
 
-/// Approval-gated `git reset -- path` (FILE-UNSTAGE). Never commit/push/-A/`.`/force/reset --hard.
+/// Approval-gated index → HEAD for one path (FILE-UNSTAGE). Never commit/push/-A/`.`/force/reset --hard.
 /// Distinct from unstage-all and conflict-abort.
 #[tauri::command]
 pub fn git_write_unstage_file(
@@ -3715,6 +3706,7 @@ fn perform_git_write_stage_hunk(
     path: &str,
     patch: &str,
     content_hash: &str,
+    index_entry: &str,
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     Ok(git_stage_hunk_result_dto(perform_git_stage_hunk(
@@ -3723,6 +3715,7 @@ fn perform_git_write_stage_hunk(
         path,
         patch,
         content_hash,
+        index_entry,
         approved,
     )))
 }
@@ -3751,6 +3744,7 @@ pub fn git_write_stage_hunk(
         &args.path,
         &args.patch,
         &args.content_hash,
+        &args.index_entry,
         args.approved,
     )
 }
@@ -3955,21 +3949,14 @@ pub fn git_write_pull_ff_only(
     )
 }
 
+/// Not one file below the folder. A name like `-A` is one.
 fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
-    let lower = t.to_ascii_lowercase();
-    t == "."
-        || t == ".."
-        || t == "*"
-        || t.starts_with('-')
+    t == "*"
         || t.contains('\0')
         || t.contains('\n')
         || t.contains('\\')
         || t.split('/').any(|part| part == ".." || part == ".")
-        || matches!(
-            lower.as_str(),
-            "-a" | "-u" | "--all" | "--force" | "-f" | "--"
-        )
 }
 
 fn git_files<'a>(root: &'a CompositionRoot, repo: &'a str) -> GitFiles<'a> {
@@ -3990,7 +3977,7 @@ fn perform_git_write_conflict_save(
     approved: bool,
 ) -> Result<GitWriteResultDto, String> {
     if conflict_path_out_of_scope(path) {
-        return Err("add-all/force/flag conflict paths are out of scope".into());
+        return Err(eluslot_adapters::git_write::PATH_OUTSIDE_PROJECT.into());
     }
     if path.trim().is_empty() {
         return Ok(GitWriteResultDto {
@@ -4932,6 +4919,7 @@ mod git_ui_tests {
                 entries: vec![GitStatusEntry {
                     path: "a.rs".into(),
                     kind: GitStatusKind::Modified,
+                    ..Default::default()
                 }],
                 upstream: None,
             },
@@ -6372,25 +6360,25 @@ mod git_ui_tests {
 
         let w = FakeGitWrite::new();
         let denied =
-            perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", false).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", "100644 1", false).unwrap();
         assert!(!denied.ok);
         assert!(denied.local_preserved);
         assert!(w.last_stage_hunk("/r").is_none());
 
         w.set_conflict_in_progress("/r", "Merge", &["src/a.rs"]);
         let conflict =
-            perform_git_write_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", true).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "src/a.rs", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(!conflict.ok);
         assert!(conflict.message.contains("OPERATION_IN_PROGRESS"));
         assert!(w.last_stage_hunk("/r").is_none());
 
         let w = FakeGitWrite::new();
         let invalid =
-            perform_git_write_stage_hunk(&w, "/r", "../x", TEXT_HUNK, "abc", true).unwrap();
+            perform_git_write_stage_hunk(&w, "/r", "../x", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(!invalid.ok);
         assert!(w.last_stage_hunk("/r").is_none());
 
-        let ok = perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", true).unwrap();
+        let ok = perform_git_write_stage_hunk(&w, "/r", "a.txt", TEXT_HUNK, "abc", "100644 1", true).unwrap();
         assert!(ok.ok);
         assert_eq!(ok.op, "stage-hunk");
         assert_eq!(
@@ -6682,9 +6670,9 @@ mod git_ui_tests {
         let empty = perform_git_write_conflict_save(&w, "/r", "  ", never, true).unwrap();
         assert!(!empty.ok);
         let widen = perform_git_write_conflict_save(&w, "/r", ".", never, true).unwrap_err();
-        assert!(widen.contains("out of scope"));
-        let all = perform_git_write_conflict_save(&w, "/r", "-A", never, true).unwrap_err();
-        assert!(all.contains("out of scope"));
+        assert!(widen.contains("專案內"));
+        let above = perform_git_write_conflict_save(&w, "/r", "-d/../a", never, true).unwrap_err();
+        assert!(above.contains("專案內"));
 
         let kept = || Ok(None);
         let missing = perform_git_write_conflict_save(&w, "/r", "src/a.rs", kept, true).unwrap();

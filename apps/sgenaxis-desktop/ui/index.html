@@ -753,7 +753,7 @@
               <div class="footer row">
                 <span id="git-ux-status" role="status"></span>
                 <span class="spacer"></span>
-                <span>假資料 Adapter · 不執行 Git</span>
+                <span id="git-ux-adapter">假資料 Adapter · 不執行 Git</span>
               </div>
             </div>
             <!-- 契約錨點僅供測試 id 存在；假資料 UX 自有空態，不顯示此卡 -->
@@ -773,6 +773,7 @@
           <div class="git-approve" id="git-approve" hidden role="dialog" aria-modal="true" aria-labelledby="git-approve-title">
             <h2 class="git-subhead" id="git-approve-title">審核寫入</h2>
             <p class="git-approve-lede" id="git-approve-lede">（假資料模式請用工作台內模擬核對對話框）</p>
+            <p class="git-approve-lede" id="git-approve-project"></p>
             <label class="field git-approve-field" id="git-approve-msg-wrap">
               <span>Commit message</span>
               <input type="text" id="git-approve-message" autocomplete="off" spellcheck="true" placeholder="簡短說明" aria-label="Commit message" />

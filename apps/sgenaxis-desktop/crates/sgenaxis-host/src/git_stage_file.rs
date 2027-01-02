@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn invalid_paths_refuse_without_mutation() {
         let w = FakeGitWrite::new();
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", "."] {
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
             let failed = perform_git_stage_file(&w, "/r", path, true);
             assert!(!failed.ok, "{path}");
             assert!(w.last_stage_file("/r").is_none(), "{path}");

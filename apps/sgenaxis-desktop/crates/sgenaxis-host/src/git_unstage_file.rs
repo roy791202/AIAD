@@ -1,4 +1,4 @@
-//! Gated mixed unstage-file (`git reset -- <path>` from the repo root).
+//! Gated unstage-file (index → HEAD for exactly one path).
 //! Never commit / push / `git add -A` / `git add -- .` / `reset --hard` /
 //! `--force`. Distinct from unstage-all (`git reset -- .`) and conflict-abort.
 //! In-progress merge/rebase/cherry-pick/revert fails honestly.
@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn invalid_paths_refuse_without_mutation() {
         let w = FakeGitWrite::new();
-        for path in ["", "-", "-A", "--force", "../x", "a/../b", "."] {
+        for path in ["", "../x", "a/../b", "-d/../x", "."] {
             let failed = perform_git_unstage_file(&w, "/r", path, true);
             assert!(!failed.ok, "{path}");
             assert!(w.last_unstage_file("/r").is_none(), "{path}");

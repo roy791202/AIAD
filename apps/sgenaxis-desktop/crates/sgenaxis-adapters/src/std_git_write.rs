@@ -54,25 +54,21 @@
 //! - Stage-file: `git add -- <path>` from the repo root (exactly one pathspec).
 //!   Never `.` / `-A` / commit / push / `reset --hard` / `--force`. Distinct
 //!   from conflict-save. In-progress merge/rebase/cherry-pick/revert fails
-//!   with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` paths fail honestly.
-//!   Already-staged path → success no-op. Missing path fails honestly.
-//! - Unstage-file: `git reset -- <path>` from the repo root (exactly one
-//!   pathspec; mixed reset: that path's index → HEAD). Worktree unchanged.
-//!   Never `.` / commit / push / `git add -A` / `git add -- .` /
-//!   `reset --hard` / `--force`. Distinct from unstage-all (`git reset -- .`)
-//!   and conflict-abort (`--abort`). In-progress merge/rebase/cherry-pick/
-//!   revert fails with `OPERATION_IN_PROGRESS`. Empty / `-flag` / `..` / `.`
-//!   paths fail honestly. Already-unstaged path → success no-op. Untracked
-//!   files remain untracked. Missing path fails honestly.
-//! - Stage-hunk: `git apply --cached --check -` then `git apply --cached -`
-//!   with a text hunk on stdin. Never commit / push / `git add -A` /
-//!   `git add -- .` / `reset --hard` / `--force`. Distinct from stage-file
-//!   and conflict-save. Empty / `-flag` / `..` paths fail honestly. Empty /
-//!   truncated / binary / rename patches fail honestly. Content-hash
-//!   mismatch or apply `--check` failure is patch drift (no mutation; do not
-//!   guess positions). In-progress merge/rebase/cherry-pick/revert fails
-//!   with `OPERATION_IN_PROGRESS`. Already-applied matching hunk → success
-//!   no-op when reverse `--check` succeeds.
+//!   with `OPERATION_IN_PROGRESS`. Empty / `..` paths fail honestly; a name like `-A`
+//!   is an ordinary one. Already-staged path → success no-op. Missing path fails
+//!   honestly. A file with a folder in its place: only its removal is staged.
+//! - Unstage-file: `git reset` of exactly this path, without a folder of the same name, and
+//!   of the former path of a renamed file. Git keeps `skip-worktree` and sets it outside a
+//!   sparse checkout. Worktree and every other path unchanged. Never `.` / commit / push /
+//!   `git add` / `reset --hard`. In-progress merge/rebase/
+//!   cherry-pick/revert fails with `OPERATION_IN_PROGRESS`. Empty / `..` / `.` paths fail
+//!   honestly. Already-unstaged path → success no-op. Missing path fails honestly, and so
+//!   does one whose place in the index a folder or a file of the same name has.
+//! - Stage-hunk: see [`crate::std_git_hunk`]. Refused without any change when the file or
+//!   its entry in the index is not the shown one any more, when the hunk does not fit
+//!   exactly where it says, and when it is staged already. Never commit / push / `git add` /
+//!   `reset` / `--force`. Empty / truncated / binary / rename patches fail honestly.
+//!   In-progress merge/rebase/cherry-pick/revert fails with `OPERATION_IN_PROGRESS`.
 //! - Push: one local branch to one branch of one configured remote:
 //!   `git push --no-follow-tags --no-recurse-submodules -- <remote>
 //!   refs/heads/<a>:refs/heads/<b>`, always written out in full so that user
@@ -105,10 +101,11 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use eluslot_ports::{GitWriteApproval, GitWritePort, PortError};
+use eluslot_ports::{GitPort, GitWriteApproval, GitWritePort, PortError};
 
 use crate::git_write::{git_error_redacted, GIT_WRITE_NOT_APPROVED_MSG};
-use crate::std_git::{confirm_conflict, StdGit};
+use crate::std_git::{confirm_conflict, stage_entries, StdGit};
+use crate::std_git_hunk;
 
 /// Override user config (`tagOpt`, `pruneTags`, `fetch.recurseSubmodules`) that
 /// would make a fetch write tags or other repositories.
@@ -153,38 +150,33 @@ impl StdGitWrite {
     }
 
     fn run(&self, repo: &str, args: &[&str]) -> Result<String, PortError> {
-        if repo.trim().is_empty() {
-            return Err(PortError::InvalidPath("empty git repo path".into()));
-        }
-        let output = Command::new(&self.program)
-            .arg("-C")
-            .arg(repo)
-            .args(args)
-            .output()
-            .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(
-                &format!("git {:?} exit {code}", args),
-                &stderr,
-            ));
-        }
-
-        String::from_utf8(output.stdout)
-            .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+        self.run_stdin(repo, args, "")
     }
 
     fn run_stdin(&self, repo: &str, args: &[&str], stdin: &str) -> Result<String, PortError> {
+        String::from_utf8(self.run_index(repo, None, args, stdin)?)
+            .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+    }
+
+    /// With `index` in the place of the index of the repository.
+    pub(crate) fn run_index(
+        &self,
+        repo: &str,
+        index: Option<&Path>,
+        args: &[&str],
+        stdin: &str,
+    ) -> Result<Vec<u8>, PortError> {
         if repo.trim().is_empty() {
             return Err(PortError::InvalidPath("empty git repo path".into()));
         }
-        let mut child = Command::new(&self.program)
-            .arg("-C")
-            .arg(repo)
-            .args(args)
-            .stdin(Stdio::piped())
+        let mut command = Command::new(&self.program);
+        command.arg("-C").arg(repo).args(args);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let input = if stdin.is_empty() { Stdio::null() } else { Stdio::piped() };
+        let mut child = command
+            .stdin(input)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -198,15 +190,19 @@ impl StdGitWrite {
             .wait_with_output()
             .map_err(|e| git_error_redacted(&format!("git {:?} wait", args), &e.to_string()))?;
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(
-                &format!("git {:?} exit {code}", args),
-                &stderr,
-            ));
+            return Err(Self::failed(repo, args, &output));
         }
-        String::from_utf8(output.stdout)
-            .map_err(|e| PortError::Git(crate::git_write::redact_credentials(&e.to_string())))
+        Ok(output.stdout)
+    }
+
+    fn failed(repo: &str, args: &[&str], output: &std::process::Output) -> PortError {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let held = || Path::new(repo).join(".git/index.lock").exists();
+        if stderr.contains("index.lock") && (stderr.contains("File exists") || held()) {
+            return PortError::Git(std_git_hunk::LOCKED.into());
+        }
+        let code = output.status.code().unwrap_or(-1);
+        git_error_redacted(&format!("git {:?} exit {code}", args), &stderr)
     }
 
     fn require_local_identity(name: &str, email: &str) -> Result<(), PortError> {
@@ -476,7 +472,7 @@ impl StdGitWrite {
         }
         if crate::git_write::conflict_path_out_of_scope(path) {
             return Err(PortError::Other(
-                "add-all/force/flag conflict paths are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         Ok(())
@@ -516,6 +512,63 @@ impl StdGitWrite {
             return Ok("Merge");
         }
         Err(PortError::Git("no in-progress conflict".into()))
+    }
+
+    /// No merge or the like, and no file in conflict: staging would mark it as resolved.
+    fn require_no_operation(&self, repo: &str) -> Result<(), PortError> {
+        let refuse = |reason: &str| {
+            let text = format!("{reason}沒有變更暫存區（OPERATION_IN_PROGRESS）。");
+            Err(PortError::Git(text))
+        };
+        if self.require_conflict_kind(repo).is_ok() {
+            return refuse("合併或類似的 Git 操作正在進行，請先完成或中止；");
+        }
+        if !self.run_index(repo, None, &["ls-files", "-u", "-z"], "")?.is_empty() {
+            return refuse("還有檔案在衝突狀態，請先到「衝突」解決；");
+        }
+        Ok(())
+    }
+
+    /// Exactly this path in HEAD: mode and object. `None` for a folder.
+    fn head_entry(&self, repo: &str, rel: &str) -> Result<Option<String>, PortError> {
+        if !self.rev_exists(repo, "HEAD") {
+            return Ok(None);
+        }
+        let args = ["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", rel];
+        let listed = self.run_index(repo, None, &args, "")?;
+        let found = String::from_utf8_lossy(&listed).split('\0').find_map(|entry| {
+            let (version, path) = entry.split_once('\t')?;
+            let (mode, rest) = version.split_once(' ')?;
+            let (kind, object) = rest.split_once(' ')?;
+            (path == rel && kind != "tree").then(|| format!("{mode} {object}"))
+        });
+        Ok(found)
+    }
+
+    /// A file and a folder of the same name cannot both be in the index.
+    fn require_place(&self, repo: &str, rel: &str, leaving: &[&str]) -> Result<(), PortError> {
+        let args = ["--literal-pathspecs", "ls-files", "-s", "-z", "--", rel];
+        let below = stage_entries(&self.run_index(repo, None, &args, "")?);
+        let below = below.iter().map(|entry| String::from_utf8_lossy(&entry.path));
+        let in_way = below.into_iter().find(|path| {
+            path.strip_prefix(rel).is_some_and(|rest| rest.starts_with('/'))
+                && !leaving.contains(&path.as_ref())
+        });
+        if let Some(path) = in_way {
+            return Err(PortError::Git(format!(
+                "沒有取消暫存 {rel}：暫存區裡有同名資料夾的檔案，請先取消暫存它們，例如 {path}"
+            )));
+        }
+        let git = StdGit::with_program(&self.program);
+        for (end, _) in rel.match_indices('/') {
+            let above = &rel[..end];
+            if !leaving.contains(&above) && git.index_entry(repo, above)?.is_some() {
+                return Err(PortError::Git(format!(
+                    "沒有取消暫存 {rel}：暫存區裡有同名的檔案，請先取消暫存 {above}"
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn continue_args(kind: &str) -> Result<&'static [&'static str], PortError> {
@@ -569,12 +622,7 @@ impl StdGitWrite {
             .map_err(|e| git_error_redacted(&format!("{} spawn", self.program), &e.to_string()))?;
 
         if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            let code = output.status.code().unwrap_or(-1);
-            return Err(git_error_redacted(
-                &format!("git {:?} exit {code}", args),
-                &stderr,
-            ));
+            return Err(Self::failed(repo, args, &output));
         }
 
         String::from_utf8(output.stdout)
@@ -1186,18 +1234,7 @@ impl GitWritePort for StdGitWrite {
 
     fn stage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        if self.require_conflict_kind(repo).is_ok() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: resolve or abort before stage-all".into(),
-            ));
-        }
-        let unmerged = self.run(repo, &["ls-files", "-u"])?;
-        if !unmerged.trim().is_empty() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-all to mark conflicts resolved"
-                    .into(),
-            ));
-        }
+        self.require_no_operation(repo)?;
         // Worktree-only: `git add -- .` from repo root (`git -C <repo>`).
         // Never `-A`. Never commit / push / reset --hard / --force.
         self.run(repo, &["add", "--", "."])?;
@@ -1206,18 +1243,7 @@ impl GitWritePort for StdGitWrite {
 
     fn unstage_all(&self, repo: &str, approval: GitWriteApproval) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        if self.require_conflict_kind(repo).is_ok() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: resolve or abort before unstage-all".into(),
-            ));
-        }
-        let unmerged = self.run(repo, &["ls-files", "-u"])?;
-        if !unmerged.trim().is_empty() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-all to clear conflict state"
-                    .into(),
-            ));
-        }
+        self.require_no_operation(repo)?;
         // Mixed pathspec reset from repo root: index → HEAD. Worktree unchanged.
         // Never `--hard`. Never commit / push / add -A / --force.
         self.run(repo, &["reset", "--", "."])?;
@@ -1231,30 +1257,31 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all stage paths are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
-        if self.require_conflict_kind(repo).is_ok() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: resolve or abort before stage-file".into(),
-            ));
+        self.require_no_operation(repo)?;
+        let git = StdGit::with_program(&self.program);
+        let entry = git.index_entry(repo, rel)?;
+        let found = Path::new(repo).join(rel).symlink_metadata();
+        let is_file = entry.as_ref().is_some_and(|entry| !entry.starts_with("160000 "));
+        if is_file && found.as_ref().is_ok_and(|found| found.is_dir()) {
+            // A folder has its place now: only the removed file is staged.
+            self.run(repo, &["update-index", "--force-remove", "--", rel])?;
+            return Ok(());
         }
-        let unmerged = self.run(repo, &["ls-files", "-u"])?;
-        if !unmerged.trim().is_empty() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-file to mark conflicts resolved"
-                    .into(),
-            ));
+        if entry.is_none() && found.is_err() {
+            return Err(missing(rel));
         }
-        // Worktree-only: exactly one pathspec. Never `.` / `-A`.
+        // Exactly one pathspec. Never `.` / `-A`.
         // Never commit / push / reset --hard / --force.
-        self.run(repo, &["add", "--", rel])?;
+        self.run(repo, &["--literal-pathspecs", "add", "--", rel])?;
         Ok(())
     }
 
@@ -1265,38 +1292,57 @@ impl GitWritePort for StdGitWrite {
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty unstage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all unstage paths are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
-        if self.require_conflict_kind(repo).is_ok() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: resolve or abort before unstage-file".into(),
-            ));
+        self.require_no_operation(repo)?;
+        let git = StdGit::with_program(&self.program);
+        let changed = git.status(repo)?.entries;
+        let changed = changed.into_iter().find(|entry| entry.path == rel);
+        // A renamed file is two changes of the index: the new path and the former one.
+        let renamed = changed.filter(|entry| entry.code.starts_with('R'));
+        let former = renamed.and_then(|entry| entry.from);
+        let mut changes = Vec::new();
+        let mut known = Path::new(repo).join(rel).symlink_metadata().is_ok();
+        for path in [Some(rel), former.as_deref()].into_iter().flatten() {
+            let (now, head) = (git.index_entry(repo, path)?, self.head_entry(repo, path)?);
+            known |= now.is_some() || head.is_some();
+            if now != head {
+                changes.push((path, head.is_some()));
+            }
         }
-        let unmerged = self.run(repo, &["ls-files", "-u"])?;
-        if !unmerged.trim().is_empty() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: unmerged paths; do not use unstage-file to clear conflict state"
-                    .into(),
-            ));
+        if !known {
+            return Err(missing(rel));
         }
-        let present = Path::new(repo).join(rel).exists()
-            || !self.run(repo, &["ls-files", "--", rel])?.trim().is_empty();
-        if !present {
-            return Err(PortError::Git(format!(
-                "pathspec '{rel}' did not match any files"
-            )));
+        // The ones that HEAD does not have leave the index; the others come back.
+        let leaving = changes.iter().filter(|change| !change.1);
+        let leaving: Vec<&str> = leaving.map(|change| change.0).collect();
+        for (path, _) in changes.iter().filter(|change| change.1) {
+            self.require_place(repo, path, &leaving)?;
         }
-        // Mixed pathspec reset: that path's index → HEAD. Worktree unchanged.
+        // These paths: index → HEAD. Worktree unchanged, and every other path too.
         // Never `--hard`. Never commit / push / add -A / `.` / --force.
-        self.run(repo, &["reset", "--", rel])?;
-        Ok(())
+        let files: Vec<&str> = changes.iter().map(|change| change.0).collect();
+        let inside = |file: &str, folder: &str| {
+            file.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
+        };
+        match files[..] {
+            [] => Ok(()),
+            [added, removed] if inside(added, removed) || inside(removed, added) => {
+                std_git_hunk::unstage_nested_rename(self, repo, added, removed)
+            }
+            _ => {
+                let args = std_git_hunk::reset_only(&files);
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                self.run(repo, &args).map(|_| ())
+            }
+        }
     }
 
     fn stage_hunk(
@@ -1305,16 +1351,17 @@ impl GitWritePort for StdGitWrite {
         path: &str,
         patch: &str,
         content_hash: &str,
+        index_entry: &str,
         approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Self::require_approval(approval)?;
-        let rel = path.trim();
-        if rel.is_empty() {
+        let rel = path;
+        if rel.trim().is_empty() {
             return Err(PortError::Other("empty stage path".into()));
         }
         if crate::git_write::stage_file_path_out_of_scope(rel) {
             return Err(PortError::Other(
-                "flag/traversal/all stage paths are out of scope".into(),
+                crate::git_write::PATH_OUTSIDE_PROJECT.into(),
             ));
         }
         if content_hash.trim().is_empty() {
@@ -1328,21 +1375,13 @@ impl GitWritePort for StdGitWrite {
                 "patch path does not match selected file".into(),
             ));
         }
-        if self.require_conflict_kind(repo).is_ok() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: resolve or abort before stage-hunk".into(),
-            ));
-        }
-        let unmerged = self.run(repo, &["ls-files", "-u"])?;
-        if !unmerged.trim().is_empty() {
-            return Err(PortError::Git(
-                "OPERATION_IN_PROGRESS: unmerged paths; do not use stage-hunk to mark conflicts resolved"
-                    .into(),
-            ));
-        }
+        self.require_no_operation(repo)?;
         let worktree = Path::new(repo).join(rel);
         let bytes = fs::read(&worktree)
-            .map_err(|e| PortError::Git(format!("cannot read worktree path '{rel}': {e}")))?;
+            .map_err(|e| match e.kind() {
+                ErrorKind::NotFound => missing(rel),
+                _ => PortError::Git(format!("無法讀取 {rel}，沒有暫存（{e}）。")),
+            })?;
         if bytes.contains(&0) {
             return Err(PortError::Git("binary hunks are disabled".into()));
         }
@@ -1354,28 +1393,10 @@ impl GitWritePort for StdGitWrite {
         let hash_ok = content_hash.eq_ignore_ascii_case(&sha) || content_hash.trim() == oid.trim();
         if !hash_ok {
             return Err(PortError::Git(
-                "patch drift: content hash mismatch; no mutation".into(),
+                "檔案在顯示之後已變更，沒有暫存；請看過新的差異再試（patch drift）。".into(),
             ));
         }
-        match self.run_stdin(repo, &["apply", "--cached", "--check", "-"], patch) {
-            Ok(_) => {}
-            Err(_) => {
-                // Already-applied matching hunk: reverse check succeeds → no-op.
-                if self
-                    .run_stdin(
-                        repo,
-                        &["apply", "--cached", "--reverse", "--check", "-"],
-                        patch,
-                    )
-                    .is_ok()
-                {
-                    return Ok(());
-                }
-                return Err(PortError::Git("patch drift refused; no mutation".into()));
-            }
-        }
-        self.run_stdin(repo, &["apply", "--cached", "-"], patch)?;
-        Ok(())
+        std_git_hunk::stage(self, repo, rel, patch, index_entry)
     }
 
     fn conflict_save(
@@ -1505,38 +1526,32 @@ impl GitWritePort for StdGitWrite {
     }
 }
 
+fn missing(rel: &str) -> PortError {
+    PortError::Git(format!("找不到 {rel}，沒有變更；請重新整理。"))
+}
+
+/// Every name in the patch has to be `rel`, in the form that `GitPort::diff` gives.
 fn patch_targets_other_path(patch: &str, rel: &str) -> bool {
-    let mut saw_path = false;
-    for line in patch.lines() {
-        if let Some(rest) = line.strip_prefix("diff --git ") {
-            saw_path = true;
-            let parts: Vec<&str> = rest.split_whitespace().collect();
-            if parts.len() >= 2 {
-                let a = parts[0].trim_start_matches("a/");
-                let b = parts[1].trim_start_matches("b/");
-                if a != rel || b != rel {
-                    return true;
-                }
-            }
-        }
-        if let Some(rest) = line.strip_prefix("--- ") {
-            if rest != "/dev/null" {
-                saw_path = true;
-                let p = rest.trim_start_matches("a/");
-                if p != rel {
-                    return true;
-                }
-            }
-        }
-        if let Some(rest) = line.strip_prefix("+++ ") {
-            if rest != "/dev/null" {
-                saw_path = true;
-                let p = rest.trim_start_matches("b/");
-                if p != rel {
-                    return true;
-                }
+    let Some(headers) = crate::git_write::patch_headers(patch) else {
+        return true;
+    };
+    let expected = [
+        ("diff --git ", format!("a/{rel} b/{rel}")),
+        ("--- ", format!("a/{rel}")),
+        ("+++ ", format!("b/{rel}")),
+    ];
+    let mut named = false;
+    for line in headers {
+        for (start, name) in &expected {
+            // Git puts a tab after a name with spaces.
+            let found = line.strip_prefix(start);
+            let found = found.map(|name| name.strip_suffix('\t').unwrap_or(name));
+            match found {
+                Some("/dev/null") | None => {}
+                Some(found) if found == name => named = true,
+                Some(_) => return true,
             }
         }
     }
-    !saw_path
+    !named
 }

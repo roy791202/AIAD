@@ -351,99 +351,66 @@ pub(crate) fn remote_url_out_of_scope(value: &str) -> bool {
         })
 }
 
-/// Paths that would become flags or widen `git add` / `git reset` beyond one selected file.
+/// Paths that are not one file below the folder.
 pub(crate) fn stage_file_path_out_of_scope(value: &str) -> bool {
     conflict_path_out_of_scope(value)
 }
 
+/// A path that is refused before git is asked.
+pub const PATH_OUTSIDE_PROJECT: &str = "只接受專案內單一檔案的路徑，沒有變更。";
+
+pub(crate) const HUNK_ALREADY_STAGED: &str = "這個區塊已經在暫存區，這次沒有暫存任何內容。";
+
 /// Hunk patches that must be refused before `git apply` (empty / binary / rename / truncated).
 pub(crate) fn stage_hunk_patch_refused(patch: &str) -> Option<&'static str> {
-    let t = patch.trim();
-    if t.is_empty() {
+    if patch.trim().is_empty() {
         return Some("empty patch");
     }
-    if t.contains('\0') {
+    if patch.contains('\0') {
         return Some("binary hunks are disabled");
     }
-    let lower = t.to_ascii_lowercase();
-    if lower.contains("git binary patch")
-        || lower.contains("binary files ")
-        || t.lines()
-            .any(|line| line.starts_with("delta ") && line.contains("GIT"))
-    {
-        return Some("binary hunks are disabled");
-    }
-    if t.lines().any(|line| {
-        let s = line.trim_start();
-        s.starts_with("rename from") || s.starts_with("rename to")
-    }) {
-        return Some("rename hunks are disabled");
-    }
-    if !t.contains("@@") {
+    let Some(headers) = patch_headers(patch) else {
         return Some("truncated hunk");
+    };
+    for line in headers {
+        let lower = line.to_ascii_lowercase();
+        if lower.starts_with("git binary patch") || lower.starts_with("binary files ") {
+            return Some("binary hunks are disabled");
+        }
+        if lower.starts_with("rename from") || lower.starts_with("rename to") {
+            return Some("rename hunks are disabled");
+        }
     }
-    if hunk_line_counts_truncated(t) {
+    if !patch.lines().any(|line| line.starts_with("@@ ")) {
         return Some("truncated hunk");
     }
     None
 }
 
-fn hunk_line_counts_truncated(patch: &str) -> bool {
-    let mut pending_old: Option<usize> = None;
-    let mut pending_new: Option<usize> = None;
-    let mut old_seen = 0usize;
-    let mut new_seen = 0usize;
-    let mut in_hunk = false;
-    for line in patch.lines() {
-        if line.starts_with("@@") {
-            if in_hunk && hunk_counts_short(pending_old, pending_new, old_seen, new_seen) {
-                return true;
+/// The lines of a patch outside its hunks: the text of a hunk can look like any of them.
+/// `None` when a hunk has fewer lines than it says.
+pub(crate) fn patch_headers(patch: &str) -> Option<Vec<&str>> {
+    let mut headers = Vec::new();
+    let (mut old, mut new) = (0usize, 0usize);
+    for line in patch.split_terminator('\n') {
+        if old + new == 0 {
+            if line.starts_with("@@ ") {
+                (old, new) = parse_hunk_header_counts(line)?;
+            } else {
+                headers.push(line);
             }
-            let (old_n, new_n) = match parse_hunk_header_counts(line) {
-                Some(v) => v,
-                None => return true,
-            };
-            pending_old = Some(old_n);
-            pending_new = Some(new_n);
-            old_seen = 0;
-            new_seen = 0;
-            in_hunk = true;
-            continue;
-        }
-        if !in_hunk {
-            continue;
-        }
-        if line.starts_with("diff --git") || line.starts_with("--- ") || line.starts_with("+++ ") {
-            if hunk_counts_short(pending_old, pending_new, old_seen, new_seen) {
-                return true;
-            }
-            in_hunk = false;
             continue;
         }
         match line.as_bytes().first() {
             Some(b'\\') => {}
-            Some(b' ') => {
-                old_seen += 1;
-                new_seen += 1;
-            }
-            Some(b'-') => old_seen += 1,
-            Some(b'+') => new_seen += 1,
-            _ => {}
+            Some(b'-') => old = old.checked_sub(1)?,
+            Some(b'+') => new = new.checked_sub(1)?,
+            // Without its space with `diff.suppressBlankEmpty`.
+            Some(b' ') | None => (old, new) = (old.checked_sub(1)?, new.checked_sub(1)?),
+            _ => return None,
         }
     }
-    in_hunk && hunk_counts_short(pending_old, pending_new, old_seen, new_seen)
-}
-
-fn hunk_counts_short(
-    pending_old: Option<usize>,
-    pending_new: Option<usize>,
-    old_seen: usize,
-    new_seen: usize,
-) -> bool {
-    match (pending_old, pending_new) {
-        (Some(o), Some(n)) => old_seen < o || new_seen < n,
-        _ => true,
-    }
+    (old + new == 0).then_some(headers)
 }
 
 fn parse_hunk_header_counts(header: &str) -> Option<(usize, usize)> {
@@ -464,23 +431,16 @@ fn hunk_side_count(token: &str) -> Option<usize> {
     }
 }
 
-/// Paths that would become flags or widen `git add` beyond one conflicted file.
+/// Paths that are not one file below the folder. A name like `-A` is one: every call gives the
+/// path after `--`, and as a literal one.
 pub(crate) fn conflict_path_out_of_scope(value: &str) -> bool {
     let t = value.trim();
-    let lower = t.to_ascii_lowercase();
     t.is_empty()
-        || t == "."
-        || t == ".."
         || t == "*"
-        || t.starts_with('-')
         || t.contains('\0')
         || t.contains('\n')
         || t.contains('\\')
         || t.split('/').any(|part| part == ".." || part == ".")
-        || matches!(
-            lower.as_str(),
-            "-a" | "-u" | "--all" | "--force" | "-f" | "--"
-        )
 }
 
 /// Text that a merge left in a file for somebody to resolve.
@@ -746,6 +706,7 @@ impl GitWritePort for GatedGitWrite {
         _path: &str,
         _patch: &str,
         _content_hash: &str,
+        _index_entry: &str,
         _approval: GitWriteApproval,
     ) -> Result<(), PortError> {
         Err(PortError::PermissionDenied(GIT_WRITE_GATED_MSG.into()))

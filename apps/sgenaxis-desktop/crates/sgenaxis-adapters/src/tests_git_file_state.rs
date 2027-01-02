@@ -8,7 +8,9 @@ mod tests {
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use eluslot_ports::{GitConflictFile, GitPort, GitWriteApproval, GitWritePort};
+    use eluslot_ports::{
+        GitConflictFile, GitIndexCommitPort, GitPort, GitWriteApproval, GitWritePort,
+    };
     use eluslot_spec::packet::source_sha256;
 
     use crate::text_form::MAX_TEXT_BYTES;
@@ -104,6 +106,68 @@ mod tests {
         }
     }
 
+    impl Repo {
+        /// Path, code and former path of every changed file.
+        fn status(&self) -> Vec<(String, String, Option<String>)> {
+            let found = StdGit::new().status(self.path()).unwrap().entries;
+            let mut all: Vec<_> = found
+                .into_iter()
+                .map(|e| (e.path, e.code, e.from))
+                .collect();
+            all.sort();
+            all
+        }
+
+        fn unstage(&self, rel: &str) -> Result<(), String> {
+            let done =
+                StdGitWrite::new().unstage_file(self.path(), rel, GitWriteApproval::granted());
+            done.map_err(|e| e.to_string())
+        }
+
+        fn stage(&self, rel: &str) -> Result<(), String> {
+            let done = StdGitWrite::new().stage_file(self.path(), rel, GitWriteApproval::granted());
+            done.map_err(|e| e.to_string())
+        }
+
+        /// Stages the whole diff that git gives for this file.
+        fn stage_patch(&self, rel: &str) -> Result<(), String> {
+            let patch = StdGit::new().diff(self.path(), Some(rel)).unwrap();
+            let digest = source_sha256(&fs::read(self.0.join(rel)).unwrap());
+            self.stage_shown(rel, &patch, &digest, &self.entry(rel))
+        }
+
+        fn stage_shown(
+            &self,
+            rel: &str,
+            patch: &str,
+            digest: &str,
+            entry: &str,
+        ) -> Result<(), String> {
+            let write = StdGitWrite::new();
+            let approval = GitWriteApproval::granted();
+            let done = write.stage_hunk(self.path(), rel, patch, digest, entry, approval);
+            done.map_err(|e| e.to_string())
+        }
+
+        /// Mode and blob in the index; empty without an entry.
+        fn entry(&self, rel: &str) -> String {
+            let found = StdGit::new().index_entry(self.path(), rel).unwrap();
+            found.unwrap_or_default()
+        }
+
+        fn index_bytes(&self) -> Vec<u8> {
+            fs::read(self.0.join(".git/index")).unwrap()
+        }
+
+        fn staged_names(&self) -> String {
+            self.git(&["diff", "--cached", "--name-status", "--no-renames", "-z"])
+                .replace('\0', " ")
+        }
+    }
+
+    /// A path, the change that is staged, and the codes that are left without it.
+    type Unstaged<'a> = (&'a str, &'a dyn Fn(), &'a [&'a str]);
+
     /// The contents of a file on one side of a merge.
     type Side<'a> = Option<&'a [u8]>;
     /// A file with its contents in `main` and in the merged branch.
@@ -163,7 +227,6 @@ mod tests {
             "./a.txt",
             "b\\a.txt",
             "/a.txt",
-            "-A",
             "a.txt:s",
             "a\nb",
             &absolute,
@@ -402,6 +465,718 @@ mod tests {
             let found = settings();
             assert!(found.ignore_note.contains(why), "{}", found.ignore_note);
             assert_eq!(found.ignore, "", "no changed text to save");
+        }
+    }
+
+    #[test]
+    fn files_are_shown_as_git_reports_them() {
+        let repo = Repo::new();
+        let long = "1\n2\n3\n4\n5\n6\n7\n8\n";
+        for rel in [
+            "edit.txt",
+            "both.txt",
+            "gone.txt",
+            "removed.txt",
+            "old 名.txt",
+            "again.txt",
+        ] {
+            repo.write(rel, format!("{rel}\n{long}"));
+        }
+        repo.write("staged.txt", "x\n");
+        repo.commit();
+        repo.write("edit.txt", "1\n");
+        repo.write("staged.txt", "y\n");
+        repo.write("both.txt", "1\n");
+        repo.write(" new 檔.txt", "1\n");
+        repo.write("twice.txt", "1\n");
+        repo.git(&["add", "staged.txt", "both.txt", " new 檔.txt", "twice.txt"]);
+        repo.write("both.txt", "2\n");
+        repo.write("twice.txt", "2\n");
+        repo.git(&["rm", "-q", "gone.txt"]);
+        fs::remove_file(repo.0.join("removed.txt")).unwrap();
+        fs::create_dir(repo.0.join("新 夾")).unwrap();
+        repo.git(&["mv", "old 名.txt", "新 夾/new 名.txt"]);
+        repo.git(&["mv", "again.txt", "moved.txt"]);
+        repo.write("moved.txt", format!("again.txt\n{long}9\n"));
+        repo.write("中文 檔.txt", "x");
+        let expected = [
+            (" new 檔.txt", "A ", None),
+            ("both.txt", "MM", None),
+            ("edit.txt", " M", None),
+            ("gone.txt", "D ", None),
+            ("moved.txt", "RM", Some("again.txt")),
+            ("removed.txt", " D", None),
+            ("staged.txt", "M ", None),
+            ("twice.txt", "AM", None),
+            ("中文 檔.txt", "??", None),
+            ("新 夾/new 名.txt", "R ", Some("old 名.txt")),
+        ];
+        let expected = expected.map(|(path, code, from)| {
+            (path.to_string(), code.to_string(), from.map(str::to_string))
+        });
+        assert_eq!(repo.status(), expected);
+
+        let repo = Repo::conflict(&[("a.txt", OURS, THEIRS), ("b.txt", None, THEIRS)]);
+        let codes: Vec<_> = repo.status().into_iter().map(|found| found.1).collect();
+        assert_eq!(codes, ["UU", "DU"]);
+    }
+
+    #[test]
+    fn one_file_is_unstaged_and_the_others_stay() {
+        let repo = Repo::new();
+        let long = "1\n2\n3\n4\n5\n6\n7\n8\n";
+        repo.write("keep.txt", "x");
+        repo.write("gone 檔.txt", "x");
+        repo.write("old.txt", long);
+        repo.write("1.txt", "x");
+        repo.write("[1].txt", "x");
+        repo.commit();
+        let cases: [Unstaged; 5] = [
+            (
+                "gone 檔.txt",
+                &|| fs::remove_file(repo.0.join("gone 檔.txt")).unwrap(),
+                &[" D"],
+            ),
+            (" new.txt", &|| repo.write(" new.txt", "x"), &["??"]),
+            ("[1].txt", &|| repo.write("[1].txt", "y"), &[" M"]),
+            (
+                "new name.txt",
+                &|| fs::rename(repo.0.join("old.txt"), repo.0.join("new name.txt")).unwrap(),
+                &["??", " D"],
+            ),
+            ("中文/檔.txt", &|| repo.write("中文/檔.txt", "x"), &["??"]),
+        ];
+        for (rel, change, left) in cases {
+            repo.write("keep.txt", "changed");
+            repo.write("1.txt", "changed");
+            change();
+            repo.git(&["add", "-A"]);
+            repo.unstage(rel).unwrap();
+            assert_eq!(repo.staged_names(), "M 1.txt M keep.txt ", "{rel}");
+            let mut codes: Vec<_> = repo.status().into_iter().map(|found| found.1).collect();
+            codes.retain(|code| code != "M ");
+            assert_eq!(codes, left, "{rel}");
+            repo.git(&["reset", "-q", "--hard"]);
+            repo.git(&["clean", "-q", "-fd"]);
+        }
+        assert!(repo.unstage("no such.txt").is_err());
+
+        let fresh = Repo::new();
+        fresh.write("a.txt", "x");
+        fresh.write("b.txt", "x");
+        fresh.git(&["add", "-A"]);
+        fresh.unstage("a.txt").unwrap();
+        assert_eq!(fresh.git(&["ls-files"]), "b.txt\n");
+    }
+
+    #[test]
+    fn exactly_the_named_file_is_shown() {
+        let repo = Repo::new();
+        repo.write("[1].txt", "x\n");
+        repo.write("1.txt", "x\n");
+        repo.commit();
+        repo.write("[1].txt", "y\n");
+        repo.write("1.txt", "z\n");
+        let shown = StdGit::new().diff(repo.path(), Some("[1].txt")).unwrap();
+        assert!(shown.contains("+y") && !shown.contains("+z"), "{shown}");
+    }
+
+    #[test]
+    fn exactly_the_named_file_is_staged() {
+        let repo = Repo::new();
+        for rel in [" x.txt", "x.txt", "[1].txt", "1.txt"] {
+            repo.write(rel, "x");
+        }
+        repo.stage(" x.txt").unwrap();
+        repo.stage("[1].txt").unwrap();
+        assert_eq!(repo.staged_names(), "A  x.txt A [1].txt ");
+    }
+
+    #[test]
+    fn a_text_patch_of_git_is_staged_for_every_name_content_and_setting() {
+        let settings = [
+            ("diff.noprefix", "true"),
+            ("diff.mnemonicPrefix", "true"),
+            ("color.ui", "always"),
+            ("apply.whitespace", "fix"),
+            ("diff.suppressBlankEmpty", "true"),
+            ("core.autocrlf", "true"),
+        ];
+        let contents = [
+            ("-- a\n-- b\n", "-- c\n++ d\n"),
+            ("a\n\n\n", "b\n\n\n"),
+            (
+                "a\n",
+                "a \n\tbinary files here\nrename from x\nGIT binary patch\n",
+            ),
+            ("a\r\nb\r\n", "a\r\nc\r\n"),
+            ("a", "b"),
+            ("甲\n", "乙\n"),
+        ];
+        for configured in [false, true] {
+            let repo = Repo::new();
+            let names = ["a.txt", " 中文 檔.txt", "a/a/x y.txt", "[1].txt"];
+            let files = names.iter().flat_map(|name| {
+                let each = contents.iter().enumerate();
+                each.map(move |(n, text)| (format!("{name}{n}"), text))
+            });
+            let files: Vec<_> = files.collect();
+            files.iter().for_each(|(rel, text)| repo.write(rel, text.0));
+            repo.commit();
+            for (key, value) in settings.iter().filter(|_| configured) {
+                repo.git(&["config", key, value]);
+            }
+            files.iter().for_each(|(rel, text)| repo.write(rel, text.1));
+            for (rel, text) in &files {
+                let staged = repo.stage_patch(rel);
+                staged.unwrap_or_else(|e| panic!("{rel:?} {text:?} {configured}: {e}"));
+                let left = repo.git(&["--literal-pathspecs", "diff", "--name-only", "--", rel]);
+                assert_eq!(left, "", "{rel:?} {text:?} {configured}");
+            }
+            let staged = repo.git(&["diff", "--cached", "--name-only"]);
+            assert_eq!(staged.lines().count(), files.len());
+        }
+    }
+
+    #[test]
+    fn a_hunk_of_a_file_that_changed_is_refused_in_the_language_of_the_user() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.write("b.txt", "1\n");
+        repo.commit();
+        repo.write("a.txt", "2\n");
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let seen = source_sha256(b"2\n");
+        let entry = repo.entry("a.txt");
+        let stage =
+            |rel: &str, digest: &str| repo.stage_shown(rel, &patch, digest, &entry).unwrap_err();
+        repo.write("a.txt", "3\n");
+        let error = stage("a.txt", &seen);
+        assert!(error.contains("檔案在顯示之後已變更"), "{error}");
+        repo.git(&["add", "a.txt"]);
+        repo.write("a.txt", "2\n");
+        let error = stage("a.txt", &seen);
+        assert!(error.contains("暫存區在顯示之後已變更"), "{error}");
+        assert_eq!(repo.git(&["show", ":a.txt"]), "3\n");
+        // The patch names another file, where it would fit.
+        repo.git(&["reset", "-q", "a.txt"]);
+        repo.write("b.txt", "2\n");
+        let error = stage("b.txt", &seen);
+        assert!(error.contains("does not match"), "{error}");
+        assert_eq!(repo.staged_names(), "");
+    }
+
+    /// The same lines many times, so that a hunk fits at other places too.
+    fn same(changes: &[(usize, &str)]) -> String {
+        let line = |n| match changes.iter().find(|(at, _)| *at == n) {
+            Some((_, new)) => new.to_string(),
+            None => format!("same {}\n", n % 10),
+        };
+        (0..60).map(line).collect()
+    }
+
+    #[test]
+    fn a_hunk_is_only_staged_over_the_index_that_was_shown() {
+        let repo = Repo::new();
+        repo.write("a.txt", same(&[]));
+        repo.commit();
+        let wanted = same(&[(40, "new\n")]);
+        let moved = same(&[(3, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n")]);
+        repo.write("a.txt", &wanted);
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let digest = source_sha256(wanted.as_bytes());
+        let entry = repo.entry("a.txt");
+        let outside: [(&str, &dyn Fn()); 5] = [
+            ("暫存區在顯示之後已變更", &|| {
+                repo.write("a.txt", &moved);
+                repo.git(&["add", "a.txt"]);
+                repo.write("a.txt", &wanted);
+            }),
+            ("暫存區在顯示之後已變更", &|| {
+                repo.git(&["update-index", "--chmod=+x", "a.txt"]);
+            }),
+            ("暫存區在顯示之後已變更", &|| {
+                repo.git(&["rm", "-q", "--cached", "a.txt"]);
+            }),
+            ("已經在暫存區", &|| {
+                repo.git(&["add", "a.txt"]);
+            }),
+            // Another change was staged together with this one.
+            ("暫存區在顯示之後已變更", &|| {
+                repo.write("a.txt", same(&[(5, "more\n"), (40, "new\n")]));
+                repo.git(&["add", "a.txt"]);
+                repo.write("a.txt", &wanted);
+            }),
+        ];
+        for (n, (why, change)) in outside.iter().enumerate() {
+            change();
+            let before = repo.index_bytes();
+            let error = repo.stage_shown("a.txt", &patch, &digest, &entry);
+            let error = error.expect_err(&format!("{n}"));
+            assert!(error.contains(why), "{n}: {error}");
+            assert!(repo.index_bytes() == before, "{n}: the index stays");
+            repo.git(&["reset", "-q"]);
+        }
+        let error = repo.stage_shown("a.txt", &patch, &digest, "").unwrap_err();
+        assert!(error.contains("暫存區"), "{error}");
+        repo.stage_shown("a.txt", &patch, &digest, &entry).unwrap();
+        assert_eq!(repo.git(&["show", ":a.txt"]), wanted);
+        // The same again: it is there, but not because of this.
+        let error = repo.stage_shown("a.txt", &patch, &digest, &entry);
+        assert!(error.unwrap_err().contains("已經在暫存區"));
+    }
+
+    #[test]
+    fn a_hunk_that_is_staged_with_or_without_the_others_is_named() {
+        let repo = Repo::new();
+        repo.write("a.txt", same(&[]));
+        repo.commit();
+        let (first, both) = (same(&[(5, "new\n")]), same(&[(5, "new\n"), (40, "new\n")]));
+        repo.write("a.txt", &both);
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let second = patch.match_indices("@@ -").nth(1).unwrap().0;
+        let digest = source_sha256(both.as_bytes());
+        let entry = repo.entry("a.txt");
+        for staged in [&first, &both] {
+            repo.write("a.txt", staged);
+            repo.git(&["add", "a.txt"]);
+            repo.write("a.txt", &both);
+            let error = repo.stage_shown("a.txt", &patch[..second], &digest, &entry);
+            let error = error.unwrap_err();
+            assert!(error.contains("已經在暫存區"), "{error}");
+            assert_eq!(&repo.git(&["show", ":a.txt"]), staged);
+        }
+    }
+
+    #[test]
+    fn a_file_that_git_was_told_to_leave_alone_meanwhile_is_not_staged() {
+        for flag in ["--skip-worktree", "--assume-unchanged"] {
+            let repo = Repo::new();
+            repo.write("a.txt", "1\n");
+            repo.commit();
+            repo.write("a.txt", "2\n");
+            let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+            repo.git(&["update-index", flag, "a.txt"]);
+            let before = repo.index_bytes();
+            let digest = source_sha256(b"2\n");
+            let error = repo.stage_shown("a.txt", &patch, &digest, &repo.entry("a.txt"));
+            let error = error.expect_err(flag);
+            assert!(error.contains("暫存區在顯示之後已變更"), "{error}");
+            assert!(repo.index_bytes() == before, "{flag}");
+        }
+    }
+
+    #[test]
+    fn a_rename_is_not_unstaged_over_a_file_that_came_meanwhile() {
+        let repo = Repo::new();
+        repo.write("f", "1\n");
+        repo.commit();
+        fs::remove_file(repo.0.join("f")).unwrap();
+        repo.write("f/a", "1\n");
+        repo.write("f/b", "other\n");
+        repo.git(&["add", "-A"]);
+        let before = repo.index_bytes();
+        let git = StdGitWrite::new();
+        let done = crate::std_git_hunk::unstage_nested_rename(&git, repo.path(), "f/a", "f");
+        assert!(done.unwrap_err().to_string().contains("已變更"));
+        assert!(repo.index_bytes() == before);
+    }
+
+    #[test]
+    fn nobody_else_writes_the_index_while_a_hunk_is_staged() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.write("b.txt", "1\n");
+        repo.commit();
+        repo.write("a.txt", "2\n");
+        repo.write("b.txt", "2\n");
+        // Git runs this after it has written an index; here it is the user's other program.
+        let hook = "#!/bin/sh\nunset GIT_INDEX_FILE\ngit add b.txt 2>/dev/null\necho $? >>tried\n";
+        repo.write(".git/hooks/post-index-change", hook);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let hook = repo.0.join(".git/hooks/post-index-change");
+            fs::set_permissions(hook, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        repo.stage_patch("a.txt").unwrap();
+        let tried = fs::read_to_string(repo.0.join("tried")).unwrap();
+        assert!(tried.lines().all(|code| code == "128"), "{tried}");
+        assert_eq!(repo.staged_names(), "M a.txt ");
+        let left: Vec<_> = fs::read_dir(repo.0.join(".git"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.contains("index"))
+            .collect();
+        assert_eq!(left, ["index"]);
+    }
+
+    #[test]
+    fn a_hunk_that_does_not_fit_where_it_says_is_not_staged() {
+        let repo = Repo::new();
+        repo.write("a.txt", same(&[]));
+        repo.write("b.txt", "x\n");
+        repo.commit();
+        let wanted = same(&[(40, "new\n")]);
+        repo.write("a.txt", &wanted);
+        let digest = source_sha256(wanted.as_bytes());
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        assert!(patch.contains("@@ -38,7 +38,7 @@"), "{patch}");
+        // Git itself takes the nearest place where the lines are; the page showed another one.
+        for header in [
+            "@@ -36,7 +36,7 @@",
+            "@@ -39,7 +39,7 @@",
+            "@@ -90,7 +90,7 @@",
+            "@@ -0,7 +0,7 @@",
+        ] {
+            let other = patch.replace("@@ -38,7 +38,7 @@", header);
+            let before = repo.index_bytes();
+            let error = repo.stage_shown("a.txt", &other, &digest, &repo.entry("a.txt"));
+            let error = error.expect_err(header);
+            assert!(error.contains("沒有暫存"), "{header}: {error}");
+            assert!(repo.index_bytes() == before, "{header}");
+        }
+        assert_eq!(repo.staged_names(), "");
+    }
+
+    #[test]
+    fn a_staged_hunk_keeps_the_mode_and_every_other_entry() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.write("b.txt", "1\n");
+        repo.write("c.txt", "1\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["update-index", "--chmod=+x", "a.txt"]);
+        repo.git(&["commit", "-q", "-m", "x"]);
+        repo.write("a.txt", "2\n");
+        repo.write("b.txt", "2\n");
+        repo.git(&["add", "b.txt"]);
+        // Changed right after it was staged, with the same size: git must still see it.
+        repo.write("b.txt", "3\n");
+        repo.stage_patch("a.txt").unwrap();
+        assert!(repo.entry("a.txt").starts_with("100755 "));
+        assert_eq!(repo.git(&["show", ":a.txt"]), "2\n");
+        assert_eq!(repo.git(&["show", ":b.txt"]), "2\n");
+        // Even when file and index have the very same time.
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        let set_time = |rel: &str| {
+            let file = fs::File::options().write(true).open(repo.0.join(rel));
+            file.unwrap().set_modified(time).unwrap();
+        };
+        repo.write("c.txt", "2\n");
+        set_time("c.txt");
+        repo.git(&["add", "c.txt"]);
+        repo.write("c.txt", "3\n");
+        set_time("c.txt");
+        set_time(".git/index");
+        repo.write("a.txt", "3\n");
+        repo.stage_patch("a.txt").unwrap();
+        let codes: Vec<_> = repo.status().into_iter().map(|e| (e.0, e.1)).collect();
+        assert_eq!(codes[2], ("c.txt".into(), "MM".into()));
+        assert_eq!(codes[0], ("a.txt".into(), "M ".into()));
+        assert_eq!(codes[1], ("b.txt".into(), "MM".into()));
+    }
+
+    #[test]
+    fn names_that_look_like_options_are_ordinary_names() {
+        let names = ["-", "--", "-A", "-u x.txt", "--force", "--all", "-d/-f"];
+        let repo = Repo::new();
+        repo.write("other.txt", "1\n");
+        names.iter().for_each(|rel| repo.write(rel, "1\n"));
+        repo.commit();
+        names.iter().for_each(|rel| repo.write(rel, "2\n"));
+        repo.write("other.txt", "2\n");
+        for rel in names {
+            let shown = StdGit::new().diff(repo.path(), Some(rel)).unwrap();
+            assert_eq!(shown.matches("diff --git").count(), 1, "{rel}: {shown}");
+            let only = format!("M {rel} ");
+            repo.stage(rel).unwrap();
+            assert_eq!(repo.staged_names(), only);
+            repo.unstage(rel).unwrap();
+            assert_eq!(repo.staged_names(), "");
+            repo.stage_patch(rel).unwrap();
+            assert_eq!(repo.staged_names(), only);
+            repo.unstage(rel).unwrap();
+        }
+        for rel in ["../x", "-d/../-A", "./-A", "-d\\-f", "..", "."] {
+            assert!(repo.stage(rel).is_err(), "{rel}");
+            assert!(repo.unstage(rel).is_err(), "{rel}");
+            let patch = format!("diff --git a/{rel} b/{rel}\n@@ -1 +1 @@\n-1\n+2\n");
+            let digest = source_sha256(b"2\n");
+            let refused = repo
+                .stage_shown(rel, &patch, &digest, "100644 1")
+                .unwrap_err();
+            assert!(refused.contains("專案內"), "{rel}: {refused}");
+        }
+        assert_eq!(repo.staged_names(), "");
+
+        let repo = Repo::conflict(&[("-A", OURS, THEIRS), ("b.txt", OURS, THEIRS)]);
+        assert_eq!(repo.file("-A").ours, "ours\n");
+        repo.write("-A", "done\n");
+        let write = StdGitWrite::new();
+        let save = write.conflict_save(repo.path(), "-A", GitWriteApproval::granted());
+        save.unwrap();
+        repo.confirm("b.txt").unwrap();
+    }
+
+    #[test]
+    fn the_diff_has_the_same_form_with_every_setting() {
+        let before = "/**\n * a\n */\na();\n\n/**\n * c\n */\nc() {\n    3\n}\n\n".repeat(4);
+        let after = before.replacen(
+            "/**\n * c",
+            "/**\n * b\n */\nfn b() {\n    3\n}\n\n/**\n * c",
+            2,
+        );
+        let make = |settings: &[(&str, &str)]| {
+            let repo = Repo::new();
+            repo.write(".gitattributes", "*.rs diff=own\n");
+            repo.write("src/a.rs", &before);
+            repo.commit();
+            for (key, value) in settings {
+                repo.git(&["config", key, value]);
+            }
+            repo.write("src/a.rs", &after);
+            // A project can be a folder of the repository too.
+            let below = repo.0.join("src");
+            let below = StdGit::new().diff(below.to_str().unwrap(), Some("a.rs"));
+            let shown = StdGit::new().diff(repo.path(), Some("src/a.rs")).unwrap();
+            assert_eq!(below.unwrap(), shown, "{settings:?}");
+            shown
+        };
+        let expected = make(&[]);
+        assert!(expected.contains("@@ -") && expected.contains("+fn b"));
+        for setting in [
+            ("diff.context", "0"),
+            ("diff.interHunkContext", "30"),
+            ("diff.algorithm", "patience"),
+            ("diff.own.algorithm", "histogram"),
+            ("diff.indentHeuristic", "false"),
+            ("diff.noprefix", "true"),
+            ("diff.mnemonicPrefix", "true"),
+            ("diff.external", "false"),
+            ("diff.own.command", "false"),
+            ("diff.own.textconv", "sed s/3/9/"),
+            ("diff.relative", "true"),
+            ("diff.suppressBlankEmpty", "true"),
+            ("diff.wsErrorHighlight", "all"),
+            ("diff.colorMoved", "zebra"),
+            ("color.ui", "always"),
+            ("color.diff", "always"),
+        ] {
+            assert_eq!(make(&[setting]), expected, "{setting:?}");
+        }
+    }
+
+    #[test]
+    fn reading_leaves_the_index_as_it_is() {
+        let repo = Repo::new();
+        for rel in ["a.txt", "b.txt", "c 檔.txt"] {
+            repo.write(rel, "1\n");
+        }
+        repo.commit();
+        repo.write("b.txt", "2\n");
+        let outdate = |seconds| {
+            for rel in ["a.txt", "b.txt", "c 檔.txt"] {
+                let file = fs::File::options().write(true).open(repo.0.join(rel));
+                let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+                file.unwrap().set_modified(time).unwrap();
+            }
+        };
+        outdate(1_000_000_000);
+        let before = repo.index_bytes();
+        let git = StdGit::new();
+        let codes: Vec<_> = repo.status().into_iter().map(|e| (e.0, e.1)).collect();
+        assert_eq!(codes, [("b.txt".to_string(), " M".to_string())]);
+        let all = git.diff(repo.path(), None).unwrap();
+        assert!(all.starts_with("diff --git a/b.txt b/b.txt\n"), "{all}");
+        assert_eq!(all.matches("diff --git").count(), 1, "{all}");
+        assert_eq!(git.diff(repo.path(), Some("b.txt")).unwrap(), all);
+        assert_eq!(git.diff(repo.path(), Some("a.txt")).unwrap(), "");
+        git.conflicts(repo.path()).unwrap();
+        git.settings(repo.path()).unwrap();
+        git.stashes(repo.path()).unwrap();
+        repo.entry("b.txt");
+        assert!(crate::StdGitIndexCommit::new()
+            .inspect_index(repo.path())
+            .is_err());
+        assert!(repo.index_bytes() == before, "reading wrote the index");
+        // With somebody else's lock reading goes on, and the lock stays.
+        repo.write(".git/index.lock", "");
+        assert_eq!(repo.status().len(), 1);
+        assert_eq!(git.diff(repo.path(), None).unwrap(), all);
+        fs::remove_file(repo.0.join(".git/index.lock")).unwrap();
+        // The times were outdated: git itself writes the index now.
+        repo.git(&["status"]);
+        assert!(repo.index_bytes() != before);
+    }
+
+    #[test]
+    fn a_changed_mode_is_in_the_diff() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.git(&["config", "core.fileMode", "true"]);
+        repo.commit();
+        repo.git(&["update-index", "--chmod=+x", "a.txt"]);
+        let shown = StdGit::new().diff(repo.path(), None).unwrap();
+        assert!(
+            shown.contains("old mode 100755\nnew mode 100644\n"),
+            "{shown}"
+        );
+    }
+
+    #[test]
+    fn a_folder_in_the_place_of_a_file_is_not_changed_with_it() {
+        let repo = Repo::new();
+        repo.write("f", "1\n");
+        repo.write("g/x", "1\n");
+        repo.commit();
+        fs::remove_file(repo.0.join("f")).unwrap();
+        repo.write("f/a", "new\n");
+        // Only the removed file is staged, not the folder.
+        repo.stage("f").unwrap();
+        assert_eq!(repo.staged_names(), "D f ");
+        repo.unstage("f").unwrap();
+        assert_eq!(repo.staged_names(), "");
+        repo.git(&["add", "-A"]);
+        assert_eq!(repo.staged_names(), "D f A f/a ");
+        // The index cannot hold both, so the files of the folder are named.
+        let before = repo.index_bytes();
+        let error = repo.unstage("f").unwrap_err();
+        assert!(error.contains("同名") && error.contains("f/a"), "{error}");
+        assert!(repo.index_bytes() == before);
+        repo.unstage("f/a").unwrap();
+        assert_eq!(repo.staged_names(), "D f ");
+        repo.unstage("f").unwrap();
+        assert_eq!(repo.staged_names(), "");
+
+        // The other way round: a file in the place of a folder.
+        fs::remove_dir_all(repo.0.join("g")).unwrap();
+        repo.write("g", "new\n");
+        repo.git(&["add", "-A", "g"]);
+        assert_eq!(repo.staged_names(), "A g D g/x ");
+        let error = repo.unstage("g/x").unwrap_err();
+        assert!(error.contains("同名") && error.contains(" g"), "{error}");
+        repo.unstage("g").unwrap();
+        assert_eq!(repo.staged_names(), "D g/x ");
+        repo.unstage("g/x").unwrap();
+        assert_eq!(repo.staged_names(), "");
+    }
+
+    #[test]
+    fn a_rename_into_a_folder_of_the_former_name_is_unstaged_whole() {
+        let repo = Repo::new();
+        repo.write("f", same(&[]));
+        repo.write("keep", "1\n");
+        repo.commit();
+        fs::rename(repo.0.join("f"), repo.0.join("moved")).unwrap();
+        repo.write("f/a", same(&[]));
+        fs::remove_file(repo.0.join("moved")).unwrap();
+        repo.write("keep", "2\n");
+        repo.git(&["add", "-A"]);
+        assert_eq!(
+            repo.status()[0],
+            ("f/a".into(), "R ".into(), Some("f".into()))
+        );
+        repo.unstage("f/a").unwrap();
+        assert_eq!(repo.staged_names(), "M keep ");
+
+        // And back out of it.
+        let repo = Repo::new();
+        repo.write("f/a", same(&[]));
+        repo.commit();
+        fs::remove_dir_all(repo.0.join("f")).unwrap();
+        repo.write("f", same(&[]));
+        repo.git(&["add", "-A"]);
+        assert_eq!(
+            repo.status()[0],
+            ("f".into(), "R ".into(), Some("f/a".into()))
+        );
+        repo.unstage("f").unwrap();
+        assert_eq!(repo.staged_names(), "");
+    }
+
+    #[test]
+    fn a_missing_file_is_named_in_the_language_of_the_user() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.commit();
+        repo.write("a.txt", "2\n");
+        let rel = "no such.txt";
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let patch = patch.replace("a.txt", rel);
+        let digest = source_sha256(b"2\n");
+        for error in [
+            repo.stage(rel),
+            repo.unstage(rel),
+            repo.stage_shown(rel, &patch, &digest, &repo.entry("a.txt")),
+        ] {
+            let error = error.unwrap_err();
+            assert!(error.contains(&format!("找不到 {rel}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_lock_of_another_program_and_an_operation_are_named() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.commit();
+        repo.write("a.txt", "2\n");
+        repo.git(&["add", "a.txt"]);
+        repo.write("a.txt", "3\n");
+        let patch = StdGit::new().diff(repo.path(), Some("a.txt")).unwrap();
+        let write = StdGitWrite::new();
+        let run = || {
+            let all = [
+                repo.stage("a.txt"),
+                repo.unstage("a.txt"),
+                repo.stage_shown(
+                    "a.txt",
+                    &patch,
+                    &source_sha256(b"3\n"),
+                    &repo.entry("a.txt"),
+                ),
+                write
+                    .stage_all(repo.path(), GitWriteApproval::granted())
+                    .map_err(|e| e.to_string()),
+                write
+                    .unstage_all(repo.path(), GitWriteApproval::granted())
+                    .map_err(|e| e.to_string()),
+            ];
+            all.map(Result::unwrap_err)
+        };
+        let before = repo.index_bytes();
+        repo.write(".git/index.lock", "theirs");
+        for error in run() {
+            assert!(error.contains("另一個 Git 程式正在使用"), "{error}");
+        }
+        let lock = repo.0.join(".git/index.lock");
+        assert_eq!(fs::read(&lock).unwrap(), b"theirs", "the lock is not ours");
+        fs::remove_file(lock).unwrap();
+        repo.write(".git/MERGE_HEAD", repo.git(&["rev-parse", "HEAD"]));
+        for error in run() {
+            assert!(error.contains("操作正在進行"), "{error}");
+            assert!(error.contains("OPERATION_IN_PROGRESS"), "{error}");
+        }
+        assert!(repo.index_bytes() == before);
+    }
+
+    #[test]
+    fn a_hunk_is_staged_in_another_worktree_and_with_a_split_index() {
+        let repo = Repo::new();
+        repo.write("a.txt", "1\n");
+        repo.write("b.txt", "1\n");
+        repo.commit();
+        let second = Repo(repo.0.with_extension("hunk"));
+        repo.git(&["worktree", "add", "-q", second.path(), "-b", "second"]);
+        repo.git(&["config", "core.splitIndex", "true"]);
+        for place in [&second, &repo] {
+            place.git(&["update-index", "--split-index"]);
+            place.write("a.txt", "2\n");
+            place.stage_patch("a.txt").unwrap();
+            assert_eq!(place.staged_names(), "M a.txt ");
+            assert_eq!(place.git(&["show", ":a.txt"]), "2\n");
+            place.unstage("a.txt").unwrap();
+            assert_eq!(place.staged_names(), "");
         }
     }
 }
