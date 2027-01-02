@@ -1106,9 +1106,10 @@ test("a project switch and the switch for Live do not run into each other", asyn
   };
   await h.liveSwitch();
   await h.pressIn("data-confirm");
-  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
+  const bound = h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
   await h.settle();
   assert.equal(h.disk.host.project_root, "C:/work/two", "does not wait");
+  await bound;
   go();
   await h.settle();
   assert.equal(h.disk.host.project_root, "C:/work/two");
