@@ -28431,6 +28431,42 @@
       ]
     },
     {
+      "id": "PD-BATCH-TAGS-PERMISSION-01",
+      "level": "Task",
+      "title": "工項：批次 BDD／TDD 標籤可在主視窗使用",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-02T17:03:28+08:00",
+      "startedAt": "2027-01-02T17:03:28+08:00",
+      "updatedAt": "2027-01-02T19:06:39+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/495",
+      "estimate": {
+        "hours": 6
+      },
+      "notes": [
+        {
+          "at": "2027-01-02T19:06:39+08:00",
+          "by": "dev-agent",
+          "text": "Owner 2027-01-02 同意開卡並定案：(1) 標籤只是標示，與驗收需要的證據（required_bdd）分開，不影響綠燈、接受與完成。(2) 加到原有的標籤，不重複；留空的種類不變；兩種都空就不變更並說明。(3) 只在這次開啟期間保留，成功訊息會說明；切換專案時清除，同一專案重新載入看板時保留仍存在工項的標籤；不寫入看板或場景檔。(4) 一次最多 200 個工項，每個工項每種最多 20 個標籤（加上後計算），每個標籤最多 100 個字元。(5) 對所有已選取的工項，訊息說明數量。(6) 全部成功或全部不變；取消時沒有訊息；訊息為中文；指令只供主視窗使用。移除標籤與長期保存不在此卡。常設測試檢查：視窗呼叫的每個指令都有權限，每個權限都對應已註冊的指令。規格位置：docs/PRODUCT-DEVELOPMENT.md 5.4。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T19:06:39+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-PREVIEW-OUTPUT-01",
       "level": "Task",
       "title": "UI 設計工具：預覽輸出位置先確認再寫入",
