@@ -1270,12 +1270,11 @@ impl GitWritePort for StdGitWrite {
         let git = StdGit::with_program(&self.program);
         let entry = git.index_entry(repo, rel)?;
         let found = Path::new(repo).join(rel).symlink_metadata();
-        if entry.as_ref().is_some_and(|entry| !entry.starts_with("160000 ")) {
-            if found.as_ref().is_ok_and(|found| found.is_dir()) {
-                // A folder has its place now: only the removed file is staged.
-                self.run(repo, &["update-index", "--force-remove", "--", rel])?;
-                return Ok(());
-            }
+        let is_file = entry.as_ref().is_some_and(|entry| !entry.starts_with("160000 "));
+        if is_file && found.as_ref().is_ok_and(|found| found.is_dir()) {
+            // A folder has its place now: only the removed file is staged.
+            self.run(repo, &["update-index", "--force-remove", "--", rel])?;
+            return Ok(());
         }
         if entry.is_none() && found.is_err() {
             return Err(missing(rel));
@@ -1322,7 +1321,6 @@ impl GitWritePort for StdGitWrite {
             return Err(missing(rel));
         }
         // The ones that HEAD does not have leave the index; the others come back.
-        changes.sort_by_key(|change| change.1);
         let leaving = changes.iter().filter(|change| !change.1);
         let leaving: Vec<&str> = leaving.map(|change| change.0).collect();
         for (path, _) in changes.iter().filter(|change| change.1) {
