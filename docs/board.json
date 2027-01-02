@@ -43500,7 +43500,41 @@
           "given": "a PR for which every rule of the confirmation holds, and a run that does not ask for writing",
           "when": "the verifier runs the tool",
           "then": "nothing is written to the platform, the result of every rule is printed, and no file and no output holds the credential",
-          "status": "None"
+          "tests": [
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_only_listed_commands_are_started",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_program_is_named_in_full",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_only_its_own_settings",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_each_run_has_its_own_folder",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_credential_only_in_the_environment",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_a_failure_is_an_answer",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_answers_as_large_as_two_trees",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_a_part_of_an_answer_is_none",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_ended_in_time",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_ended_in_time_after_its_answer",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_ended_in_time_with_all_it_started",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_an_answer_that_stays_open_is_none",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_nothing_stays_behind_a_good_answer",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_in_a_job_before_it_runs",
+            "confirm-tool/tests/gh_runner.rs::s_p3_01_30_ends_with_the_tool",
+            "confirm-tool/tests/rules.rs::s_p3_01_30_checks_only_by_default",
+            "confirm-tool/tests/rules.rs::s_p3_01_30_nothing_else_can_be_asked_for",
+            "confirm-tool/tests/rules.rs::s_p3_01_30_credential_only_once_from_the_input",
+            "confirm-tool/tests/rules.rs::s_p3_01_30_without_the_basics_nothing_is_checked",
+            "confirm-tool/tests/rules.rs::s_p3_01_30_a_record_without_gates_shows_nothing",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_one_file_starts_one_program",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_nothing_here_writes",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_the_list_of_the_engine_is_another_one",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_no_credential_in_a_text",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_no_network_but_that_of_gh",
+            "confirm-tool/tests/structural.rs::s_p3_01_30_three_options_and_no_more",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_commit_of_unchanged_sources",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_changed_sources",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_sources_that_git_does_not_keep",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_if_changes_are_left_out",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_of_a_copy",
+            "confirm-tool/tests/build_commit.rs::s_p3_01_30_no_commit_without_the_log_of_git"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-01-31",
@@ -43508,7 +43542,24 @@
           "given": "a required workflow that directly refers to a file outside the folders that the Owner approved, or whose references cannot be told",
           "when": "the verifier runs the tool and asks it to write",
           "then": "no success is written, and the result says which rule does not hold",
-          "status": "None"
+          "tests": [
+            "confirm-tool/tests/references.rs::s_p3_01_31_what_the_lines_start_or_name",
+            "confirm-tool/tests/references.rs::s_p3_01_31_what_cannot_be_told",
+            "confirm-tool/tests/references.rs::s_p3_01_31_the_folder_of_a_step_counts",
+            "confirm-tool/tests/references.rs::s_p3_01_31_variables_settings_and_actions",
+            "confirm-tool/tests/references.rs::s_p3_01_31_other_forms_of_yaml_are_unclear",
+            "confirm-tool/tests/references.rs::s_p3_01_31_the_workflows_of_this_repository",
+            "confirm-tool/tests/rules.rs::s_p3_01_31_references_in_approved_folders",
+            "confirm-tool/tests/rules.rs::s_p3_01_31_workflows_that_are_run_by_others",
+            "confirm-tool/tests/rules.rs::s_p3_01_31_without_a_list_nothing_is_shown",
+            "confirm-tool/tests/references.rs::s_p3_01_31_lines_are_read_as_the_shells_do",
+            "confirm-tool/tests/rules.rs::s_p3_01_31_what_programs_load_by_themselves",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_bash_calls_is_left_out",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_nothing_that_powershell_calls_is_left_out",
+            "confirm-tool/tests/shells.rs::s_p3_01_31_no_text_writes_anywhere_else",
+            "confirm-tool/tests/references.rs::s_p3_01_31_every_shape_is_needed"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -48502,14 +48553,16 @@
       "level": "Task",
       "title": "T36 確認工具（只檢查）：逐項查過操作規則並輸出查核紀錄，沒有寫入指令",
       "parentId": "S-P3-01",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2027-01-02T18:00:13+08:00",
+      "startedAt": "2027-01-02T17:58:20+08:00",
+      "updatedAt": "2027-01-03T04:43:47+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/496",
       "estimate": {
         "hours": 8
       },
@@ -48542,6 +48595,36 @@
           "at": "2027-01-02T18:00:13+08:00",
           "by": "dev-agent",
           "text": "PD-P3-PROGRAM-SPEC-01：01-29 的逐條規則由本卡測試，寫入由 T39 測試；情境 S-P3-01-29 仍由 T39 標示。見 06 的 01-29。"
+        },
+        {
+          "at": "2027-01-02T19:31:15+08:00",
+          "by": "dev-agent",
+          "text": "範圍：新的 crate crates/confirm-tool/，只檢查、只讀取；政策檔加一項受保護項目，固定該清單的測試同步更新。引擎與組裝 crate 的原始碼和指令清單沒有改動。沒有寫入指令或選項，結構測試固定這一點；寫入留給 T39。"
+        },
+        {
+          "at": "2027-01-02T19:31:15+08:00",
+          "by": "dev-agent",
+          "text": "AIAD 的資料夾清單與清單內檔案另外載入什麼，列在 PR 說明，請 Owner 核准。依規格，ai-dev-guard.yml 引用的 docs/board.json 在清單以外，本 repo 的 PR 目前得不到 success；工具會說明是哪個檔案。正式 repo 使用之前由 Owner 決定是否設例外。"
+        },
+        {
+          "at": "2027-01-02T19:31:15+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。規則與引用的程式和測試是同一輪寫的，沒有先看到失敗；改以故意改壞程式確認測試有效，內容已還原。受保護項目的測試先看到失敗。測試只用預錄的回答與替身，沒有連到平台，也沒有使用憑證。01-29 的逐條規則已在 tests/rules.rs 測試（s_p3_01_29_ 開頭），情境由 T39 標示。S-P3-01-31 只標 Red，由 T39 完成。"
+        },
+        {
+          "at": "2027-01-02T22:49:55+08:00",
+          "by": "dev-agent",
+          "text": "驗證退回後的補強（PR #496）：工具的 commit 只在原始碼全部由預期的 repo 管理且未改動時才記錄；workflow 內容的判讀更保守，看不清楚就是無法確認；程式會自己載入的根目錄檔案也要與 main 相同，否則是無法確認；補上驗證者指出的測試；執行器測試改成各自使用專用資料夾，負載高時也穩定，工具本身的時間與大小限制沒有放寬。仍待獨立驗證。"
+        },
+        {
+          "at": "2027-01-03T02:32:08+08:00",
+          "by": "dev-agent",
+          "text": "第二次驗證退回後改寫（PR #496）：根目錄的每一項都要與 main 相同，只有少數純文字檔例外；workflow 的指令只接受固定的小文法、列出的程式與選項，其他一律是無法確認；三個必要的 workflow 仍然全部看得懂，測試固定它們引用的檔案；新增以真正的 Bash 與 PowerShell 對照的隨機測試，程式都是替身。仍待獨立驗證。"
+        },
+        {
+          "at": "2027-01-03T04:43:47+08:00",
+          "by": "dev-agent",
+          "text": "第三次驗證退回後縮小範圍（PR #496）：workflow 的內容只接受三個必要的 workflow 目前用到的寫法，整理成一張表（src/shapes.rs），每一項註明是哪一個步驟需要，測試確認沒有多餘的項目；步驟的工作資料夾也算引用；其他一律是無法確認，需要新寫法時在自己的 PR 擴充。隨機對照測試只執行工具看得懂的內容，執行前另外檢查不會寫到測試資料夾以外。仍待獨立驗證。"
         }
       ],
       "history": [
@@ -48551,6 +48634,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-PRE-T13-SPEC-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-02T19:31:15+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

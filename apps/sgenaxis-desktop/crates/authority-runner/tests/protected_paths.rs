@@ -377,6 +377,8 @@ fn s_p3_03_9_every_rule_file_is_protected() {
         // the policy, the registry and the engine, and what puts them together
         "apps/sgenaxis-desktop/crates/authority",
         "apps/sgenaxis-desktop/crates/authority-runner",
+        // what the verifier checks with, and its list
+        "apps/sgenaxis-desktop/crates/confirm-tool",
         // guard, CI and hooks
         ".github",
         ".githooks",
@@ -406,6 +408,7 @@ fn s_p3_03_9_every_rule_file_is_protected() {
         "apps/sgenaxis-desktop/crates/authority/settings/authority_registry.json",
         "apps/sgenaxis-desktop/crates/authority/src/adapters/registry/mod.rs",
         "apps/sgenaxis-desktop/crates/authority-runner/src/main.rs",
+        "apps/sgenaxis-desktop/crates/confirm-tool/src/new.rs",
         "CODEOWNERS",
         "docs/AGENTS.md",
     ] {

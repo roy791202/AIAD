@@ -1,0 +1,19 @@
+[package]
+name = "eluslot-confirm-tool"
+version = "0.1.0"
+description = "Checks, for the verifier, whether the runs of a pull request may be confirmed (it only reads)"
+edition = "2021"
+rust-version = "1.77.2"
+license = "MIT OR Apache-2.0"
+build = "src/build.rs"
+
+[dependencies]
+# The types of a command and of a credential.
+eluslot-authority = { path = "../authority" }
+# The form of the policy file and where it is read from, and the clock.
+eluslot-authority-runner = { path = "../authority-runner" }
+serde_json = "1"
+
+# A job, so that `gh` and all that it starts end together.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_Threading"] }
