@@ -132,14 +132,12 @@ const START_RUN: Work = |app| ROUTES[0].1(app, ProviderDto::Cli, false, None).ma
 const START_IMPLEMENTATION: Work =
     |app| ROUTES[1].1(app, ProviderDto::Cli, false, None).map(|_| true);
 
+type Waits = JoinHandle<Result<bool, String>>;
+type Case = (&'static str, Work, (Arc<App>, Arc<Drive>));
+
 /// Every way to ask for the folder, and the state of the app in which it happens.
-fn waiting() -> Vec<(
-    &'static str,
-    Arc<App>,
-    Arc<Drive>,
-    JoinHandle<Result<bool, String>>,
-)> {
-    let all: [(&str, Work, (Arc<App>, Arc<Drive>)); 6] = [
+fn waiting() -> Vec<(&'static str, Arc<App>, Arc<Drive>, Waits)> {
+    let all: [Case; 6] = [
         ("the start of the app", START_OF_THE_APP, starting(LONG)),
         ("turning on", TURN_ON, running(false, LONG)),
         ("a start", START_RUN, running(true, LONG)),
@@ -155,7 +153,7 @@ fn waiting() -> Vec<(
             starting(LONG),
         ),
     ];
-    let begin = |(what, work, (app, drive)): (&'static str, Work, (Arc<App>, Arc<Drive>))| {
+    let begin = |(what, work, (app, drive)): Case| {
         let inside = app.clone();
         let thread = thread::spawn(move || work(&inside));
         let begun = Instant::now();
