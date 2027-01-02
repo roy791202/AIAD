@@ -140,6 +140,12 @@ impl<'a> RequestLog<'a> {
         Ok(fitting.next_back())
     }
 
+    /// Everything that is stored, in order.
+    pub(crate) fn requests(&self) -> Result<Vec<AuthorityRequest>, PortError> {
+        let entries = self.read()?.entries.into_iter();
+        Ok(entries.map(|entry| entry.request).collect())
+    }
+
     /// Returns the day for which it is stored, once it can be read back. After an error it
     /// may be there all the same, and then it counts.
     fn store(&self, request: &AuthorityRequest) -> Result<String, PortError> {
