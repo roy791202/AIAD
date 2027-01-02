@@ -25643,6 +25643,42 @@
       ]
     },
     {
+      "id": "PD-WINDOW-COMMANDS-01",
+      "level": "Task",
+      "title": "視窗：UI 編輯與 UI 預覽只能使用各自需要的指令",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-02T01:49:44+08:00",
+      "startedAt": "2027-01-02T01:49:44+08:00",
+      "updatedAt": "2027-01-02T06:08:22+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/482",
+      "estimate": {
+        "hours": 4
+      },
+      "notes": [
+        {
+          "at": "2027-01-02T06:08:22+08:00",
+          "by": "dev-agent",
+          "text": "Owner 同意開卡。規則：UI 編輯與 UI 預覽視窗有自己的權限集 uidesign-window，只列出它們用到的九個指令；新增的指令預設只供主視窗使用。設計檔只存成 design 資料夾內的 .sgendesign，備份與預覽也留在這個資料夾，寫入前再確認一次。報告指定輸出資料夾時，寫入目前專案內的該資料夾。在 UI 編輯按 Ctrl+S 會儲存設計檔，在 UI 預覽沒有作用；Ctrl+O 與 Ctrl+N 只屬於主視窗。主視窗的行為不變。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T06:08:22+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
+    },
+    {
       "id": "PD-SETTINGS-AGENT-PATHS-01",
       "level": "Task",
       "title": "設定頁：可儲存預設工具與執行檔路徑",
@@ -43658,7 +43694,25 @@
           "given": "stored requests, operation records, audit events, grants and revocations of which one is missing, older or does not match the others",
           "when": "the assembly starts, or is about to send or to reconcile",
           "then": "nothing is sent, no record is changed and the Owner is told which comparison failed",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/comparison.rs::s_p3_04_15_every_course_of_a_request_agrees",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_interrupted_at_any_point",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_reconciled_operations_agree",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_each_comparison_fails_by_name",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_registry_that_says_something_else",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_missing_or_unreadable_file",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_file_that_does_not_go_on",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_older_file_at_the_start",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_every_cell_of_the_table",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_kinds_exclude_each_other",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_what_says_that_it_was_not_sent",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_observed_events_are_left_out",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_settlement_format",
+            "authority-runner/tests/comparison.rs::s_p3_04_15_settlement_that_is_not_valid",
+            "authority-runner/tests/structural.rs::s_p3_04_15_comparing_changes_nothing",
+            "authority/tests/structural.rs::s_p3_04_15_only_one_file_names_the_executor"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-04-16",
@@ -47754,14 +47808,16 @@
       "level": "Task",
       "title": "T34 紀錄互相核對：請求、冪等、稽核、登錄、撤銷五份逐筆比對",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2026-12-27T11:30:00+08:00",
-      "updatedAt": "2026-12-27T11:30:00+08:00",
+      "startedAt": "2027-01-02T06:08:13+08:00",
+      "updatedAt": "2027-01-02T07:42:11+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/485",
       "estimate": {
         "hours": 5
       },
@@ -47773,6 +47829,21 @@
           "at": "2026-12-27T11:30:00+08:00",
           "by": "dev-agent",
           "text": "相依：T07、T10、T18、T21、T26。允許改檔：authority-runner/ 與對應測試；不改 ports/、core/。完成定義：09 §9.1 的每一列各有一致與不一致的測試；先排除標為 mode:observe 的稽核紀錄；中斷留下的 InFlight、重新判定得到的 WAIT 與 RECONCILE 不算不一致，送出之後的結果一定要有冪等紀錄；定義人工結案紀錄的格式、四種類型與檢查，以及冪等狀態與稽核內容的逐格判斷；核對時以結案為準，只檢查不矛盾的部分；分不清楚就交 Owner；只讀不寫，不修補、不重建、不刪除紀錄；不接組裝。另加 07 的共用完成定義。規格見 07「T13 之前的補充要求」與 09 §9；其中的規格細節（09 §9.7）隨 PR #440 請 Owner 核准。"
+        },
+        {
+          "at": "2027-01-02T07:42:11+08:00",
+          "by": "dev-agent",
+          "text": "範圍：只讀的比對函式，放在 authority-runner/src 的 record_files.rs（讀取六份紀錄檔）、comparison.rs（逐筆比對與逐格判斷）、settlement.rs（人工結案紀錄的格式與檢查）。沒有改 ports/、core/、adapter、.feature、政策檔，也沒有接到組裝（T35）。"
+        },
+        {
+          "at": "2027-01-02T07:42:11+08:00",
+          "by": "dev-agent",
+          "text": "結果：全部一致時列出每個操作目前的狀態；任何一份缺少、讀不出來、比其他紀錄舊或內容不符時，結果是指出哪一項比對不成立，不猜測也不修補。有 ALLOWED 卻沒有後續的操作，在有人工結案之前也不成立。標為 mode:observe 的事件先排除。"
+        },
+        {
+          "at": "2027-01-02T07:42:11+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。S-P3-04-15 與 T35 共用：這裡測比對的結果，啟動時不啟動、送出前與定期檢查前停下由 T35 接線後再測。另加一項結構檢查：真實合併執行端的名稱只出現在它自己的檔案。情境標 Red，等獨立驗證後才改。"
         }
       ],
       "history": [
@@ -47782,6 +47853,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-PRE-T13-SPEC-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-02T07:42:11+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },
