@@ -8,6 +8,7 @@
    Test-BoardExact         只改看板的 PR：沒有列出的變更也要逐字相同
  不讀 git 與環境變數；錯誤以字串清單回傳，空＝通過。規則說明見 roles-and-gates.md。
  看板的值只用 Test-Equal、Test-In 與 Ordinal 的集合比對，不用 PowerShell 的比較運算子（測試會檢查）。
+ 字典的名稱與內容一律用 Get-Name、Get-Entry，不讀字典的屬性（.Keys、.Values、.Count 等），因為同名的項目會先被取到。
 #>
 
 # 兩個都是字串而且逐字相同；清單、數字等一律不相同
@@ -19,6 +20,9 @@ function New-NameSet($list) {
   , $set
 }
 function New-NameMap([switch]$AnyCase) { , [Collections.Generic.Dictionary[string, object]]::new($(if ($AnyCase) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal })) }
+# 字典的所有名稱、所有內容
+function Get-Name($map) { if (IsObj $map) { foreach ($entry in $map.GetEnumerator()) { $entry.Key } } }
+function Get-Entry($map) { if (IsObj $map) { foreach ($entry in $map.GetEnumerator()) { , $entry.Value } } }
 
 # --- 看板的格式 ---
 # 每一列：名稱，後面是「欄位=種類」，! 必填，? 可以是 null。種類：text、number、free（物件，內容不限）；
@@ -54,12 +58,15 @@ history at=text! from=text to=text by=text note=text text=text
     if ($kind.EndsWith('!')) { $script:MUST[$name].Add($field) }
   }
 }
+# 卡片 ID 會當作字典的名稱，所以不可和字典自己的屬性同名（Keys、Values、Count 等，不分大小寫）
+$script:RESERVED = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($type in [Collections.Specialized.OrderedDictionary], [Collections.Hashtable], [Collections.Generic.Dictionary[string, object]]) { foreach ($p in $type.GetProperties()) { [void]$script:RESERVED.Add($p.Name) } }
 # 固定選項來自 validate-board.ps1；STATUS 依 level 選用
 $script:OPTIONS = New-NameMap
 $script:OPTIONS['LEVEL'] = $script:LEVELS; $script:OPTIONS['STATUS'] = $script:COLS; $script:OPTIONS['STATUS Deployment'] = $script:DSTAT
 $script:OPTIONS['LIGHT'] = $script:LIGHTS; $script:OPTIONS['TDD'] = $script:TDD; $script:OPTIONS['CI'] = $script:CI
 $script:OPTIONS['RELEASE'] = $script:RTYPES; $script:OPTIONS['ENVIRONMENT'] = $script:ENVS; $script:OPTIONS['STRATEGY'] = $script:STRATS; $script:OPTIONS['HEALTH'] = $script:HEALTH
-foreach ($name in @($script:OPTIONS.Keys)) { $script:OPTIONS[$name] = New-NameSet $script:OPTIONS[$name] }
+foreach ($name in @(Get-Name $script:OPTIONS)) { $script:OPTIONS[$name] = New-NameSet $script:OPTIONS[$name] }
 
 $script:OBJECT = [System.Text.Json.JsonValueKind]::Object; $script:ARRAY = [System.Text.Json.JsonValueKind]::Array; $script:STRING = [System.Text.Json.JsonValueKind]::String
 $script:NUMBER = [System.Text.Json.JsonValueKind]::Number; $script:NOTHING = [System.Text.Json.JsonValueKind]::Null
@@ -84,7 +91,7 @@ function Add-ShapeError($el, [string]$shape, [string]$where, $ctx) {
   foreach ($p in $rest) {
     $name = $p.name; $value = $p.value; $field = $p.field; $at = "${where}.${name}"
     if (-not $field) {
-      $known = @($fields.Keys | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
+      $known = @(Get-Name $fields | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) })
       $ctx.errors.Add($(if ($known.Count) { "${where}: 欄位名稱 $name 要寫成 $($known[0])" } else { "${where}: 沒有這個欄位：$name（新增欄位要先改 board-scope.ps1 的表）" })); continue
     }
     if (-not $field.list) { Add-ValueError $value $field $at $shape $level $where $ctx; continue }
@@ -102,14 +109,15 @@ function Add-ValueError($value, $field, [string]$at, [string]$shape, [string]$le
   $type = $value.ValueKind; $kind = $field.kind
   if ($field.null -and $script:NOTHING.Equals($type)) { return }
   if ($field.shape) { Add-ShapeError $value $kind $at $ctx; return }
-  if (Test-Equal $kind 'number') { if (-not $script:NUMBER.Equals($type)) { $ctx.errors.Add("${at}: 必須是數字") }; return }
-  if (Test-Equal $kind 'free') { if ($script:OBJECT.Equals($type)) { Add-RepeatedName $value $at $ctx } else { $ctx.errors.Add("${at}: 必須是物件") }; return }
+  if (Test-Equal $kind 'number') { if (-not $script:NUMBER.Equals($type)) { $ctx.errors.Add("${at}: 必須是數字") } else { Add-NumberError $value $at $ctx }; return }
+  if (Test-Equal $kind 'free') { if ($script:OBJECT.Equals($type)) { Add-FreeError $value $at $ctx } else { $ctx.errors.Add("${at}: 必須是物件") }; return }
   if (-not $script:STRING.Equals($type)) { $ctx.errors.Add("${at}: 必須是文字"); return }
   if (Test-Equal $kind 'text') { return }
   $text = $value.GetString()
   if ($field.ref) { $ctx.refs.Add(@{ kind = $kind; id = $text; at = $at }); return }
   if (Test-Equal $kind 'id') {
     if (-not [regex]::IsMatch($text, '\A[A-Za-z0-9._-]+\z')) { $ctx.errors.Add("${at}: id 格式錯誤"); return }
+    if ($script:RESERVED.Contains($text) -and (Test-Equal $shape 'item')) { $ctx.errors.Add("${text}.id: 這個名稱保留給程式，不可當作卡片 ID"); return }
     $all = $ctx.ids[$(if (Test-Equal $shape 'bdd') { 'scenario' } else { 'card' })]
     if ($all.ContainsKey($text)) { $ctx.errors.Add("${at}: ID 重複（不分大小寫）：$($all[$text])、$text") } else { $all[$text] = $text }
     return
@@ -117,14 +125,19 @@ function Add-ValueError($value, $field, [string]$at, [string]$shape, [string]$le
   $options = $script:OPTIONS[$(if ((Test-Equal $kind 'STATUS') -and (Test-Equal $level 'Deployment')) { 'STATUS Deployment' } else { $kind })]
   if (-not $options.Contains($text)) { $ctx.errors.Add("${at}: 必須完全等於 " + ($options -join '/') + ' 其中之一') }
 }
-# 內容不限的物件：只查欄位名稱重複
-function Add-RepeatedName($el, [string]$where, $ctx) {
-  if ($script:ARRAY.Equals($el.ValueKind)) { foreach ($x in $el.EnumerateArray()) { Add-RepeatedName $x $where $ctx }; return }
+# 讀進來以後會四捨五入的數字無法逐字比對，所以最多 15 位，而且不用指數
+function Add-NumberError($el, [string]$at, $ctx) {
+  if (-not [regex]::IsMatch($el.GetRawText(), '\A-?(?=(?:\.?[0-9]){1,15}\z)[0-9]+(\.[0-9]+)?\z')) { $ctx.errors.Add("${at}: 數字最多 15 位，不可用指數") }
+}
+# 內容不限的物件：只查欄位名稱重複與數字
+function Add-FreeError($el, [string]$where, $ctx) {
+  if ($script:NUMBER.Equals($el.ValueKind)) { Add-NumberError $el $where $ctx; return }
+  if ($script:ARRAY.Equals($el.ValueKind)) { foreach ($x in $el.EnumerateArray()) { Add-FreeError $x $where $ctx }; return }
   if (-not ($script:OBJECT.Equals($el.ValueKind))) { return }
   $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
   foreach ($p in $el.EnumerateObject()) {
     if (-not $seen.Add($p.Name)) { $ctx.errors.Add("${where}: 欄位名稱重複：$($p.Name)") }
-    Add-RepeatedName $p.Value $where $ctx
+    Add-FreeError $p.Value $where $ctx
   }
 }
 # 回傳 @{ board; errors }；有錯誤時 board 是 $null
@@ -157,8 +170,9 @@ function Get-BoardId($board) {
 function Test-BoardIds($old, $new) {
   $all = New-NameMap -AnyCase
   foreach ($id in (Get-BoardId $old)) { if ($id) { $all[$id] = $id } }
+  foreach ($it in $old['items']) { if ((IsObj $it) -and $script:RESERVED.Contains([string]$it['id'])) { "$($it['id']): base 的這個卡片 ID 保留給程式" } }
   $same = $null
-  @(foreach ($id in (Get-BoardId $new)) { if ($all.TryGetValue($id, [ref]$same) -and -not (Test-Equal $same $id)) { "${id}: base 的 ID 是 $same，只差大小寫" } })
+  foreach ($id in (Get-BoardId $new)) { if ($all.TryGetValue($id, [ref]$same) -and -not (Test-Equal $same $id)) { "${id}: base 的 ID 是 $same，只差大小寫" } }
 }
 
 # --- 對應的 Task ---
@@ -199,7 +213,7 @@ function Find-PrTask($cards, [string]$title, [string]$ref) {
 function ConvertTo-Ordered($v) {
   if (IsObj $v) {
     $m = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
-    foreach ($k in $v.Keys) { $m[[string]$k] = ConvertTo-Ordered $v[$k] }
+    foreach ($k in (Get-Name $v)) { $m[[string]$k] = ConvertTo-Ordered $v[$k] }
     return $m
   }
   if (IsArr $v) { return , @(foreach ($x in $v) { , (ConvertTo-Ordered $x) }) }
@@ -210,7 +224,7 @@ function Test-Same($a, $b) {
   Test-Equal (ConvertTo-Json -InputObject (ConvertTo-Ordered $a) -Depth 64 -Compress) (ConvertTo-Json -InputObject (ConvertTo-Ordered $b) -Depth 64 -Compress)
 }
 function Get-ChangedField($o, $n) {
-  @((New-NameSet (@($o.Keys) + @($n.Keys))) | Where-Object { ($o.Contains($_) -xor $n.Contains($_)) -or -not (Test-Same $o[$_] $n[$_]) })
+  @((New-NameSet (@(Get-Name $o) + @(Get-Name $n))) | Where-Object { ($o.Contains($_) -xor $n.Contains($_)) -or -not (Test-Same $o[$_] $n[$_]) })
 }
 function Get-CardMap($list) {
   $m = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
@@ -242,8 +256,8 @@ function Add-TopLevelError($old, $new, [string]$mode, $e) {
 function Add-ScenarioError([string]$cid, $o, $n, $own, [bool]$spec, [bool]$evidence, $e) {
   if (-not (IsArr $n)) { $e.Add("${cid}: bdd 不可刪除"); return }
   $om = Get-CardMap $o; $nm = Get-CardMap $n
-  foreach ($sid in $om.Keys) { if (-not $nm.Contains($sid)) { $e.Add("${cid} 的 bdd[$sid]: 不可刪除情境") } }
-  foreach ($sid in $nm.Keys) {
+  foreach ($sid in (Get-Name $om)) { if (-not $nm.Contains($sid)) { $e.Add("${cid} 的 bdd[$sid]: 不可刪除情境") } }
+  foreach ($sid in (Get-Name $nm)) {
     $b = $nm[$sid]; $at = "${cid} 的 bdd[$sid]"
     if (-not $om.Contains($sid)) {
       if (-not $spec) { $e.Add("${at}: 新增情境需要 spec-change 標籤") }
@@ -271,7 +285,7 @@ function Add-NewCardError([string]$cid, $n, [bool]$mine, $om, [bool]$spec, $e) {
   if ($mine) {
     if (-not $spec) {
       $own = New-NameSet @(if (IsArr $n['scenarioIds']) { $n['scenarioIds'] })
-      foreach ($t in $om.Values) {
+      foreach ($t in (Get-Entry $om)) {
         if (-not (Test-Equal $t['level'] 'Task') -or -not (IsArr $t['scenarioIds'])) { continue }
         foreach ($sid in $t['scenarioIds']) { if ($own.Remove([string]$sid)) { $e.Add("${cid}.scenarioIds: $sid 已屬於 $($t['id'])，新增的 Task 要列出它需要 spec-change 標籤") } }
       }
@@ -298,10 +312,10 @@ function Test-BoardTaskScope($old, $new, [string]$id, [bool]$spec, [bool]$eviden
   # 新增的 Task 不可動用已屬於別張 Task 的情境（要 spec-change，見 Add-NewCardError），所以這些不算它的
   $own = New-NameSet @(if (IsArr $task['scenarioIds']) { $task['scenarioIds'] }); $parent = [string]$task['parentId']
   if (-not $om.Contains($id) -and -not $spec) {
-    foreach ($t in $om.Values) { if ((Test-Equal $t['level'] 'Task') -and (IsArr $t['scenarioIds'])) { foreach ($sid in $t['scenarioIds']) { [void]$own.Remove([string]$sid) } } }
+    foreach ($t in (Get-Entry $om)) { if ((Test-Equal $t['level'] 'Task') -and (IsArr $t['scenarioIds'])) { foreach ($sid in $t['scenarioIds']) { [void]$own.Remove([string]$sid) } } }
   }
-  foreach ($cid in $om.Keys) { if (-not $nm.Contains($cid)) { $e.Add("${cid}: Task PR 不可刪除卡片") } }
-  foreach ($cid in $nm.Keys) {
+  foreach ($cid in (Get-Name $om)) { if (-not $nm.Contains($cid)) { $e.Add("${cid}: Task PR 不可刪除卡片") } }
+  foreach ($cid in (Get-Name $nm)) {
     $n = $nm[$cid]; $mine = Test-Equal $cid $id
     if (-not $om.Contains($cid)) { Add-NewCardError $cid $n $mine $om $spec $e; continue }
     $o = $om[$cid]
@@ -336,8 +350,8 @@ function Test-BoardReleaseScope($old, $new) {
   if (-not (Test-Readable $old $new)) { return @('發版 PR 無法讀取 base 或 head 的 items') }
   Add-TopLevelError $old $new '發版 PR' $e
   $om = Get-CardMap $old['items']; $nm = Get-CardMap $new['items']
-  foreach ($cid in $om.Keys) { if (-not $nm.Contains($cid)) { $e.Add("${cid}: 發版 PR 不可刪除卡片") } }
-  foreach ($cid in $nm.Keys) {
+  foreach ($cid in (Get-Name $om)) { if (-not $nm.Contains($cid)) { $e.Add("${cid}: 發版 PR 不可刪除卡片") } }
+  foreach ($cid in (Get-Name $nm)) {
     $n = $nm[$cid]; $o = $om[$cid]
     if ($o -and (Test-Same $o $n)) { continue }
     $diff = if ($o) { Get-ChangedField $o $n } else { @() }
@@ -357,7 +371,7 @@ function Test-BoardExact($old, $new) {
   $alike = { param($a, $b) -not [string]::Compare((ConvertTo-Json -InputObject $a -Depth 64 -Compress), (ConvertTo-Json -InputObject $b -Depth 64 -Compress), [StringComparison]::InvariantCultureIgnoreCase) }
   foreach ($k in (Get-ChangedField $old $new)) { if (-not (Test-Equal $k 'items') -and (& $alike $old[$k] $new[$k])) { $e.Add("看板.${k}: 有看不出來的變更") } }
   $om = Get-CardMap $old['items']; $nm = Get-CardMap $new['items']
-  foreach ($cid in $nm.Keys) {
+  foreach ($cid in (Get-Name $nm)) {
     if (-not $om.Contains($cid) -or (Test-Same $om[$cid] $nm[$cid])) { continue }
     $o = $om[$cid]; $n = $nm[$cid]
     foreach ($k in (Get-ChangedField $o $n)) {

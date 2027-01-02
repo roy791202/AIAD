@@ -45,7 +45,7 @@ PR_TEST_SUBSET = {
     "tests/test_ai_dev_guard_board_scope.py": 300,
 }
 # The same card; runs beside the subset because both take minutes.
-BOARD_FORMAT_TEST = {"tests/test_ai_dev_guard_board_format.py": 50}
+BOARD_FORMAT_TEST = {"tests/test_ai_dev_guard_board_format.py": 79}
 SKILLS_TEST = {"tests/test_skills_sync.py": 26}
 
 # Isolated: Python and pytest are loaded without looking into the repository.

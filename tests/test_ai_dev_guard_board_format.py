@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import subprocess
 from collections.abc import Callable
@@ -140,6 +141,13 @@ def _inexact_boards(head: dict) -> dict[str, dict]:
     board = _copy(head)
     closeout._card(board, FAR)["bdd"].append(scope._scenario("b-2"))
     boards["scenario twice by case"] = board
+    for name, cards in {
+        "new scenarios by case": [scope._story(NEW, scope._scenario("N-1"), scope._scenario("n-1"))],
+        "new scenarios of two Stories by case": [scope._story(NEW, scope._scenario("N-1")), scope._story(NEW + "b", scope._scenario("n-1"))],
+    }.items():
+        board = _copy(head)
+        board["items"] += cards
+        boards[name] = board
     return boards
 
 
@@ -333,9 +341,222 @@ EXCEPTIONS = {
 def test_should_compare_values_of_the_board_only_exactly(tmp_path: Path, name: str) -> None:
     script = tmp_path / "loose.ps1"
     script.write_text(LOOSE, encoding="utf-8")
-    out = subprocess.run([PWSH, "-NoProfile", "-File", str(script), str(ROOT / GUARD_DIR / name)], capture_output=True, text=True, check=True)
+    out = subprocess.run([PWSH, "-NoProfile", "-File", str(script), str(ROOT / GUARD_DIR / name)], capture_output=True, text=True, encoding="utf-8", check=True)
     found = json.loads(out.stdout)
     assert [x for x in found if not any(re.fullmatch(p, x, re.S) for p in EXCEPTIONS[name])] == []
+
+
+
+# A dictionary gives its entry of that name before its property, so names of the board do not meet properties.
+MEMBERS = r"""
+param($path)
+$types = [Collections.Specialized.OrderedDictionary], [Collections.Hashtable], [Collections.Generic.Dictionary[string, object]], [Collections.Generic.SortedDictionary[string, object]]
+$names = @($types | ForEach-Object { $_.GetProperties().Name }) + 'Length', 'Key', 'Value'
+$tree = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
+$found = foreach ($n in $tree.FindAll({ $args[0] -is [Management.Automation.Language.MemberExpressionAst] }, $true)) {
+  if ($n -is [Management.Automation.Language.InvokeMemberExpressionAst]) { continue }
+  if ($n.Member -isnot [Management.Automation.Language.StringConstantExpressionAst] -or $n.Member.Value -in $names -or $n.Member.Value -match '^ps') { $n.Extent.Text }
+}
+ConvertTo-Json @($found) -Compress -EscapeHandling EscapeNonAscii
+"""
+MEMBER_EXCEPTIONS = {
+    "board-scope.ps1": [
+        r"\$entry\.(Key|Value)",  # one entry of an enumerator, in the two helpers
+        r"\$p\.[vV]alue",  # a property of the JSON document, and a record made here
+        r"\$(bytes|hits|known|named|diff|old|n)\.Count", r"\$ctx\.errors\.Count",  # lists; $old and $n in Test-Appended
+        r"@\(.*\)\.Count",  # a list made here
+        r"\$m\.Length", r"\$(t|card)\['id'\]\.Length",  # length of a text
+    ],
+    "guard.ps1": [
+        r"\$(wrong|errs|other|stories|ids|changed|feat|prot)\.Count", r"@\(.*\)\.Count", r"\(\$card\['scenarioIds'\]\)\.Count",  # lists
+        r"\$(now|was)\.(Values|Count)", r"\$_\.(Key|Value)",  # versions of the program, by file name written in the code
+    ],
+}
+
+
+@pytest.mark.parametrize("name", MEMBER_EXCEPTIONS)
+def test_should_not_read_properties_of_dictionaries(tmp_path: Path, name: str) -> None:
+    script = tmp_path / "members.ps1"
+    script.write_text(MEMBERS, encoding="utf-8")
+    out = subprocess.run([PWSH, "-NoProfile", "-File", str(script), str(ROOT / GUARD_DIR / name)], capture_output=True, text=True, encoding="utf-8", check=True)
+    found = json.loads(out.stdout)
+    assert len(found) > 10
+    assert [x for x in found if not any(re.fullmatch(p, x, re.S) for p in MEMBER_EXCEPTIONS[name])] == []
+
+
+# --- names that dictionaries and objects have themselves --------------------------------------------
+
+RESERVED = ["Keys", "Values", "Count", "IsReadOnly", "IsFixedSize", "IsSynchronized", "SyncRoot", "Comparer", "Item"]
+OWN_NAMES = [*RESERVED, "Length", "Key", "Value", "PSObject", "PSBase", "psbase", "PSAdapted", "PSExtended", "PSTypeNames",
+             "GetEnumerator", "Contains", "ToString"]
+CONTENT = list({name.lower(): name for name in OWN_NAMES}.values())  # a board has no names that differ only in case
+FEW = ["Keys", "Values", "Count", "Length", "PSObject"]  # for the whole guard; the comparison alone gets all of them
+
+
+def _content(names: list[str]) -> dict:
+    """Free content with all these names, each once more inside the entry of its name."""
+    return {"x": 1, "plain": {"x": 1}, "list": [{"x": 1, name: []} for name in names],
+            **{name: {"x": 1, name: ["x"] if i % 2 else []} for i, name in enumerate(names)}}
+
+
+def _changed_contents(names: list[str]) -> dict[str, dict]:
+    changed = {"value": {**_content(names), "x": 2}, "new": {**_content(names), "y": 1}, "emptied": {}}
+    for i, name in enumerate(names):
+        for form, edit in {
+            "both": lambda c: c[name].update(x=2), "base": lambda c: c[name].pop(name), "gone": lambda c: c.pop(name),
+            "head": lambda c: c["plain"].update({name: ["x"]}), "head and value": lambda c: c["plain"].update({name: [], "x": 2}),
+            "in a list": lambda c: c["list"][i].update(x=2),
+        }.items():
+            content = _content(names)
+            edit(content)
+            changed[f"{name} {form}"] = content
+    return changed
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_should_notice_changes_beside_any_name(repo: Path, kind: str) -> None:
+    def carry(board: dict, content: dict, where: str) -> dict:
+        (board if where == "migration" else closeout._card(board, FAR))[where] = content
+        return board
+
+    title, ref, label, change, files = KINDS[kind]
+    base = carry(carry(_full_base(), _content(FEW), "migration"), _content(FEW), "legacyTask")
+    closeout._card(base, FAR)["bdd"] += [scope._scenario(name) for name in FEW]
+    base["items"] += [scope._todo(name) for name in FEW if name not in RESERVED]
+    closeout._rebase_fixture(repo, base)
+    head = _copy(base)
+    change(head)
+    for name in files:
+        (repo / name).write_text("changed\n", encoding="utf-8")
+    closeout._head(repo, head)
+    run = {"title": title, "ref": ref, "labels": label}
+    scope._passes(scope._said(repo, **run))
+    boards = {f"{where} {name}": carry(_copy(head), content, where)
+              for where in ("migration", "legacyTask") for name, content in _changed_contents(FEW).items()}
+    for name in FEW:
+        boards[f"scenario {name}"] = _copy(head)
+        scope._bdd(boards[f"scenario {name}"], FAR, name)["title"] = "changed"
+        boards[f"without scenario {name}"] = _copy(head)
+        closeout._card(boards[f"without scenario {name}"], FAR)["bdd"].remove(scope._scenario(name))
+        if name not in RESERVED:
+            boards[f"card {name}"] = _copy(head)
+            closeout._card(boards[f"card {name}"], name)["title"] = "changed"
+            boards[f"without card {name}"] = _copy(head)
+            boards[f"without card {name}"]["items"].remove(scope._todo(name))
+    boards["another card"] = _copy(head)
+    closeout._card(boards["another card"], scope.TODO)["title"] = "changed"
+    answers = closeout._run_boards(repo, boards, **run)
+    assert [name for name, (code, _) in answers.items() if code != 1] == []
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_should_refuse_a_card_id_that_maps_use_themselves(repo: Path, kind: str) -> None:
+    head, run = _prepare(repo, kind, "spec-change")
+    boards = {}
+    for name in (*RESERVED, *(n.lower() for n in RESERVED)):
+        boards[name] = _copy(head)
+        boards[name]["items"].append(scope._todo(name))
+    answers = closeout._run_boards(repo, boards, **run)
+    assert [name for name, (_, text) in answers.items() if f"{name}.id: " not in text or STOPPED not in text] == []
+    # The same with such a card in the base.
+    for name in ("Keys", "Values"):
+        base = _full_base()
+        base["items"].append(scope._todo(name))
+        _git_base(repo, base, head)
+        scope._refuses(scope._said(repo, **run), f"{name}", STOPPED)
+
+
+def _git_base(repo: Path, base: dict, head: dict) -> None:
+    closeout._rebase_fixture(repo, base)
+    closeout._head(repo, head)
+
+
+SAME = r"""
+param($folder, $file)
+. "$folder/validate-board.ps1" -Library
+. "$folder/board-scope.ps1"
+$answers = foreach ($line in [IO.File]::ReadAllLines($file)) {
+  $pair = Read-BoardJson $line
+  [int](Test-Same $pair[0] $pair[1])
+}
+ConvertTo-Json @($answers) -Compress
+"""
+
+
+def _same(a: object, b: object) -> bool:
+    """Equal JSON, whatever the order of fields."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(map(_same, a, b))
+    return type(a) is type(b) and a == b
+
+
+def _any_value(dice: random.Random, depth: int = 0) -> object:
+    form = dice.randrange(9 if depth < 4 else 5)
+    if form == 0:
+        return dice.choice([None, True, False])
+    if form == 1:
+        return dice.randrange(3)
+    if form < 5:
+        return dice.choice(["", "x", "X", "1", "null", "x\u00ad", "[]", "é", "e\u0301", *OWN_NAMES])
+    if form < 7:
+        return [_any_value(dice, depth + 1) for _ in range(dice.randrange(4))]
+    names = dice.sample([*CONTENT, "", "x", "x\u00ad", "é", "e\u0301", "0", " "], dice.randrange(6))
+    return {name: _any_value(dice, depth + 1) for name in names}
+
+
+def _edited(dice: random.Random, value: object) -> object:
+    """A copy with the fields in another order and sometimes one change somewhere."""
+    if isinstance(value, dict) and value:
+        names = dice.sample(list(value), len(value))
+        chosen = dice.choice(names)
+        return {n: _edited(dice, value[n]) if n == chosen else _copy(value[n]) for n in names if n != chosen or dice.random() < 0.9}
+    if isinstance(value, list) and value and dice.random() < 0.9:
+        place = dice.randrange(len(value))
+        return [_edited(dice, v) if i == place else v for i, v in enumerate(value)]
+    return value if dice.random() < 0.5 else _any_value(dice, 3)
+
+
+def test_should_compare_like_an_independent_comparison(tmp_path: Path) -> None:
+    dice = random.Random(477)
+    pairs = []
+    for _ in range(3000):
+        value = {"x": _any_value(dice), **{dice.choice(CONTENT): _any_value(dice)}}
+        pairs.append((value, _edited(dice, value)))
+    expected = [int(_same(a, b)) for a, b in pairs]
+    assert 500 < sum(expected) < 2500
+    for content in _changed_contents(CONTENT).values():
+        pairs += [(_content(CONTENT), content), (content, _content(CONTENT))]
+        expected += [0, 0]
+    (tmp_path / "same.ps1").write_text(SAME, encoding="utf-8")
+    (tmp_path / "pairs.txt").write_text("\n".join(json.dumps(pair) for pair in pairs), encoding="utf-8")
+    out = subprocess.run([PWSH, "-NoProfile", "-File", str(tmp_path / "same.ps1"), str(ROOT / GUARD_DIR), str(tmp_path / "pairs.txt")],
+                         capture_output=True, text=True, check=True)
+    answers = json.loads(out.stdout)
+    assert len(answers) == len(pairs)
+    wrong = [(pair, answer) for pair, answer, right in zip(pairs, answers, expected) if answer != right]
+    assert wrong == [], f"{len(wrong)} of {len(pairs)}"
+
+
+@pytest.mark.parametrize("where", ["migration", "legacyTask"])
+@pytest.mark.parametrize("content", [
+    '{"in": {"a": 1, "a": 2}}', '{"in": [[{"a": 1, "A": 2}]]}', '{"Keys": {"b": 1, "B": 1}}',
+    '{"a": 12345678901234567}', '{"in": [1e3]}', '{"Keys": 0.1234567890123456}', '{"a": 1E400}',
+])
+def test_should_refuse_free_content_that_is_not_exact(repo: Path, where: str, content: str) -> None:
+    head, run = _prepare(repo, "task", "")
+    (head if where == "migration" else closeout._card(head, FAR))[where] = "HERE"
+    (repo / BOARD).write_text(json.dumps(head).replace('"HERE"', content), encoding="utf-8")
+    scope._refuses(scope._said(repo, **run), STOPPED)
+
+
+@pytest.mark.parametrize("number", ["12345678901234567", "1e1"])
+def test_should_refuse_a_field_with_a_number_that_is_not_exact(repo: Path, number: str) -> None:
+    head, run = _prepare(repo, "task", "")
+    closeout._card(head, FAR)["hours"] = "HERE"
+    (repo / BOARD).write_text(json.dumps(head).replace('"HERE"', number), encoding="utf-8")
+    scope._refuses(scope._said(repo, **run), f"{FAR}.hours: 數字最多 15 位", STOPPED)
 
 
 # --- small changes in the kinds of PR that only change the board ------------------------------------
