@@ -48255,6 +48255,39 @@
           "note": "Owner 2026-12-26 同意開卡；灰燈待派，不自動開工。"
         }
       ]
+    },
+    {
+      "id": "PD-GIT-PAGE-BUTTONS-01",
+      "level": "Task",
+      "title": "GIT：暫存單一區塊，檔案清單與 Git 回報一致",
+      "parentId": "PRODUCT-DEV-20261023",
+      "status": "In Review",
+      "light": "Green",
+      "lightReason": "開發者自測通過，等獨立驗證。",
+      "createdAt": "2027-01-02T08:37:58+08:00",
+      "startedAt": "2027-01-02T01:49:43+08:00",
+      "updatedAt": "2027-01-02T08:37:58+08:00",
+      "owner": "AIAD",
+      "role": "dev-agent",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/486",
+      "notes": [
+        {
+          "at": "2027-01-02T08:37:58+08:00",
+          "by": "dev-agent",
+          "text": "Owner 已核准開卡。規則：選取的檔案每個區塊各有一個暫存按鈕，只暫存那一個區塊；檔案或暫存區在顯示之後變更過就不暫存，並用中文說明。檔案清單依 Git 的狀態代碼分到已暫存與未暫存，包含新增、刪除、改名、部分暫存與衝突，以及含空白或中文的檔名；每個已暫存的檔案都能單獨取消暫存。隱藏的提交按鈕與畫面上的 A1 提交流程重複，維持隱藏。沒有新增 IPC 命令或權限。Git 頁其他按鈕的盤點結果寫在 PR 說明，本張不修。READY_FOR_TDD。沒有對應的 BDD 情境，所以不填 scenarioIds。未測：macOS、Linux 實跑、需要登入的遠端。"
+        }
+      ],
+      "history": [
+        {
+          "at": "2027-01-02T08:37:58+08:00",
+          "from": "(new)",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "先 RED 再 GREEN；READY_FOR_TDD，待獨立驗證。"
+        }
+      ]
     }
   ],
   "migration": {
