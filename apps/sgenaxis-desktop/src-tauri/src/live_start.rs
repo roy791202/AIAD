@@ -4,29 +4,14 @@
 //! stay locked until the tool is started, so Live cannot end in between: a start is either
 //! before that, or refused. [`DispatchHost`] is given the tool for this one start only.
 
-use eluslot_exec::{CliAgentSettings, McpAgentSettings};
 use eluslot_host::{same_project, CompositionRoot};
 
 use crate::commands::{
     poison_dispatch, poison_host, preflight_live_agent_dispatch, resolve_bound_project_root,
     AppState, HostState,
 };
-use crate::dispatch::DispatchHost;
+use crate::dispatch::{DispatchHost, LiveTool};
 use crate::dto::{ProviderDto, StartImplementationArgs, StartRunArgs, StartRunResult};
-
-/// What may be started for real, as the host has it now. Only [`check`] makes one.
-pub(crate) struct LiveTool(Kind);
-
-pub(crate) enum Kind {
-    Cli(CliAgentSettings),
-    Mcp(McpAgentSettings),
-}
-
-impl LiveTool {
-    pub(crate) fn into_kind(self) -> Kind {
-        self.0
-    }
-}
 
 /// What every start says about itself.
 pub(crate) trait Start {
@@ -85,8 +70,8 @@ fn check<A: Start>(root: &CompositionRoot, args: &mut A) -> Result<Option<LiveTo
         ));
     }
     *args.project_root() = Some(bound.to_string());
-    Ok(Some(LiveTool(match provider {
-        ProviderDto::Cli => Kind::Cli(settings.cli_settings_for_exec()),
-        ProviderDto::Mcp => Kind::Mcp(settings.agent.mcp.clone()),
-    })))
+    Ok(Some(match provider {
+        ProviderDto::Cli => LiveTool::Cli(settings.cli_settings_for_exec()),
+        ProviderDto::Mcp => LiveTool::Mcp(settings.agent.mcp.clone()),
+    }))
 }

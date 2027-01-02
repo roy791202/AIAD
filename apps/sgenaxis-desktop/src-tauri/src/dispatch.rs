@@ -53,7 +53,6 @@ use crate::dto::{
     StartRunResult, TaskView, UpsertTaskArgs, ZoneDto, ZoneTitles,
 };
 use crate::git_index_commit::IndexCommitCoordinator;
-use crate::live_start::{Kind, LiveTool};
 
 /// Sample ModuleSpec fixture (same bytes as sgenaxis-spec unit tests).
 const SAMPLE_MODULE_SPEC: &str =
@@ -134,6 +133,12 @@ fn guard_session_nonce() -> u64 {
     let bytes = uuid::Uuid::new_v4();
     let mixed = u64::from_be_bytes(bytes.as_bytes()[..8].try_into().expect("UUID prefix is 8 bytes"));
     (mixed % (GUARD_JS_SAFE_INTEGER_MAX - 1)) + 1
+}
+
+/// What may be started for real, as the host has it now. Only the check in `live_start` makes one.
+pub(crate) enum LiveTool {
+    Cli(CliAgentSettings),
+    Mcp(McpAgentSettings),
 }
 
 /// Without an endpoint nothing is connected to.
@@ -466,12 +471,12 @@ impl DispatchHost {
         live: Option<LiveTool>,
         start: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
-        let wired = match live.map(LiveTool::into_kind) {
-            Some(Kind::Cli(settings)) => {
+        let wired = match live {
+            Some(LiveTool::Cli(settings)) => {
                 let process = (self.live_process)();
                 self.wire_cli_live_process(settings, process)
             }
-            Some(Kind::Mcp(settings)) => {
+            Some(LiveTool::Mcp(settings)) => {
                 self.exec.mcp_mut().apply_settings(settings);
                 Ok(())
             }

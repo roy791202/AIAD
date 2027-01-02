@@ -511,7 +511,8 @@ fn only_the_dispatch_has_what_starts_a_tool() {
             let is_here = file == "dispatch.rs" || (file == "live_start.rs" && what == "start_with(");
             assert!(is_here || !code.contains(what), "{file}: {what}");
         }
-        // Only the check says that the host allowed it.
-        assert!(file == "live_start.rs" || !code.contains("LiveTool("), "{file}");
+        // Only the check says that the host allowed it; the dispatch only reads it.
+        let mut made = code.lines().filter(|l| l.contains("LiveTool::") && !l.ends_with(") => {"));
+        assert!(file == "live_start.rs" || made.next().is_none(), "{file}");
     }
 }
