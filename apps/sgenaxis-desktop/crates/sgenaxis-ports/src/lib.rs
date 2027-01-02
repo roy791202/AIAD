@@ -30,7 +30,7 @@ pub use deploy::{
     WINDOWS_WIX_PACKAGER, WINDOWS_WIX_PRODUCT_VERSION,
 };
 pub use error::PortError;
-pub use fs::FileSystemPort;
+pub use fs::{FileSystemPort, FolderIdentityPort};
 pub use file_commit::{CommitError, CommitReceipt, CommitStage, FileCommitPort, FileWriteLease};
 pub use file_open::FileOpenPort;
 pub use git::{
