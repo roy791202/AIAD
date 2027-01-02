@@ -9,7 +9,7 @@ use std::process::Command;
 use eluslot_ports::FileSystemPort;
 use serde::{Deserialize, Serialize};
 
-use crate::project_output::write_report;
+use crate::project_output::{confirm_report, write_report};
 
 /// Args from Vanilla UI → `project_pd_report`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -94,6 +94,14 @@ fn resolve_spec_evid(args: &ProjectPdReportArgs) -> Result<(PathBuf, PathBuf), S
 /// Invoke `python -m pd_report --spec … --evid … --out … --json` (call boundary).
 /// The report is always made in a folder of its own, not in `args.out_dir`.
 pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDto, String> {
+    make_report(&std::env::temp_dir().join("sgenaxis-pd-report"), args)
+}
+
+/// Makes the report in a new folder below `temp`. Without a report there is no folder either.
+pub(crate) fn make_report(
+    temp: &Path,
+    args: &ProjectPdReportArgs,
+) -> Result<ProjectPdReportDto, String> {
     let (spec, evid) = resolve_spec_evid(args)?;
     if !spec.is_file() {
         return Err(format!("spec not found: {}", spec.display()));
@@ -102,10 +110,17 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
         return Err(format!("evid not found: {}", evid.display()));
     }
 
-    let spec_before = std::fs::read(&spec).map_err(|e| e.to_string())?;
-    let evid_before = std::fs::read(&evid).map_err(|e| e.to_string())?;
+    let out_dir = reserve_output_dir(temp)?;
+    let made = run_pd_report(&spec, &evid, &out_dir);
+    if made.is_err() {
+        let _ = std::fs::remove_dir_all(&out_dir);
+    }
+    made
+}
 
-    let out_dir = reserve_default_output_dir()?;
+fn run_pd_report(spec: &Path, evid: &Path, out_dir: &Path) -> Result<ProjectPdReportDto, String> {
+    let spec_before = std::fs::read(spec).map_err(|e| e.to_string())?;
+    let evid_before = std::fs::read(evid).map_err(|e| e.to_string())?;
 
     let tools = tools_dir();
     if !tools.join("pd_report").is_dir() {
@@ -168,8 +183,8 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
         return Err("contract violation: write_back must be false".into());
     }
 
-    let spec_after = std::fs::read(&spec).map_err(|e| e.to_string())?;
-    let evid_after = std::fs::read(&evid).map_err(|e| e.to_string())?;
+    let spec_after = std::fs::read(spec).map_err(|e| e.to_string())?;
+    let evid_after = std::fs::read(evid).map_err(|e| e.to_string())?;
     if spec_after != spec_before || evid_after != evid_before {
         return Err("pd_report mutated SPEC/EVID (forbidden)".into());
     }
@@ -188,6 +203,10 @@ pub fn project_pd_report(args: &ProjectPdReportArgs) -> Result<ProjectPdReportDt
     })
 }
 
+/// The report as `pd_report` names its files.
+const HTML: &str = "report.html";
+const MARKDOWN: &str = "report.md";
+
 /// The same, with the report in `args.out_dir` if there is one. `current_root` gives the
 /// project that is open when it is called.
 pub(crate) fn project_pd_report_in(
@@ -200,10 +219,16 @@ pub(crate) fn project_pd_report_in(
         return project_pd_report(args);
     };
     let root = current_root()?.ok_or("無法寫入檔案：尚未開啟專案。")?;
+    confirm_report(fs, &root, out_dir, [HTML, MARKDOWN]).map_err(|reason| {
+        format!(
+            "{reason}報告只能存到目前專案內的資料夾。請改用專案內的相對路徑，例如 docs/report；\
+             不指定位置時，報告會放在系統的暫存資料夾。"
+        )
+    })?;
     let mut report = project_pd_report(args)?;
     let (html, md) = take_report(&report)?;
     let current = current_root()?;
-    let files = [("report.html", &html[..]), ("report.md", &md[..])];
+    let files = [(HTML, &html[..]), (MARKDOWN, &md[..])];
     let paths = write_report(fs, current.as_deref(), &root, out_dir, files)?;
     [report.html_path, report.md_path] = paths;
     Ok(report)
@@ -224,11 +249,10 @@ fn take_report(made: &ProjectPdReportDto) -> Result<(Vec<u8>, Vec<u8>), String> 
 
 // Reserve with create_dir (not an exists check) so concurrent processes and
 // PID reuse cannot select an existing report directory.
-fn reserve_default_output_dir() -> Result<PathBuf, String> {
+fn reserve_output_dir(root: &Path) -> Result<PathBuf, String> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_REPORT: AtomicU64 = AtomicU64::new(0);
-    let root = std::env::temp_dir().join("sgenaxis-pd-report");
-    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
     loop {
         let id = NEXT_REPORT.fetch_add(1, Ordering::Relaxed);
         let candidate = root.join(format!("{}-{id}", std::process::id()));
