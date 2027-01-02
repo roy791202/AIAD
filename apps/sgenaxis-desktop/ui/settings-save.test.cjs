@@ -174,7 +174,7 @@ function start(disk, options) {
     closeMenus() {}, showPanel: (id) => panels.push(id),
     cachedProjectRoot: "", cachedBoardPath: "", cachedAgentActive: false,
     // For a start of a run.
-    activeRunId: null, btnCancel: null, runPollGeneration: 0, selectedTaskId: null, lastDispatchedWorkItemId: null,
+    activeRunId: null, btnCancel: null, runPollGeneration: 0, selectedTaskId: null, sessionTags: new Map(), lastDispatchedWorkItemId: null,
     requireBoundProjectRoot: () => disk.host.project_root, selectedProvider: () => "cli", clearLog() {}, appendLog() {},
     setRunClassification: (kind, text) => toasts.push(kind + ": " + text), setRunStatusLine: (text) => toasts.push(text), setAgentStatus() {}, renderBoard() {}, pollRunStream() {},
   };
