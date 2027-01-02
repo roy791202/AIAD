@@ -1129,7 +1129,7 @@ fn s_p3_06_5_policy_command_is_checked() {
 #[test]
 fn s_p3_08_10_reads_no_other_file() {
     let mut files = source_files();
-    assert_eq!(files.len(), 13);
+    assert_eq!(files.len(), 17);
     let build = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs"));
     files.push(("build.rs".into(), tokenize(&build.unwrap())));
     let of_the_build = [
@@ -1146,12 +1146,19 @@ fn s_p3_08_10_reads_no_other_file() {
             assert!(!reaches_out.contains(&name), "{file}: {name}");
             let of_the_runner = ["process", "Command", "unsafe", "unsafe_code", "windows_sys"];
             let is_known = is_runner || (file == "lib.rs" && name == "unsafe_code");
+            // Asks Windows how many names a file has, which the library does not tell yet.
+            let asks = ["unsafe", "unsafe_code", "windows_sys"];
+            let is_known = is_known || (file == "own_file.rs" && asks.contains(&name));
             assert!(is_known || !of_the_runner.contains(&name), "{file}: {name}");
             assert!(!name.starts_with("include"), "{file}: {name}");
             assert!(!name.contains("Fake") && !name.contains("InMemory"));
             let with_files = [
+                "alone.rs",
+                "assembly.rs",
                 "gh_runner.rs",
                 "local_stop.rs",
+                "notice.rs",
+                "own_file.rs",
                 "record_files.rs",
                 "request_log.rs",
                 "build.rs",
