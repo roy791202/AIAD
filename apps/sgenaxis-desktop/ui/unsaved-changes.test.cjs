@@ -90,7 +90,11 @@ function makeWindow(p, label) {
     document: { createElement: (tag) => new El(tag, page), body: { appendChild: (d) => page.dialogs.push(d) }, activeElement: null },
     __TAURI__: {
       core: { invoke: async (name, payload) => {
-        if (name === "window_close_told") return hostHears(p, page, label, payload.args);
+        if (name === "window_close_told") {
+          const answer = hostHears(p, page, label, payload.args);
+          if (page.after) await page.after(payload.args);
+          return answer;
+        }
         assert.equal(name, "host_request_shutdown"); if (page.failShutdown) throw new Error("busy"); p.ended += 1;
       } },
       window: { getCurrentWindow: () => own, getAllWindows: async () => Object.keys(p.windows).map((l) => ({ label: l })) },
@@ -410,6 +414,18 @@ test("wizard: unsaved changes first, then the wizard, and nothing is decided bef
     // An answer that came to nothing does not count later.
     if (w.open) { scene.dirty = true; await w.pressX(); assert.ok(w.dialog()); }
   }
+});
+
+test("wizard: an answer that comes too late throws nothing away", async () => {
+  const p = await started(["main"]);
+  const w = p.at.main, scene = w.source("scene"), z = wizardIn(w);
+  await w.pressX();
+  await w.answer("discard");
+  // The system asked meanwhile, and the window was to be kept.
+  delete p.close.main;
+  await z.answer("discard");
+  assert.deepEqual([w.open, scene.log, z.given], [true, [], false]);
+  assert.deepEqual(w.messages, ["已選擇保留視窗，沒有關閉。"]);
 });
 
 test("wizard: what another window gets while the wizard asks is asked about too", async () => {
@@ -912,6 +928,44 @@ test("an answer goes to the newest close: a question that outlives its own is th
     assert.deepEqual([w.open, w.messages], [open, []]);
     assert.ok(!told(p).some((x) => /^(free|go|stay) 1/.test(x)));
   }
+});
+
+test("a close that comes while the answer is on its way is asked about, or gets it", async () => {
+  // The first close is over for the host, and the page is about to say that it stays.
+  let p = await started(["ui-editor"]);
+  let w = p.at["ui-editor"];
+  w.source("design");
+  await w.pressX();
+  w.after = async ({ state }) => {
+    if (state === "heard") await settle(3);
+    if (state !== "free" || p.last > 1) return;
+    delete p.close["ui-editor"];
+    void w.pressX();
+    await settle(3);
+  };
+  await w.answer("cancel");
+  await settle();
+  assert.deepEqual([w.open, !!w.dialog(), w.dialogs.length, p.close["ui-editor"].number], [true, true, 2, 2]);
+  // The system has ended the first close; the page is just hearing of the next one.
+  p = await started(["ui-editor"]);
+  w = p.at["ui-editor"];
+  w.source("design");
+  await w.pressX();
+  delete p.close["ui-editor"];
+  w.after = async ({ state }) => { if (state === "heard") { w.after = null; w.dialog().parts.discard.onclick(); await settle(5); } };
+  await w.pressX();
+  await settle();
+  assert.deepEqual([w.open, w.messages], [false, []]);
+});
+
+test("another close comes back to the question that is open", async () => {
+  const p = await started(["ui-editor"]);
+  const w = p.at["ui-editor"];
+  w.source("design");
+  await w.pressX();
+  w.focused = null;
+  await w.pressX();
+  assert.equal(w.focused, w.dialog().parts.save);
 });
 
 test("while the browser asks, or the page is stopped by a message, the host knows it", async () => {

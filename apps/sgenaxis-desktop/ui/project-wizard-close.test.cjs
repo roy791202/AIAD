@@ -299,6 +299,21 @@ test("close: the window goes although a step is being checked, and nothing is cr
   assert.equal(w.outcome.state, "pending");
 });
 
+test("close: the window goes although the preference choice is open, and nothing is created", async (t) => {
+  const choice = deferred();
+  global.ProjectPreferencesUI = { chooseNewProject: () => choice.promise };
+  t.after(() => { delete global.ProjectPreferencesUI; });
+  const w = await open(t);
+  w.field("purpose").value = "why";
+  await w.toLast();
+  await w.click("next");
+  await w.page.pressX();
+  await w.answer("discard");
+  choice.resolve({ presetId: "p" });
+  await settle();
+  assert.deepEqual([w.page.windowClosed, w.count("wizard_prepare_preferences"), w.count("wizard_commit")], [1, 0, 0]);
+});
+
 test("close: the question is on top although the browser closed the wizard after Esc", async (t) => {
   const w = await open(t);
   w.field("purpose").value = "why";
