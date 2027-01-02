@@ -16,6 +16,9 @@ pub enum HostError {
     /// PD-START-INVALID-TOOL-01: the settings file could not be read at the start, so a save
     /// would replace settings that the app does not know. Display is the user-facing message.
     SettingsUnread,
+    /// PD-SETTINGS-LIVE-SWITCH-01: Live cannot be turned on for the project folder. Display is
+    /// the user-facing message.
+    LiveFolder(String),
     Port(PortError),
 }
 
@@ -30,6 +33,7 @@ impl std::fmt::Display for HostError {
             HostError::SettingsUnread => f.write_str(
                 "啟動時讀不到設定檔。為了不蓋掉原本的設定，請重新啟動程式再儲存",
             ),
+            HostError::LiveFolder(m) => f.write_str(m),
             HostError::Port(e) => write!(f, "port: {e}"),
         }
     }

@@ -616,6 +616,7 @@ fn product(project: Option<&Path>) -> HostState {
     settings.project_root = project.map_or("", text).to_owned();
     root.set_host_settings(settings).unwrap();
     HostState {
+        folders: eluslot_host::FolderChecks::new(root.ports.folders.clone()),
         inner: Mutex::new(root),
         wizard: Mutex::new(eluslot_host::project_wizard::WizardSessionStore::new()),
     }
