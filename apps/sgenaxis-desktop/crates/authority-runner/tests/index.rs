@@ -16,6 +16,8 @@ mod assembly;
 mod clock;
 #[path = "../src/comparison.rs"]
 mod comparison;
+#[path = "../src/creation.rs"]
+mod creation;
 #[path = "../src/enablement.rs"]
 mod enablement;
 #[path = "../src/fingerprint.rs"]

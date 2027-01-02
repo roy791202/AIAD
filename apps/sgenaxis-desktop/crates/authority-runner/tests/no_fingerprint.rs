@@ -9,6 +9,8 @@ mod assembly;
 mod clock;
 #[path = "../src/comparison.rs"]
 mod comparison;
+#[path = "../src/creation.rs"]
+mod creation;
 #[path = "../src/enablement.rs"]
 mod enablement;
 #[path = "../src/gh_runner.rs"]
@@ -43,7 +45,7 @@ mod fingerprint {
     }
 }
 
-use assembly::{start_with, Check, Outside, Places};
+use assembly::{start_with, Check, Outside, Places, Purpose};
 use eluslot_authority::adapters::command_fake::CommandAnswer;
 use eluslot_authority::adapters::seam::{CommandRunner, Secret};
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
@@ -66,22 +68,20 @@ fn s_p3_06_8_without_a_fingerprint_nothing_is_put_together() {
         fs::remove_dir_all(&folder).unwrap();
     }
     fs::create_dir_all(&folder).unwrap();
-    for name in [
-        "requests",
-        "operations",
-        "audit",
-        "grants",
-        "revocations",
-        "settlements",
-    ] {
-        fs::write(folder.join(format!("{name}.jsonl")), "").unwrap();
+    let index = folder.with_file_name("index of authority_runner_no_fingerprint");
+    if index.exists() {
+        fs::remove_dir_all(&index).unwrap();
     }
+    fs::create_dir(&index).unwrap();
+    let index = index.join("index.jsonl");
+    creation::create(&folder, &index).unwrap();
     let secrets = |text: &str| Arc::new(FakeSecretSource::with_secret(text));
     let outside = Outside {
         runner: Arc::new(NeverAsked),
         secrets: secrets("github_pat_FAKE_TEST"),
         other_secrets: secrets("github_pat_FAKE_OTHER"),
     };
-    let why = start_with(Places::in_folder(&folder).unwrap(), outside).unwrap_err();
+    let places = Places::in_folder(&folder, &index).unwrap();
+    let why = start_with(places, outside, Purpose::Run).unwrap_err();
     assert_eq!((why.check, &*why.about), (Check::Parts, "the program"));
 }

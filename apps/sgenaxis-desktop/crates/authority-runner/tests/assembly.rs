@@ -13,6 +13,8 @@ mod assembly;
 mod clock;
 #[path = "../src/comparison.rs"]
 mod comparison;
+#[path = "../src/creation.rs"]
+mod creation;
 #[path = "../src/enablement.rs"]
 mod enablement;
 #[path = "../src/fingerprint.rs"]
@@ -42,23 +44,22 @@ mod settlement;
 mod trusted_file;
 
 use assembly::*;
-use eluslot_authority::adapters::audit_file::FileAuditStore;
+use creation::{create_with, Kept, NotCreated, State as How};
 use eluslot_authority::adapters::github::cmd::is_allowed;
-use eluslot_authority::adapters::idempotency_file::FileIdempotencyStore;
 use eluslot_authority::adapters::identity_mock::MockIdentity;
-use eluslot_authority::adapters::registry::revocation::Revocations;
-use eluslot_authority::adapters::registry::FileRegistry;
 use eluslot_authority::adapters::seam::{CommandOutput, CommandRunner, Secret, SecretSource};
 use eluslot_authority::adapters::secret_fake::FakeSecretSource;
 use eluslot_authority::core::contracts::{
-    Action, AuthorityRequest, ExecutorOutcome, Grant, GrantMode, GrantStatus, OperationKey, Refusal,
+    Action, AuthorityRequest, ExecutorOutcome, FieldValue, Grant, GrantMode, GrantStatus,
+    OperationKey, Refusal,
 };
 use eluslot_authority::ports::{PortError, RegistryPort};
 use local_stop::LocalStop;
 use notice::{notify, State};
 use policy::digest;
 use policy_file::MergePolicy;
-use request_log::RequestLog;
+use record_files::RecordFile;
+use record_index::{Found, RecordIndex};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -461,23 +462,64 @@ fn folder(name: &str, policy: &Value) -> PathBuf {
         fs::remove_dir_all(&folder).unwrap();
     }
     fs::create_dir_all(&folder).unwrap();
-    let paths = Places::in_folder(&folder).unwrap().records;
-    RequestLog::create(&paths.requests, &CLOCK).unwrap();
-    FileIdempotencyStore::create(&paths.operations).unwrap();
-    FileAuditStore::open(&paths.audit).unwrap();
-    FileRegistry::create(&paths.grants).unwrap();
-    Revocations::create(&paths.revocations).unwrap();
-    fs::write(&paths.settlements, settlement::HEADER).unwrap();
+    let index = index_of(&folder);
+    let _ = fs::remove_dir_all(index.parent().unwrap());
+    fs::create_dir(index.parent().unwrap()).unwrap();
+    creation::create(&folder, &index).unwrap();
 
     let grant = grant(&policy.to_string());
     let identity = MockIdentity::default()
         .with_issuer("owner")
         .with_approval("owner", &grant.approval_ref);
-    let revocations = Revocations::open(&paths.revocations, Arc::new(|_, _| Ok(None))).unwrap();
-    let names = [TARGET.to_owned()];
-    let registry = FileRegistry::open(&paths.grants, Arc::new(identity), names, revocations);
-    registry.unwrap().register_verified(grant).unwrap();
+    let done = opened_index(&folder).register(&identity, &[TARGET.to_owned()], grant);
+    done.unwrap();
     folder
+}
+
+/// Next to the folder, by its real name.
+fn index_of(folder: &Path) -> PathBuf {
+    let folder = real_path(folder).unwrap_or_else(|| folder.to_owned());
+    let name = folder.file_name().unwrap_or_default().to_str().unwrap();
+    folder
+        .with_file_name(format!("index of {name}"))
+        .join("index.jsonl")
+}
+
+/// Another line for the index, or the first one: the records are fine as they are now.
+fn indexed(folder: &Path, before: &str) {
+    let names = [
+        "requests",
+        "operations",
+        "audit",
+        "grants",
+        "revocations",
+        "settlements",
+    ];
+    let states = names.map(|name| {
+        let bytes = fs::read(folder.join(format!("{name}.jsonl"))).unwrap();
+        let (length, sha256) = (bytes.len(), digest(&bytes));
+        format!("\"{name}\":{{\"length\":{length},\"sha256\":\"{sha256}\"}}")
+    });
+    let number = before.lines().count() + 1;
+    let previous = match before.split_inclusive('\n').next_back() {
+        Some(last) => digest(last.as_bytes()),
+        None => "0".repeat(64),
+    };
+    let states = states.join(",");
+    let line = format!("{{\"number\":{number},\"previous\":\"{previous}\",{states}}}\n");
+    fs::write(index_of(folder), format!("{before}{line}")).unwrap();
+}
+
+fn index_anew(folder: &Path) {
+    indexed(folder, "");
+}
+
+fn places(folder: &Path) -> Places {
+    Places::in_folder(folder, index_of(folder)).unwrap()
+}
+
+fn opened_index(folder: &Path) -> RecordIndex {
+    RecordIndex::open(&places(folder).records, &index_of(folder)).unwrap()
 }
 
 fn secrets(text: Option<&str>) -> Arc<dyn SecretSource + Send + Sync> {
@@ -489,8 +531,8 @@ fn started(folder: &Path, world: &Arc<World>) -> Result<Assembly, NotStarted> {
     start_by(folder, world, Some(SECRET), Some(OTHER_SECRET))
 }
 
-/// As [`start_with`], but also if a repository is on: that is refused until the records are
-/// compared, and everything behind it has to be tried out before.
+/// As [`start_with`], but also if a repository is on: that is refused for now,
+/// and everything behind it has to be tried out before.
 fn start_by(
     folder: &Path,
     world: &Arc<World>,
@@ -502,8 +544,9 @@ fn start_by(
         secrets: secrets(used),
         other_secrets: secrets(other),
     };
-    let as_if_compared = |_: &MergePolicy| Ok(());
-    put_together(Places::in_folder(folder)?, outside, as_if_compared)
+    let as_if_off = |_: &MergePolicy| Ok(());
+    let places = Places::in_folder(folder, index_of(folder))?;
+    put_together(places, outside, Purpose::Run, as_if_off)
 }
 
 /// The way in of the program, up to what reaches out of it.
@@ -513,7 +556,11 @@ fn really_started(folder: &Path, world: &Arc<World>) -> Result<Assembly, NotStar
         secrets: secrets(Some(SECRET)),
         other_secrets: secrets(Some(OTHER_SECRET)),
     };
-    start_with(Places::in_folder(folder)?, outside)
+    start_with(
+        Places::in_folder(folder, index_of(folder))?,
+        outside,
+        Purpose::Run,
+    )
 }
 
 /// A link to a folder, which needs no special right. The one before is taken away.
@@ -546,13 +593,14 @@ fn assert_not_started(
     check: Check,
     case: &str,
 ) -> NotStarted {
-    let before = content(folder);
+    let before = (content(folder), fs::read(index_of(folder)).ok());
     let Err(why) = result() else {
         panic!("{case}: it was started");
     };
     assert_eq!(why.check, check, "{case}: {why}");
     assert_eq!(world.merges(), 0, "{case}");
-    assert_eq!(content(folder), before, "{case}");
+    let after = (content(folder), fs::read(index_of(folder)).ok());
+    assert_eq!(after, before, "{case}");
     for text in [why.to_string(), format!("{why:?}")] {
         assert!(
             !text.contains("FAKE") && !text.contains("agent-x"),
@@ -713,21 +761,21 @@ fn s_p3_06_8_every_file_has_to_be_there() {
         let before = fs::read(&file).unwrap();
         fs::remove_file(&file).unwrap();
         let start = || started(&folder, &world);
-        assert_not_started((&folder, &world), start, Check::Files, name);
+        assert_not_started((&folder, &world), start, Check::Records, name);
         // The real way in as well; it does not even get to the credential.
         let why = start_or_gh_is_missing(&folder);
         assert!(
-            [Check::Files, Check::Parts].contains(&why.check),
+            [Check::Records, Check::Parts].contains(&why.check),
             "{name}: {why}"
         );
         fs::create_dir(&file).unwrap();
-        let why = assert_not_started((&folder, &world), start, Check::Files, name);
+        let why = assert_not_started((&folder, &world), start, Check::Records, name);
         assert_eq!(why.why, "is missing, or no file");
         fs::remove_dir(&file).unwrap();
         assert_eq!(world.asked(), [""; 0], "{name}");
         // Not in the form in which it is written.
         fs::write(&file, [&before[..], b"{}\n"].concat()).unwrap();
-        assert_not_started((&folder, &world), start, Check::Files, name);
+        assert_not_started((&folder, &world), start, Check::Records, name);
         fs::write(&file, &before).unwrap();
         world.asked.lock().unwrap().clear();
     }
@@ -735,7 +783,8 @@ fn s_p3_06_8_every_file_has_to_be_there() {
 }
 
 fn start_or_gh_is_missing(folder: &Path) -> NotStarted {
-    start(folder, Credential::Test).unwrap_err()
+    let index = index_of(folder);
+    start(folder, &index, Credential::Test, Purpose::Run).unwrap_err()
 }
 
 #[test]
@@ -773,16 +822,15 @@ fn s_p3_06_8_the_folder_is_on_the_disk_that_is_named() {
     assert!(is_on_its_disk(&folder));
     assert!(started(&folder, &world).is_ok());
     // All of it is in that folder, and only the stop begins like one.
-    let places = Places::in_folder(&folder).unwrap();
+    let places = places(&folder);
     assert_eq!(places.stop, folder.join("STOP"));
     assert!(!places.stop.to_str().unwrap().starts_with(r"\\?"));
     assert!(!LocalStop::new(&places.stop).is_set());
 }
 
-// --- 06-8: not before the records are compared ----------------------------------------------
+// --- 06-8: nothing that is on, for now ---------------------------------------------------------
 
-/// The last row of the table is not met yet, so nothing that is on is started.
-/// PD-P3-DA-ASSEMBLY-03 compares the records, and has to change this test on purpose.
+/// What came of a merge does not stop the next ones yet, so nothing that is on is started.
 #[test]
 fn s_p3_06_8_nothing_that_is_on_starts_before_records_are_compared() {
     let modes = ["on", "observe", "off"];
@@ -806,9 +854,9 @@ fn s_p3_06_8_nothing_that_is_on_starts_before_records_are_compared() {
                     continue;
                 }
             };
-            let why = assert_not_started((&folder, &world), start, Check::Records, &case);
+            let why = assert_not_started((&folder, &world), start, Check::Modes, &case);
             assert_eq!(why.about, about, "{case}");
-            assert!(why.why.contains("not compared"), "{why}");
+            assert!(why.why.contains("does not stop the next one yet"), "{why}");
             // Only the policy file was read.
             assert_eq!(world.asked().len(), 2, "{case}");
         }
@@ -861,12 +909,12 @@ fn s_p3_06_8_name_of_the_folder_is_not_ambiguous() {
     if !dotted.is_dir() {
         fs::create_dir(&dotted).unwrap();
     }
-    let why = Places::in_folder(&dotted).unwrap_err();
+    let why = Places::in_folder(&dotted, index_of(&folder)).unwrap_err();
     assert_eq!((why.check, &*why.about), (Check::Files, "the folder"));
     fs::remove_dir(&dotted).unwrap();
     // The long way to write the same folder is fine.
-    let long = Places::in_folder(format!(r"\\?\{plain}")).unwrap();
-    assert_eq!(long.stop, Places::in_folder(&folder).unwrap().stop);
+    let long = Places::in_folder(format!(r"\\?\{plain}"), index_of(&folder)).unwrap();
+    assert_eq!(long.stop, places(&folder).stop);
 }
 
 /// Another folder in its place, before the lock is there. After that it cannot be moved.
@@ -881,11 +929,11 @@ fn s_p3_06_8_folder_is_not_exchanged() {
         secrets: secrets(Some(SECRET)),
         other_secrets: secrets(None),
     };
-    let places = Places::in_folder(&a).unwrap();
+    let places = places(&a);
     fs::rename(&a, &moved).unwrap();
     link(&a, &b);
     let before = content(&b);
-    let why = put_together(places, outside(), |_| Ok(())).unwrap_err();
+    let why = put_together(places, outside(), Purpose::Run, |_| Ok(())).unwrap_err();
     assert_eq!((why.check, &*why.about), (Check::Files, "the folder"));
     assert_eq!((content(&b), world.asked()), (before, vec![]));
     fs::remove_dir(&a).unwrap();
@@ -917,7 +965,7 @@ fn s_p3_06_8_records_have_no_other_name() {
         fs::hard_link(&file, &elsewhere).unwrap();
         for folder in [&folder, &other] {
             let start = || started(folder, &world);
-            let why = assert_not_started((folder, &world), start, Check::Files, name);
+            let why = assert_not_started((folder, &world), start, Check::Records, name);
             assert!(why.why.contains("another name"), "{why}");
         }
         fs::remove_file(&elsewhere).unwrap();
@@ -951,12 +999,12 @@ fn s_p3_06_8_record_is_no_link() {
     let start = || started(&folder, &world);
     // This one leads to a folder, and can always be made.
     link(&file, &other);
-    assert_not_started((&folder, &world), start, Check::Files, "a folder");
+    assert_not_started((&folder, &world), start, Check::Records, "a folder");
     fs::remove_dir(&file).unwrap();
     const NO_RIGHT: i32 = 1314;
     match std::os::windows::fs::symlink_file(&real, &file) {
         Ok(()) => {
-            assert_not_started((&folder, &world), start, Check::Files, "a link");
+            assert_not_started((&folder, &world), start, Check::Records, "a link");
         }
         Err(why) => assert_eq!(why.raw_os_error(), Some(NO_RIGHT), "{why}"),
     }
@@ -1181,11 +1229,7 @@ fn s_p3_06_8_repositories_are_those_of_the_policy() {
         let mut other = grant(&policy().to_string());
         other.grant_id = format!("grant-{}", name.replace('/', "-"));
         other.resource = name.into();
-        let refused = assembly
-            .stores
-            .registry
-            .register_verified(other)
-            .unwrap_err();
+        let refused = assembly.registry.register_verified(other).unwrap_err();
         let PortError::Rejected(why) = refused else {
             panic!("{name}: {refused:?}");
         };
@@ -1283,7 +1327,8 @@ fn s_p3_06_8_without_an_answer_it_is_not_sent_again() {
     }
 }
 
-/// It was turned down, and the audit does not say so: then nobody knows how often.
+/// It was turned down, and the audit does not say so: then nobody knows how often, and the
+/// records do not agree. Not even if the index says that this is how they are.
 #[test]
 fn s_p3_06_8_not_sent_if_it_cannot_be_counted() {
     let folder = folder("uncounted", &policy());
@@ -1297,23 +1342,19 @@ fn s_p3_06_8_not_sent_if_it_cannot_be_counted() {
     let kept: Vec<&str> = whole.lines().collect();
     let (last, before) = kept.split_last().unwrap();
     assert!(last.contains("the executor refused the merge"));
-    let assert_unknown = |assembly: &mut Assembly| {
-        let asked = world.asked().len();
-        let Err(Refusal::Blocked(why)) = assembly.send(&request()) else {
-            panic!("it was sent again");
-        };
-        assert_eq!(why.evidence_refs, ["retries:unknown"]);
-        assert_eq!((world.merges(), world.asked().len()), (1, asked));
-    };
     fs::write(&audit, before.join("\n") + "\n").unwrap();
-    let mut assembly = started(&folder, &world).unwrap();
-    assert_unknown(&mut assembly);
-    drop(assembly);
-    // The audit cannot be read any more while it runs.
-    fs::write(&audit, &whole).unwrap();
-    let mut assembly = started(&folder, &world).unwrap();
-    fs::write(&audit, format!("{whole}{{}}\n")).unwrap();
-    assert_unknown(&mut assembly);
+    let is_stopped = || {
+        let start = || started(&folder, &world);
+        let case = "uncounted";
+        let before = content(&folder);
+        let why = start().unwrap_err();
+        assert_eq!(why.check, Check::Records, "{case}: {why}");
+        assert_eq!((content(&folder), world.merges()), (before, 1));
+        why.about
+    };
+    assert_eq!(is_stopped(), "RecordAndIndex(Audit)");
+    index_anew(&folder);
+    assert_eq!(is_stopped(), "AuditAndOperations");
 }
 
 /// It was sent more often than the other record knows of.
@@ -1328,12 +1369,9 @@ fn s_p3_06_8_not_sent_if_the_audit_has_more() {
     assert!(assembly.send(&request()).is_err());
     drop(assembly);
     fs::write(&operations, before).unwrap();
-    let mut assembly = started(&folder, &world).unwrap();
-    let Err(Refusal::Blocked(why)) = assembly.send(&request()) else {
-        panic!("it was sent again");
-    };
-    assert_eq!(why.evidence_refs, ["retries:unknown"]);
-    assert_eq!(world.merges(), 1);
+    index_anew(&folder);
+    let why = started(&folder, &world).unwrap_err();
+    assert_eq!((why.check, world.merges()), (Check::Records, 1), "{why}");
 }
 
 // --- The notice to the Owner ----------------------------------------------------------------
@@ -1556,6 +1594,7 @@ fn s_p3_06_11_says_why_there_is_no_lock() {
     let world = Arc::new(World::new(&policy()));
     let lock = folder.join("running.lock");
     let start = || started(&folder, &world);
+    fs::remove_file(&lock).unwrap();
     fs::create_dir(&lock).unwrap();
     let other = assert_not_started((&folder, &world), start, Check::Alone, "a folder");
     fs::remove_dir(&lock).unwrap();
@@ -1643,4 +1682,566 @@ fn s_p3_06_11_tidies_only_its_own_and_only_alone() {
     fs::write(&work, "x").unwrap();
     let start = || started(&folder, &world);
     assert_not_started((&folder, &world), start, Check::Files, "a file");
+}
+
+// --- 04-17: made once -----------------------------------------------------------------------
+
+/// The seven, in the order in which they are made.
+fn seven(folder: &Path) -> [PathBuf; 7] {
+    let names = [
+        "requests",
+        "operations",
+        "audit",
+        "grants",
+        "revocations",
+        "settlements",
+    ];
+    let mut all = names
+        .map(|name| folder.join(format!("{name}.jsonl")))
+        .to_vec();
+    all.push(index_of(folder));
+    all.try_into().unwrap()
+}
+
+const KEPT: [Kept; 7] = [
+    Kept::Record(RecordFile::Requests),
+    Kept::Record(RecordFile::Operations),
+    Kept::Record(RecordFile::Audit),
+    Kept::Record(RecordFile::Grants),
+    Kept::Record(RecordFile::Revocations),
+    Kept::Record(RecordFile::Settlements),
+    Kept::Index,
+];
+
+fn bytes(folder: &Path) -> [Option<Vec<u8>>; 7] {
+    seven(folder).map(|path| fs::read(path).ok())
+}
+
+/// Two folders with nothing in them.
+fn empty(name: &str) -> PathBuf {
+    let folder = folder(name, &policy());
+    for path in seven(&folder) {
+        fs::remove_file(path).unwrap();
+    }
+    folder
+}
+
+fn created(folder: &Path) -> Result<(), NotCreated> {
+    creation::create(folder, &index_of(folder))
+}
+
+/// Neither a start nor creating goes on, nothing is changed, and both say how each one is.
+fn assert_left(folder: &Path, world: &Arc<World>, expected: [How; 7], case: &str) {
+    let before = bytes(folder);
+    let Err(NotCreated::Left(found)) = created(folder) else {
+        panic!("{case}: {:?}", created(folder));
+    };
+    let is = KEPT.into_iter().zip(expected).collect::<Vec<_>>();
+    assert_eq!(found.0, is, "{case}");
+    let start = || started(folder, world);
+    let why = assert_not_started((folder, world), start, Check::Records, case);
+    if expected.contains(&How::Missing) {
+        assert_eq!(why.about, found.to_string(), "{case}");
+    }
+    assert_eq!(bytes(folder), before, "{case}");
+    assert_eq!(world.asked(), [""; 0], "{case}");
+}
+
+#[test]
+fn s_p3_04_17_created_once() {
+    let folder = empty("once");
+    let world = Arc::new(World::new(&policy()));
+    // A start makes none of them.
+    let start = || started(&folder, &world);
+    let why = assert_not_started((&folder, &world), start, Check::NotCreated, "none");
+    assert!(why.why.contains("never made"), "{why}");
+    assert_eq!(bytes(&folder), [const { None }; 7]);
+
+    assert_eq!(created(&folder), Ok(()));
+    let made = bytes(&folder);
+    assert!(made.iter().all(Option::is_some));
+    assert_eq!(opened_index(&folder).look(), Ok(Found::Same));
+    assert!(start().is_ok());
+    assert_eq!(bytes(&folder), made);
+    // Once more, and also when there is something in them.
+    let Err(NotCreated::Before(found)) = created(&folder) else {
+        panic!("it was made again");
+    };
+    assert!(
+        found.0.iter().all(|(_, how)| *how == How::AsMade),
+        "{found}"
+    );
+    assert_eq!(bytes(&folder), made);
+    let used = self::folder("once_used", &policy());
+    let before = bytes(&used);
+    let Err(NotCreated::Before(found)) = created(&used) else {
+        panic!("it was made again");
+    };
+    let others = found.0.iter().filter(|(_, how)| *how == How::Other);
+    let others: Vec<Kept> = others.map(|(file, _)| *file).collect();
+    assert_eq!(others, [KEPT[3], KEPT[6]]);
+    assert_eq!(bytes(&used), before);
+}
+
+/// Each is made as the engine makes it.
+#[test]
+fn s_p3_04_17_created_as_the_engine_does() {
+    use eluslot_authority::adapters::audit_file::FileAuditStore;
+    use eluslot_authority::adapters::idempotency_file::FileIdempotencyStore;
+    use eluslot_authority::adapters::registry::{revocation::Revocations, FileRegistry};
+    let (ours, other) = (empty("ours"), empty("engine"));
+    created(&ours).unwrap();
+    let paths = places(&other).records;
+    request_log::RequestLog::create(&paths.requests, &CLOCK).unwrap();
+    FileIdempotencyStore::create(&paths.operations).unwrap();
+    FileAuditStore::open(&paths.audit).unwrap();
+    FileRegistry::create(&paths.grants).unwrap();
+    Revocations::create(&paths.revocations).unwrap();
+    assert_eq!(bytes(&ours)[..5], bytes(&other)[..5]);
+    assert_eq!(
+        bytes(&ours)[5].as_deref(),
+        Some(settlement::HEADER.as_bytes())
+    );
+}
+
+#[test]
+fn s_p3_04_17_one_missing_or_one_there() {
+    let folder = empty("one");
+    let world = Arc::new(World::new(&policy()));
+    created(&folder).unwrap();
+    let made = bytes(&folder);
+    let all = seven(&folder);
+    for (i, path) in all.iter().enumerate() {
+        fs::remove_file(path).unwrap();
+        let mut expected = [How::AsMade; 7];
+        expected[i] = How::Missing;
+        // Then there is no first line that it could be.
+        if i < 6 {
+            expected[6] = How::Other;
+        }
+        assert_left(&folder, &world, expected, &format!("without {i}"));
+        fs::write(path, made[i].as_ref().unwrap()).unwrap();
+    }
+    for path in &all {
+        fs::remove_file(path).unwrap();
+    }
+    for (i, path) in all.iter().enumerate() {
+        for (text, how) in [(&b""[..], How::AsMade), (b"{\"other\":1}\n", How::Other)] {
+            fs::write(path, text).unwrap();
+            let mut expected = [How::Missing; 7];
+            expected[i] = how;
+            assert_left(&folder, &world, expected, &format!("only {i}"));
+            fs::remove_file(path).unwrap();
+        }
+        fs::create_dir(path).unwrap();
+        let mut expected = [How::Missing; 7];
+        expected[i] = How::Other;
+        assert_left(&folder, &world, expected, &format!("a folder {i}"));
+        fs::remove_dir(path).unwrap();
+        // Nothing in it, but somebody else may have it by another name.
+        let elsewhere = folder.join("elsewhere");
+        fs::write(&elsewhere, "").unwrap();
+        fs::hard_link(&elsewhere, path).unwrap();
+        assert_left(&folder, &world, expected, &format!("another name {i}"));
+        fs::remove_file(path).unwrap();
+        fs::remove_file(&elsewhere).unwrap();
+    }
+    assert_eq!(created(&folder), Ok(()));
+}
+
+/// Cut off before, in the middle of, and after each file.
+#[test]
+fn s_p3_04_17_interrupted_at_any_point() {
+    let folder = empty("interrupted");
+    let world = Arc::new(World::new(&policy()));
+    created(&folder).unwrap();
+    let made = bytes(&folder).map(Option::unwrap);
+    let all = seven(&folder);
+    for at in 0..7 {
+        for part in [0, made[at].len() / 2, made[at].len()] {
+            let case = format!("{at} {part}");
+            for path in &all {
+                let _ = fs::remove_file(path);
+            }
+            for i in 0..at {
+                fs::write(&all[i], &made[i]).unwrap();
+            }
+            fs::write(&all[at], &made[at][..part]).unwrap();
+            if (at, part) == (6, made[6].len()) {
+                assert!(matches!(created(&folder), Err(NotCreated::Before(_))));
+                assert!(started(&folder, &world).is_ok());
+                continue;
+            }
+            let expected = std::array::from_fn(|i| match i <= at {
+                true => How::AsMade,
+                false => How::Missing,
+            });
+            assert_left(&folder, &world, expected, &case);
+            // The Owner puts all of them away.
+            let away = folder.join("away");
+            let _ = fs::remove_dir_all(&away);
+            fs::create_dir(&away).unwrap();
+            for (i, path) in all.iter().enumerate().take(at + 1) {
+                fs::rename(path, away.join(i.to_string())).unwrap();
+            }
+            assert_eq!(created(&folder), Ok(()), "{case}");
+        }
+    }
+}
+
+/// Something is in the way of each of them by the time that it is to be made.
+#[test]
+fn s_p3_04_17_what_goes_wrong_is_left_as_it_is() {
+    let folder = empty("in_the_way");
+    let world = Arc::new(World::new(&policy()));
+    let all = seven(&folder);
+    for at in 0..7 {
+        let in_the_way = |kept: Kept| {
+            if kept == KEPT[at] {
+                fs::write(&all[at], "of somebody else").unwrap();
+            }
+        };
+        let result = create_with(&folder, &index_of(&folder), &in_the_way);
+        let Err(NotCreated::Left(found)) = result else {
+            panic!("{at}: {result:?}");
+        };
+        let expected: [How; 7] = std::array::from_fn(|i| match i {
+            i if i < at => How::AsMade,
+            i if i == at => How::Other,
+            _ => How::Missing,
+        });
+        let is = KEPT.into_iter().zip(expected).collect::<Vec<_>>();
+        assert_eq!(found.0, is, "{at}");
+        assert_eq!(fs::read(&all[at]).unwrap(), b"of somebody else");
+        assert_left(&folder, &world, expected, &at.to_string());
+        for path in &all[..=at] {
+            fs::remove_file(path).unwrap();
+        }
+    }
+    // Changed right after it was made: then it was not done either.
+    let changed = |kept: Kept| {
+        if kept == Kept::Index {
+            fs::write(&all[0], "of somebody else").unwrap();
+        }
+    };
+    let result = create_with(&folder, &index_of(&folder), &changed);
+    assert!(matches!(result, Err(NotCreated::Left(_))), "{result:?}");
+    assert!(!all[6].exists());
+}
+
+#[test]
+fn s_p3_04_17_not_created_in_another_place_or_while_one_runs() {
+    let folder = empty("where");
+    let inside = folder.join("index.jsonl");
+    let above = folder.with_file_name("index.jsonl");
+    let missing = folder.with_file_name("not there").join("index.jsonl");
+    for index in [&inside, &above, &missing, Path::new("index.jsonl")] {
+        let Err(NotCreated::Places(why)) = creation::create(&folder, index) else {
+            panic!("{}", index.display());
+        };
+        assert_eq!((why.check, &*why.about), (Check::Files, "the record index"));
+        let outside = Outside {
+            runner: Arc::new(World::new(&policy())),
+            secrets: secrets(Some(SECRET)),
+            other_secrets: secrets(None),
+        };
+        let started = Places::in_folder(&folder, index)
+            .and_then(|places| start_with(places, outside, Purpose::Run));
+        assert_eq!(started.unwrap_err(), why);
+    }
+    let other = alone::Alone::with(&folder.join("running.lock")).unwrap();
+    let Err(NotCreated::Places(why)) = created(&folder) else {
+        panic!("made while another one runs");
+    };
+    assert_eq!(why.check, Check::Alone);
+    assert_eq!(bytes(&folder), [const { None }; 7]);
+    drop(other);
+    assert_eq!(created(&folder), Ok(()));
+}
+
+// --- 04-15 and 04-18: compared at the start, before a merge and for the periodic check ------
+
+type Spoil<'a> = (String, &'static str, Box<dyn Fn() + 'a>);
+
+/// Every way in which the records do not fit: what is said of it, and how it is done.
+fn spoiled(folder: &Path) -> Vec<Spoil<'_>> {
+    let all = seven(folder);
+    let mut ways: Vec<Spoil<'_>> = Vec::new();
+    for (i, path) in all.iter().enumerate() {
+        let path = path.clone();
+        let text = fs::read(&path).unwrap();
+        // Without the last line, if there is one; torn; and other than it was.
+        let (at, whole) = (path.clone(), text.clone());
+        ways.push((
+            format!("torn {i}"),
+            "",
+            Box::new(move || {
+                fs::write(&at, [&whole[..], b"{\"half\""].concat()).unwrap();
+            }),
+        ));
+        let (at, whole) = (path.clone(), text.clone());
+        ways.push((
+            format!("more {i}"),
+            "",
+            Box::new(move || {
+                fs::write(&at, [&whole[..], b"{}\n"].concat()).unwrap();
+            }),
+        ));
+        if text.is_empty() {
+            continue;
+        }
+        let (at, whole) = (path.clone(), text.clone());
+        ways.push((
+            format!("short {i}"),
+            "",
+            Box::new(move || {
+                // One line of the index may be missing at the start, see below.
+                let count = if i < 6 { 1 } else { 2 };
+                let lines: Vec<&[u8]> = whole.split_inclusive(|b| *b == b'\n').collect();
+                fs::write(&at, lines[..lines.len() - count].concat()).unwrap();
+            }),
+        ));
+        ways.push((
+            format!("other {i}"),
+            "",
+            Box::new(move || {
+                let mut other = text.clone();
+                let last = other.len() - 3;
+                other[last] = b'9';
+                fs::write(&path, other).unwrap();
+            }),
+        ));
+    }
+    // The index says that this is fine, so only comparing them with each other finds it.
+    let index = fs::read_to_string(index_of(folder)).unwrap();
+    let of = folder.to_owned();
+    ways.push((
+        "no reason".to_owned(),
+        "AuditAndOperations",
+        Box::new(move || {
+            let audit = of.join("audit.jsonl");
+            let text = fs::read_to_string(&audit).unwrap();
+            // Done, but for another commit, and nobody let that through.
+            let last = text.lines().last().unwrap().replace(HEAD, OTHER);
+            let (start, id) = last.split_once("decision-").unwrap();
+            let line = format!("{start}decision-{}{}", "0".repeat(32), &id[32..]);
+            fs::write(&audit, format!("{text}{line}\n")).unwrap();
+            indexed(&of, &index);
+        }),
+    ));
+    ways
+}
+
+/// With something in all of them but the settlements and revocations.
+fn worked(name: &str) -> (PathBuf, Arc<World>) {
+    let folder = folder(name, &policy());
+    let world = Arc::new(World::new(&policy()));
+    let mut assembly = started(&folder, &world).unwrap();
+    let result = assembly.send(&request());
+    assert_eq!(result, Ok(ExecutorOutcome::CompleteAndTrigger));
+    (folder, world)
+}
+
+/// The next one that would be merged if nothing stopped it.
+fn next() -> AuthorityRequest {
+    AuthorityRequest {
+        pr_number: Some(8),
+        ..request()
+    }
+}
+
+#[test]
+fn s_p3_04_15_records_agree() {
+    let (folder, world) = worked("agree");
+    let whole = bytes(&folder).map(Option::unwrap);
+    let restore = || {
+        for (path, bytes) in seven(&folder).iter().zip(&whole) {
+            fs::write(path, bytes).unwrap();
+        }
+    };
+    let ways = spoiled(&folder);
+    assert!(ways.len() > 24, "{}", ways.len());
+    for (case, about, spoil) in &ways {
+        // At the start.
+        spoil();
+        let before = (bytes(&folder), world.merges());
+        let why = started(&folder, &world).unwrap_err();
+        assert_eq!(why.check, Check::Records, "{case}: {why}");
+        assert!(why.about.contains(about), "{case}: {why}");
+        assert_eq!((bytes(&folder), world.merges()), before, "{case}");
+        restore();
+        // While it runs: for the periodic check, and before a merge.
+        let mut assembly = started(&folder, &world).unwrap();
+        assert_eq!(assembly.compared().unwrap().operations.len(), 1, "{case}");
+        spoil();
+        let asked = world.asked().len();
+        let before = bytes(&folder);
+        for sends in [false, true] {
+            let result = match sends {
+                true => assembly.send(&next()).map(|_| ()),
+                false => assembly.compared().map(|_| ()),
+            };
+            let Err(Refusal::Blocked(why)) = result else {
+                panic!("{case}: {result:?}");
+            };
+            assert_eq!(why.evidence_refs, ["records:stopped"], "{case}");
+            assert!(why.reason.contains(about), "{case}: {}", why.reason);
+            assert!(!why.reason.contains(HEAD) && !why.reason.contains("example"));
+        }
+        assert_eq!(
+            (bytes(&folder), world.asked().len()),
+            (before, asked),
+            "{case}"
+        );
+        drop(assembly);
+        restore();
+    }
+    assert!(started(&folder, &world).is_ok());
+}
+
+/// Gone while it runs: nothing is made in its place.
+#[test]
+fn s_p3_04_18_file_that_is_gone_meanwhile() {
+    let (folder, world) = worked("gone");
+    for (i, path) in seven(&folder).iter().enumerate() {
+        let mut assembly = started(&folder, &world).unwrap();
+        let text = fs::read(path).unwrap();
+        fs::remove_file(path).unwrap();
+        for _ in 0..2 {
+            let expected = if i < 6 {
+                "files:changed"
+            } else {
+                "records:stopped"
+            };
+            assert_eq!(refs(assembly.send(&next())), [expected], "{i}");
+            assert!(assembly.compared().is_err() && !path.exists(), "{i}");
+        }
+        fs::write(path, text).unwrap();
+    }
+    assert_eq!(world.merges(), 1);
+}
+
+/// All that is written is on the index, one line for each.
+#[test]
+fn s_p3_04_18_every_record_is_on_the_index() {
+    let (folder, _) = worked("on_the_index");
+    let lines = |path: &PathBuf| fs::read_to_string(path).unwrap().lines().count();
+    let all = seven(&folder);
+    let records: usize = all[..6].iter().map(lines).sum();
+    // The first line of the index stands for the five first lines.
+    assert_eq!(lines(&all[6]), records - 5 + 1);
+    assert_eq!(opened_index(&folder).look(), Ok(Found::Same));
+    // Judged twice and the result; stored; reserved and completed.
+    assert_eq!(all[..3].iter().map(lines).collect::<Vec<_>>(), [2, 3, 3]);
+}
+
+/// Cut off between a record and the index: one that runs makes up for it, and one that only
+/// looks says so.
+#[test]
+fn s_p3_04_18_only_looking_changes_nothing() {
+    let (folder, world) = worked("looks");
+    let index = index_of(&folder);
+    let whole = fs::read_to_string(&index).unwrap();
+    let end = whole[..whole.len() - 1].rfind('\n').unwrap() + 1;
+    fs::write(&index, &whole[..end]).unwrap();
+    let look = || {
+        let outside = Outside {
+            runner: world.clone(),
+            secrets: secrets(Some(SECRET)),
+            other_secrets: secrets(None),
+        };
+        put_together(places(&folder), outside, Purpose::Look, |_| Ok(()))
+    };
+    let before = (bytes(&folder), content(&folder));
+    let mut looking = look().unwrap();
+    let found = looking.compared().unwrap();
+    assert_eq!(found.index, Found::OneMore(RecordFile::Operations));
+    assert_eq!(found.operations.len(), 1);
+    let asked = world.asked();
+    for request in [request(), next()] {
+        assert_eq!(refs(looking.send(&request)), ["purpose:look"]);
+    }
+    assert_eq!(world.asked(), asked);
+    drop(looking);
+    assert_eq!((bytes(&folder), content(&folder)), before);
+
+    let running = started(&folder, &world).unwrap();
+    assert_eq!(fs::read_to_string(&index).unwrap(), whole);
+    assert_eq!(running.compared().unwrap().index, Found::Same);
+    drop(running);
+    // What is wrong is found by both, and only one of them may write a notice.
+    fs::write(folder.join("grants.jsonl"), "x").unwrap();
+    let before = content(&folder);
+    assert_eq!(look().unwrap_err().check, Check::Records);
+    assert_eq!(content(&folder), before);
+}
+
+/// The Owner can take a grant back while this runs, and it counts at once.
+#[test]
+fn s_p3_04_18_taken_back_while_it_runs() {
+    use eluslot_authority::adapters::registry::revocation::Revocation;
+    let folder = folder("taken_back", &policy());
+    let world = Arc::new(World::new(&policy()));
+    let mut assembly = started(&folder, &world).unwrap();
+    let (reason, at) = ("no longer needed", "2026-12-15T12:00:00Z");
+    let revocation = Revocation {
+        grant_id: "grant-1".into(),
+        version: 1,
+        reason: reason.into(),
+        revoked_at: at.into(),
+        approval_ref: format!("pull/10/review/7002/commit/{APPROVED}"),
+    };
+    let approved = |_: &str, _: Option<&Grant>| {
+        let text = |text: &str| FieldValue::Text(text.into());
+        Ok(Some(vec![
+            ("grant_id".to_owned(), text("grant-1")),
+            ("version".to_owned(), FieldValue::Integer(1)),
+            ("reason".to_owned(), text(reason)),
+            ("revoked_at".to_owned(), text(at)),
+        ]))
+    };
+    opened_index(&folder)
+        .revoke(&approved, &revocation)
+        .unwrap();
+    assert!(matches!(assembly.send(&request()), Err(Refusal::Denied(_))));
+    assert_eq!(world.merges(), 0);
+    assert!(assembly.compared().is_ok());
+}
+
+/// Somebody has the lock for longer than anybody waits.
+fn while_busy<T>(folder: &Path, act: impl FnOnce() -> T) -> T {
+    use std::os::windows::fs::OpenOptionsExt;
+    let index = index_of(folder);
+    let held = fs::OpenOptions::new()
+        .append(true)
+        .share_mode(1)
+        .open(index);
+    let held = held.unwrap();
+    let result = act();
+    drop(held);
+    result
+}
+
+#[test]
+fn s_p3_04_15_lock_that_cannot_be_had_at_the_start() {
+    let (folder, world) = worked("busy_start");
+    let before = bytes(&folder);
+    let why = while_busy(&folder, || started(&folder, &world).unwrap_err());
+    assert_eq!(why.check, Check::Busy, "{why}");
+    assert_eq!((bytes(&folder), world.merges()), (before, 1));
+    assert!(started(&folder, &world).is_ok());
+}
+
+#[test]
+fn s_p3_04_15_lock_that_cannot_be_had_before_a_merge() {
+    let folder = folder("busy_merge", &policy());
+    let world = Arc::new(World::new(&policy()));
+    let mut assembly = started(&folder, &world).unwrap();
+    let before = (bytes(&folder), world.asked());
+    let result = while_busy(&folder, || assembly.send(&request()));
+    assert_eq!(refs(result), ["records:busy"]);
+    assert_eq!((bytes(&folder), world.asked()), before);
+    // Nothing has to be settled for that.
+    assert!(assembly.send(&request()).is_ok());
+    assert_eq!(world.merges(), 1);
 }

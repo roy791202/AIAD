@@ -3,6 +3,8 @@
 #[path = "../../authority/tests/support/mod.rs"]
 mod support;
 
+use std::fs;
+use std::path::Path;
 use support::source::{
     conditional_code, free_errors, prints, source_files, tokenize, told_secrets, without_tests,
     Token,
@@ -198,17 +200,22 @@ fn implemented(tokens: &[Token]) -> Vec<String> {
         .collect()
 }
 
-const SEEN: [&str; 26] = [
+const SEEN: [&str; 33] = [
     "pub enum Check",
     "pub struct NotStarted",
     "pub check",
     "pub about",
     "pub why",
+    "pub ( crate ) fn not_alone",
+    "pub enum Purpose",
     "pub enum Credential",
     "pub struct Places",
     "pub records",
+    "pub ( crate ) index",
     "pub stop",
+    "pub ( crate ) lock",
     "pub fn in_folder",
+    "pub ( crate ) fn is_same_folder",
     "pub ( crate ) fn is_on_its_disk",
     "pub ( crate ) fn real_path",
     // For the tests, which bring the sources in, and nobody else: see below.
@@ -217,24 +224,27 @@ const SEEN: [&str; 26] = [
     "pub ( crate ) secrets",
     "pub ( crate ) other_secrets",
     "pub ( crate ) fn gh",
-    "pub ( crate ) struct Stores",
-    "pub ( crate ) registry",
     "pub ( crate ) static CLOCK",
     "pub struct Assembly",
-    "pub ( crate ) stores",
+    "pub ( crate ) registry",
     "pub fn start",
     "pub ( crate ) fn start_with",
     "pub ( crate ) fn put_together",
+    "pub struct Compared",
+    "pub operations",
+    "pub index",
     "pub fn send",
+    "pub fn compared",
 ];
 
-const IMPLEMENTED: [&str; 8] = [
+const IMPLEMENTED: [&str; 9] = [
     "impl fmt : : Display for NotStarted",
     "impl std : : error : : Error for NotStarted",
+    "impl NotStarted",
     "impl Places",
     "impl Outside",
-    "impl Stores",
     "impl fmt : : Debug for Assembly",
+    "impl Opened",
     "impl Assembly",
     "impl PolicyPort for PolicyOfTheStart < \' _ >",
 ];
@@ -255,28 +265,50 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
     };
     assert_eq!(
         function(tokens, "start"),
-        of(
-            "fn start(folder: &Path, credential: Credential) -> Result<Assembly, NotStarted> {
-            let places = Places::in_folder(folder)?;
+        of("fn start(
+            folder: &Path,
+            index: &Path,
+            credential: Credential,
+            purpose: Purpose,
+        ) -> Result<Assembly, NotStarted> {
+            let places = Places::in_folder(folder, index)?;
             let outside = Outside::real(&places, credential)?;
-            start_with(places, outside)
-        }"
-        )
+            start_with(places, outside, purpose)
+        }")
     );
     // Not without the last row of the table; only the tests may leave it out.
     assert_eq!(
         function(tokens, "start_with"),
-        of(
-            "fn start_with(places: Places, outside: Outside) -> Result<Assembly, NotStarted> {
-            put_together(places, outside, check_comparison)
-        }"
-        )
+        of("fn start_with(
+            places: Places,
+            outside: Outside,
+            purpose: Purpose,
+        ) -> Result<Assembly, NotStarted> {
+            put_together(places, outside, purpose, check_modes)
+        }")
     );
-    // First whether it is still the same folder, and nothing is sent if not.
+    // First what it was started for, and then whether the folder and the records are as they
+    // have to be. Nothing is sent if not, and only through the index otherwise.
+    let begins = |name: &str, with: &str| {
+        let code = function(tokens, name);
+        let at = code.find('{').unwrap();
+        assert!(code[at..].starts_with(&of(with)), "{code}");
+    };
+    begins(
+        "send",
+        "{ if self.purpose == Purpose::Look {
+            let reason = \"this program was only started to look, so nothing was sent\";
+            return Err(blocked(reason, &[\"purpose:look\"]));
+        }
+        self.compared()?;",
+    );
+    begins(
+        "compared",
+        "{ if self.places.check().is_err() { let reason = ",
+    );
     let send = function(tokens, "send");
-    let first = of("{ if self.places.check().is_err() { let reason = ");
-    let at = send.find('{').unwrap();
-    assert!(send[at..].starts_with(&first), "{send}");
+    assert_eq!(send.matches(&of(".send(")).count(), 1);
+    assert!(send.contains(&of("self.index.send(&self.requests, &mut ports, request)")));
     assert_eq!(
         function(tokens, "real"),
         of(
@@ -359,21 +391,34 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
         assert!(!is_same, "{to}");
     }
     for (file, tokens) in files.iter().filter(|(f, _)| f != "assembly.rs") {
-        for name in [
-            "Outside",
-            "start_with",
-            "put_together",
-            "Assembly",
-            "Stores",
-            "stores",
-        ] {
+        for name in ["Outside", "start_with", "put_together", "Assembly"] {
             assert!(!tokens.iter().any(|t| t.is(name)), "{file}: {name}");
         }
     }
     assert_eq!(after(&["start_with"], 1), ["(", "("]);
     assert_eq!(after(&["put_together"], 1), ["(", "("]);
-    assert_eq!(after(&["check_comparison"], 1), [")", "("]);
-    assert_eq!(after(&["Ok", "(", "Assembly"], 1), ["{"]);
+    assert_eq!(after(&["check_modes"], 1), [")", "("]);
+    assert_eq!(after(&["=", "Assembly"], 1), ["{"]);
+    assert_eq!(after(&["Ok", "(", "Assembly"], 1), [""; 0]);
+    // The time is that of the system, wherever it is asked for. Nobody hands in another one.
+    for (file, tokens) in &files {
+        let tokens = without_tests(tokens);
+        let calls = (0..tokens.len())
+            .filter(|i| support::source::starts_with(&tokens[*i..], &[".", "operations", "("]));
+        let given = calls.map(|i| {
+            let given = tokens[i + 3..i + 6].iter().map(|t| t.text.as_str());
+            given.collect::<Vec<_>>().join(" ")
+        });
+        let expected: &[&str] = match &**file {
+            "assembly.rs" => &["& CLOCK )"],
+            _ => &[],
+        };
+        assert_eq!(given.collect::<Vec<_>>(), expected, "{file}");
+    }
+    assert_eq!(
+        after(&["static", "CLOCK"], 4),
+        [": SystemClock = SystemClock"]
+    );
     for code in [
         "use eluslot_authority::adapters::merge_fake::FakeMergeExecutor;",
         "use eluslot_authority::adapters::idempotency_mem as store;",
@@ -603,7 +648,7 @@ fn within<'a>(tokens: &'a [Token], method: &str) -> Vec<&'a [Token]> {
 }
 
 /// Every place that can change a file or a record, and why it may.
-const MAY_CHANGE: [(&str, &str); 48] = [
+const MAY_CHANGE: [(&str, &str); 50] = [
     (
         "alone.rs (no function): File",
         "The lock of the program, held open. Never written to.",
@@ -625,16 +670,24 @@ const MAY_CHANGE: [(&str, &str); 48] = [
         "The folder in which `gh` runs, and what was left in it.",
     ),
     (
-        "assembly.rs (no function): RequestLog FileIdempotencyStore FileAuditStore FileRegistry",
-        "The exception: the stores without the index, until PD-P3-DA-ASSEMBLY-03.",
+        "assembly.rs (no function): RecordIndex RequestLog FileRegistry RecordIndex RequestLog FileRegistry",
+        "Types and fields of the assembly.",
     ),
     (
-        "assembly.rs Stores::open: Revocations RequestLog FileIdempotencyStore FileAuditStore FileRegistry",
-        "The same exception.",
+        "assembly.rs Opened::with: RecordIndex Revocations FileRegistry RequestLog",
+        "Opened to read; written is only through the index.",
     ),
     (
         "assembly.rs Assembly::send: send",
-        "The same exception. Nothing that is on is started with it.",
+        "Through the index.",
+    ),
+    (
+        "creation.rs create_with: RecordIndex",
+        "Looks whether the index fits what was made.",
+    ),
+    (
+        "creation.rs make: OpenOptions append create_new write_all",
+        "Makes one of the seven, and never touches one that is there.",
     ),
     (
         "gh_runner.rs Folder::new: create_dir",
@@ -782,7 +835,7 @@ const MAY_CHANGE: [(&str, &str); 48] = [
     ),
     (
         "request_log.rs RequestLog::send: send_by",
-        "Without the index, for `assembly.rs`; the exception again.",
+        "Without the index. Nobody in the program calls it, see `s_p3_06_8_assembly_is_made_of_real_parts`.",
     ),
     (
         "request_log.rs RequestLog::send_by: store",
@@ -805,6 +858,7 @@ fn s_p3_04_19_records_are_written_with_the_index_only() {
     let files = source_files();
     let found: Vec<String> = files.iter().flat_map(|(f, t)| changes(f, t)).collect();
     assert_eq!(found, MAY_CHANGE.map(|(place, _)| place));
+    assert!(MAY_CHANGE.iter().all(|(_, why)| !why.is_empty()));
     assert!(MAY_CHANGE.iter().all(|(_, why)| !why.is_empty()));
 
     let (_, tokens) = files.iter().find(|(f, _)| f == "record_index.rs").unwrap();
@@ -908,4 +962,91 @@ fn s_p3_04_19_records_are_written_with_the_index_only() {
     ] {
         assert_eq!(changes("x.rs", &tokenize(code)), [""; 0], "{code}");
     }
+}
+
+/// Only one file starts programs; the guard on what it starts is there.
+#[test]
+fn s_p3_06_6_only_one_file_starts_programs() {
+    let starts = |tokens: &[Token]| {
+        let names = ["Command", "CommandExt", "process", "CreateProcessW"];
+        let tokens = without_tests(tokens);
+        tokens
+            .iter()
+            .any(|t| t.kind != support::source::Kind::Literal && names.iter().any(|n| t.is(n)))
+    };
+    let files = source_files();
+    let found = files.iter().filter(|(_, tokens)| starts(tokens));
+    assert_eq!(
+        found.map(|(f, _)| &**f).collect::<Vec<_>>(),
+        ["gh_runner.rs"]
+    );
+    for code in [
+        "fn x() { Command::new(gh).status(); }",
+        "fn x() { std::process::Command::new(gh); }",
+        "use std::process::Command as Other;",
+        "use std::process;",
+        "use std::{process as other};",
+        "use std::process::*;",
+        "fn x(c: &mut Command) { c.spawn(); }",
+    ] {
+        assert!(starts(&tokenize(code)), "{code}");
+    }
+    for code in [
+        "fn x(r: &dyn CommandRunner) { }",
+        "const X: &str = \"Command\";",
+    ] {
+        assert!(!starts(&tokenize(code)), "{code}");
+    }
+}
+
+/// The index asks the engine about a grant again, and hears only of what is denied. So each
+/// rule about a grant has to deny, and they are all in these functions.
+#[test]
+fn s_p3_04_19_rules_about_the_grant_deny() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../authority/src/core/evaluator.rs");
+    let engine = without_tests(&tokenize(&fs::read_to_string(source).unwrap()));
+    let body = |code: &[Token], name: &str| tokenize(&function(code, name));
+    let asks = |code: &[Token]| -> Vec<String> {
+        let names = (0..code.len()).filter(|i| code[*i].is("fn") && code[i + 2].is("("));
+        let names = names.map(|i| code[i + 1].text.clone());
+        let asks = names.filter(|name| {
+            let body = body(code, name);
+            (1..body.len()).any(|i| body[i].is("grant") && body[i - 1].is("."))
+        });
+        asks.collect()
+    };
+    // The third one compares it with the policy, which was judged before; the last one is
+    // given what was judged.
+    assert_eq!(
+        asks(&engine),
+        ["evaluate_core", "check_time", "check_policy", "authorize"]
+    );
+    let may_be_less = |code: &[Token], name: &str| {
+        let body = body(code, name);
+        let other = ["Wait", "Block"];
+        body.iter().any(|t| other.iter().any(|o| t.is(o)))
+    };
+    for name in ["check_grant", "check_time"] {
+        assert!(!may_be_less(&engine, name), "{name}");
+    }
+    let before = body(&engine, "evaluate_core");
+    let calls: Vec<&str> = (1..before.len() - 1)
+        .filter(|i| before[*i].text.starts_with("check_") && before[i + 1].is("("))
+        .map(|i| before[i].text.as_str())
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "check_request",
+            "check_grant",
+            "check_time",
+            "check_identity",
+            "check_certification",
+            "check_policy",
+            "check_merge_scope",
+            "check_gates",
+        ]
+    );
+    let changed = "fn check_grant(f: &mut F, g: &Grant) { f.require(g.x, Severity::Wait, why); }";
+    assert!(may_be_less(&tokenize(changed), "check_grant"));
 }

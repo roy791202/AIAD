@@ -13,8 +13,7 @@
 //! Anything else stops everything until the Owner has looked at it, and nothing is repaired.
 //!
 //! The index itself, held open, is the lock, so the system ends it with the program, however
-//! that ends. [`assembly`](crate::assembly) does not use any of this yet; it will with
-//! PD-P3-DA-ASSEMBLY-03.
+//! that ends. [`assembly`](crate::assembly) writes to the records only through this.
 use crate::alone::{is_taken, keep_others_from_writing};
 use crate::assembly::{is_on_its_disk, real_path};
 use crate::comparison::{can_settle, standings, Comparison, Mismatch};
@@ -180,6 +179,18 @@ impl RecordIndex {
         agree(&self.records).map_err(Failure::Stopped)
     }
 
+    /// As [`RecordIndex::checked`], but what is missing in the index stays missing: says
+    /// so, and changes nothing.
+    pub fn looked_at<T>(
+        &self,
+        agree: impl FnOnce(&RecordFiles) -> Result<T, Mismatch>,
+    ) -> Result<(T, Found), Failure> {
+        let mut lock = self.lock()?;
+        let found = self.compare(&mut lock)?;
+        let agreed = agree(&self.records).map_err(Failure::Stopped)?;
+        Ok((agreed, found))
+    }
+
     /// The audit, each event of which is put on the index.
     pub fn audit(&self) -> Result<IndexedAudit<'_>, Failure> {
         // With the lock, and only after the file was found: opening it would make it.
@@ -191,7 +202,7 @@ impl RecordIndex {
 
     /// The operation records, each change of which is put on the index. `clock` tells whether
     /// a grant still counts when the operation is reserved.
-    pub fn operations<'a>(
+    pub(crate) fn operations<'a>(
         &'a self,
         clock: &'a dyn ClockPort,
     ) -> Result<IndexedOperations<'a>, Failure> {
@@ -486,6 +497,10 @@ impl RecordIndex {
 /// Whether the engine has nothing to say against this grant at this time. All the other
 /// evidence was judged before and is left out here, so the answer is always a refusal, and
 /// it has to be for nothing but what was left out.
+///
+/// The engine only tells the most severe reasons, and what is left out is denied. So a rule
+/// about the grant that made a request wait, or blocked it, would not be seen here. There is
+/// none; `s_p3_04_19_rules_about_the_grant_deny` fails if there ever is one.
 fn counts(request: AuthorityRequest, grant: Grant, now: &str) -> bool {
     let snapshot = RequestSnapshot {
         request,
@@ -518,7 +533,7 @@ impl Lock {
 
 /// The folder of the index, without any link on the way. It is neither that of a record nor
 /// above or below it, so whoever puts one of them back does not put back both.
-fn place(paths: &RecordPaths, index: &Path) -> Result<PathBuf, Failure> {
+pub(crate) fn place(paths: &RecordPaths, index: &Path) -> Result<PathBuf, Failure> {
     let not = |why| Err(Failure::Place(why));
     if !index.is_absolute() {
         return not("is not named by its full path");
@@ -576,8 +591,8 @@ const NAMES: [(RecordFile, &str); 6] = [
 
 /// The first line of an index for these records, as they are now. Only for the very first
 /// start, right after the six files were made, and refused if there is already something in
-/// one of them; this makes no file. That there was none of the seven before is for whoever
-/// makes them to check (PD-P3-DA-ASSEMBLY-03).
+/// one of them; this makes no file. That there was none of the seven before is checked by
+/// `creation`.
 pub fn first_entry(paths: &RecordPaths) -> Result<String, Mismatch> {
     let records = RecordFiles::new(paths.clone());
     records.read()?;

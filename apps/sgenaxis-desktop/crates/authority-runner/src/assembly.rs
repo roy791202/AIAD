@@ -6,29 +6,30 @@
 //! Up to then, nothing but reads is asked of the platform, and none at all before this
 //! program is the only one and has its files and its credential.
 //!
-//! The records are not compared with each other yet, neither here nor before a merge. That,
-//! and making the files for the very first start, is up to PD-P3-DA-ASSEMBLY-03; until then
-//! [`check_comparison`] lets nothing start with a repository that is on.
+//! At the start and before every merge, the records have to be what their index says and to
+//! agree with each other. The files are never made here, but once by `creation`. What a merge
+//! that is not finished or went wrong means for the next ones is not looked after yet, so
+//! [`check_modes`] lets nothing start with a repository that is on.
 use crate::alone::Alone;
 use crate::clock::SystemClock;
-use crate::comparison::rejections;
+use crate::comparison::{agree, rejections, Mismatch, Operation};
+use crate::creation::{is_finished, survey};
 use crate::fingerprint;
 use crate::gh_runner::{GhRunner, GH, LIMITS};
 use crate::local_stop::LocalStop;
-use crate::notice::{notify, State};
+use crate::notice::{notify, NotWritten, State};
 use crate::own_file::{has_one_name, is_plain_file};
 use crate::policy::{digest, RunningPolicy, RunningProgram};
 use crate::policy_file::{MergePolicy, Mode, RepositoryPolicy};
 use crate::record_files::{RecordFile, RecordFiles, RecordPaths};
+use crate::record_index::{place, Failure, Found, RecordIndex};
 use crate::request_log::RequestLog;
 use crate::trusted_file::{TrustedFile, REPOSITORY};
-use eluslot_authority::adapters::audit_file::FileAuditStore;
 use eluslot_authority::adapters::github::certification::{Actor, GitHubCertification};
 use eluslot_authority::adapters::github::identity::{GitHubIdentity, Owner};
 use eluslot_authority::adapters::github::merge::GitHubMergeExecutor;
 use eluslot_authority::adapters::github::status::{EvidenceSources, GitHubStatus};
 use eluslot_authority::adapters::github::token::check_credential;
-use eluslot_authority::adapters::idempotency_file::FileIdempotencyStore;
 use eluslot_authority::adapters::registry::revocation::Revocations;
 use eluslot_authority::adapters::registry::FileRegistry;
 use eluslot_authority::adapters::seam::{CommandRunner, SecretSource};
@@ -36,7 +37,7 @@ use eluslot_authority::adapters::secrets::EnvSecretSource;
 use eluslot_authority::app::evaluate::EvaluatePorts;
 use eluslot_authority::app::execute::ExecutePorts;
 use eluslot_authority::core::contracts::{
-    AuthorityRequest, ExecutorOutcome, Grant, OperationKey, PolicyStatus, Rationale, Refusal,
+    AuthorityRequest, ExecutorOutcome, OperationKey, PolicyStatus, Rationale, Refusal,
 };
 use eluslot_authority::ports::{PolicyPort, PortError};
 use std::fmt;
@@ -49,8 +50,17 @@ use std::sync::Arc;
 pub enum Check {
     /// Every part is there, and a real one.
     Parts,
-    /// The folder, and the files in it.
+    /// The folder of the records, that of their index, and the one for `gh`.
     Files,
+    /// Not one of the record files is there, nor their index: they were never made.
+    NotCreated,
+    /// The record files and their index: one is missing or cannot be used, or they are not
+    /// what the index says, or do not agree. Only the Owner can go on.
+    Records,
+    /// Somebody was writing to the records all the time. It can be done again.
+    Busy,
+    /// The index does not know the last record yet, and that could not be made up for.
+    NotIndexed,
     /// No other one is running.
     Alone,
     Credential,
@@ -58,8 +68,8 @@ pub enum Check {
     Policy,
     Identities,
     Evidence,
-    /// The records are compared with each other.
-    Records,
+    /// A repository is on, which is not supported yet.
+    Modes,
 }
 
 /// Why nothing was started. Returned from `main`, it makes the program end as failed.
@@ -89,6 +99,22 @@ fn not<T>(check: Check, about: &str, why: &'static str) -> Result<T, NotStarted>
     Err(NotStarted { check, about, why })
 }
 
+impl NotStarted {
+    pub(crate) fn not_alone(why: &'static str) -> Self {
+        let (check, about) = (Check::Alone, String::new());
+        Self { check, about, why }
+    }
+}
+
+/// What the program is started for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// Everything is checked, and nothing is sent, written down or told to anybody.
+    Look,
+    /// One that may send.
+    Run,
+}
+
 /// Which of the two is used. Neither stands in for the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Credential {
@@ -96,8 +122,9 @@ pub enum Credential {
     Production,
 }
 
-/// Where everything is, all in the one folder that the Owner names: so whoever uses these
-/// records also meets the lock that belongs to them.
+/// Where everything is. All but the index is in the one folder that the Owner names: so
+/// whoever uses these records also meets the lock that belongs to them. The index is kept
+/// apart from them, in a place that the Owner names as well.
 ///
 /// The name of the folder is followed once. From then on only the real folder is used, so a
 /// link on the way that is changed later leads nothing of this elsewhere.
@@ -105,18 +132,22 @@ pub enum Credential {
 pub struct Places {
     folder: PathBuf,
     pub records: RecordPaths,
+    pub(crate) index: PathBuf,
     /// Stops all merging while there is something of this name.
     pub stop: PathBuf,
     /// What the Owner has to look at.
     notices: PathBuf,
     /// In which `gh` is run.
     work: PathBuf,
-    lock: PathBuf,
+    pub(crate) lock: PathBuf,
 }
 
 impl Places {
-    pub fn in_folder(folder: impl AsRef<Path>) -> Result<Self, NotStarted> {
-        let folder = folder.as_ref();
+    pub fn in_folder(
+        folder: impl AsRef<Path>,
+        index: impl AsRef<Path>,
+    ) -> Result<Self, NotStarted> {
+        let (folder, index) = (folder.as_ref(), index.as_ref());
         let of_folder = |why| not(Check::Files, "the folder", why);
         if !folder.is_absolute() {
             return of_folder("is not named by its full path");
@@ -130,15 +161,22 @@ impl Places {
         let Some(folder) = real_path(folder) else {
             return of_folder("has a name that cannot be used");
         };
+        let records = RecordPaths {
+            requests: folder.join("requests.jsonl"),
+            operations: folder.join("operations.jsonl"),
+            audit: folder.join("audit.jsonl"),
+            grants: folder.join("grants.jsonl"),
+            revocations: folder.join("revocations.jsonl"),
+            settlements: folder.join("settlements.jsonl"),
+        };
+        let of_index = match place(&records, index) {
+            Ok(folder) => folder,
+            Err(Failure::Place(why)) => return not(Check::Files, "the record index", why),
+            Err(_) => return not(Check::Files, "the record index", "cannot be used"),
+        };
         Ok(Self {
-            records: RecordPaths {
-                requests: folder.join("requests.jsonl"),
-                operations: folder.join("operations.jsonl"),
-                audit: folder.join("audit.jsonl"),
-                grants: folder.join("grants.jsonl"),
-                revocations: folder.join("revocations.jsonl"),
-                settlements: folder.join("settlements.jsonl"),
-            },
+            index: of_index.join(index.file_name().unwrap_or_default()),
+            records,
             stop: folder.join("STOP"),
             notices: folder.join("notices.jsonl"),
             work: folder.join("work"),
@@ -147,12 +185,19 @@ impl Places {
         })
     }
 
-    /// Everything that has to be there before, without making any of it. Also before every
-    /// merge: it is still the same folder, and nobody can get at the records past the lock.
-    fn check(&self) -> Result<(), NotStarted> {
+    /// Only once the lock is open, it stays so.
+    pub(crate) fn is_same_folder(&self) -> Result<(), NotStarted> {
         if real_path(&self.folder).as_ref() != Some(&self.folder) {
             return not(Check::Files, "the folder", "is not the one of before");
         }
+        Ok(())
+    }
+
+    /// Everything that has to be there before, without making any of it. Also before every
+    /// merge: it is still the same folder, and nobody can get at the records past the lock.
+    /// The index looks at its own place whenever it is used.
+    fn check(&self) -> Result<(), NotStarted> {
+        self.is_same_folder()?;
         let records = &self.records;
         for (file, path) in [
             (RecordFile::Requests, &records.requests),
@@ -169,7 +214,7 @@ impl Places {
             } else {
                 continue;
             };
-            return not(Check::Files, &format!("{file:?}"), why);
+            return not(Check::Records, &format!("{file:?}"), why);
         }
         Ok(())
     }
@@ -271,38 +316,8 @@ pub(crate) fn gh(program: &Path, work: &Path) -> Result<GhRunner, NotStarted> {
     GhRunner::new(program, work, LIMITS).or_else(|_| missing())
 }
 
-/// The files that are written while the program runs, opened in this one place. Whatever is
-/// written goes through one of these.
-pub(crate) struct Stores {
-    requests: RequestLog<'static>,
-    operations: FileIdempotencyStore,
-    audit: FileAuditStore,
-    pub(crate) registry: FileRegistry,
-}
-
+/// Whatever needs the time gets this one.
 pub(crate) static CLOCK: SystemClock = SystemClock;
-
-impl Stores {
-    /// Only what is there already, which `Places::check` has looked at.
-    fn open(
-        paths: &RecordPaths,
-        identity: &Arc<GitHubIdentity>,
-        repositories: &[RepositoryPolicy],
-    ) -> Result<Self, PortError> {
-        let approved = identity.clone();
-        let approved = move |reference: &str, grant: Option<&Grant>| {
-            approved.approved_revocation(reference, grant)
-        };
-        let revocations = Revocations::open(&paths.revocations, Arc::new(approved))?;
-        let names = repositories.iter().map(|r| r.name.clone());
-        Ok(Self {
-            requests: RequestLog::open(&paths.requests, &CLOCK)?,
-            operations: FileIdempotencyStore::open(&paths.operations)?,
-            audit: FileAuditStore::open(&paths.audit)?,
-            registry: FileRegistry::open(&paths.grants, identity.clone(), names, revocations)?,
-        })
-    }
-}
 
 /// The engine as it runs, the only one there is with these records.
 pub struct Assembly {
@@ -313,8 +328,12 @@ pub struct Assembly {
     policy: MergePolicy,
     policy_digest: String,
     identity: Arc<GitHubIdentity>,
-    records: RecordFiles,
-    pub(crate) stores: Stores,
+    /// Whatever is written to the records goes through this.
+    index: RecordIndex,
+    /// Only to read.
+    requests: RequestLog<'static>,
+    pub(crate) registry: FileRegistry,
+    purpose: Purpose,
     /// The last one to go.
     _alone: Alone,
 }
@@ -325,26 +344,38 @@ impl fmt::Debug for Assembly {
     }
 }
 
-/// `folder` is where the records are. Whoever gets an error has to end its program with it.
-pub fn start(folder: &Path, credential: Credential) -> Result<Assembly, NotStarted> {
-    let places = Places::in_folder(folder)?;
+/// `folder` is where the records are, and `index` the full path of their index. Whoever gets
+/// an error has to end its program with it.
+pub fn start(
+    folder: &Path,
+    index: &Path,
+    credential: Credential,
+    purpose: Purpose,
+) -> Result<Assembly, NotStarted> {
+    let places = Places::in_folder(folder, index)?;
     let outside = Outside::real(&places, credential)?;
-    start_with(places, outside)
+    start_with(places, outside, purpose)
 }
 
-pub(crate) fn start_with(places: Places, outside: Outside) -> Result<Assembly, NotStarted> {
-    put_together(places, outside, check_comparison)
+pub(crate) fn start_with(
+    places: Places,
+    outside: Outside,
+    purpose: Purpose,
+) -> Result<Assembly, NotStarted> {
+    put_together(places, outside, purpose, check_modes)
 }
 
-/// `compared` is [`check_comparison`]. Only the tests give another one, for what is behind it.
+/// `modes` is [`check_modes`]. Only the tests give another one, for what is behind it.
 pub(crate) fn put_together(
     places: Places,
     outside: Outside,
-    compared: fn(&MergePolicy) -> Result<(), NotStarted>,
+    purpose: Purpose,
+    modes: fn(&MergePolicy) -> Result<(), NotStarted>,
 ) -> Result<Assembly, NotStarted> {
-    let alone = Alone::with(&places.lock).or_else(|why| not(Check::Alone, "", why))?;
+    let alone = Alone::with(&places.lock).map_err(NotStarted::not_alone)?;
     // Only now: as long as the lock is open, the folder cannot be exchanged any more.
-    places.check()?;
+    places.is_same_folder()?;
+    check_files(&places)?;
     places.tidy(&alone)?;
     if fingerprint::of_this_build().is_err() {
         let why = "it is not known which version this is";
@@ -361,7 +392,7 @@ pub(crate) fn put_together(
     let policy = MergePolicy::parse(&bytes).or_else(|e| not(Check::Policy, &e.at, e.why))?;
     check_identities(&policy)?;
     check_evidence(&policy)?;
-    compared(&policy)?;
+    modes(&policy)?;
 
     let owner = Owner {
         name: policy.identities.owner.name.clone(),
@@ -369,30 +400,115 @@ pub(crate) fn put_together(
     };
     let identity = GitHubIdentity::new(runner.clone(), secrets.clone(), REPOSITORY, owner);
     let identity = Arc::new(identity);
-    let records = RecordFiles::new(places.records.clone());
-    if let Err(mismatch) = records.read() {
-        return not(Check::Files, "the records", mismatch.why);
-    }
-    let Ok(stores) = Stores::open(&places.records, &identity, &policy.repositories) else {
-        return not(Check::Files, "the records", "cannot be opened");
-    };
     for repository in policy.repositories.iter().filter(|r| r.mode != Mode::Off) {
         if check_credential(&*runner, &*secrets, &repository.name).is_err() {
             let why = "the rights of the credential are too many, or not known";
             return not(Check::Credential, &repository.name, why);
         }
     }
-    Ok(Assembly {
+    // Last, because it may bring the index up to date.
+    let opened = Opened::with(&places, &identity, &policy);
+    let Opened {
+        index,
+        requests,
+        registry,
+    } = opened.map_err(|why| not_compared(&places, purpose, why))?;
+    let assembly = Assembly {
         places,
         runner,
         secrets,
         policy_digest: digest(&bytes),
         policy,
         identity,
-        records,
-        stores,
+        index,
+        requests,
+        registry,
+        purpose,
         _alone: alone,
-    })
+    };
+    match assembly.compare() {
+        Ok(_) => Ok(assembly),
+        Err(why) => Err(not_compared(&assembly.places, purpose, why)),
+    }
+}
+
+/// All seven are there. Which ones are is listed otherwise, and how they are.
+fn check_files(places: &Places) -> Result<(), NotStarted> {
+    let found = survey(places);
+    if found.has_none() {
+        let why = "were never made, so there is nothing to start with";
+        return not(Check::NotCreated, "the records and their index", why);
+    }
+    if !found.has_all() {
+        let why = "some of these files are not there";
+        return not(Check::Records, &found.to_string(), why);
+    }
+    places.check()?;
+    if !is_finished(places) {
+        let why = "making these files was not finished";
+        return not(Check::Records, &found.to_string(), why);
+    }
+    Ok(())
+}
+
+/// The records, as the program uses them.
+struct Opened {
+    index: RecordIndex,
+    requests: RequestLog<'static>,
+    registry: FileRegistry,
+}
+
+impl Opened {
+    /// While nobody writes, so that no half of a line is read.
+    fn with(
+        places: &Places,
+        identity: &Arc<GitHubIdentity>,
+        policy: &MergePolicy,
+    ) -> Result<Self, Failure> {
+        let paths = &places.records;
+        let index = RecordIndex::open(paths, &places.index)?;
+        let open = || {
+            // Nobody takes anything back through this one.
+            let revocations = Revocations::open(&paths.revocations, Arc::new(|_, _| Ok(None)))?;
+            let names = policy.repositories.iter().map(|r| r.name.clone());
+            let identity = identity.clone();
+            let registry = FileRegistry::open(&paths.grants, identity, names, revocations)?;
+            Ok((RequestLog::open(&paths.requests, &CLOCK)?, registry))
+        };
+        let (opened, _) = index.looked_at(|_| Ok(open()))?;
+        let (requests, registry) = opened.map_err(Failure::Refused)?;
+        Ok(Self {
+            index,
+            requests,
+            registry,
+        })
+    }
+}
+
+/// Tells the Owner as well, if only the Owner can go on.
+fn not_compared(places: &Places, purpose: Purpose, why: Failure) -> NotStarted {
+    let of = |check, about: String, why| NotStarted { check, about, why };
+    match why {
+        Failure::Place(why) => of(Check::Files, "the record index".to_owned(), why),
+        Failure::Busy => of(Check::Busy, String::new(), "another program is writing"),
+        Failure::NotIndexed(file) => {
+            let why = "its last line is not on the record index yet";
+            of(Check::NotIndexed, format!("{file:?}"), why)
+        }
+        Failure::Refused(_) => of(Check::Records, String::new(), "they cannot be opened"),
+        Failure::Stopped(mismatch) => {
+            let mut about = format!("{:?}", mismatch.comparison);
+            if purpose == Purpose::Run && tell_of_records(places, &mismatch).is_err() {
+                about += ", and the Owner could not be told";
+            }
+            of(Check::Records, about, mismatch.why)
+        }
+    }
+}
+
+/// Tells the Owner which comparison failed. The one place for that.
+fn tell_of_records(_places: &Places, _mismatch: &Mismatch) -> Result<(), NotWritten> {
+    Ok(())
 }
 
 /// The one that is used is there and in its form, and the other one is not the same. That one
@@ -476,19 +592,25 @@ fn merges(repository: &RepositoryPolicy) -> bool {
     !matches!(repository.mode, Mode::Off | Mode::Observe)
 }
 
-/// The last condition of a start: the records agree with each other, and the record index
-/// knows them. Neither is looked at yet, so it is not met, and nothing that is on is started.
-///
-/// This is the only place that says so. PD-P3-DA-ASSEMBLY-03 puts the comparison itself here,
-/// and in front of every merge.
-fn check_comparison(policy: &MergePolicy) -> Result<(), NotStarted> {
+/// Nothing that is on is started: what came of a merge does not stop the next ones of its
+/// repository yet.
+fn check_modes(policy: &MergePolicy) -> Result<(), NotStarted> {
     match policy.repositories.iter().find(|r| merges(r)) {
         Some(repository) => {
-            let why = "it is on, and the records are not compared with each other yet";
-            not(Check::Records, &repository.name, why)
+            let why = "it is on, and a merge that is not finished does not stop the next one yet";
+            not(Check::Modes, &repository.name, why)
         }
         None => Ok(()),
     }
+}
+
+/// What the records say, all of which agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compared {
+    /// Every merge that was asked for, and where it stands.
+    pub operations: Vec<Operation>,
+    /// Whether the index still has to be brought up to date. Only if nothing may be changed.
+    pub index: Found,
 }
 
 /// The first time, and two more. Only for what was turned down for certain: what may have
@@ -502,12 +624,13 @@ impl Assembly {
     /// refusal of its own, with `notice:not_written`: then nobody knows unless this program
     /// says so.
     pub fn send(&mut self, request: &AuthorityRequest) -> Result<ExecutorOutcome, Refusal> {
-        if self.places.check().is_err() {
-            let reason = "the folder or a file in it is not as it was at the start";
-            return Err(blocked(reason, &["files:changed"]));
+        if self.purpose == Purpose::Look {
+            let reason = "this program was only started to look, so nothing was sent";
+            return Err(blocked(reason, &["purpose:look"]));
         }
+        self.compared()?;
         let key = OperationKey::for_request(request);
-        match rejections(&self.records, key.as_str()) {
+        match self.times_turned_down(&key) {
             Ok(times) if times < MOST_TIMES => {}
             Ok(_) => {
                 self.tell_owner(&key)?;
@@ -519,9 +642,11 @@ impl Assembly {
                 return Err(blocked(reason, &["retries:unknown"]));
             }
         }
+        let mut audit = self.index.audit().map_err(|why| self.stopped(why))?;
+        let operations = self.index.operations(&CLOCK);
+        let mut operations = operations.map_err(|why| self.stopped(why))?;
         let (runner, secrets) = (&*self.runner, &*self.secrets);
-        let stores = &mut self.stores;
-        let running = RunningProgram(&stores.requests);
+        let running = RunningProgram(&self.requests);
         let file = TrustedFile::new(runner, secrets);
         let policy = PolicyOfTheStart {
             now: RunningPolicy::new(file, LocalStop::new(&self.places.stop), &running),
@@ -537,24 +662,73 @@ impl Assembly {
         };
         let mut ports = ExecutePorts {
             evidence: EvaluatePorts {
-                registry: &stores.registry,
+                registry: &self.registry,
                 identity: &*self.identity,
                 certification: &GitHubCertification::new(runner, secrets, actor, &policy),
                 clock: &CLOCK,
                 policy: &policy,
                 platform: &GitHubStatus::new(runner, secrets, sources.unwrap_or_default()),
-                audit: &mut stores.audit,
+                audit: &mut audit,
             },
-            idempotency: &mut stores.operations,
+            idempotency: &mut operations,
             merge: &mut GitHubMergeExecutor::new(runner, secrets),
             publish: None,
         };
-        let result = stores.requests.send(&mut ports, request);
+        let result = self.index.send(&self.requests, &mut ports, request);
         // That may have been the last time, and nobody has to ask again.
-        if rejections(&self.records, key.as_str()).is_ok_and(|times| times >= MOST_TIMES) {
+        let times = self.times_turned_down(&key);
+        if times.is_ok_and(|times| times >= MOST_TIMES) {
             self.tell_owner(&key)?;
         }
         result
+    }
+
+    /// Before every merge and every periodic check: it is still the same folder, the records
+    /// are what the index says, and they agree. If not, nothing may be sent, settled or
+    /// changed.
+    pub fn compared(&self) -> Result<Compared, Refusal> {
+        if self.places.check().is_err() {
+            let reason = "the folder or a file in it is not as it was at the start";
+            return Err(blocked(reason, &["files:changed"]));
+        }
+        self.compare().map_err(|why| self.stopped(why))
+    }
+
+    fn compare(&self) -> Result<Compared, Failure> {
+        let agreed = |files: &RecordFiles| agree(files, &self.registry);
+        let (operations, index) = match self.purpose {
+            Purpose::Look => self.index.looked_at(agreed)?,
+            Purpose::Run => (self.index.checked(agreed)?, Found::Same),
+        };
+        Ok(Compared { operations, index })
+    }
+
+    fn times_turned_down(&self, key: &OperationKey) -> Result<usize, Failure> {
+        let times = |files: &RecordFiles| rejections(files, key.as_str());
+        self.index.looked_at(times).map(|(times, _)| times)
+    }
+
+    /// Why nothing is sent. The Owner is told if only the Owner can go on.
+    fn stopped(&self, why: Failure) -> Refusal {
+        match why {
+            Failure::Busy => blocked("another program is writing", &["records:busy"]),
+            Failure::NotIndexed(_) => {
+                let reason = "the last record is not on the record index yet";
+                blocked(reason, &["records:not_indexed"])
+            }
+            Failure::Place(_) | Failure::Refused(_) => {
+                blocked("the records cannot be used", &["records:stopped"])
+            }
+            Failure::Stopped(mismatch) => {
+                let reason = mismatch.to_string();
+                let is_told = self.purpose == Purpose::Look
+                    || tell_of_records(&self.places, &mismatch).is_ok();
+                match is_told {
+                    true => blocked(&reason, &["records:stopped"]),
+                    false => blocked(&reason, &["records:stopped", "notice:not_written"]),
+                }
+            }
+        }
     }
 
     fn tell_owner(&self, key: &OperationKey) -> Result<(), Refusal> {

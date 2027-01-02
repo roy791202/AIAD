@@ -28,7 +28,7 @@ use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 
 /// The first line. Without it the file was not made here, or lost its content.
-const HEADER: &str = "{\"stored_requests\":1}\n";
+pub(crate) const HEADER: &str = "{\"stored_requests\":1}\n";
 
 /// Content that cannot be read back exactly as it was written is an error of every call, and
 /// never "no request"; it stays as it is until a person has looked at it. The one thing that
