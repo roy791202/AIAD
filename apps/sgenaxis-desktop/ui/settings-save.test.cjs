@@ -150,7 +150,7 @@ function start(disk, options) {
     onProjectBound: async (r) => { bound.push(r); },
     documentIdentityController: { invalidate() {} }, unboundProjectMessage: () => "",
     closeMenus() {}, showPanel: (id) => panels.push(id),
-    cachedProjectRoot: "", cachedBoardPath: "", cachedAgentActive: false,
+    cachedProjectRoot: "", selectedTaskId: null, sessionTags: new Map(), cachedBoardPath: "", cachedAgentActive: false,
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);

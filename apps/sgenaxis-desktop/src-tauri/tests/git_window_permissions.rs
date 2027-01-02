@@ -142,6 +142,64 @@ fn every_command_that_the_windows_call_has_a_permission() {
     assert!(refused.is_empty(), "called without permission: {refused:?}");
 }
 
+/// The parts of names that the scripts put together: `"batch_" + x`, `x + "_tags"`, `` `git_${x}` ``.
+fn parts(scripts: &str) -> Names {
+    let name = |c: char| c.is_ascii_lowercase() || c == '_';
+    let mut found = Names::new();
+    for (at, mark) in scripts.match_indices(['"', '\'', '`', '}']) {
+        let rest = &scripts[at + 1..];
+        let part = &rest[..rest.find(|c| !name(c)).unwrap_or(rest.len())];
+        let (before, after) = (scripts[..at].trim_end(), &rest[part.len()..]);
+        let joined = match mark {
+            "`" | "}" if after.starts_with("${") || mark == "}" && after.starts_with('`') => true,
+            "}" => false,
+            _ => {
+                let end = after.strip_prefix(mark).map(str::trim_start);
+                end.is_some_and(|end| {
+                    end.starts_with('+') || end.starts_with(".concat(") || before.ends_with('+')
+                })
+            }
+        };
+        if joined && part.len() > 3 && part.contains('_') {
+            found.insert(part.into());
+        }
+    }
+    found
+}
+
+/// Else the test above would not see that a window calls a command without a permission.
+#[test]
+fn no_script_puts_the_name_of_a_closed_command_together() {
+    for (script, part) in [
+        (r#"const n = "accept_" + "work_item""#, "accept_"),
+        (r#"n + '_item'"#, "_item"),
+        ("`ports_${x}`", "ports_"),
+        ("`${x}_revision`", "_revision"),
+        (r#""spec_".concat(x)"#, "spec_"),
+    ] {
+        assert!(parts(script).contains(part), "{script}");
+    }
+    let parts = parts(&scripts());
+    for closed in NOT_USED_BY_A_WINDOW {
+        let of = |p: &&String| closed.starts_with(p.as_str()) || closed.ends_with(p.as_str());
+        let used: Vec<_> = parts.iter().filter(of).collect();
+        assert!(used.is_empty(), "{closed} from {used:?}");
+    }
+}
+
+/// Every other call has the name of its command in it.
+#[test]
+fn only_these_calls_take_the_name_from_a_variable() {
+    let scripts = scripts();
+    let calls = scripts.split("nvoke(").skip(1).map(str::trim_start);
+    let mut names: Vec<_> = calls
+        .map(|rest| rest.split([',', ')']).next().unwrap().trim())
+        .filter(|name| !name.is_empty() && !name.starts_with(['"', '\'', '`']))
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["cmd", "command", "invokeName", "invokeName"]);
+}
+
 #[test]
 fn every_permission_is_for_a_registered_command() {
     let (main, others) = reachable();

@@ -157,6 +157,14 @@ fn loading_the_board_again_keeps_the_tags_of_items_that_are_still_there() {
     assert_eq!(of(&app.load(), "T-1"), both("B-1", "T-A"));
     // The same folder, written in another way.
     assert_eq!(of(&app.open("/work/a/"), "T-1"), both("B-1", "T-A"));
+    for same in ["/Work/A", "\\work\\a", " /work/a "] {
+        app.open(same);
+        assert_eq!(
+            of(&app.open("/work/a"), "T-1"),
+            both("B-1", "T-A"),
+            "{same}"
+        );
+    }
     app.board("/work/a", [1]);
     app.load();
     app.board("/work/a", [1, 2]);
@@ -228,7 +236,7 @@ fn one_wrong_entry_changes_nothing() {
             &["T-1", "T-9"][..],
             &["B-1"][..],
             &[][..],
-            "未知工項「T-9」",
+            "未知工項「T-9」：這個專案的看板檔裡沒有它，只在場景裡的工項不能加標籤",
         ),
         (&["T-1", &many], &["B-1"], &[], "未知工項"),
         (&["T-1", "T\u{7}\n"], &["B-1"], &[], "未知工項"),

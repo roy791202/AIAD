@@ -23,12 +23,12 @@ function open(ids, answers = [], { fail } = {}) {
   const calls = [], said = [], asked = [], rows = [];
   const list = { appendChild: (el) => rows.push(el), set innerHTML(_v) { rows.length = 0; } };
   const box = {
-    console, Array, Object, String, Number, Set, ids, selectedTaskId: null, selectedTaskIds: [], lastBoard: null, sceneBoard: null,
+    console, Array, Object, String, Number, Set, ids, selectedTaskId: null, selectedTaskIds: [], lastBoard: null, sceneBoard: null, sessionTags: new Map(), cachedProjectRoot: "",
     boardFilter: "overview", activeRunId: null, btnCancel: null, ZONE_STATUS_LABEL: {},
     window: { prompt: (text) => { asked.push(text); assert.ok(answers.length, "one question too many: " + text); return answers.shift(); } },
     toast: (m) => said.push(m), setStatus: (m) => said.push(m), showPanel() {}, refreshEvidenceSummary() {}, showBoardError: (m) => { throw new Error(m); },
     renderDocumentIdentity() {}, documentIdentityController: { view() {} }, setSidebarCounts() {}, updateFilterChrome() {},
-    boardTasks: (b) => (b && b.tasks) || [], filterTasks: (t) => t, boardLightSetHtml: () => "", boardProjectionDash: () => "", boardTagCell: () => "", escapeHtml: (s) => s,
+    boardTasks: (b) => (b && b.tasks) || [], filterTasks: (t) => t, boardLightSetHtml: () => "", boardProjectionDash: () => "", boardTagCell: (tags) => "[" + tags.join(" ") + "]", escapeHtml: (s) => s,
     document: {
       getElementById: (id) => (id === "board-tasks" ? list : null),
       querySelectorAll: () => rows,
@@ -38,13 +38,14 @@ function open(ids, answers = [], { fail } = {}) {
   };
   vm.createContext(box);
   vm.runInContext(
-    slice("  function boardForScene(", "  function buildWorkSgJson(") + slice("  function renderBoard(", "  function renderEvidenceEmpty(") +
+    slice("  function boardForScene(", "  function buildDesignSguiJson(") + slice("  function renderBoard(", "  function renderEvidenceEmpty(") +
       slice("  function selectWorkItem(", "  function setBoardFilter(") + slice("  function splitTagInput(", "  async function finishRunUi(") +
       slice("  function applyEditProjection(", "  async function cmdEditInvoke("),
     box
   );
   box.renderBoard({ tasks: ids.map((id) => ({ id, title: id, bdd: [], tdd: [] })) });
-  return { box, calls, said, asked, selected: () => rows.filter((r) => r.on.has("selected") || /\bselected\b/.test(r.className || "")).map((r) => r.dataset.taskId) };
+  const shown = () => rows.map((r) => r.dataset.taskId + [...r.innerHTML.matchAll(/\[.*?\]/g)].join(""));
+  return { box, calls, said, asked, shown, selected: () => rows.filter((r) => r.on.has("selected") || /\bselected\b/.test(r.className || "")).map((r) => r.dataset.taskId) };
 }
 
 test("every selected item gets the tags, and the question and the answer say how many", async () => {
@@ -111,12 +112,91 @@ test("a reason of the host is shown once, in Chinese", async () => {
   for (const text of w.said) assert.equal(text, "沒有加上標籤：未知工項「a」。沒有變更任何工項。");
 });
 
-test("a scene is saved without the tags of this session, and keeps its own", () => {
+test("the board of the host is saved without the tags of this session", () => {
   const w = open(["a"]);
   w.box.renderBoard({ generation: 3, tasks: [{ id: "a", title: "A", zone: "gray", bdd: ["B-1"], tdd: ["T-1"] }] });
   assert.deepEqual(plain(w.box.boardForScene()), { generation: 3, tasks: [{ id: "a", title: "A", zone: "gray", bdd: [], tdd: [] }] });
-  assert.deepEqual([...w.box.lastBoard.tasks[0].bdd], ["B-1"], "the board on screen keeps them");
-  w.box.sceneBoard = { tasks: [{ id: "s", bdd: ["OWN"] }] };
+  assert.deepEqual(w.shown(), ["a[B-1][T-1]"]);
+  w.box.renderBoard(w.box.lastBoard);
+  assert.deepEqual(w.shown(), ["a[B-1][T-1]"], "drawn again, as after choosing a filter");
+});
+
+const SCENE = () => ({ active_run_id: null, tasks: [
+  { id: "a", title: "Own title", zone: "green", kind: "task", ref: "R-1", status: "done", bdd: ["OWN", "B-1"], tdd: ["OWN-T"], note: "a note", more: { x: 1 } },
+  { id: "only", title: "Only here", zone: "yellow", kind: "idea", ref: "R-2", status: "", bdd: [], tdd: [], note: "n" },
+] });
+
+/** The window with the board of the host, and then a scene with more in it. */
+function openScene(answers, opts) {
+  const w = open(["a", "b"], answers, opts);
+  Object.assign(w.box, { designDoc: { meta: {}, nodes: [] }, archDoc: {}, archDocToXml: () => "<eluslotArch/>", Date: class { toISOString() { return "now"; } } });
+  vm.runInContext(slice("  function escapeXml(", "  /** SSOT 存取格式：XML") + slice("  function stripXmlDeclaration(", "  function designNodeToXml(") + slice("  function sceneDocToSgsXml(", "  function sceneDocFromSgsXml("), w.box);
+  w.box.sceneBoard = SCENE();
   w.box.renderBoard(w.box.sceneBoard);
-  assert.deepEqual(plain(w.box.boardForScene()), { tasks: [{ id: "s", bdd: ["OWN"] }] });
+  w.files = () => [w.box.sceneDocToSgsXml(), w.box.buildWorkSgJson()];
+  w.before = w.files();
+  for (const text of w.before) for (const part of ["Own title", "green", "R-1", "done", "OWN", "OWN-T", "a note", "Only here"]) assert.ok(text.includes(part), part);
+  return w;
+}
+
+test("tags of this session are drawn beside the scene's own and change nothing in its files", async () => {
+  const w = openScene(["B-1, B-2", "T-1", "B-3", ""]);
+  w.box.selectWorkItem("a", "a");
+  const board = w.box.lastBoard;
+  await w.box.cmdBatchWorkTags();
+  assert.deepEqual(w.shown(), ["a[OWN B-1 B-2][OWN-T T-1]", "only[][]"], "drawn at once, none twice, nothing gone");
+  assert.deepEqual(w.files(), w.before);
+  await w.box.cmdBatchWorkTags();
+  assert.deepEqual([w.shown()[0], w.files()], ["a[OWN B-1 B-3][OWN-T]", w.before]);
+  assert.equal(w.box.lastBoard, board);
+  assert.deepEqual(w.selected(), ["a"]);
+  w.box.renderBoard(w.box.lastBoard);
+  assert.deepEqual(w.files(), w.before, "after drawing it again");
+});
+
+test("refused or cancelled: the scene and what is shown stay", async () => {
+  for (const [answers, opts] of [[["B-1", ""], { fail: "why" }], [[null]], [["B-1", null]], [["", ""]]]) {
+    const w = openScene(answers, opts);
+    w.box.selectWorkItem("only", "only");
+    const shown = w.shown();
+    await w.box.cmdBatchWorkTags();
+    assert.deepEqual([w.shown(), w.files(), w.selected()], [shown, w.before, ["only"]]);
+  }
+});
+
+test("a scene loaded again shows the tags of this session and keeps its content", async () => {
+  const w = openScene(["B-2", ""]);
+  w.box.selectWorkItem("a", "a");
+  await w.box.cmdBatchWorkTags();
+  w.box.sceneBoard = SCENE();
+  w.box.renderBoard(w.box.sceneBoard);
+  assert.deepEqual([w.shown()[0], w.files()], ["a[OWN B-1 B-2][OWN-T]", w.before]);
+});
+
+test("another project: no tags of the session and no selection, and the scene is as before", async () => {
+  for (const how of ["binding", "bound"]) {
+    const w = openScene(["B-2", "", "x", "B-1", ""]);
+    Object.assign(w.box, {
+      showStartNotice() {}, isForbiddenDemoRoot: () => false, updateToolbarBinding() {}, cachedBoardPath: "", cachedAgentActive: false,
+      wireBootLoadProjections: async () => {}, tryLoadProjectSceneQuiet: async () => {},
+    });
+    w.box.documentIdentityController.invalidate = () => {};
+    vm.runInContext(slice("  /** Selection and session tags go by item number", "  function requireBoundProjectRoot(") + slice("  async function onProjectBound(", "\n  }\n") + "\n  }\n", w.box);
+    const go = (root) => (how === "binding" ? w.box.applyProjectBindingFromDto({ project_root: root }) : w.box.onProjectBound(root));
+    await go("C:\\Work\\A");
+    w.box.applyEditProjection({ selected: ["a", "only"] });
+    w.box.selectedTaskIds = ["a"];
+    await w.box.cmdBatchWorkTags();
+    await go("c:/work/a/");
+    assert.deepEqual([w.shown()[0], w.box.selectedTaskId, w.box.selectedTaskIds.length], ["a[OWN B-1 B-2][OWN-T]", "only", 1], "the same folder");
+    await go("C:\\Work\\B");
+    assert.deepEqual([w.shown(), w.selected(), w.files()], [["a[OWN B-1][OWN-T]", "only[][]"], [], w.before]);
+    assert.deepEqual([w.box.selectedTaskId, w.box.selectedTaskIds.length], [null, 0]);
+    await w.box.cmdBatchWorkTags();
+    assert.match(w.asked[2], /工項編號/, "it asks for which items");
+  }
+});
+
+test("full-width separators count like the others", () => {
+  assert.deepEqual([...open([]).box.splitTagInput("a，b、c；d, e;f\ng")], ["a", "b", "c", "d", "e", "f", "g"]);
 });

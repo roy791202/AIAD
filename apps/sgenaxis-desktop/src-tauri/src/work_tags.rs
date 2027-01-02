@@ -78,7 +78,10 @@ impl WorkTags {
         ids.into_iter()
             .map(|id| {
                 if !known.contains(id) {
-                    return Err(format!("未知工項「{}」：看板上沒有這個編號", shown(id)));
+                    return Err(format!(
+                        "未知工項「{}」：這個專案的看板檔裡沒有它，只在場景裡的工項不能加標籤",
+                        shown(id)
+                    ));
                 }
                 let mut tags = self.get(id);
                 join(id, "BDD", &mut tags.bdd, &bdd)?;

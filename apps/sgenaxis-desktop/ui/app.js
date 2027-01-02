@@ -206,6 +206,8 @@
   let taskSeq = 0;
   let boardFilter = "overview";
   let lastBoard = null;
+  /** Tags of this session, item id → {bdd, tdd}. Only drawn over the board: no board holds them. */
+  let sessionTags = new Map();
   let selectedTaskId = null;
   let selectedTaskIds = []; // all of them; selectedTaskId is the one in the inspector
   /** Last Command-sourced arch projection (PD-REMAIN-ARCH-UI-01); never UI-static live. */
@@ -414,13 +416,7 @@
 
   function boardForScene() {
     if (lastBoard && Array.isArray(lastBoard.tasks) && lastBoard.tasks.length) {
-      if (lastBoard === sceneBoard) return lastBoard;
-      // The tags from the host are for this session only, so no file gets them.
-      return Object.assign({}, lastBoard, {
-        tasks: lastBoard.tasks.map(function (t) {
-          return Object.assign({}, t, { bdd: [], tdd: [] });
-        }),
-      });
+      return lastBoard;
     }
     return sceneBoard || lastBoard || { tasks: [], active_run_id: null };
   }
@@ -1699,6 +1695,18 @@
     showStartNotice(startNotice);
   }
 
+  /** Selection and session tags go by item number, and another project has the same numbers. */
+  function leaveProject(previousRoot) {
+    const key = function (root) {
+      return root.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    };
+    if (key(previousRoot) === key(cachedProjectRoot)) return;
+    if (selectedTaskId) selectWorkItem(null, null);
+    if (!sessionTags.size) return;
+    sessionTags = new Map();
+    renderBoard(lastBoard);
+  }
+
   function applyProjectBindingFromDto(dto) {
     if (!dto) return;
     showStartNotice(dto.start_notice);
@@ -1712,6 +1720,7 @@
       cachedProjectRoot = "";
     }
     if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
+    leaveProject(previousDocumentRoot);
     updateToolbarBinding(cachedProjectRoot);
     const rootInput = document.getElementById("settings-project-root");
     if (rootInput && dto.project_root != null) {
@@ -1999,8 +2008,17 @@
     toast(message || "無法取得看板投影。");
   }
 
+  /** Shows a board of the host, or again the shown one or that of the scene. */
   function renderBoard(board) {
     try {
+      if (board && board !== lastBoard && board !== sceneBoard) {
+        takeSessionTags(board);
+        board = Object.assign({}, board, {
+          tasks: boardTasks(board).map(function (t) {
+            return Object.assign({}, t, { bdd: [], tdd: [] });
+          }),
+        });
+      }
       lastBoard = board && typeof board === "object" ? board : null;
       // PD-EXEC-SINGLE-01: projection carries at most one active Run.
       if (
@@ -2067,9 +2085,9 @@
             '<td class="col-files">' +
             boardProjectionDash() +
             '</td><td class="col-bdd">' +
-            boardTagCell(t.bdd) +
+            boardTagCell(shownTags(t, "bdd")) +
             '</td><td class="col-tdd">' +
-            boardTagCell(t.tdd) +
+            boardTagCell(shownTags(t, "tdd")) +
             '</td><td class="col-created">' +
             boardProjectionDash() +
             '</td><td class="col-completed">' +
@@ -2096,6 +2114,21 @@
       showBoardError("渲染失敗（已攔截）：" + String(err));
       toast("看板渲染已攔截錯誤 — 不崩潰");
     }
+  }
+
+  function takeSessionTags(board) {
+    sessionTags = new Map();
+    boardTasks(board).forEach(function (t) {
+      const bdd = t.bdd || [];
+      const tdd = t.tdd || [];
+      if (bdd.length || tdd.length) sessionTags.set(t.id, { bdd: bdd, tdd: tdd });
+    });
+  }
+
+  /** The tags that the item has in the shown board, then those of this session. */
+  function shownTags(task, kind) {
+    const more = sessionTags.get(task.id);
+    return Array.from(new Set((task[kind] || []).concat(more ? more[kind] : [])));
   }
 
   function renderEvidenceEmpty(reason) {
@@ -2454,7 +2487,7 @@
   function splitTagInput(raw) {
     if (raw == null) return [];
     return String(raw)
-      .split(/[,;\n]/)
+      .split(/[,;，；、\n]/)
       .map(function (s) {
         return s.trim();
       })
@@ -2507,7 +2540,9 @@
           tdd: tdd,
         },
       });
-      renderBoard(board);
+      // The shown board may be the scene's, with more in it than the host knows.
+      takeSessionTags(board);
+      renderBoard(lastBoard);
       showPanel("board", { quiet: true });
       say(
         "已為 " +
@@ -5034,6 +5069,7 @@
       const previousDocumentRoot = cachedProjectRoot;
       cachedProjectRoot = trimmed;
       if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
+      leaveProject(previousDocumentRoot);
       updateToolbarBinding(cachedProjectRoot);
       const repoEl = document.getElementById("git-repo");
       if (repoEl && !repoEl.value.trim()) repoEl.value = cachedProjectRoot;
