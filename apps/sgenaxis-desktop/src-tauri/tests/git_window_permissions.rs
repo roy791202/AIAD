@@ -122,6 +122,20 @@ fn the_main_window_reaches_every_git_command() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
+#[test]
+fn only_the_main_window_reaches_the_edit_menu() {
+    let (main, others) = reachable();
+    for name in [
+        "edit_clear",
+        "edit_get_projection",
+        "edit_redo",
+        "edit_select_all",
+        "edit_undo",
+    ] {
+        assert!(main.contains(name) && !others.contains(name), "{name}");
+    }
+}
+
 /// A capability in the configuration would not be in the files read here.
 #[test]
 fn the_configuration_has_no_capability_of_its_own() {

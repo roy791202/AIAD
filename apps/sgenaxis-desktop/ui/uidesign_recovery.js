@@ -80,25 +80,27 @@ const UidesignRecovery = (() => {
     return { ok: true, changed: true };
   }
 
-  function applyHistory(history, live, direction) {
-    if (!history || !histories.has(history) || !live || !live.apply) return { ok: false, code: "NOTHING_TO_UNDO" };
+  // Why it cannot be undone or redone now, or null. Changes nothing.
+  function obstacle(history, live, direction) {
+    if (!history || !histories.has(history) || !live || !live.apply) return "NOTHING_TO_UNDO";
     const entry = histories.get(history);
-    if (!entry || (direction === "undo" && !entry.applied) || (direction === "redo" && entry.applied)) return { ok: false, code: "NOTHING_TO_UNDO" };
-    if (String(live.projectRoot || "").trim() !== entry.projectRoot || live.identity !== entry.identity) {
-      histories.set(history, null);
-      return { ok: false, code: "BINDING_STALE" };
-    }
-    if (live.activeRunId != null) return { ok: false, code: "ACTIVE_RUN" };
+    if (!entry || (direction === "undo" && !entry.applied) || (direction === "redo" && entry.applied)) return "NOTHING_TO_UNDO";
+    if (String(live.projectRoot || "").trim() !== entry.projectRoot || live.identity !== entry.identity) return "BINDING_STALE";
+    if (live.activeRunId != null) return "ACTIVE_RUN";
     const expected = direction === "undo" ? entry.afterFingerprint : entry.beforeFingerprint;
-    if (canonical(live.document) !== expected) {
-      histories.set(history, null);
-      return { ok: false, code: "WORKSPACE_STALE" };
-    }
+    if (canonical(live.document) !== expected) return "WORKSPACE_STALE";
     const expectedDirty = direction === "undo" ? entry.afterDirty : entry.beforeDirty;
-    if (canonical(live.dirty || {}) !== canonical(expectedDirty || {})) {
-      histories.set(history, null);
-      return { ok: false, code: "WORKSPACE_STALE" };
+    if (canonical(live.dirty || {}) !== canonical(expectedDirty || {})) return "WORKSPACE_STALE";
+    return null;
+  }
+
+  function applyHistory(history, live, direction) {
+    const code = obstacle(history, live, direction);
+    if (code) {
+      if (code === "BINDING_STALE" || code === "WORKSPACE_STALE") histories.set(history, null);
+      return { ok: false, code };
     }
+    const entry = histories.get(history);
     entry.applied = direction === "redo";
     try {
       live.apply(clone(direction === "undo" ? entry.before : entry.after), clone(direction === "undo" ? entry.beforeDirty : entry.afterDirty));
@@ -113,5 +115,5 @@ const UidesignRecovery = (() => {
   function canUndo(history) { const entry = history && histories.has(history) ? histories.get(history) : null; return !!(entry && entry.applied); }
   function canRedo(history) { const entry = history && histories.has(history) ? histories.get(history) : null; return !!(entry && !entry.applied); }
 
-  return { createHistory, prepare, confirm, undo, redo, canUndo, canRedo };
+  return { createHistory, prepare, confirm, undo, redo, canUndo, canRedo, obstacle };
 })();
