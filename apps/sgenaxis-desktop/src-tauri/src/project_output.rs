@@ -275,7 +275,8 @@ pub(crate) fn confirm_report<const N: usize>(
     names: [&str; N],
 ) -> Result<(), String> {
     let output = ProjectOutput::new(fs, Some(root), root)?;
-    let folder = join_project_rel(root, folder).map_err(|e| e.to_string())?;
+    let folder = join_project_rel(root, folder)
+        .map_err(|_| "無法寫入檔案：輸出位置不是專案內的相對路徑。")?;
     names.iter().try_for_each(|name| {
         let file = Path::new(&folder).join(name);
         output.confirm_file(&file).map_err(|e| e.to_string())

@@ -189,6 +189,8 @@ fn report_outside_the_current_project_is_refused() {
     let (root, other) = (temp.folder("project"), temp.folder("other"));
     let up = format!("{}/new/../../other/x", text(&root));
     for out in [text(&other), text(&other.join("new")), "../other", &up] {
+        let error = report(Some(&root), out).unwrap_err();
+        assert!(error.starts_with("無法寫入檔案："), "{error}");
         refused(&temp, "報告只能存到目前專案內", || {
             report(Some(&root), out)
         });
