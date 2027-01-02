@@ -521,7 +521,7 @@ Feature: Real adapters add no bypass surface (governance)
   Scenario: S-P3-06-12 The program does one explicit action and tells by its exit code what came of it
     Given a command of the program that is complete, or one that is incomplete or not known
     When it is run by hand
-    Then it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, not done, not started, uncertain, and up to the Owner
+    Then it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, checked only, not sent, not started, uncertain, and stopped for the Owner. Any other code, also that of a program that was killed, counts as uncertain
 ```
 
 ## S-P3-07 對 test/staging repo 真實整合驗證（明確啟用才執行）

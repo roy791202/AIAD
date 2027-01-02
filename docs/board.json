@@ -44365,7 +44365,7 @@
           "title": "The program does one explicit action and tells by its exit code what came of it",
           "given": "a command of the program that is complete, or one that is incomplete or not known",
           "when": "it is run by hand",
-          "then": "it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, not done, not started, uncertain, and up to the Owner",
+          "then": "it does at most that one action and sends nothing unless the explicit option for sending is given, and its exit code tells apart: done, checked only, not sent, not started, uncertain, and stopped for the Owner. Any other code, also that of a program that was killed, counts as uncertain",
           "status": "None"
         }
       ],
@@ -47487,7 +47487,7 @@
         {
           "at": "2027-01-02T18:00:13+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PROGRAM-SPEC-01：T35、T37 接上之前，有任何 repo 是 on 就不啟動。達到再試上限時照 D-P3-10 的測試期做法寫檔通知，寫不出去要回報，由 T40 轉成結束碼 4。規格見 09 §9.4、§9.9。"
+          "text": "PD-P3-PROGRAM-SPEC-01：T35、T37 接上之前，有任何 repo 是 on 就不啟動。達到再試上限時照 D-P3-10 的測試期做法寫檔通知，寫不出去要回報，算停下等 Owner，由 T40 轉成結束碼。規格見 09 §9.4、§9.9。"
         }
       ],
       "history": [
@@ -48258,7 +48258,7 @@
         {
           "at": "2027-01-02T18:00:13+08:00",
           "by": "dev-agent",
-          "text": "PD-P3-PROGRAM-SPEC-01：create 指令由 T40 接上。核對接好之後，由本卡解除 T25「有 repo 是 on 就不啟動」的限制。規格見 09 §9.9。"
+          "text": "PD-P3-PROGRAM-SPEC-01：create 指令由 T40 接上。核對接好之後，由本卡解除 T25「有 repo 是 on 就不啟動」的限制。start 接受總表的位置，並分辨只核對與要執行：只核對時不判定、不 reconcile、不補寫總表、不寫稽核與通知，只回報有哪些事要做。send 結束前重新讀取該操作的紀錄：執行端拒絕而釋放失敗時，回報還不確定。規格見 09 §9.9。"
         }
       ],
       "history": [
@@ -48541,7 +48541,7 @@
         {
           "at": "2027-01-02T18:00:13+08:00",
           "by": "dev-agent",
-          "text": "相依：T22、T23、T25、T35、T37、T38。D-P3-35～38 已決（Owner 2027-01-02）。允許改檔：authority-runner/src/main.rs 與對應測試；需要時 authority-runner/Cargo.toml；兩個 crate 的結構測試（只加上這個執行檔）；不改 authority/src/、政策檔、ENABLEMENT.md 與 .github/。完成定義：send、check、register、revoke、settle、create 六個指令；send 沒有明確選項就不送出也不判定；結束碼 0～4，其他一律當作還不確定；只用測試用憑證；只呼叫既有函式，不含判斷規則。受保護項目，由 Owner 合併；guard 已列入時需要 guard-change。T13 的授權在本卡合併之後才簽發。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9.9。"
+          "text": "相依：T22、T23、T25、T35、T37、T38。D-P3-35～38 已決（Owner 2027-01-02）。允許改檔：authority-runner/src/main.rs 與對應測試；需要時 authority-runner/Cargo.toml；兩個 crate 的結構測試（只加上這個執行檔）；不改 authority/src/、政策檔、ENABLEMENT.md 與 .github/。完成定義：send、check、register、revoke、settle、create 六個指令；每個指令都要紀錄資料夾與總表的位置；send 沒有明確選項就沒有任何作用；結束碼 0 與 10～14，1 和其他一律當作還不確定；情形表的每一列只有一個碼；只用測試用憑證；只呼叫既有函式，不含判斷規則。受保護項目，由 Owner 合併；guard 已列入時需要 guard-change。T13 的授權在本卡合併之後才簽發。另加 07 的共用完成定義。規格見 07「2027-01-02 的補充」與 09 §9.9。"
         }
       ],
       "history": [
@@ -48654,7 +48654,7 @@
         {
           "at": "2027-01-02T18:00:13+08:00",
           "by": "dev-agent",
-          "text": "只改 docs/：P3 的 03～09、S-P3-06 的 .feature、看板。把 D-P3-35～38 寫成規格，新增 T40 與情境 S-P3-06-12；T22、T23、T35、T38 的指令改由 T40 接上；補上 T25 的啟動限制與通知、01-29 的測試分工、T39 驗收時重測 01-30。規格細節列在 09 §9.7 第 28～31 列，隨本 PR 請 Owner 核准。合計 45 張、183 h；到 T13 為止 38 張、161 h。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature 與其他卡片的備註，需要 spec-change 標籤，由 Owner 核准。"
+          "text": "只改 docs/：P3 的 03～09、S-P3-06 的 .feature、看板。把 D-P3-35～38 寫成規格，新增 T40 與情境 S-P3-06-12；T22、T23、T35、T38 的指令改由 T40 接上；補上 T25 的啟動限制與通知、01-29 的測試分工、T39 驗收時重測 01-30。測試期由誰執行哪些指令是 D-P3-39，等 Owner 決定。規格細節列在 09 §9.7 第 28～31 列，隨本 PR 請 Owner 核准。合計 45 張、183 h；到 T13 為止 38 張、161 h。tdd=Green 只表示純文件、沒有失敗的測試，不代表新情境已實作。改了 .feature 與其他卡片的備註，需要 spec-change 標籤，由 Owner 核准。"
         }
       ],
       "history": [
