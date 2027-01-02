@@ -44035,7 +44035,19 @@
           "given": "a record file that is shorter than its index says, differs from it or ends in an incomplete line, or an index that is missing, damaged or in the folder of the records",
           "when": "the assembly starts, or is about to write, to send or to reconcile",
           "then": "nothing is sent, no record file is changed and the Owner is told which file does not match",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/index.rs::s_p3_04_18_index_says_what_the_records_hold",
+            "authority-runner/tests/index.rs::s_p3_04_18_index_has_a_place_of_its_own",
+            "authority-runner/tests/index.rs::s_p3_04_18_index_does_not_match",
+            "authority-runner/tests/index.rs::s_p3_04_18_older_records_stop_everything",
+            "authority-runner/tests/index.rs::s_p3_04_18_changed_record_stops_everything",
+            "authority-runner/tests/index.rs::s_p3_04_18_damaged_index_stops_everything",
+            "authority-runner/tests/index.rs::s_p3_04_18_index_that_was_moved_stops_everything",
+            "authority-runner/tests/index.rs::s_p3_04_18_index_of_something_else_stops_everything",
+            "authority-runner/tests/index.rs::s_p3_04_18_running_program_notices_what_went_back",
+            "authority-runner/tests/index.rs::s_p3_04_18_first_entry_is_for_new_records_only"
+          ],
+          "status": "Red"
         },
         {
           "id": "S-P3-04-19",
@@ -44043,7 +44055,33 @@
           "given": "one complete record line that was written right before an interruption, and an index without it",
           "when": "the assembly starts again, or the next record is to be written",
           "then": "the records are compared with each other first, and only if they do not contradict each other is the index brought up to date. No record file is changed by that, and nothing is sent unless every comparison holds",
-          "status": "None"
+          "tests": [
+            "authority-runner/tests/index.rs::s_p3_04_19_interrupted_before_the_index",
+            "authority-runner/tests/index.rs::s_p3_04_19_contradiction_is_not_put_on_the_index",
+            "authority-runner/tests/index.rs::s_p3_04_19_waiting_for_the_owner_is_no_contradiction",
+            "authority-runner/tests/index.rs::s_p3_04_19_entry_that_cannot_be_written_sends_nothing",
+            "authority-runner/tests/index.rs::s_p3_04_19_request_on_record_is_not_stored_again",
+            "authority-runner/tests/index.rs::s_p3_04_19_step_that_goes_wrong_is_not_put_on_the_index",
+            "authority-runner/tests/index.rs::s_p3_04_19_entry_is_read_back",
+            "authority-runner/tests/index.rs::s_p3_04_19_request_of_other_records_is_not_sent",
+            "authority-runner/tests/index.rs::s_p3_04_19_lock_that_cannot_be_had_sends_nothing_more",
+            "authority-runner/tests/index.rs::s_p3_04_19_lock_that_cannot_be_had_writes_nothing",
+            "authority-runner/tests/index.rs::s_p3_04_19_waits_ten_seconds_at_most",
+            "authority-runner/tests/index.rs::s_p3_04_19_two_programs_write_one_after_the_other",
+            "authority-runner/tests/index.rs::s_p3_04_19_lock_ends_with_its_program",
+            "authority-runner/tests/index.rs::s_p3_04_19_reservation_looks_at_the_grant_again",
+            "authority-runner/tests/index.rs::s_p3_04_19_reservation_looks_at_the_time_again",
+            "authority-runner/tests/index.rs::s_p3_04_19_grant_that_runs_out_while_waiting_reserves_nothing",
+            "authority-runner/tests/index.rs::s_p3_04_19_owner_is_asked_about_outside_of_the_lock",
+            "authority-runner/tests/index.rs::s_p3_04_19_answer_counts_once_and_for_the_same",
+            "authority-runner/tests/index.rs::s_p3_04_19_refused_is_no_success",
+            "authority-runner/tests/index.rs::s_p3_04_19_changed_meanwhile_is_not_written",
+            "authority-runner/tests/index.rs::s_p3_04_19_done_again_is_the_same_one",
+            "authority-runner/tests/index.rs::s_p3_04_19_settlement_has_to_fit",
+            "authority-runner/tests/index.rs::s_p3_04_19_failures_name_no_content",
+            "authority-runner/tests/structural.rs::s_p3_04_19_records_are_written_with_the_index_only"
+          ],
+          "status": "Red"
         }
       ],
       "notes": [
@@ -48543,14 +48581,16 @@
       "level": "Task",
       "title": "T37 紀錄總表：記下六份紀錄檔的長度與摘要，寫好才算完成",
       "parentId": "S-P3-04",
-      "status": "Backlog",
-      "light": "Gray",
+      "status": "In Review",
+      "light": "Green",
       "createdAt": "2027-01-02T11:29:10+08:00",
-      "updatedAt": "2027-01-02T13:41:00+08:00",
+      "startedAt": "2027-01-02T21:10:00+08:00",
+      "updatedAt": "2027-01-03T01:54:44+08:00",
       "owner": "AIAD",
       "role": "dev-agent",
-      "tdd": "None",
-      "ci": "None",
+      "tdd": "Green",
+      "ci": "Pending",
+      "prUrl": "https://github.com/roy791202/AIAD/pull/497",
       "estimate": {
         "hours": 7
       },
@@ -48573,6 +48613,36 @@
           "at": "2027-01-02T13:41:00+08:00",
           "by": "dev-agent",
           "text": "PD-P3-RECORD-INDEX-SPEC-02：鎖用作業系統的檔案鎖，程序結束或被強制結束時由系統釋放；等不到鎖就不寫入，結果見 09 §9.1 的表。允許改檔加上 authority/settings/ENABLEMENT.md：必備項目加上 T37。T28 合併之後這需要 guard-change，由 Owner 核准。"
+        },
+        {
+          "at": "2027-01-03T00:36:22+08:00",
+          "by": "dev-agent",
+          "text": "PR #497：新增 record_index.rs（紀錄總表）。每次寫入是同一個鎖保護的一個步驟：核對、重新檢查、寫一行、重讀、寫總表；等鎖最多 10 秒。只多出完整的一行而且不矛盾時補寫總表，其他情形停止，紀錄不變。提供稽核、操作紀錄、保存請求、登記、撤銷與結案的寫入呼叫，以及總表第一行的內容。"
+        },
+        {
+          "at": "2027-01-03T00:36:22+08:00",
+          "by": "dev-agent",
+          "text": "沒有接到組裝，也不建立檔案，兩者由 T35 負責；任何 repo 仍不可啟用。結構測試固定只有總表可以寫紀錄，唯一列出的例外是 assembly.rs 現有的 Stores，由 T35 換掉。保留操作之前會在鎖內再看一次授權是否仍有效。ENABLEMENT.md 加上一項必備項目。另外收進三個比對測試、impl 掃描的補強，以及版本不明時不啟動的測試。"
+        },
+        {
+          "at": "2027-01-03T00:36:22+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先寫測試並看到失敗再實作；逐一改壞條件確認測試會抓到。S-P3-04-19 與 S-P3-04-18 標 Red，待獨立驗證；04-18 在啟動、送出前與定期檢查的接線由 T35 測。沒有改 .feature、規格、guard、ports、core 或 adapters。未測：真正的斷電、網路磁碟、Windows 以外的平台。"
+        },
+        {
+          "at": "2027-01-03T01:54:44+08:00",
+          "by": "dev-agent",
+          "text": "退回修正（PR #497）：1. 保留操作時在鎖內讀時間，授權的有效期間與狀態都由引擎的 evaluate_core 判斷，這裡不另寫規則；等鎖時到期、讀不到時間、時間比判斷時早都不保留。2. 結構測試改為正面表列：會改變檔案或紀錄的呼叫只能出現在列出並寫明理由的函式；改名引入、全部引入或沒有列出的都算失敗，所以 T22、T23、T35、T38 加入寫入時要自己列上去。3. 產生總表第一行時，六份紀錄只要有一份已有內容就拒絕；補上等鎖時間的上限、紀錄損壞、總表不在本機磁碟的測試。"
+        },
+        {
+          "at": "2027-01-03T01:54:44+08:00",
+          "by": "dev-agent",
+          "text": "給 T35（PD-P3-DA-ASSEMBLY-03）：第一次啟動要先確認六份紀錄與總表都不存在，再建立六份紀錄，最後建立總表；09 §9.1 的第一行要記下已建立的六份，所以 first_entry 不能以「檔案存在」為由拒絕，這項確認由 T35 做。S-P3-04-18 的「告知 Owner 哪一份不符」也由 T35 接上。"
+        },
+        {
+          "at": "2027-01-03T01:54:44+08:00",
+          "by": "dev-agent",
+          "text": "READY_FOR_TDD。先寫測試並看到失敗再實作。情境維持 Red，待獨立驗證。沒有改 .feature、規格、guard、ports、core 或 adapters。"
         }
       ],
       "history": [
@@ -48582,6 +48652,13 @@
           "to": "Backlog",
           "by": "dev-agent",
           "note": "PD-P3-RECORD-INDEX-SPEC-01 建立；灰燈待派，不自動開工。"
+        },
+        {
+          "at": "2027-01-03T00:36:22+08:00",
+          "from": "Backlog",
+          "to": "In Review",
+          "by": "dev-agent",
+          "note": "READY_FOR_TDD，待獨立驗證。"
         }
       ]
     },

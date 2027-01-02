@@ -31,6 +31,9 @@ mod policy;
 mod policy_file;
 #[path = "../src/record_files.rs"]
 mod record_files;
+#[allow(dead_code)]
+#[path = "../src/record_index.rs"]
+mod record_index;
 #[path = "../src/request_log.rs"]
 mod request_log;
 #[path = "../src/settlement.rs"]

@@ -22,6 +22,7 @@ mod own_file;
 pub mod policy;
 pub mod policy_file;
 pub mod record_files;
+pub mod record_index;
 pub mod request_log;
 pub mod settlement;
 pub mod trusted_file;

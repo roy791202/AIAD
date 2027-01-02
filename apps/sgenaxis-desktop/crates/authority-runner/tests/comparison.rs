@@ -1381,6 +1381,77 @@ fn s_p3_04_15_same_operation_by_another() {
     assert_eq!(site.mismatch(), Comparison::RequestsAndAudit);
 }
 
+/// Two asked for the same operation: each of them has to have been let through.
+#[test]
+fn s_p3_04_15_same_operation_asked_for_by_two() {
+    let site = Site::new("by_two");
+    let second = Grant {
+        grant_id: "grant-2".into(),
+        subject: "agent-y".into(),
+        ..version(2)
+    };
+    site.registry().register_verified(second).unwrap();
+    let other = |file: RecordFile| {
+        let text = fs::read_to_string(site.path(file)).unwrap();
+        let last = text.lines().last().unwrap().to_owned() + "\n";
+        let changed = last
+            .replace("agent-x", "agent-y")
+            .replace("grant-1", "grant-2");
+        assert_ne!(changed, last);
+        fs::write(site.path(file), text.replace(&last, &changed)).unwrap();
+    };
+    site.allow(7);
+    site.store(7);
+    site.store(7);
+    other(RecordFile::Requests);
+    // Enough for both, if it did not matter whose they are.
+    site.allow(7);
+    assert_eq!(site.mismatch(), Comparison::RequestsAndAudit);
+    site.record(7, 2, allowed());
+    other(RecordFile::Audit);
+    site.reserve(7);
+    site.found().unwrap();
+}
+
+/// The same version was reserved twice: that takes two events of this version.
+#[test]
+fn s_p3_04_15_version_reserved_twice() {
+    let site = Site::new("reserved_twice");
+    let key = OperationKey::for_request(&pull(7));
+    site.registry().register_verified(version(2)).unwrap();
+    site.allow(7);
+    for _ in 0..3 {
+        site.record(7, 2, allowed());
+    }
+    site.store(7);
+    site.store(7);
+    site.reserve(7);
+    site.operations().release(&key, 1).unwrap();
+    site.reserve(7);
+    assert_eq!(site.mismatch(), Comparison::OperationsAndAudit);
+    site.allow(7);
+    site.found().unwrap();
+}
+
+/// Its writer had read one byte more than there is before the line.
+#[test]
+fn s_p3_04_15_settlement_after_one_byte_too_many() {
+    let site = Site::new("one_byte_too_many");
+    site.allow(7);
+    let good = settlement(7, SettlementKind::NotSent);
+    let whole = site.content();
+    for (more, is_read) in [(0, true), (1, false)] {
+        let line = good.to_line(HEADER.len() + more).unwrap();
+        let all = Settlement::all(&format!("{HEADER}{line}"));
+        assert_eq!(all, is_read.then(|| vec![good.clone()]), "{more}");
+        site.add(RecordFile::Settlements, &line);
+        let found = site.found().map(|_| ()).map_err(|m| m.comparison);
+        let unreadable = Comparison::Readable(RecordFile::Settlements);
+        assert_eq!(found, is_read.then_some(()).ok_or(unreadable), "{more}");
+        site.restore(&whole);
+    }
+}
+
 /// Every reason for which the evaluator itself blocks something is known here.
 #[test]
 fn s_p3_04_15_every_refusal_of_the_evaluator_is_known() {

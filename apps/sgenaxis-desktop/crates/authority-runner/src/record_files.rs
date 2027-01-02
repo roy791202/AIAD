@@ -54,6 +54,19 @@ pub struct RecordPaths {
     pub settlements: PathBuf,
 }
 
+impl RecordPaths {
+    pub(crate) fn of(&self, file: RecordFile) -> &PathBuf {
+        match file {
+            RecordFile::Settlements => &self.settlements,
+            RecordFile::Operations => &self.operations,
+            RecordFile::Requests => &self.requests,
+            RecordFile::Audit => &self.audit,
+            RecordFile::Revocations => &self.revocations,
+            RecordFile::Grants => &self.grants,
+        }
+    }
+}
+
 /// Keep one of these for as long as the program runs: it remembers what it has read, and each
 /// file has to begin with that whenever it is read again.
 pub struct RecordFiles {
@@ -94,15 +107,23 @@ impl RecordFiles {
         }
     }
 
-    fn path(&self, file: RecordFile) -> &PathBuf {
-        match file {
-            RecordFile::Settlements => &self.paths.settlements,
-            RecordFile::Operations => &self.paths.operations,
-            RecordFile::Requests => &self.paths.requests,
-            RecordFile::Audit => &self.paths.audit,
-            RecordFile::Revocations => &self.paths.revocations,
-            RecordFile::Grants => &self.paths.grants,
-        }
+    pub(crate) fn path(&self, file: RecordFile) -> &PathBuf {
+        self.paths.of(file)
+    }
+
+    /// The whole file as it was read last; empty if it was not.
+    pub(crate) fn text(&self, file: RecordFile) -> String {
+        self.seen.borrow().get(&file).cloned().unwrap_or_default()
+    }
+
+    /// The registry with these grants. It cannot register any: nobody vouches for them.
+    pub(crate) fn registry(
+        &self,
+        repositories: impl IntoIterator<Item = String>,
+        revocations: Revocations,
+    ) -> Result<FileRegistry, PortError> {
+        let nobody = Arc::new(Nobody);
+        FileRegistry::open(&self.paths.grants, nobody, repositories, revocations)
     }
 
     pub(crate) fn read(&self) -> Result<Records, Mismatch> {
@@ -113,8 +134,8 @@ impl RecordFiles {
         let text = |file: RecordFile| seen.get(&file).map_or("", String::as_str);
         let revocations = Revocations::open(&self.paths.revocations, Arc::new(|_, _| Ok(None)));
         let revocations = revocations.map_err(|_| unreadable(RecordFile::Revocations))?;
-        let registry = FileRegistry::open(&self.paths.grants, Arc::new(Nobody), [], revocations);
-        let revocations = registry
+        let revocations = self
+            .registry([], revocations)
             .and_then(|registry| registry.revocations())
             .map_err(|_| unreadable(RecordFile::Grants))?;
         Ok(Records {
