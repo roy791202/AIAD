@@ -10,6 +10,8 @@ use crate::error::HostError;
 
 pub const DESIGN_FORMAT: &str = "sgenaxis.design";
 pub const DESIGN_FORMAT_VERSION: u32 = 1;
+/// The only folder of a project into which designs and previews are written.
+pub const DESIGN_DIR: &str = "design";
 pub const DEFAULT_REL_PATH: &str = "design/main.sgendesign";
 pub const PREVIEW_BANNER: &str = "SGenAxis Design Preview · 溝通用 · 非產品／非正式 PASS";
 
@@ -1000,9 +1002,29 @@ pub fn save_design_file(
     replaces: Replaces,
     doc: &DesignDoc,
 ) -> Result<(SavedDocument, String), HostError> {
+    let rel_path = design_rel(rel_path)?;
     let json = serialize_design(doc)?;
-    let saved = save_document(fs, project_root, rel_path, replaces, &json)?;
+    let saved = save_document(fs, project_root, &rel_path, replaces, &json)?;
     Ok((saved, json))
+}
+
+/// `rel` with `/`, if it names a design file in the design folder.
+fn design_rel(rel: &str) -> Result<String, HostError> {
+    let rel = rel.trim().replace('\\', "/");
+    let mut parts = rel.split('/');
+    let in_folder = parts.next() == Some(DESIGN_DIR);
+    // Windows takes a dot or a space at the end of a name as not written.
+    let exact = parts.all(|part| !part.is_empty() && part.trim_end_matches(['.', ' ']) == part);
+    let name = rel.rsplit('/').next().unwrap_or_default();
+    let is_design = name
+        .rsplit_once('.')
+        .is_some_and(|(stem, ext)| !stem.is_empty() && ext.eq_ignore_ascii_case("sgendesign"));
+    if in_folder && exact && is_design {
+        return Ok(rel);
+    }
+    Err(HostError::Settings(
+        "設計檔只能存在專案的 design 資料夾，副檔名是 .sgendesign。".into(),
+    ))
 }
 
 /// The design as it is in the file, and its path.
@@ -1317,6 +1339,72 @@ mod tests {
         assert!(saved.path.replace('\\', "/").ends_with("design/main.sgendesign"));
         let (loaded, _) = load_design_file(&fs, "/work/proj", DEFAULT_REL_PATH).unwrap();
         assert_eq!(loaded.nodes[0].node_type, "Form");
+    }
+
+    #[test]
+    fn a_design_is_saved_only_as_a_design_file_in_the_design_folder() {
+        let doc = DesignDoc::new_blank();
+        let save = |fs: &FakeFileSystem, rel: &str| {
+            save_design_file(fs, "/work/proj", rel, Replaces::default(), &doc)
+        };
+        for rel in [
+            "",
+            "main.sgendesign",
+            "scene/main.sgendesign",
+            "designs/main.sgendesign",
+            "Design/main.sgendesign",
+            "design",
+            "design/",
+            "design/.sgendesign",
+            "design/sub/.sgendesign",
+            "design/main",
+            "design/main.json",
+            "design/main.sgendesign.ps1",
+            "design/main.sgendesign/",
+            "design/main.sgendesign/x",
+            "design/../main.sgendesign",
+            "design/../design/main.sgendesign",
+            "design/.. /main.sgendesign",
+            "design/sub./main.sgendesign",
+            "design//main.sgendesign",
+            "design/./main.sgendesign",
+            "./design/main.sgendesign",
+            "/design/main.sgendesign",
+            "\\design\\main.sgendesign",
+            "C:/work/proj/design/main.sgendesign",
+            "design/main.txt:x.sgendesign",
+        ] {
+            let fs = FakeFileSystem::new();
+            assert!(save(&fs, rel).is_err(), "{rel:?}");
+            assert_eq!(fs.write_count(), 0, "{rel:?}");
+        }
+        for rel in [
+            "design/main.sgendesign",
+            "design\\main.sgendesign",
+            " design/main.sgendesign ",
+        ] {
+            let (saved, _) = save(&FakeFileSystem::new(), rel).unwrap();
+            let main = join_project_rel("/work/proj", DEFAULT_REL_PATH).unwrap();
+            assert_eq!(saved.path, main, "{rel:?}");
+        }
+        for rel in ["design/sub/b.SGENDESIGN", "design/設計 1.v2.sgendesign"] {
+            save(&FakeFileSystem::new(), rel).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_copy_of_a_design_stays_beside_it() {
+        let fs = FakeFileSystem::new();
+        let doc = DesignDoc::new_blank();
+        let root = "/work/proj";
+        fs.seed(&join_project_rel(root, DEFAULT_REL_PATH).unwrap(), "old");
+        let replaces = Replaces {
+            expected: Some("old"),
+            backup: true,
+        };
+        let (saved, _) =
+            save_design_file(&fs, root, "design\\main.sgendesign", replaces, &doc).unwrap();
+        assert_eq!(saved.backup.as_deref(), Some("design/main.backup-1.sgendesign"));
     }
 
     #[test]

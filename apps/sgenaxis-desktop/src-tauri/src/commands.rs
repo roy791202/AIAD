@@ -29,7 +29,7 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 use serde::{Deserialize, Serialize};
 use eluslot_adapters::{
     fetch_name_out_of_scope, fetch_refspec_refusal, summarize_worktree, GitWorkbenchSummary,
-    StdFileOpen,
+    StdFileOpen, StdFileSystem,
 };
 use eluslot_core::{TaskRecord, Zone};
 use eluslot_exec::{
@@ -1052,9 +1052,15 @@ pub fn spec_revise(
 /// Project SPEC+EVID via `tools/pd_report` (read-only; empty evid → NOT RUN).
 #[tauri::command]
 pub fn project_pd_report(
+    host: State<'_, HostState>,
     args: crate::pd_report_call::ProjectPdReportArgs,
 ) -> Result<crate::pd_report_call::ProjectPdReportDto, String> {
-    crate::pd_report_call::project_pd_report(&args)
+    let current_root = || {
+        let root = host.inner.lock().map_err(|_| poison_host())?;
+        let bound = root.host_settings().bound_project_root();
+        Ok(bound.map(str::to_string))
+    };
+    crate::pd_report_call::project_pd_report_in(&StdFileSystem, &current_root, &args)
 }
 
 // ── PD-HOST-01 ──────────────────────────────────────────────────────────────

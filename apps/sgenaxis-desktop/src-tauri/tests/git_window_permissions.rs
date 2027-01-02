@@ -1,4 +1,4 @@
-//! PD-GIT-MAIN-WINDOW-01: which windows can call the commands that change a Git repository.
+//! PD-GIT-MAIN-WINDOW-01, PD-WINDOW-COMMANDS-01: which windows can call which commands.
 //!
 //! Reads the permissions and capabilities as the build puts them into the App.
 use serde_json::Value;
@@ -8,58 +8,18 @@ type Names = BTreeSet<String>;
 
 const GIT_READ_ONLY: [&str; 2] = ["git_workbench_diff", "git_workbench_summary"];
 
-/// Everything that a window other than `main` may call. A command that is not here, also a new
+/// Everything that a window other than `main` needs and may call. A command that is not here, also a new
 /// one, is for `main` only. Do not add one that changes a Git repository.
 const OTHER_WINDOWS: &[&str] = &[
-    "arch_get_projection",
-    "cancel_run",
-    "deploy_check",
-    "deploy_status",
-    "file_save",
-    "get_board",
-    "get_evidence_summary",
     "git_workbench_diff",
     "git_workbench_summary",
-    "guard_check_changes",
-    "guard_check_start",
-    "host_create_project_directory",
-    "host_create_project_with_preferences",
-    "host_get_phase",
     "host_get_settings",
-    "host_new_project_directory",
-    "host_pick_project_directory",
     "host_project_preferences_load",
-    "host_project_preferences_pick_import",
-    "host_project_preferences_presets",
-    "host_project_preferences_save",
-    "host_request_shutdown",
-    "host_set_settings",
-    "import_preview",
-    "list_artifacts",
-    "list_commands",
-    "listen_get_projection",
     "load_local_board",
-    "poll_chunks",
-    "project_document_adopt",
-    "project_document_prepare",
-    "project_pd_report",
-    "scene_load",
-    "scene_save",
-    "set_task_zone",
-    "start_implementation",
-    "start_run",
     "uidesign_ask_agent",
     "uidesign_build_preview",
     "uidesign_load_design",
-    "uidesign_open_package",
-    "uidesign_package_status",
     "uidesign_save_design",
-    "upsert_task",
-    "wizard_apply_step",
-    "wizard_begin",
-    "wizard_cancel",
-    "wizard_commit",
-    "wizard_prepare_preferences",
 ];
 
 fn built(file: &str) -> Value {
@@ -131,6 +91,20 @@ fn other_windows_reach_only_the_listed_commands() {
         .filter(|name| !OTHER_WINDOWS.contains(&name.as_str()))
         .collect();
     assert!(extra.is_empty(), "for the main window only: {extra:?}");
+    assert!(others.iter().eq(OTHER_WINDOWS), "needed there: {others:?}");
+}
+
+#[test]
+fn the_main_window_reaches_every_command_with_a_permission() {
+    let acl = built("acl-manifests.json");
+    let app = &acl["__app-acl__"];
+    let mut all = Names::new();
+    for name in app["permissions"].as_object().unwrap().keys() {
+        commands(app, name, &mut all);
+    }
+    assert!(all.len() > OTHER_WINDOWS.len());
+    let missing: Vec<_> = all.difference(&reachable().0).cloned().collect();
+    assert!(missing.is_empty(), "{missing:?}");
 }
 
 #[test]
