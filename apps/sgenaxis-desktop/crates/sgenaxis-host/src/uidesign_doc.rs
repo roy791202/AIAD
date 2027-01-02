@@ -51,6 +51,9 @@ pub struct DesignNode {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub props: serde_json::Map<String, serde_json::Value>,
+    /// The properties of the component kind, with values of any kind as in `props`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub properties: Option<serde_json::Map<String, serde_json::Value>>,
     #[serde(default, rename = "bddHint")]
     pub bdd_hint: String,
     #[serde(default, rename = "tddHint")]
@@ -112,6 +115,7 @@ impl DesignDoc {
                     ("zIndex".into(), serde_json::json!(0)),
                     ("layout".into(), serde_json::json!("none")),
                 ]),
+                properties: None,
                 bdd_hint: String::new(),
                 tdd_hint: String::new(),
                 behavior_hints: vec![],
@@ -154,6 +158,12 @@ pub fn parse_design_json(raw: &str) -> Result<DesignDoc, HostError> {
         .map_err(|e| HostError::Settings(format!(".sgendesign JSON parse error: {e}")))?;
     doc.validate()?;
     Ok(doc)
+}
+
+/// A design that did not come from a file; content that a file could not have is refused too,
+/// so that a save loses nothing without saying so.
+pub fn design_from_value(value: &serde_json::Value) -> Result<DesignDoc, HostError> {
+    parse_design_json(&value.to_string())
 }
 
 pub fn serialize_design(doc: &DesignDoc) -> Result<String, HostError> {
@@ -659,6 +669,8 @@ mod codec {
                 ("props", _) => {
                     require_object(value, &ptr)?;
                 }
+                ("properties", Raw::Object(_)) => {}
+                ("properties", _) => return Err(invalid_field(&ptr)),
                 ("behaviorHints", _) => check_string_array(value, &ptr)?,
                 ("scope", Raw::Str(_)) | ("uiExclusive", Raw::Bool(_)) => {}
                 ("scope" | "uiExclusive", _) => return Err(invalid_field(&ptr)),
@@ -931,6 +943,12 @@ mod codec {
                 w.enter(3)?;
                 node.props.iter().try_for_each(|(k, v)| w.field(k, |w| w.json(4, v)))
             })?;
+            if let Some(properties) = &node.properties {
+                self.field("properties", |w| {
+                    w.enter(3)?;
+                    properties.iter().try_for_each(|(k, v)| w.field(k, |w| w.json(4, v)))
+                })?;
+            }
             self.field("bddHint", |w| w.string(3, &node.bdd_hint))?;
             self.field("tddHint", |w| w.string(3, &node.tdd_hint))?;
             self.field("behaviorHints", |w| w.list(3, &node.behavior_hints, |w, h| w.string(4, h)))?;
@@ -1316,6 +1334,7 @@ mod tests {
                 ("w".into(), serde_json::json!(100)),
                 ("h".into(), serde_json::json!(28)),
             ]),
+            properties: None,
             bdd_hint: String::new(),
             tdd_hint: String::new(),
             behavior_hints: vec!["click".into()],
