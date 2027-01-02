@@ -11,9 +11,10 @@ use crate::deploy::{
     status_view, DeployArtifactView, DeployCheckView, DeployStatusView,
 };
 use crate::error::HostError;
+use crate::folder_check::FolderFound;
 use crate::lifecycle::{AppLifecycle, LifecyclePhase};
 use crate::ports_view::{project_ports_status, PortAdapterLabels, PortsStatusView};
-use crate::settings::{HostSettings, SettingsStore, HOST_SETTINGS_FILE};
+use crate::settings::{HostSettings, LiveCheck, SettingsStore, HOST_SETTINGS_FILE};
 
 /// App name used for config／cache path resolution.
 pub const APP_NAME: &str = "sgenaxis";
@@ -170,9 +171,34 @@ impl CompositionRoot {
         self.settings.end_live_now()
     }
 
-    /// See [`SettingsStore::check_live_folder`].
-    pub fn check_live_folder(&mut self) -> Result<(), String> {
-        self.settings.check_live_folder(self.ports.fs.as_ref())
+    /// See [`SettingsStore::live_waits`].
+    pub fn live_waits(&self) -> bool {
+        self.settings.live_waits()
+    }
+
+    /// See [`SettingsStore::live_turn`].
+    pub fn live_turn(&self) -> u64 {
+        self.settings.live_turn()
+    }
+
+    /// See [`SettingsStore::stored_settings`].
+    pub fn stored_settings(&self) -> HostSettings {
+        self.settings.stored_settings()
+    }
+
+    /// See [`SettingsStore::live_check`].
+    pub fn live_check(&self) -> Option<LiveCheck> {
+        self.settings.live_check()
+    }
+
+    /// See [`SettingsStore::finish_live_check`].
+    pub fn finish_live_check(
+        &mut self,
+        asked: &LiveCheck,
+        found: &FolderFound,
+    ) -> Result<(), String> {
+        self.settings
+            .finish_live_check(self.ports.fs.as_ref(), asked, found)
     }
 
     /// See [`SettingsStore::check_file_known`].

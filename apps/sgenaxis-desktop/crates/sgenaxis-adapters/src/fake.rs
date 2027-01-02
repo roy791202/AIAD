@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use eluslot_ports::{
     unsupported_platform_reason, windows_wix_supported, DeployCapability, DeployPlatform,
-    DeployPort, DeploySupport, FileSystemPort, GitBranch, GitCommit, GitConflictState, GitPort,
-    GitRemote, GitSettings, GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag,
+    DeployPort, DeploySupport, FileSystemPort, FolderIdentityPort, GitBranch, GitCommit,
+    GitConflictState, GitPort, GitRemote, GitSettings, GitStash, GitStatus, GitStatusEntry, GitStatusKind, GitTag,
     GitWriteApproval, GitWritePort, PathPort, PortError, ProcessId, ProcessOutput, ProcessPort,
     WINDOWS_WIX_PRODUCT_VERSION,
 };
@@ -41,7 +41,7 @@ impl FakeFileSystem {
         map.insert(Self::key(path), contents.as_ref().to_vec());
     }
 
-    /// What [`FileSystemPort::folder_identity`] gives for `path` from now on. Without it every
+    /// What [`FolderIdentityPort::folder_identity`] gives for `path` from now on. Without it every
     /// path is a folder of its own, also if nothing is in it.
     pub fn set_folder_identity(&self, path: &str, identity: Result<&str, PortError>) {
         let mut folders = self.folders.lock().expect("fake fs folders lock");
@@ -163,7 +163,9 @@ impl FileSystemPort for FakeFileSystem {
             Err(PortError::NotFound(path.into()))
         }
     }
+}
 
+impl FolderIdentityPort for FakeFileSystem {
     fn folder_identity(&self, path: &str) -> Result<String, PortError> {
         let folders = self
             .folders

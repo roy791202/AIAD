@@ -119,39 +119,49 @@ function start(disk, options) {
     const failure = opts.fail && opts.fail(command, args);
     if (failure) throw failure;
     const s = disk.host;
-    if (command === "host_get_settings") return plain(s);
+    disk.turn = disk.turn || 0;
+    const shown = () => plain({ ...s, live_turn: disk.turn });
+    if (command === "host_get_settings") return shown();
     if (command === "host_set_settings" || command === "file_save") {
       if (args.uiTheme != null) s.ui_theme = args.uiTheme;
       if (args.locale != null) s.locale = args.locale;
       if (args.boardPath != null) s.board_path = args.boardPath;
       if (args.projectRoot != null) {
+        if (s.project_root !== args.projectRoot) disk.turn++;
         if (s.agent_active && s.project_root !== args.projectRoot) Object.assign(s, { agent_active: false, run_mode: "dry-run", start_notice: ENDED });
         s.project_root = args.projectRoot;
       }
       if (args.projectRoot && s.board_path === EXAMPLE_BOARD && !opts.exampleExists) s.board_path = "";
       return command === "file_save"
-        ? { status: "ok", board_write_back: false, persisted_kind: "host-settings", settings: plain(s) }
-        : plain(s);
+        ? { status: "ok", board_write_back: false, persisted_kind: "host-settings", settings: shown() }
+        : shown();
     }
     if (command === "host_set_agent_settings") {
       const a = args.args;
       const wasLive = s.agent_active, before = tool(s);
-      s.agent_cli = { selected: a.selected, claude_path: a.claude_path, cursor_agent_path: a.cursor_agent_path,
-        codex_path: a.codex_path, antigravity_path: a.antigravity_path };
-      s.agent_mcp = { transport: a.transport, server_name: a.server_name, endpoint: a.endpoint,
-        approved_tools: plain(a.approved_tools), has_secret: a.secret_token == null ? s.agent_mcp.has_secret : !!a.secret_token };
-      s.agent_active = a.activate && !(wasLive && tool(s) !== before);
+      // On is for what the page showed, and changes nothing else.
+      if (a.activate === true && a.live_turn !== disk.turn) throw "剛剛已經改變，請再確認一次。";
+      if (a.activate !== true) {
+        s.agent_cli = { selected: a.selected, claude_path: a.claude_path, cursor_agent_path: a.cursor_agent_path,
+          codex_path: a.codex_path, antigravity_path: a.antigravity_path };
+        s.agent_mcp = { transport: a.transport, server_name: a.server_name, endpoint: a.endpoint,
+          approved_tools: plain(a.approved_tools), has_secret: a.secret_token == null ? s.agent_mcp.has_secret : !!a.secret_token };
+      }
+      const ended = wasLive && tool(s) !== before;
+      if (a.activate === false) delete s.live_check;
+      s.agent_active = (a.activate == null ? wasLive : a.activate) && !ended;
       s.run_mode = s.agent_active ? "live" : "dry-run";
+      if (a.activate === false || wasLive !== s.agent_active || tool(s) !== before) disk.turn++;
       if (wasLive !== s.agent_active) delete s.start_notice;
-      if (wasLive && a.activate && !s.agent_active) s.start_notice = ENDED;
-      return plain(s);
+      if (ended && a.activate == null) s.start_notice = ENDED;
+      return shown();
     }
     if (command === "start_run") return opts.start(s);
     throw new Error("unexpected command " + command);
   };
-  const toasts = [];
+  const toasts = [], timers = [];
   const sandbox = {
-    document, console, setTimeout: () => 0, clearTimeout() {}, invoke: opts.browser ? null : invoke,
+    document, console, setTimeout: (fn) => timers.push(fn), clearTimeout() {}, invoke: opts.browser ? null : invoke,
     localStorage: {
       getItem: (k) => disk.local[k] ?? null,
       setItem: (k, v) => { if (opts.localFails && opts.localFails()) throw new Error("no space"); disk.local[k] = String(v); },
@@ -166,7 +176,7 @@ function start(disk, options) {
     // For a start of a run.
     activeRunId: null, btnCancel: null, runPollGeneration: 0, selectedTaskId: null, lastDispatchedWorkItemId: null,
     requireBoundProjectRoot: () => disk.host.project_root, selectedProvider: () => "cli", clearLog() {}, appendLog() {},
-    setRunClassification: (kind, text) => toasts.push(kind + ": " + text), setAgentStatus() {}, renderBoard() {}, pollRunStream() {},
+    setRunClassification: (kind, text) => toasts.push(kind + ": " + text), setRunStatusLine: (text) => toasts.push(text), setAgentStatus() {}, renderBoard() {}, pollRunStream() {},
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
@@ -185,6 +195,8 @@ function start(disk, options) {
   const fire = (type, el) => (listeners[type] || []).forEach((fn) => fn({ target: el }));
   return {
     press: (cmd) => buttons.find((b) => b.cmd === cmd).click(),
+    /** All that the page does after a while. */
+    later: async () => { timers.splice(0).forEach((fn) => fn()); await settle(); },
     panels, disk, calls, bound, toasts, node, settle, sandbox,
     content: () => node("settings-ux-content").innerHTML,
     messages: () => [...toasts, node("settings-ux-toast").textContent, node("settings-ux-dialog-title").textContent,
@@ -624,6 +636,7 @@ const shows = (h, live, label) => {
   if (!live) assert.doesNotMatch(now.says, /Live/, label);
 };
 const noticeShown = (h) => (h.node("start-notice").hidden ? "" : h.node("start-notice-text").textContent);
+const checking = (h) => assert.deepEqual(h.live(), { on: "false", disabled: false, says: "目前：正在確認專案資料夾，Live 還沒有開啟" });
 const agentWrites = (h) => h.calls.filter((c) => c.command === "host_set_agent_settings");
 
 test("the page shows the mode of the host, in every category and scope, and after a restart", async () => {
@@ -667,6 +680,7 @@ test("a confirmed switch turns Live on, changes only that, and is there after a 
   assert.deepEqual(h.disk.host, hostSettings(LIVE));
   assert.equal(agentWrites(h).length, 1);
   assert.equal(agentWrites(h)[0].args.args.secret_token, null);
+  assert.equal(agentWrites(h)[0].args.args.live_turn, 0);
   assert.equal(h.dialog(), "");
   shows(h, true);
   const again = start(h.disk);
@@ -761,10 +775,7 @@ test("the switch follows the answer of the host and not the click", async () => 
   };
   await h.liveSwitch();
   await h.pressIn("data-confirm");
-  shows(h, false, "while the host has not answered");
-  const before = h.dialog();
-  await h.liveSwitch();
-  assert.equal(h.dialog(), before, "a second press while it runs does nothing");
+  checking(h);
   answer();
   await h.settle();
   shows(h, false);
@@ -822,42 +833,121 @@ test("a save that is still running does not turn Live on again", async () => {
   shows(h, false);
 });
 
-test("a second click while the mode changes does nothing, and after that the switch works again", async () => {
-  for (const on of [true, false]) {
-    for (const fails of [false, true]) {
-      let go;
-      const held = new Promise((done) => { go = done; });
-      const h = start(newDisk(on ? LIVE : undefined), { fail: (command) => fails && command === "host_set_agent_settings" && "no" });
-      await h.openPage();
-      const real = h.sandbox.invoke;
-      h.sandbox.invoke = async (command, args) => {
-        if (command === "host_set_agent_settings") await held;
-        return real(command, args);
-      };
-      const asked = [];
-      const counted = h.sandbox.invoke;
-      h.sandbox.invoke = (command, args) => {
-        if (command === "host_set_agent_settings") asked.push(args.args.activate);
-        return counted(command, args);
-      };
-      await h.liveSwitch();
-      if (!on) await h.pressIn("data-confirm");
-      assert.deepEqual(asked, [!on]);
-      for (let i = 0; i < 2; i++) {
-        await h.liveSwitch();
-        assert.equal(h.dialog(), "", "no question while the first click is on its way");
-      }
-      assert.deepEqual(asked, [!on], "one change for the first click only");
-      go();
-      await h.settle();
-      const now = fails ? on : !on;
-      shows(h, now);
-      assert.deepEqual(asked, [!on]);
-      if (fails) await h.pressIn("data-close");
-      await h.liveSwitch();
-      if (now) assert.deepEqual(asked, [!on, false], "off");
-      else assert.match(h.dialog(), /開啟 Live？/);
+/** Answers to `host_set_agent_settings` come only when the test lets them. */
+function holdChanges(h) {
+  const real = h.sandbox.invoke, held = [], asked = [];
+  h.sandbox.invoke = async (command, args) => {
+    if (command === "host_set_agent_settings") {
+      asked.push(args.args.activate);
+      await new Promise((go) => held.push(go));
     }
+    return real(command, args);
+  };
+  return { asked, go: async (at) => { held[at](); await h.settle(); } };
+}
+
+test("a second click while Live goes off does nothing, and after that the switch works again", async () => {
+  for (const fails of [false, true]) {
+    const h = start(newDisk(LIVE), { fail: (command) => fails && command === "host_set_agent_settings" && "no" });
+    await h.openPage();
+    const change = holdChanges(h);
+    for (let i = 0; i < 3; i++) await h.liveSwitch();
+    assert.equal(h.dialog(), "", "no question while the first click is on its way");
+    assert.deepEqual(change.asked, [false], "one change for the first click only");
+    await change.go(0);
+    shows(h, fails);
+    if (fails) await h.pressIn("data-close");
+    await h.liveSwitch();
+    if (fails) assert.deepEqual(change.asked, [false, false]);
+    else assert.match(h.dialog(), /開啟 Live？/);
+  }
+});
+
+test("while the host looks at the folder a save works, and a click on the switch turns Live off", async () => {
+  for (const offFirst of [true, false]) {
+    const h = start(newDisk());
+    await h.openPage();
+    const change = holdChanges(h);
+    await h.liveSwitch();
+    await h.pressIn("data-confirm");
+    checking(h);
+    h.sandbox.cmdAskLive();
+    assert.equal(h.dialog(), "", "it is not asked twice");
+    h.choose("ui.theme", "light");
+    await h.save();
+    assert.equal(h.disk.host.ui_theme, "light");
+    checking(h);
+    await h.liveSwitch();
+    await h.liveSwitch();
+    assert.deepEqual(change.asked, [true, false]);
+    for (const at of offFirst ? [1, 0] : [0, 1]) await change.go(at);
+    shows(h, false, "off wins");
+    assert.equal(h.dialog(), "", "the click on off is no failure");
+    assert.equal(h.disk.host.agent_active, false);
+    await h.liveSwitch();
+    await h.pressIn("data-confirm");
+    await change.go(2);
+    shows(h, true, "and it can be turned on again");
+  }
+});
+
+test("a save of a tool does not change the mode, whatever the page shows", async () => {
+  for (const live of [true, false]) {
+    const h = start(newDisk(live ? {} : LIVE));
+    await h.openPage();
+    Object.assign(h.disk.host, live ? LIVE : { agent_active: false, run_mode: "dry-run" });
+    h.type("agent.claudePath", "C:/new/claude.exe");
+    await h.save();
+    assert.equal(agentWrites(h).at(-1).args.args.activate, null);
+    assert.equal(h.disk.host.agent_active, live);
+    shows(h, live);
+  }
+});
+
+test("after the start the page says that the folder is checked, and then what came of it", async () => {
+  for (const [result, live, notice] of [[LIVE, true, ""], [{ start_notice: "Live 已關閉，因為太久。" }, false, "Live 已關閉，因為太久。"]]) {
+    const h = start(newDisk({ live_check: true }));
+    await h.openPage();
+    checking(h);
+    await h.later();
+    checking(h);
+    assert.equal(noticeShown(h), "");
+    Object.assign(h.disk.host, { live_check: false }, result);
+    await h.later();
+    shows(h, live);
+    assert.equal(noticeShown(h), notice);
+    const reads = h.calls.length;
+    await h.later();
+    assert.equal(h.calls.length, reads, "nothing is asked any more");
+  }
+  // It can be turned off meanwhile.
+  const h = start(newDisk({ live_check: true }));
+  await h.openPage();
+  await h.liveSwitch();
+  assert.deepEqual(agentWrites(h).map((c) => c.args.args.activate), [false]);
+  shows(h, false);
+  assert.equal(h.dialog(), "");
+});
+
+test("one click starts one run, for real also while the folder is still checked", async () => {
+  for (const [extra, dry] of [[{}, true], [LIVE, false], [{ live_check: true }, false]]) {
+    let go;
+    const answer = new Promise((done) => { go = done; });
+    const asked = [];
+    const h = start(newDisk(extra), { start: async () => { await answer; throw "沒有啟動工具：忙"; } });
+    const real = h.sandbox.invoke;
+    h.sandbox.invoke = (command, args) => { if (command === "start_run") asked.push(args.args.dry_run); return real(command, args); };
+    const first = h.sandbox.cmdStartDryRun();
+    await h.settle();
+    await h.sandbox.cmdStartDryRun();
+    await h.sandbox.cmdStartDryRun();
+    assert.deepEqual(asked, [dry]);
+    assert.equal(h.messages().includes("正在確認專案資料夾，接著啟動工具"), !dry);
+    assert.match(h.messages(), /正在啟動，請稍候/);
+    go();
+    await first;
+    await h.sandbox.cmdStartDryRun();
+    assert.equal(asked.length, 2, "after the answer it can be tried again");
   }
 });
 
@@ -1000,14 +1090,14 @@ test("a project switch and the switch for Live do not run into each other", asyn
   };
   await h.liveSwitch();
   await h.pressIn("data-confirm");
-  const bound = h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
+  await h.sandbox.bindPickedProjectRoot({ status: "ok", path: "C:/work/two" }, "開啟專案");
   await h.settle();
-  assert.equal(h.disk.host.project_root, "C:/work/real", "waits");
+  assert.equal(h.disk.host.project_root, "C:/work/two", "does not wait");
   go();
-  await bound;
   await h.settle();
   assert.equal(h.disk.host.project_root, "C:/work/two");
   shows(h, false, "the yes was for the other project");
+  assert.match(h.dialog(), /Live 沒有開啟[\s\S]*剛剛已經改變/);
 });
 
 test("the question says when Live ends", async () => {

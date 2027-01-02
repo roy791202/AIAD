@@ -71,7 +71,7 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use eluslot_ports::{FileSystemPort, PortError};
+    use eluslot_ports::{FolderIdentityPort, PortError};
 
     use super::*;
     use crate::StdFileSystem;

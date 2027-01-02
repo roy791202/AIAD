@@ -6,10 +6,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use eluslot_adapters::{FakeFileSystem, FakeProcess, StdFileSystem};
-use eluslot_ports::{FileSystemPort, PortError, ProcessId, ProcessOutput, ProcessPort};
+use eluslot_ports::{
+    FileSystemPort, FolderIdentityPort, PortError, ProcessId, ProcessOutput, ProcessPort,
+};
 use serde_json::json;
 
-use super::agent_paths_tests::{args, main_window};
+use super::agent_paths_tests::{args, main_window, store_agent_settings};
 use super::start_settings_tests::{boot, stored};
 use super::*;
 use crate::dto::ChunkDto;
@@ -18,11 +20,11 @@ use crate::tool_path::{link_folder, test_folder::TempFolder};
 /// The project that the settings of the tests are bound to.
 const PROJECT: &str = "/work/one";
 
-type Route = fn(&App, ProviderDto, bool, Option<&str>) -> Result<StartRunResult, String>;
+pub(super) type Route = fn(&App, ProviderDto, bool, Option<&str>) -> Result<StartRunResult, String>;
 
 /// Every command that starts a run. `every_command_that_starts_a_run_is_known` fails if one is
 /// missing here.
-const ROUTES: [(&str, Route); 2] = [
+pub(super) const ROUTES: [(&str, Route); 2] = [
     ("start_run", |app, provider, dry_run, project| {
         let args = StartRunArgs {
             provider,
@@ -91,11 +93,11 @@ impl ProcessPort for Tools {
     }
 }
 
-struct App {
-    app: AppState,
-    host: HostState,
+pub(super) struct App {
+    pub(super) app: AppState,
+    pub(super) host: HostState,
     tools: Tools,
-    tool: String,
+    pub(super) tool: String,
     files: FakeFileSystem,
     temp: TempFolder,
 }
@@ -111,7 +113,12 @@ fn live_app() -> App {
     app_of(temp, files, tool, host)
 }
 
-fn app_of(temp: TempFolder, files: FakeFileSystem, tool: String, host: HostState) -> App {
+pub(super) fn app_of(
+    temp: TempFolder,
+    files: FakeFileSystem,
+    tool: String,
+    host: HostState,
+) -> App {
     let tools = Tools {
         fake: FakeProcess::new(),
         started: Arc::default(),
@@ -135,18 +142,18 @@ fn app_of(temp: TempFolder, files: FakeFileSystem, tool: String, host: HostState
 
 impl App {
     /// A file that counts as a program, also for the settings.
-    fn program(&self, name: &str) -> String {
+    pub(super) fn program(&self, name: &str) -> String {
         let path = self.temp.program(name);
         self.files.seed(&path, b"");
         path
     }
 
-    fn started(&self) -> Vec<(String, String)> {
+    pub(super) fn started(&self) -> Vec<(String, String)> {
         self.tools.started.lock().unwrap().clone()
     }
 
     /// The program ends, and its run is read to the end.
-    fn finish(&self, run: u64) {
+    pub(super) fn finish(&self, run: u64) {
         let id = self.tools.fake.last_id().unwrap();
         self.tools.fake.finish(id, 0).unwrap();
         let mut host = self.app.host.lock().unwrap();
@@ -160,13 +167,12 @@ impl App {
         );
     }
 
-    fn change_agent(&self, change: serde_json::Value) -> Result<SettingsDto, String> {
-        let mut root = self.host.inner.lock().unwrap();
-        let args = args(&root, change);
-        store_agent_settings(&main_window(), &mut root, &args)
+    pub(super) fn change_agent(&self, change: serde_json::Value) -> Result<SettingsDto, String> {
+        let args = args(&self.host.inner.lock().unwrap(), change);
+        set_agent_settings(&main_window(), &self.host, &args)
     }
 
-    fn change_project(&self, project: &str) -> Result<SettingsDto, String> {
+    pub(super) fn change_project(&self, project: &str) -> Result<SettingsDto, String> {
         let mut root = self.host.inner.lock().unwrap();
         store_settings(&mut root, "dark".into(), "en".into(), None, Some(project.into()))
     }
@@ -358,6 +364,9 @@ impl FileSystemPort for RealFolders {
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         self.0.remove_file(path)
     }
+}
+
+impl FolderIdentityPort for RealFolders {
     fn folder_identity(&self, path: &str) -> Result<String, PortError> {
         StdFileSystem::new().folder_identity(path)
     }
@@ -447,9 +456,9 @@ fn no_tool_is_started_in_another_folder_at_the_path_of_the_project() {
     }
 }
 
-/// The start waits for the work of another command; the folder is looked at after that.
+/// A start that had to wait for the work of another command looks at the folder again.
 #[test]
-fn the_folder_is_looked_at_last() {
+fn an_old_answer_about_the_folder_does_not_count() {
     for (name, run) in ROUTES {
         let app = live_app();
         let dispatch = app.app.host.lock().unwrap();
@@ -459,8 +468,8 @@ fn the_folder_is_looked_at_last() {
             while app.host.inner.try_lock().is_ok() {
                 std::thread::yield_now();
             }
-            // Time enough to look too early.
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            // It has asked for the folder, and waits for the dispatch.
+            std::thread::sleep(std::time::Duration::from_millis(1500));
             app.files.set_folder_identity(PROJECT, Ok("another one"));
             drop(dispatch);
             let said = late.join().unwrap().unwrap_err();
@@ -640,8 +649,8 @@ fn every_command_that_starts_a_run_is_known() {
                 continue;
             }
             let at = text.find(&format!("fn {name}(")).unwrap();
-            assert!(text[..at].trim_end().ends_with("#[tauri::command]\npub"), "{file}: {name}");
-            assert!(body.contains("    start_checked(&state, &host_state, args, "), "{name}");
+            assert!(text[..at].trim_end().ends_with("#[tauri::command]\npub async"), "{file}: {name}");
+            assert!(body.contains("\n        start_checked(&state, &host_state, args, "), "{name}");
             assert!(!body.contains(".lock()"), "{name}: {body}");
             commands.insert(name);
         }
@@ -677,6 +686,8 @@ fn all_that_starts_a_program_is_known() {
         ("pd_report_call.rs", "run_pd_report", "Command"),
         // Only the number of this process, for a name.
         ("pd_report_call.rs", "reserve_output_dir", "process::"),
+        // A thread, no program: see there.
+        ("folder_check.rs", "ask", ".spawn("),
         // Passes a start of the dispatch on, after it looked at the program.
         ("tool_path.rs", "start", ".start("),
     ];
@@ -704,4 +715,61 @@ fn all_that_starts_a_program_is_known() {
     }
     let known = known.map(|(file, inside, what)| (file.to_owned(), inside.to_owned(), what));
     assert_eq!(found, known.into());
+}
+
+/// Which folder is at the project path can take minutes to find out. So it is asked only here, each
+/// time in a thread that is not the main one and without a lock, and otherwise nowhere.
+#[test]
+fn the_folder_is_asked_for_only_where_nobody_waits() {
+    let mut sources = sources();
+    sources.extend(sources_in("../crates/sgenaxis-host/src"));
+    let (mut reads, mut asks, mut callers) = (vec![], BTreeSet::new(), BTreeSet::new());
+    for (file, text) in &sources {
+        let mut inside = String::new();
+        for line in code(text).lines() {
+            if let Some((_, rest)) = line.split_once("fn ") {
+                inside = rest.split(['(', '<']).next().unwrap().to_owned();
+            }
+            let here = (file.clone(), inside.clone());
+            if line.contains("folder_identity") {
+                reads.push(here.clone());
+            }
+            if line.contains(".ask(") || line.contains("FolderChecks::ask") {
+                asks.insert(here.clone());
+            }
+            for what in ["start_checked(", "set_agent_settings(", "check_live_after_start("] {
+                let other = line.contains("fn ") || line.contains(&format!("_{what}"));
+                if line.contains(what) && !other {
+                    callers.insert(here.clone());
+                }
+            }
+        }
+    }
+    let known = |all: &[(&str, &str)]| -> BTreeSet<(String, String)> {
+        all.iter().map(|(file, name)| (file.to_string(), name.to_string())).collect()
+    };
+    assert_eq!(reads, [("folder_check.rs".to_string(), "ask".to_string())]);
+    let ask = [
+        ("live_start.rs", "start_checked"),
+        ("commands.rs", "set_agent_settings"),
+        ("commands.rs", "check_live_after_start"),
+    ];
+    assert_eq!(asks, known(&ask));
+    let call = [
+        ("commands.rs", "start_run"),
+        ("commands.rs", "start_implementation"),
+        ("commands.rs", "host_set_agent_settings"),
+        ("lib.rs", "run"),
+    ];
+    assert_eq!(callers, known(&call));
+
+    let text = |name: &str| &sources.iter().find(|(file, _)| file == name).unwrap().1;
+    let commands = functions(text("commands.rs"), "");
+    for (_, name) in &call[..3] {
+        let body = &commands.iter().find(|(known, _)| known == name).unwrap().1;
+        assert!(body.starts_with("pub async fn "), "{name}");
+        assert_eq!(body.matches("    off_the_main_thread(move || ").count(), 1, "{name}");
+    }
+    let spawned = "std::thread::spawn(move || app.state::<HostState>().check_live_after_start());";
+    assert!(text("lib.rs").contains(spawned));
 }

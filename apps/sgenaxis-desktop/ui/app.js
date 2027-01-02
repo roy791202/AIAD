@@ -1712,12 +1712,29 @@
     }
     if (previousDocumentRoot !== cachedProjectRoot) documentIdentityController.invalidate();
     updateToolbarBinding(cachedProjectRoot);
+    followLiveCheck(!!dto.live_check);
     const rootInput = document.getElementById("settings-project-root");
     if (rootInput && dto.project_root != null) {
       rootInput.value = dto.project_root;
     }
     const page = window.EluSlotSettingsUxMock;
     if (page && page.applyHost) page.applyHost(dto);
+  }
+
+  let liveCheckTimer = null;
+
+  /**
+   * PD-SETTINGS-LIVE-SWITCH-01: after the start the host looks at the project folder, and until
+   * then Live is off. Asks again until that is done, so the page shows what came of it.
+   */
+  function followLiveCheck(isRunning) {
+    if (!isRunning || liveCheckTimer) return;
+    liveCheckTimer = setTimeout(function () {
+      liveCheckTimer = null;
+      refreshProjectBinding().catch(function () {
+        followLiveCheck(true);
+      });
+    }, 500);
   }
 
   async function refreshProjectBinding() {
@@ -2608,6 +2625,22 @@
    * Live 未核准／路徑無效 → command 可讀拒絕；秘密不進投影；不直呼 adapters。
    */
   async function cmdStartDryRun() {
+    // The host can need some seconds for a start: one click is enough.
+    if (startOnItsWay) {
+      toast("正在啟動，請稍候");
+      return;
+    }
+    startOnItsWay = true;
+    try {
+      await startSelectedWork();
+    } finally {
+      startOnItsWay = false;
+    }
+  }
+
+  let startOnItsWay = false;
+
+  async function startSelectedWork() {
     if (activeRunId != null) {
       toast("Run #" + activeRunId + " 仍在執行或收尾，請等待結束");
       setStatus("派工 Busy：目前 Run 尚未結束");
@@ -2639,7 +2672,8 @@
     const provider = selectedProvider();
     const dryRun = !(
       settings &&
-      (settings.agent_active || settings.run_mode === "live")
+      // While the host still checks the folder, a start does that itself.
+      (settings.agent_active || settings.run_mode === "live" || settings.live_check)
     );
     const workItemId = selectedTaskId || "dispatch-demo";
     lastDispatchedWorkItemId = workItemId;
@@ -2661,6 +2695,7 @@
         workItemId +
         ", worktree_fingerprint } — UI→Command→DispatchHost→EXEC"
     );
+    if (!dryRun) setRunStatusLine("正在確認專案資料夾，接著啟動工具…", false);
     try {
       const result = await invoke("start_run", {
         args: {
@@ -16274,11 +16309,11 @@
     return done;
   }
 
-  /** All agent settings as the host has them, with `changes`. */
+  /** All agent settings as the host has them, with `changes`. Without `activate` Live stays as it is. */
   function agentArgsOf(dto, changes) {
     const mcp = dto.agent_mcp;
     return {
-      activate: !!dto.agent_active,
+      activate: null,
       ...dto.agent_cli,
       transport: mcp.transport,
       server_name: mcp.server_name,
@@ -16293,30 +16328,40 @@
    * PD-SETTINGS-LIVE-SWITCH-01: turns only Live on or off. It is turned on only for the tool, path
    * and project in `shown`, the settings that the user said yes to.
    */
-  function setHostLive(live, shown) {
-    return inHostSettingsTurn(async function () {
-      let dto = await invoke("host_get_settings");
-      try {
+  async function setHostLive(live, shown) {
+    const change = async function (dto) {
+      const turn = live ? { activate: true, live_turn: shown.live_turn } : { activate: false };
+      await invoke("host_set_agent_settings", { args: agentArgsOf(dto, turn) });
+    };
+    const read = function () {
+      return invoke("host_get_settings");
+    };
+    let why = null;
+    try {
+      if (live) {
+        const dto = await inHostSettingsTurn(read);
         const target = function (s) {
           return JSON.stringify([s.agent_cli, s.project_root]);
         };
-        if (live && target(dto) !== target(shown)) {
+        if (target(dto) !== target(shown)) {
           throw new Error("工具、路徑或專案剛剛已經改變，請再確認一次。");
         }
-        try {
-          dto = await invoke("host_set_agent_settings", {
-            args: agentArgsOf(dto, { activate: live }),
-          });
-        } catch (err) {
-          dto = await invoke("host_get_settings");
-          throw err;
-        }
-      } finally {
-        // The page shows what the host has now, also after a failure.
-        applySettingsDto(dto);
+        // Not in turn: the host looks at the project folder first, and that can take some seconds.
+        // It changes nothing but Live, and only if `shown` is still what it has.
+        await change(dto);
+      } else {
+        await inHostSettingsTurn(async function () {
+          await change(await read());
+        });
       }
-      return dto;
-    });
+    } catch (err) {
+      why = err;
+    }
+    // The page shows what the host has now, also after a failure.
+    const now = await inHostSettingsTurn(read);
+    applySettingsDto(now);
+    if (why) throw why;
+    return now;
   }
 
   /** Stores only the fields in `patch` ({ui_theme, locale, agent}); all other settings stay. */

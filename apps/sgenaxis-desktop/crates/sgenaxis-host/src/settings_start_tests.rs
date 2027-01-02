@@ -3,11 +3,11 @@ use std::sync::Arc;
 
 use eluslot_adapters::compose::boxed_deploy_fake;
 use eluslot_adapters::{BoxedPorts, FakeFileSystem};
-use eluslot_ports::{FileSystemPort, PathPort, PortError};
+use eluslot_ports::{FileSystemPort, FolderIdentityPort, PathPort, PortError};
 use serde_json::{json, Value};
 
 use crate::settings::{same_project, HostSettings, HOST_SETTINGS_FILE, HOST_SETTINGS_VERSION};
-use crate::{CompositionRoot, APP_NAME};
+use crate::{CompositionRoot, FolderChecks, APP_NAME};
 
 const TOOLS: [(&str, &str, &str); 4] = [
     ("Claude", "claude", "Claude"),
@@ -63,9 +63,6 @@ impl FileSystemPort for Files {
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         self.inner.remove_file(path)
     }
-    fn folder_identity(&self, path: &str) -> Result<String, PortError> {
-        self.inner.folder_identity(path)
-    }
 }
 
 fn settings_path() -> String {
@@ -73,9 +70,26 @@ fn settings_path() -> String {
     path.join(&path.config_dir(APP_NAME).unwrap(), &[HOST_SETTINGS_FILE])
 }
 
+/// The app, when it has looked at the project folder.
 fn boot(files: &Files) -> CompositionRoot {
+    let mut root = just_started(files);
+    if root.live_waits() {
+        let _ = look(&mut root);
+    }
+    root
+}
+
+/// What is asked before every start of a tool, and once after the start of the app.
+fn look(root: &mut CompositionRoot) -> Result<(), String> {
+    let asked = root.live_check().unwrap();
+    let found = FolderChecks::new(root.ports.folders.clone()).ask(&asked.project);
+    root.finish_live_check(&asked, &found)
+}
+
+fn just_started(files: &Files) -> CompositionRoot {
     let mut ports = BoxedPorts::fake();
     ports.fs = Box::new(files.clone());
+    ports.folders = Arc::new(files.inner.clone());
     CompositionRoot::boot_with_ports_deploy_labels(ports, boxed_deploy_fake(), false, None)
         .expect("the app starts")
 }
@@ -229,6 +243,7 @@ fn live_can_be_turned_on_again_when_the_path_is_valid() {
     assert!(next.try_activate_agent(root.fs()).is_err(), "still missing");
     files.inner.seed("/tools/codex.exe", b"");
     next.try_activate_agent(root.fs()).unwrap();
+    next.live_folder = folder_of("/work/one");
     root.set_host_settings(next).unwrap();
     assert_eq!(root.start_notice(), None);
     assert_eq!(in_memory(&boot(&files)), own());
@@ -697,17 +712,15 @@ fn live_ends_when_another_folder_is_at_the_path_of_the_project() {
         // Seen before a start of a tool.
         let files = live_files(&own());
         let mut root = boot(&files);
-        assert_eq!(root.check_live_folder(), Ok(()));
+        assert_eq!(look(&mut root), Ok(()));
         assert_eq!((in_memory(&root), files.inner.write_count()), (own(), 0));
         files.inner.set_folder_identity("/work/one", now.clone());
-        let said = root.check_live_folder().unwrap_err();
+        let said = look(&mut root).unwrap_err();
         assert!(said.contains("Live 已關閉") && said.contains(why), "{said}");
         assert_eq!(in_memory(&root), live_off(own()));
         assert_eq!(root.start_notice(), Some(said));
         // Also when the folder is back, and after a restart.
         files.inner.set_folder_identity("/work/one", Ok(&folder_of("/work/one")));
-        assert_eq!(root.check_live_folder(), Ok(()));
-        assert!(!root.host_settings().agent_active);
         assert_eq!(in_memory(&boot(&files)), live_off(own()));
 
         // Seen at the start of the app. The file stays.
@@ -717,16 +730,17 @@ fn live_ends_when_another_folder_is_at_the_path_of_the_project() {
         assert_eq!(in_memory(&root), live_off(own()));
         assert!(root.start_notice().unwrap().contains(why));
 
-        // Seen when something else is saved: that does not confirm the new folder.
+        // When something else is saved nobody looks; that does not confirm the new folder.
         for save in SAVES {
             let files = live_files(&own());
             let mut root = boot(&files);
             files.inner.set_folder_identity("/work/one", now.clone());
             let next = changed(&root, "/ui_theme", "light");
             save(&mut root, next).unwrap();
-            assert_eq!(in_memory(&root), live_off(with("/ui_theme", json!("light"))));
-            assert!(root.start_notice().unwrap().contains(why));
+            assert_eq!(in_memory(&root), with("/ui_theme", json!("light")));
             assert_eq!(files.inner.write_count(), 1);
+            assert!(look(&mut root).unwrap_err().contains(why));
+            assert_eq!(in_memory(&root), live_off(with("/ui_theme", json!("light"))));
         }
     }
 }
@@ -737,7 +751,7 @@ fn live_ends_also_if_that_cannot_be_stored() {
     files.unwritable = true;
     let mut root = boot(&files);
     files.inner.set_folder_identity("/work/one", Ok("another one"));
-    let said = root.check_live_folder().unwrap_err();
+    let said = look(&mut root).unwrap_err();
     assert_eq!(in_memory(&root), live_off(own()));
     assert_eq!(root.start_notice(), Some(said));
     assert_eq!(on_disk(&files), own().to_string().into_bytes());
@@ -762,32 +776,141 @@ fn live_from_an_older_version_is_not_confirmed() {
 }
 
 #[test]
-fn live_is_turned_on_for_the_folder_that_is_there_then() {
+fn live_is_turned_on_only_with_a_folder() {
     let turn_on = |root: &mut CompositionRoot, folder: &str| {
         let mut next = root.host_settings().clone();
         next.try_activate_agent(root.fs()).unwrap();
-        // Whatever it says itself.
         next.live_folder = folder.into();
         root.set_host_settings(next)
     };
     let files = live_files(&live_off(own()));
     let mut root = boot(&files);
-    for (now, why) in replaced() {
-        files.inner.set_folder_identity("/work/one", now.clone());
-        let done = turn_on(&mut root, &folder_of("/work/one"));
-        if now.is_ok() {
-            done.unwrap();
-            assert_eq!(root.host_settings().live_folder, "another one");
-            assert_eq!(root.check_live_folder(), Ok(()));
-            assert_eq!(in_memory(&boot(&files)), in_memory(&root), "after a restart");
-            let mut off = root.host_settings().clone();
-            off.revoke_agent_live();
-            root.set_host_settings(off).unwrap();
-        } else {
-            assert_eq!(done.unwrap_err().to_string(), why);
+    let said = turn_on(&mut root, "").unwrap_err().to_string();
+    assert_eq!(said, "還沒有確認過這個專案資料夾");
+    assert_eq!((in_memory(&root), files.inner.write_count()), (live_off(own()), 0));
+    files.inner.set_folder_identity("/work/one", Ok("another one"));
+    turn_on(&mut root, "another one").unwrap();
+    assert_eq!(root.host_settings().live_folder, "another one");
+    assert_eq!(look(&mut root), Ok(()));
+    assert_eq!(in_memory(&boot(&files)), in_memory(&root), "after a restart");
+    // While Live is on, no change brings another folder.
+    turn_on(&mut root, "a third one").unwrap();
+    assert_eq!(root.host_settings().live_folder, "another one");
+}
+
+#[test]
+fn until_the_folder_is_checked_live_is_off_here_and_on_in_the_file() {
+    let files = live_files(&own());
+    let mut root = just_started(&files);
+    assert!(root.live_waits());
+    assert_eq!((in_memory(&root), root.start_notice()), (live_off(own()), None));
+    assert_eq!(serde_json::to_value(root.stored_settings()).unwrap(), own());
+    assert_eq!(look(&mut root), Ok(()));
+    assert!(!root.live_waits());
+    assert_eq!((in_memory(&root), root.start_notice()), (own(), None));
+    assert_eq!(files.inner.write_count(), 0);
+
+    for save in SAVES {
+        // Another setting is saved meanwhile.
+        let files = live_files(&own());
+        let mut root = just_started(&files);
+        let stored = with("/ui_theme", json!("light"));
+        let next = changed(&root, "/ui_theme", "light");
+        save(&mut root, next).unwrap();
+        assert_eq!((in_memory(&root), root.live_waits()), (live_off(stored.clone()), true));
+        assert_eq!(serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(), stored);
+        // A change that Live does not allow is refused, as when it is on.
+        let wrong = changed(&root, "/agent/mcp/endpoint", "");
+        save(&mut root, wrong).unwrap_err();
+        assert_eq!(look(&mut root), Ok(()));
+        assert_eq!(in_memory(&root), stored);
+
+        // Another project or tool meanwhile.
+        for (pointer, value, why) in [
+            ("/project_root", "/work/two", "專案"),
+            ("/agent/cli/selected", "Claude", "工具"),
+            ("/agent/cli/codex/path", "/tools/new.exe", "工具"),
+        ] {
+            let files = live_files(&own());
+            let mut root = just_started(&files);
+            let asked = root.live_check().unwrap();
+            let next = changed(&root, pointer, value);
+            save(&mut root, next).unwrap();
+            let ended = live_off(with(pointer, json!(value)));
+            assert_eq!((in_memory(&root), root.live_waits()), (ended.clone(), false));
+            assert_eq!(serde_json::from_slice::<Value>(&on_disk(&files)).unwrap(), ended);
+            let notice = root.start_notice();
+            assert!(notice.as_ref().unwrap().contains(why), "{notice:?}");
+            let late = root.finish_live_check(&asked, &Ok(folder_of("/work/one")));
+            assert!(late.unwrap_err().contains("剛剛已經改變"));
+            assert_eq!((in_memory(&root), root.start_notice()), (ended, notice));
         }
-        assert_eq!(in_memory(&root), live_off(own()));
     }
+}
+
+#[test]
+fn a_tool_that_cannot_be_used_ends_live_also_before_the_folder_is_checked() {
+    let files = live_files(&own());
+    let mut root = just_started(&files);
+    let asked = root.live_check().unwrap();
+    root.check_live_tool(&|_| Err("這個路徑不是檔案".into()));
+    assert!(!root.live_waits());
+    root.finish_live_check(&asked, &Ok(folder_of("/work/one"))).unwrap_err();
+    assert_eq!(in_memory(&root), live_off(own()));
+    assert!(root.start_notice().unwrap().contains("這個路徑不是檔案"));
+}
+
+/// The answer comes late: Live was turned off, or is for something else now.
+#[test]
+fn an_answer_to_an_earlier_question_changes_nothing() {
+    type Change = fn(&mut CompositionRoot);
+    let off: Change = |root| {
+        assert!(root.end_live_now());
+        let next = root.host_settings().clone();
+        root.set_host_settings(next).unwrap();
+    };
+    let on_again: Change = |root| {
+        root.end_live_now();
+        let mut next = root.host_settings().clone();
+        next.try_activate_agent(root.fs()).unwrap();
+        next.live_folder = "another one".into();
+        root.set_host_settings(next).unwrap();
+    };
+    let other_project: Change = |root| {
+        let next = changed(root, "/project_root", "/work/two");
+        root.set_host_settings(next).unwrap();
+    };
+    for start in [boot, just_started] {
+        for change in [off, on_again, other_project] {
+            for found in [Ok(folder_of("/work/one")), Ok("x".into()), Err("slow")] {
+                let files = live_files(&own());
+                let mut root = start(&files);
+                let asked = root.live_check().unwrap();
+                change(&mut root);
+                let before = (in_memory(&root), root.start_notice(), on_disk(&files));
+                let said = root.finish_live_check(&asked, &found).unwrap_err();
+                assert!(said.contains("剛剛已經改變"), "{said}");
+                let after = (in_memory(&root), root.start_notice(), on_disk(&files));
+                assert_eq!(before, after);
+                assert!(!root.live_waits());
+                files.inner.set_folder_identity("/work/one", Ok("another one"));
+                assert_eq!(in_memory(&boot(&files))["agent_active"], before.0["agent_active"]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_folder_that_does_not_answer_ends_live() {
+    let files = live_files(&own());
+    let mut root = just_started(&files);
+    let asked = root.live_check().unwrap();
+    let said = root.finish_live_check(&asked, &Err("專案資料夾太久沒有回應")).unwrap_err();
+    assert!(said.starts_with("Live 已關閉，因為專案資料夾太久沒有回應"), "{said}");
+    assert_eq!((in_memory(&root), root.start_notice()), (live_off(own()), Some(said)));
+    // The file stays: the drive may be there at the next start.
+    assert_eq!(files.inner.write_count(), 0);
+    assert_eq!(in_memory(&boot(&files)), own());
 }
 
 #[test]
@@ -815,6 +938,7 @@ fn live_can_be_turned_on_for_the_new_project_and_the_notice_goes() {
     assert!(root.start_notice().unwrap().contains("專案"));
     let mut next = root.host_settings().clone();
     next.try_activate_agent(root.fs()).unwrap();
+    next.live_folder = folder_of("/work/three");
     root.set_host_settings(next).unwrap();
     assert_eq!(root.start_notice(), None);
     assert_eq!(

@@ -6,17 +6,29 @@ use std::sync::Arc;
 
 use eluslot_adapters::compose::boxed_deploy_fake;
 use eluslot_adapters::{BoxedPorts, FakeFileSystem};
-use eluslot_ports::{FileSystemPort, PortError};
+use eluslot_ports::{FileSystemPort, FolderIdentityPort, PortError};
 use serde_json::{json, Value};
 
-use super::agent_paths_tests::{args, main_window, on_disk};
+use super::agent_paths_tests::{args, main_window, on_disk, store_agent_settings};
 use super::*;
 use crate::tool_path::link_folder;
 use crate::tool_path::test_folder::TempFolder;
 
-pub(super) fn boot(files: &(impl FileSystemPort + Clone + 'static)) -> HostState {
+/// The app, when it has looked at the project folder.
+pub(super) fn boot(
+    files: &(impl FileSystemPort + FolderIdentityPort + Clone + 'static),
+) -> HostState {
+    let host = just_started(files);
+    host.check_live_after_start();
+    host
+}
+
+pub(super) fn just_started(
+    files: &(impl FileSystemPort + FolderIdentityPort + Clone + 'static),
+) -> HostState {
     let mut ports = BoxedPorts::fake();
     ports.fs = Box::new(files.clone());
+    ports.folders = Arc::new(files.clone());
     HostState::with_root(
         CompositionRoot::boot_with_ports_deploy_labels(ports, boxed_deploy_fake(), false, None)
             .unwrap(),
@@ -24,7 +36,10 @@ pub(super) fn boot(files: &(impl FileSystemPort + Clone + 'static)) -> HostState
 }
 
 fn page(root: &CompositionRoot) -> Value {
-    serde_json::to_value(SettingsDto::of(root)).unwrap()
+    let mut page = serde_json::to_value(SettingsDto::of(root)).unwrap();
+    // Only a number.
+    page.as_object_mut().unwrap().remove("live_turn").unwrap();
+    page
 }
 
 /// The settings file of an app in which `tool` was used live with the program `path`.
@@ -39,6 +54,7 @@ pub(super) fn stored(files: &FakeFileSystem, tool: &str, path: &str) -> Vec<u8> 
     next.agent.cli.config_mut(kind).path = path.into();
     next.agent_active = true;
     next.agent.cli.live_approved = true;
+    next.live_folder = files.folder_identity("/work/one").unwrap();
     files.seed(path, b"");
     root.set_host_settings(next).unwrap();
     on_disk(&root)
@@ -201,6 +217,9 @@ impl FileSystemPort for Blocked {
     fn remove_file(&self, path: &str) -> Result<(), PortError> {
         self.files.remove_file(path)
     }
+}
+
+impl FolderIdentityPort for Blocked {
     fn folder_identity(&self, path: &str) -> Result<String, PortError> {
         self.files.folder_identity(path)
     }
