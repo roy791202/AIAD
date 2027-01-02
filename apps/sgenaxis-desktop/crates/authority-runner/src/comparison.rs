@@ -38,6 +38,10 @@ pub enum Comparison {
     GrantsAndRevocations,
     /// What the Owner settled fits the other records.
     Settlements,
+    /// The record index is there, whole, and in the form in which it is written.
+    Index,
+    /// The file is what the last entry of the record index says.
+    RecordAndIndex(RecordFile),
 }
 
 /// The comparison that failed. Nothing may be sent, settled or changed then.
@@ -140,19 +144,36 @@ pub fn standings(
     files: &RecordFiles,
     registry: &dyn RegistryPort,
 ) -> Result<Vec<Operation>, Mismatch> {
-    let records = files.read()?;
-    let said = Said::all(&records)?;
-    grants_and_audit(&records)?;
-    grants_and_revocations(&records, registry)?;
-    operations_and_audit(&records, &said)?;
-    audit_and_operations(&records, &said)?;
-    requests(&records, &said)?;
+    standings_in(&files.read()?, registry)
+}
+
+/// Whether the Owner can settle this with these records, which do not contradict each other.
+pub(crate) fn can_settle(
+    files: &RecordFiles,
+    registry: &dyn RegistryPort,
+    settlement: &Settlement,
+) -> Result<(), Mismatch> {
+    let mut records = files.read()?;
+    records.settlements.push(settlement.clone());
+    standings_in(&records, registry).map(|_| ())
+}
+
+fn standings_in(
+    records: &Records,
+    registry: &dyn RegistryPort,
+) -> Result<Vec<Operation>, Mismatch> {
+    let said = Said::all(records)?;
+    grants_and_audit(records)?;
+    grants_and_revocations(records, registry)?;
+    operations_and_audit(records, &said)?;
+    audit_and_operations(records, &said)?;
+    requests(records, &said)?;
     let operations = said.iter().map(|(key, said)| Operation {
         operation_key: (*key).to_owned(),
         standing: said.standing(records.operations.current.get(*key)),
         settled: None,
     });
-    settled(&records, &said, operations.collect())
+    settled(records, &said, operations.collect())
 }
 
 /// How often the executor turned this operation down for certain, from the audit. Every time it

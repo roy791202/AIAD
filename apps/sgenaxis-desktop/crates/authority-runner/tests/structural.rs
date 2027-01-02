@@ -19,9 +19,11 @@ const SYSTEMS: [&str; 5] = [
 ];
 
 /// The same for the lock. Where it cannot be had, the file is not even opened.
-const LOCKS: [&str; 2] = [
+const LOCKS: [&str; 4] = [
     "#[cfg(windows)] fn keep_others_out(",
     "#[cfg(not(windows))] fn keep_others_out(",
+    "#[cfg(windows)] pub(crate) fn keep_others_from_writing(",
+    "#[cfg(not(windows))] pub(crate) fn keep_others_from_writing(",
 ];
 
 /// And for the names of a file. Elsewhere no file passes.
@@ -185,7 +187,8 @@ fn seen(tokens: &[Token]) -> Vec<String> {
 /// What is implemented, and for what.
 fn implemented(tokens: &[Token]) -> Vec<String> {
     let starts = (0..tokens.len()).filter(|i| {
-        tokens[*i].is("impl") && (*i == 0 || ["}", ";", "]"].iter().any(|t| tokens[i - 1].is(t)))
+        tokens[*i].is("impl")
+            && (*i == 0 || ["}", ";", "]", "{"].iter().any(|t| tokens[i - 1].is(t)))
     });
     starts
         .map(|i| {
@@ -195,7 +198,7 @@ fn implemented(tokens: &[Token]) -> Vec<String> {
         .collect()
 }
 
-const SEEN: [&str; 25] = [
+const SEEN: [&str; 26] = [
     "pub enum Check",
     "pub struct NotStarted",
     "pub check",
@@ -207,6 +210,7 @@ const SEEN: [&str; 25] = [
     "pub stop",
     "pub fn in_folder",
     "pub ( crate ) fn is_on_its_disk",
+    "pub ( crate ) fn real_path",
     // For the tests, which bring the sources in, and nobody else: see below.
     "pub ( crate ) struct Outside",
     "pub ( crate ) runner",
@@ -339,6 +343,14 @@ fn s_p3_06_8_assembly_is_made_of_real_parts() {
             "impl Extend < Runner > for Assembly { } fn check_evidence",
         ),
         ("fn check_evidence", "impl Assembly { } fn check_evidence"),
+        (
+            "fn check_evidence",
+            "mod other { impl Assembly { } } fn check_evidence",
+        ),
+        (
+            "fn check_evidence",
+            "const _ : ( ) = { impl Assembly { } } ; fn check_evidence",
+        ),
     ] {
         let changed = whole.replacen(from, to, 1);
         assert_ne!(changed, whole, "{from}");
@@ -417,5 +429,136 @@ fn s_p3_04_15_comparing_changes_nothing() {
             let expected = usize::from(file == "comparison.rs" && name == "write");
             assert_eq!(hits, expected, "{file}: {name}");
         }
+    }
+}
+
+/// What writes to a record, or could: the stores of the engine, what changes something in
+/// them, and a file that is opened for writing.
+const STORES: [&str; 5] = [
+    "FileAuditStore",
+    "FileIdempotencyStore",
+    "FileRegistry",
+    "Revocations",
+    "RequestLog",
+];
+const CHANGES: [&str; 6] = [
+    "reserve",
+    "complete",
+    "release",
+    "register_verified",
+    "revoke_approved",
+    "send_by",
+];
+
+/// Where a store is opened or made, and where one is changed, as `file: what`.
+fn writers(file: &str, tokens: &[Token]) -> Vec<String> {
+    let tokens = without_tests(tokens);
+    let text = |at: usize| tokens.get(at).map_or("", |t| t.text.as_str());
+    let found = (0..tokens.len()).filter_map(|i| {
+        let name = text(i);
+        let is_made = STORES.contains(&name) && text(i + 1) == ":";
+        // Not `OpenOptions::append(true)`.
+        let is_event = name == "append" && !["true", ")"].contains(&text(i + 2));
+        let is_called = i > 0 && text(i - 1) == "." && text(i + 1) == "(";
+        if is_made {
+            return Some(format!("{file}: {name}::{}", text(i + 3)));
+        }
+        let is_change = is_called && (CHANGES.contains(&name) || is_event);
+        is_change.then(|| format!("{file}: .{name}"))
+    });
+    found.collect()
+}
+
+/// The part of the code between the brackets of each call of this method.
+fn within<'a>(tokens: &'a [Token], method: &str) -> Vec<&'a [Token]> {
+    let starts = (0..tokens.len())
+        .filter(|i| support::source::starts_with(&tokens[*i..], &[".", method, "("]));
+    starts
+        .map(|start| {
+            let mut depth = 0;
+            let length = tokens[start + 2..].iter().take_while(|t| {
+                depth += i32::from(t.is("(")) - i32::from(t.is(")"));
+                depth > 0
+            });
+            let length = length.count();
+            &tokens[start + 2..start + 2 + length]
+        })
+        .collect()
+}
+
+/// Nobody writes to a record but with the index. The one exception is named here: the stores
+/// of `assembly.rs`, with which nothing that is on can be started, until
+/// PD-P3-DA-ASSEMBLY-03 puts the index in their place.
+#[test]
+fn s_p3_04_19_records_are_written_with_the_index_only() {
+    let files = source_files();
+    let all = files.iter().filter(|(file, _)| file != "record_index.rs");
+    let found: Vec<String> = all.flat_map(|(f, tokens)| writers(f, tokens)).collect();
+    assert_eq!(
+        found,
+        [
+            "assembly.rs: Revocations::open",
+            "assembly.rs: RequestLog::open",
+            "assembly.rs: FileIdempotencyStore::open",
+            "assembly.rs: FileAuditStore::open",
+            "assembly.rs: FileRegistry::open",
+            // Only to read, see `s_p3_04_15_comparing_changes_nothing`.
+            "record_files.rs: FileRegistry::open",
+            "record_files.rs: Revocations::open",
+            "record_files.rs: FileIdempotencyStore::open",
+            "record_files.rs: RequestLog::open",
+            // How it is sent without the index, for `assembly.rs`.
+            "request_log.rs: .send_by",
+        ]
+    );
+    // Whoever opens a file to write to it has one of its own.
+    for (file, tokens) in &files {
+        let opens = without_tests(tokens).iter().any(|t| t.is("OpenOptions"));
+        let may = [
+            "alone.rs",
+            "gh_runner.rs",
+            "notice.rs",
+            "record_index.rs",
+            "request_log.rs",
+        ];
+        assert!(!opens || may.contains(&&**file), "{file}");
+    }
+
+    let (_, tokens) = files.iter().find(|(f, _)| f == "record_index.rs").unwrap();
+    let tokens = without_tests(tokens);
+    let count = |tokens: &[Token]| -> usize {
+        let changes = writers("", tokens)
+            .iter()
+            .filter(|w| w.contains(": ."))
+            .count();
+        let calls = |name: &str, next: &str| {
+            let of = [name, "(", next];
+            let all = (0..tokens.len()).filter(|i| tokens[*i].is(of[0]));
+            all.filter(|i| support::source::starts_with(&tokens[*i..], &of))
+                .filter(|i| *i == 0 || !tokens[*i - 1].is("fn"))
+                .count()
+        };
+        changes + calls("add", "&") + calls("store", ")") + calls("act", "store")
+    };
+    let steps = within(&tokens, "write");
+    assert_eq!(steps.len(), 7);
+    let named = ["Requests", "Grants", "Revocations", "Settlements", "Audit"];
+    let named = named.iter().chain(&["Operations", "Operations"]);
+    for (step, file) in steps.iter().zip(named) {
+        let begin = ["(", "RecordFile", ":", ":", file, ","];
+        assert!(support::source::starts_with(step, &begin), "{file}");
+        assert_eq!(count(step), 1, "{file}");
+    }
+    // The two that end an operation go through `end`, which is one of the steps, and sending
+    // is what one of the steps is a part of.
+    let ends: usize = within(&tokens, "end").iter().map(|end| count(end)).sum();
+    assert_eq!((ends, within(&tokens, "send_by").len()), (2, 1));
+    assert_eq!(count(&tokens), steps.len() + ends + 1);
+    for code in [
+        "fn x(log: &mut dyn AuditStorePort) { log.append(&event); }",
+        "fn x() { let a = FileAuditStore::open(path); }",
+        "fn x(o: &mut O) { o.reserve(&key, 1, now); }",
+    ] {
+        assert_eq!(writers("x", &tokenize(code)).len(), 1, "{code}");
     }
 }

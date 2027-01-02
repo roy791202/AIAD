@@ -76,12 +76,23 @@ impl<'a> RequestLog<'a> {
         ports: &mut ExecutePorts<'_>,
         request: &AuthorityRequest,
     ) -> Result<ExecutorOutcome, Refusal> {
+        self.send_by(ports, request, |store| store())
+    }
+
+    /// `stored` is given what stores the request, and returns what that returned, so that
+    /// something can be done around it. Only for `record_index`.
+    pub(crate) fn send_by(
+        &self,
+        ports: &mut ExecutePorts<'_>,
+        request: &AuthorityRequest,
+        stored: impl FnOnce(&dyn Fn() -> Result<String, PortError>) -> Result<String, PortError>,
+    ) -> Result<ExecutorOutcome, Refusal> {
         let decision = evaluate(&mut ports.evidence, request);
         if matches!(decision, Decision::Allowed(_)) {
             let key = OperationKey::for_request(request);
             match ports.idempotency.state(&key).map(|r| r.map(|r| r.state)) {
                 Ok(None) => {
-                    let day = self.store(request).map_err(|_| not_stored())?;
+                    let day = stored(&|| self.store(request)).map_err(|_| not_stored())?;
                     *self.sending.borrow_mut() = Some((key, day));
                 }
                 // It is stored already. Not left to `execute`, which would send it if it

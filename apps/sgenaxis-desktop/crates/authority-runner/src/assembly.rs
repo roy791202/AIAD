@@ -221,7 +221,7 @@ pub(crate) fn is_on_its_disk(folder: &Path) -> bool {
 }
 
 /// The folder without any link on the way, written as `gh` takes it too.
-fn real_path(folder: &Path) -> Option<PathBuf> {
+pub(crate) fn real_path(folder: &Path) -> Option<PathBuf> {
     let found = fs::canonicalize(folder).ok()?;
     let mut parts = found.components();
     let Some(Component::Prefix(prefix)) = parts.next() else {
