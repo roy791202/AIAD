@@ -42,7 +42,7 @@ impl GitFiles<'_> {
         if conflict_markers_present(edited) {
             return Err(format!("{rel} 還有衝突標記，沒有寫入。"));
         }
-        self.write(&output, rel, seen, edited)
+        self.write(output, rel, seen, edited)
     }
 
     /// Writes the edited root `.gitignore`; gives the path of the copy of the replaced file.
@@ -51,7 +51,7 @@ impl GitFiles<'_> {
         seen: Option<&str>,
         edited: &str,
     ) -> Result<Option<String>, String> {
-        self.write(&self.output()?, IGNORE, seen, edited)
+        self.write(self.output()?, IGNORE, seen, edited)
     }
 
     fn output(&self) -> Result<ProjectOutput<'_>, String> {
@@ -61,7 +61,7 @@ impl GitFiles<'_> {
     /// `seen` is the SHA-256 of the version that the edit began with; `None`: no file.
     fn write(
         &self,
-        output: &ProjectOutput,
+        output: ProjectOutput,
         rel: &str,
         seen: Option<&str>,
         edited: &str,
@@ -101,7 +101,10 @@ impl GitFiles<'_> {
             fs: self.fs,
             path: &folder,
         };
-        save_document_with_backup_in(output, self.repo, rel, old.as_deref(), backups, &new)
+        output
+            .run(|fs| {
+                save_document_with_backup_in(fs, self.repo, rel, old.as_deref(), backups, &new)
+            })
             .map(|saved| saved.backup)
             .map_err(|e| because(e.to_string()))
     }
